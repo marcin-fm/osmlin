@@ -12,6 +12,8 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QGeoCoordinate>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -27,6 +29,7 @@ using Document = OsmAnd::GpxDocument;
 const QColor defaultColor(0xe6, 0xa5, 0x30);
 const auto visitedDate = QStringLiteral("visited_date");
 const auto markerId = QStringLiteral("osmlin_marker_id");
+const auto markerGroupJournal = QStringLiteral("osmlin_marker_group_journal");
 const auto pickupDate = QStringLiteral("pickup_date");
 const auto pointType = QStringLiteral("point_type");
 const auto addressKey = QStringLiteral("address");
@@ -908,6 +911,16 @@ bool Favorites::removeGroup(const QString &group)
         document->pointsGroups.remove(group);
     if (removed == 0 && hasSpecialPoints)
         return fail(tr("This group only contains special places."));
+    if (!hasSpecialPoints) {
+        auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
+            document->getValues().value(markerGroupJournal).toString().toLatin1())).array();
+        changes.append(QJsonArray{group, QJsonValue()});
+        document->removeExtension(markerGroupJournal);
+        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+        extension->name = markerGroupJournal;
+        extension->value = QString::fromLatin1(QJsonDocument(changes).toJson(QJsonDocument::Compact).toBase64());
+        document->addExtension(extension);
+    }
     if (!save(std::move(document)))
         return false;
     if (!hasSpecialPoints)
@@ -919,6 +932,16 @@ bool Favorites::save(std::shared_ptr<Document> document, const QString &renamedG
 {
     if (m_loadFailed)
         return fail(tr("Could not read the saved favorites."));
+    if (renamedGroup != newGroup) {
+        auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
+            document->getValues().value(markerGroupJournal).toString().toLatin1())).array();
+        changes.append(QJsonArray{renamedGroup, newGroup});
+        document->removeExtension(markerGroupJournal);
+        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+        extension->name = markerGroupJournal;
+        extension->value = QString::fromLatin1(QJsonDocument(changes).toJson(QJsonDocument::Compact).toBase64());
+        document->addExtension(extension);
+    }
     QSet<QString> ids;
     for (auto &point : document->points) {
         auto id = point->getValues().value(markerId).toString();
@@ -945,6 +968,20 @@ bool Favorites::save(std::shared_ptr<Document> document, const QString &renamedG
         emit groupRenamed(renamedGroup, newGroup);
     emit locationsChanged();
     return true;
+}
+
+QList<QPair<QString, QString>> Favorites::markerGroupChanges() const
+{
+    QList<QPair<QString, QString>> result;
+    const auto changes = QJsonDocument::fromJson(QByteArray::fromBase64(
+        m_document->getValues().value(markerGroupJournal).toString().toLatin1())).array();
+    for (const auto &value : changes) {
+        const auto change = value.toArray();
+        if (change.size() == 2 && change.at(0).isString()
+            && (change.at(1).isString() || change.at(1).isNull()))
+            result.append({change.at(0).toString(), change.at(1).isNull() ? QString() : change.at(1).toString()});
+    }
+    return result;
 }
 
 bool Favorites::fail(const QString &message)

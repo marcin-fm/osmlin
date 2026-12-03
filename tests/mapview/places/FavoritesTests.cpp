@@ -378,19 +378,41 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     QVERIFY(edit->setProperty("group", group));
     QVERIFY(QMetaObject::invokeMethod(edit, "open"));
     QTRY_VERIFY(edit->property("opened").toBool());
+    auto *name = sceneItem(window->contentItem(), QStringLiteral("favoriteGroupName"));
+    QVERIFY(name && name->isVisible());
+    tap("favoriteGroupName");
+    QVERIFY(name->setProperty("text", QStringLiteral("Renamed walks")));
+    QVERIFY(QFile::rename(markersPath, markersPath + QStringLiteral(".saved")));
+    QVERIFY(QDir().mkdir(markersPath));
+    tap("saveFavoriteGroup");
+    QTRY_VERIFY(!edit->property("visible").toBool());
+    QCOMPARE(markers.favoriteGroups(), QStringList{QStringLiteral("Renamed walks")});
+    QCOMPARE(markers.rowCount(), 2);
+    QVERIFY(!markers.error().isEmpty());
+    QVERIFY(QDir().rmdir(markersPath));
+    QVERIFY(QFile::rename(markersPath + QStringLiteral(".saved"), markersPath));
+    {
+        Favorites reopenedFavorites(favoritesPath);
+        MapMarkers reopenedMarkers(markersPath, &reopenedFavorites);
+        QCOMPARE(reopenedMarkers.favoriteGroups(), QStringList{QStringLiteral("Renamed walks")});
+        QCOMPARE(reopenedMarkers.rowCount(), 2);
+    }
+    QVERIFY(edit->setProperty("group", QStringLiteral("Renamed walks")));
+    QVERIFY(QMetaObject::invokeMethod(edit, "open"));
+    QTRY_VERIFY(edit->property("opened").toBool());
     tap("deleteFavoriteGroup");
     QTRY_VERIFY(confirm->property("opened").toBool());
     QCOMPARE(confirm->property("count").toInt(), 2);
     saveScreenshot(window, QStringLiteral("phone-delete-favorite-group.png"));
     tap("cancelDeleteFavoriteGroup");
     QTRY_VERIFY(!confirm->property("visible").toBool());
-    QCOMPARE(favorites.removableGroupCount(group), 2);
+    QCOMPARE(favorites.removableGroupCount(QStringLiteral("Renamed walks")), 2);
     QCOMPARE(markers.rowCount(), 2);
     tap("deleteFavoriteGroup");
     QTRY_VERIFY(confirm->property("opened").toBool());
     tap("confirmDeleteFavoriteGroup");
     QTRY_VERIFY(!edit->property("visible").toBool());
-    QVERIFY(!favorites.groups().contains(group));
+    QVERIFY(!favorites.groups().contains(QStringLiteral("Renamed walks")));
     QVERIFY(markers.favoriteGroups().isEmpty());
     QCOMPARE(markers.rowCount(), 0);
 
