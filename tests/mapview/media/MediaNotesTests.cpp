@@ -75,6 +75,10 @@ void MapViewTest::managesMediaNotes()
              QStringLiteral("Photo_2026-02-29_13-00-00_wAAAAAAA--"));
     notes.setSortMode(MediaNotes::NameDescending);
     QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Wind"));
+    notes.setSortMode(MediaNotes::OldestFirst);
+    QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("id")).toString(), current);
+    notes.setSortMode(MediaNotes::NewestFirst);
+    QCOMPARE(notes.notes().last().toMap().value(QStringLiteral("id")).toString(), current);
     notes.setSortMode(MediaNotes::SizeAscending);
     notes.setGrouped(true);
     notes.setSortMode(99);

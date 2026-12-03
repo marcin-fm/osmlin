@@ -83,6 +83,7 @@ struct MediaName {
     QString description;
     std::optional<QPointF> location;
     qsizetype suffixStart = -1;
+    QDateTime recorded;
 };
 
 MediaName mediaName(const QString &stem, const MediaType &type)
@@ -92,17 +93,19 @@ MediaName mediaName(const QString &stem, const MediaType &type)
     static const QRegularExpression legacy(QStringLiteral(
         R"(\A(?:(.+)[ _])?([A-Za-z0-9_~@]{8}--)[.-]([1-9]\d*)\z)"));
     const auto match = current.match(stem);
-    const auto timestamp = match.capturedView(3);
-    if (match.hasMatch() && match.capturedView(2) == QLatin1StringView(type.name)
-        && QDate::fromString(timestamp.first(10), QStringLiteral("yyyy-MM-dd")).isValid()
-        && QTime::fromString(timestamp.last(8), QStringLiteral("HH-mm-ss")).isValid()) {
-        const auto link = match.capturedView(4);
-        return {match.captured(1), link.isEmpty() ? std::nullopt : std::optional(decodeShortLink(link)),
-                match.capturedStart(2)};
+    if (match.hasMatch() && match.capturedView(2) == QLatin1StringView(type.name)) {
+        const auto timestamp = match.capturedView(3);
+        const auto date = QDate::fromString(timestamp.first(10), QStringLiteral("yyyy-MM-dd"));
+        const auto time = QTime::fromString(timestamp.last(8), QStringLiteral("HH-mm-ss"));
+        if (date.isValid() && time.isValid()) {
+            const auto link = match.capturedView(4);
+            return {match.captured(1), link.isEmpty() ? std::nullopt : std::optional(decodeShortLink(link)),
+                    match.capturedStart(2), QDateTime(date, time)};
+        }
     }
     const auto old = legacy.match(stem);
     if (old.hasMatch())
-        return {old.captured(1), decodeShortLink(old.capturedView(2)), old.capturedStart(2)};
+        return {old.captured(1), decodeShortLink(old.capturedView(2)), old.capturedStart(2), {}};
     return {};
 }
 }
@@ -113,7 +116,7 @@ MediaNotes::MediaNotes(const QString &directory, QSettings &settings, Applicatio
     , m_profiles(profiles)
 {
     const int mode = m_settings.value(QStringLiteral("mediaNotes/sortMode"), NameAscending).toInt();
-    if (mode >= NameAscending && mode <= SizeAscending)
+    if (mode >= NameAscending && mode <= OldestFirst)
         m_sortMode = mode;
     m_grouped = m_settings.value(QStringLiteral("mediaNotes/grouped"), false).toBool();
     m_gridView = m_settings.value(QStringLiteral("mediaNotes/gridView"), false).toBool();
@@ -187,13 +190,19 @@ void MediaNotes::refresh()
         notes.append({file.fileName(), name.description.isEmpty() ? stem : name.description,
                       name.suffixStart >= 0 ? name.description : stem,
                       QString::fromLatin1(type->name), QString::fromLatin1(type->icon),
-                      file.lastModified(), file.size(), name.location});
+                      file.lastModified(), name.recorded, file.size(), name.location});
     }
     std::sort(notes.begin(), notes.end(), [this](const Note &first, const Note &second) {
         if (m_sortMode == LastModified && first.modified != second.modified)
             return first.modified > second.modified;
         if ((m_sortMode == SizeDescending || m_sortMode == SizeAscending) && first.size != second.size)
             return m_sortMode == SizeDescending ? first.size > second.size : first.size < second.size;
+        if (m_sortMode == NewestFirst || m_sortMode == OldestFirst) {
+            const auto &firstDate = first.recorded.isValid() ? first.recorded : first.modified;
+            const auto &secondDate = second.recorded.isValid() ? second.recorded : second.modified;
+            if (firstDate != secondDate)
+                return m_sortMode == NewestFirst ? firstDate > secondDate : firstDate < secondDate;
+        }
         const int byName = QString::compare(first.title, second.title, Qt::CaseInsensitive);
         if (byName != 0)
             return m_sortMode == NameDescending ? byName > 0 : byName < 0;
@@ -207,7 +216,7 @@ void MediaNotes::refresh()
 
 void MediaNotes::setSortMode(int mode)
 {
-    if (mode < NameAscending || mode > SizeAscending || mode == m_sortMode)
+    if (mode < NameAscending || mode > OldestFirst || mode == m_sortMode)
         return;
     m_sortMode = mode;
     m_settings.setValue(QStringLiteral("mediaNotes/sortMode"), mode);

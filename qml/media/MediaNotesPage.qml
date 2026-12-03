@@ -19,8 +19,9 @@ Kirigami.ScrollablePage {
     property var selectedIds: []
     property var collapsedGroups: []
     readonly property bool grouped: mediaNotes.grouped
+    readonly property var mediaTypes: ["Photo", "Video", "Audio"]
     readonly property var visibleNotes: grouped
-        ? ["Photo", "Audio", "Video"].flatMap(type => mediaNotes.notes.filter(
+        ? mediaTypes.flatMap(type => mediaNotes.notes.filter(
             note => note.type === type && !collapsedGroups.includes(type)))
         : mediaNotes.notes
     readonly property var viewerNotes: visibleNotes.some(item => item.id === noteId)
@@ -431,7 +432,8 @@ Kirigami.ScrollablePage {
                 objectName: "mediaNotesSort"
                 Layout.fillWidth: true
                 model: [qsTr("Name A–Z"), qsTr("Name Z–A"), qsTr("Last modified"),
-                        qsTr("Size: large to small"), qsTr("Size: small to large")]
+                        qsTr("Size: large to small"), qsTr("Size: small to large"),
+                        qsTr("Newest first"), qsTr("Oldest first")]
                 currentIndex: page.mediaNotes.sortMode
                 onActivated: page.mediaNotes.sortMode = currentIndex
                 Accessible.name: qsTr("Sort media notes")
@@ -501,7 +503,7 @@ Kirigami.ScrollablePage {
             }
 
             Repeater {
-                model: page.grouped ? ["Photo", "Audio", "Video"] : [""]
+                model: page.grouped ? page.mediaTypes : [""]
                 delegate: ColumnLayout {
                     id: mediaGroup
                     required property string modelData

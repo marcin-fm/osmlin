@@ -27,7 +27,7 @@ class MediaNotes final : public QObject
 
 public:
     static constexpr int MinimumZoom = 10;
-    enum SortMode { NameAscending, NameDescending, LastModified, SizeDescending, SizeAscending };
+    enum SortMode { NameAscending, NameDescending, LastModified, SizeDescending, SizeAscending, NewestFirst, OldestFirst };
     Q_ENUM(SortMode)
 
     struct Pin {
@@ -78,6 +78,7 @@ private:
         QString type;
         QString icon;
         QDateTime modified;
+        QDateTime recorded;
         qint64 size;
         std::optional<QPointF> location;
         QVariantMap details() const;

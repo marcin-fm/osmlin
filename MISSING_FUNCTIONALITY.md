@@ -213,6 +213,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Browse previous and next media notes from the detail view.
     - [x] Switch between list and grid layouts and retain the choice after reopening.
     - [x] Sort the media library and retain the selected sort order after restart.
+    - [x] Sort newest or oldest by recording date, with file modification time as a fallback.
     - [x] Import and list photo and video notes together.
 
 ## Accessibility and Linux integration
