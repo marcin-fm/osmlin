@@ -532,8 +532,8 @@ void MapViewTest::reviewsCloudFavoriteChoiceWithTouch()
     const QByteArray remote = R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud home</name><type>personal</type></wpt></gpx>)";
     server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
-        {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)},
-        {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)}
+        {"200 OK", inventory}, {"200 OK", inventory},
+        {"200 OK", CloudGpx::encodeGzip(remote)}
     };
     CloudBackup backup(settings, server.endpoint());
     backup.setLocalBackup(local);
@@ -570,9 +570,15 @@ void MapViewTest::reviewsCloudFavoriteChoiceWithTouch()
         }
     };
     tap("resolveCloudConflictCloud");
+    auto *dialog = window->findChild<QObject *>("confirmCloudConflictCloudDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
     tap("confirmCloudConflictCloud");
-    QTRY_VERIFY(!backup.busy() && backup.conflict().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(server.requests.size() >= 4, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!backup.busy(), 5000);
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
+    QVERIFY(backup.conflict().isEmpty());
     QCOMPARE(favorites.rowCount(), 2);
 }
 
