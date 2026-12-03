@@ -778,9 +778,10 @@ Kirigami.ApplicationWindow {
     }
 
     globalDrawer: Kirigami.GlobalDrawer {
+        objectName: "mainDrawer"
         title: "osmlin"
         modal: true
-        isMenu: true
+        isMenu: root.width >= Kirigami.Units.gridUnit * 36
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
         actions: [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,

@@ -63,8 +63,6 @@ void MapViewTest::browsesHelpWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *open = window->findChild<QObject *>(QStringLiteral("helpAction"));
-    QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -73,6 +71,32 @@ void MapViewTest::browsesHelpWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
+
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QVERIFY(!drawer->property("isMenu").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    auto *helpAction = window->findChild<QObject *>(QStringLiteral("helpAction"));
+    QVERIFY(helpAction);
+    const auto findHelp = [helpAction](auto &&find, QQuickItem *parent) -> QQuickItem * {
+        if (parent->property("tAction").value<QObject *>() == helpAction
+            && parent->property("pressed").isValid() && parent->isVisible())
+            return parent;
+        for (auto *child : parent->childItems()) {
+            if (auto *match = find(find, child))
+                return match;
+        }
+        return nullptr;
+    };
+    QTRY_VERIFY(findHelp(findHelp, drawerContent));
+    auto *helpEntry = findHelp(findHelp, drawerContent);
+    revealControl(helpEntry);
+    QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(helpEntry)));
+    tap(sceneCenter(helpEntry));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
 
     QTRY_VERIFY(item("helpTopic0") && item("helpTopic0")->isVisible());
     waitForLayers(window);
