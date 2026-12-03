@@ -418,7 +418,14 @@ void MapViewTest::storageSettingsRestartWithTouch()
     tap(choose());
     auto *chooser = window->findChild<QObject *>("storageFolderChooser");
     QTRY_VERIFY(chooser && chooser->property("visible").toBool());
-    QVERIFY(chooser->setProperty("selectedFolder", QUrl::fromLocalFile(directory.filePath("destination"))));
+    const auto pathField = [window] { return sceneItem(window->contentItem(), "storageFolderPath"); };
+    QTRY_VERIFY(pathField() && pathField()->isVisible());
+    tap(pathField());
+    QTRY_VERIFY(pathField()->hasActiveFocus());
+    QVERIFY(pathField()->setProperty("text", directory.filePath("destination")));
+    const auto openPath = [window] { return sceneItem(window->contentItem(), "storageFolderOpenPath"); };
+    QTRY_VERIFY(openPath() && openPath()->isEnabled());
+    tap(openPath());
     const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
     QTRY_VERIFY(selectFolder() && selectFolder()->isVisible());
     saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));

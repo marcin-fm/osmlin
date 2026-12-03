@@ -27,8 +27,10 @@ Kirigami.ScrollablePage {
         anchors.centerIn: parent
         width: Math.min(parent.width - 24, 520)
         height: Math.min(parent.height - 24, 600)
-        property alias selectedFolder: folderModel.folder
-        onOpened: folderModel.folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
+        onOpened: {
+            folderModel.folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
+            pathField.text = ""
+        }
         onAccepted: page.storage.schedule(folderModel.folder, page.selectingMedia)
         footer: QQC.DialogButtonBox {
             QQC.Button {
@@ -49,6 +51,24 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 elide: Text.ElideMiddle
                 text: folderModel.folder.toString().replace(/^file:\/\//, "")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                QQC.TextField {
+                    id: pathField
+                    objectName: "storageFolderPath"
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Absolute folder path")
+                    Accessible.name: placeholderText
+                    onAccepted: if (openPathButton.enabled) openPathButton.clicked()
+                }
+                QQC.Button {
+                    id: openPathButton
+                    objectName: "storageFolderOpenPath"
+                    text: qsTr("Open folder")
+                    enabled: pathField.text.startsWith("/")
+                    onClicked: folderModel.folder = "file://" + pathField.text.split("/").map(encodeURIComponent).join("/")
+                }
             }
             QQC.Button {
                 objectName: "storageFolderUp"
