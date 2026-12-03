@@ -31,6 +31,7 @@ private slots:
     void managesLocalMapOnPhone();
     void selectsLocalMapsOnPhone();
     void activatesNewDownloadOnPhone();
+    void retriesOfflineDownloadAfterRestartWithTouch();
     void appliesLiveMapUpdateWithTouch();
     void updatesOpenMapOnPhone();
     void searchesOfflineMapsOnPhone();

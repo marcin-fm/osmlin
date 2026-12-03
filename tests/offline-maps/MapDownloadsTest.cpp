@@ -9,6 +9,8 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 #include <QTimeZone>
 #include <QUrlQuery>
@@ -31,6 +33,11 @@ private slots:
     void preservesExistingMapWhenInstallationCancelled();
     void corruptUpdateLeavesInstalledMapUntouched();
     void checksStorageBeforeReplacingMap();
+    void retainsMultipleFailedDownloadsAcrossRestart();
+    void migratesLegacyDownloadRecovery();
+    void specializedResourcePreflightAndRetry();
+    void failedPartialDownloadAndCancellation();
+    void retriesNetworkFailureAfterRestart();
     void downloadsWithUnknownCatalogSizes();
     void identifiesAvailableUpdates_data();
     void identifiesAvailableUpdates();
@@ -346,6 +353,202 @@ void MapDownloadsTest::checksStorageBeforeReplacingMap()
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QVERIFY(old.open(QIODevice::ReadOnly));
     QCOMPARE(old.readAll(), mapBytes);
+}
+
+void MapDownloadsTest::migratesLegacyDownloadRecovery()
+{
+    QTemporaryDir directory;
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue(QStringLiteral("downloads/recoverableCatalogId"), archiveName);
+        settings.sync();
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path());
+        downloads.setSettings(settings);
+        QCOMPARE(downloads.recoverableDownload(), archiveName);
+        downloads.discardRecoverableDownload();
+        QVERIFY(downloads.recoverableDownload().isEmpty());
+    }
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    QVERIFY(!settings.contains(QStringLiteral("downloads/recoverableCatalogId")));
+    QVERIFY(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList().isEmpty());
+}
+
+void MapDownloadsTest::retainsMultipleFailedDownloadsAcrossRestart()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto zipPath = directory.filePath(archiveName);
+    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
+    QVERIFY(writeFile(zipPath, zip));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions mapversion=\"1\">"
+        "<region type=\"map\" name=\"Monaco_europe_2.obf.zip\" contentSize=\""
+        + QByteArray::number(mapBytes.size()) + "\" containerSize=\"" + QByteArray::number(zip.size()) + "\"/>"
+        "<region type=\"map\" name=\"France_2.obf.zip\" contentSize=\"100\" containerSize=\"100\"/>"
+        "</osmand_regions>", true)));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(zipPath));
+        downloads.setSettings(settings);
+        downloads.setAvailableSpaceProvider([](const QString &) { return qint64(0); });
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        downloads.download(archiveName);
+        QVERIFY(downloads.error().contains(QStringLiteral("Not enough space")));
+        downloads.download(QStringLiteral("France_2.obf.zip"));
+        QVERIFY(downloads.error().contains(QStringLiteral("Not enough space")));
+        QCOMPARE(downloads.recoverableDownload(), archiveName);
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(zipPath));
+        downloads.setSettings(settings);
+        QCOMPARE(downloads.recoverableDownload(), archiveName);
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        downloads.setAvailableSpaceProvider([](const QString &) { return qint64(10000); });
+        QVERIFY(downloads.retryRecoverableDownload());
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(downloads.recoverableDownload(), QStringLiteral("France_2.obf.zip"));
+        downloads.discardRecoverableDownload();
+        QVERIFY(downloads.recoverableDownload().isEmpty());
+    }
+}
+
+void MapDownloadsTest::specializedResourcePreflightAndRetry()
+{
+    QTemporaryDir directory;
+    const auto zip = archiveBytes("Monaco_europe_2.wiki.obf", mapBytes, false);
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto archivePath = directory.filePath(QStringLiteral("wiki.zip"));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><wiki type=\"wikimap\" name=\"Monaco_europe_2.wiki.obf.zip\" contentSize=\""
+        + QByteArray::number(mapBytes.size()) + "\" containerSize=\"" + QByteArray::number(zip.size())
+        + "\"/></osmand_regions>", true)));
+    QVERIFY(writeFile(archivePath, zip));
+    const auto target = directory.filePath(QStringLiteral("Monaco_europe.wiki.obf"));
+    QVERIFY(writeFile(target, "previous"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+    downloads.setSettings(settings);
+    downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size() - 1); });
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    const auto id = QStringLiteral("Monaco_europe_2.wiki.obf.zip");
+    downloads.download(id);
+    QVERIFY(downloads.error().contains(QStringLiteral("Not enough space")));
+    QCOMPARE(downloads.recoverableDownload(), id);
+    QFile old(target);
+    QVERIFY(old.open(QIODevice::ReadOnly));
+    QCOMPARE(old.readAll(), QByteArray("previous"));
+    old.close();
+    downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size() + mapBytes.size()); });
+    QVERIFY(downloads.retryRecoverableDownload());
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(downloads.recoverableDownload().isEmpty());
+    QVERIFY(old.open(QIODevice::ReadOnly));
+    QCOMPARE(old.readAll(), mapBytes);
+}
+
+void MapDownloadsTest::failedPartialDownloadAndCancellation()
+{
+    QTemporaryDir directory;
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto archivePath = directory.filePath(QStringLiteral("partial.zip"));
+    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
+    QVERIFY(writeFile(indexPath, catalog(zip.size(), mapTimestamp, mapBytes.size())));
+    QVERIFY(writeFile(archivePath, zip.left(zip.size() / 2)));
+    QVERIFY(writeFile(directory.filePath(fileName), "previous"));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+        downloads.setSettings(settings);
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        downloads.download(archiveName);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QCOMPARE(downloads.recoverableDownload(), archiveName);
+        QFile old(directory.filePath(fileName));
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("previous"));
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+        downloads.setSettings(settings);
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(writeFile(archivePath, zip));
+        QVERIFY(downloads.retryRecoverableDownload());
+        downloads.cancel();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(downloads.recoverableDownload().isEmpty());
+        QFile old(directory.filePath(fileName));
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("previous"));
+    }
+}
+
+void MapDownloadsTest::retriesNetworkFailureAfterRestart()
+{
+    QTemporaryDir directory;
+    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(indexPath, catalog(zip.size(), mapTimestamp, mapBytes.size())));
+    QVERIFY(writeFile(directory.filePath(fileName), "previous"));
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    bool fail = true;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            socket->readAll();
+            if (fail)
+                socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            else
+                socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(zip.size())
+                              + "\r\nConnection: close\r\n\r\n" + zip);
+            socket->disconnectFromHost();
+        });
+    });
+    const QUrl endpoint(QStringLiteral("http://127.0.0.1:%1/download").arg(server.serverPort()));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), endpoint);
+        downloads.setSettings(settings);
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        downloads.download(archiveName);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QCOMPARE(downloads.recoverableDownload(), archiveName);
+    }
+    fail = false;
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), endpoint);
+        downloads.setSettings(settings);
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(downloads.retryRecoverableDownload());
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QVERIFY(downloads.recoverableDownload().isEmpty());
+        QFile installed(directory.filePath(fileName));
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), mapBytes);
+    }
 }
 
 void MapDownloadsTest::downloadsWithUnknownCatalogSizes()
