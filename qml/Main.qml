@@ -3810,10 +3810,25 @@ Kirigami.ApplicationWindow {
             id: map
             anchors.fill: parent
             focus: true
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTr("Map")
+            Accessible.description: root.navigationInfo?.enabled
+                                    ? qsTr("Activate to announce navigation information.") : ""
+            Accessible.onPressAction: {
+                if (root.navigationInfo?.enabled)
+                    root.navigationInfo.requestNavigationHint()
+            }
             Keys.onPressed: event => {
                 if (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.KeypadModifier
                         && event.modifiers !== Qt.ShiftModifier)
                     return
+                if (root.navigationInfo?.enabled
+                        && (event.key === Qt.Key_Space || event.key === Qt.Key_Return
+                            || event.key === Qt.Key_Enter)) {
+                    root.navigationInfo.requestNavigationHint()
+                    event.accepted = true
+                    return
+                }
                 const keys = { [Qt.Key_Up]: "Up", [Qt.Key_Down]: "Down",
                                [Qt.Key_Left]: "Left", [Qt.Key_Right]: "Right",
                                [Qt.Key_Plus]: "Plus", [Qt.Key_Equal]: "Equals",

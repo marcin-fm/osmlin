@@ -281,6 +281,31 @@ void MapViewTest::vibratesWhenLeavingAccessibleHeading()
     profiles.setActive(original);
     QVERIFY(info.directionHaptics());
     QVERIFY(info.directionAudio());
+
+    // Android follows the next maneuver while guiding, and the final destination
+    // otherwise. A new maneuver must be aligned before it can trigger feedback.
+    planner.m_route = {{{0, 0}, {0.01, 0}, {0.01, 0.01}},
+                       {{{0.01, 0}, QStringLiteral("Turn left"), 100, 1},
+                        {{0.01, 0.01}, QStringLiteral("Arrive"), 100, 2}}};
+    planner.m_end = {0.01, 0.01};
+    planner.m_destinationSet = true;
+    planner.m_state = RoutePlanner::Ready;
+    planner.startGuidance();
+    planner.m_latestProgress.immediateStep = 0;
+    QCOMPARE(planner.accessibilityDirectionTarget(), QGeoCoordinate(0, 0.01));
+    const auto previousCues = cues.size();
+    info.updateHeading(90);
+    info.updateHeading(180);
+    QTRY_COMPARE(cues.size(), previousCues + 1);
+    planner.m_latestProgress.immediateStep = 1;
+    info.updateHeading(180);
+    QCOMPARE(cues.size(), previousCues + 1);
+    const auto nextBearing = location.fix().coordinate().azimuthTo(planner.accessibilityDirectionTarget());
+    info.updateHeading(nextBearing);
+    info.updateHeading(nextBearing + 90);
+    QTRY_COMPARE(cues.size(), previousCues + 2);
+    planner.stopGuidance();
+    QCOMPARE(planner.accessibilityDirectionTarget(), QGeoCoordinate(0.01, 0.01));
 }
 
 void MapViewTest::opensNavigationInformationWithTouch()
@@ -399,6 +424,15 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QTRY_VERIFY(!map->property("pickingRoutePoint").toBool());
+    auto *mapAccessible = QAccessible::queryAccessibleInterface(map);
+    QVERIFY(mapAccessible && mapAccessible->actionInterface());
+    QCOMPARE(mapAccessible->text(QAccessible::Name), QStringLiteral("Map"));
+    QVERIFY(mapAccessible->actionInterface()->actionNames().contains(QAccessibleActionInterface::pressAction()));
+    mapAccessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_COMPARE(requestedHints.size(), 2);
+    map->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(requestedHints.size(), 3);
     const auto hint = info.status().first();
     const auto hasVisibleText = [&hint](auto &&find, QQuickItem *parent) -> bool {
         if (parent->isVisible() && parent->property("text").toString() == hint)
