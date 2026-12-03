@@ -177,7 +177,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Handle account entitlement and service limitations through a suitable Linux flow.
 - [ ] **Complete OSM contribution workflows** — Android [OSM editing](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/osmedit/); osmlin [OsmNotes](src/editing/OsmNotes.cpp), [OsmPoiEdits](src/editing/OsmPoiEdits.cpp), [OsmGpxUpload](src/editing/OsmGpxUpload.cpp).
   - [ ] Fill remaining Android note, POI and GPX upload actions and offline-draft workflows.
-  - [ ] Keep failed or conflicting edits available for correction and retry.
+  - [x] Keep failed or conflicting edits available for correction and retry.
 
 ## Plugins and hardware
 
