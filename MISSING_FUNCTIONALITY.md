@@ -77,7 +77,7 @@ The source-port phase is complete when every item is checked and the final pass 
     - [ ] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
-  - [ ] Keep stale history entries and deleted source objects from opening misleading place details.
+  - [x] Keep stale history entries and deleted source objects from opening misleading place details.
 
 ## Map, resources and widgets
 
