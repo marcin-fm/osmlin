@@ -901,8 +901,17 @@ void MapViewTest::showsTravelArticleTrackWithTouch()
     saveScreenshot(window, QStringLiteral("phone-travel-track.png"));
 
     const auto article = guide.results().constFirst().toMap();
-    auto *closeTrack = window->findChild<QObject *>(QStringLiteral("closeTrackOverviewAction"));
-    QVERIFY(closeTrack && QMetaObject::invokeMethod(closeTrack, "trigger"));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, QPointF(24.15, 56.92), 12);
+    QTRY_VERIFY(!map->mapsLoading() && !map->mapName().isEmpty());
+    QTRY_VERIFY(item("showTrackOnMap") && item("showTrackOnMap")->isEnabled());
+    revealControl(item("showTrackOnMap"));
+    tap(item("showTrackOnMap"));
+    QTRY_VERIFY(tracks.isShown(0));
+    QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
+    waitForLayers(window);
+    tap(item("returnToTravelArticle"));
     QTRY_VERIFY(item("showTravelArticleTrack") && item("showTravelArticleTrack")->isVisible());
     waitForLayers(window);
     auto missing = article;

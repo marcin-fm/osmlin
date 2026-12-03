@@ -1351,7 +1351,11 @@ Kirigami.ApplicationWindow {
                     root.showPassiveNotification(qsTr("Could not save the article GPX."))
                     return
                 }
-                root.pageStack.layers.push(trackOverviewPage, {trackRow: row, title: title})
+                root.pageStack.layers.push(trackOverviewPage, {
+                    trackRow: row,
+                    title: title,
+                    travelContext: {article: articlePage.article, language: articlePage.language}
+                })
             }
             onParentRequested: title => {
                 guides.searchFor(title)
@@ -2364,6 +2368,7 @@ Kirigami.ApplicationWindow {
 
         TrackOverviewPage {
             id: overview
+            property var travelContext: null
             tracks: root.tracks
             osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
             profiles: root.profiles
@@ -2377,6 +2382,7 @@ Kirigami.ApplicationWindow {
             onShowOnMap: {
                 placePanel.dismiss()
                 map.showTrack(overview.trackRow)
+                root.travelReturnContext = overview.travelContext
                 root.pageStack.layers.clear()
             }
             onDirectionsRequested: (segment, route) => {

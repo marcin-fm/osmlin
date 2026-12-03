@@ -117,7 +117,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 
 - [ ] **Extend travel guides** — Android [wikivoyage](../OsmAnd/OsmAnd/src/net/osmand/plus/wikivoyage/); osmlin [TravelGuide](src/articles/TravelGuide.cpp), [TravelArticlePage](qml/articles/TravelArticlePage.qml).
   - [ ] Complete article navigation and linked content.
-    - [ ] Follow linked articles and GPX routes while retaining article context.
+    - [x] Follow linked articles and GPX routes while retaining article context.
     - [x] Handle article images and unavailable linked media.
   - [x] Finish saved destinations and regional downloads.
     - [x] Reopen a saved destination's route after restart without the originating book.
