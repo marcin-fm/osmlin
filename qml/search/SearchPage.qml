@@ -746,6 +746,10 @@ Kirigami.ScrollablePage {
                 if (next >= 0 && next < count) {
                     currentIndex = next
                     currentItem?.forceActiveFocus(Qt.TabFocusReason)
+                } else if (event.key === Qt.Key_Down && footerItem?.searchMoreButton.visible
+                           && footerItem.searchMoreButton.enabled) {
+                    positionViewAtEnd()
+                    footerItem.searchMoreButton.forceActiveFocus(Qt.TabFocusReason)
                 }
                 event.accepted = true
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -802,12 +806,14 @@ Kirigami.ScrollablePage {
                 text: qsTr("Search further")
                 Accessible.description: searchMoreEmptyMessage.visible ? searchMoreEmptyMessage.text : ""
                 Keys.onUpPressed: event => {
-                    if (list.count === 0) {
-                        query.forceActiveFocus(Qt.BacktabFocusReason)
-                        event.accepted = true
+                    if (list.count > 0) {
+                        list.currentIndex = list.count - 1
+                        list.positionViewAtIndex(list.currentIndex, ListView.Contain)
+                        list.currentItem?.forceActiveFocus(Qt.BacktabFocusReason)
                     } else {
-                        event.accepted = false
+                        query.forceActiveFocus(Qt.BacktabFocusReason)
                     }
+                    event.accepted = true
                 }
                 onClicked: page.search.searchMore()
             }
