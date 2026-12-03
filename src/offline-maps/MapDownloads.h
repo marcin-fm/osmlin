@@ -133,6 +133,7 @@ signals:
     void regionChanged();
     void downloadedRegionsChanged();
     void mapInstalled(const QUrl &file);
+    void transferFinished(const QString &error);
     void mapRemoved(const QUrl &file);
     void dueLiveUpdatesFinished();
 
@@ -165,7 +166,7 @@ private:
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
     void startDownload(const MapCatalog::Entry &entry);
     void finishDownload(QString error = {});
-    void finish(QString error = {});
+    void finish(QString error = {}, bool transfer = false);
     void consumeDownload();
     QStringList recoverableDownloads() const;
     void saveRecoverableDownloads(const QStringList &ids);

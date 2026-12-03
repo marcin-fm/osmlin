@@ -76,6 +76,15 @@ void BackgroundNotifications::remove(const QString &operation)
     send(operation);
 }
 
+void BackgroundNotifications::showResult(const QString &title, const QString &text)
+{
+    const QVariantMap hints{{QStringLiteral("desktop-entry"), QStringLiteral("osmlin")}};
+    auto message = QDBusMessage::createMethodCall(service, path, iface, QStringLiteral("Notify"));
+    message << QStringLiteral("osmlin") << uint(0) << QStringLiteral("osmlin")
+            << title << text.toHtmlEscaped() << QStringList{} << hints << -1;
+    m_bus.asyncCall(message);
+}
+
 void BackgroundNotifications::send(const QString &operation)
 {
     auto it = m_entries.find(operation);

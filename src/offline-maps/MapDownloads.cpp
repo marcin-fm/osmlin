@@ -1366,10 +1366,10 @@ void MapDownloads::finishDownload(QString error)
         startDownload(m_updateQueue.takeFirst());
         return;
     }
-    finish({});
+    finish({}, true);
 }
 
-void MapDownloads::finish(QString error)
+void MapDownloads::finish(QString error, bool transfer)
 {
     if (m_reply) {
         m_reply->deleteLater();
@@ -1403,6 +1403,8 @@ void MapDownloads::finish(QString error)
             readLiveSchedule(check), m_error.isEmpty() && !m_cancelled);
         writeLiveSchedule(check, next);
     }
+    if (transfer && !m_cancelled && !m_liveOneShot)
+        emit transferFinished(m_error);
     emit stateChanged();
     if (m_liveOneShot)
         m_liveTimer.start(0);

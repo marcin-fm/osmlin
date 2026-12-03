@@ -16,15 +16,17 @@ public:
     QString body;
     QVariantMap hints;
     uint closedId = 0;
+    int timeout = 0;
 public slots:
     uint Notify(const QString &, uint replace, const QString &, const QString &, const QString &text,
-                const QStringList &buttons, const QVariantMap &values, int)
+                const QStringList &buttons, const QVariantMap &values, int expiry)
     {
         ++calls;
         replacement = replace;
         actions = buttons;
         body = text;
         hints = values;
+        timeout = expiry;
         return replace ? replace : 42;
     }
     void CloseNotification(uint id) { closedId = id; }
@@ -69,6 +71,12 @@ private slots:
         QCOMPARE(fixture.replacement, 0u);
         notifications.remove("download");
         QTRY_COMPARE(fixture.closedId, 42u);
+        notifications.showResult("Download failed", "<invalid map>");
+        QTRY_COMPARE(fixture.calls, 4);
+        QCOMPARE(fixture.replacement, 0u);
+        QCOMPARE(fixture.body, QStringLiteral("&lt;invalid map&gt;"));
+        QVERIFY(!fixture.hints.contains("resident"));
+        QCOMPARE(fixture.timeout, -1);
         bus.unregisterObject(QStringLiteral("/org/freedesktop/Notifications"));
         bus.unregisterService(QStringLiteral("org.freedesktop.Notifications"));
     }

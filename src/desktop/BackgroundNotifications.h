@@ -16,6 +16,7 @@ public:
     Q_INVOKABLE void update(const QString &operation, const QString &title, const QString &text,
                             const QStringList &actions, int progress = -1);
     Q_INVOKABLE void remove(const QString &operation);
+    Q_INVOKABLE void showResult(const QString &title, const QString &text);
 signals:
     void action(const QString &operation, const QString &action);
     void unavailable(const QString &message);

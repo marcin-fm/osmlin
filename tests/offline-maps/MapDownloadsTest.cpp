@@ -504,11 +504,14 @@ void MapDownloadsTest::failedPartialDownloadAndCancellation()
         QSettings settings(settingsPath, QSettings::IniFormat);
         MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
         downloads.setSettings(settings);
+        QSignalSpy transferFinished(&downloads, &MapDownloads::transferFinished);
         downloads.refresh();
         QTRY_VERIFY(downloads.activity().isEmpty());
         downloads.download(archiveName);
         QTRY_VERIFY(downloads.activity().isEmpty());
         QVERIFY(!downloads.error().isEmpty());
+        QCOMPARE(transferFinished.size(), 1);
+        QCOMPARE(transferFinished.constFirst().constFirst().toString(), downloads.error());
         QCOMPARE(downloads.recoverableDownload(), archiveName);
         QFile old(directory.filePath(fileName));
         QVERIFY(old.open(QIODevice::ReadOnly));
@@ -521,9 +524,11 @@ void MapDownloadsTest::failedPartialDownloadAndCancellation()
         downloads.refresh();
         QTRY_VERIFY(downloads.activity().isEmpty());
         QVERIFY(writeFile(archivePath, zip));
+        QSignalSpy transferFinished(&downloads, &MapDownloads::transferFinished);
         QVERIFY(downloads.retryRecoverableDownload());
         downloads.cancel();
         QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(transferFinished.isEmpty());
         QVERIFY(downloads.recoverableDownload().isEmpty());
         QFile old(directory.filePath(fileName));
         QVERIFY(old.open(QIODevice::ReadOnly));
@@ -1023,9 +1028,12 @@ void MapDownloadsTest::installsAndListsMap()
     downloads.setFilter(QStringLiteral("monaco"));
     QCOMPARE(downloads.rowCount(), 1);
 
+    QSignalSpy transferFinished(&downloads, &MapDownloads::transferFinished);
     downloads.download(archiveName);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(transferFinished.size(), 1);
+    QVERIFY(transferFinished.constFirst().constFirst().toString().isEmpty());
     const auto path = QDir(mapDirectory).filePath(fileName);
     QFile map(path);
     QVERIFY(map.open(QIODevice::ReadOnly));

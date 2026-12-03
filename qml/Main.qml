@@ -140,6 +140,11 @@ Kirigami.ApplicationWindow {
     }
     Connections {
         target: root.downloads
+        function onTransferFinished(error) {
+            if (root.backgroundNotifications && !root.quitAfterCancellation && (!root.visible || !root.active))
+                root.backgroundNotifications.showResult(
+                    error.length ? qsTr("Download failed") : qsTr("Download complete"), error)
+        }
         function onStateChanged() {
             root.updateBackgroundNotifications()
             if (root.downloads.error.length && !root.visible)
