@@ -97,4 +97,12 @@
 <message><source>Following maneuver: %1, %2</source><translation>Darauffolgendes Manöver: %1, %2</translation></message>
 <message><source>Following maneuver: %1</source><translation>Darauffolgendes Manöver: %1</translation></message>
 </context>
+<context><name>TracksPage</name>
+<message><source>Import tracks…</source><translation>Tracks importieren…</translation></message>
+<message><source>Import track</source><translation>Track importieren</translation></message>
+<message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>Trackdateien (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>
+</context>
+<context><name>Tracks</name>
+<message><source>Could not import the KML or KMZ file.</source><translation>Die KML- oder KMZ-Datei konnte nicht importiert werden.</translation></message>
+</context>
 </TS>

@@ -94,8 +94,12 @@ int main(int argc, char **argv)
         }
         return true;
     }();
+    const auto trackFilters = QCoreApplication::translate(
+        "TracksPage", "Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)");
+    const bool trackFilterTranslated = !trackFilters.startsWith(QStringLiteral("Track files"))
+        && trackFilters.endsWith(QStringLiteral("(*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)"));
     const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
-        && batchMessages && mainMessages && shareMessages && imageryMessages && maneuverMessages
+        && batchMessages && mainMessages && shareMessages && imageryMessages && maneuverMessages && trackFilterTranslated
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");
