@@ -167,19 +167,19 @@ void MapViewTest::persistsQuickActions()
     androidReloaded.setGpxSimulationQuickAction({{QStringLiteral("selected"), true},
         {QStringLiteral("file"), QStringLiteral("/test/route.gpx")},
         {QStringLiteral("speedup"), 2.5}, {QStringLiteral("cutoff"), 120}});
-    ApplicationProfiles optionsReloaded(settings);
-    QVERIFY(!optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.directions")));
-    QVERIFY(optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.destination.add")));
-    QVERIFY(optionsReloaded.navigationQuickActionConfirmStop());
-    QCOMPARE(optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("file")).toString(), QStringLiteral("/test/route.gpx"));
-    QCOMPARE(optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("speedup")).toDouble(), 2.5);
-    QCOMPARE(optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("cutoff")).toInt(), 120);
-    optionsReloaded.setGpxSimulationQuickAction({{QStringLiteral("speedup"), 9}});
-    QCOMPARE(optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("speedup")).toDouble(), 2.5);
-    optionsReloaded.setActive(QStringLiteral("bicycle"));
-    QVERIFY(optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.directions")));
-    QVERIFY(!optionsReloaded.navigationQuickActionConfirmStop());
-    QVERIFY(!optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("selected")).toBool());
+    ApplicationProfiles navigationOptionsReloaded(settings);
+    QVERIFY(!navigationOptionsReloaded.navigationQuickActionManual(QStringLiteral("nav.directions")));
+    QVERIFY(navigationOptionsReloaded.navigationQuickActionManual(QStringLiteral("nav.destination.add")));
+    QVERIFY(navigationOptionsReloaded.navigationQuickActionConfirmStop());
+    QCOMPARE(navigationOptionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("file")).toString(), QStringLiteral("/test/route.gpx"));
+    QCOMPARE(navigationOptionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("speedup")).toDouble(), 2.5);
+    QCOMPARE(navigationOptionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("cutoff")).toInt(), 120);
+    navigationOptionsReloaded.setGpxSimulationQuickAction({{QStringLiteral("speedup"), 9}});
+    QCOMPARE(navigationOptionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("speedup")).toDouble(), 2.5);
+    navigationOptionsReloaded.setActive(QStringLiteral("bicycle"));
+    QVERIFY(navigationOptionsReloaded.navigationQuickActionManual(QStringLiteral("nav.directions")));
+    QVERIFY(!navigationOptionsReloaded.navigationQuickActionConfirmStop());
+    QVERIFY(!navigationOptionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("selected")).toBool());
     androidReloaded.setActive(QStringLiteral("bicycle"));
     for (const auto &id : androidNavigation)
         QVERIFY(!androidReloaded.quickActions().contains(id));
