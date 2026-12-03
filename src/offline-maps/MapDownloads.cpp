@@ -762,12 +762,11 @@ void MapDownloads::updateRows()
                     && MapCatalog::fileTitle(name).contains(m_wikipediaSearch, Qt::CaseInsensitive))
                     candidates.append(Row{{MapCatalog::fileTitle(name), {}, name, 0, 0, 0, m_selectionType}});
         }
-        if (!candidates.isEmpty()) {
-            m_rows = candidates;
-            endResetModel();
-            return;
-        }
-        catalogFiles.clear();
+        // An empty destination selection must stay empty: falling through to
+        // the general catalog presents unrelated regions as matches.
+        m_rows = candidates;
+        endResetModel();
+        return;
     }
     const auto filter = m_filter.simplified();
     if (m_view == AllMaps && filter.isEmpty() && !m_regions.isEmpty()) {

@@ -129,6 +129,16 @@ int main(int argc, char **argv)
     parser.addOption(downloadFixtureOption);
     parser.process(app);
     const bool liveUpdateOnly = parser.isSet(liveUpdateOption);
+    QUrl downloadFixture;
+    if (parser.isSet(downloadFixtureOption)) {
+        downloadFixture = QUrl(parser.value(downloadFixtureOption));
+        if (liveUpdateOnly || downloadFixture.scheme() != u"http"
+            || (downloadFixture.host() != u"127.0.0.1" && downloadFixture.host() != u"::1")
+            || !downloadFixture.userInfo().isEmpty() || downloadFixture.hasQuery() || downloadFixture.hasFragment()) {
+            qCritical("The download fixture must be a loopback HTTP URL used with the graphical app.");
+            return EXIT_FAILURE;
+        }
+    }
     QUrl liveFixture;
     if (parser.isSet(liveFixtureOption)) {
         liveFixture = QUrl(parser.value(liveFixtureOption));
@@ -382,7 +392,10 @@ ApplicationWindow {
         const auto endpoint = downloadFixture.isEmpty()
             ? QUrl(QStringLiteral("https://download.osmand.net/download"))
             : downloadFixture.resolved(QUrl(QStringLiteral("/download")));
-        MapDownloads downloads(dataDir.filePath(QStringLiteral("maps")), catalog, endpoint);
+        const auto liveIndex = downloadFixture.isEmpty()
+            ? QUrl(QStringLiteral("https://osmand.net/check_live"))
+            : downloadFixture.resolved(QUrl(QStringLiteral("/check_live")));
+        MapDownloads downloads(dataDir.filePath(QStringLiteral("maps")), catalog, endpoint, liveIndex);
         downloads.setSettings(settings);
         const auto installed = downloads.installedMaps();
         if (!maps.isEmpty()) {

@@ -42,6 +42,7 @@ private slots:
     void identifiesAvailableUpdates_data();
     void identifiesAvailableUpdates();
     void replacesMapAndClearsUpdate();
+    void identifiesWikipediaArticleUpdate();
     void updatesAllRegionsDespiteOneFailedDownload();
     void updateAllPreflightsAggregateSpace();
     void cancelUpdateLeavesInstalledMapUntouched();
@@ -92,7 +93,7 @@ void MapDownloadsTest::selectsStandardCoverageAndFallback()
     QCOMPARE(downloads.rowCount(), 1);
     QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Germany_europe.obf"));
     downloads.selectStandardMapAt(QPointF(0, 0), QStringLiteral("no match"));
-    QCOMPARE(downloads.rowCount(), 2);
+    QCOMPARE(downloads.rowCount(), 0);
 }
 
 void MapDownloadsTest::ranksWikipediaArticleCoverage()
@@ -150,7 +151,7 @@ void MapDownloadsTest::selectsWikipediaCoverageAndFallback()
     QCOMPARE(downloads.rowCount(), 1);
     QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Germany_europe.wiki.obf"));
     downloads.selectWikipediaAt(QPointF(0, 0), QStringLiteral("no match"));
-    QCOMPARE(downloads.rowCount(), 2);
+    QCOMPARE(downloads.rowCount(), 0);
     QVERIFY(downloads.activity().isEmpty());
 }
 
@@ -1152,6 +1153,30 @@ void MapDownloadsTest::replacesMapAndClearsUpdate()
     QVERIFY(map.open(QIODevice::ReadOnly));
     QCOMPARE(map.readAll(), mapBytes);
     QCOMPARE(map.fileTime(QFileDevice::FileModificationTime).toMSecsSinceEpoch(), mapTimestamp);
+}
+
+void MapDownloadsTest::identifiesWikipediaArticleUpdate()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("Monaco_europe.wiki.obf"));
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(path, mapWithDate(mapTimestamp - 60000)));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><wiki type=\"wikimap\" name=\"Monaco_europe_2.wiki.obf.zip\" timestamp=\""
+        + QByteArray::number(mapTimestamp) + "\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
+    const int x = point.x, y = point.y;
+    downloads.setRegions({{QStringLiteral("monaco"), {}, QStringLiteral("Monaco"),
+                           QStringLiteral("Monaco_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    downloads.refresh();
+    QTRY_COMPARE(downloads.updateCount(), 1);
+    downloads.selectWikipediaAt(QPointF(2.0, 48.0), {});
+    QCOMPARE(downloads.rowCount(), 1);
+    QVERIFY(downloads.data(downloads.index(0), downloads.roleNames().key("updateAvailable")).toBool());
 }
 
 void MapDownloadsTest::updatesAllRegionsDespiteOneFailedDownload()

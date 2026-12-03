@@ -561,6 +561,7 @@ Kirigami.ScrollablePage {
         }
 
         Kirigami.PlaceholderMessage {
+            objectName: "offlineMapsEmpty"
             anchors.centerIn: parent
             width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, implicitWidth)
             visible: list.count === 0 && !page.downloads.activity.length
