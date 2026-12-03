@@ -332,6 +332,7 @@ QQC.Pane {
         }
 
         QQC.Label {
+            id: openingHoursLabel
             objectName: "poiOpeningHours"
             Layout.fillWidth: true
             visible: (panel.osmPoi.openingHours ?? "").length > 0
@@ -345,6 +346,9 @@ QQC.Pane {
                 return (panel.osmPoi.openNow ? qsTr("Open now") : qsTr("Closed now")) + "\n" + hours
             }
             wrapMode: Text.Wrap
+            TapHandler {
+                onLongPressed: panel.copyRequested(openingHoursLabel.text)
+            }
         }
 
         Repeater {

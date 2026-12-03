@@ -800,11 +800,31 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QTRY_VERIFY(item(QStringLiteral("placePanel")) && item(QStringLiteral("placePanel"))->isVisible());
     const auto hours = [&] { return item(QStringLiteral("poiOpeningHours")); };
     QTRY_VERIFY(hours() && hours()->isVisible());
+    waitForLayers(window);
+    QTest::qWait(500);
     const auto hoursText = hours()->property("text").toString();
     QVERIFY(hoursText.endsWith(schedule));
     QVERIFY(hoursText.startsWith(QStringLiteral("Open now\n"))
             || hoursText.startsWith(QStringLiteral("Closed now\n")));
     saveScreenshot(window, QStringLiteral("phone-search-poi-opening-hours.png"));
+    revealControl(hours());
+    QGuiApplication::clipboard()->clear();
+    const auto hoursPosition = sceneCenter(hours());
+    QTest::touchEvent(window, touch).press(0, hoursPosition, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), hoursText);
+    QTest::touchEvent(window, touch).release(0, hoursPosition, window);
+
+    auto *panel = item(QStringLiteral("placePanel"));
+    QVERIFY(panel->setProperty("osmPoi", QVariantMap{{QStringLiteral("openingHours"), QStringLiteral("unknown")}}));
+    QTRY_COMPARE(hours()->property("text").toString(), QStringLiteral("Opening hours: unknown"));
+    revealControl(hours());
+    QGuiApplication::clipboard()->clear();
+    const auto unknownPosition = sceneCenter(hours());
+    QTest::touchEvent(window, touch).press(0, unknownPosition, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("Opening hours: unknown"));
+    QTest::touchEvent(window, touch).release(0, unknownPosition, window);
+    QVERIFY(panel->setProperty("osmPoi", QVariantMap{}));
+    QTRY_VERIFY(!hours()->isVisible());
 }
 
 void MapViewTest::storesCustomPoiFilters()
