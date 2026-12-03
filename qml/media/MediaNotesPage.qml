@@ -80,16 +80,12 @@ Kirigami.ScrollablePage {
         mediaNotes.refresh()
     }
     onSortReferenceChanged: mediaNotes?.setSortReference(sortReference)
-    onNoteIdChanged: player.source = ""
-    onVisibleChanged: {
-        if (!visible)
-            player.source = ""
-    }
-
     MediaPlayer {
         id: player
         audioOutput: AudioOutput {}
         videoOutput: videoPreview
+        source: page.visible && page.note && page.note.type !== "Photo"
+            ? page.mediaNotes.localUrl(page.noteId) : ""
     }
 
     QQC.Dialog {
@@ -240,7 +236,7 @@ Kirigami.ScrollablePage {
                 objectName: "confirmMediaNoteDelete"
                 text: qsTr("Delete")
                 onClicked: {
-                    player.source = ""
+                    player.stop()
                     if (page.mediaNotes.removeNote(page.noteId))
                         page.noteId = ""
                     deleteDialog.close()
@@ -383,9 +379,12 @@ Kirigami.ScrollablePage {
             QQC.Label {
                 objectName: "mediaNoteResolution"
                 Layout.fillWidth: true
-                visible: photoPreview.visible && photoPreview.status === Image.Ready
+                readonly property var resolution: photoPreview.visible && photoPreview.status === Image.Ready
+                    ? photoPreview.sourceSize : videoPreview.visible
+                    ? player.metaData.value(MediaMetaData.Resolution) : undefined
+                visible: !!resolution && resolution.width > 0 && resolution.height > 0
                 text: visible ? qsTr("Resolution: %1 × %2")
-                    .arg(photoPreview.sourceSize.width).arg(photoPreview.sourceSize.height) : ""
+                    .arg(resolution.width).arg(resolution.height) : ""
             }
             VideoOutput {
                 id: videoPreview
@@ -407,11 +406,8 @@ Kirigami.ScrollablePage {
                         page.mediaNotes.openFile(page.noteId)
                     } else if (player.playbackState === MediaPlayer.PlayingState) {
                         player.pause()
-                    } else {
-                        if (player.source.toString().length === 0)
-                            player.source = page.mediaNotes.localUrl(page.noteId)
-                        if (player.source.toString().length > 0)
-                            player.play()
+                    } else if (player.source.toString().length > 0) {
+                        player.play()
                     }
                 }
             }
@@ -427,6 +423,7 @@ Kirigami.ScrollablePage {
                 Accessible.name: qsTr("Seek media")
             }
             QQC.Label {
+                objectName: "mediaNotePlaybackTime"
                 visible: page.note !== undefined && page.note.type !== "Photo"
                 text: {
                     function clock(ms) {

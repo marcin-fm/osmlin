@@ -806,6 +806,19 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     tap(sceneCenter(item("mediaAttachedFavorite")));
     QTRY_VERIFY(QLineF(map->center(), favoriteLocation).length() < 0.00005);
+
+    const auto videoFixture = QFINDTESTDATA("../../fixtures/media-details.webm");
+    QVERIFY(!videoFixture.isEmpty());
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(videoFixture)));
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *videoPage = item("mediaNotesPage");
+    QTRY_VERIFY(videoPage && videoPage->isVisible());
+    QVERIFY(videoPage->setProperty("noteId", QStringLiteral("media-details.webm")));
+    QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
+    QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 64 × 48"));
+    QCOMPARE(item("mediaNotePlaybackTime")->property("text").toString(), QStringLiteral("0:00 / 0:02"));
+    QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     QVERIFY(plugins.setEnabled(id, false));
     QCOMPARE(map->mediaNotes(), nullptr);
     QVERIFY(notes.showOnMap());
