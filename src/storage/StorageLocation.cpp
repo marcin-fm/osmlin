@@ -165,6 +165,7 @@ bool StorageLocation::migrate()
     m_busy = true;
     m_progress = 0;
     m_currentFile.clear();
+    m_error.clear();
     const auto generation = ++m_copyGeneration;
     emit changed();
     QFutureWatcher<StorageCopy::Result> watcher;
