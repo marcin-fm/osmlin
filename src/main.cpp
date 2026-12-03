@@ -504,7 +504,6 @@ int main(int argc, char **argv)
                     liveMonitoring.reportFix(fix, recorder.minimumDistance(), navigation);
                 });
                 const auto speak = [&](const QString &text) {
-                    screenWake.instruction();
                     if (text.isEmpty())
                         return;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
@@ -533,7 +532,15 @@ int main(int argc, char **argv)
 #endif
                     }
                 };
-                QObject::connect(planner, &RoutePlanner::speak, &engine, speak);
+                QObject::connect(planner, &RoutePlanner::speak, &engine, [&](const QString &text) {
+                    if (!text.isEmpty() && planner->guiding())
+                        screenWake.instruction();
+                    speak(text);
+                });
+                QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&] {
+                    if (!planner->guiding())
+                        screenWake.clearInstruction();
+                });
                 QObject::connect(&navigationInfo, &NavigationInfo::announce, &engine, speak);
                 QObject::connect(planner, &RoutePlanner::stopSpeaking, &engine, [&] {
                     if (speech)

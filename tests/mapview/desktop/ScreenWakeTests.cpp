@@ -54,6 +54,19 @@ void MapViewTest::screenWakeProfilesAndRelease()
         wake.setVisible(false);
         QCOMPARE(backend.releases, 4);
     }
+    backend.available = true;
+    profiles.setSystemScreenTimeout(true);
+    {
+        ScreenWake wake(profiles, backend);
+        wake.setVisible(true);
+        wake.instruction();
+        QCOMPARE(backend.attempts, 6);
+        wake.clearInstruction();
+        QCOMPARE(backend.releases, 5);
+        wake.instruction();
+        QCOMPARE(backend.attempts, 7);
+    }
+    QCOMPARE(backend.releases, 6);
     ApplicationProfiles reloaded(settings);
     QVERIFY(reloaded.screenWakeInstructions());
 }

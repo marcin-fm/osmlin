@@ -21,6 +21,7 @@ public:
     ~ScreenWake() override;
     void setVisible(bool visible);
     void instruction();
+    void clearInstruction();
     void interaction();
 
 private:

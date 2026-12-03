@@ -74,6 +74,12 @@ void ScreenWake::instruction()
     refresh();
 }
 
+void ScreenWake::clearInstruction()
+{
+    m_instructionTimer.stop();
+    refresh();
+}
+
 void ScreenWake::refresh()
 {
     const bool wanted = m_visible && ((!m_profiles.systemScreenTimeout()
