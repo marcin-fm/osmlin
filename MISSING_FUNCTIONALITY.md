@@ -28,7 +28,7 @@ The source-port phase is complete when every item is checked and the final pass 
     - [ ] Verify progress and cancellation from the storage settings screen.
     - [ ] Recover from insufficient space, inaccessible destinations and interrupted moves.
     - [ ] Reopen installed maps, tracks, favorites and plugin resources after restart.
-  - [ ] Select and migrate a separate media-note location while preserving library references.
+  - [x] Select and migrate a separate media-note location while preserving library references.
 - [x] **Provide in-app help** — Android [help screens](../OsmAnd/OsmAnd/src/net/osmand/plus/help/).
   - [x] Make help discoverable and its topics browsable and searchable.
   - [x] Open topic links and handle unavailable network content.
