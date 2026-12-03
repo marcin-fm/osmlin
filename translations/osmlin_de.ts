@@ -3,6 +3,9 @@
 <TS version="2.1" language="de">
 <context><name>Main</name>
 <message><source>Search</source><translation>Suchen</translation></message>
+<message><source>Configure map</source><translation>Karte konfigurieren</translation></message>
+<message><source>My Places</source><translation>Meine Orte</translation></message>
+<message><source>Plan a route</source><translation>Route planen</translation></message>
 <message><source>Cancel</source><translation>Abbrechen</translation></message>
 <message><source>Save</source><translation>Speichern</translation></message>
 <message><source>Favorites</source><translation>Favoriten</translation></message>

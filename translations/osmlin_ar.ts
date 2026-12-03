@@ -3,6 +3,9 @@
 <TS version="2.1" language="ar">
 <context><name>Main</name>
 <message><source>Search</source><translation>بحث</translation></message>
+<message><source>Configure map</source><translation>ضبط الخريطة</translation></message>
+<message><source>My Places</source><translation>المعالم المفضلة</translation></message>
+<message><source>Plan a route</source><translation>تخطيط الطريق</translation></message>
 <message><source>Cancel</source><translation>إلغاء</translation></message>
 <message><source>Save</source><translation>حفظ</translation></message>
 <message><source>Favorites</source><translation>المفضلة</translation></message>
