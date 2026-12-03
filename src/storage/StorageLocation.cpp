@@ -159,6 +159,8 @@ bool StorageLocation::migrate()
         return false;
     }
     const QString target = QDir(parent).filePath(name);
+    const QByteArray sourceDevice = QStorageInfo(source).device();
+    std::atomic_bool disconnected{false};
     m_cancel.store(false);
     m_busy = true;
     m_progress = 0;
@@ -166,13 +168,20 @@ bool StorageLocation::migrate()
     QFutureWatcher<StorageCopy::Result> watcher;
     QEventLoop loop;
     connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
-    watcher.setFuture(QtConcurrent::run([this, source, target] {
-        return StorageCopy::copy(source, target, [this](qint64 copied, qint64 total, const QString &file) {
+    watcher.setFuture(QtConcurrent::run([this, source, target, parent, device, sourceDevice, &disconnected] {
+        return StorageCopy::copy(source, target, [this, source, parent, device, sourceDevice, &disconnected]
+                                 (qint64 copied, qint64 total, const QString &file) {
+            if (!availableOnDevice(source, sourceDevice) || !availableOnDevice(parent, device)) {
+                disconnected.store(true);
+                return false;
+            }
             const double value = total > 0 ? double(copied) / double(total) : 1;
             QMetaObject::invokeMethod(this, [this, value, file] {
-                m_progress = value;
-                m_currentFile = file;
-                emit changed();
+                if (m_busy) {
+                    m_progress = value;
+                    m_currentFile = file;
+                    emit changed();
+                }
             }, Qt::QueuedConnection);
             return !m_cancel.load();
         });
@@ -180,9 +189,12 @@ bool StorageLocation::migrate()
     if (!watcher.isFinished())
         loop.exec();
     const auto result = watcher.result();
-    if (!result.success || !availableOnDevice(parent, device)) {
+    if (!result.success || !availableOnDevice(source, sourceDevice) || !availableOnDevice(parent, device)) {
         m_busy = false;
-        setError(result.cancelled ? tr("Migration cancelled. Original files were retained.")
+        setError(disconnected.load() || !availableOnDevice(source, sourceDevice)
+                     || !availableOnDevice(parent, device)
+                 ? tr("The source or selected storage became unavailable. Original files were retained.")
+            : result.cancelled ? tr("Migration cancelled. Original files were retained.")
             : result.error.isEmpty() ? tr("The selected storage became unavailable.") : result.error);
         return false;
     }

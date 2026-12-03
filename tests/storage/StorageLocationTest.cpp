@@ -14,6 +14,7 @@ private slots:
     void interruptedCopyCanRetryAfterReopen();
     void separateMediaSurvivesDataMove();
     void rejectsUnavailableAndReentrantChanges();
+    void destinationDisappearsDuringCopy();
 };
 
 static void put(const QString &path, const QByteArray &data)
@@ -155,6 +156,31 @@ void StorageLocationTest::rejectsUnavailableAndReentrantChanges()
     });
     QVERIFY(location.migrate());
     QVERIFY(checked);
+}
+
+void StorageLocationTest::destinationDisappearsDuringCopy()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.path() + "/data/item", QByteArray(8 * 1024 * 1024, 'x'));
+    QSettings settings(root.path() + "/settings.ini", QSettings::IniFormat);
+    StorageLocation location(settings, root.path() + "/data");
+    QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
+    bool removed = false;
+    connect(&location, &StorageLocation::changed, &location, [&] {
+        if (location.busy() && !removed)
+            removed = QDir(root.path()).rename("destination", "disconnected");
+    });
+    QVERIFY(!location.migrate());
+    QVERIFY(removed);
+    QVERIFY(location.pending());
+    QCOMPARE(location.dataPath(), root.path() + "/data");
+    QVERIFY(location.error().contains("unavailable"));
+    QVERIFY(QFile::exists(root.path() + "/data/item"));
+    QVERIFY(QDir(root.path()).rename("disconnected", "destination"));
+    QVERIFY(location.migrate());
+    QVERIFY(QFile::exists(location.dataPath() + "/item"));
 }
 
 QTEST_GUILESS_MAIN(StorageLocationTest)
