@@ -4,7 +4,7 @@ A living source-port checklist for desktop Linux and Phosh. Unchecked items are 
 
 Add discoveries under the relevant branch and split broad work into concrete, independently deliverable outcomes. Tick completed leaves in place, keep unfinished siblings open, and tick a parent once all its children are complete.
 
-The source-port phase is complete when every item is checked and the final pass finds no missing source workflows. Visual parity is the next phase.
+Finish actionable source-port workflows before starting visual parity. Keep items that require external access or hardware open.
 
 ## Setup, storage and help
 
@@ -230,6 +230,7 @@ The source-port phase is complete when every item is checked and the final pass 
     - [x] Release inhibition on exit and continue when inhibition is refused.
     - [ ] Verify the actual compositor inhibition lifecycle on a Phosh device.
   - [ ] Ship remaining translations and support pluralization, RTL layouts and scalable text.
+    - [x] Localize offline-map batch results and deletion confirmation with plural forms.
   - [ ] Provide installable desktop and Phosh packages with required native libraries, resources and Qt/Kirigami dependencies.
     - [x] Build an x86-64 Fedora RPM with native libraries, runtime dependencies, and desktop and MIME integration.
     - [ ] Verify the package on a physical Phosh phone and provide a package for its architecture.
