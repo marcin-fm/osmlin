@@ -185,9 +185,10 @@ The source-port phase is complete when every item is checked and the final pass 
   - [ ] Preserve independently downloaded regions and their prior forecasts through failed updates.
 - [ ] **Extend external sensors** — Android [external sensors](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/externalsensors/); osmlin [CyclingSensor](src/sensors/CyclingSensor.cpp), [HeartRateSensor](src/sensors/HeartRateSensor.cpp).
   - [ ] Add Bluetooth running speed and cadence.
-    - [ ] Discover and save running devices independently of cycling devices.
-    - [ ] Decode measurements and include compatible fields in GPX recording.
+    - [x] Handle discovery results and retain running-device settings independently of cycling devices.
+    - [x] Decode measurements and include compatible fields in GPX recording.
       - [x] Decode running speed and cadence from Bluetooth Running Speed and Cadence measurements.
+    - [ ] Verify discovery, connection, and reconnect with a physical Bluetooth Running Speed and Cadence device.
   - [ ] Extend supported ANT+ devices beyond existing heart-rate support where Linux hardware access permits.
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
