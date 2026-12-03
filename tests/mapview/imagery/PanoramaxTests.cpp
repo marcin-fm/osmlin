@@ -130,6 +130,10 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
     QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
     QCOMPARE(layer.from(), QDate(2024, 7, 18));
+    server.usersBody = QByteArray(1024 * 1024, ' ') + R"({"features":[{"id":"other","name":"Other"}]})";
+    layer.lookupContributor(QStringLiteral("other"));
+    QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
+    QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
     server.usersBody = R"({"features":[{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
     server.requests.clear();
     QVERIFY(!layer.setFilters(QDate(2024, 7, 19), QDate(2024, 7, 18), false));

@@ -18,6 +18,7 @@ namespace {
 
 constexpr int MaxViewportTiles = 32;
 constexpr int CacheCost = 8 * 1024 * 1024;
+constexpr qsizetype MaxContributorResponse = 1024 * 1024;
 constexpr qsizetype MaxVisiblePictures = 4096;
 constexpr qsizetype MaxVisibleSequencePoints = 100000;
 constexpr double MaxLatitude = 85.0511287798066;
@@ -215,17 +216,25 @@ void StreetImageryLayer::lookupContributor(const QString &name)
     url.setQuery(query);
     QNetworkRequest request(url);
     request.setTransferTimeout(10000);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     auto *reply = m_network.get(request);
     m_contributorReply = reply;
     emit contributorLookupChanged();
-    connect(reply, &QNetworkReply::finished, this, [this, reply, queryText] {
+    auto body = std::make_shared<QByteArray>();
+    connect(reply, &QNetworkReply::readyRead, this, [reply, body] {
+        body->append(reply->read(MaxContributorResponse + 1 - body->size()));
+        if (body->size() > MaxContributorResponse)
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, body, queryText] {
         if (m_contributorReply != reply)
             return;
         m_contributorReply.clear();
-        const auto bytes = reply->read(1024 * 1024 + 1);
+        if (reply->isOpen() && body->size() <= MaxContributorResponse)
+            body->append(reply->read(MaxContributorResponse + 1 - body->size()));
         QJsonParseError error;
-        const auto document = QJsonDocument::fromJson(bytes, &error);
-        if (reply->error() != QNetworkReply::NoError || bytes.size() > 1024 * 1024
+        const auto document = QJsonDocument::fromJson(*body, &error);
+        if (reply->error() != QNetworkReply::NoError || body->size() > MaxContributorResponse
             || error.error != QJsonParseError::NoError || !document.isObject()
             || !document.object().value(QStringLiteral("features")).isArray()) {
             m_contributorLookupError = tr("Could not look up contributors. Your current filters are unchanged.");
