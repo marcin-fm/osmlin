@@ -993,6 +993,9 @@ QStringList ApplicationProfiles::quickActions() const
                                    QStringLiteral("tracks.showhide"),
                                   QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
                                   QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
+                                  QStringLiteral("daynight.switch"), QStringLiteral("map.scroll.up"),
+                                  QStringLiteral("map.scroll.down"), QStringLiteral("map.scroll.left"), QStringLiteral("map.scroll.right"),
+                                  QStringLiteral("mapoverlay.change"), QStringLiteral("mapunderlay.change"),
                                   QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
                                   QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
                                   QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
@@ -1001,7 +1004,10 @@ QStringList ApplicationProfiles::quickActions() const
                                   QStringLiteral("location.simulation"), QStringLiteral("navigation.view.showhide")};
     QStringList result;
     const auto saved = m_settings.value(QStringLiteral("quickActions/") + m_active + QStringLiteral("/list")).toStringList();
-    for (const auto &id : saved) {
+    for (const auto &savedId : saved) {
+        const auto id = savedId == QLatin1String("change.map.orientation") ? QStringLiteral("orientation")
+            : savedId == QLatin1String("map.zoom.in") ? QStringLiteral("zoomIn")
+            : savedId == QLatin1String("map.zoom.out") ? QStringLiteral("zoomOut") : savedId;
         if (supported.contains(id) && !result.contains(id))
             result.append(id);
     }
@@ -1022,6 +1028,9 @@ bool ApplicationProfiles::addQuickAction(const QString &id)
                                    QStringLiteral("tracks.showhide"),
                                   QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
                                   QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
+                                  QStringLiteral("daynight.switch"), QStringLiteral("map.scroll.up"),
+                                  QStringLiteral("map.scroll.down"), QStringLiteral("map.scroll.left"), QStringLiteral("map.scroll.right"),
+                                  QStringLiteral("mapoverlay.change"), QStringLiteral("mapunderlay.change"),
                                   QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
                                   QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
                                   QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
@@ -1050,7 +1059,8 @@ bool ApplicationProfiles::removeQuickAction(const QString &id)
 QStringList ApplicationProfiles::mapQuickActionChoices(const QString &id) const
 {
     if (id != QLatin1String("orientation") && id != QLatin1String("mapstyle.change")
-        && id != QLatin1String("mapsource.change") && id != QLatin1String("tracks.showhide"))
+        && id != QLatin1String("mapsource.change") && id != QLatin1String("mapoverlay.change")
+        && id != QLatin1String("mapunderlay.change") && id != QLatin1String("tracks.showhide"))
         return {};
     return m_settings.value(QStringLiteral("quickActions/%1/options/%2").arg(m_active, id)).toStringList();
 }
@@ -1058,7 +1068,8 @@ QStringList ApplicationProfiles::mapQuickActionChoices(const QString &id) const
 void ApplicationProfiles::setMapQuickActionChoices(const QString &id, const QStringList &choices)
 {
     if (id != QLatin1String("orientation") && id != QLatin1String("mapstyle.change")
-        && id != QLatin1String("mapsource.change") && id != QLatin1String("tracks.showhide"))
+        && id != QLatin1String("mapsource.change") && id != QLatin1String("mapoverlay.change")
+        && id != QLatin1String("mapunderlay.change") && id != QLatin1String("tracks.showhide"))
         return;
     auto unique = choices;
     unique.removeDuplicates();
@@ -1175,6 +1186,23 @@ void ApplicationProfiles::setGpxSimulationQuickAction(const QVariantMap &options
                                     {QStringLiteral("current"), options.value(QStringLiteral("current"), false).toBool()},
                                     {QStringLiteral("speedup"), speedup},
                                     {QStringLiteral("cutoff"), cutoff}});
+    emit quickActionsChanged();
+}
+
+bool ApplicationProfiles::mapQuickActionShowsDialog(const QString &id) const
+{
+    if (id != QLatin1String("mapstyle.change") && id != QLatin1String("mapsource.change")
+        && id != QLatin1String("mapoverlay.change") && id != QLatin1String("mapunderlay.change"))
+        return false;
+    return m_settings.value(QStringLiteral("quickActions/%1/dialog/%2").arg(m_active, id), false).toBool();
+}
+
+void ApplicationProfiles::setMapQuickActionShowsDialog(const QString &id, bool show)
+{
+    if (id != QLatin1String("mapstyle.change") && id != QLatin1String("mapsource.change")
+        && id != QLatin1String("mapoverlay.change") && id != QLatin1String("mapunderlay.change"))
+        return;
+    m_settings.setValue(QStringLiteral("quickActions/%1/dialog/%2").arg(m_active, id), show);
     emit quickActionsChanged();
 }
 

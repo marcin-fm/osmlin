@@ -354,6 +354,8 @@ private slots:
     void persistsAccessibilitySpeechRate();
     void changesAccessibilitySpeechRateWithTouch();
     void quickActionsWithTouch();
+    void mapModeQuickActionWithTouch();
+    void mapLayerQuickActionsWithTouch();
     void overlayQuickActionsWithTouch();
     void quickMapActions();
     void importsAndroidProfiles();

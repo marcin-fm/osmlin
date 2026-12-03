@@ -35,6 +35,7 @@ public:
     QString error() const { return m_error; }
     Q_INVOKABLE void refresh();
     Q_INVOKABLE bool install(const QString &name);
+    Q_INVOKABLE QVariantList installedSources() const;
     std::shared_ptr<OsmAnd::OnlineRasterMapLayerProvider> provider(const QString &name);
 
 signals:
