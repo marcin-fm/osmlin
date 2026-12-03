@@ -92,6 +92,8 @@ struct Lane {
     bool recommended = false;
 };
 
+QStringList laneInstructions(const Lane &lane);
+
 struct Step {
     QPointF location;
     QString instruction;

@@ -10,6 +10,7 @@
 #include "tracks/TrackStartPointFinder.h"
 
 #include <QByteArray>
+#include <QAccessible>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -590,6 +591,12 @@ void MapViewTest::showsSilentTurnLanesDuringGuidance()
     QCOMPARE(directions.size(), 4);
     QCOMPARE(directions.first().toMap().value(QStringLiteral("turns")).toStringList(),
              QStringList({QStringLiteral("C"), QStringLiteral("TL"), QStringLiteral("KR")}));
+    auto *firstLane = sceneItem(window->contentItem(), QStringLiteral("navigationLane-0"));
+    QVERIFY(firstLane);
+    const auto *accessibleLane = QAccessible::queryAccessibleInterface(firstLane);
+    QVERIFY(accessibleLane);
+    QCOMPARE(accessibleLane->text(QAccessible::Name), QStringLiteral("Recommended lane 1"));
+    QCOMPARE(accessibleLane->text(QAccessible::Description), QStringLiteral("Go ahead, Turn left, Keep right"));
     QCOMPARE(planner->navigation().value(QStringLiteral("turn")).toString(), QStringLiteral("TL"));
     saveScreenshot(window, QStringLiteral("phone-lane-guidance.png"));
     source->report({0.012, 0}, 3, 10, 90);

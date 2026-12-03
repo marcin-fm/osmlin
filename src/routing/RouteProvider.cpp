@@ -1599,6 +1599,18 @@ static RouteProvider::Route calculateStraightRoute(const QPointF &start, const Q
     return route;
 }
 
+QStringList RouteProvider::laneInstructions(const Lane &lane)
+{
+    QStringList instructions;
+    for (const auto &code : lane.turns) {
+        auto turn = TurnType::fromString(code.toStdString(), false);
+        const auto text = instruction(turn);
+        if (!text.isEmpty() && !instructions.contains(text))
+            instructions.append(text);
+    }
+    return instructions;
+}
+
 RouteProvider::Route RouteProvider::calculate(const QList<QUrl> &maps, const QPointF &start,
                                               const QPointF &end, const QString &profile,
                                               const QList<QPointF> &stops, const Options &options,

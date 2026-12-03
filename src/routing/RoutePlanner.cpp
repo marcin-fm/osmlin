@@ -2401,6 +2401,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
                     QVariantList lanes;
                     for (const auto &lane : step.lanes)
                         lanes.append(QVariantMap{{QStringLiteral("turns"), lane.turns},
+                                                 {QStringLiteral("instructions"), RouteProvider::laneInstructions(lane)},
                                                  {QStringLiteral("recommended"), lane.recommended}});
                     navigation.insert(QStringLiteral("lanes"), lanes);
                     navigation.insert(QStringLiteral("laneDistance"), formatDistance(progress.nextTurn));

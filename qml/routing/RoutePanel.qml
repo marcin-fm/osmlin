@@ -337,14 +337,19 @@ QQC.Pane {
                     model: panel.planner.navigation.lanes ?? []
                     Item {
                         id: lane
+                        objectName: "navigationLane-" + index
                         required property var modelData
+                        required property int index
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 1.65
                         Layout.maximumWidth: Layout.preferredWidth
                         Layout.preferredHeight: Layout.preferredWidth
                         Accessible.role: Accessible.Graphic
-                        Accessible.name: modelData.recommended ? qsTr("Recommended lane") : qsTr("Other lane")
+                        Accessible.name: modelData.recommended
+                            ? qsTr("Recommended lane %1").arg(index + 1)
+                            : qsTr("Lane %1").arg(index + 1)
+                        Accessible.description: modelData.instructions.join(", ")
 
                         Repeater {
                             model: lane.modelData.turns
