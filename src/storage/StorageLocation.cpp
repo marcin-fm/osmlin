@@ -110,11 +110,21 @@ bool StorageLocation::schedule(const QUrl &directory, bool media)
             return false;
         }
     }
+    const auto oldParent = m_settings.value(pendingParent);
+    const auto oldMedia = m_settings.value(pendingMedia);
+    const auto oldDevice = m_settings.value(QStringLiteral("storage/pendingDevice"));
     m_settings.setValue(pendingParent, to);
     m_settings.setValue(pendingMedia, media);
     m_settings.setValue(QStringLiteral("storage/pendingDevice"), QStorageInfo(to).device());
     m_settings.sync();
     if (m_settings.status() != QSettings::NoError) {
+        const auto restore = [this](const QString &key, const QVariant &value) {
+            if (value.isValid()) m_settings.setValue(key, value);
+            else m_settings.remove(key);
+        };
+        restore(pendingParent, oldParent);
+        restore(pendingMedia, oldMedia);
+        restore(QStringLiteral("storage/pendingDevice"), oldDevice);
         setError(tr("Could not save the requested storage change."));
         return false;
     }
