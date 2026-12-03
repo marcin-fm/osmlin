@@ -1288,11 +1288,18 @@ QList<Tracks::WaypointPin> Tracks::visibleWaypointPins() const
         if (!track.shown)
             continue;
         const auto waypoints = track.overview.value(QStringLiteral("waypoints")).toList();
+        const auto groupStyles = track.overview.value(QStringLiteral("waypointGroupAppearance")).toMap();
         for (const auto &entry : waypoints) {
             const auto waypoint = entry.toMap();
             if (track.hiddenWaypointGroups.contains(waypoint.value(QStringLiteral("category")).toString()))
                 continue;
-            pins.append({waypoint.value(QStringLiteral("location")).toPointF(), track.file, waypoint});
+            auto rendered = waypoint;
+            const auto group = groupStyles.value(waypoint.value(QStringLiteral("category")).toString()).toMap();
+            for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")}) {
+                rendered.insert(QStringLiteral("effective_") + key,
+                                waypoint.value(key).toString().isEmpty() ? group.value(key) : waypoint.value(key));
+            }
+            pins.append({waypoint.value(QStringLiteral("location")).toPointF(), track.file, rendered});
         }
     }
     return pins;
@@ -2133,9 +2140,18 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     }
     QVariantList waypoints;
     QList<QGeoCoordinate> waypointCoordinates;
+    QVariantMap groupAppearance;
     for (auto group = document->pointsGroups.cbegin(); group != document->pointsGroups.cend(); ++group) {
-        if (group.value() && group.value()->hidden)
+        if (!group.value())
+            continue;
+        if (group.value()->hidden)
             result.hiddenWaypointGroups.insert(group.key());
+        const auto &style = *group.value();
+        groupAppearance.insert(group.key(), QVariantMap{
+            {QStringLiteral("color"), style.color == OsmAnd::ColorARGB()
+                 ? QString() : QColor::fromRgba(style.color.argb).name(QColor::HexArgb)},
+            {QStringLiteral("icon"), style.iconName},
+            {QStringLiteral("background"), style.backgroundType}});
     }
     for (int index = 0; index < document->points.size(); ++index) {
         const auto &point = document->points.at(index);
@@ -2174,6 +2190,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     result.activity = TrackActivity::read(file);
     analysis.finishElevationSection();
     result.overview = {
+        {QStringLiteral("waypointGroupAppearance"), groupAppearance},
         {QStringLiteral("description"), document->metadata ? document->metadata->description : QString()},
         {QStringLiteral("activity"), TrackActivity::label(result.activity)},
         {QStringLiteral("distance"), analysis.distance},

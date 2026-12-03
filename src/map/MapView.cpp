@@ -1075,10 +1075,13 @@ private:
         m_waypointPins = std::make_shared<OsmAnd::MapMarkersCollection>();
         int markerId = 0;
         for (const auto &pin : std::as_const(m_trackWaypoints)) {
-            const auto color = QColor(pin.waypoint.value(QStringLiteral("color")).toString());
+            const auto color = QColor(pin.waypoint.value(QStringLiteral("effective_color"),
+                                                          pin.waypoint.value(QStringLiteral("color"))).toString());
             const auto icon = favoritePin(m_scale, color.isValid() ? color : QColor(QStringLiteral("#d00d0d")),
-                                          pin.waypoint.value(QStringLiteral("background")).toString(),
-                                          pin.waypoint.value(QStringLiteral("icon")).toString());
+                                          pin.waypoint.value(QStringLiteral("effective_background"),
+                                                             pin.waypoint.value(QStringLiteral("background"))).toString(),
+                                          pin.waypoint.value(QStringLiteral("effective_icon"),
+                                                             pin.waypoint.value(QStringLiteral("icon"))).toString());
             OsmAnd::MapMarkerBuilder()
                 .setMarkerId(markerId++)
                 .setPosition(OsmAnd::Utilities::convertLatLonTo31(pinLocation(pin)))

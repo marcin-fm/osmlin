@@ -189,6 +189,8 @@ private slots:
     void resolvesTrackMoveConflicts();
     void editsTrackActivityWithoutChangingOtherGpxData();
     void editsSavedTrackWaypoints();
+    void inheritsWaypointGroupAppearance();
+    void editsWaypointGroupWithTouch();
     void deletesSavedTrackSegments();
     void ignoresMalformedGpxNumericPointsAndKeepsBoundaries();
     void deletesTrackSegmentWithTouch();

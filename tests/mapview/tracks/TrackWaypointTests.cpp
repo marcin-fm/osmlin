@@ -218,6 +218,116 @@ void MapViewTest::editsSavedTrackWaypoints()
     QCOMPARE(readTrack(path), unchanged);
 }
 
+void MapViewTest::inheritsWaypointGroupAppearance()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(trackName);
+    auto fixture = QByteArray(source);
+    fixture.replace("<color extra:source=\"original\">#ff336699</color>", "");
+    fixture.replace("</g:gpx>", "<g:extensions><points_groups><group name=\"Walk\" color=\"#ff123456\" icon=\"special_star\" background=\"square\"/></points_groups></g:extensions></g:gpx>");
+    QVERIFY(writeFixture(path, fixture));
+    Tracks tracks(directory.path());
+    QVERIFY(tracks.setShown(0, true));
+    QCOMPARE(tracks.visibleWaypointPins().size(), 1);
+    auto pin = tracks.visibleWaypointPins().first().waypoint;
+    QCOMPARE(pin.value(QStringLiteral("color")).toString(), QString());
+    QCOMPARE(pin.value(QStringLiteral("effective_color")).toString(), QStringLiteral("#ff123456"));
+    QCOMPARE(pin.value(QStringLiteral("effective_icon")).toString(), QStringLiteral("special_star"));
+    QCOMPARE(pin.value(QStringLiteral("effective_background")).toString(), QStringLiteral("square"));
+    QVERIFY(tracks.updateWaypoint(trackName, pin, QStringLiteral("Changed"), QStringLiteral("Walk"), {}));
+    QVERIFY(readTrack(path).contains("extra:kind=\"example\""));
+    pin = tracks.visibleWaypointPins().first().waypoint;
+    QVERIFY(tracks.updateWaypoint(trackName, pin, QStringLiteral("Changed"), QStringLiteral("Walk"), {},
+                                 {{QStringLiteral("color"), QStringLiteral("#abcdef")}}));
+    QCOMPARE(tracks.visibleWaypointPins().first().waypoint.value(QStringLiteral("effective_color")).toString(),
+             QStringLiteral("#abcdef"));
+    pin = tracks.visibleWaypointPins().first().waypoint;
+    QVERIFY(tracks.updateWaypoint(trackName, pin, QStringLiteral("Changed"), QStringLiteral("Walk"), {},
+                                 {{QStringLiteral("color"), QString()}}));
+    Tracks reopened(directory.path());
+    QVERIFY(reopened.setShown(0, true));
+    pin = reopened.visibleWaypointPins().first().waypoint;
+    QCOMPARE(pin.value(QStringLiteral("effective_color")).toString(), QStringLiteral("#ff123456"));
+    QVERIFY(reopened.setWaypointGroupVisible(trackName, QStringLiteral("Walk"), false));
+    Tracks hidden(directory.path());
+    QVERIFY(hidden.setShown(0, true));
+    QVERIFY(hidden.visibleWaypointPins().isEmpty());
+    const auto exported = QUrl::fromLocalFile(directory.filePath(QStringLiteral("exported.gpx")));
+    QVERIFY2(hidden.exportGpx(trackName, exported), qPrintable(hidden.error()));
+    QCOMPARE(readTrack(exported.toLocalFile()), readTrack(path));
+    Tracks imported(directory.filePath(QStringLiteral("imported")));
+    QVERIFY2(imported.importGpx(exported), qPrintable(imported.error()));
+    QCOMPARE(readTrack(directory.filePath(QStringLiteral("imported/exported.gpx"))), readTrack(path));
+    QVERIFY(imported.setShown(imported.rowForFile(QStringLiteral("exported.gpx")), true));
+    QVERIFY(imported.visibleWaypointPins().isEmpty());
+    QVERIFY(imported.setWaypointGroupVisible(QStringLiteral("exported.gpx"), QStringLiteral("Walk"), true));
+    QCOMPARE(imported.visibleWaypointPins().first().waypoint.value(QStringLiteral("effective_color")).toString(),
+             QStringLiteral("#ff123456"));
+}
+
+void MapViewTest::editsWaypointGroupWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(trackName);
+    QVERIFY(writeFixture(path, source));
+    Tracks tracks(directory.path());
+    QVERIFY(tracks.setShown(0, true));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    window->showMaximized();
+    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [window, touch](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
+        revealControl(control);
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    auto *entry = item("trackEntry");
+    const auto position = entry->mapToScene({40, entry->height() / 2}).toPoint();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(item("trackOverviewPage") && item("trackOverviewPage")->isVisible());
+    waitForLayers(window);
+    QTRY_VERIFY(item("waypointGroupVisibility"));
+    tap(item("waypointGroupVisibility"));
+    QTRY_VERIFY(tracks.visibleWaypointPins().isEmpty());
+    tap(item("editWaypointGroup"));
+    QTRY_VERIFY(item("waypointGroupName") && item("waypointGroupName")->isVisible());
+    tap(item("waypointGroupName"));
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    for (const char key : QByteArray("hike")) QTest::keyClick(window, key);
+    tap(item("waypointGroupColor"));
+    for (const char key : QByteArray("#123456")) QTest::keyClick(window, key);
+    saveScreenshot(window, QStringLiteral("phone-edit-waypoint-group.png"));
+    tap(item("applyWaypointGroupBatch"));
+    QTRY_COMPARE(trackWaypoints(tracks).first().toMap().value(QStringLiteral("category")).toString(),
+                 QStringLiteral("hike"));
+    QVERIFY(tracks.visibleWaypointPins().isEmpty());
+    QVERIFY(readTrack(path).contains("extra:kind=\"example\""));
+    Tracks reopened(directory.path());
+    QVERIFY(reopened.setShown(0, true));
+    QVERIFY(reopened.visibleWaypointPins().isEmpty());
+    QVERIFY(reopened.setWaypointGroupVisible(trackName, QStringLiteral("hike"), true));
+    QCOMPARE(reopened.visibleWaypointPins().first().waypoint.value(QStringLiteral("color")).toString(),
+             QStringLiteral("#123456"));
+}
+
 void MapViewTest::addsTrackWaypointWithTouch()
 {
     QTemporaryDir directory;
@@ -231,6 +341,8 @@ void MapViewTest::addsTrackWaypointWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
+    window->showMaximized();
+    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto item = [window](const char *name) {
@@ -261,11 +373,19 @@ void MapViewTest::addsTrackWaypointWithTouch()
     for (const char key : QByteArray("field report"))
         QTest::keyClick(window, key);
     QTRY_COMPARE(item("trackWaypointName")->property("text").toString(), QStringLiteral("field report"));
+    tap("trackWaypointCategory");
+    for (const char key : QByteArray("walk"))
+        QTest::keyClick(window, key);
+    tap("trackWaypointColor");
+    for (const char key : QByteArray("#123456"))
+        QTest::keyClick(window, key);
     saveScreenshot(window, QStringLiteral("phone-add-track-waypoint.png"));
     tap("saveTrackWaypoint");
     QTRY_COMPARE(trackWaypoints(tracks).size(), 2);
     const auto appended = trackWaypoints(tracks).last().toMap();
     QCOMPARE(appended.value(QStringLiteral("name")).toString(), QStringLiteral("field report"));
+    QCOMPARE(appended.value(QStringLiteral("category")).toString(), QStringLiteral("walk"));
+    QCOMPARE(appended.value(QStringLiteral("color")).toString(), QStringLiteral("#123456"));
     const auto stored = appended.value(QStringLiteral("location")).toPointF();
     QVERIFY(QLineF(location, stored).length() < 1e-7);
 }
@@ -296,6 +416,8 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
+    window->showMaximized();
+    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *touch = QTest::createTouchDevice();
@@ -337,4 +459,18 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     QTRY_VERIFY(name && name->isVisible());
     QCOMPARE(name->property("text").toString(), QStringLiteral("Draft bridge"));
     saveScreenshot(window, QStringLiteral("phone-edit-waypoint-pin.png"));
+    tap(sceneCenter(name));
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    for (const char key : QByteArray("edited bridge"))
+        QTest::keyClick(window, key);
+    auto *category = sceneItem(window->contentItem(), QStringLiteral("trackWaypointCategory"));
+    QVERIFY(category && category->isVisible());
+    tap(sceneCenter(category));
+    for (const char key : QByteArray("hike"))
+        QTest::keyClick(window, key);
+    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveTrackWaypoint"));
+    QVERIFY(save && save->isVisible());
+    tap(sceneCenter(save));
+    QTRY_COMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("edited bridge"));
 }
