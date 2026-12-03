@@ -608,6 +608,7 @@ Kirigami.ApplicationWindow {
 
     TrackVisibilityDialog {
         id: quickTrackVisibility
+        objectName: "quickTrackVisibilityDialog"
         parent: QQC.Overlay.overlay
         anchors.centerIn: parent
         tracks: root.tracks

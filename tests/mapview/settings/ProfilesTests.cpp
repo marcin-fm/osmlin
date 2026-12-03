@@ -268,7 +268,7 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTRY_COMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
     profiles.setSavedQuickActionOptions("tracks.showhide", {{"ask", true}});
     run("tracks.showhide");
-    auto *visibility = window->findChild<QObject *>("trackVisibilityDialog");
+    auto *visibility = window->findChild<QObject *>("quickTrackVisibilityDialog");
     QTRY_VERIFY(visibility && visibility->property("opened").toBool());
     auto *cancelVisibility = sceneItem(window->contentItem(), "cancelTrackVisibility");
     QTRY_VERIFY(cancelVisibility && cancelVisibility->isVisible());
