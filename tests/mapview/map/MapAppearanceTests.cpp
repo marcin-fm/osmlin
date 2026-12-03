@@ -84,6 +84,15 @@ void MapViewTest::switchesMapModeWithTouch()
             QTest::touchEvent(window, touch).press(0, point, window);
             QTest::touchEvent(window, touch).release(0, point, window);
         };
+        auto *modeDialog = window->findChild<QObject *>(QStringLiteral("mapModeDialog"));
+        QVERIFY(modeDialog);
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            tapModeControl(QStringLiteral("openMapMode"));
+            QTRY_VERIFY(modeDialog->property("opened").toBool());
+            tapModeControl(QStringLiteral("cancelMapMode"));
+            QTRY_VERIFY(!modeDialog->property("visible").toBool());
+            QCOMPARE(map->palette(), MapView::Day);
+        }
         tapModeControl(QStringLiteral("openMapMode"));
         auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapModePreview"));
         QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);

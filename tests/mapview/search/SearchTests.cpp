@@ -493,6 +493,11 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QTRY_VERIFY(panel->isVisible());
     QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
              QStringLiteral("56.950000, 24.100000"));
+    auto *zoomPanel = sceneItem(window->contentItem(), QStringLiteral("mapZoomPanel"));
+    QVERIFY(zoomPanel);
+    panel->setHeight(panel->parentItem()->height() - 10);
+    QTRY_VERIFY(zoomPanel->isVisible());
+    QTRY_VERIFY(zoomPanel->mapToScene(QPointF()).y() >= 0);
 }
 
 void MapViewTest::searchesFavoritesWithTouch()
