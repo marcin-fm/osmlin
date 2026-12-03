@@ -1462,15 +1462,37 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QTRY_VERIFY(item("pluginsPage") && item("pluginsPage")->isVisible());
 
     QQmlApplicationEngine restarted;
+    const auto previousStart = QDateTime::fromString(QStringLiteral("2026-12-03T08:30:00Z"), Qt::ISODate);
     restarted.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                     {QStringLiteral("profiles"), QVariant::fromValue(&reopened)},
                                     {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                    {QStringLiteral("previousRunStarted"), previousStart},
                                     {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
     restarted.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(restarted.rootObjects().size(), 1);
     auto *restartedWindow = qobject_cast<QQuickWindow *>(restarted.rootObjects().constFirst());
-    QVERIFY(restartedWindow);
-    QTRY_VERIFY(sceneItem(restartedWindow->contentItem(), QStringLiteral("dashboardPage")));
+    QVERIFY(restartedWindow && QTest::qWaitForWindowActive(restartedWindow));
+    const auto restartedItem = [restartedWindow](const char *name) {
+        return sceneItem(restartedWindow->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tapRestarted = [restartedWindow, touch](QQuickItem *control) {
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(restartedWindow, touch).press(0, position, restartedWindow);
+        QTest::touchEvent(restartedWindow, touch).release(0, position, restartedWindow);
+    };
+    QTRY_VERIFY(restartedItem("dashboardPage"));
+    waitForLayers(restartedWindow);
+    QTRY_VERIFY(restartedItem("dashboardRunDiagnostics") && restartedItem("dashboardRunDiagnostics")->isVisible());
+    tapRestarted(restartedItem("dashboardRunDiagnostics"));
+    auto *diagnostics = restartedWindow->findChild<QObject *>(QStringLiteral("dashboardRunDiagnosticsDialog"));
+    QVERIFY(diagnostics);
+    QTRY_VERIFY(diagnostics->property("opened").toBool());
+    QTRY_VERIFY(restartedItem("dashboardRunDiagnosticsText"));
+    QVERIFY(restartedItem("dashboardRunDiagnosticsText")->property("text").toString().contains(QStringLiteral("2026")));
+    QVERIFY(QMetaObject::invokeMethod(diagnostics, "close"));
+    QTRY_VERIFY(!diagnostics->property("visible").toBool());
+    tapRestarted(restartedItem("dismissDashboardRunNotice"));
+    QTRY_VERIFY(!restartedItem("dashboardRunDiagnostics") || !restartedItem("dashboardRunDiagnostics")->isVisible());
 
     QSettings menuSettings(directory.filePath(QStringLiteral("menu.ini")), QSettings::IniFormat);
     ApplicationProfiles menuProfiles(menuSettings);

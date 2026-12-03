@@ -13,6 +13,7 @@ Kirigami.ApplicationWindow {
     id: root
 
     property var startupMaps: []
+    property var previousRunStarted
     property bool openDashboardOnStartup: true
     property bool firstRun: false
     property bool restartForStorage: false
@@ -2173,6 +2174,8 @@ Kirigami.ApplicationWindow {
 
         DashboardPage {
             history: root.searchHistory
+            previousRunStarted: root.previousRunStarted
+            onDismissRunNotice: root.previousRunStarted = undefined
             planner: map.routePlanner
             profiles: root.profiles
             plugins: root.plugins

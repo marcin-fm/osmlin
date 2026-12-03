@@ -281,6 +281,9 @@ int main(int argc, char **argv)
 
     int result = EXIT_FAILURE;
     bool restartForStorage = false;
+    bool ranGui = false;
+    const auto runStartKey = QStringLiteral("diagnostics/currentRunStarted");
+    const auto previousRunStarted = settings.value(runStartKey).toDateTime();
     {
         const QDir dataDir(storage.dataPath());
         if (!PlaceBackup::recoverResources(dataDir.filePath(QStringLiteral("backup-metadata.json.restore")),
@@ -428,6 +431,7 @@ int main(int argc, char **argv)
         engine.setInitialProperties({
             {QStringLiteral("helpContent"), QVariant::fromValue(&helpContent)},
             {QStringLiteral("startupMaps"), maps},
+            {QStringLiteral("previousRunStarted"), previousRunStarted},
             {QStringLiteral("openDashboardOnStartup"), parser.positionalArguments().isEmpty() && requested.isEmpty()},
             {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
             {QStringLiteral("firstRun"), !settings.value(QStringLiteral("firstRun/completed"), false).toBool()
@@ -604,6 +608,9 @@ int main(int argc, char **argv)
                     QMetaObject::invokeMethod(window, "openExternalBackup",
                                               Q_ARG(QVariant, QVariant(backupFile)),
                                               Q_ARG(QVariant, QVariant(backupFile.fileName())));
+                settings.setValue(runStartKey, QDateTime::currentDateTimeUtc());
+                settings.sync();
+                ranGui = true;
                 result = app.exec();
                 restartForStorage = window->property("restartForStorage").toBool();
             }
@@ -611,6 +618,10 @@ int main(int argc, char **argv)
     }
 
     OsmAnd::ReleaseCore();
+    if (ranGui) {
+        settings.remove(runStartKey);
+        settings.sync();
+    }
     if (restartForStorage) {
         // The new process can migrate immediately, so flush the old session's
         // map and profile paths before releasing the single-instance lock.

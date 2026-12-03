@@ -16,6 +16,7 @@ Kirigami.ScrollablePage {
     required property BundledPlugins plugins
     required property var nearbyFavorites
     required property bool canSearch
+    property var previousRunStarted
 
     signal closeRequested
     signal searchRequested
@@ -25,6 +26,7 @@ Kirigami.ScrollablePage {
     signal routeStopsRequested
     signal routeWaypointChosen(point location, string title)
     signal pluginsRequested
+    signal dismissRunNotice
     signal placeChosen(point location, string title, string detail, bool favorite)
     signal directionsRequested(point location)
     readonly property var options: profiles?.dashboardOptions ?? ({route: true, waypoints: true, history: true, favorites: true, plugins: true, historyRows: 5, favoriteRows: 5})
@@ -138,6 +140,27 @@ Kirigami.ScrollablePage {
     }
 
     ColumnLayout {
+        QQC.GroupBox {
+            Layout.fillWidth: true
+            visible: page.previousRunStarted instanceof Date && !isNaN(page.previousRunStarted.getTime())
+            contentItem: ColumnLayout {
+                QQC.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("osmlin did not close normally last time.")
+                }
+                QQC.Button {
+                    objectName: "dashboardRunDiagnostics"
+                    text: qsTr("View diagnostics")
+                    onClicked: runDiagnostics.open()
+                }
+                QQC.Button {
+                    objectName: "dismissDashboardRunNotice"
+                    text: qsTr("Dismiss")
+                    onClicked: page.dismissRunNotice()
+                }
+            }
+        }
         QQC.GroupBox {
             Layout.fillWidth: true
             visible: page.profiles !== null && page.profiles.dashboardEntry === ""
@@ -353,6 +376,25 @@ Kirigami.ScrollablePage {
                     onClicked: page.pluginsRequested()
                 }
             }
+        }
+    }
+
+    QQC.Dialog {
+        id: runDiagnostics
+        objectName: "dashboardRunDiagnosticsDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 32, 420)
+        modal: true
+        title: qsTr("Previous session")
+        standardButtons: QQC.Dialog.Close
+        contentItem: QQC.Label {
+            objectName: "dashboardRunDiagnosticsText"
+            wrapMode: Text.Wrap
+            text: runDiagnostics.opened && page.previousRunStarted instanceof Date
+                ? qsTr("Started: %1\nPlatform: %2\nThe session ended without recording a normal shutdown.")
+                    .arg(Qt.formatDateTime(page.previousRunStarted, Qt.DefaultLocaleShortDate)).arg(Qt.platform.os)
+                : ""
         }
     }
 
