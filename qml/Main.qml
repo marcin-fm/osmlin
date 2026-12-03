@@ -997,7 +997,7 @@ Kirigami.ApplicationWindow {
     Connections {
         target: root.navigationInfo
         function onAnnounce(message) {
-            if (message)
+            if (message && !navigationInfoDialog.visible)
                 root.showPassiveNotification(message)
         }
     }
@@ -3872,7 +3872,7 @@ Kirigami.ApplicationWindow {
             id: map
             anchors.fill: parent
             focus: true
-            Accessible.role: Accessible.Button
+            Accessible.role: root.navigationInfo?.enabled ? Accessible.Button : Accessible.Pane
             Accessible.name: qsTr("Map")
             Accessible.description: root.navigationInfo?.enabled
                                     ? qsTr("Activate to announce navigation information.") : ""

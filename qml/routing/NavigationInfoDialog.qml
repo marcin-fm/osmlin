@@ -12,13 +12,17 @@ QQC.Dialog {
 
     property NavigationInfo info
     property bool configuring: false
+    property string latestAnnouncement: ""
 
     anchors.centerIn: parent
     width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
     title: configuring ? qsTr("Accessibility settings") : qsTr("Navigation information")
     modal: true
     standardButtons: QQC.Dialog.Close
-    onClosed: configuring = false
+    onClosed: {
+        configuring = false
+        latestAnnouncement = ""
+    }
     onOpened: settingsButton.forceActiveFocus(Qt.PopupFocusReason)
 
     function updateCompass() {
@@ -38,6 +42,10 @@ QQC.Dialog {
     Connections {
         target: dialog.info
         function onEnabledChanged() { dialog.updateCompass() }
+        function onAnnounce(message) {
+            if (dialog.visible)
+                dialog.latestAnnouncement = message
+        }
     }
 
     contentItem: ColumnLayout {
@@ -91,6 +99,13 @@ QQC.Dialog {
                 text: qsTr("Announce navigation hint")
                 Accessible.name: text
                 onClicked: dialog.info.requestNavigationHint()
+            }
+            QQC.Label {
+                objectName: "latestNavigationAnnouncement"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: dialog.latestAnnouncement
+                wrapMode: Text.Wrap
             }
             QQC.Button {
                 id: settingsButton

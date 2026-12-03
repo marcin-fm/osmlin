@@ -371,6 +371,8 @@ void MapViewTest::opensNavigationInformationWithTouch()
     hintButton->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_COMPARE(requestedHints.size(), 1);
+    QTRY_COMPARE(item("latestNavigationAnnouncement")->property("text").toString(),
+                 requestedHints.first().first().toString());
     item("navigationAccessibilitySettings")->forceActiveFocus();
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *control) {
@@ -413,8 +415,12 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(!dialog->property("configuring").toBool());
     QTRY_VERIFY(item("navigationAccessibilitySettings")->hasActiveFocus());
-    QTRY_VERIFY(item("automaticNavigationAnnouncements") && item("automaticNavigationAnnouncements")->isVisible());
-    tap(item("automaticNavigationAnnouncements"));
+    auto *automatic = item("automaticNavigationAnnouncements");
+    QVERIFY(automatic);
+    QTRY_VERIFY(automatic->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(automatic)));
+    tap(automatic);
     QTRY_VERIFY(info.automatic());
     QTRY_VERIFY(item("navigationInfoLine-0")
                 && item("navigationInfoLine-0")->property("text").toString().contains(QStringLiteral("12 o’clock")));
