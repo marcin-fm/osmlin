@@ -636,7 +636,11 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QCOMPARE(item("mediaNoteCreated")->property("text").toString(),
              QStringLiteral("Created: %1").arg(QLocale().toString(created, QLocale::ShortFormat)));
     QVERIFY(item("mediaNoteDetails")->property("text").toString().startsWith(QStringLiteral("PNG · ")));
+    QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
+    QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 8 × 8"));
     saveScreenshot(window, QStringLiteral("phone-media-note.png"));
+    revealControl(item("showMediaNoteOnMap"));
+    QVERIFY(!window->grabWindow().isNull());
     tap(sceneCenter(item("showMediaNoteOnMap")));
     waitForLayers(window);
     map->clearSelectedPlace();

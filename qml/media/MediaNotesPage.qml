@@ -313,6 +313,7 @@ Kirigami.ScrollablePage {
                     .arg(page.note.location.y.toFixed(5)).arg(page.note.location.x.toFixed(5)) : ""
             }
             Image {
+                id: photoPreview
                 objectName: "mediaNotePhotoPreview"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 12
@@ -321,6 +322,13 @@ Kirigami.ScrollablePage {
                 cache: false
                 visible: page.note?.type === "Photo"
                 source: visible ? page.mediaNotes.localUrl(page.noteId) : ""
+            }
+            QQC.Label {
+                objectName: "mediaNoteResolution"
+                Layout.fillWidth: true
+                visible: photoPreview.visible && photoPreview.status === Image.Ready
+                text: visible ? qsTr("Resolution: %1 × %2")
+                    .arg(photoPreview.sourceSize.width).arg(photoPreview.sourceSize.height) : ""
             }
             VideoOutput {
                 id: videoPreview
