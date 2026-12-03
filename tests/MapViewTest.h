@@ -263,6 +263,8 @@ private slots:
     void terrainOpacityProfiles();
     void managesOfflineWeatherForecast();
     void separatesWeatherPackageSources();
+    void importsCatalogWeatherAfterRestart();
+    void opensCatalogWeatherAndRejectsBadUpdateWithTouch();
     void playsOfflineWeatherForecast();
     void weatherOpacityIsProfileScoped();
     void downloadsWeatherForecast();

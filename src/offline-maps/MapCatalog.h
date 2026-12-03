@@ -18,7 +18,7 @@ struct InstallControl {
     bool isCancelled();
 };
 
-enum class Type { Standard, Roads, Contours, Wikipedia, Depth, Travel, StarMap, Font, Hillshade, Slope, Sqlite, DepthContour, GeoTiff, Gpx };
+enum class Type { Standard, Roads, Contours, Wikipedia, Depth, Travel, StarMap, Font, Hillshade, Slope, Sqlite, DepthContour, GeoTiff, Gpx, Weather };
 
 struct Entry {
     QString title;

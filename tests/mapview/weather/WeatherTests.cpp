@@ -767,6 +767,111 @@ void MapViewTest::downloadsWeatherWithTouch()
     QVERIFY(!QFileInfo::exists(path));
 }
 
+void MapViewTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto index = directory.filePath(QStringLiteral("index.gz"));
+    const auto archive = directory.filePath(QStringLiteral("weather.zip"));
+    const auto installed = directory.filePath(QStringLiteral("Test_country.tifsqlite"));
+    QFile fixture(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    const auto data = fixture.readAll();
+    QVERIFY(writeFile(installed, data));
+    QVERIFY(writeFile(index, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"weather\" name=\"Weather_Test_country.tifsqlite.zip\" timestamp=\"4102444800000\"/></osmand_regions>", true)));
+    QVERIFY(writeFile(archive, archiveBytes("Weather_Test_country.tifsqlite", QByteArray("invalid"), false)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index), QUrl::fromLocalFile(archive));
+    downloads.setSettings(settings);
+    WeatherForecast weather(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("weather"), QVariant::fromValue(&weather)},
+                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTRY_VERIFY(window->visibility() == QWindow::Maximized || window->visibility() == QWindow::FullScreen);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    downloads.setCatalogType(int(MapCatalog::Type::Weather));
+    auto *touch = QTest::createTouchDevice();
+    const auto button = [window] { return sceneItem(window->contentItem(), QStringLiteral("updateMapButton")); };
+    QTRY_VERIFY(button() && button()->isVisible());
+    const auto position = sceneCenter(button());
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QTRY_VERIFY(!downloads.error().isEmpty());
+    auto *error = window->findChild<QObject *>(QStringLiteral("offlineMapsError"));
+    QVERIFY(error);
+    QTRY_COMPARE(error->property("text").toString(), downloads.error());
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-weather-update-failure.png"));
+    QFile retained(installed);
+    QVERIFY(retained.open(QIODevice::ReadOnly));
+    QCOMPARE(retained.readAll(), data);
+    const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
+    QTRY_VERIFY(row() && row()->isVisible());
+    const auto rowPosition = sceneCenter(row());
+    QTest::touchEvent(window, touch).press(0, rowPosition, window);
+    QTest::touchEvent(window, touch).release(0, rowPosition, window);
+    QTRY_VERIFY(!weather.busy());
+    QTRY_COMPARE(weather.times().size(), 2);
+    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+    delete window;
+    QCoreApplication::processEvents();
+}
+
+void MapViewTest::importsCatalogWeatherAfterRestart()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto maps = directory.filePath(QStringLiteral("maps"));
+    QVERIFY(QDir().mkpath(maps));
+    const auto index = directory.filePath(QStringLiteral("index.gz"));
+    const auto archive = directory.filePath(QStringLiteral("weather.zip"));
+    const auto name = QStringLiteral("Weather_Test_country.tifsqlite.zip");
+    const auto member = QByteArray("Weather_Test_country.tifsqlite");
+    QFile fixture(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    const auto data = fixture.readAll();
+    QVERIFY(writeFile(index, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"weather\" name=\"Weather_Test_country.tifsqlite.zip\"/></osmand_regions>", true)));
+    QVERIFY(writeFile(archive, archiveBytes(member, data, false)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    {
+        MapDownloads downloads(maps, QUrl::fromLocalFile(index), QUrl::fromLocalFile(archive));
+        downloads.setSettings(settings);
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        downloads.download(name);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        WeatherForecast weather(settings);
+        QVERIFY(weather.openForecast(QUrl::fromLocalFile(QDir(maps).filePath(QStringLiteral("Test_country.tifsqlite"))), false));
+        QTRY_VERIFY(!weather.busy());
+        QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+        QCOMPARE(weather.times().size(), 2);
+        QVERIFY(writeFile(archive, archiveBytes(member, QByteArray("invalid"), false)));
+        downloads.download(name);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QCOMPARE(weather.times().size(), 2);
+    }
+    WeatherForecast restored(settings);
+    QTRY_VERIFY(!restored.busy());
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    QCOMPARE(restored.times().size(), 2);
+}
+
 void MapViewTest::separatesWeatherPackageSources()
 {
     QTemporaryDir directory;

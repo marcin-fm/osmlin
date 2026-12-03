@@ -38,6 +38,7 @@ private slots:
     void managesRasterCatalog();
     void managesElevationCatalog();
     void managesGpxCatalog();
+    void managesWeatherCatalog();
     void managesTravelResources();
     void fileType_data();
     void fileType();
@@ -79,6 +80,63 @@ private slots:
     void selectsStandardCoverageAndFallback();
     void ranksWikipediaArticleCoverage();
 };
+
+void MapDownloadsTest::managesWeatherCatalog()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto maps = directory.filePath(QStringLiteral("maps"));
+    QVERIFY(QDir().mkpath(maps));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    const auto source = directory.filePath(QStringLiteral("weather.zip"));
+    const auto fixture = QFINDTESTDATA("../fixtures/weather.tifsqlite");
+    QVERIFY(!fixture.isEmpty());
+    QFile input(fixture);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto data = input.readAll();
+    const auto name = QStringLiteral("Weather_Test_country.tifsqlite.zip");
+    const auto xml = QByteArray("<osmand_regions><region type=\"weather\" name=\"Weather_Test_country.tifsqlite.zip\" timestamp=\"1800000000000\"/></osmand_regions>");
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml", xml, true)));
+    QVERIFY(writeFile(source, archiveBytes("Weather_Test_country.tifsqlite", data, false)));
+    const auto parsed = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
+    QCOMPARE(parsed.entries.size(), 1);
+    QCOMPARE(parsed.entries.first().fileName, QStringLiteral("Test_country.tifsqlite"));
+    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")),
+                                               parsed.entries.first())).queryItemValue(QStringLiteral("weather")),
+             QStringLiteral("yes"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    {
+        MapDownloads downloads(maps, QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
+        downloads.setSettings(settings);
+        downloads.setRegions({});
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        downloads.setCatalogType(int(MapCatalog::Type::Weather));
+        QCOMPARE(downloads.rowCount(), 1);
+        downloads.download(name);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QFile installed(QDir(maps).filePath(QStringLiteral("Test_country.tifsqlite")));
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), data);
+        installed.close();
+        QVERIFY(writeFile(source, archiveBytes("Weather_Test_country.tifsqlite", QByteArray("invalid"), false)));
+        downloads.download(name);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), data);
+    }
+    MapDownloads restored(maps, QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
+    restored.setSettings(settings);
+    restored.setView(MapDownloads::LocalMaps);
+    QCOMPARE(restored.rowCount(), 1);
+    restored.changeLocalMap(QStringLiteral("Test_country.tifsqlite"), false, MapDownloads::Backup);
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    restored.changeLocalMap(QStringLiteral("Test_country.tifsqlite"), true, MapDownloads::Restore);
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+}
 
 void MapDownloadsTest::managesGpxCatalog()
 {

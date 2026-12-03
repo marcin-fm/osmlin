@@ -17,6 +17,7 @@ Kirigami.ScrollablePage {
     property var selectedMaps: []
     property string batchResult: ""
     signal openMap(url file)
+    signal openWeather(url file)
     signal closeRequested
     signal skipSetupRequested
     signal storageRequested
@@ -447,14 +448,18 @@ Kirigami.ScrollablePage {
             QQC.Button {
                 objectName: "offlineMapDetailsDownload"
                 visible: !!itemDetails.details.archiveName && !itemDetails.details.deprecated
-                         && !(itemDetails.details.installed && !itemDetails.details.updateAvailable
-                              && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".obf"))
+                          && !(itemDetails.details.installed && !itemDetails.details.updateAvailable
+                               && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".obf")
+                               && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
                 enabled: !page.downloads.activity.length
                 text: itemDetails.details.updateAvailable ? qsTr("Update")
                     : itemDetails.details.installed ? qsTr("Open") : qsTr("Download")
                 onClicked: {
                     if (itemDetails.details.installed && !itemDetails.details.updateAvailable) {
-                        page.openMap(itemDetails.details.localUrl)
+                        if ((itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
+                            page.openWeather(itemDetails.details.localUrl)
+                        else
+                            page.openMap(itemDetails.details.localUrl)
                         itemDetails.close()
                     } else {
                         page.downloads.download(itemDetails.archiveName)
@@ -509,6 +514,8 @@ Kirigami.ScrollablePage {
                     page.toggleSelection(fileName, backedUp)
                 else if (installed && fileName.toLowerCase().endsWith(".obf"))
                     page.openMap(localUrl)
+                else if (installed && fileName.toLowerCase().endsWith(".tifsqlite"))
+                    page.openWeather(localUrl)
                 else if (!installed && !managing)
                     page.downloads.download(archiveName)
             }

@@ -133,6 +133,8 @@ MapCatalog::Type MapCatalog::fileType(const QString &name)
         return Type::GeoTiff;
     if (name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
         return Type::Gpx;
+    if (name.endsWith(QLatin1String(".tifsqlite"), Qt::CaseInsensitive))
+        return Type::Weather;
     return Type::Standard;
 }
 
@@ -179,6 +181,7 @@ QString MapCatalog::typeLabel(Type type)
     case Type::DepthContour: return tr("Depth contours");
     case Type::GeoTiff: return tr("Elevation maps");
     case Type::Gpx: return tr("GPX tracks");
+    case Type::Weather: return tr("Weather forecasts");
     }
     return {};
 }
@@ -245,6 +248,7 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         {QStringLiteral("sqlite"), Type::Sqlite},
         {QStringLiteral("geotiff"), Type::GeoTiff},
         {QStringLiteral("gpx"), Type::Gpx},
+        {QStringLiteral("weather"), Type::Weather},
     };
     Index index;
     QSet<QString> seen;
@@ -258,6 +262,19 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         if ((type != types.cend() || tag == QLatin1String("deleted_map"))
             && attributes.value(QStringLiteral("isHidden")) != QLatin1String("true")) {
             const auto name = attributes.value(QStringLiteral("name")).toString();
+            if (type != types.cend() && *type == Type::Weather) {
+                static const QRegularExpression weatherName(QStringLiteral(R"(\AWeather_[A-Za-z0-9][A-Za-z0-9_.-]*\.tifsqlite\.zip\z)"));
+                if (weatherName.match(name).hasMatch() && !seen.contains(name)) {
+                    seen.insert(name);
+                    const auto localName = name.mid(8).chopped(4);
+                    index.entries.append({fileTitle(localName), name, localName,
+                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
+                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
+                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::Weather, false,
+                        attributes.value(QStringLiteral("description")).toString()});
+                }
+                continue;
+            }
             if (type != types.cend() && *type == Type::Gpx) {
                 static const QRegularExpression gpxName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.gpx\z)"));
                 if (gpxName.match(name).hasMatch() && !seen.contains(name)) {
@@ -484,6 +501,8 @@ QUrl MapCatalog::downloadUrl(QUrl endpoint, const Entry &entry)
         query.addQueryItem(QStringLiteral("heightmap"), QStringLiteral("yes"));
     if (entry.type == Type::Gpx)
         query.addQueryItem(QStringLiteral("gpx"), QStringLiteral("yes"));
+    if (entry.type == Type::Weather)
+        query.addQueryItem(QStringLiteral("weather"), QStringLiteral("yes"));
     endpoint.setQuery(query);
     return endpoint;
 }
@@ -510,6 +529,7 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
              || (entry.type == Type::Font && entry.fileName.endsWith(QLatin1String(".otf")))
               || (entry.type == Type::GeoTiff && entry.fileName.endsWith(QLatin1String(".tif")))
               || (entry.type == Type::Gpx && entry.fileName.endsWith(QLatin1String(".gpx")))
+              || (entry.type == Type::Weather && entry.fileName.endsWith(QLatin1String(".tifsqlite")))
              || ((entry.type == Type::Hillshade || entry.type == Type::Slope || entry.type == Type::Sqlite)
                  && entry.fileName.endsWith(QLatin1String(".sqlitedb")))))
         return tr("The map has an invalid file name.");
@@ -646,6 +666,48 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         QSqlDatabase::removeDatabase(connection);
         if (!valid)
             return tr("The download does not contain a readable raster map.");
+    } else if (entry.type == Type::Weather) {
+        const auto connection = QUuid::createUuid().toString();
+        bool valid = false;
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+            db.setDatabaseName(stagedPath);
+            db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
+            if (db.open()) {
+                QSqlQuery query(db);
+                if (query.exec(QStringLiteral(
+                    "SELECT image FROM tiles WHERE z=4 AND x BETWEEN 0 AND 15 AND y BETWEEN 0 AND 15 "
+                    "AND typeof(time)='integer' AND typeof(forecastdate)='integer' AND forecastdate>0 "
+                    "AND forecastdate%3600000=0 AND typeof(image)='blob' "
+                    "AND length(image) BETWEEN 1 AND 16777216 LIMIT 64"))) {
+                    static std::once_flag registered;
+                    std::call_once(registered, [] { GDALAllRegister(); });
+                    while (query.next() && !valid) {
+                        auto image = query.value(0).toByteArray();
+                        const auto virtualPath = QByteArray("/vsimem/osmlin-weather-")
+                            + QUuid::createUuid().toByteArray() + QByteArray(".tif");
+                        auto *memory = VSIFileFromMemBuffer(virtualPath.constData(),
+                            reinterpret_cast<GByte *>(image.data()), image.size(), FALSE);
+                        if (!memory)
+                            continue;
+                        VSIFCloseL(memory);
+                        const char *drivers[] = {"GTiff", nullptr};
+                        auto *tile = static_cast<GDALDataset *>(GDALOpenEx(
+                            virtualPath.constData(), GDAL_OF_RASTER, drivers, nullptr, nullptr));
+                        if (tile) {
+                            valid = tile->GetRasterXSize() > 0 && tile->GetRasterXSize() <= 4096
+                                && tile->GetRasterYSize() > 0 && tile->GetRasterYSize() <= 4096
+                                && tile->GetRasterCount() > 0;
+                            GDALClose(tile);
+                        }
+                        VSIUnlink(virtualPath.constData());
+                    }
+                }
+            }
+        }
+        QSqlDatabase::removeDatabase(connection);
+        if (!valid)
+            return tr("The archive does not contain a readable weather forecast.");
     } else if (entry.type == Type::GeoTiff) {
         if (!validElevationFile(stagedPath))
             return tr("The download does not contain a readable Web Mercator elevation GeoTIFF.");

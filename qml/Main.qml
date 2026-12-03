@@ -2556,6 +2556,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     root.finishFirstRun()
                 root.pageStack.layers.pop()
             }
+            onOpenWeather: file => {
+                if (root.weather) {
+                    root.weather.openForecast(file, root.weather.ecmwfSelected)
+                    root.pageStack.layers.pop()
+                    weatherDialog.open()
+                }
+            }
         }
     }
 
