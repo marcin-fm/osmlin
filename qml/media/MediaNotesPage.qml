@@ -21,10 +21,17 @@ Kirigami.ScrollablePage {
     property var collapsedGroups: []
     readonly property bool grouped: mediaNotes.grouped
     readonly property var mediaTypes: ["Photo", "Video", "Audio"]
-    readonly property var visibleNotes: grouped
-        ? mediaTypes.flatMap(type => mediaNotes.notes.filter(
-            note => note.type === type && !collapsedGroups.includes(type)))
-        : mediaNotes.notes
+    readonly property var visibleNotes: {
+        const notes = mediaNotes.notes
+        if (!grouped)
+            return notes
+        let ordered = []
+        for (const type of mediaTypes) {
+            if (!collapsedGroups.includes(type))
+                ordered = ordered.concat(notes.filter(note => note.type === type))
+        }
+        return ordered
+    }
     readonly property var viewerNotes: visibleNotes.some(item => item.id === noteId)
         ? visibleNotes : mediaNotes.notes
     readonly property int viewerIndex: viewerNotes.findIndex(item => item.id === noteId)
@@ -581,6 +588,24 @@ Kirigami.ScrollablePage {
                             }
                         }
                     }
+                }
+            }
+
+            QQC.Label {
+                objectName: "mediaLibrarySummary"
+                Layout.fillWidth: true
+                visible: page.mediaNotes.notes.length > 0
+                wrapMode: Text.Wrap
+                text: {
+                    const counts = { Photo: 0, Video: 0, Audio: 0 }
+                    let bytes = 0
+                    for (const note of page.mediaNotes.notes) {
+                        counts[note.type] += 1
+                        bytes += note.size
+                    }
+                    return qsTr("Photos: %1 · Videos: %2 · Audio: %3\nTotal size: %4")
+                        .arg(counts.Photo).arg(counts.Video).arg(counts.Audio)
+                        .arg(Qt.locale().formattedDataSize(bytes))
                 }
             }
         }

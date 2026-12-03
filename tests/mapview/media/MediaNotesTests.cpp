@@ -632,6 +632,11 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(photo.save(secondPhoto));
     QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
     QVERIFY(notes.importFile(QUrl::fromLocalFile(secondPhoto)));
+    QTRY_VERIFY(item("mediaLibrarySummary"));
+    QTRY_VERIFY(item("mediaLibrarySummary")->property("text").toString().contains(QStringLiteral("Photos: 2")));
+    const auto librarySize = QFileInfo(source).size() + QFileInfo(secondPhoto).size();
+    QCOMPARE(item("mediaLibrarySummary")->property("text").toString().section(u'\n', 1),
+             QStringLiteral("Total size: %1").arg(QLocale().formattedDataSize(librarySize)));
     QTRY_VERIFY(item("mediaNotesGridView") && item("mediaNotesGridView")->isVisible());
     window->grabWindow();
     tap(sceneCenter(item("mediaNotesGridView")));
