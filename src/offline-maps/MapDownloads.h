@@ -136,6 +136,7 @@ signals:
     void catalogTypeChanged();
     void updateCountChanged();
     void automaticLiveUpdatesChanged();
+    void liveUpdateScheduleChanged();
     void regionChanged();
     void downloadedRegionsChanged();
     void mapInstalled(const QUrl &file);

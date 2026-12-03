@@ -37,7 +37,7 @@ QQC.Dialog {
     }
     Connections {
         target: dialog.downloads
-        function onStateChanged() {
+        function onLiveUpdateScheduleChanged() {
             if (dialog.opened)
                 dialog.scheduleStatus = dialog.downloads.liveUpdatePreferences(dialog.fileName)
         }

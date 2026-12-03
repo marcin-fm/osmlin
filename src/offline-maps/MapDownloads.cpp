@@ -1108,6 +1108,7 @@ void MapDownloads::writeLiveSchedule(const QString &key, const LiveUpdateSchedul
     m_settings->setValue(key + u"/next", schedule.next);
     m_settings->setValue(key + u"/retry", schedule.retry);
     m_settings->setValue(key + u"/retries", schedule.retries);
+    emit liveUpdateScheduleChanged();
 }
 
 void MapDownloads::checkDueLiveUpdates()
