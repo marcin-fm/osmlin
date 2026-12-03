@@ -210,6 +210,9 @@ The source-port phase is complete when every item is checked and the final pass 
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
   - [ ] Handle missing location/compass services and suspend/resume during navigation and recording.
+    - [x] Resume requested positioning with a fresh fix after system sleep.
+    - [x] Start a new recording segment after sleep and recover the unfinished track.
+    - [ ] Verify location and compass service loss and recovery during suspend/resume on a physical Phosh phone.
   - [x] Port background operation controls — Android [notifications](../OsmAnd/OsmAnd/src/net/osmand/plus/notifications/).
     - [x] Expose ongoing operations through Linux and Phosh notifications.
       - [x] Show navigation state and offer pause, resume and stop where supported.
