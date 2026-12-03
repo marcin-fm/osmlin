@@ -667,7 +667,7 @@ void MapViewTest::filtersTracksAndPersistsSmartFolders()
     QCOMPARE(list.rowCount(), 5);
 
     const QVariantMap criteria{
-        {"name", "  morning "}, {"folder", "Trips"}, {"from", "2026-03-09"}, {"to", "2026-03-09"},
+        {"name", "  morning "}, {"folder", "Trips/Spring"}, {"from", "2026-03-09"}, {"to", "2026-03-09"},
         {"minDistance", 1500}, {"maxDistance", 2500}, {"minDuration", 120}, {"maxDuration", 120},
         {"minAltitude", 100}, {"maxAltitude", 100}, {"visible", true}, {"waypoints", true}};
     list.setCriteria(criteria);
@@ -999,6 +999,8 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QTRY_VERIFY(item("smartTrackFolder-River walks") && item("smartTrackFolder-River walks")->isVisible());
     tap("smartTrackFolder-River walks");
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-smart-track-results.png"));
     tap("filterTracks");
     QTRY_VERIFY(dialog->property("opened").toBool());
     QCOMPARE(item("filterTrackName")->property("text").toString(), QStringLiteral("river"));
