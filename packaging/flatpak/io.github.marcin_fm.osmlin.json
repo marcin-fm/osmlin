@@ -1,0 +1,113 @@
+{
+  "id": "io.github.marcin_fm.osmlin",
+  "runtime": "org.kde.Platform",
+  "runtime-version": "6.11",
+  "sdk": "org.kde.Sdk",
+  "command": "osmlin",
+  "rename-desktop-file": "osmlin.desktop",
+  "rename-icon": "osmlin",
+  "rename-mime-file": "osmlin-mime.xml",
+  "finish-args": [
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--share=ipc",
+    "--device=dri",
+    "--share=network",
+    "--socket=pulseaudio",
+    "--system-talk-name=org.bluez",
+    "--system-talk-name=org.freedesktop.GeoClue2",
+    "--system-talk-name=net.hadess.SensorProxy"
+  ],
+  "cleanup": [
+    "/include",
+    "/lib/pkgconfig",
+    "/share/man",
+    "/lib/systemd",
+    "*.a",
+    "*.la"
+  ],
+  "modules": [
+    {
+      "name": "glu",
+      "only-arches": ["x86_64"],
+      "buildsystem": "meson",
+      "config-opts": ["-Dgl_provider=gl"],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://archive.mesa3d.org/glu/glu-9.0.3.tar.xz",
+          "sha256": "bd43fe12f374b1192eb15fe20e45ff456b9bc26ab57f0eee919f96ca0f8a330f"
+        }
+      ]
+    },
+    {
+      "name": "sqlite-cli",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cc -O2 -DSQLITE_THREADSAFE=0 shell.c sqlite3.c -o sqlite3 -ldl -lm",
+        "install -Dm755 sqlite3 /app/bin/sqlite3"
+      ],
+      "cleanup": ["/bin/sqlite3"],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://www.sqlite.org/2025/sqlite-autoconf-3500400.tar.gz",
+          "sha256": "a3db587a1b92ee5ddac2f66b3edb41b26f9c867275782d46c3a088977d6a5b18"
+        }
+      ]
+    },
+    {
+      "name": "osmlin",
+      "buildsystem": "simple",
+      "build-options": {
+        "build-args": ["--share=network"],
+        "arch": {
+          "aarch64": {"env": {"OSMLIN_FLATPAK_GLES": "ON"}},
+          "x86_64": {"env": {"OSMLIN_FLATPAK_GLES": "OFF"}}
+        }
+      },
+      "build-commands": [
+        "cmake -S . -B flatpak-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DOSMAND_UPSTREAM=\"$PWD/upstream\" -DOSMLIN_USE_GLES=\"$OSMLIN_FLATPAK_GLES\"",
+        "cmake --build flatpak-build --target osmlin --parallel 2",
+        "cmake --install flatpak-build --component Runtime",
+        "install -Dm644 upstream/OsmAnd-core/LICENSE /app/share/licenses/osmlin/OsmAnd-core-LICENSE",
+        "install -Dm644 third_party/astronomy-engine/LICENSE /app/share/licenses/osmlin/Astronomy-Engine-LICENSE"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../..",
+          "skip": [".git", ".github", ".flatpak-builder", "build", "dist"]
+        },
+        {
+          "type": "git",
+          "url": "https://github.com/osmandapp/OsmAnd-build.git",
+          "commit": "54356f2a6d1d07fe67510a25ec7912c0c63b277d",
+          "disable-submodules": true,
+          "dest": "upstream/OsmAnd-build"
+        },
+        {
+          "type": "git",
+          "url": "https://github.com/osmandapp/OsmAnd-core-legacy.git",
+          "commit": "33179611b2f4e12e57c0f8968605f67c1f68230b",
+          "disable-submodules": true,
+          "dest": "upstream/OsmAnd-core-legacy"
+        },
+        {
+          "type": "git",
+          "url": "https://github.com/osmandapp/OsmAnd-core.git",
+          "commit": "8559d61432357d9c303dc7e28313fe5598008748",
+          "disable-submodules": true,
+          "dest": "upstream/OsmAnd-core"
+        },
+        {
+          "type": "git",
+          "url": "https://github.com/osmandapp/OsmAnd-resources.git",
+          "commit": "8169ef810ad19580743dd5f614d3f85db61d69ba",
+          "disable-submodules": true,
+          "dest": "upstream/OsmAnd-resources"
+        }
+      ]
+    }
+  ]
+}

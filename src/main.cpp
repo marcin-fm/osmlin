@@ -110,7 +110,7 @@ int main(int argc, char **argv)
     app.setApplicationName(QStringLiteral("osmlin"));
     app.setOrganizationName(QStringLiteral("osmlin"));
     app.setApplicationVersion(QStringLiteral("0.1.0"));
-    app.setDesktopFileName(QStringLiteral("osmlin"));
+    app.setDesktopFileName(qEnvironmentVariable("FLATPAK_ID", QStringLiteral("osmlin")));
     const QLocale locale = interfaceLocale(
         QSettings().value(QStringLiteral("localization/preferredLocale")).toString(), QLocale::system());
     QLocale::setDefault(locale);
