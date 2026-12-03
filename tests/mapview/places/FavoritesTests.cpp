@@ -765,6 +765,11 @@ void MapViewTest::addsFavoriteWithTouch()
     tap(QStringLiteral("copyPlaceName"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("Riverside walk"));
+    tap(QStringLiteral("sharePlace"));
+    QTRY_VERIFY(shareDialog->property("opened").toBool());
+    tap(QStringLiteral("copyPlaceAddress"));
+    QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("River Road"));
     auto *routeTo = sceneItem(window->contentItem(), QStringLiteral("routeToPlace"));
     QVERIFY(routeTo);
     revealControl(routeTo);

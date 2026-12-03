@@ -13,7 +13,7 @@ Kirigami.ScrollablePage {
 
     required property Favorites favorites
     property bool routeStopsAvailable: false
-    signal placeChosen(point location, string title, string detail)
+    signal placeChosen(point location, string title, string detail, string address)
     signal routeTargetRequested(point location, string target)
     signal closeRequested()
 
@@ -472,7 +472,7 @@ Kirigami.ScrollablePage {
             width: ListView.view.width
             text: name
             rightPadding: actions.width + Kirigami.Units.largeSpacing
-            onClicked: page.placeChosen(location, name, group)
+            onClicked: page.placeChosen(location, name, group, page.favorites.favoriteDetails(sourceRow).address ?? "")
 
             Row {
                 id: actions

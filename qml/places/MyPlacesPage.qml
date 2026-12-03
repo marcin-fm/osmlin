@@ -20,7 +20,7 @@ Kirigami.Page {
     property int selectedTab: 0
 
     signal tabChosen(int tab)
-    signal placeChosen(point location, string title, string detail)
+    signal placeChosen(point location, string title, string detail, string address)
     signal trackChosen(int row, string title)
     signal closeRequested
 
@@ -57,7 +57,7 @@ Kirigami.Page {
             FavoritesPage {
                 id: favoritesPage
                 favorites: page.favorites
-                onPlaceChosen: (location, title, detail) => page.placeChosen(location, title, detail)
+                onPlaceChosen: (location, title, detail, address) => page.placeChosen(location, title, detail, address)
                 onCloseRequested: page.closeRequested()
             }
 

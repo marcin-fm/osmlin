@@ -30,6 +30,7 @@ QQC.Pane {
     property double parkingNow: Date.now()
     property point location
     property string placeName
+    property string placeAddress
     property string detail
     property int mapZoom: 15
     property bool saved: false
@@ -88,6 +89,7 @@ QQC.Pane {
         insertStopDialog.close()
         location = coordinates
         placeName = name
+        placeAddress = ""
         detail = description
         saved = favorite
         wikipedia = false
@@ -136,6 +138,15 @@ QQC.Pane {
                 text: qsTr("Copy name")
                 onClicked: {
                     panel.copyRequested(panel.placeName)
+                    shareDialog.close()
+                }
+            }
+            QQC.Button {
+                objectName: "copyPlaceAddress"
+                visible: panel.placeAddress.trim().length > 0
+                text: qsTr("Copy address")
+                onClicked: {
+                    panel.copyRequested(panel.placeAddress)
                     shareDialog.close()
                 }
             }

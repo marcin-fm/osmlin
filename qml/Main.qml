@@ -2297,7 +2297,10 @@ Kirigami.ApplicationWindow {
                     root.myPlacesTab = tab
             }
             onCloseRequested: root.pageStack.layers.pop()
-            onPlaceChosen: (location, title, detail) => root.showSavedPlace(location, title, detail, true)
+            onPlaceChosen: (location, title, detail, address) => {
+                root.showSavedPlace(location, title, detail, true)
+                placePanel.placeAddress = address
+            }
             onTrackChosen: (row, title) => root.pageStack.layers.push(trackOverviewPage, {
                 trackRow: row,
                 title: title
@@ -2340,9 +2343,10 @@ Kirigami.ApplicationWindow {
                     break
                 }
             }
-            onPlaceChosen: (location, title, detail) => {
+            onPlaceChosen: (location, title, detail, address) => {
                 root.pageStack.layers.pop()
                 placePanel.show(location, title, detail, true)
+                placePanel.placeAddress = address
                 map.showPlace(location)
             }
         }
