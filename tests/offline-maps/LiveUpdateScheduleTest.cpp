@@ -59,6 +59,12 @@ void LiveUpdateScheduleTest::retriesTwiceWithoutMovingRegularAlarm()
     const auto recovered = afterAttempt(first.retry, preferences, first, true);
     QCOMPARE(nextAttempt(recovered), tomorrow);
     QCOMPARE(recovered.retries, 0);
+
+    // A restart can leave an exhausted retry count until the next regular check.
+    const auto newCycle = afterAttempt(tomorrow, preferences, exhausted, false);
+    QCOMPARE(newCycle.retries, 1);
+    QCOMPARE(newCycle.next, tomorrow.addDays(1));
+    QCOMPARE(nextAttempt(newCycle), tomorrow.addSecs(3600));
 }
 
 void LiveUpdateScheduleTest::hourlyFailureWaitsForRegularAlarm()

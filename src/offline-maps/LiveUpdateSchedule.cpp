@@ -42,10 +42,12 @@ Check afterAttempt(const QDateTime &now, const Preferences &preferences, const C
         return result;
 
     // A retry or a manual check before the next alarm does not move that alarm.
-    result.next = previous.next > now ? previous.next : nextRegularCheck(now, preferences);
-    if (!successful && preferences.frequency != Hourly && previous.retries < additionalRetries) {
+    const bool beforeRegularCheck = previous.next > now;
+    result.next = beforeRegularCheck ? previous.next : nextRegularCheck(now, preferences);
+    const int retries = beforeRegularCheck ? previous.retries : 0;
+    if (!successful && preferences.frequency != Hourly && retries < additionalRetries) {
         result.retry = now.addSecs(hourSeconds);
-        result.retries = previous.retries + 1;
+        result.retries = retries + 1;
     }
     return result;
 }
