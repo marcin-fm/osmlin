@@ -20,6 +20,25 @@ constexpr std::array<int, 6> intervals{5, 60, 1440, 7200, 14400, 43200};
 constexpr int historyLimit = 1500;
 constexpr qint64 millisPerMinute = 60'000;
 const auto enabledKey = QStringLiteral("search/historyEnabled");
+
+bool isTrack(const QJsonObject &metadata)
+{
+    return metadata.value(QStringLiteral("objectType")).toString() == QLatin1String("GPX_TRACK")
+        || metadata.value(QStringLiteral("pointDescription")).toString().section(u'#', 0, 0)
+               .section(u'.', 0, 0) == QLatin1String("gpx_file");
+}
+
+bool requiresSource(const QJsonObject &metadata)
+{
+    return isTrack(metadata) || metadata.value(QStringLiteral("objectType")).toString() == QLatin1String("INDEX_ITEM");
+}
+
+QString trackFile(const QJsonObject &metadata)
+{
+    if (!isTrack(metadata))
+        return {};
+    return metadata.value(QStringLiteral("pointDescription")).toString().section(u'#', 1, 1).trimmed();
+}
 }
 
 void SearchHistory::Entry::markAccessed(qint64 now)
@@ -88,6 +107,7 @@ SearchHistory::SearchHistory(const QString &path, QSettings *settings, QObject *
 
             Entry entry{title, object.value(QStringLiteral("detail")).toString(),
                         {coordinate.longitude(), coordinate.latitude()}, lastAccessed};
+            entry.backupMetadata = object.value(QStringLiteral("backupMetadata")).toObject();
             for (size_t i = 0; i < intervals.size(); ++i)
                 entry.frequency[i] = frequency.at(i).toDouble();
             m_entries.append(std::move(entry));
@@ -117,6 +137,8 @@ QVariant SearchHistory::data(const QModelIndex &index, int role) const
     case Detail: return entry.detail;
     case Location: return entry.location;
     case CanEnterAddress: return false;
+    case RequiresSource: return requiresSource(entry.backupMetadata);
+    case TrackFile: return trackFile(entry.backupMetadata);
     default: return {};
     }
 }
@@ -124,7 +146,8 @@ QVariant SearchHistory::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> SearchHistory::roleNames() const
 {
     return {{Title, "placeTitle"}, {Detail, "placeDetail"}, {Location, "placeLocation"},
-            {CanEnterAddress, "canEnterAddress"}};
+            {CanEnterAddress, "canEnterAddress"}, {RequiresSource, "historyRequiresSource"},
+            {TrackFile, "historyTrackFile"}};
 }
 
 void SearchHistory::setEnabled(bool enabled)
@@ -145,7 +168,11 @@ bool SearchHistory::record(const QString &title, const QString &detail, const QP
         return false;
     auto entries = m_entries;
     const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &entry) {
-        return entry.title == title && entry.detail == detail && entry.location == location;
+        const auto description = entry.backupMetadata.value("pointDescription").toString();
+        return (entry.backupMetadata.isEmpty()
+                || (description == QStringLiteral("location#") + entry.title
+                    && entry.backupMetadata.value("objectType").toString().isEmpty()))
+            && entry.title == title && entry.detail == detail && entry.location == location;
     });
     Entry entry{title, detail, location};
     if (found != entries.end()) {
@@ -179,7 +206,9 @@ QVariantList SearchHistory::matching(const QString &query) const
         if (matcher.match(entry.title).hasMatch()) {
             matches.append(QVariantMap{{QStringLiteral("title"), entry.title},
                                        {QStringLiteral("detail"), entry.detail},
-                                       {QStringLiteral("location"), entry.location}});
+                                       {QStringLiteral("location"), entry.location},
+                                       {QStringLiteral("requiresSource"), requiresSource(entry.backupMetadata)},
+                                       {QStringLiteral("trackFile"), trackFile(entry.backupMetadata)}});
         }
     }
     return matches;
@@ -225,12 +254,20 @@ QJsonArray SearchHistory::backupEntries() const
         QStringList values;
         for (const auto value : entry.frequency)
             values.append(QString::number(value, 'g', 17));
-        items.append(QJsonObject{{"latitude", entry.location.y()}, {"longitude", entry.location.x()},
-            {"pointDescription", QStringLiteral("location#") + entry.title},
-            {"displayName", entry.title}, {"address", entry.detail},
-            {"lastAccessedTime", entry.lastAccessed}, {"source", QStringLiteral("SEARCH")},
-            {"intervals", QStringLiteral("5,60,1440,7200,14400,43200")},
-            {"intervalValues", values.join(u',')}});
+        auto item = entry.backupMetadata;
+        item.insert("latitude", entry.location.y());
+        item.insert("longitude", entry.location.x());
+        if (!item.contains("pointDescription"))
+            item.insert("pointDescription", QStringLiteral("location#") + entry.title);
+        if (entry.backupMetadata.isEmpty()) {
+            item.insert("displayName", entry.title);
+            item.insert("address", entry.detail);
+        }
+        item.insert("lastAccessedTime", entry.lastAccessed);
+        item.insert("source", QStringLiteral("SEARCH"));
+        item.insert("intervals", QStringLiteral("5,60,1440,7200,14400,43200"));
+        item.insert("intervalValues", values.join(u','));
+        items.append(item);
     }
     return items;
 }
@@ -249,12 +286,15 @@ bool SearchHistory::importBackup(const QJsonArray &items, bool validateOnly)
             return false;
         const auto description = object.value("pointDescription").toString();
         const auto parts = description.split(u'#');
-        const auto title = object.value("displayName").toString(parts.size() > 1 ? parts.at(1).trimmed() : QString());
+        auto title = object.value("displayName").toString();
+        if (title.isEmpty() && parts.size() > 1)
+            title = parts.at(1).trimmed();
         const QGeoCoordinate coordinate(object.value("latitude").toDouble(91), object.value("longitude").toDouble(181));
         const auto time = object.value("lastAccessedTime").toInteger();
         if (!coordinate.isValid() || title.isEmpty() || time <= 0)
             return false;
         Entry entry{title, object.value("address").toString(), {coordinate.longitude(), coordinate.latitude()}, time};
+        entry.backupMetadata = object;
         const auto keys = object.value("intervals").toString().split(u',');
         const auto values = object.value("intervalValues").toString().split(u',');
         if (object.value("intervals").toString().isEmpty() && object.value("intervalValues").toString().isEmpty()) {
@@ -272,7 +312,13 @@ bool SearchHistory::importBackup(const QJsonArray &items, bool validateOnly)
             }
         }
         const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &old) {
-            return old.title == entry.title && old.detail == entry.detail && old.location == entry.location;
+            if (old.title != entry.title || old.detail != entry.detail || old.location != entry.location)
+                return false;
+            if (old.backupMetadata.isEmpty())
+                return object.value("pointDescription").toString() == QStringLiteral("location#") + old.title
+                    && object.value("objectType").toString().isEmpty();
+            return old.backupMetadata.value("pointDescription") == entry.backupMetadata.value("pointDescription")
+                && old.backupMetadata.value("objectType") == entry.backupMetadata.value("objectType");
         });
         if (found == entries.end())
             entries.append(entry);
@@ -303,7 +349,8 @@ bool SearchHistory::save(QList<Entry> entries)
             {QStringLiteral("latitude"), entry.location.y()},
             {QStringLiteral("longitude"), entry.location.x()},
             {QStringLiteral("lastAccessed"), entry.lastAccessed},
-            {QStringLiteral("frequency"), frequency}
+            {QStringLiteral("frequency"), frequency},
+            {QStringLiteral("backupMetadata"), entry.backupMetadata}
         });
     }
     QSaveFile file(m_path);

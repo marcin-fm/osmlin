@@ -1392,6 +1392,12 @@ int Tracks::rowForFile(const QString &fileName) const
     return it == m_tracks.cend() ? -1 : std::distance(m_tracks.cbegin(), it);
 }
 
+int Tracks::existingRowForFile(const QString &fileName) const
+{
+    const int row = rowForFile(fileName);
+    return row >= 0 && QFileInfo(QDir(m_directory).filePath(fileName)).isFile() ? row : -1;
+}
+
 QString Tracks::fileName(int row) const
 {
     return row >= 0 && row < rowCount() ? m_tracks.at(row).file : QString();
