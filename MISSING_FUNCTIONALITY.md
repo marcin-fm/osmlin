@@ -79,6 +79,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [x] Copy a named place's name from the share dialog.
     - [x] Copy a saved favorite's address from the share dialog.
+    - [x] Copy a full offline search address from the share dialog.
   - [x] Keep stale history entries and deleted source objects from opening misleading place details.
 
 ## Map, resources and widgets
