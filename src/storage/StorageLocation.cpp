@@ -122,15 +122,26 @@ bool StorageLocation::schedule(const QUrl &directory, bool media)
     return true;
 }
 
-void StorageLocation::cancelPending()
+bool StorageLocation::cancelPending()
 {
     if (m_busy)
-        return;
+        return false;
+    const auto parent = m_settings.value(pendingParent);
+    const auto media = m_settings.value(pendingMedia);
+    const auto device = m_settings.value(QStringLiteral("storage/pendingDevice"));
     m_settings.remove(pendingParent);
     m_settings.remove(pendingMedia);
     m_settings.remove(QStringLiteral("storage/pendingDevice"));
     m_settings.sync();
-    emit changed();
+    if (m_settings.status() != QSettings::NoError) {
+        if (parent.isValid()) m_settings.setValue(pendingParent, parent);
+        if (media.isValid()) m_settings.setValue(pendingMedia, media);
+        if (device.isValid()) m_settings.setValue(QStringLiteral("storage/pendingDevice"), device);
+        setError(tr("Could not save cancellation of the storage change."));
+        return false;
+    }
+    setError({});
+    return true;
 }
 
 void StorageLocation::cancelCopy()

@@ -85,8 +85,10 @@ void StorageLocationTest::cancellationPreservesPending()
     QVERIFY(location.pending());
     QCOMPARE(location.dataPath(), root.path() + "/data");
     QVERIFY(QFile::exists(root.path() + "/data/large"));
-    location.cancelPending();
+    QVERIFY(location.cancelPending());
     QVERIFY(!location.pending());
+    QSettings reopened(root.path() + "/settings.ini", QSettings::IniFormat);
+    QVERIFY(!StorageLocation(reopened, root.path() + "/data").pending());
 }
 
 void StorageLocationTest::interruptedCopyCanRetryAfterReopen()
