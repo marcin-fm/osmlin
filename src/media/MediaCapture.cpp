@@ -104,12 +104,12 @@ bool MediaCapture::prepare(const QPointF &location)
 
 bool MediaCapture::prepareStaging()
 {
-    if (QDir().mkpath(m_notes.m_directory))
+    if (m_notes.prepareDirectory())
         m_staging = std::make_unique<QTemporaryDir>(QDir(m_notes.m_directory).filePath(".capture-XXXXXX"));
     if (m_staging && m_staging->isValid())
         return true;
     m_staging.reset();
-    setError(tr("Could not create the media notes folder."));
+    setError(m_notes.error().isEmpty() ? tr("Could not create the media notes folder.") : m_notes.error());
     setState(Idle);
     return false;
 }

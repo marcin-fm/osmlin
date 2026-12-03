@@ -80,6 +80,7 @@ private:
         bool operator==(const Note &other) const;
     };
     bool fail(const QString &message);
+    bool prepareDirectory();
     QString notePath(const QString &id);
     QString saveCapture(const QString &recording, const QPointF &location);
     void setError(const QString &message);

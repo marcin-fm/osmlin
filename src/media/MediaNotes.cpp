@@ -11,6 +11,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStorageInfo>
 
 #include <algorithm>
 
@@ -170,6 +171,10 @@ QList<MediaNotes::Pin> MediaNotes::pins() const
 
 void MediaNotes::refresh()
 {
+    // Keep the last known library while a selected volume is detached, and
+    // do not enumerate a different filesystem mounted at the same path.
+    if (m_settings.contains(QStringLiteral("storage/media")) && !prepareDirectory())
+        return;
     QList<Note> notes;
     const auto files = QDir(m_directory).entryInfoList(QDir::Files | QDir::Readable | QDir::NoSymLinks);
     for (const auto &file : files) {
@@ -241,6 +246,27 @@ void MediaNotes::setShowOnMap(bool show)
     emit showOnMapChanged();
 }
 
+bool MediaNotes::prepareDirectory()
+{
+    // Never recreate a selected removable location after it has disappeared:
+    // doing so would silently save notes on the underlying filesystem.
+    if (m_settings.contains(QStringLiteral("storage/media"))) {
+        const QFileInfo directory(m_directory);
+        const QStorageInfo mount(m_directory);
+        const auto device = m_settings.value(QStringLiteral("storage/mediaDevice")).toByteArray();
+        if (!directory.isDir() || !directory.isReadable() || !directory.isWritable()
+            || !mount.isValid() || !mount.isReady() || mount.isReadOnly()
+            || (!device.isEmpty() && mount.device() != device))
+            return fail(tr("The media notes storage is unavailable. Reconnect it and try again."));
+        setError({});
+        return true;
+    }
+    if (!QDir().mkpath(m_directory))
+        return fail(tr("Could not create the media notes folder."));
+    setError({});
+    return true;
+}
+
 bool MediaNotes::importFile(const QUrl &source)
 {
     const QFileInfo file(source.toLocalFile());
@@ -248,8 +274,8 @@ bool MediaNotes::importFile(const QUrl &source)
         return fail(tr("Choose a readable photo, audio, or video file."));
     if (file.size() <= 0)
         return fail(tr("The media file is empty."));
-    if (!QDir().mkpath(m_directory))
-        return fail(tr("Could not create the media notes folder."));
+    if (!prepareDirectory())
+        return false;
     const auto destination = QDir(m_directory).filePath(file.fileName());
     if (QFileInfo::exists(destination))
         return fail(tr("A media note with this filename already exists."));
@@ -262,6 +288,8 @@ bool MediaNotes::importFile(const QUrl &source)
 
 QString MediaNotes::notePath(const QString &id)
 {
+    if (!prepareDirectory())
+        return {};
     if (!details(id).isEmpty()) {
         const QFileInfo file(QDir(m_directory).filePath(id));
         if (file.isFile() && !file.isSymLink() && file.isReadable() && file.size() > 0)
@@ -399,6 +427,8 @@ bool MediaNotes::removeNote(const QString &id)
 QString MediaNotes::saveCapture(const QString &recording, const QPointF &location)
 {
     setError({});
+    if (!prepareDirectory())
+        return {};
     const QFileInfo file(recording);
     const auto type = mediaType(file.suffix());
     if (!type || !file.isFile() || file.isSymLink() || file.size() <= 0) {
