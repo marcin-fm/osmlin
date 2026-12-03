@@ -34,6 +34,65 @@ Kirigami.ScrollablePage {
     ]
 
     ColumnLayout {
+        QQC.Button {
+            id: panelOrderToggle
+            objectName: "editWidgetPanelOrder"
+            text: checked ? qsTr("Close panel order") : qsTr("Edit panel order")
+            checkable: true
+        }
+        QQC.ComboBox {
+            id: layoutChoice
+            visible: panelOrderToggle.checked
+            objectName: "widgetLayoutChoice"
+            textRole: "title"
+            valueRole: "id"
+            model: [{id: "portrait", title: qsTr("Portrait")},
+                    {id: "landscape", title: qsTr("Landscape")}]
+        }
+        Repeater {
+            model: [{id: "left", title: qsTr("Left")}, {id: "right", title: qsTr("Right")},
+                    {id: "top", title: qsTr("Top")}, {id: "bottom", title: qsTr("Bottom")}]
+            delegate: ColumnLayout {
+                id: panelSection
+                required property var modelData
+                Layout.fillWidth: true
+                visible: panelOrderToggle.checked
+                readonly property var orderedWidgets: {
+                    const revision = page.profiles.widgets
+                    return page.profiles.widgetsForLayout(layoutChoice.currentValue)
+                        .filter(widget => widget.placement === modelData.id)
+                }
+                Kirigami.Heading { text: panelSection.modelData.title; level: 3 }
+                Repeater {
+                    model: panelSection.orderedWidgets
+                    delegate: RowLayout {
+                        id: panelRow
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: panelRow.modelData.label
+                            opacity: panelRow.modelData.enabled ? 1 : 0.6
+                        }
+                        QQC.ToolButton {
+                            objectName: "panelMoveUp-" + panelRow.modelData.id
+                            text: "↑"
+                            Accessible.name: qsTr("Move %1 up in panel").arg(panelRow.modelData.label)
+                            enabled: panelRow.index > 0
+                            onClicked: page.profiles.moveWidgetInPanel(panelRow.modelData.id, -1, layoutChoice.currentValue)
+                        }
+                        QQC.ToolButton {
+                            objectName: "panelMoveDown-" + panelRow.modelData.id
+                            text: "↓"
+                            Accessible.name: qsTr("Move %1 down in panel").arg(panelRow.modelData.label)
+                            enabled: panelRow.index + 1 < panelSection.orderedWidgets.length
+                            onClicked: page.profiles.moveWidgetInPanel(panelRow.modelData.id, 1, layoutChoice.currentValue)
+                        }
+                    }
+                }
+            }
+        }
         Repeater {
             model: [{ key: "maneuvers", title: qsTr("Maneuvers") },
                     { key: "trip", title: qsTr("Trip information") },
@@ -144,6 +203,7 @@ Kirigami.ScrollablePage {
                         }
                         QQC.ToolButton {
                             objectName: "moveWidgetUp-" + widgetRow.modelData.id
+                            visible: widgetRow.modelData.placement === undefined
                             icon.name: "go-up"
                             Accessible.name: qsTr("Move %1 up").arg(widgetRow.modelData.label)
                             enabled: section.modelData.available !== false && widgetRow.index > 0
@@ -151,6 +211,7 @@ Kirigami.ScrollablePage {
                         }
                         QQC.ToolButton {
                             objectName: "moveWidgetDown-" + widgetRow.modelData.id
+                            visible: widgetRow.modelData.placement === undefined
                             icon.name: "go-down"
                             Accessible.name: qsTr("Move %1 down").arg(widgetRow.modelData.label)
                             enabled: section.modelData.available !== false && widgetRow.index + 1 < section.widgets.length
