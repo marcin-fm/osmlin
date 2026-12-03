@@ -265,11 +265,29 @@ foreach(source IN LISTS osmlin_qml_files osmlin_qml_resources)
     set_source_files_properties("${source}" PROPERTIES QT_RESOURCE_ALIAS "${resource_name}")
 endforeach()
 
+# Keep the headers on each executable: AUTOMOC and the QML type registrar
+# belong to those targets. Compile the shared implementation only once.
+set(osmlin_shared_headers ${osmlin_shared_sources})
+list(FILTER osmlin_shared_headers INCLUDE REGEX "\\.h$")
+set(osmlin_shared_implementation ${osmlin_shared_sources})
+list(FILTER osmlin_shared_implementation EXCLUDE REGEX "\\.h$")
+add_library(osmlin-shared-objects OBJECT ${osmlin_shared_implementation})
+set_target_properties(osmlin-shared-objects PROPERTIES AUTOMOC OFF)
+target_include_directories(osmlin-shared-objects PRIVATE src)
+target_link_libraries(osmlin-shared-objects PRIVATE
+    osmlin-astronomy-engine
+    Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network
+    Qt6::Positioning Qt6::Sensors Qt6::Sql Qt6::Bluetooth Qt6::DBus
+    Qt6::Multimedia Qt6::TextToSpeech LibArchive::LibArchive OsmAndCore_shared ZLIB::ZLIB)
+target_compile_definitions(osmlin-shared-objects PRIVATE
+    $<$<BOOL:${OSMLIN_USE_GLES}>:OSMLIN_USE_GLES>)
+
 qt_add_executable(osmlin
     src/main.cpp
     src/desktop/LaunchFile.h
     src/desktop/BackgroundNotifications.cpp src/desktop/BackgroundNotifications.h
-    ${osmlin_shared_sources}
+    ${osmlin_shared_headers}
+    $<TARGET_OBJECTS:osmlin-shared-objects>
 )
 qt_add_qml_module(osmlin
     URI Osmlin
@@ -490,7 +508,8 @@ if(BUILD_TESTING)
         tests/mapview/widgets/DeviceWidgetTests.cpp
         tests/mapview/location/SatelliteStatusTests.cpp
         tests/mapview/weather/WeatherTests.cpp
-        ${osmlin_shared_sources}
+        ${osmlin_shared_headers}
+        $<TARGET_OBJECTS:osmlin-shared-objects>
     )
     qt_add_resources(osmlin-map-test test_ui PREFIX "/qt/qml/Osmlin"
         FILES ${osmlin_qml_files} ${osmlin_qml_resources})
@@ -605,6 +624,8 @@ if(BUILD_TESTING)
 endif()
 
 if(TARGET PkgConfig::OSMLIN_ANT_USB)
+    target_link_libraries(osmlin-shared-objects PRIVATE PkgConfig::OSMLIN_ANT_USB)
+    target_compile_definitions(osmlin-shared-objects PRIVATE OSMLIN_HAS_ANT_USB)
     target_link_libraries(osmlin PRIVATE PkgConfig::OSMLIN_ANT_USB)
     target_compile_definitions(osmlin PRIVATE OSMLIN_HAS_ANT_USB)
     if(BUILD_TESTING)
@@ -614,6 +635,8 @@ if(TARGET PkgConfig::OSMLIN_ANT_USB)
 endif()
 
 if(TARGET Qt6::NetworkAuth)
+    target_link_libraries(osmlin-shared-objects PRIVATE Qt6::NetworkAuth)
+    target_compile_definitions(osmlin-shared-objects PRIVATE OSMLIN_OSM_OAUTH)
     target_link_libraries(osmlin PRIVATE Qt6::NetworkAuth)
     target_compile_definitions(osmlin PRIVATE OSMLIN_OSM_OAUTH)
     if(BUILD_TESTING)

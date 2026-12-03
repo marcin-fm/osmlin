@@ -85,10 +85,15 @@ You need CMake, Ninja, a C++17 compiler, the `sqlite3` command, Qt 6 Quick, Open
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+    -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
 cmake --build build --target osmlin
 ./build/osmlin /path/to/region.obf
 ```
+
+GCC is the preferred development compiler; use a separate build directory when
+testing Clang. A persistent compiler cache can avoid recompilation across builds
+with matching compilers and flags, but its size should be bounded to available
+disk space. Changing compilers or build flags requires separate cache entries.
 
 You can also launch without a path and choose **Open maps…**. Extract any downloaded `.obf.zip` before opening it.
 Maps downloaded through **Offline maps** are loaded together. The **Local** tab can back up a map to take it offline, restore it, or delete either copy.
@@ -146,6 +151,17 @@ for touch tests and creates a separate home and XDG directories for each test
 group. It saves logs, QtTest XML, screenshots and an `audit.json` summary under
 `build/test-artifacts` by default. Use `--artifacts` to choose another location
 or `--build-dir` to select a different configured build.
+Use `--batch-size N` to limit the number of cases in each feature group when
+native and graphics resources accumulate, or `--order isolated` to run each
+case in its own process for diagnosis.
+`--parallel-reviewed` additionally overlaps a small whitelist of independent
+GUI case pairs, each with its own display and writable environment. All other
+cases, including synthetic audio and process tests, remain exclusive. Use it
+with `--batch-size 4` to bound the remaining GUI batches on constrained hosts.
+`--shared-qml-cache` reuses Qt's compiled QML cache between batches within
+one invocation. The cache starts empty and remains in that invocation's
+artifact directory; application home, data, config, and other caches remain
+private to each batch. Omit the option for cold-cache diagnosis.
 
 The full gate requires `OSMLIN_REGIONS_FILE` (the OsmAnd `regions.ocbf`),
 `OSMLIN_TEST_MONACO` (the standard Monaco map), `OSMLIN_TEST_CONTOURS`, and

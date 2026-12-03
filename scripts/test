@@ -3,7 +3,10 @@
 
 import argparse
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
+import errno
 import json
 import os
 from pathlib import Path
@@ -31,6 +34,15 @@ for cases, variables in (
     FIXTURES.update(dict.fromkeys(cases, variables))
 
 AUDIO_CASE = "recordsSyntheticAudioNoteWithTouch"
+# These cases use private QML engines and temporary fixture directories. Neither
+# uses the audio stack or binds a shared service. Keep unreviewed cases serial.
+REVIEWED_PAIRS = (
+    ("appliesExternalMapStyleWithTouch", "plansRouteWithTouch"),
+    ("measuresDistanceByTap", "readsTravelGuideWithTouch"),
+    ("switchesMapAppearanceWithTouch", "showsRouteLayersWithTouch"),
+    ("rendersTerrainOverlayWithTouch", "orientsMapWithTouchAndBearing"),
+)
+REVIEWED_CASES = frozenset(case for pair in REVIEWED_PAIRS for case in pair)
 OAUTH_SKIP = "Qt NetworkAuth 6.9 or later is unavailable."
 OAUTH_CASES = {
     "signsInToOsmAndPublishesEdits", "publishesOsmPoiDrafts", "publishesOsmPoiWithTouch",
@@ -56,7 +68,7 @@ class Case:
         return self.selector.partition(":")[0]
 
 
-def private_environment(directory, runtime):
+def private_environment(directory, runtime, qml_cache=None):
     directory.mkdir()
     env = os.environ.copy()
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DBUS_SESSION_BUS_ADDRESS",
@@ -75,6 +87,8 @@ def private_environment(directory, runtime):
     env["XDG_RUNTIME_DIR"] = str(runtime)
     env["OSMLIN_RUNTIME_PARENT"] = str(runtime)
     env["OSMLIN_FIXTURE_TMP"] = str(directory)
+    if qml_cache is not None:
+        env["QML_DISK_CACHE_PATH"] = str(qml_cache)
     return env
 
 
@@ -160,16 +174,35 @@ def preflight(cases, args):
         raise ValueError("the promotion gate requires Qt NetworkAuth; --allow-no-oauth is for developer runs")
 
 
-def groups(cases, order):
+def groups(cases, order, batch_size=None, parallel_reviewed=False):
     batches = defaultdict(list)
     for case in cases:
         feature = case.feature if "gui" in case.suite.labels else ""
         key = (case.suite.name, feature, case.function == AUDIO_CASE)
-        if order == "isolated":
+        if order == "isolated" or (parallel_reviewed and case.selector in REVIEWED_CASES):
             key += (case.selector,)
         batches[key].append(case)
     ordered = list(batches.values())
+    if batch_size:
+        ordered = [batch[start:start + batch_size] for batch in ordered
+                   for start in range(0, len(batch), batch_size)]
     return list(reversed(ordered)) if order == "reverse" else ordered
+
+
+def schedule_batches(batches, parallel_reviewed):
+    """Run only explicitly reviewed pairs concurrently, as singleton batches."""
+    if parallel_reviewed:
+        pairs = {}
+        consumed = set()
+        for names in REVIEWED_PAIRS:
+            indices = [i for i, batch in enumerate(batches)
+                       if len(batch) == 1 and batch[0].selector in names]
+            if len(indices) == 2 and {batches[i][0].selector for i in indices} == set(names):
+                pairs[min(indices)] = [batches[i] for i in indices]
+                consumed.update(indices)
+        return [pairs[i] if i in pairs else [batch] for i, batch in enumerate(batches)
+                if i in pairs or i not in consumed]
+    return [[batch] for batch in batches]
 
 
 def qt_results(xml, cases, allow_no_oauth):
@@ -204,15 +237,42 @@ def qt_results(xml, cases, allow_no_oauth):
     return results, valid
 
 
-def run_batch(build, directory, cases, allow_no_oauth):
+@contextmanager
+def private_runtime():
+    # The documents portal can briefly leave a disconnected FUSE mount while
+    # its private D-Bus session is shutting down. Never ignore other failures.
+    runtime = Path(tempfile.mkdtemp(prefix="ot-", dir="/srv/tmp" if Path("/srv/tmp").is_dir() else "/tmp"))
+    try:
+        yield runtime
+    finally:
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                shutil.rmtree(runtime)
+                break
+            except OSError as error:
+                portal = Path(runtime) / "doc"
+                failed_path = Path(error.filename) if error.filename else None
+                mount_changed = (error.errno is None
+                                 and error.args == ("Cannot call rmtree on a symbolic link",))
+                portal_error = ((error.errno in (errno.ECONNABORTED, errno.ENOTCONN, errno.EPERM)
+                                 or mount_changed)
+                                and failed_path is not None
+                                and (failed_path == portal or portal in failed_path.parents))
+                if not portal_error or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.1)
+
+
+def run_batch(build, directory, cases, allow_no_oauth, qml_cache=None):
     # Keep Unix socket paths independent of the depth of the artifact directory.
-    with tempfile.TemporaryDirectory(prefix="ot-", dir="/srv/tmp" if Path("/srv/tmp").is_dir() else "/tmp") as runtime:
-        return run_batch_with_runtime(build, directory, cases, allow_no_oauth, Path(runtime))
+    with private_runtime() as runtime:
+        return run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml_cache)
 
 
-def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime):
+def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml_cache=None):
     suite = cases[0].suite
-    env = private_environment(directory, runtime)
+    env = private_environment(directory, runtime, qml_cache)
     xml = directory / "results.xml"
     if "qt-test" in suite.labels:
         selectors = [case.selector for case in cases]
@@ -257,6 +317,12 @@ def main():
     parser.add_argument("--build-first", action="store_true", help="build the configured targets before discovery")
     parser.add_argument("--artifacts", type=Path, help="parent directory for logs, XML and screenshots")
     parser.add_argument("--order", choices=("serial", "reverse", "isolated"), default="serial")
+    parser.add_argument("--batch-size", type=int,
+                        help="maximum cases per batch (positive integer)")
+    parser.add_argument("--parallel-reviewed", action="store_true",
+                        help="run reviewed independent GUI pairs concurrently")
+    parser.add_argument("--shared-qml-cache", action="store_true",
+                        help="reuse a private, per-invocation Qt QML compilation cache")
     parser.add_argument("--allow-no-oauth", action="store_true", help="allow named Qt NetworkAuth skips")
     subcommands = parser.add_subparsers(dest="mode", required=True)
     for mode in ("list", "gate", "feature", "case"):
@@ -264,6 +330,8 @@ def main():
         if mode in ("feature", "case"):
             command.add_argument("value")
     args = parser.parse_args()
+    if args.batch_size is not None and args.batch_size < 1:
+        parser.error("--batch-size must be positive")
     build = args.build_dir.resolve()
     if args.build_first:
         subprocess.run(["cmake", "--build", str(build)], check=True)
@@ -280,16 +348,29 @@ def main():
     selected = select(cases, args.mode, getattr(args, "value", None))
     preflight(selected, args)
     artifacts = Path(tempfile.mkdtemp(prefix=f"{args.mode}-", dir=parent)).resolve()
+    qml_cache = artifacts / "qml-cache" if args.shared_qml_cache else None
+    if qml_cache is not None:
+        qml_cache.mkdir(mode=0o700)
     print(f"Artifacts: {artifacts}", flush=True)
     report = []
-    for index, batch in enumerate(groups(selected, args.order), 1):
-        name = batch[0].feature or batch[0].suite.name
-        result = run_batch(build, artifacts / f"{index:03d}-{name}", batch, args.allow_no_oauth)
-        report.append(result)
-        state = "PASS" if result["ok"] else "FAIL"
-        print(f"{state} {name}: {len(batch)} selected, {result['wall_seconds']:.3f}s", flush=True)
-        if result["report_error"]:
-            print(f"  {result['report_error']}", flush=True)
+    batches = groups(selected, args.order, args.batch_size, args.parallel_reviewed)
+    index = 0
+    for wave in schedule_batches(batches, args.parallel_reviewed):
+        tasks = []
+        for batch in wave:
+            index += 1
+            name = batch[0].feature or batch[0].suite.name
+            tasks.append((batch, name, artifacts / f"{index:03d}-{name}"))
+        with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+            futures = [pool.submit(run_batch, build, directory, batch, args.allow_no_oauth, qml_cache)
+                       for batch, _, directory in tasks]
+            for (batch, name, _), future in zip(tasks, futures):
+                result = future.result()
+                report.append(result)
+                state = "PASS" if result["ok"] else "FAIL"
+                print(f"{state} {name}: {len(batch)} selected, {result['wall_seconds']:.3f}s", flush=True)
+                if result["report_error"]:
+                    print(f"  {result['report_error']}", flush=True)
     counts = Counter(item["status"] for result in report for item in result["results"].values())
     missing = sum(len(set(result["selected"]) - result["results"].keys()) for result in report)
     slow = sorted(
