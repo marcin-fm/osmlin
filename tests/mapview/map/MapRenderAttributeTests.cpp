@@ -200,8 +200,13 @@ void MapViewTest::showsDepthContoursWithTouch()
     tap("showDepthContours");
     QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
     tap("mapAttributes-depth");
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("mapRenderAttributesDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("depthContours") && item("depthContours")->isVisible());
     QTRY_VERIFY(item("mapAttribute-depthContourWidth") && item("mapAttribute-depthContourWidth")->isVisible());
+    // Let Qt Quick lay out and render the newly opened popup before sending touch input.
+    QVERIFY(!window->grabWindow().isNull());
     tap("depthContours");
     QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("false"));
     QTRY_VERIFY(item("mapAttribute-depthContourWidth") && !item("mapAttribute-depthContourWidth")->isVisible());
