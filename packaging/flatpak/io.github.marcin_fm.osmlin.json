@@ -41,22 +41,6 @@
       ]
     },
     {
-      "name": "sqlite-cli",
-      "buildsystem": "simple",
-      "build-commands": [
-        "cc -O2 -DSQLITE_THREADSAFE=0 shell.c sqlite3.c -o sqlite3 -ldl -lm",
-        "install -Dm755 sqlite3 /app/bin/sqlite3"
-      ],
-      "cleanup": ["/bin/sqlite3"],
-      "sources": [
-        {
-          "type": "archive",
-          "url": "https://www.sqlite.org/2025/sqlite-autoconf-3500400.tar.gz",
-          "sha256": "a3db587a1b92ee5ddac2f66b3edb41b26f9c867275782d46c3a088977d6a5b18"
-        }
-      ]
-    },
-    {
       "name": "osmlin",
       "buildsystem": "simple",
       "build-options": {
@@ -67,7 +51,7 @@
         }
       },
       "build-commands": [
-        "cmake -S . -B flatpak-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DOSMAND_UPSTREAM=\"$PWD/upstream\" -DOSMLIN_USE_GLES=\"$OSMLIN_FLATPAK_GLES\"",
+        "cmake -S . -B flatpak-build -G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DOSMAND_UPSTREAM=\"$PWD/upstream\" -DOSMLIN_USE_GLES=\"$OSMLIN_FLATPAK_GLES\"",
         "cmake --build flatpak-build --target osmlin --parallel 2",
         "cmake --install flatpak-build --component Runtime",
         "install -Dm644 upstream/OsmAnd-core/LICENSE /app/share/licenses/osmlin/OsmAnd-core-LICENSE",
