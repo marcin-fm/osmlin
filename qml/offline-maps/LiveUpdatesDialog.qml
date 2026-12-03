@@ -47,7 +47,7 @@ QQC.Dialog {
         QQC.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Automatic checks run while osmlin is open.")
+            text: qsTr("Automatic checks run while osmlin is open. Enable the osmlin-live-updates.timer systemd user timer to check while the app is closed.")
         }
         QQC.Label {
             text: qsTr("Check for updates")
