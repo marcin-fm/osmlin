@@ -22,12 +22,12 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Open an already installed offline map directly from first-run setup.
 - [ ] **Port data-location controls** — Android [data storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/datastorage/), [media storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/mediastorage/).
   - [ ] Choose a persistent location, including removable storage where supported.
-  - [ ] Migrate existing data to the chosen location.
+  - [x] Migrate existing data to the chosen location.
     - [x] Copy installed maps, retain the original files, and reopen the new location after restart.
     - [x] Cancel a copy without removing the original files.
     - [x] Verify progress and cancellation from the storage settings screen.
     - [x] Recover from insufficient space, inaccessible destinations and interrupted moves.
-    - [ ] Reopen installed maps, tracks, favorites and plugin resources after restart.
+    - [x] Reopen installed maps, tracks, favorites and plugin resources after restart.
   - [x] Select and migrate a separate media-note location while preserving library references.
 - [x] **Provide in-app help** — Android [help screens](../OsmAnd/OsmAnd/src/net/osmand/plus/help/).
   - [x] Make help discoverable and its topics browsable and searchable.
