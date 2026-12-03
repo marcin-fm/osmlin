@@ -115,7 +115,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [ ] Add remaining map style, orientation and layer actions.
     - [ ] Add remaining navigation destination, pause/resume and voice actions.
     - [x] Add remaining favorite, marker and track actions.
-  - [ ] Complete development-plugin FPS and zoom widgets where not yet integrated.
+  - [x] Complete development-plugin FPS and zoom widgets where not yet integrated.
 
 ## Travel, Wikipedia and planning
 
