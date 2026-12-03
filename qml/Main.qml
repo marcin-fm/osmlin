@@ -244,6 +244,7 @@ Kirigami.ApplicationWindow {
                 onClicked: { backgroundCloseDialog.close(); root.hide() }
             }
             QQC.Button {
+                objectName: "stopOperationsAndClose"
                 text: qsTr("Stop operations and close")
                 enabled: !root.downloads || !root.downloads.activity.length || root.downloads.canCancel
                 onClicked: {

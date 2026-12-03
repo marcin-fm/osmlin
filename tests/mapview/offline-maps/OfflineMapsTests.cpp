@@ -866,6 +866,20 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
     QVERIFY(downloads.installedMaps().isEmpty());
     QVERIFY(QDir(directory.path()).entryList({QStringLiteral(".map-*"), QStringLiteral(".extract-*")},
                                              QDir::Files | QDir::Hidden).isEmpty());
+
+    downloads.download(QStringLiteral("New_region_2.obf.zip"));
+    QTRY_VERIFY(downloads.canCancel());
+    QVERIFY(!window->close());
+    auto *closeDialog = window->findChild<QObject *>(QStringLiteral("backgroundCloseDialog"));
+    QVERIFY(closeDialog);
+    QTRY_VERIFY(closeDialog->property("opened").toBool());
+    auto *stop = sceneItem(window->contentItem(), QStringLiteral("stopOperationsAndClose"));
+    QVERIFY(stop && stop->isEnabled());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(stop);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QTRY_VERIFY(!window->isVisible());
+    QVERIFY(downloads.installedMaps().isEmpty());
 }
 
 void MapViewTest::opensDownloadDetailsOnPhone()
