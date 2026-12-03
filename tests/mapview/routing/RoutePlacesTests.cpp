@@ -293,4 +293,34 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QCOMPARE(restored.poiFilter(), QStringLiteral("sustenance"));
     if (const auto output = qEnvironmentVariable("OSMLIN_TEST_SCREENSHOTS"); !output.isEmpty())
         QVERIFY(window->grabWindow().save(output + QStringLiteral("/phone-pois-along-route.png")));
+
+    // Followed GPX waypoints use the same list but retain their own toggle and
+    // dismissal, independent of favorites and POIs.
+    places.setPoiFilter({});
+    places.setShowFavorites(false);
+    auto document = std::make_shared<OsmAnd::GpxDocument>();
+    auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const QPointF coordinate : {start, location, QPointF(24.169659, 56.923128)}) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {coordinate.y(), coordinate.x()};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    waypoint->name = QStringLiteral("Track rest");
+    waypoint->position = {location.y(), location.x()};
+    document->points.append(waypoint);
+    QVERIFY(planner->followTrack({document}, {}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QTRY_VERIFY(item("showWaypointsAlongRoute") && item("showWaypointsAlongRoute")->isVisible());
+    if (!places.showWaypoints())
+        tap(item("showWaypointsAlongRoute"));
+    QTRY_VERIFY(item("routeWaypoint-0") && item("routeWaypoint-0")->isVisible());
+    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Track rest"));
+    saveScreenshot(window, QStringLiteral("phone-waypoints-along-route.png"));
+    QTRY_VERIFY(item("dismissRouteWaypoint-0") && item("dismissRouteWaypoint-0")->isVisible());
+    tap(item("dismissRouteWaypoint-0"));
+    QTRY_VERIFY(places.places().isEmpty());
 }

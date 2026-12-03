@@ -744,6 +744,41 @@ void MapViewTest::showsImportedTrack()
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QTRY_VERIFY(!warning->isVisible());
     planner->clear();
+
+    // Reverse mode on an attached route can recover from a failed recalculation
+    // by selecting the original track, and persists for the next selection.
+    auto attached = std::make_shared<OsmAnd::GpxDocument>();
+    attached->creator = QStringLiteral("OsmAndRouterV2");
+    auto attachedTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto attachedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const QPointF point : {QPointF(0, 0), QPointF(0.001, 0)}) {
+        auto entry = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        entry->position = {point.y(), point.x()};
+        attachedSegment->points.append(entry);
+    }
+    auto saved = std::make_shared<OsmAnd::GpxDocument::RouteSegment>();
+    saved->startTrackPointIndex = QStringLiteral("0");
+    saved->length = QStringLiteral("2");
+    attachedSegment->routeSegments.append(saved);
+    attachedTrack->segments.append(attachedSegment);
+    attached->tracks.append(attachedTrack);
+    QVERIFY(planner->followTrack({attached}, {}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    reverse = sceneItem(window->contentItem(), QStringLiteral("reverseRoute"));
+    QVERIFY(reverse && reverse->isVisible());
+    tap(sceneCenter(reverse));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Failed);
+    auto *reverseMode = sceneItem(window->contentItem(), QStringLiteral("trackReverseMode"));
+    QTRY_VERIFY(reverseMode && reverseMode->isVisible());
+    tap(sceneCenter(reverseMode));
+    const auto originalOption = [&] { return sceneItem(window->contentItem(), QStringLiteral("trackReverseOption-0")); };
+    QTRY_VERIFY(originalOption() && originalOption()->isVisible());
+    tap(sceneCenter(originalOption()));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(!planner->trackRecalculateReverse());
+    QCOMPARE(planner->points(), (QList<QPointF>{{0.001, 0}, {0, 0}}));
+    saveScreenshot(window, QStringLiteral("phone-track-reverse-original.png"));
+    planner->clear();
     tracks.setShown(0, false);
 
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));

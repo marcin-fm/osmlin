@@ -6,6 +6,7 @@
 #include "map/MapView.h"
 #include "search/MapSearch.h"
 #include "routing/RouteProvider.h"
+#include "routing/RouteProgress.h"
 #include "tracks/TrackStartPointFinder.h"
 
 #include <QByteArray>
@@ -1904,14 +1905,20 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     const auto straight = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"));
     QVERIFY2(straight.error.isEmpty(), qPrintable(straight.error));
     QCOMPARE(straight.points, (QList<QPointF>{{0, 0}, {0.001, 0}, {0.002, 0}}));
-    QCOMPARE(straight.stopIndices, (QList<qsizetype>{1}));
+    QVERIFY(straight.stopIndices.isEmpty());
+    RouteProgress progress;
+    progress.reset(straight);
+    const QGeoPositionInfo middleFix({0, 0.001}, QDateTime::currentDateTimeUtc());
+    const auto middleProgress = progress.advance(middleFix, straight, 10);
+    QCOMPARE(middleProgress.passedStops, 0);
+    QVERIFY(!middleProgress.arrived);
     const QPointF closeStart(0.0001, 0);
     RouteProvider::TrackApproach waypointApproach;
     waypointApproach.fromBeginning = true;
     waypointApproach.position = {{closeStart.y(), closeStart.x()}, QDateTime::currentDateTimeUtc()};
     const auto joinedWaypoints = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"), waypointApproach);
     QCOMPARE(joinedWaypoints.points.constFirst(), closeStart);
-    QCOMPARE(joinedWaypoints.stopIndices, (QList<qsizetype>{1, 2}));
+    QVERIFY(joinedWaypoints.stopIndices.isEmpty());
     waypointSelection.reverse = true;
     const auto reverse = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"));
     QCOMPARE(reverse.points, (QList<QPointF>{{0.002, 0}, {0.001, 0}, {0, 0}}));
@@ -1986,6 +1993,10 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     RoutePlanner restored;
     restored.setSettings(settings);
     QVERIFY(!restored.trackRouteConnections());
+    planner.setTrackRecalculateReverse(false);
+    RoutePlanner restoredStrategy;
+    restoredStrategy.setSettings(settings);
+    QVERIFY(!restoredStrategy.trackRecalculateReverse());
 
     approach.fromBeginning = true;
     QCOMPARE(follow().points.sliced(1), path);
@@ -1999,6 +2010,7 @@ void MapViewTest::joinsSavedGpxRouteAhead()
 
     approach.position = fix;
     selection.reverse = true;
+    selection.recalculateReverseRoute = false;
     QCOMPARE(follow().points, (QList<QPointF>{path.at(1), path.at(0)}));
     selection.reverse = false;
     segment->routeSegments.clear();
@@ -2021,6 +2033,12 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     const auto withGap = RouteProvider::followTrack({split}, {}, QStringLiteral("car"), whole);
     QCOMPARE(withGap.points, (QList<QPointF>{{0, 0}, {0.002, 0}, {0.003, 0}}));
     QVERIFY(!withGap.warning.isEmpty());
+    RouteProvider::Options online;
+    online.onlineRouting = true;
+    online.onlineUrl = QStringLiteral("http://127.0.0.1:1");
+    const auto offlineGap = RouteProvider::followTrack({split}, {}, QStringLiteral("car"), whole, online);
+    QCOMPARE(offlineGap.points, withGap.points);
+    QVERIFY(!offlineGap.warning.isEmpty());
     whole.routeConnections = false;
     const auto straightGap = RouteProvider::followTrack({split}, {}, QStringLiteral("car"), whole);
     QCOMPARE(straightGap.points, withGap.points);

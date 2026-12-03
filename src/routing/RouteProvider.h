@@ -186,6 +186,7 @@ struct TrackSelection {
     int route = -1;
     bool reverse = false;
     bool connectRoutePointsStraight = false;
+    bool recalculateReverseRoute = true;
 };
 
 struct TrackApproach {

@@ -65,20 +65,57 @@ void MapViewTest::routesOffline()
     const auto throughGpxRoute = RouteProvider::followTrack({document}, {fixture}, QStringLiteral("car"));
     QVERIFY2(throughGpxRoute.error.isEmpty(), qPrintable(throughGpxRoute.error));
     QCOMPARE(throughGpxRoute.points, via.points);
-    QCOMPARE(throughGpxRoute.stopIndices, via.stopIndices);
+    QVERIFY(throughGpxRoute.stopIndices.isEmpty());
     QVERIFY(!RouteProvider::followTrack({document, -1, 1}, {fixture}, QStringLiteral("car")).error.isEmpty());
     RouteProvider::TrackSelection selection{document};
     selection.connectRoutePointsStraight = true;
     const auto direct = RouteProvider::followTrack(selection, {}, QStringLiteral("car"));
     QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
     QCOMPARE(direct.points, (QList<QPointF>{start, middle, end}));
-    QCOMPARE(direct.stopIndices, (QList<qsizetype>{1}));
+    QVERIFY(direct.stopIndices.isEmpty());
     QVERIFY(direct.duration > 0);
     selection.reverse = true;
     const auto reversed = RouteProvider::followTrack(selection, {}, QStringLiteral("car"));
     QCOMPARE(reversed.points, (QList<QPointF>{end, middle, start}));
     selection.connectRoutePointsStraight = false;
     QVERIFY(!RouteProvider::followTrack(selection, {}, QStringLiteral("car")).error.isEmpty());
+
+    auto attached = std::make_shared<OsmAnd::GpxDocument>();
+    attached->creator = QStringLiteral("OsmAndRouterV2");
+    attached->routes.append(gpxRoute);
+    auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    segment->points = gpxRoute->points;
+    auto saved = std::make_shared<OsmAnd::GpxDocument::RouteSegment>();
+    saved->startTrackPointIndex = QStringLiteral("0");
+    saved->length = QStringLiteral("3");
+    segment->routeSegments.append(saved);
+    track->segments.append(segment);
+    attached->tracks.append(track);
+    RouteProvider::TrackSelection reversedAttached{attached};
+    reversedAttached.reverse = true;
+    const auto recalculated = RouteProvider::followTrack(reversedAttached, {fixture}, QStringLiteral("car"));
+    QVERIFY2(recalculated.error.isEmpty(), qPrintable(recalculated.error));
+    QVERIFY(recalculated.stopIndices.isEmpty());
+    QVERIFY(QLineF(recalculated.points.first(), end).length() < 0.001);
+    QVERIFY(QLineF(recalculated.points.last(), start).length() < 0.001);
+    RouteProvider::TrackApproach approach;
+    const auto nearEnd = recalculated.points.at(recalculated.points.size() - 3);
+    approach.position = {{nearEnd.y(), nearEnd.x()}, QDateTime::currentDateTimeUtc()};
+    approach.routeConnections = false;
+    const auto joined = RouteProvider::followTrack(reversedAttached, {fixture}, QStringLiteral("car"), approach);
+    QVERIFY2(joined.error.isEmpty(), qPrintable(joined.error));
+    QVERIFY(joined.points.size() < recalculated.points.size());
+    QCOMPARE(joined.edgeTimes.size(), joined.points.size() - 1);
+    QVERIFY(joined.distance < recalculated.distance);
+    QCOMPARE(joined.points.constLast(), recalculated.points.constLast());
+    for (const auto &step : joined.steps)
+        QCOMPARE(joined.points.value(step.pointIndex), step.location);
+    QVERIFY(!RouteProvider::followTrack(reversedAttached, {}, QStringLiteral("car")).error.isEmpty());
+    reversedAttached.recalculateReverseRoute = false;
+    const auto original = RouteProvider::followTrack(reversedAttached, {}, QStringLiteral("car"));
+    QVERIFY2(original.error.isEmpty(), qPrintable(original.error));
+    QCOMPARE(original.points, (QList<QPointF>{end, middle, start}));
 }
 
 void MapViewTest::respectsTemporaryRoutingLimitations()

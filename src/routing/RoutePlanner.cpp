@@ -1285,6 +1285,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     emit resumePendingChanged();
     m_trackFromBeginning = settings.value(QStringLiteral("routing/gpxPassWholeRoute"), false).toBool();
     m_trackRouteConnections = settings.value(QStringLiteral("routing/gpxCalculateRouteParts"), true).toBool();
+    m_trackRecalculateReverse = settings.value(QStringLiteral("routing/gpxRecalculateReverse"), true).toBool();
     m_routingOptions.clear();
     m_offRouteRecalculation.clear();
     settings.beginGroup(QStringLiteral("routing/offRouteRecalculation"));
@@ -1477,6 +1478,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     emit snapToRoadChanged();
     emit trackFromBeginningChanged();
     emit trackRouteConnectionsChanged();
+    emit trackReverseStrategyChanged();
 }
 
 QList<QPointF> RoutePlanner::stops() const
@@ -1546,6 +1548,34 @@ bool RoutePlanner::trackUsesRoutePoints() const
             if (!segment->points.isEmpty())
                 return false;
     return !m_track.document->routes.isEmpty();
+}
+
+bool RoutePlanner::trackHasSavedRoute() const
+{
+    if (!m_track.document || m_track.route >= 0
+        || m_track.document->creator != QStringLiteral("OsmAndRouterV2"))
+        return false;
+    int index = 0;
+    for (const auto &track : m_track.document->tracks)
+        for (const auto &segment : track->segments) {
+            if ((m_track.segment < 0 || m_track.segment == index) && !segment->routeSegments.isEmpty())
+                return true;
+            ++index;
+        }
+    return false;
+}
+
+void RoutePlanner::setTrackRecalculateReverse(bool enabled)
+{
+    if (m_guiding || m_trackRecalculateReverse == enabled)
+        return;
+    m_trackRecalculateReverse = enabled;
+    m_track.recalculateReverseRoute = enabled;
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("routing/gpxRecalculateReverse"), enabled);
+    emit trackReverseStrategyChanged();
+    if (followingTrack() && m_track.reverse && trackHasSavedRoute())
+        calculate();
 }
 
 void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
@@ -1731,6 +1761,7 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
             saved.value(QStringLiteral("segment")).toInt(), saved.value(QStringLiteral("route")).toInt(),
             saved.value(QStringLiteral("reverse")).toBool()};
         selection.connectRoutePointsStraight = saved.value(QStringLiteral("connectRoutePointsStraight"), false).toBool();
+        selection.recalculateReverseRoute = m_trackRecalculateReverse;
         m_trackFromBeginning = saved.value(QStringLiteral("fromBeginning"), m_trackFromBeginning).toBool();
         m_trackRouteConnections = saved.value(QStringLiteral("routeConnections"), m_trackRouteConnections).toBool();
         emit trackFromBeginningChanged();
@@ -1992,6 +2023,7 @@ bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QG
     if (publicTransport())
         setProfile(QStringLiteral("pedestrian"));
     m_track = std::move(selection);
+    m_track.recalculateReverseRoute = m_trackRecalculateReverse;
     m_trackStart = fix;
     emit trackChanged();
     emit trackConnectRoutePointsStraightChanged();
@@ -2966,6 +2998,7 @@ void RoutePlanner::reverse()
         return;
     if (followingTrack()) {
         m_track.reverse = !m_track.reverse;
+        emit trackChanged();
         calculate();
         return;
     }
