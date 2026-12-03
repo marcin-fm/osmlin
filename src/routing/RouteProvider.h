@@ -96,6 +96,7 @@ struct Step {
     QList<Lane> lanes;
     QString streetName;
     QString streetRef;
+    QString exitRef;
 };
 
 struct TransitLeg {

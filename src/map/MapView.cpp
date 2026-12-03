@@ -2724,6 +2724,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
         if (!m_location)
             return;
         if (m_simulateNavigation) {
+            m_routePlanner.setSimulatedNavigation(true);
             const auto edgeSpeeds = m_simulationMode == Realistic ? m_routePlanner.simulationSpeeds() : QList<double>();
             m_simulation.start(m_routePlanner.points(), RouteSimulation::Mode(m_simulationMode),
                                m_simulationSpeed, edgeSpeeds, m_routePlanner.simulationTrafficLights());
@@ -4180,6 +4181,7 @@ void MapView::stopSimulation()
         return;
     m_simulationPaused = false;
     m_simulationTimer.stop();
+    m_routePlanner.setSimulatedNavigation(false);
     m_simulation.start({});
     if (m_location)
         m_location->endSimulation();

@@ -45,6 +45,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 struct RouteProvider::RouteGeometry {
@@ -1209,7 +1210,8 @@ static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QP
                                        : fail("No route found through all stops. Check offline map coverage.");
             }
 
-            for (const auto &segment : segments) {
+            for (auto segmentIt = segments.cbegin(); segmentIt != segments.cend(); ++segmentIt) {
+                const auto &segment = *segmentIt;
                 if (geometry)
                     geometry->segments.push_back(segment);
                 if (!contiguous.empty() && !segment->continuesBeyondRouteSegment(contiguous.back())) {
@@ -1223,12 +1225,20 @@ static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QP
                     ? route.points.size() - 1 : route.points.size();
                 const auto step = segment->turnType ? instruction(*segment->turnType) : QString();
                 if (!step.isEmpty()) {
+                    auto exitSegment = segmentIt;
+                    if (segment->turnType->isRoundAbout()) {
+                        while (std::next(exitSegment) != segments.cend()
+                               && (*exitSegment)->object->roundabout())
+                            ++exitSegment;
+                    }
                     route.steps.append({location, step, segment->distance, startPoint,
                                         QString::fromStdString(segment->turnType->toXmlString()),
                                         segment->turnType->isSkipToSpeak(),
                                         laneDirections(segment->turnType->getLanes()),
-                                        QString::fromStdString(segment->object->getName()),
-                                        QString::fromStdString(segment->getRef("", false))});
+                                        QString::fromStdString((*exitSegment)->object->getName()),
+                                        QString::fromStdString((*exitSegment)->getRef("", false)),
+                                        segment->hasExitInfo() ? QString::fromStdString(segment->object->getExitRef())
+                                                               : QString()});
                 } else if (!route.steps.isEmpty()) {
                     route.steps.last().distance += segment->distance;
                 }
@@ -1697,10 +1707,27 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
                 if (!bundle->turnType.isEmpty()) {
                     auto turn = TurnType::fromString(bundle->turnType.toStdString(), false);
                     const auto text = instruction(turn);
-                    if (!text.isEmpty())
+                    if (!text.isEmpty()) {
+                        QString street, ref, exitRef;
+                        const auto names = bundle->names.split(QLatin1Char(','), Qt::SkipEmptyParts);
+                        for (const auto &name : names) {
+                            bool valid = false;
+                            const auto index = name.toInt(&valid);
+                            if (!valid || index < 0 || index >= segment->routeTypes.size())
+                                continue;
+                            const auto &type = segment->routeTypes.at(index);
+                            if (type->tag == QStringLiteral("name"))
+                                street = type->value;
+                            else if (type->tag == QStringLiteral("ref"))
+                                ref = type->value;
+                            else if (type->tag == QStringLiteral("junction:ref"))
+                                exitRef = type->value;
+                        }
                         part.steps.append({part.points.at(point), text, 0, point, bundle->turnType,
                                            bundle->skipTurn == QStringLiteral("true"),
-                                           laneDirections(TurnType::lanesFromString(bundle->turnLanes.toStdString()))});
+                                           laneDirections(TurnType::lanesFromString(bundle->turnLanes.toStdString())),
+                                           street, ref, exitRef});
+                    }
                 }
                 const auto length = bundle->length.toLongLong();
                 const double seconds = bundle->segmentTime.toDouble();

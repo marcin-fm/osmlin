@@ -10,9 +10,9 @@ public:
 
     void reset();
     Prompt update(qsizetype maneuver, double distance, double groundSpeed, const QString &profile,
-                  bool keep);
+                  bool keep, double arrivalFactor = 1.0);
     static bool includesFollowingTurn(Prompt prompt, double distance, double groundSpeed,
-                                      const QString &profile);
+                                      const QString &profile, double arrivalFactor = 1.0);
     static QString spokenStreet(const QString &ref, const QString &name, const QString &language);
     bool speedingWarningDue(qint64 timestamp);
     void resetSpeedWarning();

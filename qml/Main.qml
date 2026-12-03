@@ -2842,12 +2842,44 @@ Kirigami.ApplicationWindow {
                         }
                     }
                     QQC.SwitchDelegate {
-                        objectName: "speakStreetNamesOption"
+                        objectName: "turnByTurnDirectionsOption"
                         Layout.fillWidth: true
                         visible: !map.routePlanner.publicTransport
+                        text: qsTr("Turn-by-turn directions")
+                        checked: map.routePlanner.turnByTurnDirections
+                        onToggled: map.routePlanner.turnByTurnDirections = checked
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "speakStreetNamesOption"
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport && map.routePlanner.turnByTurnDirections
                         text: qsTr("Speak street names")
                         checked: map.routePlanner.speakStreetNames
                         onToggled: map.routePlanner.speakStreetNames = checked
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "speakExitNumbersOption"
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport && map.routePlanner.turnByTurnDirections
+                        text: qsTr("Speak exit numbers")
+                        checked: map.routePlanner.speakExitNumbers
+                        onToggled: map.routePlanner.speakExitNumbers = checked
+                    }
+                    Repeater {
+                        model: root.routePlaces ? [
+                            {name: "waypoints", label: qsTr("Speak waypoints"), property: "announceWaypoints"},
+                            {name: "favorites", label: qsTr("Speak nearby favorites"), property: "announceFavorites"},
+                            {name: "poi", label: qsTr("Speak nearby points of interest"), property: "announcePoi"}
+                        ] : []
+                        delegate: QQC.SwitchDelegate {
+                            required property var modelData
+                            objectName: "spokenPoint-" + modelData.name
+                            Layout.fillWidth: true
+                            visible: !map.routePlanner.publicTransport
+                            text: modelData.label
+                            checked: root.routePlaces[modelData.property]
+                            onToggled: root.routePlaces[modelData.property] = checked
+                        }
                     }
                     Repeater {
                         model: [
@@ -2867,6 +2899,33 @@ Kirigami.ApplicationWindow {
                             text: modelData.label
                             checked: (map.routePlanner.spokenWarnings & modelData.flag) !== 0
                             onToggled: map.routePlanner.setSpokenWarning(modelData.flag, checked)
+                        }
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "spokenGpsStatus"
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        text: qsTr("Speak GPS signal status")
+                        checked: map.routePlanner.speakGpsStatus
+                        onToggled: map.routePlanner.speakGpsStatus = checked
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Keep informing")
+                        }
+                        QQC.ComboBox {
+                            objectName: "keepInforming"
+                            Layout.preferredWidth: optionsPage.availableWidth / 2
+                            property var minutes: [0, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30]
+                            model: [qsTr("Never"), qsTr("1 minute"), qsTr("2 minutes"), qsTr("3 minutes"),
+                                    qsTr("5 minutes"), qsTr("7 minutes"), qsTr("10 minutes"), qsTr("15 minutes"),
+                                    qsTr("20 minutes"), qsTr("25 minutes"), qsTr("30 minutes")]
+                            currentIndex: minutes.indexOf(map.routePlanner.keepInforming)
+                            Accessible.name: qsTr("Keep informing")
+                            onActivated: index => map.routePlanner.keepInforming = minutes[index]
                         }
                     }
                     RowLayout {

@@ -89,6 +89,16 @@ QString formatDuration(double seconds)
 
 RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent)
 {
+    m_gpsLostTimer.setSingleShot(true);
+    m_gpsLostTimer.setInterval(18'000);
+    connect(&m_gpsLostTimer, &QTimer::timeout, this, [this] {
+        if (!m_guiding || m_latestMeasuredProgress.remaining <= 0)
+            return;
+        m_gpsLost = true;
+        if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
+            emit speak(tr("GPS signal lost."));
+    });
+    connect(this, &RoutePlanner::speak, this, [this] { m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch(); });
     connect(this, &RoutePlanner::stopsChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::routeChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::nextTargetChanged);
@@ -241,6 +251,10 @@ void RoutePlanner::setProfile(const QString &profile)
     emit voiceProviderChanged();
     emit voiceProvidersChanged();
     emit speakStreetNamesChanged();
+    emit speakExitNumbersChanged();
+    emit turnByTurnDirectionsChanged();
+    emit keepInformingChanged();
+    emit speakGpsStatusChanged();
     m_announcements.resetSpeedWarning();
     emit spokenWarningsChanged();
     emit speedLimitToleranceChanged();
@@ -866,6 +880,18 @@ const QList<RouteProvider::Alarm> &RoutePlanner::alarms() const
     return m_route.alarms;
 }
 
+double RoutePlanner::distanceToRoutePoint(qsizetype point) const
+{
+    return m_progress.distanceToPoint(m_latestMeasuredProgress, point);
+}
+
+double RoutePlanner::pointAnnouncementRadius(double speed, int seconds) const
+{
+    const double base = RouteProvider::profileSpeed(m_profile);
+    return int(seconds * base * arrivalDistanceFactors[arrivalDistance()])
+        * (std::isfinite(speed) ? std::max(base, speed) : base) / base;
+}
+
 QList<double> RoutePlanner::simulationSpeeds() const
 {
     QList<double> speeds;
@@ -914,16 +940,16 @@ bool RoutePlanner::showArrivalTime() const
 
 RoutePlanner::ArrivalDistance RoutePlanner::arrivalDistance() const
 {
-    return m_arrivalDistances.value(m_profile, ArrivalNormal);
+    return m_arrivalDistances.value(autoFollowProfile(), m_arrivalDistances.value(m_profile, ArrivalNormal));
 }
 
 void RoutePlanner::setArrivalDistance(ArrivalDistance choice)
 {
     if (choice < ArrivalEarly || choice > ArrivalVeryLate || choice == arrivalDistance())
         return;
-    m_arrivalDistances.insert(m_profile, choice);
+    m_arrivalDistances.insert(autoFollowProfile(), choice);
     if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/arrivalDistance/") + m_profile, int(choice));
+        m_settings->setValue(QStringLiteral("navigation/arrivalDistance/") + autoFollowProfile(), int(choice));
     emit arrivalDistanceChanged();
 }
 
@@ -945,12 +971,12 @@ void RoutePlanner::setShowArrivalTime(bool show)
 
 bool RoutePlanner::voiceMuted() const
 {
-    return m_voiceMuted.value(m_profile);
+    return m_voiceMuted.value(autoFollowProfile(), m_voiceMuted.value(m_profile));
 }
 
 QString RoutePlanner::voiceProvider() const
 {
-    return m_voiceProviders.value(m_profile, QStringLiteral("auto"));
+    return m_voiceProviders.value(autoFollowProfile(), m_voiceProviders.value(m_profile, QStringLiteral("auto")));
 }
 
 void RoutePlanner::setVoiceProvider(const QString &provider)
@@ -960,9 +986,9 @@ void RoutePlanner::setVoiceProvider(const QString &provider)
         return;
     if (provider == voiceProvider())
         return;
-    m_voiceProviders.insert(m_profile, provider);
+    m_voiceProviders.insert(autoFollowProfile(), provider);
     if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/voiceProvider/") + m_profile, provider);
+        m_settings->setValue(QStringLiteral("navigation/voiceProvider/") + autoFollowProfile(), provider);
     emit stopSpeaking();
     emit voiceProviderChanged();
     emit voiceProvidersChanged();
@@ -993,27 +1019,98 @@ QVariantList RoutePlanner::voiceProviders() const
 
 bool RoutePlanner::speakStreetNames() const
 {
-    return m_speakStreetNames.value(m_profile, true);
+    return m_speakStreetNames.value(autoFollowProfile(), m_speakStreetNames.value(m_profile, true));
 }
 
 void RoutePlanner::setSpeakStreetNames(bool enabled)
 {
     if (enabled == speakStreetNames())
         return;
-    m_speakStreetNames.insert(m_profile, enabled);
+    m_speakStreetNames.insert(autoFollowProfile(), enabled);
     if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/speakStreetNames/") + m_profile, enabled);
+        m_settings->setValue(QStringLiteral("navigation/speakStreetNames/") + autoFollowProfile(), enabled);
     emit speakStreetNamesChanged();
+}
+
+bool RoutePlanner::speakExitNumbers() const
+{
+    return m_speakExitNumbers.value(autoFollowProfile(), m_speakExitNumbers.value(m_profile, true));
+}
+
+void RoutePlanner::setSpeakExitNumbers(bool enabled)
+{
+    if (enabled == speakExitNumbers())
+        return;
+    m_speakExitNumbers.insert(autoFollowProfile(), enabled);
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("navigation/speakExitNumbers/") + autoFollowProfile(), enabled);
+    emit speakExitNumbersChanged();
+}
+
+bool RoutePlanner::turnByTurnDirections() const
+{
+    return m_turnByTurnDirections.value(autoFollowProfile(), m_turnByTurnDirections.value(m_profile, true));
+}
+
+bool RoutePlanner::speakGpsStatus() const
+{
+    return m_speakGpsStatus.value(autoFollowProfile(), m_speakGpsStatus.value(m_profile, true));
+}
+
+void RoutePlanner::setSpeakGpsStatus(bool enabled)
+{
+    if (enabled == speakGpsStatus())
+        return;
+    m_speakGpsStatus.insert(autoFollowProfile(), enabled);
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("navigation/speakGpsStatus/") + autoFollowProfile(), enabled);
+    emit speakGpsStatusChanged();
+}
+
+void RoutePlanner::setTurnByTurnDirections(bool enabled)
+{
+    if (enabled == turnByTurnDirections())
+        return;
+    m_turnByTurnDirections.insert(autoFollowProfile(), enabled);
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("navigation/turnByTurnDirections/") + autoFollowProfile(), enabled);
+    emit turnByTurnDirectionsChanged();
+}
+
+int RoutePlanner::keepInforming() const
+{
+    return m_keepInforming.value(autoFollowProfile(), m_keepInforming.value(m_profile, 0));
+}
+
+void RoutePlanner::setKeepInforming(int minutes)
+{
+    static constexpr int values[] = {0, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30};
+    if (std::find(std::begin(values), std::end(values), minutes) == std::end(values)
+        || minutes == keepInforming())
+        return;
+    m_keepInforming.insert(autoFollowProfile(), minutes);
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("navigation/keepInforming/") + autoFollowProfile(), minutes);
+    emit keepInformingChanged();
 }
 
 int RoutePlanner::spokenWarnings() const
 {
-    return m_spokenWarnings.value(m_profile, defaultSpokenWarnings);
+    const int fallback = m_spokenWarnings.value(m_profile, defaultSpokenWarnings
+        | (m_profile == QStringLiteral("car") ? Pedestrians : 0));
+    if (autoFollowProfile() == m_profile)
+        return fallback;
+    const int saved = m_spokenWarnings.value(autoFollowProfile(), fallback);
+    const int road = (!m_settings || m_settings->contains(QStringLiteral("navigation/spokenWarnings/") + autoFollowProfile()))
+        ? saved : fallback;
+    const int events = (!m_settings || m_settings->contains(QStringLiteral("navigation/spokenRouteEvents/") + autoFollowProfile()))
+        ? saved : fallback;
+    return (road & ~routeEventWarnings) | (events & routeEventWarnings);
 }
 
 double RoutePlanner::speedLimitTolerance() const
 {
-    return m_speedLimitTolerances.value(m_profile, 5.0);
+    return m_speedLimitTolerances.value(autoFollowProfile(), m_speedLimitTolerances.value(m_profile, 5.0));
 }
 
 double RoutePlanner::minimumSpeedLimitTolerance() const
@@ -1033,9 +1130,9 @@ void RoutePlanner::setSpeedLimitTolerance(double value)
     value = std::clamp(value, minimumSpeedLimitTolerance(), maximumSpeedLimitTolerance());
     if (qFuzzyCompare(value + 1, speedLimitTolerance() + 1))
         return;
-    m_speedLimitTolerances.insert(m_profile, value);
+    m_speedLimitTolerances.insert(autoFollowProfile(), value);
     if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/speedLimitTolerance/") + m_profile, value);
+        m_settings->setValue(QStringLiteral("navigation/speedLimitTolerance/") + autoFollowProfile(), value);
     emit speedLimitToleranceChanged();
 }
 
@@ -1058,13 +1155,13 @@ void RoutePlanner::setSpokenWarning(SpokenWarning warning, bool enabled)
     const int next = enabled ? current | warning : current & ~warning;
     if (next == current)
         return;
-    m_spokenWarnings.insert(m_profile, next);
+    m_spokenWarnings.insert(autoFollowProfile(), next);
     if (m_settings) {
         if (warning & routeEventWarnings)
-            m_settings->setValue(QStringLiteral("navigation/spokenRouteEvents/") + m_profile,
+            m_settings->setValue(QStringLiteral("navigation/spokenRouteEvents/") + autoFollowProfile(),
                                  next & routeEventWarnings);
         else
-            m_settings->setValue(QStringLiteral("navigation/spokenWarnings/") + m_profile,
+            m_settings->setValue(QStringLiteral("navigation/spokenWarnings/") + autoFollowProfile(),
                                  next & ~routeEventWarnings);
     }
     if (warning == RouteDeviation)
@@ -1074,16 +1171,16 @@ void RoutePlanner::setSpokenWarning(SpokenWarning warning, bool enabled)
 
 bool RoutePlanner::alwaysShowSpeedLimit() const
 {
-    return m_alwaysShowSpeedLimit.value(m_profile);
+    return m_alwaysShowSpeedLimit.value(autoFollowProfile(), m_alwaysShowSpeedLimit.value(m_profile));
 }
 
 void RoutePlanner::setAlwaysShowSpeedLimit(bool always)
 {
     if (always == alwaysShowSpeedLimit())
         return;
-    m_alwaysShowSpeedLimit.insert(m_profile, always);
+    m_alwaysShowSpeedLimit.insert(autoFollowProfile(), always);
     if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/alwaysShowSpeedLimit/") + m_profile, always);
+        m_settings->setValue(QStringLiteral("navigation/alwaysShowSpeedLimit/") + autoFollowProfile(), always);
     emit alwaysShowSpeedLimitChanged();
 }
 
@@ -1117,7 +1214,21 @@ void RoutePlanner::setAutoFollowProfile(const QString &profile)
     if (m_autoFollowProfile == profile)
         return;
     m_autoFollowProfile = profile;
+    emit stopSpeaking();
+    m_announcements.resetSpeedWarning();
     emit autoFollowDelayChanged();
+    emit voiceMutedChanged();
+    emit voiceProviderChanged();
+    emit voiceProvidersChanged();
+    emit speakStreetNamesChanged();
+    emit speakExitNumbersChanged();
+    emit turnByTurnDirectionsChanged();
+    emit keepInformingChanged();
+    emit speakGpsStatusChanged();
+    emit spokenWarningsChanged();
+    emit speedLimitToleranceChanged();
+    emit arrivalDistanceChanged();
+    emit alwaysShowSpeedLimitChanged();
 }
 
 void RoutePlanner::setAutoFollowDelay(int seconds)
@@ -1157,9 +1268,9 @@ void RoutePlanner::setVoiceMuted(bool muted)
 {
     if (muted == voiceMuted())
         return;
-    m_voiceMuted.insert(m_profile, muted);
+    m_voiceMuted.insert(autoFollowProfile(), muted);
     if (m_settings)
-        m_settings->setValue(QStringLiteral("navigation/voiceMute/") + m_profile, muted);
+        m_settings->setValue(QStringLiteral("navigation/voiceMute/") + autoFollowProfile(), muted);
     if (muted)
         emit stopSpeaking();
     emit voiceMutedChanged();
@@ -1242,6 +1353,7 @@ void RoutePlanner::setSettings(QSettings &settings)
         }
     }
     settings.endGroup();
+    m_voiceMuted.clear();
     settings.beginGroup(QStringLiteral("navigation/voiceMute"));
     for (const auto &profile : settings.childKeys())
         m_voiceMuted.insert(profile, settings.value(profile).toBool());
@@ -1259,15 +1371,37 @@ void RoutePlanner::setSettings(QSettings &settings)
     for (const auto &profile : settings.childKeys())
         m_speakStreetNames.insert(profile, settings.value(profile).toBool());
     settings.endGroup();
+    m_speakExitNumbers.clear();
+    settings.beginGroup(QStringLiteral("navigation/speakExitNumbers"));
+    for (const auto &profile : settings.childKeys())
+        m_speakExitNumbers.insert(profile, settings.value(profile).toBool());
+    settings.endGroup();
+    m_turnByTurnDirections.clear();
+    settings.beginGroup(QStringLiteral("navigation/turnByTurnDirections"));
+    for (const auto &profile : settings.childKeys())
+        m_turnByTurnDirections.insert(profile, settings.value(profile).toBool());
+    settings.endGroup();
+    m_keepInforming.clear();
+    settings.beginGroup(QStringLiteral("navigation/keepInforming"));
+    for (const auto &profile : settings.childKeys()) {
+        const int minutes = settings.value(profile).toInt();
+        static constexpr int values[] = {0, 1, 2, 3, 5, 7, 10, 15, 20, 25, 30};
+        if (std::find(std::begin(values), std::end(values), minutes) != std::end(values))
+            m_keepInforming.insert(profile, minutes);
+    }
+    settings.endGroup();
     m_spokenWarnings.clear();
+    m_speakGpsStatus.clear();
+    settings.beginGroup(QStringLiteral("navigation/speakGpsStatus"));
+    for (const auto &profile : settings.childKeys())
+        m_speakGpsStatus.insert(profile, settings.value(profile).toBool());
+    settings.endGroup();
     m_speedLimitTolerances.clear();
     settings.beginGroup(QStringLiteral("navigation/speedLimitTolerance"));
     for (const auto &profile : settings.childKeys()) {
         bool valid = false;
         const double value = settings.value(profile).toDouble(&valid);
-        const double speed = RouteProvider::profileSpeed(profile);
-        if (valid && std::isfinite(value) && RouteProvider::supportsProfile(profile)
-            && value >= std::max(-10.0, -speed * 1.8) && value <= std::min(20.0, speed * 3.6))
+        if (valid && std::isfinite(value) && value >= -10.0 && value <= 20.0)
             m_speedLimitTolerances.insert(profile, value);
     }
     settings.endGroup();
@@ -1277,7 +1411,8 @@ void RoutePlanner::setSettings(QSettings &settings)
     settings.endGroup();
     settings.beginGroup(QStringLiteral("navigation/spokenRouteEvents"));
     for (const auto &profile : settings.childKeys()) {
-        const int roadWarnings = m_spokenWarnings.value(profile, defaultSpokenWarnings) & ~routeEventWarnings;
+        const int roadWarnings = m_spokenWarnings.value(profile, defaultSpokenWarnings
+            | (profile == QStringLiteral("car") ? Pedestrians : 0)) & ~routeEventWarnings;
         m_spokenWarnings.insert(profile, roadWarnings | (settings.value(profile).toInt() & routeEventWarnings));
     }
     settings.endGroup();
@@ -1329,6 +1464,10 @@ void RoutePlanner::setSettings(QSettings &settings)
     emit voiceProviderChanged();
     emit voiceProvidersChanged();
     emit speakStreetNamesChanged();
+    emit speakExitNumbersChanged();
+    emit turnByTurnDirectionsChanged();
+    emit keepInformingChanged();
+    emit speakGpsStatusChanged();
     emit spokenWarningsChanged();
     emit speedLimitToleranceChanged();
     emit showArrivalTimeChanged();
@@ -1630,6 +1769,9 @@ void RoutePlanner::startGuidance()
 
 void RoutePlanner::initializeGuidance(bool paused)
 {
+    m_gpsLostTimer.stop();
+    m_gpsLost = false;
+    m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch();
     setArrivalPending(false);
     m_discardRoadLookup = true;
     m_progress.reset(m_route);
@@ -1663,6 +1805,8 @@ void RoutePlanner::pauseGuidance()
 {
     if (!m_guiding || m_arrivalPending)
         return;
+    m_gpsLostTimer.stop();
+    m_gpsLost = false;
     m_guiding = false;
     m_guidancePaused = true;
     if (m_rerouting) {
@@ -1681,6 +1825,8 @@ void RoutePlanner::pauseGuidance()
 
 void RoutePlanner::stopGuidance()
 {
+    m_gpsLostTimer.stop();
+    m_gpsLost = false;
     setArrivalPending(false);
     m_resumePending = false;
     m_resumeRequested = false;
@@ -1837,6 +1983,15 @@ QGeoPositionInfo RoutePlanner::estimateTunnelPosition(qint64 elapsedMs) const
     return m_progress.estimateInTunnel(m_latestFix, m_latestMeasuredProgress, m_route, elapsedMs);
 }
 
+void RoutePlanner::setSimulatedNavigation(bool simulated)
+{
+    m_simulatedNavigation = simulated;
+    if (simulated) {
+        m_gpsLostTimer.stop();
+        m_gpsLost = false;
+    }
+}
+
 void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
 {
     if (!estimated && m_waitingForLinkedRouteFix && fix.isValid())
@@ -1848,6 +2003,14 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     if (!m_guiding)
         return;
 
+    if (!estimated && !m_simulatedNavigation) {
+        if (m_gpsLost) {
+            m_gpsLost = false;
+            if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
+                emit speak(tr("GPS signal recovered."));
+        }
+        m_gpsLostTimer.start();
+    }
     m_progressFix = fix;
     if (estimated) {
         auto projectedProgress = m_progress;
@@ -1936,6 +2099,8 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
         && !progress.wrongDirection && !progress.turnAround && !m_rerouting) {
         announce(progress, fix);
         announceWarnings(progress, fix);
+        if (!estimated)
+            emit measuredRouteProgress(fix.attribute(QGeoPositionInfo::GroundSpeed));
     }
     updateNavigation(progress, fix);
     if (m_guidance != guidance || progress.arrived) {
@@ -1974,8 +2139,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
             const auto maximumSpeed = m_route.maximumSpeedAt(progress.matchedEdge);
             // Legacy parseSpeed() encodes maxspeed=none as 40 m/s.
             if (maximumSpeed > 0 && maximumSpeed != 40) {
-                // Android's default SPEED_LIMIT_EXCEED_KMH tolerance.
-                const bool exceeded = std::isfinite(speed) && speed > maximumSpeed + 5.0 / 3.6;
+                const bool exceeded = std::isfinite(speed) && speed > maximumSpeed + speedLimitTolerance() / 3.6;
                 if (exceeded || alwaysShowSpeedLimit()) {
                     navigation.insert(QStringLiteral("speedLimit"),
                                       UnitFormatter::speedLimit(maximumSpeed, speedUnit(), false));
@@ -2043,12 +2207,22 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
     const auto *step = destination ? nullptr : &m_route.steps.at(progress.spokenStep);
     const bool keep = step && (step->turn == QStringLiteral("KL") || step->turn == QStringLiteral("KR"));
     const double speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
-    const auto prompt = m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profile, keep);
-    if (voiceMuted() || prompt == RouteAnnouncements::None)
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    if (keepInforming() > 0 && m_lastSpokenAt && now - *m_lastSpokenAt > qint64(keepInforming()) * 60'000
+        && !voiceMuted() && voiceProvider() != QStringLiteral("disabled")) {
+        emit speak(tr("Continue for %1.").arg(formatDistance(progress.spokenDistance)));
+        return;
+    }
+    const auto prompt = m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profile, keep,
+                                               arrivalDistanceFactors[arrivalDistance()]);
+    if (voiceMuted() || voiceProvider() == QStringLiteral("disabled")
+        || (!turnByTurnDirections() && prompt != RouteAnnouncements::Continue)
+        || prompt == RouteAnnouncements::None)
         return;
     const auto distance = formatDistance(progress.spokenDistance);
     const auto *following = progress.followingStep >= 0
-        && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance, speed, m_profile)
+        && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance, speed, m_profile,
+                                                      arrivalDistanceFactors[arrivalDistance()])
         ? &m_route.steps.at(progress.followingStep) : nullptr;
     const auto spokenInstruction = [&](const RouteProvider::Step *turn) {
         if (!turn)
@@ -2056,7 +2230,10 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
         const auto street = speakStreetNames()
             ? RouteAnnouncements::spokenStreet(turn->streetRef, turn->streetName, QLocale().name())
             : QString();
-        return street.isEmpty() ? turn->instruction : tr("%1 onto %2").arg(turn->instruction, street);
+        auto instruction = turn->instruction;
+        if (speakExitNumbers() && !turn->exitRef.isEmpty())
+            instruction = tr("%1 toward exit %2").arg(instruction, turn->exitRef);
+        return street.isEmpty() ? instruction : tr("%1 onto %2").arg(instruction, street);
     };
     QString message;
     switch (prompt) {

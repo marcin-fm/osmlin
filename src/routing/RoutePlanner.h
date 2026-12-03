@@ -12,6 +12,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QSet>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQmlIntegration>
@@ -77,6 +78,10 @@ class RoutePlanner : public QObject
     Q_PROPERTY(QString voiceProvider READ voiceProvider WRITE setVoiceProvider NOTIFY voiceProviderChanged FINAL)
     Q_PROPERTY(QVariantList voiceProviders READ voiceProviders NOTIFY voiceProvidersChanged FINAL)
     Q_PROPERTY(bool speakStreetNames READ speakStreetNames WRITE setSpeakStreetNames NOTIFY speakStreetNamesChanged FINAL)
+    Q_PROPERTY(bool speakExitNumbers READ speakExitNumbers WRITE setSpeakExitNumbers NOTIFY speakExitNumbersChanged FINAL)
+    Q_PROPERTY(bool turnByTurnDirections READ turnByTurnDirections WRITE setTurnByTurnDirections NOTIFY turnByTurnDirectionsChanged FINAL)
+    Q_PROPERTY(int keepInforming READ keepInforming WRITE setKeepInforming NOTIFY keepInformingChanged FINAL)
+    Q_PROPERTY(bool speakGpsStatus READ speakGpsStatus WRITE setSpeakGpsStatus NOTIFY speakGpsStatusChanged FINAL)
     Q_PROPERTY(int spokenWarnings READ spokenWarnings NOTIFY spokenWarningsChanged FINAL)
     Q_PROPERTY(double speedLimitTolerance READ speedLimitTolerance WRITE setSpeedLimitTolerance NOTIFY speedLimitToleranceChanged FINAL)
     Q_PROPERTY(double minimumSpeedLimitTolerance READ minimumSpeedLimitTolerance NOTIFY speedLimitToleranceChanged FINAL)
@@ -164,6 +169,8 @@ public:
     const QList<QPointF> &points() const;
     const QList<RouteProvider::Alarm> &alarms() const;
     qsizetype routeEdge() const { return m_routeEdge; }
+    double distanceToRoutePoint(qsizetype point) const;
+    double pointAnnouncementRadius(double speed, int seconds) const;
     QList<double> simulationSpeeds() const;
     QList<qsizetype> simulationTrafficLights() const;
     bool guiding() const;
@@ -199,6 +206,14 @@ public:
     void setAvailableVoiceEngines(const QStringList &engines);
     bool speakStreetNames() const;
     void setSpeakStreetNames(bool enabled);
+    bool speakExitNumbers() const;
+    void setSpeakExitNumbers(bool enabled);
+    bool turnByTurnDirections() const;
+    void setTurnByTurnDirections(bool enabled);
+    int keepInforming() const;
+    void setKeepInforming(int minutes);
+    bool speakGpsStatus() const;
+    void setSpeakGpsStatus(bool enabled);
     int spokenWarnings() const;
     Q_INVOKABLE void setSpokenWarning(SpokenWarning warning, bool enabled);
     double speedLimitTolerance() const;
@@ -233,6 +248,7 @@ public:
     RouteProvider::Options optionsForProfile(const QString &profile) const;
     void choosePoint(const QPointF &point);
     void updatePosition(const QGeoPositionInfo &fix, bool estimated = false);
+    void setSimulatedNavigation(bool simulated);
     QGeoPositionInfo estimateTunnelPosition(qint64 elapsedMs) const;
     void beginLinkedRoute(const NavigationLink &link, const QGeoPositionInfo &fix);
     bool followTrack(Tracks *tracks, int row, int segment, int route, const QGeoPositionInfo &fix);
@@ -281,6 +297,7 @@ signals:
     void roadAvoidanceFailed(const QString &message);
     void routeChanged();
     void routeEdgeChanged();
+    void measuredRouteProgress(double speed);
     void guidanceChanged();
     void arrivalPendingChanged();
     void resumePendingChanged();
@@ -297,6 +314,10 @@ signals:
     void voiceProviderChanged();
     void voiceProvidersChanged();
     void speakStreetNamesChanged();
+    void speakExitNumbersChanged();
+    void turnByTurnDirectionsChanged();
+    void keepInformingChanged();
+    void speakGpsStatusChanged();
     void spokenWarningsChanged();
     void speedLimitToleranceChanged();
     void speak(const QString &text);
@@ -395,6 +416,14 @@ private:
     QHash<QString, QString> m_voiceProviders;
     QStringList m_voiceEngines;
     QHash<QString, bool> m_speakStreetNames;
+    QHash<QString, bool> m_speakExitNumbers;
+    QHash<QString, bool> m_turnByTurnDirections;
+    QHash<QString, int> m_keepInforming;
+    QHash<QString, bool> m_speakGpsStatus;
+    QTimer m_gpsLostTimer;
+    bool m_gpsLost = false;
+    bool m_simulatedNavigation = false;
+    std::optional<qint64> m_lastSpokenAt;
     QHash<QString, int> m_spokenWarnings;
     QHash<QString, double> m_speedLimitTolerances;
     QHash<QString, bool> m_showArrivalTime;
