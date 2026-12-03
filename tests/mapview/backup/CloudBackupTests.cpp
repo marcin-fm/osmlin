@@ -400,6 +400,17 @@ void MapViewTest::opensCloudInventoryWithTouch()
     saveScreenshot(window, QStringLiteral("phone-cloud-upload.png"));
     auto *deleteDialog = window->findChild<QObject *>(QStringLiteral("confirmCloudVersionDeleteDialog"));
     QVERIFY(deleteDialog);
+    auto *page = item("cloudBackupPage");
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
+    QTRY_VERIFY(item("deleteCloudVersion") && item("deleteCloudVersion")->isEnabled());
+    const auto offset = scroll->property("contentY").toReal()
+        + scroll->mapFromScene(sceneCenter(item("deleteCloudVersion"))).y() - scroll->height() / 2;
+    const auto origin = scroll->property("originY").toReal();
+    const auto overflow = qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
+    QVERIFY(scroll->setProperty("contentY", qBound(origin, offset, origin + overflow)));
+    QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(item("deleteCloudVersion")))));
     tap("deleteCloudVersion");
     QTRY_VERIFY(deleteDialog->property("opened").toBool());
     tap("cancelCloudVersionDelete");

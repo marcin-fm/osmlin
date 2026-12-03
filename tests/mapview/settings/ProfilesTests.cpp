@@ -636,9 +636,15 @@ void MapViewTest::quickActionsWithTouch()
     auto *manual = item("quickActionManual-nav.destination.replace");
     QVERIFY(manual && manual->isVisible());
     const auto offset = scroll->property("contentY").toReal()
-        + manual->mapToItem(scroll, QPointF()).y() - scroll->height() / 2;
-    QVERIFY(scroll->setProperty("contentY", offset));
+        + scroll->mapFromScene(sceneCenter(manual)).y() - scroll->height() / 2;
+    const auto origin = scroll->property("originY").toReal();
+    const auto overflow = qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
+    QVERIFY(scroll->setProperty("contentY", qBound(origin, offset, origin + overflow)));
+    QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+    window->update();
+    QTRY_VERIFY(!frame.isEmpty());
     QTRY_VERIFY(scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(manual)));
+    QVERIFY(window->contentItem()->contains(sceneCenter(manual)));
     QVERIFY(manual->property("checked").toBool());
     tap(manual);
     QTRY_VERIFY(!profiles.navigationQuickActionManual(QStringLiteral("nav.destination.replace")));
