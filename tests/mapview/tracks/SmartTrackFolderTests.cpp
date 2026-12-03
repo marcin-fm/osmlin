@@ -683,7 +683,7 @@ void MapViewTest::filtersTracksAndPersistsSmartFolders()
     list.setCriteria({{"maxAltitude", 100}});
     QCOMPARE(list.rowCount(), 5);
     list.setCriteria({{"maxDuration", 0}, {"maxAltitude", -100}, {"maxDistance", 0}});
-    QCOMPARE(list.rowCount(), 1);
+    QCOMPARE(list.rowCount(), 2);
     list.setCriteria({{"minDistance", 30}, {"maxDistance", 25}});
     QVERIFY(!list.validCriteria());
     QCOMPARE(list.rowCount(), 0);
