@@ -250,6 +250,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [ ] Integrate physical vibration on Phosh where supported.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
     - [x] Name the search field for screen readers and let keyboard users move between the query and results and open a result.
+    - [x] Reach and activate Search further from the keyboard when the result list is empty, with the empty-state explanation available to screen readers.
     - [x] Name offline map actions by region and identify the active transfer and its cancellation control.
     - [x] Identify offline Wikipedia lookups and expose article section headings to screen readers.
     - [x] Expose lane order, recommendations and permitted directions to screen readers during guidance.

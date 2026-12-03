@@ -1531,6 +1531,22 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QTRY_VERIFY(item("searchMoreEmptyMessage") && item("searchMoreEmptyMessage")->isVisible());
     QVERIFY(item("searchMorePlaces")->isVisible());
     QVERIFY(!item("searchPlaceholder")->isVisible());
+
+    auto *query = item("placeQuery");
+    auto *searchMore = item("searchMorePlaces");
+    QVERIFY(query && searchMore);
+    const auto *accessibleMore = QAccessible::queryAccessibleInterface(searchMore);
+    QVERIFY(accessibleMore);
+    QCOMPARE(accessibleMore->text(QAccessible::Description),
+             item("searchMoreEmptyMessage")->property("text").toString());
+    query->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(searchMore->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(map->search()->searchRadius(), 20000);
 }
 
 void MapViewTest::browsesOfflineAddressesWithTouch()
