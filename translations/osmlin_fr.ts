@@ -92,6 +92,8 @@
 <message><source>Enter valid dates with the start on or before the end.</source><translation>Saisissez des dates valides. La date de début ne doit pas être postérieure à la date de fin.</translation></message>
 </context>
 <context><name>RoutePanel</name>
+<message><source>Resume saved navigation?</source><translation>Reprendre le guidage enregistré ?</translation></message>
+<message><source>You have arrived.</source><translation>Vous êtes arrivé.</translation></message>
 <message><source>Next maneuver: %1, %2</source><translation>Prochaine manœuvre : %1, %2</translation></message>
 <message><source>Next maneuver: %1</source><translation>Prochaine manœuvre : %1</translation></message>
 <message><source>Following maneuver: %1, %2</source><translation>Manœuvre suivante : %1, %2</translation></message>

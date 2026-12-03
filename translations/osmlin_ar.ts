@@ -92,6 +92,8 @@
 <message><source>Enter valid dates with the start on or before the end.</source><translation>أدخل تاريخين صالحين على ألا يتجاوز تاريخ البدء تاريخ الانتهاء.</translation></message>
 </context>
 <context><name>RoutePanel</name>
+<message><source>Resume saved navigation?</source><translation>هل تريد استئناف الملاحة المحفوظة؟</translation></message>
+<message><source>You have arrived.</source><translation>لقد وصلت.</translation></message>
 <message><source>Next maneuver: %1, %2</source><translation>المناورة التالية: %1، %2</translation></message>
 <message><source>Next maneuver: %1</source><translation>المناورة التالية: %1</translation></message>
 <message><source>Following maneuver: %1, %2</source><translation>المناورة التي تليها: %1، %2</translation></message>
