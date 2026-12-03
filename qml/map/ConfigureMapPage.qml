@@ -301,6 +301,82 @@ Kirigami.ScrollablePage {
     }
 
     QQC.Dialog {
+        id: terrainPaletteEditor
+        objectName: "terrainPaletteEditor"
+        title: qsTr("Edit terrain palette")
+        modal: true
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(page.height - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 27)
+        property bool secondary: false
+        onAboutToShow: {
+            secondary = false
+            paletteText.text = page.mapView.terrainPaletteText(false)
+            paletteError.visible = false
+        }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+                onClicked: terrainPaletteEditor.close()
+            }
+            QQC.Button {
+                objectName: "saveTerrainPalette"
+                text: qsTr("Save")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
+                onClicked: {
+                    if (page.mapView.saveTerrainPaletteText(paletteText.text, terrainPaletteEditor.secondary))
+                        terrainPaletteEditor.close()
+                    else {
+                        paletteError.text = qsTr("Could not save the palette. Check the values and file permissions.")
+                        paletteError.visible = true
+                    }
+                }
+            }
+        }
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("One value and RGB or RGBA components per line. Comments begin with #.")
+            }
+            QQC.ComboBox {
+                visible: page.mapView.terrainMode === MapView.Hillshade
+                model: [qsTr("Hillshade"), qsTr("Hillshade color")]
+                onActivated: {
+                    if (paletteText.text !== page.mapView.terrainPaletteText(terrainPaletteEditor.secondary)) {
+                        paletteError.text = qsTr("Save or cancel before changing the palette file.")
+                        paletteError.visible = true
+                        currentIndex = terrainPaletteEditor.secondary ? 1 : 0
+                        return
+                    }
+                    terrainPaletteEditor.secondary = currentIndex === 1
+                    paletteText.text = page.mapView.terrainPaletteText(terrainPaletteEditor.secondary)
+                    paletteError.visible = false
+                }
+            }
+            QQC.Label {
+                id: paletteError
+                objectName: "terrainPaletteError"
+                visible: false
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Could not save the palette. Check the values and file permissions.")
+            }
+            QQC.ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                QQC.TextArea {
+                    id: paletteText
+                    objectName: "terrainPaletteText"
+                    selectByMouse: true
+                    wrapMode: TextEdit.NoWrap
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
         id: removeStyle
         objectName: "removeMapStyleDialog"
         title: qsTr("Remove map style?")
@@ -650,6 +726,12 @@ Kirigami.ScrollablePage {
                     text: modelData.name
                     highlighted: terrainPalette.highlightedIndex === index
                 }
+            }
+            QQC.Button {
+                objectName: "editTerrainPalette"
+                text: qsTr("Edit palette")
+                visible: page.mapView.terrainPalette !== ""
+                onClicked: terrainPaletteEditor.open()
             }
             RowLayout {
                 enabled: page.mapView.terrainMode !== MapView.NoTerrain

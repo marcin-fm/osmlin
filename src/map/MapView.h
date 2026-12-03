@@ -320,6 +320,8 @@ public:
     void setTerrainMode(TerrainMode mode);
     QVariantList terrainPalettes() const;
     Q_INVOKABLE void refreshTerrainPalettes();
+    Q_INVOKABLE QString terrainPaletteText(bool secondary = false) const;
+    Q_INVOKABLE bool saveTerrainPaletteText(const QString &text, bool secondary = false);
     QString terrainPalette() const { return m_terrainPalette; }
     QString requestedTerrainPalette() const { return m_requestedTerrainPalette; }
     void setTerrainPalette(const QString &key);
@@ -715,6 +717,7 @@ private:
     TerrainMode m_terrainMode = NoTerrain;
     QString m_terrainPalette;
     QStringList m_terrainPaletteFiles;
+    quint64 m_terrainPaletteRevision = 0;
     QString m_requestedTerrainPalette;
     QList<QUrl> m_terrainFiles;
     int m_terrainOpacity = 100;
