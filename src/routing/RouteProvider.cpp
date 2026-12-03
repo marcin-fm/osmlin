@@ -24,6 +24,7 @@
 #include <transportRoutingObjects.h>
 
 #include <QDir>
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -44,6 +45,7 @@
 #include <QtMath>
 
 #include <algorithm>
+#include <numeric>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -87,8 +89,76 @@ private:
     float total = 0;
 };
 
+QString osrmTurn(const QString &type, const QString &modifier, int exit)
+{
+    if ((type == QLatin1String("roundabout") || type == QLatin1String("rotary")
+         || type == QLatin1String("roundabout turn")) && exit > 0)
+        return QStringLiteral("RNDB%1").arg(exit);
+    if (modifier == QLatin1String("uturn")) return QStringLiteral("TU");
+    if (modifier == QLatin1String("sharp right")) return QStringLiteral("TSHR");
+    if (modifier == QLatin1String("right")) return QStringLiteral("TR");
+    if (modifier == QLatin1String("slight right")) return QStringLiteral("TSLR");
+    if (modifier == QLatin1String("slight left")) return QStringLiteral("TSLL");
+    if (modifier == QLatin1String("left")) return QStringLiteral("TL");
+    if (modifier == QLatin1String("sharp left")) return QStringLiteral("TSHL");
+    return QStringLiteral("C");
+}
+
+QString graphhopperTurn(int sign, int exit)
+{
+    switch (sign) {
+    case -98: case -8: return QStringLiteral("TU");
+    case -7: return QStringLiteral("KL");
+    case -3: return QStringLiteral("TSHL");
+    case -2: return QStringLiteral("TL");
+    case -1: return QStringLiteral("TSLL");
+    case 1: return QStringLiteral("TSLR");
+    case 2: return QStringLiteral("TR");
+    case 3: return QStringLiteral("TSHR");
+    case 6: return QStringLiteral("RNDB%1").arg(exit);
+    case 7: return QStringLiteral("KR");
+    case 8: return QStringLiteral("TRU");
+    default: return QStringLiteral("C");
+    }
+}
+
+QString orsTurn(int type)
+{
+    static const QStringList turns{"TL", "TR", "TSHL", "TSHR", "TSLL", "TSLR", "C",
+                                   "RNDB", "TR", "TU", "C", "KR", "KL", "KR"};
+    return type >= 0 && type < turns.size() ? turns.at(type) : QStringLiteral("C");
+}
+
+bool decodePolyline(const QString &encoded, QList<QPointF> &points)
+{
+    qsizetype i = 0;
+    qint64 lat = 0, lon = 0;
+    const auto value = [&]() -> std::optional<qint64> {
+        quint64 bits = 0;
+        int shift = 0;
+        while (i < encoded.size() && shift <= 30) {
+            const int c = encoded.at(i++).unicode() - 63;
+            if (c < 0 || c > 63) return {};
+            bits |= quint64(c & 31) << shift;
+            if (!(c & 32)) return (bits & 1) ? -qint64((bits >> 1) + 1) : qint64(bits >> 1);
+            shift += 5;
+        }
+        return {};
+    };
+    while (i < encoded.size()) {
+        const auto a = value(), b = value();
+        if (!a || !b) return false;
+        lat += *a; lon += *b;
+        const QPointF point(lon / 1e5, lat / 1e5);
+        if (!QGeoCoordinate(point.y(), point.x()).isValid()) return false;
+        points.append(point);
+    }
+    return points.size() >= 2;
+}
+
 RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
-                                 const QList<QPointF> &stops, const RouteProvider::Options &options)
+                                 const QList<QPointF> &stops, const RouteProvider::Options &options,
+                                 const QList<QUrl> &maps, const QString &profile)
 {
     using namespace RouteProvider;
     Route result;
@@ -98,15 +168,22 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
     };
     QUrl base(options.onlineUrl);
     if (!base.isValid() || (base.scheme() != QStringLiteral("http") && base.scheme() != QStringLiteral("https"))
-        || base.host().isEmpty() || !base.userInfo().isEmpty() || base.hasQuery() || base.hasFragment())
+        || base.host().isEmpty() || !base.userInfo().isEmpty() || base.hasFragment()
+        || (base.hasQuery() && options.onlineProvider != QLatin1String("gpx")
+            && options.onlineProvider != QLatin1String("graphhopper")))
         return fail(QCoreApplication::translate("RouteProvider", "Invalid online routing URL."));
-    QString path = base.path();
-    if (!path.endsWith(u'/'))
-        path += u'/';
     const auto vehicle = options.onlineVehicle;
-    if (vehicle != QStringLiteral("car") && vehicle != QStringLiteral("bike") && vehicle != QStringLiteral("foot"))
+    const auto provider = options.onlineProvider;
+    const QStringList vehicles = provider == QLatin1String("ors")
+        ? QStringList{"driving-car", "driving-hgv", "cycling-regular", "cycling-road", "cycling-mountain", "cycling-electric", "foot-walking", "foot-hiking", "wheelchair"}
+        : provider == QLatin1String("graphhopper")
+            ? QStringList{"car", "bike", "foot", "hike", "mtb", "racingbike", "scooter", "truck", "small_truck"}
+            : QStringList{"car", "bike", "foot"};
+    if (provider != QLatin1String("gpx") && !vehicles.contains(vehicle))
         return fail(QCoreApplication::translate("RouteProvider", "Invalid online routing vehicle."));
-    path += vehicle + u'/';
+    if (provider != QLatin1String("osrm") && provider != QLatin1String("graphhopper")
+        && provider != QLatin1String("ors") && provider != QLatin1String("gpx"))
+        return fail(QCoreApplication::translate("RouteProvider", "Unknown online routing provider."));
     QList<QPointF> waypoints{start};
     waypoints.append(stops);
     waypoints.append(end);
@@ -116,45 +193,149 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
             return fail(QCoreApplication::translate("RouteProvider", "Invalid route coordinate."));
         coordinates.append(QString::number(point.x(), 'f', 6) + u',' + QString::number(point.y(), 'f', 6));
     }
-    base.setPath(path + coordinates.join(u';'));
-    QUrlQuery query;
-    query.addQueryItem(QStringLiteral("overview"), QStringLiteral("full"));
-    query.addQueryItem(QStringLiteral("steps"), QStringLiteral("true"));
-    query.addQueryItem(QStringLiteral("alternatives"), QStringLiteral("true"));
-    query.addQueryItem(QStringLiteral("geometries"), QStringLiteral("geojson"));
-    base.setQuery(query);
+    QUrlQuery query(base);
+    QJsonArray requestPoints;
+    if (provider == QLatin1String("osrm")) {
+        QString path = base.path();
+        if (!path.endsWith(u'/')) path += u'/';
+        base.setPath(path + vehicle + u'/' + coordinates.join(u';'));
+        query.addQueryItem(QStringLiteral("overview"), QStringLiteral("full"));
+        query.addQueryItem(QStringLiteral("steps"), QStringLiteral("true"));
+        query.addQueryItem(QStringLiteral("alternatives"), QStringLiteral("true"));
+        query.addQueryItem(QStringLiteral("geometries"), QStringLiteral("geojson"));
+    } else if (provider == QLatin1String("ors")) {
+        QString path = base.path();
+        if (!path.endsWith(u'/')) path += u'/';
+        base.setPath(path + vehicle + QStringLiteral("/geojson"));
+        for (const auto &point : waypoints)
+            requestPoints.append(QJsonArray{point.x(), point.y()});
+    } else {
+        for (const auto &point : waypoints)
+            query.addQueryItem(QStringLiteral("point"), QString::number(point.y(), 'f', 6) + u',' + QString::number(point.x(), 'f', 6));
+        if (provider == QLatin1String("graphhopper")) {
+            query.addQueryItem(QStringLiteral("profile"), vehicle);
+            query.addQueryItem(QStringLiteral("points_encoded"), QStringLiteral("false"));
+            if (!options.onlineApiKey.isEmpty()) query.addQueryItem(QStringLiteral("key"), options.onlineApiKey);
+        }
+    }
+    if (!query.isEmpty()) base.setQuery(query);
     QNetworkAccessManager manager;
     QNetworkRequest request(base);
     request.setTransferTimeout(15000);
-    auto *reply = manager.get(request);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    QNetworkReply *reply;
+    if (provider == QLatin1String("ors")) {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        if (!options.onlineApiKey.isEmpty()) request.setRawHeader("Authorization", options.onlineApiKey.toUtf8());
+        reply = manager.post(request, QJsonDocument(QJsonObject{{QStringLiteral("coordinates"), requestPoints}}).toJson(QJsonDocument::Compact));
+    } else {
+        reply = manager.get(request);
+    }
     QEventLoop loop;
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     loop.exec();
     const auto payload = reply->readAll();
     const auto networkError = reply->error();
     const auto networkMessage = reply->errorString();
+    const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     delete reply;
     if (networkError != QNetworkReply::NoError)
         return fail(QCoreApplication::translate("RouteProvider", "Online routing failed: %1").arg(networkMessage));
+    if (httpStatus < 200 || httpStatus >= 300)
+        return fail(QCoreApplication::translate("RouteProvider", "Online routing failed (HTTP %1).").arg(httpStatus));
+    if (provider == QLatin1String("gpx")) {
+        QBuffer buffer;
+        buffer.setData(payload);
+        buffer.open(QIODevice::ReadOnly);
+        auto document = OsmAnd::GpxDocument::loadFrom(buffer);
+        if (!document) return fail(QCoreApplication::translate("RouteProvider", "Invalid GPX routing response."));
+        TrackSelection selection;
+        selection.document = document;
+        selection.connectRoutePointsStraight = true;
+        TrackApproach approach;
+        approach.fromBeginning = true;
+        auto route = RouteProvider::followTrack(selection, {}, profile, approach);
+        if (route.points.size() < 2)
+            return fail(QCoreApplication::translate("RouteProvider", "GPX routing response contains no route."));
+        if (options.onlineGpxTimestamps) {
+            QList<QDateTime> times;
+            QList<QPointF> points;
+            for (const auto &track : document->tracks)
+                for (const auto &segment : track->segments)
+                    for (const auto &point : segment->points) {
+                        points.append({point->position.longitude, point->position.latitude});
+                        times.append(point->timestamp);
+                    }
+            if (points == route.points && times.size() == route.points.size()) {
+                QList<double> durations;
+                for (qsizetype i = 1; i < times.size(); ++i) {
+                    if (!times.at(i - 1).isValid() || !times.at(i).isValid() || times.at(i) <= times.at(i - 1)) {
+                        durations.clear();
+                        break;
+                    }
+                    durations.append(times.at(i - 1).msecsTo(times.at(i)) / 1000.0);
+                }
+                if (durations.size() == route.points.size() - 1) {
+                    route.edgeTimes = durations;
+                    route.duration = std::accumulate(durations.cbegin(), durations.cend(), 0.0);
+                }
+            }
+        }
+        if (options.onlineGpxApproximate) {
+            const auto approximationProfile = options.onlineGpxApproximationProfile.isEmpty() ? profile : options.onlineGpxApproximationProfile;
+            auto approximated = RouteProvider::approximateTrack(maps, route.points, approximationProfile, 50.0, options);
+            if (approximated.error.isEmpty() && approximated.points.size() >= 2)
+                route = std::move(approximated);
+        }
+        qsizetype from = 0;
+        for (const auto &stop : stops) {
+            double best = std::numeric_limits<double>::infinity();
+            qsizetype nearest = from;
+            for (qsizetype i = from; i < route.points.size(); ++i) {
+                const auto delta = route.points.at(i) - stop;
+                const auto distance = delta.x() * delta.x() + delta.y() * delta.y();
+                if (distance < best) { best = distance; nearest = i; }
+            }
+            route.stopIndices.append(nearest);
+            from = nearest;
+        }
+        return route;
+    }
     QJsonParseError parseError;
     const auto document = QJsonDocument::fromJson(payload, &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject())
         return fail(QCoreApplication::translate("RouteProvider", "Invalid online routing response."));
     const auto root = document.object();
-    if (root.value(QStringLiteral("code")).toString() != QStringLiteral("Ok"))
+    if (provider == QLatin1String("osrm") && root.value(QStringLiteral("code")).toString() != QStringLiteral("Ok"))
         return fail(root.value(QStringLiteral("message")).toString(
             QCoreApplication::translate("RouteProvider", "Online routing found no route.")));
+    if (provider != QLatin1String("osrm")) {
+        const auto error = root.value(provider == QLatin1String("ors") ? QStringLiteral("error") : QStringLiteral("message"));
+        if (!error.isUndefined()) {
+            const auto message = error.isObject() ? error.toObject().value(QStringLiteral("message")).toString() : error.toString();
+            if (!message.isEmpty()) return fail(message);
+        }
+    }
     QList<Route> routes;
-    for (const auto &entry : root.value(QStringLiteral("routes")).toArray()) {
+    const auto entries = root.value(provider == QLatin1String("graphhopper") ? QStringLiteral("paths")
+                                    : provider == QLatin1String("ors") ? QStringLiteral("features") : QStringLiteral("routes")).toArray();
+    for (const auto &entry : entries) {
         const auto object = entry.toObject();
         Route route;
-        route.distance = object.value(QStringLiteral("distance")).toDouble(-1);
-        route.duration = object.value(QStringLiteral("duration")).toDouble(-1);
-        const auto geometry = object.value(QStringLiteral("geometry")).toObject();
-        if (geometry.value(QStringLiteral("type")).toString() != QStringLiteral("LineString")
-            || route.distance < 0 || route.duration < 0)
+        const auto properties = object.value(QStringLiteral("properties")).toObject();
+        const auto summary = provider == QLatin1String("ors") ? properties.value(QStringLiteral("summary")).toObject() : object;
+        route.distance = summary.value(QStringLiteral("distance")).toDouble(-1);
+        route.duration = summary.value(provider == QLatin1String("graphhopper") ? QStringLiteral("time") : QStringLiteral("duration")).toDouble(-1);
+        if (provider == QLatin1String("graphhopper")) route.duration /= 1000;
+        const auto geometry = object.value(provider == QLatin1String("graphhopper") ? QStringLiteral("points") : QStringLiteral("geometry")).toObject();
+        if (route.distance < 0 || route.duration < 0)
             continue;
         bool valid = true;
+        const auto encoded = object.value(QStringLiteral("points"));
+        if (provider == QLatin1String("graphhopper") && encoded.isString())
+            valid = decodePolyline(encoded.toString(), route.points);
+        else if (geometry.value(QStringLiteral("type")).toString() != QLatin1String("LineString"))
+            valid = false;
         for (const auto &coordinate : geometry.value(QStringLiteral("coordinates")).toArray()) {
             const auto pair = coordinate.toArray();
             if (pair.size() < 2 || !pair.at(0).isDouble() || !pair.at(1).isDouble()
@@ -182,6 +363,23 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
             route.edgeTimes.append(totalLength > 0 ? route.duration * length / totalLength
                                                   : route.duration / lengths.size());
         qsizetype searchFrom = 0;
+        QJsonArray genericSteps;
+        if (provider == QLatin1String("graphhopper")) genericSteps = object.value(QStringLiteral("instructions")).toArray();
+        if (provider == QLatin1String("ors"))
+            for (const auto &segment : properties.value(QStringLiteral("segments")).toArray())
+                for (const auto &step : segment.toObject().value(QStringLiteral("steps")).toArray()) genericSteps.append(step);
+        for (const auto &stepValue : genericSteps) {
+            const auto step = stepValue.toObject();
+            const auto interval = step.value(provider == QLatin1String("ors") ? QStringLiteral("way_points") : QStringLiteral("interval")).toArray();
+            if (interval.isEmpty() || !interval.at(0).isDouble()) continue;
+            const int index = interval.at(0).toInt(-1);
+            if (index < 0 || index >= route.points.size()) continue;
+            const auto name = step.value(provider == QLatin1String("ors") ? QStringLiteral("name") : QStringLiteral("street_name")).toString();
+            const auto text = step.value(provider == QLatin1String("ors") ? QStringLiteral("instruction") : QStringLiteral("text")).toString();
+            const auto turn = provider == QLatin1String("ors") ? orsTurn(step.value(QStringLiteral("type")).toInt(-1))
+                : graphhopperTurn(step.value(QStringLiteral("sign")).toInt(), step.value(QStringLiteral("exit_number")).toInt());
+            route.steps.append({route.points.at(index), text, step.value(QStringLiteral("distance")).toDouble(), index, turn, false, {}, name});
+        }
         for (const auto &legValue : object.value(QStringLiteral("legs")).toArray()) {
             const auto leg = legValue.toObject();
             for (const auto &stepValue : leg.value(QStringLiteral("steps")).toArray()) {
@@ -204,7 +402,8 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
                 const auto type = maneuver.value(QStringLiteral("type")).toString();
                 const auto text = (modifier.isEmpty() ? type : modifier) + (name.isEmpty() ? QString() : QStringLiteral(" — ") + name);
                 route.steps.append({route.points.at(nearest), text, step.value(QStringLiteral("distance")).toDouble(),
-                                    nearest, modifier});
+                                    nearest, osrmTurn(type, modifier, maneuver.value(QStringLiteral("exit")).toInt()),
+                                    false, {}, name});
             }
         }
         // OSRM waypoints are snapped to the road; use them where supplied.
@@ -1407,8 +1606,12 @@ RouteProvider::Route RouteProvider::calculate(const QList<QUrl> &maps, const QPo
 {
     if (profile == aircraftProfile)
         return calculateStraightRoute(start, end, stops);
-    if (profile != transitProfile && options.onlineRouting)
-        return onlineRoute(start, end, stops, options);
+    if (profile != transitProfile && options.onlineRouting) {
+        auto route = onlineRoute(start, end, stops, options, maps, profile);
+        if (!route.error.isEmpty() && options.onlineProvider == QLatin1String("gpx") && options.onlineGpxFallback)
+            return calculateRoadRoute(maps, start, end, profile, stops, options);
+        return route;
+    }
     if (profile != transitProfile)
         return calculateRoadRoute(maps, start, end, profile, stops, options);
     if (stops.isEmpty())
