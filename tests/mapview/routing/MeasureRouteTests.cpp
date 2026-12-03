@@ -197,7 +197,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     const auto cancelledResult = RouteProvider::approximateTrack({fixture}, observed, QStringLiteral("car"), 50, {}, cancelled);
     QVERIFY(!cancelledResult.error.isEmpty());
     QVERIFY(cancelledResult.points.isEmpty());
-    const auto invalidDistance = RouteProvider::approximateTrack({fixture}, observed, QStringLiteral("car"), 0, {});
+    const auto invalidDistance = RouteProvider::approximateTrack({fixture}, observed, QStringLiteral("car"), -1, {});
     QVERIFY(!invalidDistance.error.isEmpty());
     const auto matched = RouteProvider::approximateTrack({fixture}, observed, QStringLiteral("car"), 100, {});
     QVERIFY2(matched.error.isEmpty(), qPrintable(matched.error));
@@ -224,7 +224,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
         QVERIFY(measurement->append(point));
     measurement->setSelectedIndex(1);
     const auto originalPoints = measurement->points();
-    QVERIFY(measurement->previewApproximation(QStringLiteral("car"), 0));
+    QVERIFY(measurement->previewApproximation(QStringLiteral("car"), -1));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY(!measurement->approximationError().isEmpty());
     QCOMPARE(measurement->points(), originalPoints);
@@ -249,8 +249,6 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *distance = item("approximationDistance");
     QVERIFY(distance);
     QCOMPARE(distance->property("value").toInt(), 50);
-    QVERIFY(distance->setProperty("value", 100));
-    tap(item("previewApproximation"));
     QVERIFY(measurement->approximating());
     QVERIFY(item("approximationProgress")->isVisible());
     tap(item("cancelApproximation"));
@@ -259,16 +257,29 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(measurement->paths(), originalPaths);
     tap(item("approximateMeasurement"));
     QTRY_VERIFY(approximation->property("opened").toBool());
-    tap(item("previewApproximation"));
+    // This sparse Riga fixture needs a wider matching threshold than the
+    // default; change it by touch while the initial calculation is running.
+    const auto sliderRight = distance->mapToScene(QPointF(distance->width() * 0.95, distance->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, sliderRight, window);
+    QTest::touchEvent(window, touch).release(0, sliderRight, window);
+    QTRY_VERIFY(distance->property("value").toDouble() > 50);
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY2(measurement->approximationError().isEmpty(), qPrintable(measurement->approximationError()));
     QVERIFY(measurement->approximationPreview());
+    saveScreenshot(window, QStringLiteral("phone-measurement-approximation.png"));
+    // A user-selected threshold automatically replaces the preview, without
+    // committing the original control points.
+    const auto sliderEnd = distance->mapToScene(QPointF(distance->width(), distance->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, sliderEnd, window);
+    QTest::touchEvent(window, touch).release(0, sliderEnd, window);
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
+    QCOMPARE(measurement->points(), originalPoints);
     tap(item("cancelApproximation"));
     QTRY_VERIFY(!approximation->property("opened").toBool());
     QCOMPARE(measurement->paths(), originalPaths);
     tap(item("approximateMeasurement"));
     QTRY_VERIFY(approximation->property("opened").toBool());
-    tap(item("previewApproximation"));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
     tap(item("applyApproximation"));
@@ -547,14 +558,14 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QVERIFY(item("saveMeasurement"));
     QVERIFY(item("approximateMeasurement"));
     tap(sceneCenter(item("approximateMeasurement")));
+    const auto originalDraft = measurement->paths();
     auto *approximationDialog = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
     QVERIFY(approximationDialog);
     QTRY_VERIFY(approximationDialog->property("opened").toBool());
-    QTRY_VERIFY(item("previewApproximation") && item("previewApproximation")->isVisible());
-    tap(sceneCenter(item("previewApproximation")));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 8000);
     QVERIFY(!measurement->approximationError().isEmpty());
     QVERIFY(!measurement->approximationPreview());
+    QCOMPARE(measurement->paths(), originalDraft);
     tap(sceneCenter(item("cancelApproximation")));
     QTRY_VERIFY(!approximationDialog->property("opened").toBool());
     QCOMPARE(measurement->points().size(), 2);

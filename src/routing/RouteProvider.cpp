@@ -1433,7 +1433,7 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
     };
     if (points.size() < 2)
         return fail("At least two track points are required.");
-    if (!std::isfinite(distance) || distance < 1 || distance > 1000)
+    if (!std::isfinite(distance) || distance < 0 || distance > 1000)
         return fail("Invalid approximation distance.");
     const QMutexLocker lock(&routingFilesMutex);
     if (progress && progress->cancelled.load())
