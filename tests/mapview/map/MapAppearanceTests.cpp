@@ -50,17 +50,21 @@ void MapViewTest::switchesMapModeWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
     {
         QQmlApplicationEngine engine;
-        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                     {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
         QCOMPARE(engine.rootObjects().size(), 1);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
         QVERIFY(window);
+        if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+            window->showMaximized();
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
-        MapSession session(*map, settings);
+        MapSession session(*map, settings, &profiles);
         const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
         const QPointF location(24.159547, 56.92607);
         map->restoreMaps({fixture}, location, 16);
@@ -81,12 +85,40 @@ void MapViewTest::switchesMapModeWithTouch()
             QTest::touchEvent(window, touch).release(0, point, window);
         };
         tapModeControl(QStringLiteral("openMapMode"));
+        auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapModePreview"));
+        QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);
+        const auto previewImage = [&] {
+            const auto frame = window->grabWindow();
+            const auto topLeft = preview->mapToScene({0, 0});
+            const auto bottomRight = preview->mapToScene({preview->width(), preview->height()});
+            const auto ratio = frame.devicePixelRatio();
+            return frame.copy(QRectF(topLeft * ratio, bottomRight * ratio).toAlignedRect());
+        };
+        QTRY_VERIFY(hasMapDetail(previewImage()));
+        const auto dayPreview = previewImage();
         tapModeControl(QStringLiteral("mapMode1"));
         QCOMPARE(map->palette(), MapView::Day);
         QVERIFY(map->nightColors());
+        QTRY_VERIFY(hasNightMapColors(previewImage()));
+        QTRY_VERIFY(previewImage() != dayPreview);
+        QTest::qWait(1500);
+        saveScreenshot(window, QStringLiteral("phone-map-mode-preview-night.png"));
+        tapModeControl(QStringLiteral("mapMode2"));
+        QCOMPARE(map->palette(), MapView::Day);
+        tapModeControl(QStringLiteral("mapMode3"));
+        QCOMPARE(map->palette(), MapView::Day);
+        tapModeControl(QStringLiteral("mapMode4"));
+        QCOMPARE(map->palette(), MapView::Day);
         tapModeControl(QStringLiteral("cancelMapMode"));
         QCOMPARE(map->palette(), MapView::Day);
         QVERIFY(!map->nightColors());
+        tapModeControl(QStringLiteral("openMapMode"));
+        tapModeControl(QStringLiteral("mapMode1"));
+        profiles.setActive(QStringLiteral("bicycle"));
+        QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("mapModeDialog"))->property("visible").toBool());
+        QCOMPARE(map->palette(), MapView::Automatic);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map->palette(), MapView::Day);
         tapModeControl(QStringLiteral("openMapMode"));
         tapModeControl(QStringLiteral("mapMode1"));
         tapModeControl(QStringLiteral("applyMapMode"));
@@ -516,6 +548,8 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+        window->showMaximized();
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
@@ -546,6 +580,8 @@ void MapViewTest::switchesMapAppearanceWithTouch()
         QTest::touchEvent(window, touch).release(0, point, window);
     };
     tap(QStringLiteral("mapAppearance"));
+    auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapAppearancePreview"));
+    QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);
     tap(QStringLiteral("mapStyleChoice"));
     tap(QStringLiteral("mapStyle-topo"));
     QCOMPARE(map->mapStyle(), QStringLiteral("default"));
@@ -553,9 +589,12 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     tap(QStringLiteral("mapMagnifier-125"));
     tap(QStringLiteral("mapTextScale"));
     tap(QStringLiteral("mapTextScale-150"));
+    QTest::qWait(1500);
     saveScreenshot(window, QStringLiteral("phone-map-appearance-settings.png"));
     QCOMPARE(map->mapMagnifier(), 100);
     QCOMPARE(map->mapTextScale(), 100);
+    QVERIFY(!map->previewMapAppearance(QStringLiteral("missing"), 100, 100));
+    QCOMPARE(map->mapStyle(), QStringLiteral("default"));
     QCOMPARE(settings.value(QStringLiteral("map/appearance/car/style"), QStringLiteral("default")).toString(),
              QStringLiteral("default"));
     auto *appearanceDialog = window->findChild<QObject *>(QStringLiteral("mapAppearanceDialog"));
@@ -565,6 +604,11 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QCOMPARE(map->mapStyle(), QStringLiteral("default"));
     QCOMPARE(map->mapMagnifier(), 100);
     QCOMPARE(map->mapTextScale(), 100);
+    tap(QStringLiteral("mapAppearance"));
+    profiles.setActive(QStringLiteral("bicycle"));
+    QTRY_VERIFY(!appearanceDialog->property("visible").toBool());
+    QCOMPARE(map->mapStyle(), QStringLiteral("default"));
+    profiles.setActive(QStringLiteral("car"));
     tap(QStringLiteral("mapAppearance"));
     tap(QStringLiteral("mapStyleChoice"));
     tap(QStringLiteral("mapStyle-topo"));
@@ -787,6 +831,15 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     tap(QStringLiteral("mapAppearance"));
+    auto *remove = sceneItem(window->contentItem(), QStringLiteral("removeMapStyle"));
+    QVERIFY(remove && !remove->isEnabled());
+    tap(QStringLiteral("mapStyleChoice"));
+    tap(QStringLiteral("mapStyle-default"));
+    tap(QStringLiteral("applyMapAppearance"));
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
+    tap(QStringLiteral("mapAppearance"));
+    tap(QStringLiteral("mapStyleChoice"));
+    tap(QStringLiteral("mapStyle-rose-map"));
     tap(QStringLiteral("removeMapStyle"));
     tap(QStringLiteral("confirmRemoveMapStyle"));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
