@@ -717,10 +717,23 @@ void MapDownloadsTest::wifiRestrictionRetriesPerRegionAndAllowsManualChecks()
     QCOMPARE(settings.value(allowed + u"retries").toInt(), 0);
     QVERIFY(settings.value(allowed + u"next").toDateTime() > past);
     QVERIFY(settings.value(blocked + u"retry").toDateTime() > QDateTime::currentDateTime());
+    const auto successfulKey = QStringLiteral("lastSuccessful");
+    const auto nextKey = QStringLiteral("nextCheck");
+    const auto deferred = downloads.liveUpdatePreferences(other);
+    QVERIFY(!deferred.value(successfulKey).toDateTime().isValid());
+    QCOMPARE(deferred.value(nextKey).toDateTime(), settings.value(blocked + u"retry").toDateTime());
+    QVERIFY(downloads.liveUpdatePreferences(fileName).value(successfulKey).toDateTime().isValid());
     downloads.updateLive(other);
     QTRY_VERIFY(state.size() >= 4 && downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QCOMPARE(settings.value(blocked + u"retries").toInt(), 0);
+    settings.sync();
+    QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+    MapDownloads reopened(directory.path(), url, url, url);
+    reopened.setSettings(reopenedSettings);
+    const auto recovered = reopened.liveUpdatePreferences(other);
+    QVERIFY(recovered.value(successfulKey).toDateTime().isValid());
+    QCOMPARE(recovered.value(nextKey).toDateTime(), reopenedSettings.value(blocked + u"next").toDateTime());
 }
 
 void MapDownloadsTest::wifiLossAfterLiveIndexStopsScheduledDownload()
