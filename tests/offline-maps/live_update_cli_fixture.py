@@ -71,8 +71,9 @@ with tempfile.TemporaryDirectory(prefix="live-cli-", dir=os.environ.get("OSMLIN_
     command = [sys.argv[1], "--check-due-live-updates",
                "--live-update-local-fixture", f"http://127.0.0.1:{server.server_port}"]
 
-    def run():
-        subprocess.run(command, env=env, check=True, timeout=30)
+    def run(expected=0):
+        result = subprocess.run(command, env=env, timeout=30)
+        assert result.returncode == expected, (result.returncode, expected)
 
     try:
         # Loopback fixture mode supplies a deterministic non-Wi-Fi connection.
@@ -81,7 +82,7 @@ with tempfile.TemporaryDirectory(prefix="live-cli-", dir=os.environ.get("OSMLIN_
         assert "monaco_europe\\retries=1" in config.read_text()
         # Opt out of Wi-Fi-only and make a fresh regular check due.
         config.write_text("[liveUpdates]\nmonaco_europe\\frequency=2\nmonaco_europe\\wifiOnly=false\n")
-        run()
+        run(expected=1)
         assert len(Fixture.requests) == 2, Fixture.requests
         assert "monaco_europe\\retries=1" in config.read_text()
         assert not (maps / "live/Monaco_europe_24_01_02.live.obf").exists()

@@ -3,6 +3,7 @@
 #include "MapDownloads.h"
 #include "NetworkConnection.h"
 
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QLocale>
@@ -962,6 +963,7 @@ void MapDownloads::runDueLiveUpdatesOnce()
 {
     if (m_liveOneShot)
         return;
+    m_liveOneShotFailed = false;
     m_liveOneShot = true;
     m_liveTimer.start(0);
 }
@@ -1354,6 +1356,10 @@ void MapDownloads::finish(QString error)
         m_updateErrors.append(std::move(error));
     m_error = m_updateErrors.join(QLatin1Char('\n'));
     m_updateErrors.clear();
+    if (m_liveOneShot && m_liveScheduled && (!m_error.isEmpty() || m_cancelled)) {
+        m_liveOneShotFailed = true;
+        qWarning().noquote() << tr("Scheduled live update failed: %1").arg(m_error);
+    }
     if (m_recoverableActive) {
         m_recoverableActive = false;
         if (m_settings && (m_cancelled || m_error.isEmpty())) {

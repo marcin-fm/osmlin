@@ -94,6 +94,7 @@ public:
     Q_INVOKABLE void backRegion();
     void setSettings(QSettings &settings);
     void runDueLiveUpdatesOnce();
+    bool dueLiveUpdatesFailed() const { return m_liveOneShotFailed; }
     // Returns available bytes at the install directory, or -1 when unavailable.
     void setAvailableSpaceProvider(std::function<qint64(const QString &)> provider);
     void setWifiConnectionProvider(std::function<bool()> provider);
@@ -212,6 +213,7 @@ private:
     bool m_cancelled = false;
     bool m_liveScheduled = false;
     bool m_liveOneShot = false;
+    bool m_liveOneShotFailed = false;
     bool m_recoverableActive = false;
     View m_view = AllMaps;
     MapCatalog::Type m_catalogType = MapCatalog::Type::Standard;
