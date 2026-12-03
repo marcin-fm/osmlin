@@ -300,6 +300,8 @@ QQC.Pane {
                 code: panel.planner.navigation.turn ?? ""
                 instruction: panel.planner.navigation.instruction ?? panel.planner.guidance
                 distance: panel.planner.navigation.turnDistance ?? ""
+                accessibleName: distance.length ? qsTr("Next maneuver: %1, %2").arg(instruction).arg(distance)
+                                                : qsTr("Next maneuver: %1").arg(instruction)
             }
             NavigationTurn {
                 id: followingTurn
@@ -311,6 +313,8 @@ QQC.Pane {
                 code: panel.planner.navigation.followingTurn ?? ""
                 instruction: panel.planner.navigation.followingInstruction ?? ""
                 distance: panel.planner.navigation.followingDistance ?? ""
+                accessibleName: distance.length ? qsTr("Following maneuver: %1, %2").arg(instruction).arg(distance)
+                                                : qsTr("Following maneuver: %1").arg(instruction)
                 compact: true
             }
 

@@ -14,6 +14,7 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QAccessible>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
@@ -839,6 +840,17 @@ void MapViewTest::plansRouteWithTouch()
     auto *following = sceneItem(window->contentItem(), QStringLiteral("followingNavigationTurn"));
     QVERIFY(following);
     QTRY_VERIFY(following->isVisible());
+    const auto *nextAccessible = QAccessible::queryAccessibleInterface(next);
+    const auto *followingAccessible = QAccessible::queryAccessibleInterface(following);
+    QVERIFY(nextAccessible && followingAccessible);
+    QCOMPARE(nextAccessible->role(), QAccessible::StaticText);
+    QCOMPARE(followingAccessible->role(), QAccessible::StaticText);
+    const auto nextName = nextAccessible->text(QAccessible::Name);
+    const auto followingName = followingAccessible->text(QAccessible::Name);
+    QVERIFY(nextName.startsWith(QStringLiteral("Next maneuver: ")));
+    QVERIFY(followingName.startsWith(QStringLiteral("Following maneuver: ")));
+    QVERIFY(nextName.contains(next->property("instruction").toString()));
+    QVERIFY(followingName.contains(following->property("instruction").toString()));
     auto *eta = sceneItem(window->contentItem(), QStringLiteral("navigationTime"));
     QVERIFY(eta);
     QTRY_VERIFY(eta->isVisible());

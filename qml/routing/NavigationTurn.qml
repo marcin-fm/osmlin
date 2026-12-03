@@ -8,15 +8,17 @@ RowLayout {
 
     required property string code
     required property string instruction
+    required property string accessibleName
     property string distance: ""
     property bool compact: false
     readonly property string exitNumber: code.startsWith("RND") || code.startsWith("RNL") ? code.slice(4) : ""
 
     visible: code.length > 0
     Accessible.role: Accessible.StaticText
-    Accessible.name: distance.length ? instruction + ", " + distance : instruction
+    Accessible.name: accessibleName
 
     Item {
+        Accessible.ignored: true
         Layout.preferredWidth: Kirigami.Units.gridUnit * (turn.compact ? 1.5 : 2.25)
         Layout.preferredHeight: width
 
@@ -39,12 +41,14 @@ RowLayout {
         spacing: 0
 
         QQC.Label {
+            Accessible.ignored: true
             Layout.fillWidth: true
             text: turn.distance
             visible: text.length > 0
             font.bold: true
         }
         QQC.Label {
+            Accessible.ignored: true
             Layout.fillWidth: true
             text: turn.instruction
             wrapMode: Text.Wrap
