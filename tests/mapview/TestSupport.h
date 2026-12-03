@@ -23,13 +23,14 @@ public:
     int minimumUpdateInterval() const override { return 100; }
     Error error() const override { return NoError; }
     void startUpdates() override { ++starts; }
-    void stopUpdates() override {}
+    void stopUpdates() override { ++stops; }
     void requestUpdate(int) override {}
 
     void report(const QPointF &point, int seconds, double accuracy = 20, double bearing = -1,
                 double speed = 2.5, double altitude = 35);
 
     int starts = 0;
+    int stops = 0;
 };
 
 QImage mapImage(QQuickWindow *window);

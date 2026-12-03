@@ -84,6 +84,18 @@ void MapViewTest::followsLocationWithTouch()
     QTRY_VERIFY(QLineF(map->center(), first).length() < 0.00001);
     QCOMPARE(map->zoom(), 16);
     QCOMPARE(source->starts, 1);
+    location.prepareForSleep(true);
+    QCOMPARE(source->stops, 1);
+    QVERIFY(location.following());
+    QVERIFY(!location.fix().isValid());
+    source->report(second, 4);
+    QVERIFY(!location.fix().isValid());
+    location.prepareForSleep(false);
+    QCOMPARE(source->starts, 2);
+    source->report(first, 3);
+    QVERIFY(!location.fix().isValid());
+    source->report(second, 5);
+    QTRY_VERIFY(QLineF(map->center(), second).length() < 0.00001);
     emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
     QVERIFY(!location.following());
     QVERIFY(!location.message().isEmpty());

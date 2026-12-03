@@ -52,6 +52,7 @@
 #include <QLockFile>
 #include <QProcess>
 #include <QSettings>
+#include <QDBusConnection>
 #include <QStandardPaths>
 #include <QTextToSpeech>
 #include <QTranslator>
@@ -333,6 +334,9 @@ int main(int argc, char **argv)
         }
         MapMarkers markers(dataDir.filePath(QStringLiteral("markers.json")), &favorites, &tracks);
         MapLocation location;
+        QDBusConnection::systemBus().connect(QStringLiteral("org.freedesktop.login1"),
+            QStringLiteral("/org/freedesktop/login1"), QStringLiteral("org.freedesktop.login1.Manager"),
+            QStringLiteral("PrepareForSleep"), &location, SLOT(prepareForSleep(bool)));
         AverageSpeed averageSpeed;
         QObject::connect(&location, &MapLocation::deviceFixChanged, &averageSpeed,
                          [&averageSpeed](const QGeoPositionInfo &fix) {

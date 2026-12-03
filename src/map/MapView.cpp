@@ -4054,6 +4054,7 @@ void MapView::setLocation(MapLocation *location)
                 startTunnelEstimate();
         });
         connect(m_location, &MapLocation::updatesStopped, this, &MapView::stopTunnelEstimate);
+        connect(m_location, &MapLocation::suspending, this, &MapView::stopTunnelEstimate);
         connect(m_location, &MapLocation::fixChanged, this, [this] {
             followBearing();
             followSpeed();

@@ -107,6 +107,10 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
     restoreDraft();
     connect(&m_location, &MapLocation::deviceFixChanged, this, &TrackRecorder::recordFix);
     connect(&m_location, &MapLocation::updatesStopped, this, &TrackRecorder::pause);
+    connect(&m_location, &MapLocation::suspending, this, [this] {
+        if (m_state == Recording && m_pointCount && !m_segmentPending && !startNewSegment())
+            pause();
+    });
 }
 
 TrackRecorder::~TrackRecorder()

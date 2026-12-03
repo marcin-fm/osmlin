@@ -327,8 +327,13 @@ void MapViewTest::recoversUnfinishedTrack()
         QVERIFY(recorder.error().isEmpty());
         source->report(first, 1);
         source->report(second, 8);
-        source->report(second, 191);
-        source->report(first, 198);
+        location.prepareForSleep(true);
+        source->report(first, 10);
+        QCOMPARE(recorder.pointCount(), 2);
+        location.prepareForSleep(false);
+        QCOMPARE(recorder.state(), TrackRecorder::Recording);
+        source->report(second, 15);
+        source->report(first, 22);
         QCOMPARE(recorder.visibleSegments().size(), 2);
 
         TrackRecorder concurrent(tracks, location, db);

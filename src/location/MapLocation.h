@@ -41,6 +41,9 @@ public:
     void clearEstimatedFix();
     void endSimulation();
 
+public slots:
+    void prepareForSleep(bool sleeping);
+
 signals:
     void followingChanged();
     void messageChanged();
@@ -51,6 +54,7 @@ signals:
     void deviceFixProcessed(const QGeoPositionInfo &fix, bool displayed);
     void centerRequested(const QGeoCoordinate &coordinate, float minimumZoom);
     void updatesStopped();
+    void suspending();
 
 private:
     void connectSource();
@@ -65,6 +69,9 @@ private:
     double m_displaySpeed = std::numeric_limits<double>::quiet_NaN();
     bool m_following = false;
     bool m_started = false;
+    bool m_sleeping = false;
+    bool m_restartOnWake = false;
+    bool m_waitingForFreshFix = false;
     bool m_returnPending = false;
     bool m_simulating = false;
     bool m_estimated = false;

@@ -64,6 +64,10 @@ void MapLocation::recenter()
 
 bool MapLocation::startUpdates()
 {
+    if (m_sleeping) {
+        m_restartOnWake = true;
+        return true;
+    }
     if (!m_source) {
         m_source = QGeoPositionInfoSource::createDefaultSource(this);
         if (!m_source) {
@@ -73,7 +77,7 @@ bool MapLocation::startUpdates()
         connectSource();
     }
     if (!m_started) {
-        if (!m_fix.isValid())
+        if (!m_fix.isValid() && !m_waitingForFreshFix)
             acceptFix(m_source->lastKnownPosition());
         m_started = true;
         if (!m_fix.isValid())
@@ -81,6 +85,34 @@ bool MapLocation::startUpdates()
         m_source->startUpdates();
     }
     return m_started;
+}
+
+void MapLocation::prepareForSleep(bool sleeping)
+{
+    if (m_sleeping == sleeping)
+        return;
+    m_sleeping = sleeping;
+    if (!sleeping) {
+        if (m_restartOnWake) {
+            m_restartOnWake = false;
+            if (!startUpdates())
+                emit updatesStopped();
+        }
+        return;
+    }
+
+    m_restartOnWake = m_started;
+    m_waitingForFreshFix = true;
+    if (m_started) {
+        m_started = false;
+        m_source->stopUpdates();
+    }
+    if (!m_simulating) {
+        displayFix({});
+        if (m_following)
+            setMessage(tr("Waiting for your location…"));
+    }
+    emit suspending();
 }
 
 void MapLocation::unlink()
@@ -132,6 +164,8 @@ void MapLocation::connectSource()
 {
     connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, &MapLocation::acceptFix);
     connect(m_source, &QGeoPositionInfoSource::errorOccurred, this, [this](auto error) {
+        if (m_sleeping)
+            return;
         switch (error) {
         case QGeoPositionInfoSource::AccessError:
         case QGeoPositionInfoSource::ClosedError:
@@ -157,8 +191,11 @@ void MapLocation::connectSource()
 
 void MapLocation::acceptFix(const QGeoPositionInfo &fix)
 {
-    if (!fix.isValid() || (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp()))
+    if (m_sleeping || !fix.isValid()
+        || (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp())
+        || (m_waitingForFreshFix && m_deviceFix.isValid() && fix.timestamp() == m_deviceFix.timestamp()))
         return;
+    m_waitingForFreshFix = false;
     const bool changed = m_deviceFix != fix;
     if (changed) {
         m_deviceFix = fix;
