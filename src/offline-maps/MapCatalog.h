@@ -16,7 +16,7 @@ struct InstallControl {
     bool isCancelled();
 };
 
-enum class Type { Standard, Roads, Contours, Wikipedia, Depth, Travel, StarMap, Font, Hillshade, Slope, Sqlite, DepthContour };
+enum class Type { Standard, Roads, Contours, Wikipedia, Depth, Travel, StarMap, Font, Hillshade, Slope, Sqlite, DepthContour, GeoTiff };
 
 struct Entry {
     QString title;
@@ -55,6 +55,7 @@ QUrl liveIndexUrl(QUrl endpoint, const QString &region, qint64 since);
 qint64 installedTimestamp(const QString &path);
 qint64 liveTimestamp(const QString &path);
 bool validMapFile(const QString &path);
+bool validElevationFile(const QString &path);
 QString installArchive(const QString &archivePath, const Entry &entry, const QString &directory,
                        std::shared_ptr<InstallControl> control = {});
 

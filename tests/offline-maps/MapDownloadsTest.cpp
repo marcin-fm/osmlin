@@ -19,6 +19,8 @@
 #include <QTimeZone>
 #include <QUrlQuery>
 #include <algorithm>
+#include <gdal_priv.h>
+#include <ogr_spatialref.h>
 
 class MapDownloadsTest : public QObject
 {
@@ -34,6 +36,7 @@ private slots:
     void managesStarCatalog();
     void managesFont();
     void managesRasterCatalog();
+    void managesElevationCatalog();
     void managesTravelResources();
     void fileType_data();
     void fileType();
@@ -75,6 +78,104 @@ private slots:
     void selectsStandardCoverageAndFallback();
     void ranksWikipediaArticleCoverage();
 };
+
+void MapDownloadsTest::managesElevationCatalog()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    GDALAllRegister();
+    const auto source = directory.filePath(QStringLiteral("source.bin"));
+    auto *driver = GetGDALDriverManager()->GetDriverByName("GTiff");
+    QVERIFY(driver);
+    auto *dataset = driver->Create(QFile::encodeName(source).constData(), 4, 4, 1, GDT_Int16, nullptr);
+    QVERIFY(dataset);
+    OGRSpatialReference projection;
+    QCOMPARE(projection.importFromEPSG(3857), OGRERR_NONE);
+    char *wkt = nullptr;
+    QCOMPARE(projection.exportToWkt(&wkt), OGRERR_NONE);
+    QCOMPARE(dataset->SetProjection(wkt), CE_None);
+    CPLFree(wkt);
+    double transform[] = {0, 100, 0, 1000, 0, -100};
+    QCOMPARE(dataset->SetGeoTransform(transform), CE_None);
+    GDALClose(dataset);
+    QFile input(source);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto bytes = input.readAll();
+    input.close();
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("server")));
+    const auto archivePath = directory.filePath(QStringLiteral("server/North_Test.tif"));
+    const auto xml = QByteArray("<osmand_regions><height type=\"geotiff\" name=\"North_Test.tif\" contentSize=\"")
+        + QByteArray::number(bytes.size()) + "\" timestamp=\"1800000000000\" description=\"Elevation\"/></osmand_regions>";
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml", xml, true)));
+    QVERIFY(writeFile(archivePath, bytes));
+    const auto parsed = MapCatalog::readIndex(archiveBytes("index.xml", xml, true));
+    QVERIFY2(parsed.error.isEmpty(), qPrintable(parsed.error));
+    QCOMPARE(parsed.entries.size(), 1);
+    QCOMPARE(parsed.entries.first().description, QStringLiteral("Elevation"));
+    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")),
+                                              parsed.entries.first())).queryItemValue(QStringLiteral("heightmap")),
+             QStringLiteral("yes"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+    downloads.setSettings(settings);
+    downloads.setRegions({});
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    downloads.setCatalogType(int(MapCatalog::Type::GeoTiff));
+    QCOMPARE(downloads.rowCount(), 1);
+    downloads.download(QStringLiteral("North_Test.tif"));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    const auto installed = directory.filePath(QStringLiteral("North Test.tif"));
+    QCOMPARE(downloads.installedElevationFiles(), QList<QUrl>{QUrl::fromLocalFile(installed)});
+    QVERIFY(writeFile(archivePath, QByteArray(bytes.size(), 'x')));
+    downloads.download(QStringLiteral("North_Test.tif"));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QFile existing(installed);
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), bytes);
+    existing.close();
+    MapDownloads afterFailure(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+    afterFailure.setSettings(settings);
+    afterFailure.setRegions({});
+    afterFailure.refresh();
+    QTRY_VERIFY(afterFailure.activity().isEmpty());
+    QVERIFY2(afterFailure.error().isEmpty(), qPrintable(afterFailure.error()));
+    QCOMPARE(afterFailure.installedElevationFiles(), QList<QUrl>{QUrl::fromLocalFile(installed)});
+    QCOMPARE(afterFailure.updateCount(), 0);
+    QVERIFY(writeFile(archivePath, bytes));
+    afterFailure.download(QStringLiteral("North_Test.tif"));
+    QTRY_VERIFY(afterFailure.activity().isEmpty());
+    QVERIFY2(afterFailure.error().isEmpty(), qPrintable(afterFailure.error()));
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), bytes);
+    existing.close();
+    auto *wrongProjection = driver->Create(QFile::encodeName(archivePath).constData(), 4, 4, 1, GDT_Int16, nullptr);
+    QVERIFY(wrongProjection);
+    OGRSpatialReference geographic;
+    QCOMPARE(geographic.importFromEPSG(4326), OGRERR_NONE);
+    wkt = nullptr;
+    QCOMPARE(geographic.exportToWkt(&wkt), OGRERR_NONE);
+    QCOMPARE(wrongProjection->SetProjection(wkt), CE_None);
+    CPLFree(wkt);
+    QCOMPARE(wrongProjection->SetGeoTransform(transform), CE_None);
+    GDALClose(wrongProjection);
+    QVERIFY(!MapCatalog::validElevationFile(archivePath));
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), bytes);
+    existing.close();
+    downloads.changeLocalMap(QStringLiteral("North Test.tif"), false, MapDownloads::Backup);
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(downloads.installedElevationFiles().isEmpty());
+    downloads.changeLocalMap(QStringLiteral("North Test.tif"), true, MapDownloads::Restore);
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    MapDownloads reopened(directory.path(), {}, {});
+    reopened.setSettings(settings);
+    QCOMPARE(reopened.installedElevationFiles(), QList<QUrl>{QUrl::fromLocalFile(installed)});
+}
 
 void MapDownloadsTest::managesRasterCatalog()
 {

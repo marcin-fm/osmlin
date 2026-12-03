@@ -27,8 +27,11 @@
 
 #include <archive.h>
 #include <archive_entry.h>
+#include <gdal_priv.h>
+#include <ogr_spatialref.h>
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <system_error>
@@ -121,7 +124,30 @@ MapCatalog::Type MapCatalog::fileType(const QString &name)
         return Type::Font;
     if (name.endsWith(QLatin1String(".sqlitedb"), Qt::CaseInsensitive))
         return Type::Sqlite;
+    if (name.endsWith(QLatin1String(".tif"), Qt::CaseInsensitive))
+        return Type::GeoTiff;
     return Type::Standard;
+}
+
+bool MapCatalog::validElevationFile(const QString &path)
+{
+    static std::once_flag registered;
+    std::call_once(registered, [] { GDALAllRegister(); });
+    const char *drivers[] = {"GTiff", nullptr};
+    using Dataset = std::unique_ptr<GDALDataset, decltype(&GDALClose)>;
+    const Dataset data(static_cast<GDALDataset *>(GDALOpenEx(
+        QFile::encodeName(path).constData(), GDAL_OF_RASTER, drivers, nullptr, nullptr)), GDALClose);
+    if (!data || data->GetRasterCount() != 1 || data->GetRasterBand(1)->GetColorTable())
+        return false;
+    OGRSpatialReference source, mercator;
+    const char *projection = data->GetProjectionRef();
+    if (!projection || source.SetFromUserInput(projection) != OGRERR_NONE
+        || mercator.importFromEPSG(3857) != OGRERR_NONE || !source.IsSame(&mercator))
+        return false;
+    double transform[6];
+    return data->GetGeoTransform(transform) == CE_None
+        && std::all_of(std::begin(transform), std::end(transform), [](double n) { return std::isfinite(n); })
+        && transform[1] > 0 && transform[5] < 0 && transform[2] == 0 && transform[4] == 0;
 }
 
 bool MapCatalog::validMapFile(const QString &path)
@@ -144,6 +170,7 @@ QString MapCatalog::typeLabel(Type type)
     case Type::Slope: return tr("Slope maps");
     case Type::Sqlite: return tr("Online maps");
     case Type::DepthContour: return tr("Depth contours");
+    case Type::GeoTiff: return tr("Elevation maps");
     }
     return {};
 }
@@ -208,6 +235,7 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         {QStringLiteral("hillshade"), Type::Hillshade},
         {QStringLiteral("slope"), Type::Slope},
         {QStringLiteral("sqlite"), Type::Sqlite},
+        {QStringLiteral("geotiff"), Type::GeoTiff},
     };
     Index index;
     QSet<QString> seen;
@@ -221,6 +249,20 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         if ((type != types.cend() || tag == QLatin1String("deleted_map"))
             && attributes.value(QStringLiteral("isHidden")) != QLatin1String("true")) {
             const auto name = attributes.value(QStringLiteral("name")).toString();
+            if (type != types.cend() && *type == Type::GeoTiff) {
+                static const QRegularExpression tifName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.tif\z)"));
+                if (tifName.match(name).hasMatch() && !seen.contains(name)) {
+                    seen.insert(name);
+                    auto localName = name;
+                    localName.replace(u'_', u' ');
+                    index.entries.append({fileTitle(localName), name, localName,
+                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
+                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
+                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::GeoTiff, false,
+                        attributes.value(QStringLiteral("description")).toString()});
+                }
+                continue;
+            }
             if (type != types.cend() && (*type == Type::Hillshade || *type == Type::Slope
                                         || *type == Type::Sqlite || *type == Type::Standard)) {
                 static const QRegularExpression sqliteName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.sqlitedb\z)"));
@@ -417,6 +459,8 @@ QUrl MapCatalog::downloadUrl(QUrl endpoint, const Entry &entry)
         query.addQueryItem(QStringLiteral("hillshade"), QStringLiteral("yes"));
     if (entry.type == Type::Slope)
         query.addQueryItem(QStringLiteral("slope"), QStringLiteral("yes"));
+    if (entry.type == Type::GeoTiff)
+        query.addQueryItem(QStringLiteral("heightmap"), QStringLiteral("yes"));
     endpoint.setQuery(query);
     return endpoint;
 }
@@ -441,15 +485,17 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         || !(entry.fileName.endsWith(QLatin1String(".obf"))
              || (entry.type == Type::StarMap && entry.fileName.endsWith(QLatin1String(".stardb")))
              || (entry.type == Type::Font && entry.fileName.endsWith(QLatin1String(".otf")))
+             || (entry.type == Type::GeoTiff && entry.fileName.endsWith(QLatin1String(".tif")))
              || ((entry.type == Type::Hillshade || entry.type == Type::Slope || entry.type == Type::Sqlite)
                  && entry.fileName.endsWith(QLatin1String(".sqlitedb")))))
         return tr("The map has an invalid file name.");
 
     const bool raster = entry.type == Type::Hillshade || entry.type == Type::Slope || entry.type == Type::Sqlite;
+    const bool direct = raster || entry.type == Type::GeoTiff;
     Archive reader(archive_read_new(), &archive_read_free);
-    if (entry.incremental || entry.type == Type::StarMap || raster) {
+    if (entry.incremental || entry.type == Type::StarMap || direct) {
         archive_read_support_format_raw(reader.get());
-        if (raster)
+        if (direct)
             archive_read_support_filter_none(reader.get());
         else
             archive_read_support_filter_gzip(reader.get());
@@ -467,7 +513,7 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
     int status;
     while ((status = archive_read_next_header(reader.get(), &header)) == ARCHIVE_OK) {
         const auto name = QString::fromUtf8(archive_entry_pathname(header));
-        if (!entry.incremental && entry.type != Type::StarMap && !raster && name != memberName && name != entry.fileName)
+        if (!entry.incremental && entry.type != Type::StarMap && !direct && name != memberName && name != entry.fileName)
             continue;
         if (output.isOpen() || archive_entry_filetype(header) != AE_IFREG
             || archive_entry_hardlink(header) || archive_entry_symlink(header))
@@ -475,14 +521,14 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         // The live feed estimates expanded size as twice the gzip size. Ordinary ZIP entries
         // carry the actual expanded length in their headers.
         constexpr qint64 liveExpansionLimit = 1024LL * 1024 * 1024;
-        const bool compressedRaw = entry.incremental || entry.type == Type::StarMap || raster;
-        const auto size = raster ? (entry.installedSize > 0 ? entry.installedSize
+        const bool compressedRaw = entry.incremental || entry.type == Type::StarMap || direct;
+        const auto size = direct ? (entry.installedSize > 0 ? entry.installedSize
                                                             : QFileInfo(archivePath).size())
                                  : compressedRaw ? liveExpansionLimit : archive_entry_size(header);
-        if (compressedRaw && !raster && archive_filter_code(reader.get(), 0) != ARCHIVE_FILTER_GZIP)
+        if (compressedRaw && !direct && archive_filter_code(reader.get(), 0) != ARCHIVE_FILTER_GZIP)
             return tr("The live update is not a gzip archive.");
-        if (raster && archive_filter_code(reader.get(), 0) != ARCHIVE_FILTER_NONE)
-            return tr("The raster map is not a raw SQLite file.");
+        if (direct && archive_filter_code(reader.get(), 0) != ARCHIVE_FILTER_NONE)
+            return tr("The resource is not a raw file.");
         if (size <= 0 || (!compressedRaw && entry.installedSize > 0 && size != entry.installedSize))
             return tr("The map file size does not match the catalog.");
         if (const auto error = extractMap(reader.get(), output, size, !compressedRaw, control); !error.isEmpty())
@@ -496,8 +542,8 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         return output.errorString();
     if (entry.type == Type::StarMap && entry.installedSize > 0 && output.size() != entry.installedSize)
         return tr("The star catalog size does not match the catalog.");
-    if (raster && entry.installedSize > 0 && output.size() != entry.installedSize)
-        return tr("The raster map size does not match the catalog.");
+    if (direct && entry.installedSize > 0 && output.size() != entry.installedSize)
+        return tr("The resource size does not match the catalog.");
     if (entry.timestamp > 0
         && !output.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.timestamp, QTimeZone::UTC),
                                QFileDevice::FileModificationTime))
@@ -576,6 +622,9 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         QSqlDatabase::removeDatabase(connection);
         if (!valid)
             return tr("The download does not contain a readable raster map.");
+    } else if (entry.type == Type::GeoTiff) {
+        if (!validElevationFile(stagedPath))
+            return tr("The download does not contain a readable Web Mercator elevation GeoTIFF.");
     } else if (entry.type == Type::Font) {
         if (!OsmAnd::ITypefaceFinder::Typeface::fromFile(QFile::encodeName(stagedPath).constData()))
             return tr("The archive does not contain a readable font.");

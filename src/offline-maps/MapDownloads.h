@@ -112,6 +112,7 @@ public:
     Q_INVOKABLE void discardRecoverableDownload();
     Q_INVOKABLE QList<QUrl> installedMaps() const;
     Q_INVOKABLE QVariantList installedRasterSources() const;
+    Q_INVOKABLE QList<QUrl> installedElevationFiles() const;
     QList<DownloadedRegion> downloadedRegions() const;
     Q_INVOKABLE void selectWikipedia();
     Q_INVOKABLE void selectWikipediaAt(const QPointF &location, const QString &search);

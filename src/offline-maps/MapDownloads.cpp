@@ -37,7 +37,7 @@ QStringList localFiles(const QDir &directory)
 QStringList localResources(const QDir &directory)
 {
     return directory.entryList({QStringLiteral("*.obf"), QStringLiteral("*.stardb"), QStringLiteral("*.otf"),
-                                QStringLiteral("*.sqlitedb")},
+                                QStringLiteral("*.sqlitedb"), QStringLiteral("*.tif")},
                                QDir::Files | QDir::Readable, QDir::Name);
 }
 
@@ -163,7 +163,8 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
         case MapCatalog::Type::StarMap: group = tr("Star maps"); break;
         case MapCatalog::Type::Font: group = tr("Fonts"); break;
         case MapCatalog::Type::Hillshade:
-        case MapCatalog::Type::Slope: group = tr("Terrain"); break;
+        case MapCatalog::Type::Slope:
+        case MapCatalog::Type::GeoTiff: group = tr("Terrain"); break;
         case MapCatalog::Type::Sqlite: group = tr("Online maps"); break;
         }
         return row.backedUp ? tr("Backed up · %1").arg(group) : tr("Installed · %1").arg(group);
@@ -397,7 +398,8 @@ QStringList MapDownloads::catalogTypes() const
             MapCatalog::typeLabel(Type::Depth), MapCatalog::typeLabel(Type::Travel),
             MapCatalog::typeLabel(Type::StarMap), MapCatalog::typeLabel(Type::Font),
             MapCatalog::typeLabel(Type::Hillshade), MapCatalog::typeLabel(Type::Slope),
-            MapCatalog::typeLabel(Type::Sqlite), MapCatalog::typeLabel(Type::DepthContour)};
+            MapCatalog::typeLabel(Type::Sqlite), MapCatalog::typeLabel(Type::DepthContour),
+            MapCatalog::typeLabel(Type::GeoTiff)};
 }
 
 QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
@@ -448,6 +450,19 @@ QVariantList MapDownloads::installedRasterSources() const
         sources.append(QVariantMap{{QStringLiteral("title"), MapCatalog::fileTitle(name)},
                                    {QStringLiteral("url"), QUrl::fromLocalFile(directory.absoluteFilePath(name))}});
     return sources;
+}
+
+QList<QUrl> MapDownloads::installedElevationFiles() const
+{
+    QList<QUrl> files;
+    const QDir directory(m_directory);
+    for (const auto &name : directory.entryList({QStringLiteral("*.tif")},
+                                                  QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Name)) {
+        const auto path = directory.absoluteFilePath(name);
+        if (MapCatalog::validElevationFile(path))
+            files.append(QUrl::fromLocalFile(path));
+    }
+    return files;
 }
 
 QList<MapDownloads::DownloadedRegion> MapDownloads::downloadedRegions() const
@@ -557,7 +572,7 @@ void MapDownloads::setCatalogType(int type)
 {
     if (type != int(MapCatalog::Type::Wikipedia))
         m_wikipediaSelection = false;
-    if (type < int(MapCatalog::Type::Standard) || type > int(MapCatalog::Type::DepthContour)
+    if (type < int(MapCatalog::Type::Standard) || type > int(MapCatalog::Type::GeoTiff)
         || type == int(m_catalogType))
         return;
     m_catalogType = MapCatalog::Type(type);
@@ -954,7 +969,8 @@ void MapDownloads::updateRows()
             case MapCatalog::Type::StarMap: return 5;
             case MapCatalog::Type::Font: return 6;
             case MapCatalog::Type::Hillshade:
-            case MapCatalog::Type::Slope: return 2;
+            case MapCatalog::Type::Slope:
+            case MapCatalog::Type::GeoTiff: return 2;
             case MapCatalog::Type::Sqlite: return 7;
             }
             return 5;
@@ -994,6 +1010,11 @@ QList<MapDownloads::Row> MapDownloads::regionRows(const QString &current) const
                 base.remove(0, 10);
             else if (entry.type == MapCatalog::Type::Slope && base.startsWith(QStringLiteral("Slope_"), Qt::CaseInsensitive))
                 base.remove(0, 6);
+        }
+        if (entry.type == MapCatalog::Type::GeoTiff) {
+            base.chop(QStringLiteral(".tif").size());
+            if (base.startsWith(QStringLiteral("Heightmap_"), Qt::CaseInsensitive))
+                base.remove(0, 10);
         }
         base = base.toCaseFolded();
         auto id = entry.regionId.isEmpty() ? byDownload.value(base) : entry.regionId;
@@ -1050,7 +1071,8 @@ bool MapDownloads::validLocalOperation(const QString &name, bool backedUp, Local
     return QFileInfo(name).fileName() == name
         && (name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
             || name.endsWith(QLatin1String(".stardb"), Qt::CaseInsensitive)
-            || name.endsWith(QLatin1String(".otf"), Qt::CaseInsensitive)
+             || name.endsWith(QLatin1String(".otf"), Qt::CaseInsensitive)
+             || name.endsWith(QLatin1String(".tif"), Qt::CaseInsensitive)
             || name.endsWith(QLatin1String(".sqlitedb"), Qt::CaseInsensitive))
         && (operation == Delete || operation == (backedUp ? Restore : Backup));
 }
@@ -1129,7 +1151,7 @@ void MapDownloads::checkInstalledMaps()
         const QFileInfo activeFile(localPath(entry));
         const auto installed = (entry.type == MapCatalog::Type::StarMap || entry.type == MapCatalog::Type::Font
                                 || entry.type == MapCatalog::Type::Hillshade || entry.type == MapCatalog::Type::Slope
-                                || entry.type == MapCatalog::Type::Sqlite)
+                                 || entry.type == MapCatalog::Type::Sqlite || entry.type == MapCatalog::Type::GeoTiff)
             ? (activeFile.isFile() ? activeFile.lastModified().toMSecsSinceEpoch() : 0)
             : MapCatalog::installedTimestamp(localPath(entry));
         const QFileInfo backupFile(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName));

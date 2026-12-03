@@ -657,6 +657,11 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+            QQC.Button {
+                text: qsTr("Use downloaded elevation files")
+                enabled: page.downloads && page.downloads.installedElevationFiles().length > 0
+                onClicked: terrainSettings.invalidFiles = !page.mapView.setTerrainFiles(page.downloads.installedElevationFiles())
+            }
             QQC.ComboBox {
                 id: terrainMode
                 objectName: "terrainMode"
