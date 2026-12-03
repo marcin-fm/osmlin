@@ -19,6 +19,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QInputMethodEvent>
 #include <QLocale>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -423,7 +424,16 @@ void MapViewTest::storageSettingsRestartWithTouch()
     QTRY_VERIFY(pathField() && pathField()->isVisible());
     tap(pathField());
     QTRY_VERIFY(pathField()->hasActiveFocus());
-    QVERIFY(pathField()->setProperty("text", directory.filePath("missing")));
+    const auto enterPath = [&](const QString &path) {
+        tap(pathField());
+        QTRY_VERIFY(pathField()->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QInputMethodEvent input;
+        input.setCommitString(path);
+        QCoreApplication::sendEvent(pathField(), &input);
+        QCOMPARE(pathField()->property("text").toString(), path);
+    };
+    enterPath(directory.filePath("missing"));
     const auto openPath = [window] { return sceneItem(window->contentItem(), "storageFolderOpenPath"); };
     QTRY_VERIFY(openPath() && openPath()->isEnabled());
     tap(openPath());
@@ -432,8 +442,8 @@ void MapViewTest::storageSettingsRestartWithTouch()
     const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
     QTRY_VERIFY(selectFolder() && !selectFolder()->isEnabled());
     QVERIFY(!storage.pending());
-    QVERIFY(pathField()->setProperty("text", destination));
-    tap(openPath());
+    enterPath(destination);
+    QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(!pathError()->isVisible());
     QTRY_VERIFY(selectFolder()->isVisible() && selectFolder()->isEnabled());
     saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));
