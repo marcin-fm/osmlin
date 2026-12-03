@@ -4,6 +4,8 @@
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QDateTime>
+#include <QBuffer>
+#include <QImage>
 #include <QDir>
 #include <QFile>
 #include <QSettings>
@@ -31,6 +33,7 @@ private slots:
     void parsesAndFiltersSpecializedMaps();
     void managesStarCatalog();
     void managesFont();
+    void managesRasterCatalog();
     void managesTravelResources();
     void fileType_data();
     void fileType();
@@ -72,6 +75,89 @@ private slots:
     void selectsStandardCoverageAndFallback();
     void ranksWikipediaArticleCoverage();
 };
+
+void MapDownloadsTest::managesRasterCatalog()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source.db"));
+    QImage tile(256, 256, QImage::Format_ARGB32);
+    tile.fill(Qt::blue);
+    QByteArray image;
+    QBuffer buffer(&image);
+    QVERIFY(buffer.open(QIODevice::WriteOnly));
+    QVERIFY(tile.save(&buffer, "PNG"));
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("raster-fixture"));
+        db.setDatabaseName(source);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE tiles (x INTEGER, y INTEGER, z INTEGER, image BLOB)")));
+        query.prepare(QStringLiteral("INSERT INTO tiles VALUES (0,0,17,?)"));
+        query.addBindValue(image);
+        QVERIFY(query.exec());
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("raster-fixture"));
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    file.close();
+    const auto feed = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(feed, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"hillshade\" name=\"terrain.sqlitedb\" timestamp=\"1700000000000\"/>"
+        "<region type=\"slope\" name=\"slope.sqlitedb\"/><region type=\"sqlite\" name=\"tiles.sqlitedb\"/>"
+        "<region type=\"map\" name=\"generic.sqlitedb\"/><region type=\"slope\" name=\"../bad.sqlitedb\"/>"
+        "</osmand_regions>", true)));
+    QFile catalog(feed);
+    QVERIFY(catalog.open(QIODevice::ReadOnly));
+    const auto index = MapCatalog::readIndex(catalog.readAll());
+    QCOMPARE(index.entries.size(), 4);
+    const auto entry = *std::find_if(index.entries.cbegin(), index.entries.cend(), [](const auto &item) {
+        return item.type == MapCatalog::Type::Hillshade;
+    });
+    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
+                 .queryItemValue(QStringLiteral("hillshade")), QStringLiteral("yes"));
+    MapDownloads browser(directory.path(), QUrl::fromLocalFile(feed), QUrl::fromLocalFile(source));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    browser.setSettings(settings);
+    browser.refresh();
+    QTRY_VERIFY(browser.activity().isEmpty());
+    browser.setCatalogType(int(MapCatalog::Type::Hillshade));
+    QCOMPARE(browser.rowCount(), 1);
+    browser.setRegions({{QStringLiteral("terrain"), {}, QStringLiteral("Terrain region"),
+                         QStringLiteral("terrain")}});
+    QCOMPARE(browser.rowCount(), 1);
+    QVERIFY(browser.data(browser.index(0), browser.roleNames().key("isRegion")).toBool());
+    browser.enterRegion(QStringLiteral("terrain"));
+    QCOMPARE(browser.rowCount(), 1);
+    QVERIFY(!browser.data(browser.index(0), browser.roleNames().key("isRegion")).toBool());
+    browser.download(entry.archiveName);
+    QTRY_VERIFY(browser.activity().isEmpty());
+    QVERIFY2(browser.error().isEmpty(), qPrintable(browser.error()));
+    QFile installed(directory.filePath(entry.fileName));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), bytes);
+    installed.close();
+    QCOMPARE(browser.installedRasterSources().size(), 1);
+    QVERIFY(writeFile(source, QByteArray("invalid")));
+    QVERIFY(!MapCatalog::installArchive(source, entry, directory.path()).isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), bytes);
+    installed.close();
+    MapDownloads restarted(directory.path());
+    restarted.setSettings(settings);
+    restarted.setView(MapDownloads::LocalMaps);
+    QCOMPARE(restarted.rowCount(), 1);
+    QCOMPARE(restarted.data(restarted.index(0), restarted.roleNames().key("typeLabel")).toString(),
+             QStringLiteral("Hillshade maps"));
+    restarted.changeLocalMap(entry.fileName, false, MapDownloads::Backup);
+    QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("backup/") + entry.fileName)));
+    restarted.changeLocalMap(entry.fileName, true, MapDownloads::Restore);
+    QVERIFY(QFileInfo::exists(directory.filePath(entry.fileName)));
+    restarted.changeLocalMap(entry.fileName, false, MapDownloads::Delete);
+    QVERIFY(!QFileInfo::exists(directory.filePath(entry.fileName)));
+}
 
 void MapDownloadsTest::managesFont()
 {

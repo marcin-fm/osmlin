@@ -178,7 +178,7 @@ public:
     QString localBaseTitle() const;
     QString localOverlayTitle() const;
     QString localUnderlayTitle() const;
-    QUrl localRasterSource(RasterRole role) const;
+    Q_INVOKABLE QUrl localRasterSource(RasterRole role) const;
     Q_INVOKABLE bool setLocalRasterSource(RasterRole role, const QUrl &path);
     QString onlineBaseTitle() const;
     QString onlineOverlayTitle() const;

@@ -148,7 +148,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
 {
     const auto prefix = QStringLiteral("plugin:") + owner + u'/';
     const QRegularExpression regionPath(QStringLiteral(R"(\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z)"));
-    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}\.obf\.zip\z)"));
+    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:\.obf\.zip|\.sqlitedb)\z)"));
     const QHash<QString, MapCatalog::Type> types{
         {QStringLiteral("map"), MapCatalog::Type::Standard},
         {QStringLiteral("road_map"), MapCatalog::Type::Roads},
@@ -156,6 +156,10 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
         {QStringLiteral("wikimap"), MapCatalog::Type::Wikipedia},
         {QStringLiteral("depth"), MapCatalog::Type::Depth},
         {QStringLiteral("depthmap"), MapCatalog::Type::Depth},
+        {QStringLiteral("travel"), MapCatalog::Type::Travel},
+        {QStringLiteral("hillshade"), MapCatalog::Type::Hillshade},
+        {QStringLiteral("slope"), MapCatalog::Type::Slope},
+        {QStringLiteral("sqlite"), MapCatalog::Type::Sqlite},
     };
     MapDownloads::PluginCatalog result;
     QSet<QString> regionIds;
@@ -188,8 +192,12 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                     continue;
                 const auto name = item.value(QStringLiteral("filename")).toString();
                 const QUrl url(item.value(QStringLiteral("downloadurl")).toString(), QUrl::StrictMode);
-                const auto member = name.chopped(4);
-                if (!archiveName.match(name).hasMatch() || MapCatalog::fileType(member) != *type
+                const bool raster = *type == MapCatalog::Type::Hillshade || *type == MapCatalog::Type::Slope
+                    || *type == MapCatalog::Type::Sqlite;
+                const auto member = raster ? name : name.chopped(4);
+                if (!archiveName.match(name).hasMatch()
+                    || (raster ? MapCatalog::fileType(member) != MapCatalog::Type::Sqlite
+                               : MapCatalog::fileType(member) != *type)
                     || !isWebUrl(url))
                     return std::nullopt;
                 const auto digest = QCryptographicHash::hash((id + u'/' + name).toUtf8(),

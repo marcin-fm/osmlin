@@ -17,6 +17,10 @@
 
 #include <QAccessible>
 #include <QByteArray>
+#include <QBuffer>
+#include <QImage>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -1144,6 +1148,73 @@ void MapViewTest::includesManagedMapsOnRestore()
     QTRY_COMPARE(map->openedMaps(), expected);
     QTRY_COMPARE(map->zoom(), 12.0f);
     QVERIFY(QLineF(map->center(), center).length() < 0.00001);
+}
+
+void MapViewTest::preservesRasterOnFailedUpdateWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source.sqlitedb"));
+    QImage tile(256, 256, QImage::Format_ARGB32);
+    tile.fill(Qt::blue);
+    QByteArray image;
+    QBuffer imageBuffer(&image);
+    QVERIFY(imageBuffer.open(QIODevice::WriteOnly));
+    QVERIFY(tile.save(&imageBuffer, "PNG"));
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("touch-raster"));
+        db.setDatabaseName(source);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE tiles (x INTEGER, y INTEGER, z INTEGER, image BLOB)")));
+        query.prepare(QStringLiteral("INSERT INTO tiles VALUES (0,0,17,?)"));
+        query.addBindValue(image);
+        QVERIFY(query.exec());
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("touch-raster"));
+    QFile valid(source);
+    QVERIFY(valid.open(QIODevice::ReadOnly));
+    const auto bytes = valid.readAll();
+    valid.close();
+    const auto installed = directory.filePath(QStringLiteral("Hillshade terrain.sqlitedb"));
+    QVERIFY(writeFile(installed, bytes));
+    QVERIFY(writeFile(source, QByteArray("invalid")));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"hillshade\" name=\"terrain.sqlitedb\" "
+        "timestamp=\"4102444800000\"/></osmand_regions>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
+    downloads.setSettings(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    downloads.setCatalogType(int(MapCatalog::Type::Hillshade));
+    auto *touch = QTest::createTouchDevice();
+    const auto button = [window] { return sceneItem(window->contentItem(), QStringLiteral("updateMapButton")); };
+    QTRY_VERIFY(button() && button()->isVisible());
+    const auto position = sceneCenter(button());
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QTRY_VERIFY(!downloads.error().isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-raster-update-failure.png"));
+    QFile retained(installed);
+    QVERIFY(retained.open(QIODevice::ReadOnly));
+    QCOMPARE(retained.readAll(), bytes);
+    delete window;
+    QCoreApplication::processEvents();
 }
 
 void MapViewTest::retriesOfflineDownloadAfterRestartWithTouch()
