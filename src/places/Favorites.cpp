@@ -787,6 +787,31 @@ bool Favorites::detachMedia(const QString &favoriteId, const QUrl &href)
     return fail(tr("This media attachment is no longer available for editing."));
 }
 
+bool Favorites::replaceMediaLink(const QUrl &oldUrl, const QUrl &newUrl, const QString &title)
+{
+    auto document = copyDocument(*m_document);
+    for (auto &point : document->points) {
+        std::shared_ptr<Document::WptPt> edited;
+        for (qsizetype i = 0; i < point->links.size(); ++i) {
+            const auto &link = point->links.at(i);
+            if (!link || link->url != oldUrl)
+                continue;
+            if (!edited)
+                edited = copyPoint(*point);
+            auto replacement = std::make_shared<Document::Link>();
+            replacement->value = link->value;
+            replacement->attributes = link->attributes;
+            replacement->extensions = link->extensions;
+            replacement->url = newUrl;
+            replacement->text = title;
+            edited->links[i] = std::move(replacement);
+        }
+        if (edited)
+            point = std::move(edited);
+    }
+    return save(std::move(document));
+}
+
 bool Favorites::editFavorite(int row, const QVariantMap &original, const QString &name,
                              const QString &group, const QString &description,
                              const QString &address)

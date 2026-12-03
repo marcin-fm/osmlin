@@ -157,7 +157,43 @@ void MapViewTest::managesMediaNotes()
     QCOMPARE(attached.first().toMap().value(QStringLiteral("location")).toPointF(), QPointF(1, 2));
     QCOMPARE(reloadedFavorites.favoritesWithMedia(href), attached);
     QVERIFY(notes.attachedFavorites(legacy).isEmpty());
+    const auto linkedRename = QStringLiteral("Other @AAAAAAA--.1.3gp");
+    const auto linkedPath = QDir(library).filePath(linkedRename);
+    QVERIFY(writeFixture(linkedPath, "existing media"));
     QVERIFY(notes.renameNote(renamed, QStringLiteral("Other")).isEmpty());
+    QCOMPARE(notes.attachedFavorites(renamed), attached);
+    QVERIFY(QFile::remove(linkedPath));
+    const auto favoritesPath = directory.filePath(QStringLiteral("favorites.gpx"));
+    const auto savedFavorites = directory.filePath(QStringLiteral("favorites-original.gpx"));
+    QVERIFY(QFile::rename(favoritesPath, savedFavorites));
+    QVERIFY(QDir().mkdir(favoritesPath));
+    QVERIFY(notes.renameNote(renamed, QStringLiteral("Other")).isEmpty());
+    QCOMPARE(notes.attachedFavorites(renamed), attached);
+    QVERIFY(QFileInfo::exists(QDir(library).filePath(renamed)));
+    QVERIFY(!QFileInfo::exists(linkedPath));
+    QVERIFY(QDir().rmdir(favoritesPath));
+    QVERIFY(QFile::rename(savedFavorites, favoritesPath));
+    QVERIFY(favorites.add(QStringLiteral("Crossing"), QStringLiteral("Trip"), QPointF(3, 4)));
+    const auto otherRow = favorites.favoriteDetails(0).value(QStringLiteral("name")).toString()
+        == QStringLiteral("Crossing") ? 0 : 1;
+    QVERIFY(notes.attachToFavorite(renamed, otherRow, favorites.favoriteDetails(otherRow)));
+    const auto bothAttachments = notes.attachedFavorites(renamed);
+    QCOMPARE(bothAttachments.size(), 2);
+    QCOMPARE(notes.renameNote(renamed, QStringLiteral("Other")), linkedRename);
+    QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
+    QVERIFY(QFileInfo::exists(linkedPath));
+    const QUrl linkedHref(QStringLiteral("osmand://media/") + linkedRename);
+    {
+        Favorites afterRename(favoritesPath);
+        QVERIFY(!afterRename.hasMediaLink(href));
+        QCOMPARE(afterRename.favoritesWithMedia(linkedHref), bothAttachments);
+    }
+    QCOMPARE(notes.renameNote(linkedRename, QStringLiteral("Gusts")), renamed);
+    for (const auto &entry : bothAttachments) {
+        const auto otherId = entry.toMap().value(QStringLiteral("id")).toString();
+        if (otherId != attached.first().toMap().value(QStringLiteral("id")).toString())
+            QVERIFY(notes.detachFromFavorite(renamed, otherId));
+    }
     QVERIFY(!notes.removeNote(renamed));
     QVERIFY(!notes.detachFromFavorite(renamed, QStringLiteral("missing-favorite")));
     QCOMPARE(notes.attachedFavorites(renamed), attached);
@@ -261,13 +297,13 @@ void MapViewTest::migratesMediaLibrary()
         QVERIFY(favorites.hasMediaLink(href));
         QCOMPARE(notes.notes().size(), 1);
         QCOMPARE(notes.localUrl(id).toLocalFile(), moved + QLatin1Char('/') + id);
-        QVERIFY(notes.renameNote(id, QStringLiteral("Other")).isEmpty());
         QVERIFY(!notes.removeNote(id));
         const auto source = root.filePath(QStringLiteral("new.jpg"));
         QVERIFY(writeFixture(source, "new"));
         settings.setValue(QStringLiteral("storage/mediaDevice"), QByteArray("wrong-device"));
         notes.refresh();
         QCOMPARE(notes.notes().size(), 1);
+        QVERIFY(notes.renameNote(id, QStringLiteral("Other")).isEmpty());
         QVERIFY(!notes.importFile(QUrl::fromLocalFile(source)));
         QVERIFY(!QFileInfo::exists(moved + QStringLiteral("/new.jpg")));
         QVERIFY(notes.localUrl(id).isEmpty());
@@ -670,7 +706,11 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(item("saveMediaNoteCopy") && item("saveMediaNoteCopy")->isVisible());
 
     waitForLayers(window);
+    const QPointF favoriteLocation(24.162, 56.925);
+    QVERIFY(favorites.add(QStringLiteral("River crossing"), QStringLiteral("Trip"), favoriteLocation));
+    QVERIFY(notes.attachToFavorite(fileName, 0, favorites.favoriteDetails(0)));
     QTRY_VERIFY(item("renameMediaNote") && item("renameMediaNote")->isVisible());
+    revealControl(item("renameMediaNote"));
     tap(sceneCenter(item("renameMediaNote")));
     QTRY_VERIFY(item("mediaNoteDescription") && item("mediaNoteDescription")->isVisible());
     QTRY_VERIFY(item("mediaNoteDescription")->hasActiveFocus());
@@ -681,6 +721,11 @@ void MapViewTest::opensMediaNotePinWithTouch()
     const auto renamed = QStringLiteral("river bank Photo_2026-01-02_03-04-05_0wJdvAa0--.png");
     QTRY_VERIFY(!notes.details(renamed).isEmpty());
     QCOMPARE(notes.pins().first().id, renamed);
+    QVERIFY(notes.attachedFavorites(fileName).isEmpty());
+    const auto attachedToBridge = notes.attachedFavorites(renamed);
+    QCOMPARE(attachedToBridge.size(), 1);
+    QVERIFY(notes.detachFromFavorite(renamed, attachedToBridge.first().toMap().value(QStringLiteral("id")).toString()));
+    revealControl(item("deleteMediaNote"));
     tap(sceneCenter(item("deleteMediaNote")));
     QTRY_VERIFY(item("confirmMediaNoteDelete") && item("confirmMediaNoteDelete")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-delete-media-note.png"));
@@ -728,8 +773,6 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(!item("previousMediaNote")->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-media-gallery.png"));
 
-    const QPointF favoriteLocation(24.162, 56.925);
-    QVERIFY(favorites.add(QStringLiteral("River crossing"), QStringLiteral("Trip"), favoriteLocation));
     QVERIFY(notes.attachToFavorite(fileName, 0, favorites.favoriteDetails(0)));
     QTRY_VERIFY(item("mediaAttachedFavorite") && item("mediaAttachedFavorite")->isVisible());
     QCOMPARE(item("mediaAttachedFavorite")->property("text").toString(), QStringLiteral("River crossing · Trip"));

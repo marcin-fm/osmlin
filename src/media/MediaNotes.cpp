@@ -508,10 +508,6 @@ QString MediaNotes::renameNote(const QString &id, const QString &description)
     const auto path = notePath(id);
     if (path.isEmpty())
         return {};
-    if (m_favorites && m_favorites->hasMediaLink(QUrl(QStringLiteral("osmand://media/") + id))) {
-        fail(tr("This note is attached to a favorite and cannot yet be renamed."));
-        return {};
-    }
     const auto name = description.trimmed();
     static const QRegularExpression illegal(QStringLiteral(R"([<>:"/\\|?*\x00-\x1f\x7f])"));
     if (name.isEmpty() || name.startsWith(QLatin1Char('.')) || name.contains(illegal)) {
@@ -538,7 +534,28 @@ QString MediaNotes::renameNote(const QString &id, const QString &description)
         fail(tr("A media note with this filename already exists."));
         return {};
     }
-    if (!QFile::rename(path, destination.absoluteFilePath())) {
+    const QUrl href(QStringLiteral("osmand://media/") + id);
+    if (m_favorites && m_favorites->hasMediaLink(href)) {
+        // Keep both paths valid while the favorites document is replaced.
+        const QString newPath = destination.absoluteFilePath();
+        if (!QFile::copy(path, newPath)) {
+            fail(tr("Could not copy the media note to its new name."));
+            return {};
+        }
+        const QUrl newHref(QStringLiteral("osmand://media/") + newId);
+        if (!m_favorites->replaceMediaLink(href, newHref, newId)) {
+            const auto error = m_favorites->error();
+            if (!QFile::remove(newPath))
+                refresh();
+            fail(error);
+            return {};
+        }
+        if (!QFile::remove(path)) {
+            refresh();
+            fail(tr("The note was renamed, but its original copy could not be removed."));
+            return newId;
+        }
+    } else if (!QFile::rename(path, destination.absoluteFilePath())) {
         fail(tr("Could not rename the media note."));
         return {};
     }
