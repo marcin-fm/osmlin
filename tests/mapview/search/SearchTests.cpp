@@ -204,6 +204,20 @@ void MapViewTest::searchesNamedPointsOfInterest()
     QCOMPARE(search.searchRadius(), 20000);
     search.browseAddresses(MapSearch::Address);
     QCOMPARE(search.searchRadius(), 10000);
+    for (const auto mode : {MapSearch::Address, MapSearch::City, MapSearch::Postcode}) {
+        search.browseAddresses(mode);
+        search.setQuery(QStringLiteral("unlikely nonexistent address"));
+        QTRY_VERIFY(!search.busy());
+        QCOMPARE(search.rowCount(), 0);
+        QVERIFY(search.canSearchMore());
+        search.searchMore();
+        QCOMPARE(search.searchRadius(), 20000);
+        // A new query cancels the expansion and resets its radius.
+        search.setQuery(QStringLiteral("another nonexistent address"));
+        QCOMPARE(search.searchRadius(), 10000);
+        QTRY_VERIFY(!search.busy());
+        QCOMPARE(search.rowCount(), 0);
+    }
     search.browseAddresses(MapSearch::Everywhere);
     search.setQuery(QStringLiteral("51.5, -0.1"));
     QTRY_VERIFY(!search.busy());
@@ -1525,6 +1539,37 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QVERIFY(directory.isValid());
     const auto file = searchMap(QStringLiteral("100_bridge_street"), directory);
     QVERIFY(file.isLocalFile());
+    {
+        auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+        collection->addFile(QFileInfo(file.toLocalFile()));
+        MapSearch distant;
+        distant.setCenter(QPointF(-70.46783, 41.5));
+        distant.setCollection(collection);
+        distant.browseAddresses(MapSearch::City);
+        distant.setQuery(QStringLiteral("Westbrook"));
+        QTRY_VERIFY(!distant.busy());
+        QCOMPARE(distant.rowCount(), 0);
+        QVERIFY(distant.canSearchMore());
+        distant.searchMore();
+        QTRY_VERIFY(!distant.busy());
+        QVERIFY(distant.rowCount() > 0);
+        QCOMPARE(distant.data(distant.index(0), distant.roleNames().key("placeTitle")).toString(),
+                 QStringLiteral("Westbrook"));
+        // The last expansion must still include the fixture from a high
+        // latitude: a 32-bit tile-space diameter overflows well before it.
+        distant.setCenter(QPointF(-70.46783, 80));
+        distant.setQuery(QStringLiteral("Westbroo"));
+        distant.setQuery(QStringLiteral("Westbrook"));
+        QTRY_VERIFY(!distant.busy());
+        while (distant.canSearchMore()) {
+            distant.searchMore();
+            QTRY_VERIFY(!distant.busy());
+        }
+        QCOMPARE(distant.searchRadius(), 2160000);
+        QVERIFY(distant.rowCount() > 0);
+        QCOMPARE(distant.data(distant.index(0), distant.roleNames().key("placeTitle")).toString(),
+                 QStringLiteral("Westbrook"));
+    }
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -1565,9 +1610,23 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QTRY_COMPARE(search->addressMode(), MapSearch::Postcode);
     QVERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
-    search->setQuery(QStringLiteral("Westbrook"));
+    auto *postcodeQuery = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(postcodeQuery && postcodeQuery->isVisible());
+    const auto queryPosition = sceneCenter(postcodeQuery);
+    QTest::touchEvent(window, touch).press(0, queryPosition, window);
+    QTest::touchEvent(window, touch).release(0, queryPosition, window);
+    QTRY_VERIFY(postcodeQuery->hasActiveFocus());
+    for (const auto character : QStringLiteral("WESTBROOK"))
+        QTest::keyClick(window, character.toLatin1());
     QTRY_VERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"))
+                && sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"))->isVisible());
+    tap(QStringLiteral("searchMorePlaces"));
+    QCOMPARE(search->searchRadius(), 20000);
+    QTRY_VERIFY(!search->busy());
+    QCOMPARE(search->rowCount(), 0);
+    saveScreenshot(window, QStringLiteral("phone-search-postcode-further.png"));
     tap(QStringLiteral("backAddressScope"));
     QTRY_COMPARE(search->addressMode(), MapSearch::Address);
     tap(QStringLiteral("searchByCity"));
