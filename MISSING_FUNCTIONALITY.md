@@ -140,8 +140,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 ## Favorites, markers, tracks and profiles
 
 - [ ] **Complete linked favorites and markers** — Android [favorites](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/favorites/), [map markers](../OsmAnd/OsmAnd/src/net/osmand/plus/mapmarkers/); osmlin [Favorites](src/places/Favorites.cpp), [MapMarkers](src/places/MapMarkers.cpp).
-  - [ ] Keep linked markers synchronized when favorites or groups are moved, renamed or deleted.
-    - [ ] Preserve the enabled-group link after a successful rename followed by a failed marker-store write and restart.
+  - [x] Keep linked markers synchronized when favorites or groups are moved, renamed or deleted.
+    - [x] Preserve the enabled-group link after a successful rename followed by a failed marker-store write and restart.
     - [x] Distinguish renaming a group from moving its last favorite to a different group.
   - [x] Complete bulk move to marker history with undo and preserved ordering.
     - [x] Restore one linked marker from History without leaving its source waypoint changed if the marker store rejects the write.
