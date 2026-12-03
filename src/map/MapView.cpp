@@ -26,6 +26,8 @@
 #include <QPointer>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QSurfaceFormat>
@@ -197,13 +199,45 @@ QDir terrainPaletteDirectory()
         + QStringLiteral("/color-palette"));
 }
 
+bool validTerrainPalette(const QString &text)
+{
+    int rows = 0;
+    for (const auto &line : text.split(u'\n')) {
+        const auto trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(u'#'))
+            continue;
+        const auto fields = trimmed.split(QRegularExpression(QStringLiteral("[,\\s]+")), Qt::SkipEmptyParts);
+        if (fields.size() < 4)
+            return false;
+        bool ok = false;
+        if (fields.first().compare(QStringLiteral("nv"), Qt::CaseInsensitive) != 0) {
+            auto first = fields.first();
+            if (first.endsWith(u'%'))
+                first.chop(1);
+            const double value = first.toDouble(&ok);
+            if (!ok || !std::isfinite(value))
+                return false;
+        }
+        for (qsizetype i = 1; i < qMin(fields.size(), qsizetype(5)); ++i) {
+            const int component = fields.at(i).toInt(&ok);
+            if (!ok || component < 0 || component > 255)
+                return false;
+        }
+        ++rows;
+    }
+    return rows >= 2;
+}
+
 QStringList terrainPaletteFiles(MapView::TerrainMode mode, const QString &key)
 {
     QStringList files;
     const auto directory = terrainPaletteDirectory();
     for (const auto &prefix : terrainPalettePrefixes(mode)) {
         const QFileInfo file(directory.filePath(prefix + key + QStringLiteral(".txt")));
-        if (!file.isFile() || !file.isReadable() || file.size() == 0)
+        if (!file.isFile() || !file.isReadable() || file.size() == 0 || file.size() > 1024 * 1024)
+            return {};
+        QFile input(file.absoluteFilePath());
+        if (!input.open(QIODevice::ReadOnly) || !validTerrainPalette(QString::fromUtf8(input.readAll())))
             return {};
         files.append(file.absoluteFilePath());
     }
@@ -563,16 +597,19 @@ public:
         if (m_terrainFiles != view->m_terrainFiles || m_terrainMode != terrainMode
             || m_terrainOpacity != view->terrainOpacity()
             || m_terrainPaletteFiles != view->m_terrainPaletteFiles
+            || m_terrainPaletteRevision != view->m_terrainPaletteRevision
             || m_terrainMinimumZoom != view->terrainMinimumZoom()
             || m_terrainMaximumZoom != view->terrainMaximumZoom()) {
             m_terrainSourcesChanged |= m_terrainFiles != view->m_terrainFiles;
             if (m_terrainMinimumZoom != view->terrainMinimumZoom()
                 || m_terrainMaximumZoom != view->terrainMaximumZoom())
                 m_terrainProviders.clear();
-            if (m_terrainPaletteFiles != view->m_terrainPaletteFiles) {
+            if (m_terrainPaletteFiles != view->m_terrainPaletteFiles
+                || m_terrainPaletteRevision != view->m_terrainPaletteRevision) {
                 m_terrainProviders.remove(m_terrainMode);
                 m_terrainProviders.remove(terrainMode);
                 m_terrainPaletteFiles = view->m_terrainPaletteFiles;
+                m_terrainPaletteRevision = view->m_terrainPaletteRevision;
             }
             m_terrainFiles = view->m_terrainFiles;
             m_terrainMode = terrainMode;
@@ -2548,6 +2585,7 @@ private:
     bool m_rasterPending = false;
     MapView::TerrainMode m_terrainMode = MapView::NoTerrain;
     QStringList m_terrainPaletteFiles;
+    quint64 m_terrainPaletteRevision = 0;
     QList<QUrl> m_terrainFiles;
     int m_terrainOpacity = 100;
     int m_terrainMinimumZoom = MapView::TerrainMinimumZoom;
@@ -3635,7 +3673,38 @@ QVariantList MapView::terrainPalettes() const
 void MapView::refreshTerrainPalettes()
 {
     setTerrainPalette(m_requestedTerrainPalette);
+    // Files can change in place without their paths or selected key changing.
+    ++m_terrainPaletteRevision;
     emit terrainPalettesChanged();
+    update();
+}
+
+QString MapView::terrainPaletteText(bool secondary) const
+{
+    const int index = secondary ? 1 : 0;
+    if (m_terrainPaletteFiles.size() <= index)
+        return {};
+    QFile file(m_terrainPaletteFiles.at(index));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
+        return {};
+    return QString::fromUtf8(file.readAll());
+}
+
+bool MapView::saveTerrainPaletteText(const QString &text, bool secondary)
+{
+    const int index = secondary ? 1 : 0;
+    if (m_terrainPaletteFiles.size() <= index || text.toUtf8().size() > 1024 * 1024)
+        return false;
+    // GDAL color relief accepts comma- or whitespace-separated numeric rows.
+    // Keep comments and additional Android metadata columns intact.
+    if (!validTerrainPalette(text))
+        return false;
+    QSaveFile file(m_terrainPaletteFiles.at(index));
+    const auto bytes = text.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return false;
+    refreshTerrainPalettes();
+    return true;
 }
 
 void MapView::setTerrainPalette(const QString &key)

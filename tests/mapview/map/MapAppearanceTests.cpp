@@ -913,15 +913,16 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     qputenv("XDG_DATA_HOME", QFile::encodeName(directory.path()));
     const QDir data(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     QVERIFY(data.mkpath(QStringLiteral("color-palette")));
-    const auto writePalette = [&data](const QString &name) {
+    const auto writePalette = [&data](const QString &name,
+                                      const QByteArray &colors = QByteArray("0 230 20 180\n1000 230 20 180\nnv 0 0 0 0\n")) {
         QFile palette(data.filePath(QStringLiteral("color-palette/") + name));
         if (!palette.open(QIODevice::WriteOnly))
             return false;
-        const QByteArray colors("0 230 20 180\n1000 230 20 180\nnv 0 0 0 0\n");
         return palette.write(colors) == colors.size() && palette.flush();
     };
     QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt")));
     QVERIFY(writePalette(QStringLiteral("hillshade_main_without_companion.txt")));
+    QVERIFY(writePalette(QStringLiteral("slope_broken.txt"), QByteArray("not a palette\n")));
     const auto path = directory.filePath(QStringLiteral("elevation.tif"));
     const QPointF location(24.159547, 56.92607);
     constexpr double radius = 6378137.0;
@@ -1015,6 +1016,18 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainPaletteOptiontest_magenta")));
     tap(QStringLiteral("terrainPaletteOptiontest_magenta"));
     QTRY_COMPARE(map->terrainPalette(), QStringLiteral("test_magenta"));
+    tap(QStringLiteral("editTerrainPalette"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainPaletteText")));
+    auto *paletteEditor = sceneItem(window->contentItem(), QStringLiteral("terrainPaletteText"));
+    QVERIFY(paletteEditor);
+    const auto originalPaletteText = paletteEditor->property("text").toString();
+    paletteEditor->setProperty("text", QStringLiteral("invalid"));
+    tap(QStringLiteral("saveTerrainPalette"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainPaletteError"))->isVisible());
+    QCOMPARE(map->terrainPaletteText(), originalPaletteText);
+    paletteEditor->setProperty("text", originalPaletteText + QStringLiteral("# edited\n"));
+    tap(QStringLiteral("saveTerrainPalette"));
+    QTRY_COMPARE(map->terrainPaletteText(), originalPaletteText + QStringLiteral("# edited\n"));
     map->setTerrainOpacity(43);
     saveScreenshot(window, QStringLiteral("phone-terrain-settings.png"));
     auto *appearance = window->findChild<QObject *>(QStringLiteral("terrainAppearanceDialog"));
@@ -1038,6 +1051,21 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     const auto altitudeImage = mapImage(window);
     QVERIFY(altitudeImage != plain);
     saveScreenshot(window, QStringLiteral("phone-terrain-altitude.png"));
+    // Editing an installed file in place must replace the native cached provider.
+    QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt"),
+                         QByteArray("0 20 230 30\n1000 20 230 30\nnv 0 0 0 0\n")));
+    map->refreshTerrainPalettes();
+    QTRY_VERIFY(mapImage(window) != altitudeImage && mapImage(window) != plain);
+    QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt")));
+    map->refreshTerrainPalettes();
+    QTRY_COMPARE(mapImage(window), altitudeImage);
+    QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt"), QByteArray("invalid\n")));
+    map->refreshTerrainPalettes();
+    QCOMPARE(map->terrainPalette(), QString());
+    QCOMPARE(map->requestedTerrainPalette(), QStringLiteral("test_magenta"));
+    QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt")));
+    map->refreshTerrainPalettes();
+    QCOMPARE(map->terrainPalette(), QStringLiteral("test_magenta"));
     profiles.setActive(QStringLiteral("car"));
     QCOMPARE(map->terrainPalette(), QString());
     QTRY_VERIFY(mapImage(window) != altitudeImage && mapImage(window) != plain);
@@ -1130,28 +1158,44 @@ void MapViewTest::terrainZoomRangeModel()
     {
         MapSession session(map, settings, &profiles);
         map.setTerrainMode(MapView::Slope);
+        map.setTerrainPalette(QStringLiteral("missing_slope"));
         map.setTerrainZoomRange(18, 19);
         map.setTerrainOpacity(42);
         QCOMPARE(map.terrainMinimumZoom(), 18);
         QCOMPARE(map.terrainMaximumZoom(), 19);
         map.setTerrainMode(MapView::Altitude);
+        map.setTerrainPalette(QStringLiteral("missing_altitude"));
         QCOMPARE(map.terrainMaximumZoom(), 17);
         map.setTerrainZoomRange(5, 10);
         profiles.setActive(QStringLiteral("car"));
+        QVERIFY(map.requestedTerrainPalette().isEmpty());
         QCOMPARE(map.terrainMinimumZoom(), 4);
         QCOMPARE(map.terrainMaximumZoom(), 17);
         map.setTerrainZoomRange(6, 12);
+        map.setTerrainPalette(QStringLiteral("missing_car"));
         profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.requestedTerrainPalette(), QStringLiteral("missing_altitude"));
         QCOMPARE(map.terrainMinimumZoom(), 5);
         QCOMPARE(map.terrainMaximumZoom(), 10);
         map.setTerrainMode(MapView::Slope);
+        QCOMPARE(map.requestedTerrainPalette(), QStringLiteral("missing_slope"));
         QCOMPARE(map.terrainMinimumZoom(), 18);
         QCOMPARE(map.terrainMaximumZoom(), 19);
     }
     MapView restored;
-    MapSession restoredSession(restored, settings, &profiles);
+    settings.sync();
+    QSettings reopened(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
+    ApplicationProfiles reopenedProfiles(reopened);
+    MapSession restoredSession(restored, reopened, &reopenedProfiles);
     QCOMPARE(restored.terrainMinimumZoom(), 18);
     QCOMPARE(restored.terrainMaximumZoom(), 19);
+    QCOMPARE(restored.requestedTerrainPalette(), QStringLiteral("missing_slope"));
+    restored.setTerrainMode(MapView::Altitude);
+    QCOMPARE(restored.requestedTerrainPalette(), QStringLiteral("missing_altitude"));
+    reopenedProfiles.setActive(QStringLiteral("car"));
+    QCOMPARE(restored.requestedTerrainPalette(), QStringLiteral("missing_car"));
+    QCOMPARE(restored.terrainMinimumZoom(), 6);
+    QCOMPARE(restored.terrainMaximumZoom(), 12);
 }
 
 void MapViewTest::terrainOpacityProfiles()
