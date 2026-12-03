@@ -173,6 +173,11 @@ bool StorageLocation::migrate()
         return false;
     }
     const QString source = media ? mediaPath() : dataPath();
+    // Capture before the copy: the settings file itself may become inaccessible
+    // while copying, and QSettings can then refresh its cache from an empty path.
+    QMap<QString, QVariant> oldValues;
+    for (const auto &key : m_settings.allKeys())
+        oldValues.insert(key, m_settings.value(key));
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString name = QStringLiteral("osmlin-%1").arg(id);
     if (!QDir(parent).mkdir(name)) {
@@ -234,10 +239,6 @@ bool StorageLocation::migrate()
     }
     // Keep an in-memory snapshot so a failed settings write cannot make this
     // process use a destination that was never durably selected.
-    const auto oldKeys = m_settings.allKeys();
-    QMap<QString, QVariant> oldValues;
-    for (const auto &key : oldKeys)
-        oldValues.insert(key, m_settings.value(key));
     // QSettings sync is the commit point. Originals and incomplete copies are
     // intentionally retained, including across a crash before this point.
     m_settings.setValue(media ? mediaKey : dataKey, target);

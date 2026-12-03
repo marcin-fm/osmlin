@@ -14,6 +14,7 @@ Kirigami.ApplicationWindow {
 
     property var startupMaps: []
     property bool firstRun: false
+    property bool restartForStorage: false
     property bool firstRunLocating: false
     property bool firstRunLocationTimedOut: false
     property bool firstRunRestoring: false
@@ -75,6 +76,10 @@ Kirigami.ApplicationWindow {
     }
 
     onClosing: function(close) {
+        if (restartForStorage) {
+            close.accepted = true
+            return
+        }
         close.accepted = false
         if (quitAfterCancellation)
             return
@@ -627,6 +632,14 @@ Kirigami.ApplicationWindow {
         StorageLocationPage {
             objectName: "storageLocationPage"
             storage: root.storageLocation
+            onRestartRequested: {
+                if (root.backgroundBusy) {
+                    root.showPassiveNotification(qsTr("Stop navigation, recording and downloads before changing storage."))
+                    return
+                }
+                root.restartForStorage = true
+                Qt.quit()
+            }
             onCloseRequested: {
                 root.pageStack.layers.pop()
                 if (root.firstRun && !root.firstRunStorageFromMaps)

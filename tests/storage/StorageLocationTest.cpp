@@ -17,6 +17,7 @@ private slots:
     void separateMediaSurvivesDataMove();
     void rejectsUnavailableAndReentrantChanges();
     void settingsFailureDoesNotSchedule();
+    void settingsFailureAtCommitPreservesOriginal();
     void destinationDisappearsDuringCopy();
     void interruptedProcessCanRetry();
     void migrationWorker();
@@ -178,6 +179,42 @@ void StorageLocationTest::settingsFailureDoesNotSchedule()
     QCOMPARE(settings.status(), QSettings::AccessError);
     QVERIFY(!location.pending());
     QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
+}
+
+void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    QVERIFY(QDir(root.path()).mkdir("settings"));
+    put(root.path() + "/data/item", QByteArray(8 * 1024 * 1024, 'x'));
+    const auto settingsPath = root.path() + "/settings/storage.ini";
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    StorageLocation location(settings, root.path() + "/data");
+    QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
+    bool displaced = false;
+    connect(&location, &StorageLocation::changed, &location, [&] {
+        if (location.busy() && !displaced) {
+            displaced = QDir(root.path()).rename("settings", "settings-saved");
+            if (displaced)
+                QVERIFY(QFile::link(QStringLiteral("/sys"), root.path() + "/settings"));
+        }
+    });
+    QVERIFY(!location.migrate());
+    QVERIFY(displaced);
+    QCOMPARE(settings.status(), QSettings::AccessError);
+    QCOMPARE(location.dataPath(), root.path() + "/data");
+    QVERIFY(location.pending());
+    QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
+    QVERIFY(QFile::exists(root.path() + "/data/item"));
+    QVERIFY(QFile::remove(root.path() + "/settings"));
+    QVERIFY(QDir(root.path()).rename("settings-saved", "settings"));
+    QSettings reopened(settingsPath, QSettings::IniFormat);
+    StorageLocation retry(reopened, root.path() + "/data");
+    QCOMPARE(retry.dataPath(), root.path() + "/data");
+    QVERIFY(retry.pending());
+    QVERIFY2(retry.migrate(), qPrintable(retry.error()));
+    QVERIFY(QFile::exists(retry.dataPath() + "/item"));
 }
 
 void StorageLocationTest::destinationDisappearsDuringCopy()

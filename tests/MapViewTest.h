@@ -25,6 +25,8 @@ private slots:
     void firstRunDownloadCancelAndStorage();
     void firstRunResumesMapSelection();
     void firstRunLowSpaceRecovery();
+    void storageSettingsRestartWithTouch();
+    void migratedStorageReopensLibraries();
     void confirmsActiveDownloadCancellationOnPhone();
     void opensInstalledMapOnPhone();
     void togglesDownloadedMapBoundariesWithTouch();

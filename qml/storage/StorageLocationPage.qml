@@ -1,6 +1,7 @@
 import QtQuick
+import QtCore
 import QtQuick.Controls as QQC
-import QtQuick.Dialogs
+import Qt.labs.folderlistmodel
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
@@ -11,15 +12,71 @@ Kirigami.ScrollablePage {
     property StorageLocation storage
     property bool selectingMedia: false
     signal closeRequested
+    signal restartRequested
     actions: [Kirigami.Action {
         text: qsTr("Close")
         icon.name: "window-close"
         onTriggered: page.closeRequested()
     }]
-    FolderDialog {
+    QQC.Dialog {
         id: chooser
+        objectName: "storageFolderChooser"
         title: page.selectingMedia ? qsTr("Choose media storage") : qsTr("Choose data storage")
-        onAccepted: page.storage.schedule(selectedFolder, page.selectingMedia)
+        modal: true
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 24, 520)
+        height: Math.min(parent.height - 24, 600)
+        property alias selectedFolder: folderModel.folder
+        onOpened: folderModel.folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
+        onAccepted: page.storage.schedule(folderModel.folder, page.selectingMedia)
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "storageFolderCancel"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+                onClicked: chooser.reject()
+            }
+            QQC.Button {
+                objectName: "storageFolderSelect"
+                text: qsTr("Select folder")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+                onClicked: chooser.accept()
+            }
+        }
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                elide: Text.ElideMiddle
+                text: folderModel.folder.toString().replace(/^file:\/\//, "")
+            }
+            QQC.Button {
+                objectName: "storageFolderUp"
+                text: qsTr("Parent folder")
+                enabled: folderModel.parentFolder.toString().length > 0
+                onClicked: folderModel.folder = folderModel.parentFolder
+            }
+            ListView {
+                objectName: "storageFolderList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: FolderListModel {
+                    id: folderModel
+                    showDirs: true
+                    showFiles: false
+                    showDotAndDotDot: false
+                }
+                delegate: QQC.ItemDelegate {
+                    required property string fileName
+                    required property url fileUrl
+                    width: ListView.view.width
+                    text: fileName
+                    onClicked: folderModel.folder = fileUrl
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            }
+        }
     }
     ColumnLayout {
         width: page.availableWidth
@@ -40,7 +97,7 @@ Kirigami.ScrollablePage {
         QQC.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Choose an existing folder on internal or mounted removable storage. A new folder will be created inside it. Close and reopen osmlin to copy the files; originals are kept.")
+            text: qsTr("Choose an existing folder on internal or mounted removable storage. A new folder will be created inside it. osmlin must restart before copying so that files cannot change during migration. Originals are kept.")
         }
         QQC.Label {
             Layout.fillWidth: true; wrapMode: Text.Wrap
@@ -48,6 +105,13 @@ Kirigami.ScrollablePage {
             text: qsTr("A location change is scheduled for the next start.")
         }
         QQC.Button {
+            objectName: "startStorageMigration"
+            visible: page.storage.pending
+            text: qsTr("Restart and copy files")
+            onClicked: restartConfirmation.open()
+        }
+        QQC.Button {
+            objectName: "cancelStorageChange"
             visible: page.storage.pending
             text: qsTr("Cancel scheduled change")
             onClicked: page.storage.cancelPending()
@@ -56,6 +120,18 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true; wrapMode: Text.Wrap
             visible: page.storage.error.length > 0
             text: page.storage.error
+        }
+    }
+    QQC.Dialog {
+        id: restartConfirmation
+        objectName: "storageRestartConfirmation"
+        title: qsTr("Restart osmlin?")
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: page.restartRequested()
+        contentItem: QQC.Label {
+            wrapMode: Text.Wrap
+            text: qsTr("Save any work before restarting. The copy can be cancelled on the next screen.")
         }
     }
 }
