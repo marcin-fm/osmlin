@@ -59,6 +59,12 @@ Kirigami.ApplicationWindow {
     property HelpContent helpContent
     property WeatherForecast weather
     property ApplicationProfiles profiles
+    readonly property var orderedPanelWidgets: {
+        if (!profiles)
+            return []
+        const revision = profiles.widgets
+        return profiles.widgetsForLayout(width > height ? "landscape" : "portrait")
+    }
     property BundledPlugins plugins
     property PluginPackages pluginPackages
     property MediaNotes mediaNotes
@@ -4939,7 +4945,7 @@ Repeater {
             mapView: map
             recorder: root.recorder
             onRecordingRequested: recordingDialog.open()
-            widgets: root.profiles?.widgets.filter(widget => widget.enabled
+            widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
                 && ((widget.panel === "device" && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
                      || (root.recordingActive && root.recorder !== null && widget.panel === "recording")
                      || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
@@ -4958,7 +4964,7 @@ Repeater {
             mapView: map
             recorder: root.recorder
             onRecordingRequested: recordingDialog.open()
-            widgets: root.profiles?.widgets.filter(widget => widget.enabled && widget.placement === placement
+            widgets: root.orderedPanelWidgets.filter(widget => widget.enabled && widget.placement === placement
                 && (widget.panel === "device" || (root.developmentActive && widget.panel === "development"))) ?? []
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
                 && widgets.length > 0

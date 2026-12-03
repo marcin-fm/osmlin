@@ -1351,6 +1351,20 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     profiles.setActive(QStringLiteral("pedestrian"));
+    // Older versions have one feature-group order and no layout-specific order.
+    settings.setValue(QStringLiteral("widgets/pedestrian/order"),
+                      QStringList{QStringLiteral("battery"), QStringLiteral("future_widget"),
+                                  QStringLiteral("plain_time")});
+    const auto legacyOrder = profiles.widgetsForLayout(QStringLiteral("portrait"));
+    QCOMPARE(legacyOrder, profiles.widgetsForLayout(QStringLiteral("landscape")));
+    const auto legacyIndex = [&legacyOrder](const QString &id) {
+        for (int i = 0; i < legacyOrder.size(); ++i)
+            if (legacyOrder.at(i).toMap().value(QStringLiteral("id")).toString() == id)
+                return i;
+        return -1;
+    };
+    QVERIFY(legacyIndex(QStringLiteral("battery")) < legacyIndex(QStringLiteral("plain_time")));
+    settings.remove(QStringLiteral("widgets/pedestrian/order"));
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     const QPointF home(24.159547, 56.92607);
     QVERIFY(favorites.add(QStringLiteral("home"), QStringLiteral("personal"), home));
@@ -1395,6 +1409,60 @@ void MapViewTest::opensProfilesAndLauncherActions()
         QTest::touchEvent(window, touch).release(0, center, window);
     };
     tap("configureMapWidgets");
+    waitForLayers(window);
+    QTRY_VERIFY(item("editWidgetPanelOrder") && item("editWidgetPanelOrder")->isVisible());
+    auto *pageViewport = qobject_cast<QQuickItem *>(
+        item("widgetsPage")->property("flickable").value<QObject *>());
+    QVERIFY(pageViewport);
+    QVERIFY(pageViewport->contains(pageViewport->mapFromScene(sceneCenter(item("editWidgetPanelOrder")))));
+    tap("editWidgetPanelOrder");
+    QTRY_VERIFY(item("editWidgetPanelOrder")->property("checked").toBool());
+    QTRY_VERIFY(item("panelMoveUp-battery") && item("panelMoveUp-battery")->isVisible());
+    auto *widgetScroll = qobject_cast<QQuickItem *>(
+        item("widgetsPage")->property("flickable").value<QObject *>());
+    QVERIFY(widgetScroll);
+    auto *widgetContent = widgetScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(widgetContent);
+    const auto origin = widgetScroll->property("originY").toReal();
+    const auto overflow = qMax(0.0, widgetScroll->property("contentHeight").toReal() - widgetScroll->height());
+    const auto targetY = item("panelMoveUp-battery")->mapToItem(widgetContent,
+        QPointF(0, item("panelMoveUp-battery")->height() / 2)).y();
+    QVERIFY(widgetScroll->setProperty("contentY",
+        qBound(origin, targetY - widgetScroll->height() / 2, origin + overflow)));
+    tap("panelMoveUp-battery");
+    const auto panelIds = [](const ApplicationProfiles &source, const QString &layout) {
+        QStringList ids;
+        for (const auto &entry : source.widgetsForLayout(layout)) {
+            const auto widget = entry.toMap();
+            if (widget.value(QStringLiteral("placement")) == QLatin1String("right"))
+                ids.append(widget.value(QStringLiteral("id")).toString());
+        }
+        return ids;
+    };
+    const auto portrait = panelIds(profiles, QStringLiteral("portrait"));
+    QVERIFY(portrait.indexOf(QStringLiteral("battery")) < portrait.indexOf(QStringLiteral("plain_time")));
+    saveScreenshot(window, QStringLiteral("phone-widget-panel-order.png"));
+    const auto landscape = panelIds(profiles, QStringLiteral("landscape"));
+    QVERIFY(landscape.indexOf(QStringLiteral("battery")) > landscape.indexOf(QStringLiteral("plain_time")));
+    QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("bad")));
+    QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("missing"), -1, QStringLiteral("portrait")));
+    settings.sync();
+    QSettings reopenedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles orderedReopened(reopenedSettings);
+    orderedReopened.setActive(QStringLiteral("pedestrian"));
+    QCOMPARE(panelIds(orderedReopened, QStringLiteral("portrait")), portrait);
+    QCOMPARE(panelIds(orderedReopened, QStringLiteral("landscape")), landscape);
+    orderedReopened.setActive(QStringLiteral("car"));
+    QCOMPARE(panelIds(orderedReopened, QStringLiteral("portrait")), landscape);
+    orderedReopened.setActive(QStringLiteral("pedestrian"));
+    QVERIFY(profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("landscape")));
+    QCOMPARE(panelIds(profiles, QStringLiteral("portrait")), portrait);
+    QCOMPARE(panelIds(profiles, QStringLiteral("landscape")), portrait);
+    QVERIFY(profiles.setWidgetPlacement(QStringLiteral("battery"), QStringLiteral("left")));
+    QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("portrait")));
+    QVERIFY(profiles.setWidgetPlacement(QStringLiteral("battery"), QStringLiteral("right")));
+    QVERIFY(widgetScroll->setProperty("contentY", origin));
+    tap("editWidgetPanelOrder");
     QTRY_VERIFY(item("showWidget-followingTurn") && item("showWidget-followingTurn")->isVisible());
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());

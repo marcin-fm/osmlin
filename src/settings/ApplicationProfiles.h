@@ -70,6 +70,8 @@ public:
     Q_INVOKABLE bool updateProfileAppearance(const QString &id, const QString &icon, const QColor &color);
     Q_INVOKABLE bool removeProfile(const QString &id);
     QVariantList widgets() const;
+    Q_INVOKABLE QVariantList widgetsForLayout(const QString &layout) const;
+    Q_INVOKABLE bool moveWidgetInPanel(const QString &id, int offset, const QString &layout);
     Q_INVOKABLE bool setWidgetVisible(const QString &id, bool visible);
     Q_INVOKABLE void cycleMemoryWidgetMode();
     Q_INVOKABLE void cycleZoomWidgetMode();

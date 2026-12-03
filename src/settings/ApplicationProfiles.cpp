@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <utility>
 
 int ApplicationProfiles::myPlacesTab() const
 {
@@ -1265,6 +1266,71 @@ QVariantList ApplicationProfiles::widgets() const
     return result;
 }
 
+QVariantList ApplicationProfiles::widgetsForLayout(const QString &layout) const
+{
+    auto result = widgets();
+    if (layout != QLatin1String("portrait") && layout != QLatin1String("landscape"))
+        return result;
+    const auto saved = m_settings.value(widgetKey(QStringLiteral("panelOrder/") + layout)).toStringList();
+    if (saved.isEmpty())
+        return result;
+    // Replace only movable entries, preserving the positions of other widget categories.
+    QVariantList movable;
+    for (const auto &id : saved) {
+        for (const auto &entry : std::as_const(result)) {
+            const auto map = entry.toMap();
+            if (map.value(QStringLiteral("id")).toString() == id
+                && map.contains(QStringLiteral("placement")) && !movable.contains(entry))
+                movable.append(entry);
+        }
+    }
+    for (const auto &entry : std::as_const(result))
+        if (entry.toMap().contains(QStringLiteral("placement")) && !movable.contains(entry))
+            movable.append(entry);
+    int index = 0;
+    for (auto &entry : result)
+        if (entry.toMap().contains(QStringLiteral("placement")))
+            entry = movable.at(index++);
+    return result;
+}
+
+bool ApplicationProfiles::moveWidgetInPanel(const QString &id, int offset, const QString &layout)
+{
+    if (!supportsPlacement(findWidget(id)) || (offset != -1 && offset != 1)
+        || (layout != QLatin1String("portrait") && layout != QLatin1String("landscape")))
+        return false;
+    const auto entries = widgetsForLayout(layout);
+    QStringList order;
+    QString panel;
+    for (const auto &entry : entries) {
+        const auto map = entry.toMap();
+        if (map.contains(QStringLiteral("placement"))) {
+            order.append(map.value(QStringLiteral("id")).toString());
+            if (order.last() == id)
+                panel = map.value(QStringLiteral("placement")).toString();
+        }
+    }
+    const int from = order.indexOf(id);
+    for (int to = from + offset; to >= 0 && to < order.size(); to += offset) {
+        const auto other = order.at(to);
+        const auto key = widgetKey(QStringLiteral("placement/") + other);
+        const auto stored = m_settings.value(key).toString();
+        const auto placement = validPlacement(stored) ? stored : QStringLiteral("right");
+        if (placement == panel) {
+            order.swapItemsAt(from, to);
+            const auto orderKey = widgetKey(QStringLiteral("panelOrder/") + layout);
+            const auto saved = m_settings.value(orderKey).toStringList();
+            for (const auto &unknown : saved)
+                if (!findWidget(unknown))
+                    order.append(unknown);
+            m_settings.setValue(orderKey, order);
+            emit widgetsChanged();
+            return true;
+        }
+    }
+    return false;
+}
+
 bool ApplicationProfiles::setWidgetVisible(const QString &id, bool visible)
 {
     const auto *widget = findWidget(id);
@@ -1421,6 +1487,7 @@ void ApplicationProfiles::cycleZoomWidgetMode()
 void ApplicationProfiles::resetWidgets()
 {
     m_settings.remove(widgetKey(QStringLiteral("order")));
+    m_settings.remove(widgetKey(QStringLiteral("panelOrder")));
     m_settings.remove(widgetKey(QStringLiteral("hidden")));
     m_settings.remove(widgetKey(QStringLiteral("enabled")));
     m_settings.remove(widgetKey(QStringLiteral("placement")));
