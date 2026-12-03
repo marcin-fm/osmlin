@@ -2173,6 +2173,11 @@ Kirigami.ApplicationWindow {
             canSearch: map.mapName.length > 0
             onCloseRequested: root.pageStack.layers.pop()
             onSearchRequested: root.pageStack.layers.replace(searchPage)
+            onHistoryRequested: {
+                map.search.browseAddresses(MapSearch.Everywhere)
+                map.search.query = ""
+                root.pageStack.layers.replace(searchPage)
+            }
             onFavoritesRequested: {
                 root.pageStack.layers.pop()
                 root.openMyPlaces(0)

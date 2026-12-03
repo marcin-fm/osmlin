@@ -1360,6 +1360,12 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     options.insert(QStringLiteral("history"), true);
     QVERIFY(profiles.setDashboardOptions(options));
     QTRY_VERIFY(item("dashboardHistoryEntry")->isVisible());
+    tap(item("dashboardAllHistory"));
+    QTRY_VERIFY(item("searchHistoryTab") && item("searchHistoryTab")->property("checked").toBool());
+    QTRY_VERIFY(item("searchHistoryEntry") && item("searchHistoryEntry")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
+    QTRY_VERIFY(item("dashboardHistoryEntry") && item("dashboardHistoryEntry")->isVisible());
+    waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-dashboard.png"));
     tap(item("dashboardHistoryEntry"));
     QTRY_COMPARE(item("placeName")->property("text").toString(), QStringLiteral("Riga"));

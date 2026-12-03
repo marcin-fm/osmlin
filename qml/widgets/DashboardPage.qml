@@ -18,6 +18,7 @@ Kirigami.ScrollablePage {
 
     signal closeRequested
     signal searchRequested
+    signal historyRequested
     signal favoritesRequested
     signal routeDetailsRequested
     signal pluginsRequested
@@ -92,11 +93,13 @@ Kirigami.ScrollablePage {
                         onClicked: page.routeDetailsRequested()
                     }
                     QQC.Button {
-                        text: page.planner.guiding ? qsTr("Pause") : qsTr("Start")
+                        objectName: "dashboardGuidance"
+                        text: page.planner.guiding ? qsTr("Pause")
+                            : page.planner.guidancePaused ? qsTr("Continue") : qsTr("Start")
                         enabled: !page.planner.publicTransport
                         onClicked: {
                             if (page.planner.guiding)
-                                page.planner.stopGuidance()
+                                page.planner.pauseGuidance()
                             else
                                 page.planner.startGuidance()
                         }
@@ -134,9 +137,9 @@ Kirigami.ScrollablePage {
                     }
                 }
                 QQC.Button {
+                    objectName: "dashboardAllHistory"
                     text: qsTr("Show all")
-                    enabled: page.canSearch
-                    onClicked: page.searchRequested()
+                    onClicked: page.historyRequested()
                 }
             }
         }
