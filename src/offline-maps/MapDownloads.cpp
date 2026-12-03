@@ -287,7 +287,27 @@ void MapDownloads::openBrowser()
 
 QString MapDownloads::recoverableDownload() const
 {
-    return m_settings ? m_settings->value(QStringLiteral("downloads/recoverableCatalogId")).toString() : QString();
+    return recoverableDownloads().value(0);
+}
+
+QStringList MapDownloads::recoverableDownloads() const
+{
+    if (!m_settings)
+        return {};
+    auto ids = m_settings->value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList();
+    const auto legacy = m_settings->value(QStringLiteral("downloads/recoverableCatalogId")).toString();
+    if (!legacy.isEmpty() && !ids.contains(legacy))
+        ids.prepend(legacy);
+    ids.removeAll(QString());
+    ids.removeDuplicates();
+    return ids;
+}
+
+void MapDownloads::saveRecoverableDownloads(const QStringList &ids)
+{
+    m_settings->setValue(QStringLiteral("downloads/recoverableCatalogIds"), ids);
+    m_settings->remove(QStringLiteral("downloads/recoverableCatalogId"));
+    m_settings->sync();
 }
 
 bool MapDownloads::retryRecoverableDownload()
@@ -310,8 +330,10 @@ void MapDownloads::discardRecoverableDownload()
 {
     if (!m_settings || m_recoverableActive)
         return;
-    m_settings->remove(QStringLiteral("downloads/recoverableCatalogId"));
-    m_settings->sync();
+    auto ids = recoverableDownloads();
+    if (!ids.isEmpty())
+        ids.removeFirst();
+    saveRecoverableDownloads(ids);
     emit stateChanged();
 }
 
@@ -1164,14 +1186,17 @@ void MapDownloads::download(const QString &archiveName)
     if (entry == m_entries.cend())
         return;
     if (m_settings) {
-        m_settings->setValue(QStringLiteral("downloads/recoverableCatalogId"), archiveName);
-        m_settings->sync();
+        auto ids = recoverableDownloads();
+        if (!ids.contains(archiveName))
+            ids.append(archiveName);
+        saveRecoverableDownloads(ids);
         if (m_settings->status() != QSettings::NoError) {
             m_error = tr("Could not save download recovery state.");
             emit stateChanged();
             return;
         }
         m_recoverableActive = true;
+        m_activeRecoveryId = archiveName;
     }
     startDownload(*entry);
 }
@@ -1357,9 +1382,11 @@ void MapDownloads::finish(QString error)
     if (m_recoverableActive) {
         m_recoverableActive = false;
         if (m_settings && (m_cancelled || m_error.isEmpty())) {
-            m_settings->remove(QStringLiteral("downloads/recoverableCatalogId"));
-            m_settings->sync();
+            auto ids = recoverableDownloads();
+            ids.removeAll(m_activeRecoveryId);
+            saveRecoverableDownloads(ids);
         }
+        m_activeRecoveryId.clear();
     }
     m_activity.clear();
     m_progress = -1;

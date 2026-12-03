@@ -878,6 +878,62 @@ void MapViewTest::includesManagedMapsOnRestore()
     QVERIFY(QLineF(map->center(), center).length() < 0.00001);
 }
 
+void MapViewTest::retriesOfflineDownloadAfterRestartWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(testMap().toLocalFile());
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto bytes = source.readAll();
+    const auto zip = archiveBytes("New_region_2.obf", bytes, false);
+    const auto archive = directory.filePath(QStringLiteral("download.zip"));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto id = QStringLiteral("New_region_2.obf.zip");
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" contentSize=\""
+        + QByteArray::number(bytes.size()) + "\" containerSize=\"" + QByteArray::number(zip.size())
+        + "\"/></osmand_regions>", true)));
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(archive));
+        downloads.setSettings(settings);
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        downloads.download(id);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QCOMPARE(downloads.recoverableDownload(), id);
+    }
+    QVERIFY(writeFile(archive, zip));
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(archive));
+    downloads.setSettings(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    const auto button = [window] { return sceneItem(window->contentItem(), QStringLiteral("retryOfflineDownload")); };
+    QTRY_VERIFY(button() && button()->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-offline-retry.png"));
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(button());
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(downloads.recoverableDownload().isEmpty());
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("New_region.obf"))));
+}
+
 void MapViewTest::activatesNewDownloadOnPhone()
 {
     using namespace MapDownloadFixtures;

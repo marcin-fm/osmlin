@@ -166,6 +166,8 @@ private:
     void finishDownload(QString error = {});
     void finish(QString error = {});
     void consumeDownload();
+    QStringList recoverableDownloads() const;
+    void saveRecoverableDownloads(const QStringList &ids);
     QString localPath(const MapCatalog::Entry &entry) const;
 
     void rebuildCatalog();
@@ -213,6 +215,7 @@ private:
     bool m_liveScheduled = false;
     bool m_liveOneShot = false;
     bool m_recoverableActive = false;
+    QString m_activeRecoveryId;
     View m_view = AllMaps;
     MapCatalog::Type m_catalogType = MapCatalog::Type::Standard;
 };

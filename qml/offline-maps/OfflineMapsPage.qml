@@ -213,7 +213,7 @@ Kirigami.ScrollablePage {
             QQC.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("A map download did not finish.")
+                text: qsTr("Download did not finish: %1").arg(page.downloads.recoverableDownload)
             }
             QQC.Button {
                 objectName: "retryOfflineDownload"
