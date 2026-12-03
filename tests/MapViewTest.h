@@ -133,6 +133,9 @@ private slots:
     void draftsOsmPoiWithTouch();
     void signsInToCloudAndListsVersions();
     void opensCloudInventoryWithTouch();
+    void reviewsCloudConflictWithTouch();
+    void reviewsCloudFavoriteChoiceWithTouch();
+    void resolvesPersonalCloudConflict();
     void restoresCloudGpxVersions();
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();
