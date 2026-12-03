@@ -6,6 +6,7 @@
 <message><source>Configure map</source><translation>Karte konfigurieren</translation></message>
 <message><source>My Places</source><translation>Meine Orte</translation></message>
 <message><source>Plan a route</source><translation>Route planen</translation></message>
+<message><source>Directions</source><translation>Wegbeschreibung</translation></message>
 <message><source>Cancel</source><translation>Abbrechen</translation></message>
 <message><source>Save</source><translation>Speichern</translation></message>
 <message><source>Favorites</source><translation>Favoriten</translation></message>

@@ -44,7 +44,7 @@ int main(int argc, char **argv)
     const bool batchMessages = !oneProcessed.contains(QStringLiteral("map(s)")) && oneProcessed != twoProcessed
         && !oneDeleted.contains(QStringLiteral("map(s)")) && oneDeleted != twoDeleted;
     const bool mainMessages = [] {
-        for (const auto *message : {"Configure map", "My Places", "Plan a route", "Dashboard",
+        for (const auto *message : {"Configure map", "My Places", "Plan a route", "Directions", "Dashboard",
                                     "Offline maps", "Trip recording", "Weather", "Travel guides",
                                     "Plugins", "Help", "Data storage", "AIS receiver", "Vehicle metrics",
                                     "External sensors", "Navigation information", "Parking position",

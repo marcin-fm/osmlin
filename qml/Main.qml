@@ -2720,7 +2720,7 @@ Kirigami.ApplicationWindow {
         id: routeAction
         objectName: "routeAction"
 
-        text: qsTr("Plan a route")
+        text: qsTr("Directions")
         icon.name: "map-globe"
         enabled: map.mapAvailable && root.pageStack.layers.depth === 1
         onTriggered: {
