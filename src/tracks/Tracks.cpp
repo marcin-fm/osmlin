@@ -1786,6 +1786,60 @@ QVariantMap Tracks::chart(int row) const
     return chart;
 }
 
+namespace {
+QVariantMap analyzeSegment(const QString &path, const QVariantMap &choice, const QVariantMap *split)
+{
+    bool valid = false;
+    const int selected = choice.value(QStringLiteral("segment")).toInt(&valid);
+    const auto revision = choice.value(QStringLiteral("revision")).toByteArray();
+    QFile input(path);
+    if (!valid || selected < 0 || revision.isEmpty() || !input.open(QIODevice::ReadOnly))
+        return {};
+    const auto source = input.readAll();
+    if (input.error() != QFileDevice::NoError
+        || QCryptographicHash::hash(source, QCryptographicHash::Sha256).toHex() != revision)
+        return {};
+    QBuffer buffer;
+    buffer.setData(source);
+    if (!buffer.open(QIODevice::ReadOnly))
+        return {};
+    const auto document = OsmAnd::GpxDocument::loadFrom(buffer);
+    if (!document)
+        return {};
+    int index = 0;
+    for (const auto &track : document->tracks) {
+        for (const auto &segment : track->segments) {
+            if (index++ != selected)
+                continue;
+            TrackAnalysis analysis;
+            analysis.collectSamples = true;
+            QList<Tracks::Segment> segments;
+            appendSegments(segments, analysis, segment->points, 0, {});
+            if (!split)
+                return analysis.chart();
+            const auto type = split->value(splitTypeKey).toString();
+            return type == slopeSplit ? analysis.slopeIntervals()
+                : analysis.intervals(split->value(splitIntervalKey).toDouble(), type == distanceSplit);
+        }
+    }
+    return {};
+}
+}
+
+QVariantMap Tracks::segmentChart(int row, const QVariantMap &choice) const
+{
+    return analyzeSegment(managedFilePath(fileName(row)), choice, nullptr);
+}
+
+QVariantMap Tracks::segmentIntervals(int row, const QVariantMap &choice,
+                                     const QString &type, double interval) const
+{
+    const auto options = validatedSplitOptions(type, interval);
+    if (options.isEmpty() || type == noSplit)
+        return {};
+    return analyzeSegment(managedFilePath(fileName(row)), choice, &options);
+}
+
 QVariantMap Tracks::splitOptions(int row) const
 {
     if (row < 0 || row >= rowCount())

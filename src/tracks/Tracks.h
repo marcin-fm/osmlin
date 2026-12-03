@@ -130,6 +130,9 @@ public:
     Q_INVOKABLE QString activity(int row) const;
     Q_INVOKABLE bool setActivity(const QString &fileName, const QString &activity);
     Q_INVOKABLE QVariantMap chart(int row) const;
+    Q_INVOKABLE QVariantMap segmentChart(int row, const QVariantMap &choice) const;
+    Q_INVOKABLE QVariantMap segmentIntervals(int row, const QVariantMap &choice,
+                                              const QString &type, double interval) const;
     Q_INVOKABLE QVariantMap gpsFilterLimits(const QString &fileName) const;
     Q_INVOKABLE QVariantMap previewGpsFilter(const QString &fileName, const QVariantMap &options) const;
     Q_INVOKABLE bool saveFilteredTrack(const QString &fileName, const QString &name, const QVariantMap &options);
