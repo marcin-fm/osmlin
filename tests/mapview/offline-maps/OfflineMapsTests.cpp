@@ -783,8 +783,10 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto wikiArchive = QStringLiteral("New_region_2.wiki.obf.zip");
     QVERIFY(MapDownloadFixtures::writeFile(catalogPath, MapDownloadFixtures::archiveBytes(
         "index.xml", "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" "
+        "containerSize=\"1000000\"/><wiki type=\"wikimap\" name=\"New_region_2.wiki.obf.zip\" "
         "containerSize=\"1000000\"/></osmand_regions>", true)));
     const QUrl endpoint(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalogPath), endpoint);
@@ -867,7 +869,8 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
     QVERIFY(QDir(directory.path()).entryList({QStringLiteral(".map-*"), QStringLiteral(".extract-*")},
                                              QDir::Files | QDir::Hidden).isEmpty());
 
-    downloads.download(QStringLiteral("New_region_2.obf.zip"));
+    downloads.selectWikipedia();
+    downloads.download(wikiArchive);
     QTRY_VERIFY(downloads.canCancel());
     QVERIFY(!window->close());
     auto *closeDialog = window->findChild<QObject *>(QStringLiteral("backgroundCloseDialog"));
