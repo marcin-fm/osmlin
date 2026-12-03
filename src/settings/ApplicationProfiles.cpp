@@ -31,6 +31,7 @@ void ApplicationProfiles::setMyPlacesTab(int tab)
 QVariantMap ApplicationProfiles::dashboardOptions() const
 {
     return {{QStringLiteral("route"), m_settings.value(QStringLiteral("dashboard/route"), true)},
+            {QStringLiteral("waypoints"), m_settings.value(QStringLiteral("dashboard/waypoints"), true)},
             {QStringLiteral("history"), m_settings.value(QStringLiteral("dashboard/history"), true)},
             {QStringLiteral("favorites"), m_settings.value(QStringLiteral("dashboard/favorites"), true)},
             {QStringLiteral("plugins"), m_settings.value(QStringLiteral("dashboard/plugins"), true)},
@@ -44,9 +45,10 @@ bool ApplicationProfiles::setDashboardOptions(const QVariantMap &options)
         if (!options.contains(key) || options.value(key).metaType().id() != QMetaType::Bool)
             return false;
     }
-    if (options.contains(QStringLiteral("plugins"))
-        && options.value(QStringLiteral("plugins")).metaType().id() != QMetaType::Bool)
-        return false;
+    for (const auto &key : {QStringLiteral("plugins"), QStringLiteral("waypoints")}) {
+        if (options.contains(key) && options.value(key).metaType().id() != QMetaType::Bool)
+            return false;
+    }
     for (const auto &key : {QStringLiteral("historyRows"), QStringLiteral("favoriteRows")}) {
         bool ok = false;
         const int rows = options.value(key).toInt(&ok);

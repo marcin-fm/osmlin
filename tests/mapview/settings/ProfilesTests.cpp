@@ -1347,8 +1347,26 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QVERIFY(map);
     auto *planner = map->routePlanner();
     planner->setProfile(RouteProvider::aircraftProfile);
-    QVERIFY(planner->beginThrough({location, QPointF(24.17, 56.93)}));
+    const QPointF stop(24.165, 56.928);
+    const QPointF destination(24.17, 56.93);
+    QVERIFY(planner->beginThrough({location, stop, destination}));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QTRY_VERIFY(item("dashboardDestination") && item("dashboardDestination")->isVisible());
+    QVERIFY(!item("dashboardWaypoint-0"));
+    tap(item("dashboardShowWaypoints"));
+    QTRY_VERIFY(item("dashboardWaypoint-0") && item("dashboardWaypoint-0")->isVisible());
+    QTRY_VERIFY(sceneCenter(item("dashboardWaypoint-0")).y()
+                < sceneCenter(item("dashboardDestination")).y());
+    tap(item("dashboardWaypoint-0"));
+    QTRY_COMPARE(item("placeName")->property("text").toString(), QStringLiteral("Stop 1"));
+    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
+    QTRY_VERIFY(item("dashboardEditWaypoints") && item("dashboardEditWaypoints")->isVisible());
+    waitForLayers(window);
+    tap(item("dashboardEditWaypoints"));
+    QTRY_VERIFY(item("routeStopsPage") && item("routeStopsPage")->isVisible());
+    QCOMPARE(planner->stops(), QList<QPointF>{stop});
+    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
+    waitForLayers(window);
     planner->startGuidance();
     QVERIFY(planner->guiding());
     QTRY_VERIFY(item("dashboardGuidance") && item("dashboardGuidance")->isVisible());

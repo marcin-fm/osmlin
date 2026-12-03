@@ -2183,6 +2183,8 @@ Kirigami.ApplicationWindow {
                 root.openMyPlaces(0)
             }
             onRouteDetailsRequested: root.pageStack.layers.replace(directionsPage)
+            onRouteStopsRequested: root.pageStack.layers.replace(routeStopsPage)
+            onRouteWaypointChosen: (location, title) => root.showSavedPlace(location, title, "", false)
             onPluginsRequested: {
                 root.pageStack.layers.pop()
                 pluginsAction.trigger()

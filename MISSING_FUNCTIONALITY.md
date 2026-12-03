@@ -237,4 +237,6 @@ The source-port phase is complete when every item is checked and the final pass 
 - [ ] **Add missing external controls and dashboard actions** — Android [key commands](../OsmAnd/OsmAnd/src/net/osmand/plus/keyevent/commands/), [dashboard](../OsmAnd/OsmAnd/src/net/osmand/plus/dashboard/); osmlin [DashboardPage](qml/widgets/DashboardPage.qml).
   - [ ] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [ ] Complete dashboard card configuration and links to their owning screens.
+    - [x] Show the destination and intermediate stops, and link to the map and route editor.
+    - [ ] Match Android’s waypoint row actions and remaining dashboard cards.
   - [ ] Choose Linux equivalents for vehicle-display integration and Android-only purchase/entitlement flows where those features are in scope.

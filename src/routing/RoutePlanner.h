@@ -88,6 +88,7 @@ class RoutePlanner : public QObject
     Q_PROPERTY(double maximumSpeedLimitTolerance READ maximumSpeedLimitTolerance NOTIFY speedLimitToleranceChanged FINAL)
     Q_PROPERTY(QList<QPointF> stops READ stops NOTIFY stopsChanged FINAL)
     Q_PROPERTY(bool hasDestination READ hasDestination NOTIFY nextTargetChanged FINAL)
+    Q_PROPERTY(QGeoCoordinate routeDestination READ accessibilityDestination NOTIFY nextTargetChanged FINAL)
     Q_PROPERTY(QList<QPointF> draftStops READ draftStops NOTIFY draftStopsChanged FINAL)
     Q_PROPERTY(QGeoCoordinate draftStart READ draftStart NOTIFY draftEndpointsChanged FINAL)
     Q_PROPERTY(QGeoCoordinate draftDestination READ draftDestination NOTIFY draftEndpointsChanged FINAL)

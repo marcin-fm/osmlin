@@ -21,10 +21,12 @@ Kirigami.ScrollablePage {
     signal historyRequested
     signal favoritesRequested
     signal routeDetailsRequested
+    signal routeStopsRequested
+    signal routeWaypointChosen(point location, string title)
     signal pluginsRequested
     signal placeChosen(point location, string title, string detail, bool favorite)
     signal directionsRequested(point location)
-    readonly property var options: profiles?.dashboardOptions ?? ({route: true, history: true, favorites: true, plugins: true, historyRows: 5, favoriteRows: 5})
+    readonly property var options: profiles?.dashboardOptions ?? ({route: true, waypoints: true, history: true, favorites: true, plugins: true, historyRows: 5, favoriteRows: 5})
 
     title: qsTr("Dashboard")
     actions: Kirigami.Action {
@@ -113,6 +115,54 @@ Kirigami.ScrollablePage {
         }
 
         QQC.GroupBox {
+            id: waypointsCard
+            objectName: "dashboardWaypoints"
+            property bool expanded: false
+            readonly property var destination: page.planner.routeDestination
+            readonly property var stops: page.planner.stops
+            Layout.fillWidth: true
+            title: qsTr("Waypoints (%1)").arg(stops.length + 1)
+            visible: page.options.waypoints && destination.isValid
+
+            ColumnLayout {
+                anchors.fill: parent
+                Repeater {
+                    model: waypointsCard.expanded ? waypointsCard.stops : []
+                    delegate: QQC.ItemDelegate {
+                        required property int index
+                        required property point modelData
+                        objectName: "dashboardWaypoint-" + index
+                        Layout.fillWidth: true
+                        text: qsTr("Stop %1").arg(index + 1)
+                        icon.name: "mark-location"
+                        onClicked: page.routeWaypointChosen(modelData, text)
+                    }
+                }
+                QQC.ItemDelegate {
+                    objectName: "dashboardDestination"
+                    Layout.fillWidth: true
+                    text: qsTr("Destination")
+                    icon.name: "go-jump"
+                    onClicked: page.routeWaypointChosen(
+                                   Qt.point(waypointsCard.destination.longitude, waypointsCard.destination.latitude), text)
+                }
+                QQC.Button {
+                    objectName: "dashboardShowWaypoints"
+                    visible: waypointsCard.stops.length > 0
+                    text: waypointsCard.expanded ? qsTr("Collapse") : qsTr("Show all")
+                    onClicked: waypointsCard.expanded = !waypointsCard.expanded
+                }
+                QQC.Button {
+                    objectName: "dashboardEditWaypoints"
+                    visible: page.planner.hasDestination && !page.planner.guiding && !page.planner.guidancePaused
+                             && !page.planner.followingTrack && !page.planner.publicTransport
+                    text: qsTr("Edit stops")
+                    onClicked: page.routeStopsRequested()
+                }
+            }
+        }
+
+        QQC.GroupBox {
             objectName: "dashboardHistory"
             Layout.fillWidth: true
             title: qsTr("History")
@@ -191,6 +241,7 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
         onOpened: {
             routeEnabled.checked = page.options.route
+            waypointsEnabled.checked = page.options.waypoints
             historyEnabled.checked = page.options.history
             favoritesEnabled.checked = page.options.favorites
             pluginsEnabled.checked = page.options.plugins
@@ -198,12 +249,13 @@ Kirigami.ScrollablePage {
             favoriteRows.value = page.options.favoriteRows
         }
         onAccepted: page.profiles?.setDashboardOptions({
-            route: routeEnabled.checked, history: historyEnabled.checked,
+            route: routeEnabled.checked, waypoints: waypointsEnabled.checked, history: historyEnabled.checked,
             favorites: favoritesEnabled.checked, plugins: pluginsEnabled.checked, historyRows: historyRows.value,
             favoriteRows: favoriteRows.value
         })
         ColumnLayout {
             QQC.CheckBox { id: routeEnabled; objectName: "dashboardRouteEnabled"; text: qsTr("Current route") }
+            QQC.CheckBox { id: waypointsEnabled; objectName: "dashboardWaypointsEnabled"; text: qsTr("Waypoints") }
             QQC.CheckBox { id: historyEnabled; objectName: "dashboardHistoryEnabled"; text: qsTr("History") }
             QQC.SpinBox { id: historyRows; objectName: "dashboardHistoryRows"; from: 1; to: 10; enabled: historyEnabled.checked; Accessible.name: qsTr("History rows") }
             QQC.CheckBox { id: favoritesEnabled; objectName: "dashboardFavoritesEnabled"; text: qsTr("Favorites") }
