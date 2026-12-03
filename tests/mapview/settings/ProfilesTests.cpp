@@ -1,4 +1,5 @@
 #include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/GpxDocument.h>
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
@@ -150,8 +151,8 @@ void MapViewTest::persistsQuickActions()
     const QStringList androidNavigation{QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
         QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
         QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
-        QStringLiteral("change.profile.next"),
-        QStringLiteral("change.profile.previous")};
+        QStringLiteral("nav.autozoom"), QStringLiteral("nav.destination.remove"), QStringLiteral("change.profile.next"),
+        QStringLiteral("change.profile.previous"), QStringLiteral("location.simulation")};
     for (const auto &id : androidNavigation) {
         QVERIFY(placesReloaded.addQuickAction(id));
         QVERIFY(!placesReloaded.addQuickAction(id));
@@ -159,6 +160,26 @@ void MapViewTest::persistsQuickActions()
     ApplicationProfiles androidReloaded(settings);
     for (const auto &id : androidNavigation)
         QVERIFY(androidReloaded.quickActions().contains(id));
+    QVERIFY(androidReloaded.navigationQuickActionManual(QStringLiteral("nav.directions")));
+    QVERIFY(!androidReloaded.navigationQuickActionConfirmStop());
+    androidReloaded.setNavigationQuickActionManual(QStringLiteral("nav.directions"), false);
+    androidReloaded.setNavigationQuickActionConfirmStop(true);
+    androidReloaded.setGpxSimulationQuickAction({{QStringLiteral("selected"), true},
+        {QStringLiteral("file"), QStringLiteral("/test/route.gpx")},
+        {QStringLiteral("speedup"), 2.5}, {QStringLiteral("cutoff"), 120}});
+    ApplicationProfiles optionsReloaded(settings);
+    QVERIFY(!optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.directions")));
+    QVERIFY(optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.destination.add")));
+    QVERIFY(optionsReloaded.navigationQuickActionConfirmStop());
+    QCOMPARE(optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("file")).toString(), QStringLiteral("/test/route.gpx"));
+    QCOMPARE(optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("speedup")).toDouble(), 2.5);
+    QCOMPARE(optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("cutoff")).toInt(), 120);
+    optionsReloaded.setGpxSimulationQuickAction({{QStringLiteral("speedup"), 9}});
+    QCOMPARE(optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("speedup")).toDouble(), 2.5);
+    optionsReloaded.setActive(QStringLiteral("bicycle"));
+    QVERIFY(optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.directions")));
+    QVERIFY(!optionsReloaded.navigationQuickActionConfirmStop());
+    QVERIFY(!optionsReloaded.gpxSimulationQuickAction().value(QStringLiteral("selected")).toBool());
     androidReloaded.setActive(QStringLiteral("bicycle"));
     for (const auto &id : androidNavigation)
         QVERIFY(!androidReloaded.quickActions().contains(id));
@@ -607,6 +628,22 @@ void MapViewTest::quickActionsWithTouch()
     QTRY_COMPARE(profiles.quickActions(), (QStringList{QStringLiteral("search"), QStringLiteral("tilt")}));
     ApplicationProfiles reloaded(settings);
     QCOMPARE(reloaded.quickActions(), profiles.quickActions());
+    QVERIFY(profiles.addQuickAction(QStringLiteral("nav.destination.replace")));
+    auto *page = item("quickActionsPage");
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
+    auto *manual = item("quickActionManual-nav.destination.replace");
+    QVERIFY(manual && manual->isVisible());
+    const auto offset = scroll->property("contentY").toReal()
+        + manual->mapToItem(scroll, QPointF()).y() - scroll->height() / 2;
+    QVERIFY(scroll->setProperty("contentY", offset));
+    QTRY_VERIFY(scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(manual)));
+    QVERIFY(manual->property("checked").toBool());
+    tap(manual);
+    QTRY_VERIFY(!profiles.navigationQuickActionManual(QStringLiteral("nav.destination.replace")));
+    ApplicationProfiles optionsReloaded(settings);
+    QVERIFY(!optionsReloaded.navigationQuickActionManual(QStringLiteral("nav.destination.replace")));
     saveScreenshot(window, QStringLiteral("phone-quick-actions.png"));
 }
 
@@ -697,19 +734,39 @@ void MapViewTest::pausesAndResumesNavigationWithTouch()
     settings.setValue(QStringLiteral("profiles/available"),
                       QStringList{RouteProvider::aircraftProfile, QStringLiteral("car")});
     ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.development"), true));
     profiles.setActive(RouteProvider::aircraftProfile);
     profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction(QStringLiteral("location.simulation")));
     QVERIFY(profiles.addQuickAction(QStringLiteral("navigationStartStop")));
     QVERIFY(profiles.addQuickAction(QStringLiteral("navigationPauseResume")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("nav.destination.replace")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("nav.autozoom")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("nav.intermediate.add")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("nav.destination.remove")));
+    profiles.setNavigationQuickActionManual(QStringLiteral("nav.destination.replace"), false);
 
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
                                  {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TOUCH"))
+        window->showFullScreen();
     QVERIFY(window && QTest::qWaitForWindowActive(window));
+    if (qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TOUCH")) {
+        QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+        QTRY_COMPARE(window->grabWindow().size(), QSize(720, 1280));
+        QCOMPARE(window->devicePixelRatio(), 1.5);
+    }
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_VERIFY(map->mapAvailable());
@@ -748,13 +805,76 @@ void MapViewTest::pausesAndResumesNavigationWithTouch()
         QVERIFY(content);
         const auto action = [&] { return sceneItem(content, QStringLiteral("quickActionRun-") + id); };
         QTRY_VERIFY(action() && action()->isVisible());
+        auto *scrollView = sceneItem(window->contentItem(), QStringLiteral("quickActionsScroll"));
+        QVERIFY(scrollView);
+        auto *flickable = scrollView->property("contentItem").value<QQuickItem *>();
+        QVERIFY(flickable);
+        auto *scrollContent = flickable->property("contentItem").value<QQuickItem *>();
+        QVERIFY(scrollContent);
+        const auto origin = flickable->property("originY").toReal();
+        const auto overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
+        const auto y = action()->mapToItem(scrollContent, QPointF(0, action()->height() / 2)).y();
+        QVERIFY(flickable->setProperty("contentY", qBound(origin, y - flickable->height() / 2, origin + overflow)));
+        QTRY_VERIFY(flickable->contains(flickable->mapFromScene(sceneCenter(action()))));
+        QVERIFY(window->contentItem()->contains(sceneCenter(action())));
         tap(action());
     };
+    const auto simulationPath = directory.filePath(QStringLiteral("quick-simulation.gpx"));
+    QFile simulation(simulationPath);
+    QVERIFY(simulation.open(QIODevice::WriteOnly));
+    QVERIFY(simulation.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><time>2020-01-01T00:00:00Z</time></trkpt><trkpt lat="0.001" lon="0"><time>2020-01-01T00:01:00Z</time></trkpt></trkseg></trk></gpx>)") > 0);
+    simulation.close();
+    profiles.setGpxSimulationQuickAction({{QStringLiteral("selected"), true},
+                                          {QStringLiteral("file"), simulationPath},
+                                          {QStringLiteral("speedup"), 1.0},
+                                          {QStringLiteral("cutoff"), 0}});
+    runAction(QStringLiteral("location.simulation"));
+    QTRY_VERIFY(map->gpxSimulationActive());
+    saveScreenshot(window, QStringLiteral("phone-quick-gpx-simulation.png"));
+    runAction(QStringLiteral("location.simulation"));
+    QTRY_VERIFY(!map->gpxSimulationActive());
+    QVERIFY(profiles.removeQuickAction(QStringLiteral("location.simulation")));
+
+    // Selecting the map center immediately replaces the planned destination.
+    map->showPlace({0.03, 0.01});
+    QTRY_VERIFY(std::abs(map->center().x() - 0.03) < 0.001);
+    const auto center = map->center();
+    runAction(QStringLiteral("nav.destination.replace"));
+    QTRY_COMPARE(planner->nextTarget(), QGeoCoordinate(center.y(), center.x()));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->beginTo({0.02, 0}, fix);
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
 
     // A calculated route in planning mode can be started by Resume as on Android.
     runAction(QStringLiteral("navigationPauseResume"));
     QTRY_VERIFY(planner->guiding());
     planner->updatePosition(fix);
+    planner->setAutoZoomScale(RoutePlanner::ZoomFarthest);
+    runAction(QStringLiteral("nav.autozoom"));
+    QCOMPARE(planner->autoZoomScale(), RoutePlanner::ZoomOff);
+    runAction(QStringLiteral("nav.autozoom"));
+    QCOMPARE(planner->autoZoomScale(), RoutePlanner::ZoomFarthest);
+    map->showPlace({0.04, 0});
+    QTRY_VERIFY(std::abs(map->center().x() - 0.04) < 0.001);
+    const auto guidanceCenter = map->center();
+    runAction(QStringLiteral("nav.destination.replace"));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(planner->guiding());
+    QCOMPARE(planner->nextTarget(), QGeoCoordinate(guidanceCenter.y(), guidanceCenter.x()));
+    map->showPlace({0.01, 0.01});
+    QTRY_VERIFY(std::abs(map->center().x() - 0.01) < 0.001);
+    const auto intermediate = map->center();
+    runAction(QStringLiteral("nav.intermediate.add"));
+    auto *confirmPoint = sceneItem(window->contentItem(), QStringLiteral("navigationPointConfirm"));
+    QTRY_VERIFY(confirmPoint && confirmPoint->isVisible());
+    tap(confirmPoint);
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(planner->guiding());
+    QCOMPARE(planner->nextTarget(), QGeoCoordinate(intermediate.y(), intermediate.x()));
+    runAction(QStringLiteral("nav.destination.remove"));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(planner->guiding());
+    QCOMPARE(planner->nextTarget(), QGeoCoordinate(guidanceCenter.y(), guidanceCenter.x()));
     const auto points = planner->points();
     runAction(QStringLiteral("navigationPauseResume"));
     QTRY_VERIFY(planner->guidancePaused());
@@ -774,7 +894,7 @@ void MapViewTest::pausesAndResumesNavigationWithTouch()
     restored.restoreNavigation(nullptr, fix);
     QTRY_VERIFY(restored.guidancePaused());
     QVERIFY(!restored.guiding());
-    QCOMPARE(restored.nextTarget(), QGeoCoordinate(0, 0.02));
+    QCOMPARE(restored.nextTarget(), QGeoCoordinate(guidanceCenter.y(), guidanceCenter.x()));
 
     profiles.setActive(RouteProvider::aircraftProfile);
     QTRY_VERIFY(profiles.quickActionsEnabled());
@@ -783,9 +903,38 @@ void MapViewTest::pausesAndResumesNavigationWithTouch()
     QTRY_VERIFY(planner->guiding());
     QVERIFY(!planner->guidancePaused());
     QCOMPARE(planner->points(), points);
+    profiles.setNavigationQuickActionConfirmStop(true);
+    runAction(QStringLiteral("navigationStartStop"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("stopNavigationQuickAction"));
+    QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+    QVERIFY(planner->guiding());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QVERIFY(planner->guiding());
+    profiles.setNavigationQuickActionConfirmStop(false);
     runAction(QStringLiteral("navigationStartStop"));
     QTRY_COMPARE(planner->state(), RoutePlanner::Idle);
     QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+
+    auto document = std::make_shared<OsmAnd::GpxDocument>();
+    auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const QPointF point : {QPointF(0, 0), QPointF(0.01, 0), QPointF(0.02, 0)}) {
+        auto entry = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        entry->position = {point.y(), point.x()};
+        segment->points.append(entry);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    QVERIFY(planner->followTrack({document}, fix));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(planner->quickActionPoint({0.01, 0}, 3));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QCOMPARE(planner->stops().size(), 1);
+    runAction(QStringLiteral("nav.destination.remove"));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(planner->stops().isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-follow-track-remove-next.png"));
 }
 
 void MapViewTest::persistsApplicationProfiles()

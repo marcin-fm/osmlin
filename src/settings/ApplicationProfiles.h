@@ -99,6 +99,12 @@ public:
     Q_INVOKABLE QVariantMap savedQuickActionOptions(const QString &id) const;
     Q_INVOKABLE void setSavedQuickActionOptions(const QString &id, const QVariantMap &options);
     void relocateQuickActionTracks(const QMap<QString, QString> &paths);
+    Q_INVOKABLE bool navigationQuickActionManual(const QString &id) const;
+    Q_INVOKABLE void setNavigationQuickActionManual(const QString &id, bool manual);
+    Q_INVOKABLE bool navigationQuickActionConfirmStop() const;
+    Q_INVOKABLE void setNavigationQuickActionConfirmStop(bool confirm);
+    Q_INVOKABLE QVariantMap gpxSimulationQuickAction() const;
+    Q_INVOKABLE void setGpxSimulationQuickAction(const QVariantMap &options);
     Q_PROPERTY(int radiusRulerMode READ radiusRulerMode WRITE setRadiusRulerMode NOTIFY widgetsChanged FINAL)
     int radiusRulerMode() const;
     Q_INVOKABLE void setRadiusRulerMode(int mode);

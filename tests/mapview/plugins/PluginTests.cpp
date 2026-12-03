@@ -404,6 +404,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
         {"type":"POI_UI_FILTERS","pluginId":"example.winter","file":"missing-pois.json"},
         {"type":"QUICK_ACTIONS","pluginId":"example.winter","buttonState":{"id":"winter","enabled":true},
          "items":[{"name":"Find winter shops","actionType":"search.view.showhide","params":"{}"},
+                  {"actionType":"nav.destination.replace","params":"{\"select_location_manually\":\"false\"}"},
                   {"name":"Unsupported","actionType":"unsupported"}]},
         {"type":"QUICK_ACTIONS","pluginId":"example.winter","buttonState":{"id":"hidden","enabled":false},
          "items":[{"type":50}]},
@@ -496,7 +497,10 @@ void MapViewTest::activatesAndroidPluginProfiles()
         QCOMPARE(map->search()->category(), filterId);
         saveScreenshot(window, QStringLiteral("phone-plugin-app-profiles.png"));
 
-        QCOMPARE(packages.quickActions().size(), 1);
+        QCOMPARE(packages.quickActions().size(), 2);
+        QCOMPARE(packages.quickActions().at(1).toMap().value(QStringLiteral("type")).toString(),
+                 QStringLiteral("nav.destination.replace"));
+        QVERIFY(!packages.quickActions().at(1).toMap().value(QStringLiteral("manualLocation")).toBool());
         auto *pageStack = window->property("pageStack").value<QObject *>();
         QVERIFY(pageStack);
         auto *layers = pageStack->property("layers").value<QObject *>();
@@ -579,7 +583,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(profiles.routingProfile(), routingId);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     QVERIFY(hasFilter(*map.search()));
-    QCOMPARE(restored.quickActions().size(), 1);
+    QCOMPARE(restored.quickActions().size(), 2);
     map.search()->setCategory(filterId);
     QCOMPARE(map.search()->category(), filterId);
     QVERIFY(restored.setStylePluginEnabled(owner, false));

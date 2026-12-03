@@ -141,6 +141,15 @@ QString TrackRecorder::error() const
     return m_error;
 }
 
+QList<QGeoPositionInfo> TrackRecorder::recordedPositions() const
+{
+    QList<QGeoPositionInfo> result;
+    for (const auto &segment : m_segments)
+        for (const auto &fix : segment)
+            result.append(fix.position);
+    return result;
+}
+
 QList<Tracks::Segment> TrackRecorder::visibleSegments() const
 {
     QList<Tracks::Segment> result;

@@ -322,12 +322,15 @@ Kirigami.ApplicationWindow {
         { id: "nav.destination.replace", name: qsTr("Replace destination") },
         { id: "nav.destination.add", name: qsTr("Add destination") },
         { id: "nav.intermediate.add", name: qsTr("Add first intermediate") },
+        { id: "nav.destination.remove", name: qsTr("Remove next destination") },
+        { id: "nav.autozoom", name: qsTr("Auto zoom map") },
         { id: "change.profile.next", name: qsTr("Next profile") },
         { id: "change.profile.previous", name: qsTr("Previous profile") },
         { id: "favorites.showhide", name: qsTr("Show / hide favorites") },
         { id: "gpx.showhide", name: qsTr("Show / hide all tracks") },
         { id: "tracks.showhide", name: qsTr("Show / hide selected tracks") },
         { id: "nav.voice", name: qsTr("Mute / unmute voice guidance") },
+        { id: "location.simulation", name: qsTr("Simulate location by GPX") },
         { id: "add.favorite", name: qsTr("Add favorite") },
         { id: "add.marker", name: qsTr("Add map marker") },
         { id: "gpx.add", name: qsTr("Add track waypoint") }
@@ -364,6 +367,10 @@ Kirigami.ApplicationWindow {
         }
         if (id === "nav.voice")
             return map.routePlanner.voiceMuted ? qsTr("Unmute voice guidance") : qsTr("Mute voice guidance")
+        if (id === "location.simulation")
+            return map.gpxSimulationActive ? qsTr("Stop location simulation") : qsTr("Simulate location by GPX")
+        if (id === "nav.autozoom")
+            return map.routePlanner.autoZoomScale === RoutePlanner.ZoomOff ? qsTr("Turn on auto zoom") : qsTr("Turn off auto zoom")
         if (id === "nav.resumepause" || id === "navigationPauseResume")
             return map.routePlanner.guiding ? qsTr("Pause navigation") : qsTr("Resume navigation")
         if (id === "nav.startstop" || id === "navigationStartStop")
@@ -374,6 +381,8 @@ Kirigami.ApplicationWindow {
     function quickActionEnabled(id) {
         if (id === "nav.resumepause" || id === "navigationPauseResume")
             return map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport
+        if (id === "nav.destination.remove")
+            return map.routePlanner.state === RoutePlanner.Ready
         return true
     }
 
@@ -445,7 +454,7 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    function runQuickAction(id, confirmStop) {
+    function runQuickAction(id, confirmStop, manualLocation, simulationOptions) {
         switch (id) {
         case "orientation": {
             const choices = root.profiles?.mapQuickActionChoices(id) ?? []
@@ -517,6 +526,35 @@ Kirigami.ApplicationWindow {
             break
         }
         case "nav.voice": map.routePlanner.voiceMuted = !map.routePlanner.voiceMuted; break
+        case "location.simulation": {
+            if (!root.developmentActive) {
+                root.showPassiveNotification(qsTr("Enable the development plugin first."))
+                break
+            }
+            if (map.gpxSimulationActive) {
+                map.stopGpxSimulation()
+                break
+            }
+            const options = simulationOptions ?? root.profiles?.gpxSimulationQuickAction()
+            if (!options)
+                break
+            if (options.selected) {
+                const path = options.file ?? ""
+                if (!map.startGpxSimulation(path.startsWith("file:") ? path : "file://" + path,
+                                            Number(options.speedup), Number(options.cutoff),
+                                            options.current === true || path === ""))
+                    root.showPassiveNotification(qsTr("The selected GPX has no usable track points."))
+            } else {
+                gpxSimulationPicker.simulationOptions = options
+                gpxSimulationPicker.open()
+            }
+            break
+        }
+        case "nav.autozoom": map.routePlanner.toggleQuickActionAutoZoom(); break
+        case "nav.destination.remove":
+            if (!map.routePlanner.quickActionRemoveNext())
+                root.showPassiveNotification(qsTr("This route cannot be changed right now."))
+            break
         case "change.profile.next": root.cycleQuickActionProfile(1); break
         case "change.profile.previous": root.cycleQuickActionProfile(-1); break
         case "add.favorite":
@@ -540,11 +578,15 @@ Kirigami.ApplicationWindow {
         case "nav.intermediate.add":
             root.navigationPointAction = id
             placePanel.dismiss()
+            if (manualLocation === false || (manualLocation === undefined && root.profiles
+                                             && !root.profiles.navigationQuickActionManual(id)))
+                root.applyNavigationPoint()
             break
         case "navigationStartStop":
         case "nav.startstop":
             if (map.routePlanner.guiding || map.routePlanner.guidancePaused) {
-                if (confirmStop)
+                if (confirmStop === true || (confirmStop === undefined && root.profiles
+                                             && root.profiles.navigationQuickActionConfirmStop()))
                     stopNavigationQuickAction.open()
                 else
                     map.routePlanner.clear()
@@ -655,6 +697,29 @@ Kirigami.ApplicationWindow {
         recorder: root.recorder
     }
 
+    FileDialog {
+        id: gpxSimulationPicker
+        title: qsTr("Select a track for location simulation")
+        nameFilters: [qsTr("GPX tracks (*.gpx)")]
+        property var simulationOptions: ({})
+        onAccepted: {
+            if (!map.startGpxSimulation(selectedFile, Number(simulationOptions.speedup), Number(simulationOptions.cutoff), false))
+                root.showPassiveNotification(qsTr("The selected GPX has no usable track points."))
+        }
+    }
+
+    FileDialog {
+        id: gpxSimulationSettingsPicker
+        title: qsTr("Select a track for location simulation")
+        nameFilters: [qsTr("GPX tracks (*.gpx)")]
+        onAccepted: {
+            const options = root.profiles.gpxSimulationQuickAction()
+            options.file = selectedFile.toString()
+            options.current = false
+            root.profiles.setGpxSimulationQuickAction(options)
+        }
+    }
+
     function applyNavigationPoint() {
         const action = root.navigationPointAction
         if (action === "add.favorite") {
@@ -741,12 +806,13 @@ Kirigami.ApplicationWindow {
         if (index > 0 && !map.routePlanner.hasDestination
                 && map.routePlanner.state !== RoutePlanner.PickDestination)
             map.routeToPlace(map.center)
-        else
-            map.routePlanner.quickActionPoint(map.center, index)
+        else if (!map.routePlanner.quickActionPoint(map.center, index))
+            root.showPassiveNotification(qsTr("This route cannot be changed right now."))
     }
 
     QQC.Dialog {
         id: stopNavigationQuickAction
+        objectName: "stopNavigationQuickAction"
         parent: QQC.Overlay.overlay
         anchors.centerIn: parent
         modal: true
@@ -1649,6 +1715,104 @@ Kirigami.ApplicationWindow {
                     }
                 }
                 Repeater {
+                    model: ["nav.directions", "nav.destination.replace", "nav.destination.add", "nav.intermediate.add",
+                            "navDirectionsFrom", "navReplaceDestination", "navAddDestination", "navAddFirstIntermediate"]
+                    delegate: QQC.CheckBox {
+                        required property string modelData
+                        objectName: "quickActionManual-" + modelData
+                        visible: root.profiles.quickActions.includes(modelData)
+                        text: qsTr("%1: select location manually").arg(root.quickActionName(modelData))
+                        checked: {
+                            root.profiles.quickActions
+                            return root.profiles.navigationQuickActionManual(modelData)
+                        }
+                        onToggled: root.profiles.setNavigationQuickActionManual(modelData, checked)
+                    }
+                }
+QQC.CheckBox {
+objectName: "quickActionConfirmNavigationStop"
+                    visible: root.profiles.quickActions.includes("nav.startstop")
+                             || root.profiles.quickActions.includes("navigationStartStop")
+                    text: qsTr("Confirm before stopping navigation")
+                    checked: {
+                        root.profiles.quickActions
+                        return root.profiles.navigationQuickActionConfirmStop()
+                    }
+onToggled: root.profiles.setNavigationQuickActionConfirmStop(checked)
+}
+ColumnLayout {
+visible: root.profiles.quickActions.includes("location.simulation")
+QQC.Label { text: qsTr("Location simulation"); font.bold: true }
+QQC.CheckBox {
+objectName: "quickActionSimulationSelected"
+text: qsTr("Use selected track")
+checked: {
+root.profiles.quickActions
+return root.profiles.gpxSimulationQuickAction().selected
+}
+onToggled: {
+const options = root.profiles.gpxSimulationQuickAction()
+options.selected = checked
+root.profiles.setGpxSimulationQuickAction(options)
+}
+}
+QQC.Button {
+objectName: "quickActionSimulationChooseTrack"
+text: qsTr("Choose GPX track")
+onClicked: gpxSimulationSettingsPicker.open()
+}
+QQC.Button {
+objectName: "quickActionSimulationCurrentRecording"
+text: qsTr("Use current recording")
+onClicked: {
+const options = root.profiles.gpxSimulationQuickAction()
+options.file = ""
+options.current = true
+options.selected = true
+root.profiles.setGpxSimulationQuickAction(options)
+}
+}
+QQC.Label {
+text: {
+root.profiles.quickActions
+const options = root.profiles.gpxSimulationQuickAction()
+return options.current ? qsTr("Current recording") : options.file
+}
+elide: Text.ElideMiddle
+Layout.fillWidth: true
+}
+QQC.Label { text: qsTr("Speed multiplier") }
+QQC.SpinBox {
+objectName: "quickActionSimulationSpeed"
+from: 2; to: 16; stepSize: 1
+value: {
+root.profiles.quickActions
+return Math.round(root.profiles.gpxSimulationQuickAction().speedup * 2)
+}
+textFromValue: value => (value / 2).toFixed(1) + "×"
+valueFromText: text => Math.round(parseFloat(text) * 2)
+onValueModified: {
+const options = root.profiles.gpxSimulationQuickAction()
+options.speedup = value / 2
+root.profiles.setGpxSimulationQuickAction(options)
+}
+}
+QQC.Label { text: qsTr("Skip distance (m)") }
+QQC.SpinBox {
+objectName: "quickActionSimulationCutoff"
+from: 0; to: 1000000; stepSize: 10; editable: true
+value: {
+root.profiles.quickActions
+return root.profiles.gpxSimulationQuickAction().cutoff
+}
+onValueModified: {
+const options = root.profiles.gpxSimulationQuickAction()
+options.cutoff = value
+root.profiles.setGpxSimulationQuickAction(options)
+}
+}
+}
+Repeater {
                     model: ["orientation", "mapstyle.change", "mapsource.change"]
                     delegate: ColumnLayout {
                         id: mapActionSettings
@@ -4440,9 +4604,12 @@ Kirigami.ApplicationWindow {
                 text: qsTr("Select location")
                 enabled: root.navigationPointAction === "add.favorite" || root.navigationPointAction === "add.marker"
                          || root.navigationPointAction === "gpx.add"
-                         || (!map.routePlanner.guiding && !map.routePlanner.guidancePaused
-                         && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
-                         )
+                         || (!map.routePlanner.followingTrack
+                             && (!map.routePlanner.publicTransport
+                                 || root.navigationPointAction === "nav.directions"
+                                 || root.navigationPointAction === "navDirectionsFrom"
+                                 || root.navigationPointAction === "nav.destination.replace"
+                                 || root.navigationPointAction === "navReplaceDestination"))
                 onClicked: root.applyNavigationPoint()
             }
         }
@@ -4513,6 +4680,7 @@ Kirigami.ApplicationWindow {
                     Keys.onEscapePressed: visible = false
 
                     QQC.ScrollView {
+                        objectName: "quickActionsScroll"
                         anchors.fill: parent
                         clip: true
                         contentWidth: availableWidth
@@ -4530,7 +4698,8 @@ Kirigami.ApplicationWindow {
                                     enabled: root.quickActionEnabled(modelData.type)
                                     onClicked: {
                                         quickActionsMenu.visible = false
-                                        root.runQuickAction(modelData.type, modelData.confirmStop ?? false)
+                                        root.runQuickAction(modelData.type, modelData.confirmStop,
+                                                            modelData.manualLocation, modelData.simulation)
                                     }
                                 }
                             }

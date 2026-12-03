@@ -202,6 +202,8 @@ void MapViewTest::simulatesNavigationWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TOUCH"))
+        window->showFullScreen();
     QVERIFY(QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
@@ -220,7 +222,9 @@ void MapViewTest::simulatesNavigationWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     const auto tap = [window, touch](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
         const auto point = sceneCenter(control);
+        QVERIFY(window->contentItem()->contains(point));
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
@@ -281,6 +285,32 @@ void MapViewTest::simulatesNavigationWithTouch()
     QCOMPARE(planner->guidance(), QStringLiteral("You have arrived."));
     QCOMPARE(location.fix().timestamp().toSecsSinceEpoch(), 8);
     QCOMPARE(recorder.pointCount(), 2);
+
+    // A standalone GPX simulation uses the same location provider without
+    // replacing its underlying real fix, and rejects invalid input atomically.
+    const auto gpxPath = directory.filePath(QStringLiteral("simulation.gpx"));
+    QFile gpx(gpxPath);
+    QVERIFY(gpx.open(QIODevice::WriteOnly));
+    QVERIFY(gpx.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
+        <trkpt lat="56.9000" lon="24.1500"><time>2020-01-01T00:00:00Z</time></trkpt>
+        <trkpt lat="56.9010" lon="24.1500"><time>2020-01-01T00:00:01Z</time></trkpt>
+        <trkpt lat="56.9020" lon="24.1500"><time>2020-01-01T00:00:02Z</time></trkpt>
+        </trkseg></trk></gpx>)") > 0);
+    gpx.close();
+    QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 9, 0));
+    QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 1, 100000));
+    QVERIFY(map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 2, 50));
+    QVERIFY(map->gpxSimulationActive());
+    QVERIFY(qAbs(location.fix().coordinate().latitude() - 56.901) < 0.00001);
+    QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(QStringLiteral("/missing.gpx")), 1, 0));
+    QVERIFY(map->gpxSimulationActive());
+    map->stopGpxSimulation();
+    QVERIFY(!map->gpxSimulationActive());
+    QCOMPARE(location.fix().timestamp().toSecsSinceEpoch(), 8);
+    map->setRecorder(&recorder);
+    QVERIFY(map->startGpxSimulation({}, 1, 0, true));
+    QVERIFY(map->gpxSimulationActive());
+    map->stopGpxSimulation();
 }
 
 void MapViewTest::findsSpeedAtMatchedRoadEdge()
@@ -2022,6 +2052,31 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     QVERIFY(restored.followTrack({document}, {}));
     QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
     QCOMPARE(restored.points(), path);
+    restored.startGuidance();
+    restored.updatePosition(fixAt(path.constFirst(), 90));
+    const QPointF changedEnd(-0.02, 0.0001);
+    QVERIFY(restored.quickActionPoint(changedEnd, 2));
+    QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
+    QVERIFY(restored.guiding());
+    QCOMPARE(restored.nextTarget(), QGeoCoordinate(path.constLast().y(), path.constLast().x()));
+    QCOMPARE(restored.points().constLast(), changedEnd);
+    QVERIFY(restored.quickActionRemoveNext());
+    QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
+    QVERIFY(restored.guiding());
+    QCOMPARE(restored.nextTarget(), QGeoCoordinate(changedEnd.y(), changedEnd.x()));
+    QCOMPARE(restored.points().constLast(), changedEnd);
+    // Passing a followed-track intermediate advances the target, including
+    // when the next recalculation starts after that point.
+    QVERIFY(restored.quickActionPoint(path.at(2), 3));
+    QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
+    QCOMPARE(restored.nextTarget(), QGeoCoordinate(path.at(2).y(), path.at(2).x()));
+    restored.updatePosition(fixAt(path.at(1), 90));
+    restored.updatePosition(fixAt(path.at(2), 90));
+    QTRY_COMPARE(restored.nextTarget(), QGeoCoordinate(changedEnd.y(), changedEnd.x()));
+    QVERIFY(restored.stops().isEmpty());
+    restored.stopGuidance();
+    QVERIFY(restored.followTrack({document}, {}));
+    QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
     restored.startGuidance();
     restored.updatePosition(fixAt(path.constFirst(), 90));
     for (int index = 1; index < 9; ++index) {

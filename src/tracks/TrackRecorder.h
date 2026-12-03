@@ -67,6 +67,7 @@ public:
     QString activity() const { return m_activity; }
     QString error() const;
     QList<Tracks::Segment> visibleSegments() const;
+    QList<QGeoPositionInfo> recordedPositions() const;
     QVariantList waypoints() const;
     bool passesQualityFilters(const QGeoPositionInfo &fix) const;
 
