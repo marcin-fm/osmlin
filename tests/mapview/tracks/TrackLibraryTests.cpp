@@ -130,8 +130,13 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     const auto reveal = [&](const char *name) {
         auto *control = item(name);
         QVERIFY(control);
-        appearanceFlick->setProperty("contentY", qMax(0.0, control->y() - 50));
-        QTRY_VERIFY(control->isVisible() && window->contentItem()->contains(sceneCenter(control)));
+        auto *content = appearanceFlick->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        const auto center = control->mapToItem(content, QPointF(control->width() / 2, control->height() / 2));
+        const auto origin = appearanceFlick->property("originY").toReal();
+        const auto maximum = qMax(origin, origin + appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
+        appearanceFlick->setProperty("contentY", qBound(origin, center.y() - appearanceFlick->height() / 2, maximum));
+        QTRY_VERIFY(control->isVisible() && appearanceFlick->contains(control->mapToItem(appearanceFlick, QPointF(control->width() / 2, control->height() / 2))));
     };
     reveal("trackShowStartFinish");
     tap(sceneCenter(item("trackShowStartFinish")));
@@ -142,7 +147,11 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     tap(sceneCenter(item("track3dVisualization-fixed_height")));
     QTRY_COMPARE(item("track3dVisualization")->property("currentValue").toString(), QStringLiteral("fixed_height"));
     reveal("track3dWall");
+    saveScreenshot(window, QStringLiteral("phone-track-wall-before-tap.png"));
     tap(sceneCenter(item("track3dWall")));
+    auto *wallPopup = item("track3dWall")->property("popup").value<QObject *>();
+    QVERIFY(wallPopup);
+    QTRY_VERIFY(wallPopup->property("opened").toBool());
     QTRY_VERIFY(item("track3dWall-solid") && item("track3dWall-solid")->isVisible());
     tap(sceneCenter(item("track3dWall-solid")));
     QTRY_COMPARE(item("track3dWall")->property("currentValue").toString(), QStringLiteral("solid"));
