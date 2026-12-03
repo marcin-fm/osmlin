@@ -96,6 +96,7 @@ Kirigami.ScrollablePage {
             text: qsTr("No offline article found")
             explanation: qsTr("Download the Wikipedia map for this region to read articles offline.")
             helpfulAction: Kirigami.Action {
+                objectName: "downloadWikipediaMap"
                 text: qsTr("Offline maps")
                 enabled: page.downloadsAvailable
                 onTriggered: page.downloadRequested()

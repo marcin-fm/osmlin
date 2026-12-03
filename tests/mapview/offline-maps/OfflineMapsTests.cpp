@@ -784,7 +784,6 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
-    const auto wikiArchive = QStringLiteral("New_region_2.wiki.obf.zip");
     QVERIFY(MapDownloadFixtures::writeFile(catalogPath, MapDownloadFixtures::archiveBytes(
         "index.xml", "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" "
         "containerSize=\"1000000\"/><wiki type=\"wikimap\" name=\"New_region_2.wiki.obf.zip\" "
@@ -878,8 +877,28 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
     QVERIFY(QDir(directory.path()).entryList({QStringLiteral(".map-*"), QStringLiteral(".extract-*")},
                                              QDir::Files | QDir::Hidden).isEmpty());
 
-    downloads.selectWikipedia();
-    downloads.download(wikiArchive);
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QVERIFY(QMetaObject::invokeMethod(layers, "clear"));
+    QVERIFY(QMetaObject::invokeMethod(window, "openWikipedia",
+        Q_ARG(QVariant, QPointF(7.434, 43.747)), Q_ARG(QVariant, QStringLiteral("New region")),
+        Q_ARG(QVariant, QString()), Q_ARG(QVariant, QVariant::fromValue(nullptr))));
+    waitForLayers(window);
+    auto *downloadAction = window->findChild<QObject *>(QStringLiteral("downloadWikipediaMap"));
+    QVERIFY(downloadAction);
+    const auto unavailable = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("wikiArticleUnavailable"));
+    };
+    QTRY_VERIFY(unavailable() && unavailable()->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(downloadAction, "trigger"));
+    waitForLayers(window);
+    const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
+    QTRY_VERIFY(row() && row()->isVisible());
+    QCOMPARE(row()->property("archiveName").toString(), QStringLiteral("New_region_2.wiki.obf.zip"));
+    QVERIFY(!window->grabWindow().isNull());
+    tap(row());
     QTRY_VERIFY(downloads.canCancel());
     QVERIFY(!window->close());
     auto *closeDialog = window->findChild<QObject *>(QStringLiteral("backgroundCloseDialog"));
