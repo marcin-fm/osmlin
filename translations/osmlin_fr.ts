@@ -18,6 +18,21 @@
 <message><source>Travel guides</source><translation>Guides de voyage</translation></message>
 <message><source>Plugins</source><translation>Extensions</translation></message>
 <message><source>Help</source><translation>Aide</translation></message>
+<message><source>Data storage</source><translation>Stockage des données</translation></message>
+<message><source>AIS receiver</source><translation>Récepteur AIS</translation></message>
+<message><source>Vehicle metrics</source><translation>Mesures du véhicule</translation></message>
+<message><source>External sensors</source><translation>Capteurs externes</translation></message>
+<message><source>Navigation information</source><translation>Informations de navigation</translation></message>
+<message><source>Parking position</source><translation>Stationnement</translation></message>
+<message><source>Sky map</source><translation>Carte du ciel</translation></message>
+<message><source>Backup and restore</source><translation>Sauvegarde et restauration</translation></message>
+<message><source>OsmAnd Cloud</source><translation>OsmAnd Cloud</translation></message>
+<message><source>Audio/video notes</source><translation>Notes audio/vidéo</translation></message>
+<message><source>OpenStreetMap notes</source><translation>Notes OpenStreetMap</translation></message>
+<message><source>OpenStreetMap edits</source><translation>Modifications OpenStreetMap</translation></message>
+<message><source>App profiles</source><translation>Profils de l’application</translation></message>
+<message><source>Open maps…</source><translation>Ouvrir des cartes…</translation></message>
+<message><source>Map markers</source><translation>Marqueurs de carte</translation></message>
 <message><source>Display language</source><translation>Langue d’affichage</translation></message>
 <message><source>System default</source><translation>Langue du système</translation></message>
 <message><source>Translations are incomplete. Untranslated text appears in English.</source><translation>Les traductions sont incomplètes. Le texte non traduit s’affiche en anglais.</translation></message>

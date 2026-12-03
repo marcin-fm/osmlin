@@ -18,6 +18,21 @@
 <message><source>Travel guides</source><translation>Reiseführer</translation></message>
 <message><source>Plugins</source><translation>Erweiterungen</translation></message>
 <message><source>Help</source><translation>Hilfe</translation></message>
+<message><source>Data storage</source><translation>Ordner für Daten</translation></message>
+<message><source>AIS receiver</source><translation>AIS-Empfänger</translation></message>
+<message><source>Vehicle metrics</source><translation>Fahrzeugmesswerte</translation></message>
+<message><source>External sensors</source><translation>Externe Sensoren</translation></message>
+<message><source>Navigation information</source><translation>Navigationsinformationen</translation></message>
+<message><source>Parking position</source><translation>Parkposition</translation></message>
+<message><source>Sky map</source><translation>Himmelskarte</translation></message>
+<message><source>Backup and restore</source><translation>Sichern und Wiederherstellen</translation></message>
+<message><source>OsmAnd Cloud</source><translation>OsmAnd Cloud</translation></message>
+<message><source>Audio/video notes</source><translation>Audio-/Videonotizen</translation></message>
+<message><source>OpenStreetMap notes</source><translation>OpenStreetMap-Hinweise</translation></message>
+<message><source>OpenStreetMap edits</source><translation>OpenStreetMap-Bearbeitungen</translation></message>
+<message><source>App profiles</source><translation>App-Profile</translation></message>
+<message><source>Open maps…</source><translation>Karten öffnen…</translation></message>
+<message><source>Map markers</source><translation>Kartenmarkierungen</translation></message>
 <message><source>Display language</source><translation>Anzeigesprache</translation></message>
 <message><source>System default</source><translation>Systemstandard</translation></message>
 <message><source>Translations are incomplete. Untranslated text appears in English.</source><translation>Die Übersetzungen sind unvollständig. Nicht übersetzte Texte erscheinen auf Englisch.</translation></message>

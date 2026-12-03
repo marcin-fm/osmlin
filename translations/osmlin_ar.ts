@@ -18,6 +18,21 @@
 <message><source>Travel guides</source><translation>أدلة السفر</translation></message>
 <message><source>Plugins</source><translation>الملحقات</translation></message>
 <message><source>Help</source><translation>مساعدة</translation></message>
+<message><source>Data storage</source><translation>تخزين البيانات</translation></message>
+<message><source>AIS receiver</source><translation>مستقبل AIS</translation></message>
+<message><source>Vehicle metrics</source><translation>قياسات المركبة</translation></message>
+<message><source>External sensors</source><translation>مجسات خارجية</translation></message>
+<message><source>Navigation information</source><translation>معلومات الملاحة</translation></message>
+<message><source>Parking position</source><translation>مكان الموقف</translation></message>
+<message><source>Sky map</source><translation>خريطة السماء</translation></message>
+<message><source>Backup and restore</source><translation>النسخ الاحتياطي والاستعادة</translation></message>
+<message><source>OsmAnd Cloud</source><translation>سحابة أوسماند</translation></message>
+<message><source>Audio/video notes</source><translation>ملاحظات صوت/فيديو</translation></message>
+<message><source>OpenStreetMap notes</source><translation>ملاحظات OpenStreetMap</translation></message>
+<message><source>OpenStreetMap edits</source><translation>تعديلات OpenStreetMap</translation></message>
+<message><source>App profiles</source><translation>أوضاع التطبيق</translation></message>
+<message><source>Open maps…</source><translation>فتح الخرائط…</translation></message>
+<message><source>Map markers</source><translation>علامات الخريطة</translation></message>
 <message><source>Display language</source><translation>لغة العرض</translation></message>
 <message><source>System default</source><translation>الإعداد الافتراضي للنظام</translation></message>
 <message><source>Translations are incomplete. Untranslated text appears in English.</source><translation>الترجمات غير مكتملة. يظهر النص غير المترجم باللغة الإنجليزية.</translation></message>

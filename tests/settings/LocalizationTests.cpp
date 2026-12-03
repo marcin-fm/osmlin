@@ -46,7 +46,11 @@ int main(int argc, char **argv)
     const bool mainMessages = [] {
         for (const auto *message : {"Configure map", "My Places", "Plan a route", "Dashboard",
                                     "Offline maps", "Trip recording", "Weather", "Travel guides",
-                                    "Plugins", "Help", "Display language", "System default",
+                                    "Plugins", "Help", "Data storage", "AIS receiver", "Vehicle metrics",
+                                    "External sensors", "Navigation information", "Parking position",
+                                    "Sky map", "Backup and restore", "Audio/video notes",
+                                    "OpenStreetMap notes", "OpenStreetMap edits", "App profiles",
+                                    "Map markers", "Display language", "System default",
                                     "Translations are incomplete. Untranslated text appears in English.",
                                     "Restart osmlin to apply the display language."}) {
             if (QCoreApplication::translate("Main", message) == QString::fromLatin1(message)) {
