@@ -1527,6 +1527,12 @@ void MapViewTest::savedNavigationTouch()
     };
     auto *resume = sceneItem(window->contentItem(), QStringLiteral("resumeSavedNavigation"));
     QTRY_VERIFY(resume && resume->isVisible());
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("savedNavigationHeading"));
+    QVERIFY(heading && heading->isVisible());
+    const auto *accessibleHeading = QAccessible::queryAccessibleInterface(heading);
+    QVERIFY(accessibleHeading);
+    QCOMPARE(accessibleHeading->role(), QAccessible::Heading);
+    QCOMPARE(accessibleHeading->text(QAccessible::Name), QStringLiteral("Resume saved navigation?"));
     window->grabWindow();
     planner->restoreNavigation(nullptr, fix);
     QTRY_VERIFY(planner->guidancePaused());
