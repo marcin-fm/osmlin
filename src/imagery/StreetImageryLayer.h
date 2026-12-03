@@ -31,6 +31,11 @@ class StreetImageryLayer : public QObject
     Q_PROPERTY(QDate through READ through NOTIFY filtersChanged)
     Q_PROPERTY(bool panoramaOnly READ panoramaOnly NOTIFY filtersChanged)
     Q_PROPERTY(QString contributor READ contributor NOTIFY filtersChanged)
+    Q_PROPERTY(QString contributorLabel READ contributorLabel NOTIFY filtersChanged)
+    Q_PROPERTY(bool contributorLookupLoading READ contributorLookupLoading NOTIFY contributorLookupChanged)
+    Q_PROPERTY(QString contributorLookupError READ contributorLookupError NOTIFY contributorLookupChanged)
+    Q_PROPERTY(QString contributorLookupId READ contributorLookupId NOTIFY contributorLookupChanged)
+    Q_PROPERTY(QString contributorLookupLabel READ contributorLookupLabel NOTIFY contributorLookupChanged)
     Q_PROPERTY(int cacheBytes READ cacheBytes NOTIFY cacheChanged)
     Q_PROPERTY(int cacheLimit READ cacheLimit CONSTANT)
 
@@ -55,10 +60,18 @@ public:
     QDate through() const { return m_filters.through; }
     bool panoramaOnly() const { return m_filters.panoramaOnly; }
     QString contributor() const { return m_contributor; }
+    QString contributorLabel() const { return m_contributorLabel; }
+    bool contributorLookupLoading() const { return bool(m_contributorReply); }
+    QString contributorLookupError() const { return m_contributorLookupError; }
+    QString contributorLookupId() const { return m_contributorLookupId; }
+    QString contributorLookupLabel() const { return m_contributorLookupLabel; }
     int cacheBytes() const { return m_cache.totalCost(); }
     int cacheLimit() const;
     Q_INVOKABLE bool setFilters(const QDate &from, const QDate &through, bool panoramaOnly);
     Q_INVOKABLE bool setContributor(const QString &contributor);
+    Q_INVOKABLE bool setContributorWithLabel(const QString &id, const QString &label);
+    Q_INVOKABLE void lookupContributor(const QString &name);
+    Q_INVOKABLE void cancelContributorLookup();
     Q_INVOKABLE void clearCache();
     Q_INVOKABLE void retry();
     const StreetImagery::Tile &features() const { return m_features; }
@@ -71,6 +84,7 @@ public:
     Q_INVOKABLE QUrl photoUrl(const QString &pictureId) const;
     void setPhotoEndpoint(const QUrl &endpoint) { m_photoEndpoint = endpoint; }
     void setSequenceEndpoint(const QUrl &endpoint) { m_sequenceEndpoint = endpoint; }
+    void setContributorEndpoint(const QUrl &endpoint) { m_contributorEndpoint = endpoint; }
     Q_INVOKABLE void loadSequence(const QString &pictureId);
 
 signals:
@@ -81,6 +95,7 @@ signals:
     void filtersChanged();
     void cacheChanged();
     void sequenceChanged();
+    void contributorLookupChanged();
 
 private:
     struct TileKey
@@ -112,11 +127,13 @@ private:
     const QUrl m_tileEndpoint;
     QUrl m_photoEndpoint;
     QUrl m_sequenceEndpoint;
+    QUrl m_contributorEndpoint = QUrl(QStringLiteral("https://api.panoramax.xyz/api/users/search"));
     QNetworkAccessManager m_network;
     QCache<QString, StreetImagery::Tile> m_cache;
     QTimer m_settle;
     QPointer<QNetworkReply> m_reply;
     QPointer<QNetworkReply> m_sequenceReply;
+    QPointer<QNetworkReply> m_contributorReply;
     QList<StreetImagery::Picture> m_sequencePictures;
     QHash<QString, QUrl> m_sequencePhotos;
     QString m_sequenceId;
@@ -129,6 +146,10 @@ private:
     StreetImagery::Tile m_features;
     Mapillary::Filters m_filters;
     QString m_contributor;
+    QString m_contributorLabel;
+    QString m_contributorLookupError;
+    QString m_contributorLookupId;
+    QString m_contributorLookupLabel;
     QString m_error;
     int m_zoom = 0;
     bool m_enabled = false;

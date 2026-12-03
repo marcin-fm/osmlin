@@ -15,6 +15,8 @@ QQC.Dialog {
     anchors.centerIn: QQC.Overlay.overlay
     modal: true
     readonly property real maximumWidth: Kirigami.Units.gridUnit * 24
+    property string selectedContributorId: ""
+    property string selectedContributorLabel: ""
     width: Math.min((QQC.Overlay.overlay?.width ?? maximumWidth) - 2 * Kirigami.Units.largeSpacing,
                     maximumWidth)
     height: Math.min(implicitHeight, (QQC.Overlay.overlay?.height ?? implicitHeight)
@@ -34,9 +36,12 @@ QQC.Dialog {
         fromDate.text = layer ? Qt.formatDate(layer.from, "yyyy-MM-dd") : ""
         throughDate.text = layer ? Qt.formatDate(layer.through, "yyyy-MM-dd") : ""
         panorama.checked = layer?.panoramaOnly ?? false
-        contributor.text = layer?.contributor ?? ""
+        selectedContributorId = layer?.contributor ?? ""
+        selectedContributorLabel = layer?.contributorLabel ?? ""
+        contributor.text = selectedContributorLabel || selectedContributorId
         filterError.visible = false
     }
+    onClosed: if (panoramax && layer) layer.cancelContributorLookup()
 
     contentItem: QQC.ScrollView {
       clip: true
@@ -96,7 +101,7 @@ QQC.Dialog {
         }
         QQC.Label {
             visible: dialog.panoramax
-            text: qsTr("Contributor account ID")
+            text: qsTr("Contributor name or account ID")
         }
         QQC.TextField {
             id: contributor
@@ -104,6 +109,37 @@ QQC.Dialog {
             visible: dialog.panoramax
             Layout.fillWidth: true
             maximumLength: 128
+            onTextEdited: {
+                dialog.selectedContributorId = ""
+                dialog.selectedContributorLabel = ""
+                dialog.layer.cancelContributorLookup()
+            }
+        }
+        QQC.Button {
+            objectName: "lookupPanoramaxContributor"
+            visible: dialog.panoramax
+            enabled: !!dialog.layer && contributor.text.trim().length > 0 && !dialog.layer.contributorLookupLoading
+            text: dialog.layer?.contributorLookupLoading ? qsTr("Searching…") : qsTr("Find contributor")
+            onClicked: dialog.layer.lookupContributor(contributor.text)
+        }
+        QQC.Button {
+            objectName: "selectPanoramaxContributor"
+            visible: dialog.panoramax && !!dialog.layer?.contributorLookupId
+            Layout.fillWidth: true
+            text: dialog.layer?.contributorLookupLabel ?? ""
+            onClicked: {
+                dialog.selectedContributorId = dialog.layer.contributorLookupId
+                dialog.selectedContributorLabel = dialog.layer.contributorLookupLabel
+                contributor.text = dialog.selectedContributorLabel
+                dialog.layer.cancelContributorLookup()
+            }
+        }
+        QQC.Label {
+            objectName: "panoramaxContributorLookupError"
+            visible: dialog.panoramax && !!dialog.layer?.contributorLookupError
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: dialog.layer?.contributorLookupError ?? ""
         }
         QQC.Label {
             id: filterError
@@ -125,8 +161,9 @@ QQC.Dialog {
                     filterError.visible = true
                     return
                 }
-                if (dialog.panoramax)
-                    dialog.layer.setContributor(contributor.text)
+                if (dialog.panoramax && !dialog.layer.contributorLookupError && !dialog.layer.contributorLookupLoading)
+                    dialog.layer.setContributorWithLabel(dialog.selectedContributorId || contributor.text,
+                                                         dialog.selectedContributorLabel)
                 dialog.close()
             }
         }
@@ -139,6 +176,10 @@ QQC.Dialog {
                 throughDate.text = ""
                 panorama.checked = false
                 contributor.text = ""
+                dialog.selectedContributorId = ""
+                dialog.selectedContributorLabel = ""
+                if (dialog.panoramax)
+                    dialog.layer.cancelContributorLookup()
                 filterError.visible = false
                 dialog.layer.setFilters(new Date(NaN), new Date(NaN), false)
                 if (dialog.panoramax)
