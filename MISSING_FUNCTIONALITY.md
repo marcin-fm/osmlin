@@ -235,7 +235,7 @@ The source-port phase is complete when every item is checked and the final pass 
   - [x] Preserve user data when reinstalling or removing the Fedora RPM.
   - [x] Verify user data survives an upgrade between different package versions.
 - [ ] **Add missing external controls and dashboard actions** — Android [key commands](../OsmAnd/OsmAnd/src/net/osmand/plus/keyevent/commands/), [dashboard](../OsmAnd/OsmAnd/src/net/osmand/plus/dashboard/); osmlin [DashboardPage](qml/widgets/DashboardPage.qml).
-  - [ ] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
+  - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [x] Complete dashboard card configuration and links to their owning screens.
     - [x] Show the destination and intermediate stops, and link to the map and route editor.
     - [x] Reorder and remove route waypoints from dashboard rows with confirmation.

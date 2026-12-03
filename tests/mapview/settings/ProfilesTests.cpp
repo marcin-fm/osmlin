@@ -436,6 +436,9 @@ void MapViewTest::quickMapActions()
     QTRY_VERIFY(map->mapAvailable());
     waitForLayers(window);
     map->forceActiveFocus();
+    const auto originalCenter = map->center();
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(map->center().y() > originalCenter.y());
     const auto keyboardZoom = map->zoom();
     QTest::keyClick(window, Qt::Key_Equal);
     QTRY_VERIFY(map->zoom() > keyboardZoom);
@@ -472,6 +475,13 @@ void MapViewTest::quickMapActions()
     const QPointF fix(24.159547, 56.92607);
     source->report(fix, 1);
     QTRY_VERIFY(QLineF(map->center(), fix).length() < 0.00001);
+    map->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Right);
+    QTRY_VERIFY(map->center().x() > fix.x());
+    QTest::keyClick(window, Qt::Key_C);
+    QTRY_VERIFY(QLineF(map->center(), fix).length() < 0.00001);
+    QTest::keyClick(window, Qt::Key_N);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routePanel"))->isVisible());
     map->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_S);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
