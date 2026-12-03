@@ -111,7 +111,12 @@ std::optional<GeoLink> GeoLink::parse(const QString &uri)
         return result;
 
     auto queryPoint = result.query;
-    const auto queryLabel = removeLabel(queryPoint);
+    QString queryLabel;
+    const auto openingLabel = queryPoint.indexOf(u'(');
+    if (openingLabel >= 0 && queryPoint.endsWith(u')')) {
+        queryLabel = queryPoint.mid(openingLabel + 1, queryPoint.size() - openingLabel - 2).trimmed();
+        queryPoint.truncate(openingLabel);
+    }
     const auto target = coordinate(queryPoint);
     if (!target.isValid())
         return result;

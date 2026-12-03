@@ -77,7 +77,14 @@ QQC.Pane {
     readonly property bool canCopyCoordinates: !profiles || primaryCoordinates.length > 0
     readonly property string shareLatitude: location.y.toFixed(5)
     readonly property string shareLongitude: location.x.toFixed(5)
-    readonly property string shareGeoUrl: "geo:" + shareLatitude + "," + shareLongitude
+    readonly property string shareGeoUrl: {
+        const coordinates = shareLatitude + "," + shareLongitude
+        let url = "geo:" + coordinates + "?z=" + mapZoom
+        if (placeName.trim().length)
+            url += "&q=" + encodeURIComponent(coordinates + "(" + placeName + ")")
+                .replace(/\(/g, "%28").replace(/\)/g, "%29")
+        return url
+    }
     readonly property string shareMapUrl: "https://osmand.net/map?pin=" + shareLatitude + "," + shareLongitude
                                            + "#" + mapZoom + "/" + shareLatitude + "/" + shareLongitude
     readonly property string shareMessage: (placeName.length ? placeName + "\n" : "")

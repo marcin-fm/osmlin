@@ -81,6 +81,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Copy a saved favorite's address from the share dialog.
     - [x] Copy a full offline search address from the share dialog.
     - [x] Copy coordinates in the selected primary format from the share dialog.
+    - [x] Preserve the place name and map zoom in a shared geo link.
   - [x] Keep stale history entries and deleted source objects from opening misleading place details.
 
 ## Map, resources and widgets

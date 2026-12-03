@@ -105,7 +105,12 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QVERIFY(panel);
     QTRY_VERIFY(panel->isVisible());
     QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(), QStringLiteral("A-13"));
-    QVERIFY(panel->property("shareGeoUrl").toString().startsWith(QStringLiteral("geo:")));
+    const auto sharedLocation = GeoLink::parse(panel->property("shareGeoUrl").toString());
+    QVERIFY(sharedLocation);
+    QCOMPARE(sharedLocation->label, QStringLiteral("A-13"));
+    QCOMPARE(sharedLocation->zoom, panel->property("mapZoom").toInt());
+    QVERIFY(qAbs(sharedLocation->position.longitude() - location.x()) < 0.00001);
+    QVERIFY(qAbs(sharedLocation->position.latitude() - location.y()) < 0.00001);
     const auto shareLink = panel->property("shareMapUrl").toString();
     QVERIFY(shareLink.startsWith(QStringLiteral("https://osmand.net/map?pin=")));
     QVERIFY(shareLink.contains(QStringLiteral("#")));
@@ -271,6 +276,13 @@ void MapViewTest::parsesGeoLinks()
     QCOMPARE(named->position, direct->position);
     QCOMPARE(named->label, QStringLiteral("River walk"));
     QVERIFY(named->query.isEmpty());
+
+    const auto namedWithPunctuation = GeoLink::parse(
+        QStringLiteral("geo:56.92607,24.159547?z=12&q=56.92607%2C24.159547%28River%20%28east%29%20%2B%20park%29"));
+    QVERIFY(namedWithPunctuation);
+    QCOMPARE(namedWithPunctuation->label, QStringLiteral("River (east) + park"));
+    QCOMPARE(namedWithPunctuation->position, direct->position);
+    QCOMPARE(namedWithPunctuation->zoom, 12);
 
     const auto address = GeoLink::parse(QStringLiteral("geo:0,0?q=12+A%2BB%20Street%2C+Riga"));
     QVERIFY(address);
