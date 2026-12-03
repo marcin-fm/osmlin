@@ -273,6 +273,8 @@ void MediaNotes::readNextDuration()
     });
     if (next == m_notes.cend())
         return;
+    if (m_settings.contains(QStringLiteral("storage/media")) && !prepareDirectory())
+        return;
 
     if (!m_durationReader) {
         m_durationReader = new QMediaPlayer(this);
