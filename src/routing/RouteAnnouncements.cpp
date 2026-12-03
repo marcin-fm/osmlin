@@ -99,22 +99,25 @@ QString RouteAnnouncements::spokenStreet(const QString &ref, const QString &name
 }
 namespace {
 struct TurnTiming {
-    TurnTiming(const QString &profile, double groundSpeed)
+    TurnTiming(const QString &profile, double groundSpeed, double arrivalFactor)
         : defaultSpeed(RouteProvider::profileSpeed(profile))
         , speed(std::isfinite(groundSpeed) && groundSpeed >= 0 ? groundSpeed : defaultSpeed)
         , approachEnd(int(defaultSpeed * 15))
+        , factor(arrivalFactor)
     {
     }
 
     double turnNow() const
     {
-        const int distance = int(std::max(12.0, defaultSpeed * std::min(std::sqrt(defaultSpeed * 3.6), 8.0)));
+        const int distance = int(std::max(12.0, defaultSpeed * std::min(std::sqrt(defaultSpeed * 3.6), 8.0))
+                                 * factor);
         return std::max(12.0, speed / defaultSpeed * distance);
     }
 
     double defaultSpeed;
     double speed;
     int approachEnd;
+    double factor;
 };
 }
 
@@ -127,13 +130,13 @@ void RouteAnnouncements::reset()
 
 RouteAnnouncements::Prompt RouteAnnouncements::update(qsizetype maneuver, double distance,
                                                       double groundSpeed, const QString &profile,
-                                                      bool keep)
+                                                      bool keep, double arrivalFactor)
 {
     if (distance <= 0 || !std::isfinite(distance))
         return None;
 
     // VoiceRouter and AnnounceTimeDistances, using the default profile speeds and no audio delay.
-    const TurnTiming timing(profile, groundSpeed);
+    const TurnTiming timing(profile, groundSpeed, arrivalFactor);
     const double speedRatio = timing.speed / timing.defaultSpeed;
     const int prepareDistance = int(timing.defaultSpeed * 115);
     const int prepareEnd = int(timing.defaultSpeed * 90);
@@ -166,9 +169,9 @@ RouteAnnouncements::Prompt RouteAnnouncements::update(qsizetype maneuver, double
 }
 
 bool RouteAnnouncements::includesFollowingTurn(Prompt prompt, double distance, double groundSpeed,
-                                                const QString &profile)
+                                                 const QString &profile, double arrivalFactor)
 {
-    const TurnTiming timing(profile, groundSpeed);
+    const TurnTiming timing(profile, groundSpeed, arrivalFactor);
     // VoiceRouter uses the unscaled turn-in end for "now"; the approach prompt
     // anticipates turns that are too close for their own approach announcement.
     if (prompt == Now)

@@ -66,6 +66,63 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(restored.places().isEmpty());
     restored.setShowWaypoints(true);
     QCOMPARE(restored.places().size(), 1);
+    QVERIFY(restored.announceWaypoints());
+    QVERIFY(!restored.announceFavorites());
+    QVERIFY(restored.announcePoi());
+    restored.setAnnounceWaypoints(false);
+    restored.setAnnounceFavorites(true);
+    restored.setAnnouncePoi(false);
+    RoutePlaces reopened(settings, profiles, favorites);
+    QVERIFY(!reopened.announceWaypoints());
+    QVERIFY(reopened.announceFavorites());
+    QVERIFY(!reopened.announcePoi());
+    profiles.setActive(QStringLiteral("pedestrian"));
+    QVERIFY(reopened.announceWaypoints());
+    QVERIFY(!reopened.announceFavorites());
+    QVERIFY(reopened.announcePoi());
+    profiles.setActive(QStringLiteral("default"));
+    QVERIFY(!reopened.announceWaypoints());
+
+    // A real progress update drives both stages, and repeated fixes do not repeat them.
+    places.setPlanner(nullptr);
+    restored.setAnnounceWaypoints(true);
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    planner.startGuidance();
+    const auto report = [&](double longitude, int seconds) {
+        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+        planner.updatePosition(fix);
+    };
+    report(0.001, 1);
+    QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+        return row.first().toString().contains(QStringLiteral("Approaching Rest"));
+    }));
+    speech.clear();
+    report(0.0011, 2);
+    QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+        return row.first().toString().contains(QStringLiteral("Rest"));
+    }));
+    report(0.0045, 3);
+    QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+        return row.first().toString().contains(QStringLiteral("reached Rest"));
+    }));
+    speech.clear();
+    report(0.0046, 4);
+    QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+        return row.first().toString().contains(QStringLiteral("Rest"));
+    }));
+    planner.stopGuidance();
+    planner.startGuidance();
+    planner.setVoiceMuted(true);
+    speech.clear();
+    report(0.001, 5);
+    report(0.0045, 6);
+    QVERIFY(speech.isEmpty());
+    planner.setVoiceMuted(false);
+    report(0.0046, 7);
+    QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+        return row.first().toString().contains(QStringLiteral("Rest"));
+    }));
     planner.clear();
     QVERIFY(restored.places().isEmpty());
 }

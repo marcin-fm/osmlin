@@ -316,6 +316,8 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_PORTRAIT_FULLSCREEN"))
+        window->showFullScreen();
     QVERIFY(QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
@@ -359,6 +361,13 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible());
     tap(item("startGuidance"));
     QTRY_VERIFY(planner->guiding());
+    QTRY_VERIFY(item("routeVoice") && item("routeVoice")->isVisible());
+    QSignalSpy stopped(planner, &RoutePlanner::stopSpeaking);
+    tap(item("routeVoice"));
+    QTRY_VERIFY(planner->voiceMuted());
+    QCOMPARE(stopped.count(), 1);
+    tap(item("routeVoice"));
+    QTRY_VERIFY(!planner->voiceMuted());
     QVERIFY(!planner->alwaysShowSpeedLimit());
     source->report(position, 1, 5, -1, road->maximumSpeed);
     QTRY_VERIFY(!signVisible());
@@ -371,6 +380,13 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     QTRY_VERIFY(signVisible());
     QCOMPARE(item("navigationSpeedLimit")->property("limit").toString(), limit);
     saveScreenshot(window, QStringLiteral("phone-speed-limit.png"));
+    planner->setSpeedLimitTolerance(10);
+    source->report(position, 4, 5, -1, road->maximumSpeed + 6.0 / 3.6);
+    QTRY_COMPARE(alert(), QStringLiteral("warning"));
+    QTRY_VERIFY(!signVisible());
+    source->report(position, 5, 5, -1, road->maximumSpeed + 11.0 / 3.6);
+    QTRY_COMPARE(alert(), QStringLiteral("exceeded"));
+    QTRY_VERIFY(signVisible());
 
     tap(item("startGuidance"));
     QTRY_VERIFY(!planner->guiding());
@@ -380,20 +396,56 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     waitForLayers(window);
     tap(item("alwaysShowSpeedLimitOption"));
     QTRY_VERIFY(planner->alwaysShowSpeedLimit());
+    auto *page = item("routeOptionsPage");
+    auto *flickable = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(flickable);
+    auto *turnOption = item("turnByTurnDirectionsOption");
+    QVERIFY(turnOption);
+    const auto positionOption = [flickable](QQuickItem *control) {
+        auto *content = flickable->property("contentItem").value<QQuickItem *>();
+        const qreal origin = flickable->property("originY").toReal();
+        const qreal overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
+        const qreal target = control->mapToItem(content, QPointF()).y();
+        flickable->setProperty("contentY", qBound(origin, target - flickable->height() / 2, origin + overflow));
+        QTest::qWait(250);
+    };
+    auto *exitOption = item("speakExitNumbersOption");
+    QVERIFY(exitOption);
+    positionOption(exitOption);
+    tap(exitOption);
+    QTRY_VERIFY(!planner->speakExitNumbers());
+    auto *cameraOption = item("spokenWarning-cameras");
+    QVERIFY(cameraOption);
+    positionOption(cameraOption);
+    tap(cameraOption);
+    QTRY_VERIFY(planner->spokenWarnings() & RoutePlanner::Cameras);
+    positionOption(turnOption);
+    tap(turnOption);
+    QTRY_VERIFY(!planner->turnByTurnDirections());
+    auto *gpsOption = item("spokenGpsStatus");
+    QVERIFY(gpsOption);
+    positionOption(gpsOption);
+    saveScreenshot(window, QStringLiteral("phone-spoken-alerts.png"));
+    tap(gpsOption);
+    QTRY_VERIFY(!planner->speakGpsStatus());
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeRouteOptions")), "trigger"));
     QTRY_VERIFY(!item("routeOptionsPage"));
     waitForLayers(window);
     tap(item("startGuidance"));
     QTRY_VERIFY(planner->guiding());
-    source->report(position, 4, 5, -1, -1);
+    source->report(position, 6, 5, -1, -1);
     QTRY_VERIFY(signVisible());
     QCOMPARE(alert(), QString());
-    source->report({24.1, 56.9}, 5, 5);
+    source->report({24.1, 56.9}, 7, 5);
     QTRY_VERIFY(!signVisible());
 
     RoutePlanner restored;
     restored.setSettings(settings);
     QVERIFY(restored.alwaysShowSpeedLimit());
+    QVERIFY(!restored.turnByTurnDirections());
+    QVERIFY(!restored.speakExitNumbers());
+    QVERIFY(restored.spokenWarnings() & RoutePlanner::Cameras);
+    QVERIFY(!restored.speakGpsStatus());
     restored.setProfile(QStringLiteral("bicycle"));
     QVERIFY(!restored.alwaysShowSpeedLimit());
 }
@@ -759,6 +811,10 @@ void MapViewTest::timesSpokenManeuvers()
     QVERIFY(Prompt::includesFollowingTurn(Prompt::Approach, 374, 25, car));
     QVERIFY(!Prompt::includesFollowingTurn(Prompt::Approach, 374, 12.5, car));
     QVERIFY(!Prompt::includesFollowingTurn(Prompt::Prepare, 1, 25, car));
+    voice.reset();
+    QCOMPARE(voice.update(0, 100, 12.5, car, false, 1.5), Prompt::Now);
+    voice.reset();
+    QVERIFY(voice.update(0, 100, 12.5, car, false, 0.5) != Prompt::Now);
 }
 
 void MapViewTest::measuresDistanceToFollowingTurn()
@@ -829,12 +885,15 @@ void MapViewTest::spokenStreetNames()
     RoutePlanner planner;
     planner.setSettings(settings);
     QVERIFY(planner.speakStreetNames());
+    QVERIFY(planner.speakExitNumbers());
     planner.setSpeakStreetNames(false);
+    planner.setSpeakExitNumbers(false);
     planner.setProfile(QStringLiteral("bicycle"));
     QVERIFY(planner.speakStreetNames());
     RoutePlanner restored;
     restored.setSettings(settings);
     QVERIFY(!restored.speakStreetNames());
+    QVERIFY(!restored.speakExitNumbers());
     restored.setProfile(QStringLiteral("bicycle"));
     QVERIFY(restored.speakStreetNames());
 }
@@ -845,7 +904,7 @@ void MapViewTest::speaksNamedRouteTurns()
     planner.m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
     planner.m_route.steps = {
         {{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
-         QStringLiteral("Main Street"), QStringLiteral("A12")}
+         QStringLiteral("Main Street"), QStringLiteral("A12"), QStringLiteral("24A")}
     };
     planner.m_progress.reset(planner.m_route);
     QSignalSpy speech(&planner, &RoutePlanner::speak);
@@ -860,19 +919,39 @@ void MapViewTest::speaksNamedRouteTurns()
     QVERIFY(spoken.contains(QStringLiteral("Turn left")));
     QVERIFY(spoken.contains(QStringLiteral("A12")));
     QVERIFY(spoken.contains(QStringLiteral("Main Street")));
+    QVERIFY(spoken.contains(QStringLiteral("24A")));
 
     planner.m_announcements.reset();
     planner.setSpeakStreetNames(false);
+    planner.setSpeakExitNumbers(false);
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 1);
     const auto withoutStreet = speech.takeFirst().first().toString();
     QVERIFY(withoutStreet.contains(QStringLiteral("Turn left")));
     QVERIFY(!withoutStreet.contains(QStringLiteral("Main Street")));
     QVERIFY(!withoutStreet.contains(QStringLiteral("A12")));
+    QVERIFY(!withoutStreet.contains(QStringLiteral("24A")));
 
     planner.m_announcements.reset();
     planner.setSpeakStreetNames(true);
     planner.setVoiceMuted(true);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setVoiceMuted(false);
+    planner.setVoiceProvider(QStringLiteral("disabled"));
+    planner.m_announcements.reset();
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setVoiceProvider(QStringLiteral("auto"));
+    planner.setTurnByTurnDirections(false);
+    planner.m_announcements.reset();
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setKeepInforming(1);
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.takeFirst().first().toString().startsWith(QStringLiteral("Continue for")));
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 0);
 }
@@ -895,7 +974,7 @@ void MapViewTest::speaksRouteWarnings()
     RoutePlanner planner;
     planner.setSettings(settings);
     const int routeEvents = RoutePlanner::RouteRecalculation | RoutePlanner::RouteDeviation;
-    QCOMPARE(planner.spokenWarnings(), RoutePlanner::TrafficWarnings | routeEvents);
+    QCOMPARE(planner.spokenWarnings(), RoutePlanner::TrafficWarnings | RoutePlanner::Pedestrians | routeEvents);
     planner.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.0015, 0}, {0.005, 0}};
     planner.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
                               {RouteProvider::AlarmType::SpeedCamera, 2, 2},
@@ -926,9 +1005,48 @@ void MapViewTest::speaksRouteWarnings()
 
     RoutePlanner restored;
     restored.setSettings(settings);
-    QCOMPARE(restored.spokenWarnings(), RoutePlanner::Cameras | RoutePlanner::Tunnels | routeEvents);
+    QCOMPARE(restored.spokenWarnings(), RoutePlanner::Cameras | RoutePlanner::Pedestrians | RoutePlanner::Tunnels | routeEvents);
     restored.setProfile(QStringLiteral("bicycle"));
     QCOMPARE(restored.spokenWarnings(), RoutePlanner::TrafficWarnings | routeEvents);
+    planner.setProfile(QStringLiteral("car"));
+    planner.setTurnByTurnDirections(false);
+    planner.setKeepInforming(5);
+    planner.setSpeakGpsStatus(false);
+    restored.setSettings(settings);
+    restored.setProfile(QStringLiteral("car"));
+    QVERIFY(!restored.turnByTurnDirections());
+    QCOMPARE(restored.keepInforming(), 5);
+    QVERIFY(!restored.speakGpsStatus());
+    restored.setProfile(QStringLiteral("bicycle"));
+    QVERIFY(restored.turnByTurnDirections());
+    QCOMPARE(restored.keepInforming(), 0);
+    QVERIFY(restored.speakGpsStatus());
+
+    // Two application profiles can share a routing engine without sharing
+    // their voice choices. Legacy engine-keyed preferences remain a fallback.
+    RoutePlanner custom;
+    custom.setSettings(settings);
+    custom.setProfile(QStringLiteral("car"));
+    custom.setAutoFollowProfile(QStringLiteral("custom-a"));
+    QVERIFY(!custom.turnByTurnDirections());
+    custom.setTurnByTurnDirections(true);
+    custom.setKeepInforming(7);
+    custom.setSpeedLimitTolerance(12);
+    custom.setSpokenWarning(RoutePlanner::Cameras, false);
+    custom.setAutoFollowProfile(QStringLiteral("custom-b"));
+    QVERIFY(!custom.turnByTurnDirections());
+    QCOMPARE(custom.keepInforming(), 5);
+    custom.setAutoFollowProfile(QStringLiteral("custom-a"));
+    QVERIFY(custom.turnByTurnDirections());
+    QCOMPARE(custom.keepInforming(), 7);
+    RoutePlanner customRestored;
+    customRestored.setSettings(settings);
+    customRestored.setProfile(QStringLiteral("car"));
+    customRestored.setAutoFollowProfile(QStringLiteral("custom-a"));
+    QVERIFY(customRestored.turnByTurnDirections());
+    QCOMPARE(customRestored.keepInforming(), 7);
+    QCOMPARE(customRestored.speedLimitTolerance(), 12.0);
+    QVERIFY(!(customRestored.spokenWarnings() & RoutePlanner::Cameras));
 
     // Speed tolerance is in km/h, is profile-specific, and uses a strict threshold.
     planner.setProfile(QStringLiteral("car"));
@@ -1001,6 +1119,36 @@ void MapViewTest::speaksRouteWarnings()
     QVERIFY(closeWarnings.contains(RouteProvider::alarmName(RouteProvider::AlarmType::TrafficCalming)));
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
+
+    // Simulate the single-shot expiry without waiting 18 real seconds.
+    RoutePlanner gps;
+    gps.m_route.points = {{0, 0}, {0.01, 0}};
+    gps.m_state = RoutePlanner::Ready;
+    gps.startGuidance();
+    QSignalSpy gpsSpeech(&gps, &RoutePlanner::speak);
+    QGeoPositionInfo gpsFix({0, 0.001}, QDateTime::currentDateTimeUtc());
+    gps.updatePosition(gpsFix);
+    gpsSpeech.clear();
+    QVERIFY(gps.m_gpsLostTimer.isActive());
+    QCOMPARE(gps.m_gpsLostTimer.interval(), 18'000);
+    QVERIFY(QMetaObject::invokeMethod(&gps.m_gpsLostTimer, "timeout", Qt::DirectConnection));
+    QCOMPARE(gpsSpeech.takeFirst().first().toString(), QStringLiteral("GPS signal lost."));
+    gps.updatePosition(gpsFix);
+    QCOMPARE(gpsSpeech.takeFirst().first().toString(), QStringLiteral("GPS signal recovered."));
+    gps.setVoiceMuted(true);
+    gpsSpeech.clear();
+    QVERIFY(QMetaObject::invokeMethod(&gps.m_gpsLostTimer, "timeout", Qt::DirectConnection));
+    gps.updatePosition(gpsFix);
+    QVERIFY(gpsSpeech.isEmpty());
+    gps.setSimulatedNavigation(true);
+    QVERIFY(!gps.m_gpsLostTimer.isActive());
+    gps.updatePosition(gpsFix);
+    QVERIFY(!gps.m_gpsLostTimer.isActive());
+    gps.setSimulatedNavigation(false);
+    gps.updatePosition(gpsFix);
+    QVERIFY(gps.m_gpsLostTimer.isActive());
+    gps.stopGuidance();
+    QVERIFY(!gps.m_gpsLostTimer.isActive());
 }
 
 void MapViewTest::speaksRouteChanges()
@@ -1785,9 +1933,26 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     saved->startTrackPointIndex = QStringLiteral("0");
     saved->length = QString::number(path.size());
     saved->segmentTime = QStringLiteral("120");
+    saved->turnType = QStringLiteral("TL");
+    saved->names = QStringLiteral("0,1,2,999,broken");
+    for (const auto &[tag, value] : QList<QPair<QString, QString>>{
+             {QStringLiteral("name"), QStringLiteral("Main Street")},
+             {QStringLiteral("ref"), QStringLiteral("A 1")},
+             {QStringLiteral("junction:ref"), QStringLiteral("12")}}) {
+        auto type = std::make_shared<Document::RouteType>();
+        type->tag = tag;
+        type->value = value;
+        segment->routeTypes.append(type);
+    }
     segment->routeSegments.append(saved);
     track->segments.append(segment);
     document->tracks.append(track);
+    const auto namedTrack = RouteProvider::followTrack({document}, {}, QStringLiteral("car"));
+    QVERIFY2(namedTrack.error.isEmpty(), qPrintable(namedTrack.error));
+    QVERIFY(!namedTrack.steps.isEmpty());
+    QCOMPARE(namedTrack.steps.first().streetName, QStringLiteral("Main Street"));
+    QCOMPARE(namedTrack.steps.first().streetRef, QStringLiteral("A 1"));
+    QCOMPARE(namedTrack.steps.first().exitRef, QStringLiteral("12"));
     const QPointF origin(0.003, -0.00025);
     const QGeoPositionInfo fix({origin.y(), origin.x()}, QDateTime::currentDateTimeUtc());
     RouteProvider::TrackSelection selection{document};

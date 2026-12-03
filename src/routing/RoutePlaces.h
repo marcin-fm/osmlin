@@ -23,6 +23,9 @@ class RoutePlaces : public QObject
     QML_UNCREATABLE("Provided by the application")
     Q_PROPERTY(bool showFavorites READ showFavorites WRITE setShowFavorites NOTIFY optionsChanged FINAL)
     Q_PROPERTY(bool showWaypoints READ showWaypoints WRITE setShowWaypoints NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(bool announceWaypoints READ announceWaypoints WRITE setAnnounceWaypoints NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(bool announceFavorites READ announceFavorites WRITE setAnnounceFavorites NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(bool announcePoi READ announcePoi WRITE setAnnouncePoi NOTIFY optionsChanged FINAL)
     Q_PROPERTY(bool showAlarms READ showAlarms WRITE setShowAlarms NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int radius READ radius WRITE setRadius NOTIFY optionsChanged FINAL)
     Q_PROPERTY(QString poiFilter READ poiFilter WRITE setPoiFilter NOTIFY optionsChanged FINAL)
@@ -41,6 +44,12 @@ public:
     void setShowFavorites(bool show);
     bool showWaypoints() const;
     void setShowWaypoints(bool show);
+    bool announceWaypoints() const;
+    void setAnnounceWaypoints(bool enabled);
+    bool announceFavorites() const;
+    void setAnnounceFavorites(bool enabled);
+    bool announcePoi() const;
+    void setAnnouncePoi(bool enabled);
     bool showAlarms() const;
     void setShowAlarms(bool show);
     int radius() const;
@@ -68,6 +77,7 @@ private:
     void queuePoiSearch();
     void startPoiSearch();
     void setPoiBusy(bool busy);
+    void announcePoints(double speed);
 
     struct DismissedPlace {
         RouteProximity::Place place;
@@ -85,6 +95,7 @@ private:
     QList<RouteProximity::Match> m_poiMatches;
     QList<DismissedPlace> m_dismissed;
     QList<QPointF> m_route;
+    QHash<QString, int> m_announcementStates;
     QVariantList m_places;
     QFutureWatcher<QList<RouteProximity::Match>> m_poiWorker;
     std::shared_ptr<OsmAnd::SimpleQueryController> m_poiController;

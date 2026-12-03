@@ -6,6 +6,7 @@
 #include "places/Favorites.h"
 #include "search/MapSearch.h"
 #include "RoutePlanner.h"
+#include "RouteProjection.h"
 
 #include <OsmAndCore/IFavoriteLocation.h>
 #include <OsmAndCore/IFavoriteLocationsCollection.h>
@@ -88,6 +89,8 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
         connect(planner, &RoutePlanner::routeChanged, this, &RoutePlaces::resetForRoute);
         connect(planner, &RoutePlanner::trackChanged, this, &RoutePlaces::rebuild);
         connect(planner, &RoutePlanner::routeEdgeChanged, this, &RoutePlaces::publish);
+        connect(planner, &RoutePlanner::measuredRouteProgress, this, &RoutePlaces::announcePoints);
+        connect(planner, &RoutePlanner::guidanceStarted, this, [this] { m_announcementStates.clear(); });
         connect(planner, &QObject::destroyed, this, &RoutePlaces::resetForRoute);
     }
     resetForRoute();
@@ -106,6 +109,45 @@ bool RoutePlaces::showFavorites() const
 bool RoutePlaces::showWaypoints() const
 {
     return m_settings.value(QStringLiteral("routing/showGpxWaypoints"), true).toBool();
+}
+
+bool RoutePlaces::announceWaypoints() const
+{
+    return m_settings.value(profileKey() + QStringLiteral("announceWaypoints"), true).toBool();
+}
+
+void RoutePlaces::setAnnounceWaypoints(bool enabled)
+{
+    if (enabled == announceWaypoints())
+        return;
+    m_settings.setValue(profileKey() + QStringLiteral("announceWaypoints"), enabled);
+    emit optionsChanged();
+}
+
+bool RoutePlaces::announceFavorites() const
+{
+    return m_settings.value(profileKey() + QStringLiteral("announceFavorites"), false).toBool();
+}
+
+void RoutePlaces::setAnnounceFavorites(bool enabled)
+{
+    if (enabled == announceFavorites())
+        return;
+    m_settings.setValue(profileKey() + QStringLiteral("announceFavorites"), enabled);
+    emit optionsChanged();
+}
+
+bool RoutePlaces::announcePoi() const
+{
+    return m_settings.value(profileKey() + QStringLiteral("announcePoi"), true).toBool();
+}
+
+void RoutePlaces::setAnnouncePoi(bool enabled)
+{
+    if (enabled == announcePoi())
+        return;
+    m_settings.setValue(profileKey() + QStringLiteral("announcePoi"), enabled);
+    emit optionsChanged();
 }
 
 void RoutePlaces::setShowWaypoints(bool show)
@@ -275,9 +317,61 @@ void RoutePlaces::resetForRoute()
     if (m_route != points) {
         m_route = points;
         m_dismissed.clear();
+        m_announcementStates.clear();
         queuePoiSearch();
     }
     rebuild();
+}
+
+void RoutePlaces::announcePoints(double speed)
+{
+    if (!m_planner || !m_planner->guiding())
+        return;
+    const bool audible = !m_planner->voiceMuted() && m_planner->voiceProvider() != QStringLiteral("disabled");
+    const auto announce = [&](const QList<RouteProximity::Match> &matches, Kind kind, bool enabled) {
+        if (!enabled)
+            return;
+        QStringList approach;
+        QStringList reached;
+        for (const auto &match : matches) {
+            if (match.routeIndex <= m_planner->routeEdge())
+                continue;
+            const auto &place = match.place;
+            if (std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
+                    return dismissed.kind == kind && dismissed.place.title == place.title
+                        && dismissed.place.group == place.group && dismissed.place.location == place.location;
+                }))
+                continue;
+            const QString key = QStringLiteral("%1/%2/%3/%4/%5")
+                .arg(int(kind)).arg(place.title, place.group)
+                .arg(place.location.x(), 0, 'g', 17).arg(place.location.y(), 0, 'g', 17);
+            const auto projected = RouteProjection::ontoSegment({place.location.y(), place.location.x()},
+                                                                 m_route.at(match.routeIndex - 1),
+                                                                 m_route.at(match.routeIndex));
+            const auto &end = m_route.at(match.routeIndex);
+            const double tail = projected.coordinate.distanceTo({end.y(), end.x()});
+            const double distance = std::max(0.0, m_planner->distanceToRoutePoint(match.routeIndex) - tail);
+            int &state = m_announcementStates[key];
+            if (state == 1 && distance <= m_planner->pointAnnouncementRadius(speed, 15)) {
+                state = 2;
+                if (reached.size() < 3)
+                    reached.append(place.title);
+            } else if (state == 0 && distance <= m_planner->pointAnnouncementRadius(speed, 60)) {
+                state = 1;
+                if (approach.isEmpty())
+                    approach.append(place.title);
+            }
+        }
+        if (!audible)
+            return;
+        if (!reached.isEmpty())
+            emit m_planner->speak(tr("You have reached %1.").arg(reached.join(QStringLiteral(", "))));
+        if (!approach.isEmpty())
+            emit m_planner->speak(tr("Approaching %1.").arg(approach.join(QStringLiteral(", "))));
+    };
+    announce(m_waypointMatches, Waypoint, announceWaypoints());
+    announce(m_matches, Favorite, announceFavorites());
+    announce(m_poiMatches, Poi, announcePoi());
 }
 
 void RoutePlaces::publish()
