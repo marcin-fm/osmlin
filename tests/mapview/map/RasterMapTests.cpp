@@ -411,6 +411,8 @@ void MapViewTest::managesOnlineRasterCatalog()
     QVERIFY(!sources.install(QStringLiteral("Invalid URL")));
     QVERIFY(sources.install(QStringLiteral("Survey")));
     QCOMPARE(sources.data(sources.index(0), installedRole).toBool(), true);
+    QCOMPARE(sources.installedSources().size(), 1);
+    QCOMPARE(sources.installedSources().first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("Survey"));
     auto provider = sources.provider(QStringLiteral("Survey"));
     QVERIFY(provider);
     QCOMPARE(sources.provider(QStringLiteral("Survey")), provider);
@@ -428,6 +430,7 @@ void MapViewTest::managesOnlineRasterCatalog()
 
     OnlineRasterSources restored(installed, cache, QUrl::fromLocalFile(xml));
     QCOMPARE(restored.rowCount(), 1);
+    QCOMPARE(restored.installedSources().size(), 1);
     QCOMPARE(restored.data(restored.index(0), installedRole).toBool(), true);
     QVERIFY(restored.provider(QStringLiteral("Survey")));
     QVERIFY(writeCatalog(valid));

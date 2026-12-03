@@ -3245,6 +3245,11 @@ void MapView::setPalette(Palette palette)
     emit paletteChanged();
 }
 
+void MapView::toggleDayNight()
+{
+    setPalette(m_night ? Day : Night);
+}
+
 void MapView::previewMapMode(int mode)
 {
     if (mode < Day || mode > LightSensor || m_previewPalette == mode)

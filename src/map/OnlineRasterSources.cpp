@@ -167,6 +167,17 @@ QHash<int, QByteArray> OnlineRasterSources::roleNames() const
     return {{SourceName, "sourceName"}, {Installed, "installed"}, {SourceId, "sourceId"}};
 }
 
+QVariantList OnlineRasterSources::installedSources() const
+{
+    QVariantList result;
+    for (const auto &entry : m_rows) {
+        if (!entry->pluginId.isEmpty() || m_installed.contains(entry))
+            result.append(QVariantMap{{QStringLiteral("id"), entry->id()},
+                                      {QStringLiteral("name"), entry->source->name}});
+    }
+    return result;
+}
+
 void OnlineRasterSources::refresh()
 {
     if (m_reply)

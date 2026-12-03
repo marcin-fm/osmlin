@@ -178,12 +178,12 @@ public:
     QString localBaseTitle() const;
     QString localOverlayTitle() const;
     QString localUnderlayTitle() const;
-    QUrl localRasterSource(RasterRole role) const;
+    Q_INVOKABLE QUrl localRasterSource(RasterRole role) const;
     Q_INVOKABLE bool setLocalRasterSource(RasterRole role, const QUrl &path);
     QString onlineBaseTitle() const;
     QString onlineOverlayTitle() const;
     QString onlineUnderlayTitle() const;
-    QString onlineRasterSource(RasterRole role) const;
+    Q_INVOKABLE QString onlineRasterSource(RasterRole role) const;
     Q_INVOKABLE bool setOnlineRasterSource(RasterRole role, OnlineRasterSources *catalog, const QString &name);
     bool rasterOverlay() const { return m_rasterLayers.overlay; }
     bool rasterUnderlay() const { return m_rasterLayers.underlay; }
@@ -253,6 +253,7 @@ public:
     void setRecorder(TrackRecorder *recorder);
     Palette palette() const;
     void setPalette(Palette palette);
+    Q_INVOKABLE void toggleDayNight();
     Q_INVOKABLE void previewMapMode(int mode);
     Q_INVOKABLE void endMapModePreview();
     bool nightColors() const { return m_night; }

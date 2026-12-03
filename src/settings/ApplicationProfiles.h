@@ -105,6 +105,8 @@ public:
     Q_INVOKABLE void setNavigationQuickActionConfirmStop(bool confirm);
     Q_INVOKABLE QVariantMap gpxSimulationQuickAction() const;
     Q_INVOKABLE void setGpxSimulationQuickAction(const QVariantMap &options);
+    Q_INVOKABLE bool mapQuickActionShowsDialog(const QString &id) const;
+    Q_INVOKABLE void setMapQuickActionShowsDialog(const QString &id, bool show);
     Q_PROPERTY(int radiusRulerMode READ radiusRulerMode WRITE setRadiusRulerMode NOTIFY widgetsChanged FINAL)
     int radiusRulerMode() const;
     Q_INVOKABLE void setRadiusRulerMode(int mode);
