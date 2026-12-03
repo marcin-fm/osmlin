@@ -331,23 +331,36 @@ QQC.Pane {
             }
         }
 
-        QQC.Label {
-            id: openingHoursLabel
-            objectName: "poiOpeningHours"
+        RowLayout {
             Layout.fillWidth: true
             visible: (panel.osmPoi.openingHours ?? "").length > 0
-            textFormat: Text.PlainText
-            text: {
-                if (!visible)
-                    return ""
-                const hours = qsTr("Opening hours: %1").arg(panel.osmPoi.openingHours)
-                if (typeof panel.osmPoi.openNow !== "boolean")
-                    return hours
-                return (panel.osmPoi.openNow ? qsTr("Open now") : qsTr("Closed now")) + "\n" + hours
+            QQC.Label {
+                id: openingHoursLabel
+                objectName: "poiOpeningHours"
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: {
+                    if (!visible)
+                        return ""
+                    const hours = qsTr("Opening hours: %1").arg(panel.osmPoi.openingHours)
+                    if (typeof panel.osmPoi.openNow !== "boolean")
+                        return hours
+                    return (panel.osmPoi.openNow ? qsTr("Open now") : qsTr("Closed now")) + "\n" + hours
+                }
+                wrapMode: Text.Wrap
+                TapHandler {
+                    onLongPressed: panel.copyRequested(openingHoursLabel.text)
+                }
             }
-            wrapMode: Text.Wrap
-            TapHandler {
-                onLongPressed: panel.copyRequested(openingHoursLabel.text)
+            QQC.ToolButton {
+                objectName: "copyPoiOpeningHours"
+                text: qsTr("Copy opening hours")
+                Accessible.name: text
+                icon.name: "edit-copy"
+                display: QQC.AbstractButton.IconOnly
+                QQC.ToolTip.visible: hovered
+                QQC.ToolTip.text: text
+                onClicked: panel.copyRequested(openingHoursLabel.text)
             }
         }
 

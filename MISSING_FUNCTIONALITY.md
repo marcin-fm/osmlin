@@ -82,6 +82,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [x] Copy a place’s contact details by holding the contact row.
     - [x] Copy a POI’s displayed opening hours by holding the opening-hours row.
+    - [x] Copy POI opening hours with a named, keyboard-accessible button.
     - [x] Copy a named place's name from the share dialog.
     - [x] Copy a saved favorite's address from the share dialog.
     - [x] Copy a full offline search address from the share dialog.

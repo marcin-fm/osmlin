@@ -827,6 +827,16 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QTest::touchEvent(window, touch).press(0, hoursPosition, window);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), hoursText);
     QTest::touchEvent(window, touch).release(0, hoursPosition, window);
+    auto *copyHours = item(QStringLiteral("copyPoiOpeningHours"));
+    QVERIFY(copyHours && copyHours->isVisible());
+    const auto *copyAccessible = QAccessible::queryAccessibleInterface(copyHours);
+    QVERIFY(copyAccessible);
+    QCOMPARE(copyAccessible->role(), QAccessible::Button);
+    QCOMPARE(copyAccessible->text(QAccessible::Name), QStringLiteral("Copy opening hours"));
+    QGuiApplication::clipboard()->clear();
+    copyHours->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), hoursText);
 
     auto *panel = item(QStringLiteral("placePanel"));
     QVERIFY(panel->setProperty("osmPoi", QVariantMap{{QStringLiteral("openingHours"), QStringLiteral("unknown")}}));
@@ -839,6 +849,7 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QTest::touchEvent(window, touch).release(0, unknownPosition, window);
     QVERIFY(panel->setProperty("osmPoi", QVariantMap{}));
     QTRY_VERIFY(!hours()->isVisible());
+    QVERIFY(!copyHours->isVisible());
 }
 
 void MapViewTest::storesCustomPoiFilters()
