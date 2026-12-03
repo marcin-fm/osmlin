@@ -2671,7 +2671,10 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
     connect(this, &MapView::mapAppearanceChanged, this, &MapView::routeLayerChoicesChanged);
     connect(this, &MapView::mapStylesChanged, this, &MapView::routeLayerChoicesChanged);
     connect(this, &MapView::mapAppearanceChanged, this, &MapView::renderAttributeGroupsChanged);
-    connect(this, &MapView::mapStylesChanged, this, &MapView::renderAttributeGroupsChanged);
+    connect(this, &MapView::mapStylesChanged, this, [this] {
+        m_attributeGroupsStyle.clear();
+        emit renderAttributeGroupsChanged();
+    });
     setMirrorVertically(true);
     m_autoFollowTimer.setParent(this);
     m_autoFollowTimer.setObjectName(QStringLiteral("autoFollowTimer"));
@@ -3289,16 +3292,22 @@ void MapView::setRenderOption(const QString &attribute, bool enabled)
 
 QVariantMap MapView::renderAttributeGroups() const
 {
+    const auto name = mapStyle();
+    if (m_attributeGroupsStyle == name)
+        return m_attributeGroups;
+
     const auto style = resolvedStyle();
     if (!style)
         return {};
-    return {
+    m_attributeGroups = {
         {QStringLiteral("details"), MapRenderAttributes::choices(*style, QStringLiteral("details"))},
         {QStringLiteral("hide"), MapRenderAttributes::choices(*style, QStringLiteral("hide"))},
         {QStringLiteral("depth"), MapRenderAttributes::choices(*style, QStringLiteral("depth"))},
         {QStringLiteral("transport"), MapRenderAttributes::choices(*style, QStringLiteral("transport"))},
         {QStringLiteral("other"), MapRenderAttributes::choices(*style, QStringLiteral("other"))}
     };
+    m_attributeGroupsStyle = name;
+    return m_attributeGroups;
 }
 
 QVariantMap MapView::renderAttributes() const

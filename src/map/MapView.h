@@ -543,6 +543,8 @@ private:
     QTimer m_autoFollowTimer;
     MapStyles m_styles;
     std::shared_ptr<const OsmAnd::IMapStyle> resolvedStyle() const;
+    mutable QString m_attributeGroupsStyle;
+    mutable QVariantMap m_attributeGroups;
     QString m_mapStyleError;
     struct RasterLayers {
         bool overlay = false;

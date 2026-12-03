@@ -69,6 +69,7 @@ Kirigami.ApplicationWindow {
     property var backgroundNotifications: null
     property bool notificationUnavailable: true
     property bool quitAfterCancellation: false
+    property bool quitConfirmed: false
     readonly property bool backgroundBusy: map.routePlanner.guiding || map.routePlanner.guidancePaused
         || (recorder !== null && recorder.state !== TrackRecorder.Idle)
         || (downloads !== null && downloads.activity.length > 0)
@@ -78,17 +79,13 @@ Kirigami.ApplicationWindow {
     }
 
     onClosing: function(close) {
-        if (restartForStorage) {
+        if (restartForStorage || quitConfirmed) {
             close.accepted = true
             return
         }
-        close.accepted = false
-        if (quitAfterCancellation)
-            return
-        if (backgroundBusy)
+        close.accepted = !quitAfterCancellation && !backgroundBusy
+        if (!close.accepted && !quitAfterCancellation)
             backgroundCloseDialog.open()
-        else
-            Qt.quit()
     }
 
     function updateBackgroundNotifications() {
@@ -159,7 +156,8 @@ Kirigami.ApplicationWindow {
                     root.show()
                     root.showPassiveNotification(root.downloads.error)
                 } else {
-                    Qt.quit()
+                    root.quitConfirmed = true
+                    root.close()
                 }
             }
         }
@@ -256,7 +254,8 @@ Kirigami.ApplicationWindow {
                         root.quitAfterCancellation = true
                         root.downloads.cancel()
                     } else {
-                        Qt.quit()
+                        root.quitConfirmed = true
+                        root.close()
                     }
                 }
             }
@@ -4448,10 +4447,12 @@ Kirigami.ApplicationWindow {
         }
 
         Rectangle {
+            objectName: "mapZoomPanel"
             anchors.right: parent.right
-            anchors.bottom: placePanel.visible ? placePanel.top
-                : routePanel.visible ? routePanel.top : parent.bottom
-            anchors.margins: Kirigami.Units.largeSpacing
+            anchors.rightMargin: Kirigami.Units.largeSpacing
+            y: Math.max(Kirigami.Units.largeSpacing,
+                        (placePanel.visible ? placePanel.y : routePanel.visible ? routePanel.y : parent.height)
+                        - height - Kirigami.Units.largeSpacing)
             width: zoomControls.implicitWidth
             height: zoomControls.implicitHeight
             color: Kirigami.Theme.backgroundColor

@@ -1583,6 +1583,8 @@ void MapViewTest::savedNavigationTouch()
     QTRY_VERIFY(!planner->guiding() && !planner->guidancePaused());
     QTRY_VERIFY(actions().isEmpty());
     QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+    QVERIFY(window->close());
+    QTRY_VERIFY(!window->isVisible());
 }
 
 void MapViewTest::arrivalParkingTouch()

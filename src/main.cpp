@@ -740,6 +740,7 @@ int main(int argc, char **argv)
                 settings.setValue(runStartKey, QDateTime::currentDateTimeUtc());
                 settings.sync();
                 ranGui = true;
+                app.setQuitOnLastWindowClosed(true);
                 result = app.exec();
                 restartForStorage = window->property("restartForStorage").toBool();
             }
