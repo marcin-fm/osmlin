@@ -395,7 +395,10 @@ if(BUILD_TESTING)
         "${PROJECT_SOURCE_DIR}/tests/offline-maps/live_update_cli_fixture.py" $<TARGET_FILE:osmlin>)
     add_test(NAME startup-backup-recovery COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/backup/startup_backup_recovery.py" $<TARGET_FILE:osmlin>)
+    add_test(NAME desktop-activation COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/tests/desktop_activation.py" $<TARGET_FILE:osmlin>)
     set_tests_properties(live-update-cli startup-backup-recovery PROPERTIES TIMEOUT 150)
+    set_tests_properties(desktop-activation PROPERTIES TIMEOUT 150)
 
     add_executable(osmlin-coordinate-search-test
         tests/search/CoordinateSearchTest.cpp

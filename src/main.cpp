@@ -61,6 +61,12 @@
 #include <QWindow>
 #include <QAccessible>
 #include <QUrl>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QTimer>
 
 #include <OsmAndCore.h>
 #include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
@@ -89,6 +95,9 @@ std::unique_ptr<QTextToSpeech> navigationSpeech(const QString &provider)
 
 int main(int argc, char **argv)
 {
+    // The launcher grants this single-use token to this process, even when it
+    // merely forwards the request to an already-running window.
+    const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");
     // The timer entry point must not require a display server.
     for (int i = 1; i < argc; ++i) {
         if (QByteArray(argv[i]) == "--check-due-live-updates")
@@ -158,7 +167,7 @@ int main(int argc, char **argv)
     const QStringList shortcuts{QStringLiteral("navigate_to_home"), QStringLiteral("navigate_to_work"),
                                 QStringLiteral("start_recording"), QStringLiteral("search"),
                                 QStringLiteral("my_places"), QStringLiteral("navigate_to")};
-    const auto requested = parser.values(shortcutOption);
+    auto requested = parser.values(shortcutOption);
     if (requested.size() > 1 || (!requested.isEmpty() && !shortcuts.contains(requested.first()))) {
         qCritical().noquote() << QObject::tr("Specify one of these launcher actions: %1")
                                     .arg(shortcuts.join(QStringLiteral(", ")));
@@ -171,11 +180,18 @@ int main(int argc, char **argv)
     QUrl backupFile;
     std::optional<GeoLink> link;
     QUrl navigationUrl;
-    for (const auto &argument : parser.positionalArguments()) {
+    auto parseInputs = [&](const QStringList &arguments) -> bool {
+    maps.clear();
+    trackFiles.clear();
+    travelBooks.clear();
+    backupFile.clear();
+    link.reset();
+    navigationUrl.clear();
+    for (const auto &argument : arguments) {
         if (argument.startsWith(QLatin1String("geo:"), Qt::CaseInsensitive)) {
             if (link || !navigationUrl.isEmpty() || !(link = GeoLink::parse(argument))) {
                 qCritical().noquote() << QObject::tr("Specify only one map link, with a valid destination.");
-                return EXIT_FAILURE;
+                return false;
             }
             continue;
         }
@@ -183,7 +199,7 @@ int main(int argc, char **argv)
         if (NavigationLink::matches(url)) {
             if (link || !navigationUrl.isEmpty() || !NavigationLink::parse(url)) {
                 qCritical().noquote() << QObject::tr("Specify only one map link, with a valid destination.");
-                return EXIT_FAILURE;
+                return false;
             }
             navigationUrl = url;
             continue;
@@ -191,7 +207,7 @@ int main(int argc, char **argv)
         const auto localUrl = launchLocalFile(argument);
         if (localUrl.isEmpty()) {
             qCritical().noquote() << QObject::tr("Unsupported URL: %1").arg(argument);
-            return EXIT_FAILURE;
+            return false;
         }
         const QFileInfo file(localUrl.toLocalFile());
         if (file.suffix().compare(QLatin1String("gpx"), Qt::CaseInsensitive) == 0)
@@ -201,7 +217,7 @@ int main(int argc, char **argv)
         else if (PlaceBackup::isImportFileName(file.fileName())) {
             if (!backupFile.isEmpty()) {
                 qCritical().noquote() << QObject::tr("Open one OsmAnd backup at a time.");
-                return EXIT_FAILURE;
+                return false;
             }
             backupFile = localUrl;
         }
@@ -209,8 +225,22 @@ int main(int argc, char **argv)
             maps.append(localUrl);
         else {
             qCritical().noquote() << QObject::tr("Unsupported file type: %1").arg(argument);
-            return EXIT_FAILURE;
+            return false;
         }
+    }
+    return true;
+    };
+    if (!parseInputs(parser.positionalArguments()))
+        return EXIT_FAILURE;
+
+    // Resolve shell-relative filenames in the launching process, not in the owner.
+    QStringList activationArguments;
+    for (const auto &argument : parser.positionalArguments()) {
+        const QUrl url(argument);
+        if (argument.startsWith(QLatin1String("geo:"), Qt::CaseInsensitive) || NavigationLink::matches(url))
+            activationArguments.append(argument);
+        else
+            activationArguments.append(launchLocalFile(argument).toString());
     }
 
     QSettings settings;
@@ -220,9 +250,35 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
     QLockFile instanceLock(QDir(configDir).filePath(QStringLiteral("storage.lock")));
+    const auto socketName = QStringLiteral("osmlin-") + QString::fromLatin1(
+        QCryptographicHash::hash(QFileInfo(configDir).canonicalFilePath().toUtf8(),
+                                 QCryptographicHash::Sha256).toHex());
     if (!instanceLock.tryLock()) {
+        if (!liveUpdateOnly && !parser.isSet(downloadFixtureOption)) {
+            QLocalSocket socket;
+            socket.connectToServer(socketName);
+            if (socket.waitForConnected(5000)) {
+                QJsonArray payload;
+                payload.append(QJsonArray::fromStringList(activationArguments));
+                payload.append(QJsonArray::fromStringList(requested));
+                payload.append(QString::fromUtf8(activationToken));
+                socket.write(QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n');
+                if (socket.waitForBytesWritten(5000) && socket.waitForReadyRead(30000)
+                    && socket.readAll() == "ok\n")
+                    return EXIT_SUCCESS;
+            }
+        }
         qCritical("Another osmlin instance is using the data directory.");
         return EXIT_FAILURE;
+    }
+    QLocalServer activationServer;
+    if (!liveUpdateOnly) {
+        activationServer.setSocketOptions(QLocalServer::UserAccessOption);
+        QLocalServer::removeServer(socketName);
+        if (!activationServer.listen(socketName)) {
+            qCritical("Cannot create the private activation endpoint.");
+            return EXIT_FAILURE;
+        }
     }
     StorageLocation storage(settings, QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     if (storage.pending() || !storage.available()) {
@@ -330,11 +386,6 @@ int main(int argc, char **argv)
         placeBackup.setMetadataFile(dataDir.filePath(QStringLiteral("backup-metadata.json")));
         placeBackup.setSearchHistory(&searchHistory);
         placeBackup.setStyleDirectory(dataDir.filePath(QStringLiteral("rendering")));
-        QStringList importErrors;
-        for (const auto &file : trackFiles) {
-            if (!tracks.importGpx(file))
-                importErrors.append(QObject::tr("%1: %2").arg(file.fileName(), tracks.error()));
-        }
         MapMarkers markers(dataDir.filePath(QStringLiteral("markers.json")), &favorites, &tracks);
         MapLocation location;
         QDBusConnection::systemBus().connect(QStringLiteral("org.freedesktop.login1"),
@@ -388,10 +439,6 @@ int main(int argc, char **argv)
             addDownloadedTravelBook(QUrl::fromLocalFile(offlineMaps.absoluteFilePath(name)));
         HelpContent helpContent(dataDir.filePath(QStringLiteral("help-cache")));
         WeatherForecast weather(settings, dataDir.filePath(QStringLiteral("weather")), {}, nullptr, &profiles);
-        for (const auto &book : travelBooks) {
-            if (!travelGuide.addBook(book))
-                importErrors.append(QObject::tr("%1: %2").arg(book.fileName(), travelGuide.error()));
-        }
         HeartRateSensor heartRateSensor(settings, profiles);
         AntHeartRateSensor antHeartRateSensor;
         AisReceiver aisReceiver(settings);
@@ -579,6 +626,25 @@ int main(int argc, char **argv)
                         location.startUpdates();
                 }
                 auto *window = engine.rootObjects().constFirst();
+                const auto dispatch = [&](bool warm, const QByteArray &token = {}) {
+                QStringList importErrors;
+                for (const auto &file : trackFiles) {
+                    if (!tracks.importGpx(file))
+                        importErrors.append(QObject::tr("%1: %2").arg(file.fileName(), tracks.error()));
+                }
+                for (const auto &book : travelBooks) {
+                    if (!travelGuide.addBook(book))
+                        importErrors.append(QObject::tr("%1: %2").arg(book.fileName(), travelGuide.error()));
+                }
+                if (warm && !maps.isEmpty()) {
+                    QList<QUrl> urls;
+                    for (const auto &entry : maps)
+                        urls.append(entry.toUrl());
+                    for (const auto &entry : downloads.installedMaps())
+                        if (!urls.contains(entry))
+                            urls.append(entry);
+                    map->openMaps(urls);
+                }
                 const bool hasMapLink = link || !navigationUrl.isEmpty();
                 if (!travelBooks.isEmpty() && !travelGuide.books().isEmpty()
                     && !hasMapLink && requested.isEmpty() && trackFiles.isEmpty())
@@ -608,6 +674,69 @@ int main(int argc, char **argv)
                     QMetaObject::invokeMethod(window, "openExternalBackup",
                                               Q_ARG(QVariant, QVariant(backupFile)),
                                               Q_ARG(QVariant, QVariant(backupFile.fileName())));
+                if (warm) {
+                    if (auto *w = qobject_cast<QWindow *>(window)) {
+                        w->show();
+                        w->raise();
+                        // Qt Wayland's requestActivate consumes the standard
+                        // launcher token from the environment synchronously.
+                        const auto previousToken = qgetenv("XDG_ACTIVATION_TOKEN");
+                        if (!token.isEmpty())
+                            qputenv("XDG_ACTIVATION_TOKEN", token);
+                        w->requestActivate();
+                        if (!token.isEmpty()) {
+                            if (previousToken.isEmpty())
+                                qunsetenv("XDG_ACTIVATION_TOKEN");
+                            else
+                                qputenv("XDG_ACTIVATION_TOKEN", previousToken);
+                        }
+                    }
+                }
+                };
+                dispatch(false);
+                const auto acceptActivations = [&] {
+                    while (auto *client = activationServer.nextPendingConnection()) {
+                        client->setParent(&engine);
+                        QTimer::singleShot(5000, client, &QLocalSocket::disconnectFromServer);
+                        QObject::connect(client, &QLocalSocket::disconnected, client, &QObject::deleteLater);
+                        QObject::connect(client, &QLocalSocket::readyRead, client, [&, client] {
+                            if (client->bytesAvailable() > 1024 * 1024) {
+                                client->disconnectFromServer();
+                                return;
+                            }
+                            if (!client->canReadLine())
+                                return;
+                            const auto document = QJsonDocument::fromJson(client->readLine());
+                            const auto payload = document.array();
+                            bool valid = document.isArray() && payload.size() == 3
+                                && payload.at(0).isArray() && payload.at(1).isArray()
+                                && payload.at(2).isString();
+                            QStringList args, actions;
+                            if (valid) {
+                                for (const auto &v : payload.at(0).toArray()) {
+                                    valid = valid && v.isString();
+                                    args.append(v.toString());
+                                }
+                                for (const auto &v : payload.at(1).toArray()) {
+                                    valid = valid && v.isString();
+                                    actions.append(v.toString());
+                                }
+                            }
+                            valid = valid && actions.size() <= 1
+                                && (actions.isEmpty() || shortcuts.contains(actions.first()));
+                            if (valid && parseInputs(args)) {
+                                requested = actions;
+                                dispatch(true, payload.at(2).toString().toUtf8());
+                                client->write("ok\n");
+                            } else {
+                                client->write("error\n");
+                            }
+                            client->disconnectFromServer();
+                        });
+                    }
+                };
+                QObject::connect(&activationServer, &QLocalServer::newConnection, &engine, acceptActivations);
+                acceptActivations();
                 settings.setValue(runStartKey, QDateTime::currentDateTimeUtc());
                 settings.sync();
                 ranGui = true;
@@ -630,6 +759,7 @@ int main(int argc, char **argv)
             qCritical("Could not save settings before restarting. Open osmlin again to retry.");
             return EXIT_FAILURE;
         }
+        activationServer.close();
         instanceLock.unlock();
         if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {})) {
             qCritical("Could not restart osmlin. Open it again to copy the selected storage.");
