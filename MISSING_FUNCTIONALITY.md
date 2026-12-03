@@ -73,10 +73,10 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Clear place history and recent filters together without losing either if a save fails.
   - [ ] Fill remaining search result details and actions.
     - [x] Search saved favorites by name and select them from the results.
-    - [ ] Show alternate names and related offline articles where supplied by the data.
+    - [x] Show alternate names and related offline articles where supplied by the data.
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
-    - [ ] Retrieve matching places by alternate name as well as ranking candidates already found.
+    - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [x] Copy a place’s contact details by holding the contact row.
