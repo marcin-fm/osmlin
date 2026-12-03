@@ -1395,10 +1395,12 @@ void MapViewTest::resumesActiveNavigation()
     // A failed continuation must leave the arrived route and its actions available.
     restored.m_profile = QStringLiteral("car");
     restored.m_maps.clear();
+    const auto arrivedStart = restored.m_start;
     restored.recalculateAfterArrival();
     QTRY_VERIFY(restored.arrivalPending());
     QCOMPARE(restored.state(), RoutePlanner::Ready);
     QVERIFY(!restored.arrivalError().isEmpty());
+    QCOMPARE(restored.m_start, arrivedStart);
     QCOMPARE(restored.nextTarget(), QGeoCoordinate(0.01, 0.02));
     restored.m_profile = RouteProvider::aircraftProfile;
     restored.finishArrival();

@@ -375,7 +375,14 @@ private:
 
     bool m_arrivalPending = false;
     QString m_arrivalError;
-    std::optional<RouteProvider::Route> m_arrivalRouteBeforeRecalculation;
+    struct ArrivalRecalculationSnapshot {
+        RouteProvider::Route route;
+        QList<RouteProvider::Route> alternatives;
+        QPointF start;
+        QGeoPositionInfo trackStart;
+        QList<QPointF> stops;
+    };
+    std::optional<ArrivalRecalculationSnapshot> m_arrivalBeforeRecalculation;
 
     QList<QUrl> m_maps;
     QPointF m_start;

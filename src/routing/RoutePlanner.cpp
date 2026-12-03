@@ -122,19 +122,27 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent)
         if (m_discardCalculation)
             return;
 
-        if (m_arrivalRouteBeforeRecalculation) {
+        if (m_arrivalBeforeRecalculation) {
             const auto result = m_worker.result();
             if (!result.error.isEmpty()) {
-                m_route = std::move(*m_arrivalRouteBeforeRecalculation);
-                m_arrivalRouteBeforeRecalculation.reset();
+                auto previous = std::move(*m_arrivalBeforeRecalculation);
+                m_arrivalBeforeRecalculation.reset();
+                m_route = std::move(previous.route);
+                m_routeChoices = std::move(previous.alternatives);
+                m_start = previous.start;
+                m_trackStart = previous.trackStart;
+                const bool stopsChangedDuringRecalculation = m_stops != previous.stops;
+                m_stops = std::move(previous.stops);
                 m_resuming = false;
                 m_arrivalError = result.error;
                 setState(Ready);
                 emit routeChanged();
+                if (stopsChangedDuringRecalculation)
+                    emit stopsChanged();
                 setArrivalPending(true);
                 return;
             }
-            m_arrivalRouteBeforeRecalculation.reset();
+            m_arrivalBeforeRecalculation.reset();
         }
         if (m_rerouting) {
             finishReroute(m_worker.result());
@@ -1895,7 +1903,7 @@ void RoutePlanner::stopGuidance()
 {
     m_gpsLostTimer.stop();
     m_gpsLost = false;
-    m_arrivalRouteBeforeRecalculation.reset();
+    m_arrivalBeforeRecalculation.reset();
     m_arrivalError.clear();
     setArrivalPending(false);
     m_resumePending = false;
@@ -1960,7 +1968,8 @@ void RoutePlanner::recalculateAfterArrival()
     if (!m_arrivalPending || (!m_destinationSet && !followingTrack()) || !m_latestFix.isValid())
         return;
     m_arrivalError.clear();
-    m_arrivalRouteBeforeRecalculation = m_route;
+    m_arrivalBeforeRecalculation = ArrivalRecalculationSnapshot{
+        m_route, m_routeChoices, m_start, m_trackStart, m_stops};
     setArrivalPending(false);
     if (followingTrack())
         m_trackStart = m_latestFix;
