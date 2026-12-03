@@ -224,7 +224,7 @@ The source-port phase is complete when every item is checked and the final pass 
     - [x] Build an x86-64 Fedora RPM with native libraries, runtime dependencies, and desktop and MIME integration.
     - [ ] Verify the package on a physical Phosh phone and provide a package for its architecture.
   - [x] Preserve user data when reinstalling or removing the Fedora RPM.
-  - [ ] Verify user data survives an upgrade between different package versions.
+  - [x] Verify user data survives an upgrade between different package versions.
 - [ ] **Add missing external controls and dashboard actions** — Android [key commands](../OsmAnd/OsmAnd/src/net/osmand/plus/keyevent/commands/), [dashboard](../OsmAnd/OsmAnd/src/net/osmand/plus/dashboard/); osmlin [DashboardPage](qml/widgets/DashboardPage.qml).
   - [ ] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [ ] Complete dashboard card configuration and links to their owning screens.
