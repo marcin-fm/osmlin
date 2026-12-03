@@ -932,6 +932,10 @@ void MapViewTest::retriesOfflineDownloadAfterRestartWithTouch()
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QVERIFY(downloads.recoverableDownload().isEmpty());
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("New_region.obf"))));
+    // Let queued renderer reports release their OBF collections before the
+    // application starts destroying its event queue.
+    delete window;
+    QCoreApplication::processEvents();
 }
 
 void MapViewTest::activatesNewDownloadOnPhone()
