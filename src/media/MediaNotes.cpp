@@ -341,6 +341,34 @@ void MediaNotes::setGridView(bool gridView)
     emit gridViewChanged();
 }
 
+int MediaNotes::portraitGridColumns() const
+{
+    const int columns = m_settings.value(QStringLiteral("mediaNotes/portraitGridColumns")).toInt();
+    return columns >= 2 && columns <= 5 ? columns : 0;
+}
+
+void MediaNotes::setPortraitGridColumns(int columns)
+{
+    if (columns < 2 || columns > 5 || columns == portraitGridColumns())
+        return;
+    m_settings.setValue(QStringLiteral("mediaNotes/portraitGridColumns"), columns);
+    emit gridColumnsChanged();
+}
+
+int MediaNotes::landscapeGridColumns() const
+{
+    const int columns = m_settings.value(QStringLiteral("mediaNotes/landscapeGridColumns")).toInt();
+    return columns >= 4 && columns <= 8 ? columns : 0;
+}
+
+void MediaNotes::setLandscapeGridColumns(int columns)
+{
+    if (columns < 4 || columns > 8 || columns == landscapeGridColumns())
+        return;
+    m_settings.setValue(QStringLiteral("mediaNotes/landscapeGridColumns"), columns);
+    emit gridColumnsChanged();
+}
+
 QString MediaNotes::visibilityKey() const
 {
     return QStringLiteral("profiles/%1/mediaNotes/showOnMap").arg(m_profiles.active());

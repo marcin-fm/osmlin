@@ -55,6 +55,24 @@ void MapViewTest::managesMediaNotes()
     const auto library = directory.filePath(QStringLiteral("avnotes"));
     ApplicationProfiles profiles(settings);
     MediaNotes notes(library, settings, profiles);
+    QCOMPARE(notes.portraitGridColumns(), 0);
+    QCOMPARE(notes.landscapeGridColumns(), 0);
+    notes.setPortraitGridColumns(5);
+    notes.setLandscapeGridColumns(8);
+    notes.setPortraitGridColumns(1);
+    notes.setLandscapeGridColumns(9);
+    QCOMPARE(notes.portraitGridColumns(), 5);
+    QCOMPARE(notes.landscapeGridColumns(), 8);
+    settings.sync();
+    {
+        QSettings reopenedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        ApplicationProfiles reopenedProfiles(reopenedSettings);
+        MediaNotes reopenedGrid(library, reopenedSettings, reopenedProfiles);
+        QCOMPARE(reopenedGrid.portraitGridColumns(), 5);
+        QCOMPARE(reopenedGrid.landscapeGridColumns(), 8);
+        reopenedGrid.setPortraitGridColumns(2);
+        QCOMPARE(reopenedGrid.landscapeGridColumns(), 8);
+    }
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     notes.setFavorites(&favorites);
     QSignalSpy updates(&notes, &MediaNotes::notesChanged);
