@@ -39,6 +39,7 @@ private slots:
     void updatesOpenMapOnPhone();
     void searchesOfflineMapsOnPhone();
     void searchesNamedPointsOfInterest();
+    void showsPoiNamesWithTouch();
     void opensCoordinateResultWithTouch();
     void parsesGeoLinks();
     void opensGeoLinksOnPhone();

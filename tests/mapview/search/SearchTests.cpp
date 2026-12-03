@@ -150,6 +150,42 @@ void MapViewTest::searchesNamedPointsOfInterest()
         foundPoi |= search.data(search.index(row), role).toString().startsWith(QStringLiteral("Biergarten"))
             && !search.data(search.index(row), search.roleNames().key("categorySuggestion")).toBool();
     QVERIFY(foundPoi);
+    // Eiffel's English name is in the OBF name index, not its French native
+    // name. This exercises retrieval, rather than only ranking a found POI.
+    const auto eiffel = searchMap(QStringLiteral("eiffel"), directory);
+    QVERIFY(eiffel.isLocalFile());
+    auto paris = std::make_shared<OsmAnd::ObfsCollection>();
+    paris->addFile(QFileInfo(eiffel.toLocalFile()));
+    MapSearch multilingual;
+    multilingual.setCenter(QPointF(2.2945, 48.8584));
+    multilingual.setCollection(paris);
+    multilingual.setQuery(QStringLiteral("Eiffel Tower"));
+    QTRY_VERIFY(!multilingual.busy());
+    bool foundTower = false;
+    for (int row = 0; row < multilingual.rowCount(); ++row) {
+        const auto names = multilingual.osmPoi(row).value(QStringLiteral("names")).toMap();
+        if (names.value(QString()).toString() == QLatin1String("Tour Eiffel")
+            && names.value(QStringLiteral("en")).toString() == QLatin1String("Eiffel Tower"))
+            foundTower = true;
+    }
+    QVERIFY(foundTower);
+    multilingual.setQuery(QString::fromUtf8("Ајфелов торањ"));
+    QTRY_VERIFY(!multilingual.busy());
+    bool foundAlternate = false;
+    for (int row = 0; row < multilingual.rowCount(); ++row) {
+        const auto details = multilingual.osmPoi(row);
+        if (details.value(QStringLiteral("names")).toMap().value(QString()).toString() == QLatin1String("Tour Eiffel")
+            && details.value(QStringLiteral("alternateNames")).toMap().value(QStringLiteral("sr")).toString()
+                == QString::fromUtf8("Ајфелов торањ"))
+            foundAlternate = true;
+    }
+    QVERIFY(foundAlternate);
+    multilingual.setQuery(QStringLiteral("No such Eiffel landmark 927461"));
+    QTRY_VERIFY(!multilingual.busy());
+    for (int row = 0; row < multilingual.rowCount(); ++row) {
+        const auto names = multilingual.osmPoi(row).value(QStringLiteral("names")).toMap();
+        QVERIFY(names.value(QString()).toString() != QLatin1String("Tour Eiffel"));
+    }
     QVERIFY(search.canSearchMore());
     const auto namedCount = search.rowCount();
     search.searchMore();
@@ -600,6 +636,86 @@ void MapViewTest::searchesFavoritesWithTouch()
     tap("searchResult");
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("River walk"));
+}
+
+void MapViewTest::showsPoiNamesWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("eiffel"), directory);
+    QVERIFY(file.isLocalFile());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    window->showFullScreen();
+    QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QList<QUrl> maps{testMap(), file};
+    map->restoreMaps(maps, QPointF(2.2945, 48.8584), 16);
+    QTRY_COMPARE(map->openedMaps(), maps);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    auto *search = map->search();
+    search->setQuery(QStringLiteral("Eiffel Tower"));
+    QTRY_VERIFY(!search->busy());
+    int tower = -1;
+    for (int row = 0; row < search->rowCount(); ++row) {
+        const auto names = search->osmPoi(row).value(QStringLiteral("names")).toMap();
+        if (names.value(QString()).toString() == QLatin1String("Tour Eiffel")
+            && names.value(QStringLiteral("en")).toString() == QLatin1String("Eiffel Tower")) {
+            tower = row;
+            break;
+        }
+    }
+    QVERIFY(tower >= 0);
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    QVERIFY(list);
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, tower), Q_ARG(int, 2)));
+    QQuickItem *result = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, result),
+                                          Q_ARG(int, tower)) && result && result->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        QVERIFY(item && item->isVisible());
+        revealControl(item);
+        QTest::qWait(100);
+        const auto bounds = item->mapRectToScene(item->boundingRect());
+        QVERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds));
+        for (auto *parent = item->parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip())
+                QVERIFY(parent->mapRectToScene(parent->boundingRect()).contains(bounds));
+        }
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(result);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
+    QTRY_VERIFY(item("poiNames") && item("poiNames")->isVisible());
+    waitForLayers(window);
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-poi-names-before-tap.png"));
+    tap(item("poiNames"));
+    QTRY_VERIFY(item("poiNames")->property("checked").toBool());
+    saveScreenshot(window, QStringLiteral("phone-poi-names-after-tap.png"));
+    QTRY_VERIFY(item("poiName-en") && item("poiName-en")->isVisible());
+    QCOMPARE(item("poiName-en")->property("text").toString(), QStringLiteral("en: Eiffel Tower"));
+    revealControl(item("poiName-en"));
+    saveScreenshot(window, QStringLiteral("phone-poi-names.png"));
+    tap(item("poiNames"));
+    QTRY_VERIFY(item("poiAlternateNames") && item("poiAlternateNames")->isVisible());
+    tap(item("poiAlternateNames"));
+    QTRY_VERIFY(item("poiAlternateName-sr") && item("poiAlternateName-sr")->isVisible());
+    QCOMPARE(item("poiAlternateName-sr")->property("text").toString(), QString::fromUtf8("sr: Ајфелов торањ"));
+    saveScreenshot(window, QStringLiteral("phone-poi-alternate-names.png"));
 }
 
 void MapViewTest::searchesPoiCategoriesWithTouch()
