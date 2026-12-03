@@ -81,6 +81,13 @@
 <message><source>Apply filters</source><translation>Filter anwenden</translation></message>
 <message><source>Clear filters</source><translation>Filter zurücksetzen</translation></message>
 <message><source>Clear tile cache</source><translation>Kachel-Zwischenspeicher leeren</translation></message>
+<message><source>From (YYYY-MM-DD)</source><translation>Von (JJJJ-MM-TT)</translation></message>
+<message><source>Through (YYYY-MM-DD)</source><translation>Bis einschließlich (JJJJ-MM-TT)</translation></message>
+<message><source>Show Panoramax on the map</source><translation>Panoramax auf der Karte anzeigen</translation></message>
+<message><source>Show Mapillary on the map</source><translation>Mapillary auf der Karte anzeigen</translation></message>
+<message><source>Retry</source><translation>Erneut versuchen</translation></message>
+<message><source>Tile cache: %1 / %2 KiB (memory only)</source><translation>Kachel-Zwischenspeicher: %1 / %2 KiB (nur Arbeitsspeicher)</translation></message>
+<message><source>A Mapillary access token is required. Set OSMLIN_MAPILLARY_ACCESS_TOKEN before starting osmlin.</source><translation>Mapillary benötigt ein Zugriffstoken. Setzen Sie OSMLIN_MAPILLARY_ACCESS_TOKEN vor dem Start von osmlin.</translation></message>
 <message><source>Enter valid dates with the start on or before the end.</source><translation>Gültige Daten eingeben. Das Startdatum darf nicht nach dem Enddatum liegen.</translation></message>
 </context>
 </TS>

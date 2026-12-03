@@ -81,6 +81,13 @@
 <message><source>Apply filters</source><translation>تطبيق عوامل التصفية</translation></message>
 <message><source>Clear filters</source><translation>مسح عوامل التصفية</translation></message>
 <message><source>Clear tile cache</source><translation>مسح ذاكرة التخزين المؤقت لبلاطات الخريطة</translation></message>
+<message><source>From (YYYY-MM-DD)</source><translation>من (YYYY-MM-DD)</translation></message>
+<message><source>Through (YYYY-MM-DD)</source><translation>حتى (YYYY-MM-DD، شاملًا)</translation></message>
+<message><source>Show Panoramax on the map</source><translation>إظهار بانوراماكس على الخريطة</translation></message>
+<message><source>Show Mapillary on the map</source><translation>إظهار Mapillary على الخريطة</translation></message>
+<message><source>Retry</source><translation>إعادة المحاولة</translation></message>
+<message><source>Tile cache: %1 / %2 KiB (memory only)</source><translation>ذاكرة التخزين المؤقت للبلاطات: %1 / %2 كِبيبايت (في الذاكرة فقط)</translation></message>
+<message><source>A Mapillary access token is required. Set OSMLIN_MAPILLARY_ACCESS_TOKEN before starting osmlin.</source><translation>يلزم رمز وصول إلى Mapillary. اضبط OSMLIN_MAPILLARY_ACCESS_TOKEN قبل تشغيل osmlin.</translation></message>
 <message><source>Enter valid dates with the start on or before the end.</source><translation>أدخل تاريخين صالحين على ألا يتجاوز تاريخ البدء تاريخ الانتهاء.</translation></message>
 </context>
 </TS>
