@@ -6,6 +6,8 @@
 #include "map/MapView.h"
 #include "media/MediaCapture.h"
 #include "media/MediaNotes.h"
+#include "offline-maps/MapDownloads.h"
+#include "storage/StorageLocation.h"
 
 #include <QAudioDevice>
 #include <QDir>
@@ -14,6 +16,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QStorageInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -157,6 +160,134 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(notes.removeNote(renamed));
     QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
     QVERIFY(notes.details(renamed).isEmpty());
+}
+
+void MapViewTest::migratesMediaLibrary()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto data = root.filePath(QStringLiteral("data"));
+    const auto destination = root.filePath(QStringLiteral("destination"));
+    QVERIFY(QDir().mkpath(data + QStringLiteral("/avnotes")));
+    QVERIFY(QDir().mkpath(destination));
+    const auto settingsPath = root.filePath(QStringLiteral("settings.ini"));
+    const auto favoritePath = data + QStringLiteral("/favorites.gpx");
+    const QString id = QStringLiteral("River Photo_2024-02-29_09-10-11_wAAAAAAA--_2.JPG");
+    QVERIFY(writeFixture(data + QStringLiteral("/avnotes/") + id, "photo"));
+    const QUrl href(QStringLiteral("osmand://media/") + id);
+    QString moved;
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation storage(settings, data);
+        ApplicationProfiles profiles(settings);
+        MediaNotes notes(storage.mediaPath(), settings, profiles);
+        Favorites favorites(favoritePath);
+        notes.setFavorites(&favorites);
+        QVERIFY(favorites.add(QStringLiteral("Home"), QStringLiteral("Trip"), QPointF(1, 2)));
+        QVERIFY(notes.attachToFavorite(id, 0, favorites.favoriteDetails(0)));
+        QVERIFY(storage.schedule(QUrl::fromLocalFile(destination), true));
+        QCOMPARE(storage.mediaPath(), data + QStringLiteral("/avnotes"));
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation storage(settings, data);
+        QVERIFY(storage.pending());
+        QVERIFY2(storage.migrate(), qPrintable(storage.error()));
+        moved = storage.mediaPath();
+        QVERIFY(QFileInfo::exists(data + QStringLiteral("/avnotes/") + id));
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation storage(settings, data);
+        QCOMPARE(storage.mediaPath(), moved);
+        QVERIFY(!storage.pending());
+        ApplicationProfiles profiles(settings);
+        MediaNotes notes(storage.mediaPath(), settings, profiles);
+        Favorites favorites(favoritePath);
+        notes.setFavorites(&favorites);
+        QVERIFY(favorites.hasMediaLink(href));
+        QCOMPARE(notes.notes().size(), 1);
+        QCOMPARE(notes.localUrl(id).toLocalFile(), moved + QLatin1Char('/') + id);
+        QVERIFY(notes.renameNote(id, QStringLiteral("Other")).isEmpty());
+        QVERIFY(!notes.removeNote(id));
+        const auto source = root.filePath(QStringLiteral("new.jpg"));
+        QVERIFY(writeFixture(source, "new"));
+        settings.setValue(QStringLiteral("storage/mediaDevice"), QByteArray("wrong-device"));
+        notes.refresh();
+        QCOMPARE(notes.notes().size(), 1);
+        QVERIFY(!notes.importFile(QUrl::fromLocalFile(source)));
+        QVERIFY(!QFileInfo::exists(moved + QStringLiteral("/new.jpg")));
+        QVERIFY(notes.localUrl(id).isEmpty());
+        QVERIFY(QFile::remove(moved + QLatin1Char('/') + id));
+        QVERIFY(QDir().rmdir(moved));
+        QVERIFY(!notes.importFile(QUrl::fromLocalFile(source)));
+        QVERIFY(!QFileInfo::exists(moved));
+        QVERIFY(QDir().mkpath(moved));
+        QVERIFY(writeFixture(moved + QLatin1Char('/') + id, "photo"));
+        settings.setValue(QStringLiteral("storage/mediaDevice"), QStorageInfo(moved).device());
+        notes.refresh();
+        QCOMPARE(notes.localUrl(id).toLocalFile(), moved + QLatin1Char('/') + id);
+    }
+}
+
+void MapViewTest::selectsMediaStorageWithTouch()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QSettings firstRunSettings;
+    firstRunSettings.remove(QStringLiteral("firstRun"));
+    firstRunSettings.sync();
+    const auto data = root.filePath(QStringLiteral("data"));
+    const auto destination = root.filePath(QStringLiteral("destination"));
+    QVERIFY(QDir().mkpath(data));
+    QVERIFY(QDir().mkpath(destination));
+    QSettings settings(root.filePath(QStringLiteral("storage.ini")), QSettings::IniFormat);
+    StorageLocation storage(settings, data);
+    MapDownloads downloads(data, QUrl::fromLocalFile(root.filePath(QStringLiteral("missing.gz"))));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                 {QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    tap(manual());
+    waitForLayers(window);
+    const auto storageButton = [window] { return sceneItem(window->contentItem(), "firstRunMapsStorage"); };
+    QTRY_VERIFY(storageButton() && storageButton()->isVisible());
+    revealControl(storageButton());
+    tap(storageButton());
+    QTRY_VERIFY(window->findChild<QObject *>("storageLocationPage"));
+    const auto choose = [window] { return sceneItem(window->contentItem(), "chooseMediaLocation"); };
+    QTRY_VERIFY(choose() && choose()->isVisible());
+    revealControl(choose());
+    QTest::qWait(500);
+    tap(choose());
+    auto *chooser = window->findChild<QObject *>("storageFolderChooser");
+    QVERIFY(chooser);
+    QTRY_VERIFY(chooser->property("visible").toBool());
+    QVERIFY(chooser->setProperty("currentFolder", QUrl::fromLocalFile(destination)));
+    QVERIFY(QMetaObject::invokeMethod(chooser, "accept"));
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+    QTRY_VERIFY2(storage.pending(), qPrintable(storage.error()));
+    QVERIFY(settings.value(QStringLiteral("storage/pendingMedia")).toBool());
+    saveScreenshot(window, QStringLiteral("phone-media-storage-pending.png"));
+    const auto cancel = [window] { return sceneItem(window->contentItem(), "cancelScheduledStorage"); };
+    QTRY_VERIFY(cancel() && cancel()->isVisible());
+    revealControl(cancel());
+    QTest::qWait(300);
+    tap(cancel());
+    QTRY_VERIFY(!storage.pending());
 }
 
 static void exerciseAudioNoteWithTouch(const QAudioDevice &device)

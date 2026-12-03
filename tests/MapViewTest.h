@@ -274,6 +274,8 @@ private slots:
     void opensPluginUpdateWithTouch();
     void togglesPluginStylesWithTouch();
     void managesMediaNotes();
+    void migratesMediaLibrary();
+    void selectsMediaStorageWithTouch();
     void decodesPanoramaxTiles();
     void decodesMapillaryTiles();
     void loadsMapillaryWithFilters();

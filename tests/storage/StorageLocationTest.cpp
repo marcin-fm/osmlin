@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QStorageInfo>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -14,6 +15,7 @@ private slots:
     void interruptedCopyCanRetryAfterReopen();
     void separateMediaSurvivesDataMove();
     void rejectsUnavailableAndReentrantChanges();
+    void mediaFailureAndRetry();
 };
 
 static void put(const QString &path, const QByteArray &data)
@@ -155,6 +157,40 @@ void StorageLocationTest::rejectsUnavailableAndReentrantChanges()
     });
     QVERIFY(location.migrate());
     QVERIFY(checked);
+}
+
+void StorageLocationTest::mediaFailureAndRetry()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir().mkpath(root.path() + "/data/avnotes"));
+    QVERIFY(QDir().mkpath(root.path() + "/destination"));
+    const auto source = root.path() + "/data/avnotes/note.jpg";
+    put(source, QByteArray(2 * 1024 * 1024, 'x'));
+    const auto settingsPath = root.path() + "/settings.ini";
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation location(settings, root.path() + "/data");
+        QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), true));
+        QObject::connect(&location, &StorageLocation::changed, &location, [&] {
+            if (location.busy()) location.cancelCopy();
+        });
+        QVERIFY(!location.migrate());
+        QVERIFY(location.pending());
+        QCOMPARE(location.mediaPath(), root.path() + "/data/avnotes");
+        QVERIFY(QFileInfo::exists(source));
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation location(settings, root.path() + "/data");
+        settings.setValue("storage/pendingDevice", QByteArray("wrong-device"));
+        QVERIFY(!location.migrate());
+        QVERIFY(location.pending());
+        QCOMPARE(location.mediaPath(), root.path() + "/data/avnotes");
+        settings.setValue("storage/pendingDevice", QStorageInfo(root.path() + "/destination").device());
+        QVERIFY2(location.migrate(), qPrintable(location.error()));
+        QCOMPARE(QFileInfo(location.mediaPath() + "/note.jpg").size(), qint64(2 * 1024 * 1024));
+        QVERIFY(QFileInfo::exists(source));
+    }
 }
 
 QTEST_GUILESS_MAIN(StorageLocationTest)

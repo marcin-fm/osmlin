@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as QQC
-import QtQuick.Dialogs
+import QtCore
+import Qt.labs.folderlistmodel
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Osmlin
@@ -16,10 +17,56 @@ Kirigami.ScrollablePage {
         icon.name: "window-close"
         onTriggered: page.closeRequested()
     }]
-    FolderDialog {
+    QQC.Dialog {
         id: chooser
+        objectName: "storageFolderChooser"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 24, 600)
+        height: Math.min(parent.height - 24, 720)
+        modal: true
         title: page.selectingMedia ? qsTr("Choose media storage") : qsTr("Choose data storage")
-        onAccepted: page.storage.schedule(selectedFolder, page.selectingMedia)
+        property url currentFolder: StandardPaths.writableLocation(StandardPaths.HomeLocation)
+        onAccepted: page.storage.schedule(currentFolder, page.selectingMedia)
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WrapAnywhere
+                text: chooser.currentFolder.toString().replace(/^file:\/\//, "")
+            }
+            QQC.Button {
+                text: qsTr("Parent folder")
+                enabled: folders.parentFolder.toString().length > 0
+                onClicked: chooser.currentFolder = folders.parentFolder
+            }
+            QQC.ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                ListView {
+                    clip: true
+                    model: FolderListModel {
+                        id: folders
+                        folder: chooser.currentFolder
+                        showDirs: true
+                        showFiles: false
+                        showDotAndDotDot: false
+                        sortField: FolderListModel.Name
+                    }
+                    delegate: QQC.ItemDelegate {
+                        required property string fileName
+                        required property url fileUrl
+                        width: ListView.view.width
+                        text: fileName
+                        onClicked: chooser.currentFolder = fileUrl
+                    }
+                }
+            }
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel | QQC.DialogButtonBox.Ok
+            onAccepted: chooser.accept()
+            onRejected: chooser.reject()
+        }
     }
     ColumnLayout {
         width: page.availableWidth
@@ -48,6 +95,7 @@ Kirigami.ScrollablePage {
             text: qsTr("A location change is scheduled for the next start.")
         }
         QQC.Button {
+            objectName: "cancelScheduledStorage"
             visible: page.storage.pending
             text: qsTr("Cancel scheduled change")
             onClicked: page.storage.cancelPending()
