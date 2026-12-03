@@ -119,6 +119,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
+    - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
   - [ ] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [ ] Add remaining map style, orientation and layer actions.
@@ -132,6 +133,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 - [x] **Extend travel guides** — Android [wikivoyage](../OsmAnd/OsmAnd/src/net/osmand/plus/wikivoyage/); osmlin [TravelGuide](src/articles/TravelGuide.cpp), [TravelArticlePage](qml/articles/TravelArticlePage.qml).
   - [x] Complete article navigation and linked content.
     - [x] Follow linked articles and GPX routes while retaining article context.
+      - [x] Restore the linked travel-reader stack, guide tab and search text after returning from the map.
     - [x] Handle article images and unavailable linked media.
   - [x] Finish saved destinations and regional downloads.
     - [x] Reopen a saved destination's route after restart without the originating book.
