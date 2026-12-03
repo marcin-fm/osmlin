@@ -767,6 +767,36 @@ void MapViewTest::downloadsWeatherWithTouch()
     QVERIFY(!QFileInfo::exists(path));
 }
 
+void MapViewTest::separatesWeatherPackageSources()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("mixed.tifsqlite"));
+    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_WEATHER_FIXTURE), path));
+    {
+        const auto connection = QStringLiteral("mixed-weather-fixture");
+        const auto remove = qScopeGuard([&] { QSqlDatabase::removeDatabase(connection); });
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(path);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("ALTER TABLE tiles ADD COLUMN source TEXT")));
+        QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET source='gfs'")));
+        QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET source='ecmwf' WHERE forecastdate=(SELECT MAX(forecastdate) FROM tiles)")));
+    }
+    QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
+    WeatherForecast weather(settings);
+    QVERIFY(weather.openForecast(QUrl::fromLocalFile(path), false));
+    QTRY_VERIFY(!weather.busy());
+    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+    QCOMPARE(weather.times().size(), 1);
+    QCOMPARE(weather.times().first().toDateTime().toMSecsSinceEpoch(), 1742472000000LL);
+    QVERIFY(weather.openForecast(QUrl::fromLocalFile(path), true));
+    QTRY_VERIFY(!weather.busy());
+    QVERIFY2(!weather.error().isEmpty(), "An unaligned ECMWF frame must not replace the GFS forecast");
+    QCOMPARE(weather.times().first().toDateTime().toMSecsSinceEpoch(), 1742472000000LL);
+}
+
 void MapViewTest::managesOfflineWeatherForecast()
 {
     QTemporaryDir directory;

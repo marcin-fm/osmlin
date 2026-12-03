@@ -897,14 +897,52 @@ WeatherForecast::Layer WeatherForecast::layer() const
 WeatherForecast::Forecast WeatherForecast::load(const QString &path, bool ecmwf)
 {
     const auto source = weatherSource(ecmwf);
-    const auto times = forecastTimes(path, source);
+    // Android's regional package may contain both forecast models. Native
+    // import keys tiles by forecastdate and would otherwise mix the models.
+    // Work on a private copy so neither import nor filtering touches the source.
+    QTemporaryDir filtered;
+    if (!filtered.isValid())
+        return {};
+    const auto filteredPath = filtered.filePath(QStringLiteral("forecast.sqlite"));
+    sqlite3 *inputRaw = nullptr, *outputRaw = nullptr;
+    const int openedInput = sqlite3_open_v2(QFile::encodeName(path).constData(), &inputRaw, SQLITE_OPEN_READONLY, nullptr);
+    const std::unique_ptr<sqlite3, decltype(&sqlite3_close)> input(inputRaw, sqlite3_close);
+    if (openedInput != SQLITE_OK)
+        return {};
+    const int openedOutput = sqlite3_open_v2(QFile::encodeName(filteredPath).constData(), &outputRaw,
+                                             SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+    const std::unique_ptr<sqlite3, decltype(&sqlite3_close)> output(outputRaw, sqlite3_close);
+    if (openedOutput != SQLITE_OK)
+        return {};
+    auto *backup = sqlite3_backup_init(output.get(), "main", input.get(), "main");
+    if (!backup)
+        return {};
+    const int copied = sqlite3_backup_step(backup, -1);
+    const int finished = sqlite3_backup_finish(backup);
+    if (copied != SQLITE_DONE || finished != SQLITE_OK)
+        return {};
+    sqlite3_stmt *raw = nullptr;
+    if (sqlite3_prepare_v2(output.get(), "SELECT source FROM tiles LIMIT 0", -1, &raw, nullptr) == SQLITE_OK) {
+        sqlite3_finalize(raw);
+        raw = nullptr;
+        if (sqlite3_prepare_v2(output.get(), "DELETE FROM tiles WHERE source IS NULL OR lower(source) != ?",
+                               -1, &raw, nullptr) != SQLITE_OK)
+            return {};
+        const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(raw, sqlite3_finalize);
+        sqlite3_bind_text(statement.get(), 1, ecmwf ? "ecmwf" : "gfs", -1, SQLITE_STATIC);
+        if (sqlite3_step(statement.get()) != SQLITE_DONE)
+            return {};
+    } else {
+        sqlite3_finalize(raw);
+    }
+    const auto times = forecastTimes(filteredPath, source);
     if (times.isEmpty())
         return {};
     auto manager = createManager(std::make_shared<QTemporaryDir>(), std::make_shared<OsmAnd::WebClient>(), source);
     if (!manager)
         return {};
     manager->networkAccessAllowed = false;
-    if (!manager->importDbCache(path))
+    if (!manager->importDbCache(filteredPath))
         return {};
     return {std::move(manager), path, times, ecmwf};
 }

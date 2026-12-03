@@ -255,6 +255,7 @@ private slots:
     void terrainZoomRangeModel();
     void terrainOpacityProfiles();
     void managesOfflineWeatherForecast();
+    void separatesWeatherPackageSources();
     void playsOfflineWeatherForecast();
     void weatherOpacityIsProfileScoped();
     void downloadsWeatherForecast();
