@@ -679,6 +679,12 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
     tap(sceneCenter(item("selectAllMediaNotes")));
     QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
+    QTRY_COMPARE(item("selectAllMediaNotes")->property("text").toString(), QStringLiteral("Deselect all"));
+    tap(sceneCenter(item("selectAllMediaNotes")));
+    QTRY_VERIFY(!item("deleteMediaSelection")->isEnabled());
+    QTRY_COMPARE(item("selectAllMediaNotes")->property("text").toString(), QStringLiteral("Select all"));
+    tap(sceneCenter(item("selectAllMediaNotes")));
+    QTRY_VERIFY(item("deleteMediaSelection")->isEnabled());
     tap(sceneCenter(item("deleteMediaSelection")));
     QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
     QTest::keyClick(window, Qt::Key_Escape);

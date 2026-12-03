@@ -35,6 +35,8 @@ Kirigami.ScrollablePage {
     readonly property var viewerNotes: visibleNotes.some(item => item.id === noteId)
         ? visibleNotes : mediaNotes.notes
     readonly property int viewerIndex: viewerNotes.findIndex(item => item.id === noteId)
+    readonly property bool allNotesSelected: mediaNotes.notes.length > 0
+        && mediaNotes.notes.every(note => selectedIds.includes(note.id))
     function toggleSelection(id) {
         selectedIds = selectedIds.includes(id) ? selectedIds.filter(item => item !== id)
                                                 : selectedIds.concat([id])
@@ -581,8 +583,10 @@ Kirigami.ScrollablePage {
                 QQC.Button {
                     objectName: "selectAllMediaNotes"
                     visible: page.selecting
-                    text: qsTr("Select all")
-                    onClicked: page.selectedIds = page.mediaNotes.notes.map(note => note.id)
+                    enabled: page.mediaNotes.notes.length > 0
+                    text: page.allNotesSelected ? qsTr("Deselect all") : qsTr("Select all")
+                    onClicked: page.selectedIds = page.allNotesSelected
+                        ? [] : page.mediaNotes.notes.map(note => note.id)
                 }
                 QQC.Button {
                     objectName: "shareMediaSelection"
