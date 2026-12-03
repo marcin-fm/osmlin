@@ -1341,6 +1341,8 @@ Kirigami.ApplicationWindow {
             mapCenter: map.center
             onCloseRequested: root.pageStack.layers.pop()
             onArticleChosen: article => root.pageStack.layers.push(travelArticlePage, {article: article, guides: guides})
+            onSavedArticleRemoved: article => root.showPassiveNotification(
+                qsTr("Article removed"), "long", qsTr("Undo"), () => root.travelGuide.setSaved(article, true))
             Component.onCompleted: {
                 if (returnContext) {
                     const context = returnContext

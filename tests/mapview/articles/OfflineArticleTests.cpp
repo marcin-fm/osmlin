@@ -867,6 +867,26 @@ void MapViewTest::readsTravelGuideWithTouch()
     guide.setSaved(introduction, false);
     guide.removeBook(guide.books().constFirst());
     QCOMPARE(guide.saved().size(), 1);
+    QTRY_VERIFY(item("removeSavedTravelArticle0") && item("removeSavedTravelArticle0")->isVisible());
+    tap("removeSavedTravelArticle0");
+    QTRY_VERIFY(guide.saved().isEmpty());
+    const auto findUndo = [](QQuickItem *parent, const auto &self) -> QQuickItem * {
+        if (parent->isVisible() && parent->property("text").toString() == QStringLiteral("Undo"))
+            return parent;
+        for (auto *child : parent->childItems()) {
+            if (auto *found = self(child, self))
+                return found;
+        }
+        return nullptr;
+    };
+    QQuickItem *undo = nullptr;
+    QTRY_VERIFY((undo = findUndo(window->contentItem(), findUndo)));
+    QVERIFY(!window->grabWindow().isNull());
+    const auto undoPosition = sceneCenter(undo);
+    QTest::touchEvent(window, touch).press(0, undoPosition, window);
+    QTest::touchEvent(window, touch).release(0, undoPosition, window);
+    QTRY_COMPARE(guide.saved().size(), 1);
+    QTRY_VERIFY(item("travelResult0") && item("travelResult0")->isVisible());
     tap("travelResult0");
     QTRY_VERIFY(item("travelArticleBody") && item("travelArticleBody")->isVisible());
     waitForLayers(window);

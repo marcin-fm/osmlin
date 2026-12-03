@@ -18,6 +18,7 @@ Kirigami.ScrollablePage {
     property var travelResources: ({ status: "", items: [] })
     signal closeRequested
     signal articleChosen(var article)
+    signal savedArticleRemoved(var article)
 
     function searchFor(query: string) {
         tabs.currentIndex = 0
@@ -131,19 +132,33 @@ Kirigami.ScrollablePage {
             width: ListView.view.width
             text: modelData.title
             icon.name: "help-contents"
-            contentItem: ColumnLayout {
-                QQC.Label {
+            contentItem: RowLayout {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: row.modelData.title
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: row.modelData.title
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: row.modelData.parent
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
                 }
-                QQC.Label {
-                    Layout.fillWidth: true
-                    visible: text.length > 0
-                    text: row.modelData.parent
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
+                QQC.ToolButton {
+                    objectName: "removeSavedTravelArticle" + row.index
+                    visible: tabs.currentIndex === 1
+                    icon.name: "bookmark-remove"
+                    Accessible.name: qsTr("Remove from saved articles")
+                    onClicked: {
+                        const article = row.modelData
+                        page.guide.setSaved(article, false)
+                        page.savedArticleRemoved(article)
+                    }
                 }
             }
             onClicked: page.articleChosen(modelData)
