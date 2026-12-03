@@ -189,7 +189,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete dynamic download-feed field mappings and retain static entries when a feed fails.
   - [ ] Complete resource cleanup and settings retention on package update, disable and removal.
 - [ ] **Complete weather and terrain** — Android [weather](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/weather/); osmlin [WeatherForecast](src/weather/WeatherForecast.cpp), [WeatherForecastDialog](qml/weather/WeatherForecastDialog.qml).
-  - [ ] Download the named region and its outlying subregions rather than only a map-center area.
+  - [x] Download the named region and its outlying subregions rather than only a map-center area.
   - [ ] Add remaining scheduled refresh and Wi-Fi-only options for regional forecasts.
     - [x] Refresh queued regions with the forecast screen closed.
     - [x] Resume scheduled regional forecasts at startup when the selected forecast file is missing.
