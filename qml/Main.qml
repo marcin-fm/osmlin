@@ -316,6 +316,7 @@ Kirigami.ApplicationWindow {
         { id: "myLocation", name: qsTr("To my location") },
         { id: "search", name: qsTr("Search") },
         { id: "configureMap", name: qsTr("Configure map") },
+        { id: "navigation.view.showhide", name: qsTr("Open navigation view") },
         { id: "nav.startstop", name: qsTr("Start or stop navigation") },
         { id: "nav.resumepause", name: qsTr("Pause or resume navigation") },
         { id: "nav.directions", name: qsTr("Directions from") },
@@ -494,6 +495,11 @@ Kirigami.ApplicationWindow {
         case "myLocation": map.location?.recenter(); break
         case "search": searchAction.trigger(); break
         case "configureMap": configureMapAction.trigger(); break
+        case "navigation.view.showhide":
+            placePanel.dismiss()
+            if (map.routePlanner.state === RoutePlanner.Idle && !map.routePlanner.resumePending)
+                routeAction.trigger()
+            break
         case "favorites.showhide": if (root.profiles) root.profiles.showFavorites = !root.profiles.showFavorites; break
         case "gpx.showhide": root.tracks?.toggleAllShown(); break
         case "tracks.showhide": {

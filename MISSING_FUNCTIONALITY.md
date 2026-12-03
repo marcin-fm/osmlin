@@ -122,7 +122,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [ ] Add remaining map style, orientation and layer actions.
     - [x] Add remaining navigation destination, pause/resume and voice actions.
-    - [ ] Add the interface action to open the navigation view.
+    - [x] Add the interface action to open the navigation view.
     - [x] Add remaining favorite, marker and track actions.
   - [x] Complete development-plugin FPS and zoom widgets where not yet integrated.
 

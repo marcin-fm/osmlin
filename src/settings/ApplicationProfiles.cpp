@@ -997,7 +997,7 @@ QStringList ApplicationProfiles::quickActions() const
                                   QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
                                   QStringLiteral("change.profile.next"), QStringLiteral("change.profile.previous"),
                                   QStringLiteral("nav.autozoom"), QStringLiteral("nav.destination.remove"),
-                                  QStringLiteral("location.simulation")};
+                                  QStringLiteral("location.simulation"), QStringLiteral("navigation.view.showhide")};
     QStringList result;
     const auto saved = m_settings.value(QStringLiteral("quickActions/") + m_active + QStringLiteral("/list")).toStringList();
     for (const auto &id : saved) {
@@ -1026,7 +1026,7 @@ bool ApplicationProfiles::addQuickAction(const QString &id)
                                   QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
                                   QStringLiteral("change.profile.next"), QStringLiteral("change.profile.previous"),
                                   QStringLiteral("nav.autozoom"), QStringLiteral("nav.destination.remove"),
-                                  QStringLiteral("location.simulation")};
+                                  QStringLiteral("location.simulation"), QStringLiteral("navigation.view.showhide")};
     auto actions = quickActions();
     if (!supported.contains(id) || actions.contains(id))
         return false;

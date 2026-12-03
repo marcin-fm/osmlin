@@ -152,7 +152,8 @@ void MapViewTest::persistsQuickActions()
         QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
         QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
         QStringLiteral("nav.autozoom"), QStringLiteral("nav.destination.remove"), QStringLiteral("change.profile.next"),
-        QStringLiteral("change.profile.previous"), QStringLiteral("location.simulation")};
+        QStringLiteral("change.profile.previous"), QStringLiteral("location.simulation"),
+        QStringLiteral("navigation.view.showhide")};
     for (const auto &id : androidNavigation) {
         QVERIFY(placesReloaded.addQuickAction(id));
         QVERIFY(!placesReloaded.addQuickAction(id));
@@ -503,6 +504,21 @@ void MapViewTest::quickMapActions()
     QTRY_VERIFY(QLineF(map->center(), fix).length() < 0.00001);
     QTest::keyClick(window, Qt::Key_N);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routePanel"))->isVisible());
+    auto *planner = map->routePlanner();
+    planner->clear();
+    QVERIFY(profiles.addQuickAction(QStringLiteral("navigation.view.showhide")));
+    const auto openNavigation = [&] {
+        tap(item("quickActionsButton"));
+        QTRY_VERIFY(item("quickActionRun-navigation.view.showhide")
+                    && item("quickActionRun-navigation.view.showhide")->isVisible());
+        tap(item("quickActionRun-navigation.view.showhide"));
+    };
+    openNavigation();
+    QTRY_COMPARE(planner->state(), RoutePlanner::PickStart);
+    planner->choosePoint(fix);
+    QTRY_COMPARE(planner->state(), RoutePlanner::PickDestination);
+    openNavigation();
+    QCOMPARE(planner->state(), RoutePlanner::PickDestination);
     map->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_S);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
