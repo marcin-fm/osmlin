@@ -12,4 +12,8 @@
 <context><name>RecordingDialog</name>
 <message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>لم تُسجّل أي نقطة</numerusform><numerusform>سُجّلت نقطة واحدة</numerusform><numerusform>سُجّلت نقطتان</numerusform><numerusform>سُجّلت %n نقاط</numerusform><numerusform>سُجّلت %n نقطة</numerusform><numerusform>سُجّلت %n نقطة</numerusform></translation></message>
 </context>
+<context><name>OfflineMapsPage</name>
+<message numerus="yes"><source>%n map(s) processed.</source><translation><numerusform>لم تُعالَج أي خريطة.</numerusform><numerusform>عُولجت خريطة واحدة.</numerusform><numerusform>عُولجت خريطتان.</numerusform><numerusform>عُولجت %n خرائط.</numerusform><numerusform>عُولجت %n خريطة.</numerusform><numerusform>عُولجت %n خريطة.</numerusform></translation></message>
+<message numerus="yes"><source>Permanently delete %n selected map(s)?</source><translation><numerusform>هل تريد حذف الخرائط المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطة المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطتين المحددتين نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خرائط محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خريطة محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خريطة محددة نهائيًا؟</numerusform></translation></message>
+</context>
 </TS>

@@ -12,4 +12,8 @@
 <context><name>RecordingDialog</name>
 <message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>%n point enregistré</numerusform><numerusform>%n points enregistrés</numerusform></translation></message>
 </context>
+<context><name>OfflineMapsPage</name>
+<message numerus="yes"><source>%n map(s) processed.</source><translation><numerusform>%n carte traitée.</numerusform><numerusform>%n cartes traitées.</numerusform></translation></message>
+<message numerus="yes"><source>Permanently delete %n selected map(s)?</source><translation><numerusform>Supprimer définitivement %n carte sélectionnée ?</numerusform><numerusform>Supprimer définitivement %n cartes sélectionnées ?</numerusform></translation></message>
+</context>
 </TS>

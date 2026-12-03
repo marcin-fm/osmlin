@@ -37,7 +37,14 @@ int main(int argc, char **argv)
     const auto text = object->property("text").toString();
     const auto count = object->property("count").toString();
     const bool fallback = QCoreApplication::translate("Main", "Not translated") == QStringLiteral("Not translated");
+    const auto oneProcessed = QCoreApplication::translate("OfflineMapsPage", "%n map(s) processed.", nullptr, 1);
+    const auto twoProcessed = QCoreApplication::translate("OfflineMapsPage", "%n map(s) processed.", nullptr, 2);
+    const auto oneDeleted = QCoreApplication::translate("OfflineMapsPage", "Permanently delete %n selected map(s)?", nullptr, 1);
+    const auto twoDeleted = QCoreApplication::translate("OfflineMapsPage", "Permanently delete %n selected map(s)?", nullptr, 2);
+    const bool batchMessages = !oneProcessed.contains(QStringLiteral("map(s)")) && oneProcessed != twoProcessed
+        && !oneDeleted.contains(QStringLiteral("map(s)")) && oneDeleted != twoDeleted;
     const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
+        && batchMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");

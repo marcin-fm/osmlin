@@ -47,7 +47,7 @@ Kirigami.ScrollablePage {
         batchResult = result.failures.length
             ? qsTr("%1 succeeded; %2 failed:\n%3").arg(result.succeeded.length).arg(result.failures.length)
                 .arg(result.failures.map(item => item.name + ": " + item.error).join("\n"))
-            : qsTr("%1 maps processed.").arg(result.succeeded.length)
+            : qsTr("%n map(s) processed.", "", result.succeeded.length)
     }
 
     title: qsTr("Offline maps")
@@ -326,7 +326,7 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
         onAccepted: page.runBatch(MapDownloads.Delete)
         QQC.Label {
-            text: qsTr("Permanently delete %1 selected maps?").arg(page.selectedMaps.length)
+            text: qsTr("Permanently delete %n selected map(s)?", "", page.selectedMaps.length)
         }
     }
 

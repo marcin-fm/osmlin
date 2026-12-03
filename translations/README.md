@@ -9,11 +9,9 @@ messages fall back to English source text.
 
 The six shared Main strings in each catalog use the corresponding
 `shared_string_*` translations from OsmAnd's Android `res/values-{fr,de,ar}`
-resources. The recording count is separately translated for Qt numerus rules;
-it is not claimed to be an Android string. These catalogs intentionally cover
-only those seven messages in their named QML contexts, not all occurrences of
-the same English text elsewhere. Review context and placeholders before
-reusing Android wording.
+resources. Recording and offline-map batch counts use Qt numerus rules. The
+catalogs cover the messages in their named QML contexts. Review context and
+placeholders before reusing Android wording.
 
 Builds require Qt LinguistTools. The localization tests load the generated QM
 files and exercise QML translations, plural forms, fallback and layout direction.
