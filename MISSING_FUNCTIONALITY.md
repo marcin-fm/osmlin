@@ -241,6 +241,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [x] Change and persist speech rate through the accessibility settings.
   - [x] Add remaining accessible navigation controls.
   - [ ] Complete heading alignment feedback for next maneuver and destination.
+    - [x] Follow the next maneuver during guidance and the destination otherwise; reset alignment when the target changes.
     - [x] Provide usable feedback when location, compass or speech is unavailable.
     - [ ] Integrate physical vibration on Phosh where supported.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
