@@ -209,6 +209,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete imagery sequence navigation, filtering and cache controls — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
+    - [x] Collapse and expand groups by media type.
     - [x] Sort the media library and retain the selected sort order after restart.
     - [x] Import and list photo and video notes together.
 

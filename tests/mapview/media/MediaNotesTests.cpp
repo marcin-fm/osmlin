@@ -553,6 +553,11 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(item("groupMediaNotes") && item("groupMediaNotes")->isVisible());
     tap(sceneCenter(item("groupMediaNotes")));
     QTRY_VERIFY(notes.grouped());
+    QTRY_VERIFY(item("mediaGroup-Photo") && item("mediaNote-0"));
+    tap(sceneCenter(item("mediaGroup-Photo")));
+    QTRY_VERIFY(!item("mediaNote-0"));
+    tap(sceneCenter(item("mediaGroup-Photo")));
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     tap(sceneCenter(item("groupMediaNotes")));
     QTRY_VERIFY(!notes.grouped());
     tap(sceneCenter(item("selectMediaNotes")));

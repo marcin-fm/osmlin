@@ -17,6 +17,7 @@ Kirigami.ScrollablePage {
     property string noteId: ""
     property bool selecting: false
     property var selectedIds: []
+    property var collapsedGroups: []
     readonly property bool grouped: mediaNotes.grouped
     function toggleSelection(id) {
         selectedIds = selectedIds.includes(id) ? selectedIds.filter(item => item !== id)
@@ -472,13 +473,26 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     readonly property var entries: page.mediaNotes.notes.filter(
                         note => !modelData.length || note.type === modelData)
-                    QQC.Label {
+                    readonly property bool collapsed: page.collapsedGroups.includes(modelData)
+
+                    QQC.ItemDelegate {
+                        objectName: "mediaGroup-" + mediaGroup.modelData
+                        Layout.fillWidth: true
                         visible: mediaGroup.modelData.length > 0 && mediaGroup.entries.length > 0
-                        text: mediaGroup.modelData
+                        text: mediaGroup.modelData === "Photo" ? qsTr("Photos")
+                            : mediaGroup.modelData === "Audio" ? qsTr("Audio") : qsTr("Videos")
                         font.bold: true
+                        icon.name: mediaGroup.collapsed ? "go-next" : "go-down"
+                        Accessible.description: mediaGroup.collapsed ? qsTr("Expand group") : qsTr("Collapse group")
+                        onClicked: {
+                            const type = mediaGroup.modelData
+                            page.collapsedGroups = mediaGroup.collapsed
+                                ? page.collapsedGroups.filter(group => group !== type)
+                                : page.collapsedGroups.concat([type])
+                        }
                     }
                     Repeater {
-                        model: mediaGroup.entries
+                        model: mediaGroup.collapsed ? [] : mediaGroup.entries
                         delegate: QQC.ItemDelegate {
                     id: noteRow
                     required property int index
