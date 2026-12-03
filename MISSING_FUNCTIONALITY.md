@@ -208,9 +208,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 
 - [ ] **Complete accessibility support** — Android [accessibility plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/accessibility/); osmlin [NavigationInfo](src/routing/NavigationInfo.cpp), [Main.qml](qml/Main.qml).
   - [x] Change and persist speech rate through the accessibility settings.
-  - [ ] Add remaining accessible navigation controls.
+  - [x] Add remaining accessible navigation controls.
   - [ ] Complete heading alignment feedback for next maneuver and destination.
-    - [ ] Provide usable feedback when location, compass or speech is unavailable.
+    - [x] Provide usable feedback when location, compass or speech is unavailable.
     - [ ] Integrate physical vibration on Phosh where supported.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).

@@ -47,6 +47,7 @@ QQC.Dialog {
             visible: !dialog.configuring
 
             QQC.Label {
+                objectName: "navigationLocationUnavailable"
                 Layout.fillWidth: true
                 visible: (dialog.info?.enabled ?? false) && dialog.info.status.length === 0
                 text: qsTr("No location information available. Check the location service and permissions.")
@@ -83,6 +84,13 @@ QQC.Dialog {
                 text: qsTr("Announce direction automatically")
                 checked: dialog.info?.automatic ?? false
                 onToggled: dialog.info.automatic = checked
+            }
+            QQC.Button {
+                objectName: "announceNavigationHint"
+                visible: dialog.info?.enabled ?? false
+                text: qsTr("Announce navigation hint")
+                Accessible.name: text
+                onClicked: dialog.info.requestNavigationHint()
             }
             QQC.Button {
                 id: settingsButton
