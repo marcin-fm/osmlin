@@ -27,9 +27,17 @@ Kirigami.ScrollablePage {
         anchors.centerIn: parent
         width: Math.min(parent.width - 24, 520)
         height: Math.min(parent.height - 24, 600)
+        property bool invalidPath: false
+        function openPath() {
+            const url = page.storage.folderUrl(pathField.text)
+            invalidPath = !url.toString().length
+            if (!invalidPath)
+                folderModel.folder = url
+        }
         onOpened: {
             folderModel.folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
             pathField.text = ""
+            invalidPath = false
         }
         onAccepted: page.storage.schedule(folderModel.folder, page.selectingMedia)
         footer: QQC.DialogButtonBox {
@@ -60,15 +68,23 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     placeholderText: qsTr("Absolute folder path")
                     Accessible.name: placeholderText
-                    onAccepted: if (openPathButton.enabled) openPathButton.clicked()
+                    onTextChanged: chooser.invalidPath = false
+                    onAccepted: if (openPathButton.enabled) chooser.openPath()
                 }
                 QQC.Button {
                     id: openPathButton
                     objectName: "storageFolderOpenPath"
                     text: qsTr("Open folder")
                     enabled: pathField.text.startsWith("/")
-                    onClicked: folderModel.folder = "file://" + pathField.text.split("/").map(encodeURIComponent).join("/")
+                    onClicked: chooser.openPath()
                 }
+            }
+            QQC.Label {
+                objectName: "storageFolderPathError"
+                Layout.fillWidth: true
+                visible: chooser.invalidPath
+                text: qsTr("Choose an existing, readable folder.")
+                wrapMode: Text.Wrap
             }
             QQC.Button {
                 objectName: "storageFolderUp"
@@ -92,7 +108,10 @@ Kirigami.ScrollablePage {
                     required property url fileUrl
                     width: ListView.view.width
                     text: fileName
-                    onClicked: folderModel.folder = fileUrl
+                    onClicked: {
+                        chooser.invalidPath = false
+                        folderModel.folder = fileUrl
+                    }
                 }
                 QQC.ScrollBar.vertical: QQC.ScrollBar {}
             }

@@ -68,6 +68,14 @@ void StorageLocation::setError(QString error)
     emit changed();
 }
 
+QUrl StorageLocation::folderUrl(const QString &path) const
+{
+    const QFileInfo folder(path);
+    if (!folder.isAbsolute() || !folder.isDir() || !folder.isReadable())
+        return {};
+    return QUrl::fromLocalFile(folder.absoluteFilePath());
+}
+
 bool StorageLocation::schedule(const QUrl &directory, bool media)
 {
     if (m_busy) {

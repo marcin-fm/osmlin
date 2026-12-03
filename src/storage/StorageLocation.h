@@ -28,6 +28,7 @@ public:
     double progress() const { return m_progress; }
     QString currentFile() const { return m_currentFile; }
     Q_INVOKABLE bool schedule(const QUrl &directory, bool media);
+    Q_INVOKABLE QUrl folderUrl(const QString &path) const;
     Q_INVOKABLE bool cancelPending();
     Q_INVOKABLE void cancelCopy();
     // Called before opening any data-owning service.
