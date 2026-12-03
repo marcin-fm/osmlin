@@ -981,6 +981,8 @@ Kirigami.ScrollablePage {
                     return mapillaryEntry
                 if (modelData.wikipedia)
                     return wikipediaEntry
+                if (modelData.attributeGroup === "depth")
+                    return depthContoursEntry
                 if (modelData.attributeGroup)
                     return attributeGroupEntry
                 if (modelData.mapMode)
@@ -1277,6 +1279,31 @@ Kirigami.ScrollablePage {
                     objectName: "openMapMode"
                     text: qsTr("Map mode")
                     onClicked: mapMode.open()
+                }
+            }
+
+            Component {
+                id: depthContoursEntry
+                RowLayout {
+                    spacing: 0
+
+                    QQC.SwitchDelegate {
+                        objectName: "showDepthContours"
+                        Layout.fillWidth: true
+                        text: entry.modelData.name
+                        checked: page.mapView.renderAttributes.depthContours === "true"
+                        onToggled: page.mapView.setRenderAttribute("depthContours", checked ? "true" : "false")
+                    }
+
+                    QQC.ToolButton {
+                        objectName: "mapAttributes-depth"
+                        text: qsTr("Settings")
+                        Accessible.name: qsTr("Depth contour settings")
+                        onClicked: {
+                            renderAttributes.group = "depth"
+                            renderAttributes.open()
+                        }
+                    }
                 }
             }
 

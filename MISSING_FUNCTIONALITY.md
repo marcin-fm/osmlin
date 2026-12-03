@@ -204,6 +204,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
   - [ ] Add missing nautical and ski map controls and associated data options.
+    - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
   - [ ] Complete imagery sequence navigation, filtering and cache controls — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).

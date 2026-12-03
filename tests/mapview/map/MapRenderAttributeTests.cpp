@@ -197,8 +197,13 @@ void MapViewTest::showsDepthContoursWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
+    tap("showDepthContours");
+    QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
     tap("mapAttributes-depth");
     QTRY_VERIFY(item("depthContours") && item("depthContours")->isVisible());
+    QTRY_VERIFY(item("mapAttribute-depthContourWidth") && item("mapAttribute-depthContourWidth")->isVisible());
+    tap("depthContours");
+    QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("false"));
     QTRY_VERIFY(item("mapAttribute-depthContourWidth") && !item("mapAttribute-depthContourWidth")->isVisible());
     tap("depthContours");
     QTRY_COMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
