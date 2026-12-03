@@ -46,4 +46,13 @@
 <message numerus="yes"><source>%n map(s) processed.</source><translation><numerusform>%n Karte verarbeitet.</numerusform><numerusform>%n Karten verarbeitet.</numerusform></translation></message>
 <message numerus="yes"><source>Permanently delete %n selected map(s)?</source><translation><numerusform>%n ausgewählte Karte dauerhaft löschen?</numerusform><numerusform>%n ausgewählte Karten dauerhaft löschen?</numerusform></translation></message>
 </context>
+<context><name>PlacePanel</name>
+<message><source>Share location</source><translation>Standort teilen</translation></message>
+<message><source>Copy message</source><translation>Nachricht kopieren</translation></message>
+<message><source>Copy name</source><translation>Namen kopieren</translation></message>
+<message><source>Copy address</source><translation>Adresse kopieren</translation></message>
+<message><source>Copy coordinates</source><translation>Koordinaten kopieren</translation></message>
+<message><source>Copy geo link</source><translation>Geo-Link kopieren</translation></message>
+<message><source>Copy map link</source><translation>Kartenlink kopieren</translation></message>
+</context>
 </TS>

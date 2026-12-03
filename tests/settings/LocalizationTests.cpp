@@ -60,8 +60,18 @@ int main(int argc, char **argv)
         }
         return true;
     }();
+    const bool shareMessages = [] {
+        for (const auto *message : {"Share location", "Copy message", "Copy name", "Copy address",
+                                    "Copy coordinates", "Copy geo link", "Copy map link"}) {
+            if (QCoreApplication::translate("PlacePanel", message) == QString::fromLatin1(message)) {
+                std::fprintf(stderr, "Missing PlacePanel translation: %s\n", message);
+                return false;
+            }
+        }
+        return true;
+    }();
     const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
-        && batchMessages && mainMessages
+        && batchMessages && mainMessages && shareMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");

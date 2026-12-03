@@ -46,4 +46,13 @@
 <message numerus="yes"><source>%n map(s) processed.</source><translation><numerusform>لم تُعالَج أي خريطة.</numerusform><numerusform>عُولجت خريطة واحدة.</numerusform><numerusform>عُولجت خريطتان.</numerusform><numerusform>عُولجت %n خرائط.</numerusform><numerusform>عُولجت %n خريطة.</numerusform><numerusform>عُولجت %n خريطة.</numerusform></translation></message>
 <message numerus="yes"><source>Permanently delete %n selected map(s)?</source><translation><numerusform>هل تريد حذف الخرائط المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطة المحددة نهائيًا؟</numerusform><numerusform>هل تريد حذف الخريطتين المحددتين نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خرائط محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خريطة محددة نهائيًا؟</numerusform><numerusform>هل تريد حذف %n خريطة محددة نهائيًا؟</numerusform></translation></message>
 </context>
+<context><name>PlacePanel</name>
+<message><source>Share location</source><translation>مشاركة الموقع</translation></message>
+<message><source>Copy message</source><translation>نسخ الرسالة</translation></message>
+<message><source>Copy name</source><translation>نسخ الاسم</translation></message>
+<message><source>Copy address</source><translation>نسخ العنوان</translation></message>
+<message><source>Copy coordinates</source><translation>نسخ الإحداثيات</translation></message>
+<message><source>Copy geo link</source><translation>نسخ رابط الموقع الجغرافي</translation></message>
+<message><source>Copy map link</source><translation>نسخ رابط الخريطة</translation></message>
+</context>
 </TS>

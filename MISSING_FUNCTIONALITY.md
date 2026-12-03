@@ -238,6 +238,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Ship remaining translations and support pluralization, RTL layouts and scalable text.
     - [x] Localize offline-map batch results and deletion confirmation with plural forms.
     - [x] Localize primary map and common menu actions in French, German and Arabic.
+    - [x] Localize place-sharing actions in French, German and Arabic.
     - [x] Keep the map menu visible and operable in the Arabic portrait layout.
   - [ ] Provide installable desktop and Phosh packages with required native libraries, resources and Qt/Kirigami dependencies.
     - [x] Build an x86-64 Fedora RPM with native libraries, runtime dependencies, and desktop and MIME integration.
