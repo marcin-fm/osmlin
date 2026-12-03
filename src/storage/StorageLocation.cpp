@@ -164,20 +164,22 @@ bool StorageLocation::migrate()
     m_cancel.store(false);
     m_busy = true;
     m_progress = 0;
+    m_currentFile.clear();
+    const auto generation = ++m_copyGeneration;
     emit changed();
     QFutureWatcher<StorageCopy::Result> watcher;
     QEventLoop loop;
     connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
-    watcher.setFuture(QtConcurrent::run([this, source, target, parent, device, sourceDevice, &disconnected] {
-        return StorageCopy::copy(source, target, [this, source, parent, device, sourceDevice, &disconnected]
+    watcher.setFuture(QtConcurrent::run([this, source, target, parent, device, sourceDevice, generation, &disconnected] {
+        return StorageCopy::copy(source, target, [this, source, parent, device, sourceDevice, generation, &disconnected]
                                  (qint64 copied, qint64 total, const QString &file) {
             if (!availableOnDevice(source, sourceDevice) || !availableOnDevice(parent, device)) {
                 disconnected.store(true);
                 return false;
             }
             const double value = total > 0 ? double(copied) / double(total) : 1;
-            QMetaObject::invokeMethod(this, [this, value, file] {
-                if (m_busy) {
+            QMetaObject::invokeMethod(this, [this, value, file, generation] {
+                if (m_busy && m_copyGeneration == generation) {
                     m_progress = value;
                     m_currentFile = file;
                     emit changed();

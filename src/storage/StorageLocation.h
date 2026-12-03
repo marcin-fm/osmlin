@@ -44,4 +44,5 @@ private:
     double m_progress = 0;
     bool m_busy = false;
     std::atomic_bool m_cancel{false};
+    quint64 m_copyGeneration = 0;
 };
