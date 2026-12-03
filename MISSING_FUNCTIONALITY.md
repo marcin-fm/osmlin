@@ -97,7 +97,7 @@ The source-port phase is complete when every item is checked and the final pass 
     - [x] Retry each region when scheduled Wi-Fi-only updates are blocked, and allow manual checks.
     - [x] Stop a scheduled download if Wi-Fi is lost after retrieving the update index.
     - [x] Run due checks without starting a window, using the same installed maps, preferences and retry state.
-    - [ ] Run due checks from an opt-in Linux user timer while the app is closed, including catch-up after downtime.
+    - [x] Run due checks from an opt-in Linux user timer while the app is closed, including catch-up after downtime.
   - [ ] Restore download browsing and let the user retry a failed manual download after restart.
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
