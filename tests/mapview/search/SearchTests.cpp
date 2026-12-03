@@ -10,6 +10,7 @@
 #include "routing/RoutePoiCorridor.h"
 #include "editing/OsmPoiEdits.h"
 #include "places/Favorites.h"
+#include "tracks/Tracks.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -1103,6 +1104,47 @@ void MapViewTest::storesSearchHistory()
     const auto titleRole = batch.roleNames().key("placeTitle");
     QCOMPARE(batchRestored.data(batchRestored.index(0), titleRole).toString(),
              batch.data(batch.index(0), titleRole).toString());
+
+    const auto importedPath = directory.filePath(QStringLiteral("imported.json"));
+    SearchHistory imported(importedPath);
+    const QJsonObject track{{"latitude", 51.0}, {"longitude", 13.0},
+        {"pointDescription", "gpx_file#Deleted.gpx"}, {"objectType", "GPX_TRACK"},
+        {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"},
+        {"relatedObjectName", "folder/Deleted.gpx"}, {"extra", "preserve"}};
+    const QJsonObject download{{"latitude", 50.0}, {"longitude", 12.0},
+        {"pointDescription", "location#Old map"}, {"objectType", "INDEX_ITEM"},
+        {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
+    const QJsonObject favorite{{"latitude", 49.0}, {"longitude", 11.0},
+        {"pointDescription", "favorite#Old favorite"}, {"objectType", "FAVORITE"},
+        {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
+    QVERIFY(imported.importBackup(QJsonArray{track, download, favorite}));
+    QVERIFY(imported.record(QStringLiteral("Unrelated"), {}, first));
+    SearchHistory reopened(importedPath);
+    QCOMPARE(reopened.count(), 4);
+    const auto importedMatches = reopened.matching(QStringLiteral("Deleted"));
+    QCOMPARE(importedMatches.size(), 1);
+    QVERIFY(importedMatches.first().toMap().value(QStringLiteral("requiresSource")).toBool());
+    QVERIFY(reopened.matching(QStringLiteral("Old map")).first().toMap().value(QStringLiteral("requiresSource")).toBool());
+    const auto favoriteMatches = reopened.matching(QStringLiteral("favorite"));
+    QCOMPARE(favoriteMatches.size(), 1);
+    QVERIFY(!favoriteMatches.first().toMap().value(QStringLiteral("requiresSource")).toBool());
+    const auto exported = reopened.backupEntries();
+    QJsonObject exportedTrack;
+    for (const auto &entry : exported)
+        if (entry.toObject().value("objectType").toString() == QLatin1String("GPX_TRACK"))
+            exportedTrack = entry.toObject();
+    QCOMPARE(exportedTrack.value("pointDescription"), track.value("pointDescription"));
+    QCOMPARE(exportedTrack.value("relatedObjectName"), track.value("relatedObjectName"));
+    QCOMPARE(exportedTrack.value("extra"), track.value("extra"));
+    QVERIFY(QFile::rename(importedPath, importedPath + QStringLiteral(".saved")));
+    QVERIFY(QDir().mkdir(importedPath));
+    QVERIFY(!reopened.remove(0));
+    QCOMPARE(reopened.count(), 4);
+    QVERIFY(QDir().rmdir(importedPath));
+    QVERIFY(QFile::rename(importedPath + QStringLiteral(".saved"), importedPath));
+    SearchHistory afterFailure(importedPath);
+    QCOMPARE(afterFailure.count(), 4);
+    QVERIFY(afterFailure.matching(QStringLiteral("Deleted")).first().toMap().value(QStringLiteral("requiresSource")).toBool());
 }
 
 void MapViewTest::reopensSearchHistoryWithTouch()
@@ -1110,19 +1152,32 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     SearchHistory history(directory.filePath(QStringLiteral("search-history.json")));
+    QFile trackFile(directory.filePath(QStringLiteral("Deleted.gpx")));
+    QVERIFY(trackFile.open(QIODevice::WriteOnly));
+    QVERIFY(trackFile.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Test</name><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
+    trackFile.close();
+    Tracks tracks(directory.path());
+    QCOMPARE(tracks.count(), 1);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
                                  {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
+    window->showFullScreen();
     QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
     map->search()->clearRecentCategories();
+
+    const QJsonObject deletedTrack{{"latitude", 51.0}, {"longitude", 13.0},
+        {"pointDescription", "gpx_file#Deleted.gpx"}, {"objectType", "GPX_TRACK"},
+        {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
+    QVERIFY(history.importBackup(QJsonArray{deletedTrack}));
 
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QString &name) {
@@ -1137,6 +1192,55 @@ void MapViewTest::reopensSearchHistoryWithTouch()
         QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryTab")));
         waitForLayers(window);
     };
+    openSearch();
+    map->search()->setQuery(QStringLiteral("Deleted"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    tap(QStringLiteral("matchingSearchHistoryEntry"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("openTrackAnalysis")));
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeTrackOverviewAction"));
+    QVERIFY(back);
+    QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
+    waitForLayers(window);
+    QVERIFY(QFile::remove(directory.filePath(QStringLiteral("Deleted.gpx"))));
+    QCOMPARE(tracks.rowForFile(QStringLiteral("Deleted.gpx")), 0);
+    QCOMPARE(tracks.existingRowForFile(QStringLiteral("Deleted.gpx")), -1);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    tap(QStringLiteral("matchingSearchHistoryEntry"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("historySourceNoticeMessage"))
+                && sceneItem(window->contentItem(), QStringLiteral("historySourceNoticeMessage"))->isVisible());
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-stale-track-history.png"));
+    QCOMPARE(history.count(), 1);
+    auto *notice = window->findChild<QObject *>(QStringLiteral("historySourceNotice"));
+    QVERIFY(notice);
+    QVERIFY(QMetaObject::invokeMethod(notice, "close"));
+    const QJsonObject deletedDownload{{"latitude", 0.0}, {"longitude", 0.0},
+        {"pointDescription", "location#MissingDownload"}, {"objectType", "INDEX_ITEM"},
+        {"lastAccessedTime", qint64(1700000000001)}, {"source", "SEARCH"}};
+    QVERIFY(history.importBackup(QJsonArray{deletedDownload}));
+    map->search()->setQuery(QStringLiteral("MissingDownload"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    tap(QStringLiteral("matchingSearchHistoryEntry"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("historySourceNoticeMessage"))
+                && sceneItem(window->contentItem(), QStringLiteral("historySourceNoticeMessage"))->isVisible());
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-stale-download-history.png"));
+    QCOMPARE(history.count(), 2);
+    QVERIFY(QMetaObject::invokeMethod(notice, "close"));
+    const QJsonObject deletedFavorite{{"latitude", 51.0}, {"longitude", 13.0},
+        {"pointDescription", "favorite#MissingFavorite"}, {"objectType", "FAVORITE"},
+        {"lastAccessedTime", qint64(1700000000002)}, {"source", "SEARCH"}};
+    QVERIFY(history.importBackup(QJsonArray{deletedFavorite}));
+    map->search()->setQuery(QStringLiteral("MissingFavorite"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    tap(QStringLiteral("matchingSearchHistoryEntry"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("historyPlaceWarning"))
+                && sceneItem(window->contentItem(), QStringLiteral("historyPlaceWarning"))->isVisible());
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-stale-favorite-history.png"));
+    QCOMPARE(history.count(), 3);
+    QVERIFY(history.clear());
+    waitForLayers(window);
     openSearch();
     map->search()->setQuery(QStringLiteral("56.95, 24.1"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));

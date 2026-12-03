@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
     required property MapSearch search
     property ApplicationProfiles profiles
     property SearchHistory history
+    property Tracks tracks
     readonly property bool choosingCategory: tabs.currentIndex === 1
         && !search.category.length && !search.favoriteScope.length && !search.query.trim().length
     readonly property bool showingHistory: history !== null && tabs.currentIndex === 2
@@ -33,6 +34,30 @@ Kirigami.ScrollablePage {
     }
     signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical)
     signal closeRequested
+    signal historyTrackChosen(int row, string name)
+
+    function openHistorySource(file: string) {
+        const row = tracks && file.length ? tracks.existingRowForFile(file) : -1
+        if (row >= 0)
+            historyTrackChosen(row, tracks.name(row))
+        else
+            sourceHistoryNotice.open()
+    }
+
+    QQC.Dialog {
+        id: sourceHistoryNotice
+        objectName: "historySourceNotice"
+        title: qsTr("Can't open this history entry")
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        standardButtons: QQC.Dialog.Ok
+        QQC.Label {
+            objectName: "historySourceNoticeMessage"
+            text: qsTr("Tracks and downloads can't be reopened from this history entry. Check My Places or Downloads.")
+            wrapMode: Text.WordWrap
+            width: Math.min(page.width - 80, Kirigami.Units.gridUnit * 22)
+        }
+    }
 
     Connections {
         target: page.history
@@ -712,8 +737,13 @@ Kirigami.ScrollablePage {
                     width: list.width
                     text: modelData.title
                     Accessible.description: modelData.detail
-                    onClicked: page.placeChosen(modelData.location, modelData.title,
-                                                modelData.detail, false, ({}), true)
+                    onClicked: {
+                        if (modelData.requiresSource)
+                            page.openHistorySource(modelData.trackFile ?? "")
+                        else
+                            page.placeChosen(modelData.location, modelData.title,
+                                             modelData.detail, false, ({}), true)
+                    }
                 }
             }
         }
@@ -803,6 +833,8 @@ Kirigami.ScrollablePage {
                     if (position < 0) rows.push(index)
                     else rows.splice(position, 1)
                     page.selectedHistoryRows = rows
+                } else if (page.showingHistory && (model.historyRequiresSource ?? false)) {
+                    page.openHistorySource(model.historyTrackFile ?? "")
                 } else if (canEnterCategory) {
                     query.focus = false
                     page.search.enterCategorySuggestion(index)

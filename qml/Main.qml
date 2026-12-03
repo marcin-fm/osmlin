@@ -1778,7 +1778,12 @@ Kirigami.ApplicationWindow {
             search: map.search
             profiles: root.profiles
             history: root.searchHistory
+            tracks: root.tracks
             onCloseRequested: root.pageStack.layers.pop()
+            onHistoryTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
+                trackRow: row,
+                title: name
+            })
             onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical) => {
                 root.pageStack.layers.pop()
                 placePanel.show(location, title, detail, false)

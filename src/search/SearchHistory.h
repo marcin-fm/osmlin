@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QPointF>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
@@ -45,7 +46,7 @@ signals:
 
 private:
     friend class PlaceBackup;
-    enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress };
+    enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, RequiresSource, TrackFile };
 
     struct Entry {
         QString title;
@@ -53,6 +54,7 @@ private:
         QPointF location;
         qint64 lastAccessed = 0;
         std::array<double, 6> frequency{};
+        QJsonObject backupMetadata;
 
         void markAccessed(qint64 now);
         double rank(qint64 now) const;

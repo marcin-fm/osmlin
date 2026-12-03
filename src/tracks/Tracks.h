@@ -78,6 +78,7 @@ public:
     std::shared_ptr<const OsmAnd::GpxDocument> document(int row) const;
     std::shared_ptr<const OsmAnd::GpxDocument> documentForFile(const QString &fileName) const;
     Q_INVOKABLE int rowForFile(const QString &fileName) const;
+    Q_INVOKABLE int existingRowForFile(const QString &fileName) const;
     Q_INVOKABLE QString fileName(int row) const;
     QList<Waypoint> waypoints(int row) const;
     bool isShown(int row) const;
