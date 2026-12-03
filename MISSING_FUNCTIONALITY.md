@@ -213,7 +213,7 @@ The source-port phase is complete when every item is checked and the final pass 
   - [ ] Port background operation controls — Android [notifications](../OsmAnd/OsmAnd/src/net/osmand/plus/notifications/).
     - [ ] Expose ongoing operations through Linux and Phosh notifications.
       - [ ] Show navigation state and offer pause, resume and stop where supported.
-      - [ ] Show recording state and offer pause, resume and save without discarding the draft.
+      - [x] Show recording state and offer pause, resume and save without discarding the draft.
       - [x] Show download progress, completion and failure when the window is not foregrounded.
     - [ ] Handle window close and backgrounding during navigation, recording and downloads.
       - [ ] Keep operations explicitly chosen to continue alive where supported and let the user return to them.

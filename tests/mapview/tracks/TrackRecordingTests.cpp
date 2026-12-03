@@ -10,6 +10,7 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -37,11 +38,39 @@ void MapViewTest::recordsTrackWithTouch()
     TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")),
                            &settings, &profiles);
     QQmlApplicationEngine engine;
+    QQmlComponent notifications(&engine);
+    notifications.setData(R"(
+        import QtQml
+        QtObject {
+            property var recordingActions: []
+            property string recordingStatus
+            signal available()
+            signal unavailable(string message)
+            signal action(string operation, string actionName)
+            function update(operation, title, text, actions, progress) {
+                if (operation === "recording") {
+                    recordingActions = actions
+                    recordingStatus = text
+                    available()
+                }
+            }
+            function remove(operation) {
+                if (operation === "recording") {
+                    recordingActions = []
+                    recordingStatus = ""
+                }
+            }
+            function showResult(title, text) {}
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> notificationFixture(notifications.create());
+    QVERIFY2(notificationFixture, qPrintable(notifications.errorString()));
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("location"), QVariant::fromValue(&location)},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
-                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
+                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)},
+                                 {QStringLiteral("backgroundNotifications"), QVariant::fromValue(notificationFixture.get())}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -131,14 +160,52 @@ void MapViewTest::recordsTrackWithTouch()
 
     tap(QStringLiteral("continueRecording"));
     QTRY_COMPARE(recorder.pointCount(), 0);
+    QCOMPARE(tracks.rowCount(), 1);
+    source->report(first, 6);
+    source->report(second, 7);
+    QTRY_COMPARE(recorder.pointCount(), 2);
+
+    QVERIFY(QMetaObject::invokeMethod(recordingDialog, "close"));
+    window->close();
+    const auto keepRunning = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("keepRunningInBackground"));
+    };
+    QTRY_VERIFY(keepRunning() && keepRunning()->isVisible() && keepRunning()->isEnabled());
+    tap(QStringLiteral("keepRunningInBackground"));
+    QTRY_VERIFY(!window->isVisible());
+    const auto notificationAction = [&notificationFixture](const QString &actionName) {
+        QVERIFY(QMetaObject::invokeMethod(notificationFixture.get(), "action",
+                                         Q_ARG(QString, QStringLiteral("recording")),
+                                         Q_ARG(QString, actionName)));
+    };
+    const auto notificationActions = [&notificationFixture] {
+        return notificationFixture->property("recordingActions").value<QJSValue>().toVariant().toStringList();
+    };
+    QTRY_VERIFY(notificationActions().contains(QStringLiteral("pause")));
+    QTRY_VERIFY(notificationActions().contains(QStringLiteral("save")));
+    QVERIFY(notificationFixture->property("recordingStatus").toString().startsWith(QStringLiteral("Recording")));
+    const auto draftPoints = recorder.pointCount();
+    notificationAction(QStringLiteral("pause"));
+    QTRY_COMPARE(recorder.state(), TrackRecorder::Paused);
+    QCOMPARE(recorder.pointCount(), draftPoints);
+    QTRY_VERIFY(notificationActions().contains(QStringLiteral("resume")));
+    QVERIFY(notificationFixture->property("recordingStatus").toString().startsWith(QStringLiteral("Paused")));
+    notificationAction(QStringLiteral("resume"));
+    QTRY_COMPARE(recorder.state(), TrackRecorder::Recording);
+    QCOMPARE(recorder.pointCount(), draftPoints);
+    notificationAction(QStringLiteral("save"));
+    QTRY_COMPARE(recorder.pointCount(), 0);
     QCOMPARE(recorder.distance(), 0.0);
     QCOMPARE(recorder.duration(), 0.0);
     QCOMPARE(recorder.state(), TrackRecorder::Recording);
-    QCOMPARE(tracks.rowCount(), 1);
-    QCOMPARE(source->starts, 1);
+    QCOMPARE(tracks.rowCount(), 2);
+    QVERIFY(!window->isVisible());
 
-    source->report(first, 6);
-    source->report(second, 7);
+    source->report(first, 8);
+    source->report(second, 9);
+    notificationAction(QStringLiteral("default"));
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QTRY_VERIFY(recordingDialog->property("opened").toBool());
     tap(QStringLiteral("toggleRecording"));
     QTRY_COMPARE(recorder.state(), TrackRecorder::Paused);
     source->report(first, 20);
@@ -148,12 +215,12 @@ void MapViewTest::recordsTrackWithTouch()
     window->grabWindow();
     tap(QStringLiteral("saveRecording"));
     QTRY_COMPARE(recorder.state(), TrackRecorder::Idle);
-    QCOMPARE(tracks.rowCount(), 2);
+    QCOMPARE(tracks.rowCount(), 3);
     QTRY_VERIFY(showsTrack(mapImage(window), 0xffff0000));
 
     const QDir folder(path);
     const auto files = folder.entryList({QStringLiteral("*.gpx")}, QDir::Files);
-    QCOMPARE(files.size(), 2);
+    QCOMPARE(files.size(), 3);
     for (int row = 0; row < tracks.rowCount(); ++row)
         QCOMPARE(tracks.activity(row), QStringLiteral("hiking"));
     const auto saved = OsmAnd::GpxDocument::loadFrom(folder.filePath(files.first()));

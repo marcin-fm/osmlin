@@ -194,6 +194,7 @@ Kirigami.ApplicationWindow {
     }
     QQC.Dialog {
         id: backgroundCloseDialog
+        objectName: "backgroundCloseDialog"
         anchors.centerIn: parent
         width: Math.min(root.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
         modal: true
@@ -207,6 +208,7 @@ Kirigami.ApplicationWindow {
                     : qsTr("Navigation, recording or downloads are active. Keep them running in the background?")
             }
             QQC.Button {
+                objectName: "keepRunningInBackground"
                 text: qsTr("Keep running")
                 enabled: !root.notificationUnavailable && root.backgroundNotifications !== null
                 onClicked: { backgroundCloseDialog.close(); root.hide() }
