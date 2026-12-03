@@ -161,6 +161,31 @@ QQC.Pane {
         }
 
         RowLayout {
+            visible: panel.planner.followingTrack && panel.planner.trackReverse
+                     && panel.planner.trackHasSavedRoute && !panel.planner.guiding
+            Layout.fillWidth: true
+            QQC.Label {
+                text: qsTr("Reverse mode")
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+            QQC.ComboBox {
+                objectName: "trackReverseMode"
+                Accessible.name: qsTr("Reverse mode")
+                delegate: QQC.ItemDelegate {
+                    required property int index
+                    required property string modelData
+                    objectName: "trackReverseOption-" + index
+                    text: modelData
+                    width: ListView.view.width
+                }
+                model: [qsTr("Original track"), qsTr("Recalculate route")]
+                currentIndex: panel.planner.trackRecalculateReverse ? 1 : 0
+                onActivated: panel.planner.trackRecalculateReverse = currentIndex === 1
+            }
+        }
+
+        RowLayout {
             visible: panel.planner.followingTrack && !panel.planner.guiding
             Layout.fillWidth: true
 

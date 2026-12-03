@@ -94,6 +94,10 @@ class RoutePlanner : public QObject
     Q_PROPERTY(bool trackUsesRoutePoints READ trackUsesRoutePoints NOTIFY trackChanged FINAL)
     Q_PROPERTY(bool trackConnectRoutePointsStraight READ trackConnectRoutePointsStraight
                WRITE setTrackConnectRoutePointsStraight NOTIFY trackConnectRoutePointsStraightChanged FINAL)
+    Q_PROPERTY(bool trackReverse READ trackReverse NOTIFY trackChanged FINAL)
+    Q_PROPERTY(bool trackRecalculateReverse READ trackRecalculateReverse WRITE setTrackRecalculateReverse
+               NOTIFY trackReverseStrategyChanged FINAL)
+    Q_PROPERTY(bool trackHasSavedRoute READ trackHasSavedRoute NOTIFY trackChanged FINAL)
     Q_PROPERTY(bool canSaveTrack READ canSaveTrack NOTIFY routeChanged FINAL)
 
 public:
@@ -223,6 +227,10 @@ public:
     bool trackUsesRoutePoints() const;
     bool trackConnectRoutePointsStraight() const { return m_track.connectRoutePointsStraight; }
     void setTrackConnectRoutePointsStraight(bool enabled);
+    bool trackReverse() const { return m_track.reverse; }
+    bool trackRecalculateReverse() const { return m_trackRecalculateReverse; }
+    void setTrackRecalculateReverse(bool enabled);
+    bool trackHasSavedRoute() const;
     void setTrackRouteConnections(bool enabled);
     bool canSaveTrack() const;
 
@@ -309,6 +317,7 @@ signals:
     void trackConnectRoutePointsStraightChanged();
     void trackFromBeginningChanged();
     void trackRouteConnectionsChanged();
+    void trackReverseStrategyChanged();
 
 private:
     friend class MapViewTest;
@@ -377,6 +386,7 @@ private:
     double m_trackRemaining = -1;
     bool m_trackFromBeginning = false;
     bool m_trackRouteConnections = true;
+    bool m_trackRecalculateReverse = true;
     RouteProgress m_progress;
     RouteAnnouncements m_announcements;
     qint64 m_deviationAnnouncedAt = 0;

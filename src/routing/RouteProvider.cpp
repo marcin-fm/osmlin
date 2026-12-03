@@ -1632,6 +1632,84 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     }
 
     QList<QPointF> routePoints;
+    const bool savedRoute = document.creator == QStringLiteral("OsmAndRouterV2")
+        && std::any_of(segments.cbegin(), segments.cend(),
+                       [](const auto &segment) { return !segment->routeSegments.isEmpty(); });
+    if (selection.reverse && selection.recalculateReverseRoute && savedRoute && selection.route < 0) {
+        if (selection.segment >= 0) {
+            if (selection.segment < document.routes.size())
+                routePoints = gpxPoints(document.routes.at(selection.segment)->points);
+        } else {
+            for (const auto &entry : document.routes)
+                routePoints.append(gpxPoints(entry->points));
+        }
+        std::reverse(routePoints.begin(), routePoints.end());
+        routePoints.erase(std::unique(routePoints.begin(), routePoints.end()), routePoints.end());
+        if (routePoints.size() < 2)
+            return noPath();
+        const auto origin = routePoints.takeFirst();
+        const auto destination = routePoints.takeLast();
+        auto recalculated = calculate(maps, origin, destination, profile, routePoints, options);
+        recalculated.stopIndices.clear();
+        if (!recalculated.error.isEmpty())
+            return recalculated;
+        if (recalculated.points.size() < 2)
+            return noPath();
+        auto skip = startIndex(recalculated.points);
+        if (routeConnections && skip > 0) {
+            const auto nearest = geoCoordinate(recalculated.points.at(skip));
+            for (auto next = skip + 1; next < recalculated.points.size(); ++next) {
+                if (nearest.distanceTo(geoCoordinate(recalculated.points.at(next))) >= 300) {
+                    skip = next;
+                    break;
+                }
+            }
+        }
+        if (skip == recalculated.points.size() - 1 && start == recalculated.points.last())
+            --skip;
+        if (skip > 0) {
+            recalculated.points.remove(0, skip);
+            recalculated.edgeTimes.remove(0, std::min(skip, recalculated.edgeTimes.size()));
+            recalculated.steps.removeIf([skip](const auto &step) { return step.pointIndex < skip; });
+            for (auto &step : recalculated.steps)
+                step.pointIndex -= skip;
+            recalculated.roads.removeIf([skip](const auto &road) { return road.last < skip; });
+            for (auto &road : recalculated.roads) {
+                road.first = std::max(qsizetype(0), road.first - skip);
+                road.last -= skip;
+            }
+            recalculated.alarms.removeIf([skip](const auto &alarm) { return alarm.last < skip; });
+            for (auto &alarm : recalculated.alarms) {
+                alarm.first = std::max(qsizetype(0), alarm.first - skip);
+                alarm.last -= skip;
+            }
+            recalculated.trafficLights.removeIf([skip](const auto index) { return index < skip; });
+            for (auto &index : recalculated.trafficLights)
+                index -= skip;
+        }
+        Route joined;
+        const auto speed = profileSpeed(profile);
+        const auto gap = start ? geoCoordinate(*start).distanceTo(geoCoordinate(recalculated.points.constFirst())) : 0;
+        if (start && routeConnections && gap > 60) {
+            const auto connector = calculateRoadRoute(maps, *start, recalculated.points.constFirst(), profile, {}, options);
+            if (connector.error.isEmpty()) {
+                appendTrackPart(joined, connector, speed);
+            } else {
+                joined.warning = QCoreApplication::translate("RouteProvider",
+                    "Could not calculate one or more offline track connections; straight lines are used.");
+            }
+        }
+        if (start && joined.points.isEmpty() && gap > 15
+            && !(wholeTrack && !routeConnections)) {
+            joined.points.append(*start);
+        }
+        appendTrackPart(joined, recalculated, speed);
+        for (qsizetype i = 1; i < joined.points.size(); ++i)
+            joined.distance += geoCoordinate(joined.points.at(i - 1)).distanceTo(geoCoordinate(joined.points.at(i)));
+        for (const auto seconds : joined.edgeTimes)
+            joined.duration += seconds;
+        return joined;
+    }
     if (selection.route >= 0) {
         if (selection.route >= document.routes.size())
             return noPath();
@@ -1662,9 +1740,13 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
             routePoints.prepend(origin);
             origin = *start;
         }
-        return selection.connectRoutePointsStraight
+        auto result = selection.connectRoutePointsStraight
             ? calculateStraightRoute(origin, destination, routePoints, profileSpeed(profile))
             : calculate(maps, origin, destination, profile, routePoints, options);
+        // Android marks GPX route points as extra intermediates: they shape
+        // the route but are not user-selected intermediate destinations.
+        result.stopIndices.clear();
+        return result;
     }
 
     QList<Route> parts;
@@ -1751,7 +1833,7 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         const auto previous = route.points.isEmpty() ? start : std::optional(route.points.constLast());
         const auto gap = previous ? geoCoordinate(*previous).distanceTo(geoCoordinate(endpoint)) : 0;
         if (routeConnections && gap > 60) {
-            const auto connector = calculate(maps, *previous, endpoint, profile, {}, options);
+            const auto connector = calculateRoadRoute(maps, *previous, endpoint, profile, {}, options);
             if (connector.error.isEmpty())
                 appendTrackPart(route, connector, speed);
             else
