@@ -589,6 +589,12 @@ void MapViewTest::readsTravelGuideWithTouch()
     QCOMPARE(multiple.value(QStringLiteral("status")).toString(), QStringLiteral("partial"));
     QCOMPARE(multiple.value(QStringLiteral("unresolved")).toInt(), 1);
     QCOMPARE(multiple.value(QStringLiteral("items")).toList().size(), 4);
+    downloads.selectStandardMapAt(QPointF(30, 30), QStringLiteral("No such destination"));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.selectWikipediaAt(QPointF(30, 30), QStringLiteral("No such destination"));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.browseStandardMaps();
+    QVERIFY(downloads.rowCount() > 0);
     downloads.setRegions({{QStringLiteral("port"), {}, QStringLiteral("Port"), QStringLiteral("Port_europe"),
                            {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
                              {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
@@ -625,7 +631,9 @@ void MapViewTest::readsTravelGuideWithTouch()
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    QVERIFY(window);
+    window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     map->restoreMaps({testMap()}, QPointF(24.15, 56.92), 12);
@@ -665,6 +673,19 @@ void MapViewTest::readsTravelGuideWithTouch()
                  QStringLiteral("Un guide du quartier historique des docks."));
     tap("saveTravelArticle");
     QTRY_COMPARE(guide.saved().size(), 1);
+    auto unavailableSaved = guide.saved().constFirst().toMap();
+    unavailableSaved.insert(QStringLiteral("id"), QStringLiteral("unavailable-destination"));
+    unavailableSaved.insert(QStringLiteral("location"), QPointF(30, 30));
+    auto unavailableTranslations = unavailableSaved.value(QStringLiteral("translations")).toMap();
+    for (auto it = unavailableTranslations.begin(); it != unavailableTranslations.end(); ++it) {
+        auto translation = it.value().toMap();
+        translation.insert(QStringLiteral("title"), QStringLiteral("No such destination"));
+        it.value() = translation;
+    }
+    unavailableSaved.insert(QStringLiteral("translations"), unavailableTranslations);
+    unavailableSaved.insert(QStringLiteral("title"), QStringLiteral("No such destination"));
+    guide.setSaved(unavailableSaved, true);
+    QTRY_COMPARE(guide.saved().size(), 2);
     saveScreenshot(window, QStringLiteral("phone-travel-article.png"));
 
     tap("downloadTravelArticleMap");
@@ -690,6 +711,35 @@ void MapViewTest::readsTravelGuideWithTouch()
     waitForLayers(window);
     QTRY_VERIFY(item("travelNeededMap0") && item("travelNeededMap0")->isVisible());
     QTRY_VERIFY(item("travelNeededMap1") && item("travelNeededMap1")->isVisible());
+    QTRY_VERIFY(item("travelResourcesStatus") && item("travelResourcesStatus")->isVisible());
+    QVERIFY(item("travelResourcesStatus")->property("text").toString().contains(QStringLiteral("no matching")));
+    saveScreenshot(window, QStringLiteral("phone-travel-partial-resources.png"));
+    tap("travelSavedTab");
+    QTRY_VERIFY(item("travelResult0") && item("travelResult0")->isVisible());
+    tap("travelResult0");
+    QTRY_VERIFY(item("downloadTravelArticleMap") && item("downloadTravelArticleMap")->isVisible());
+    waitForLayers(window);
+    tap("downloadTravelArticleMap");
+    QTRY_VERIFY(item("offlineMapsEmpty") && item("offlineMapsEmpty")->isVisible());
+    waitForLayers(window);
+    QCOMPARE(downloads.rowCount(), 0);
+    saveScreenshot(window, QStringLiteral("phone-travel-unmatched-map.png"));
+    closeDownloads = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
+    QVERIFY(closeDownloads && QMetaObject::invokeMethod(closeDownloads, "trigger"));
+    waitForLayers(window);
+    tap("downloadTravelArticleWikipedia");
+    QTRY_VERIFY(item("offlineMapsEmpty") && item("offlineMapsEmpty")->isVisible());
+    waitForLayers(window);
+    QCOMPARE(downloads.rowCount(), 0);
+    closeDownloads = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
+    QVERIFY(closeDownloads && QMetaObject::invokeMethod(closeDownloads, "trigger"));
+    waitForLayers(window);
+    close = window->findChild<QObject *>(QStringLiteral("closeTravelArticle"));
+    QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+    waitForLayers(window);
+    guide.setSaved(unavailableSaved, false);
+    tap("travelExploreTab");
+    QTRY_VERIFY(item("travelNeededMap0") && item("travelNeededMap0")->isVisible());
     tap("travelNeededMap0");
     QTRY_VERIFY(downloads.activity().isEmpty() && !downloads.error().isEmpty());
     QTRY_VERIFY(item("travelResourcesError") && item("travelResourcesError")->isVisible());
