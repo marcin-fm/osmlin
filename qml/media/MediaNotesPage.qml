@@ -445,7 +445,8 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 model: [qsTr("Name A–Z"), qsTr("Name Z–A"), qsTr("Last modified"),
                         qsTr("Size: large to small"), qsTr("Size: small to large"),
-                        qsTr("Newest first"), qsTr("Oldest first"), qsTr("Nearest")]
+                        qsTr("Newest first"), qsTr("Oldest first"), qsTr("Nearest"),
+                        qsTr("Longest first"), qsTr("Shortest first")]
                 currentIndex: page.mediaNotes.sortMode
                 onActivated: page.mediaNotes.sortMode = currentIndex
                 Accessible.name: qsTr("Sort media notes")

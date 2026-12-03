@@ -11,7 +11,9 @@
 
 class ApplicationProfiles;
 class Favorites;
+class QMediaPlayer;
 class QSettings;
+class QTimer;
 
 class MediaNotes final : public QObject
 {
@@ -29,7 +31,7 @@ public:
     static constexpr int MinimumZoom = 10;
     enum SortMode {
         NameAscending, NameDescending, LastModified, SizeDescending, SizeAscending,
-        NewestFirst, OldestFirst, Nearest
+        NewestFirst, OldestFirst, Nearest, LongestFirst, ShortestFirst
     };
     Q_ENUM(SortMode)
 
@@ -85,6 +87,7 @@ private:
         QDateTime recorded;
         qint64 size;
         std::optional<QPointF> location;
+        std::optional<qint64> duration;
         QVariantMap details() const;
         bool operator==(const Note &other) const;
     };
@@ -95,6 +98,8 @@ private:
     void setError(const QString &message);
     QString visibilityKey() const;
     void loadVisibility();
+    void readNextDuration();
+    void finishDuration(qint64 milliseconds);
 
     QString m_directory;
     QSettings &m_settings;
@@ -104,6 +109,9 @@ private:
     bool m_showOnMap = true;
     int m_sortMode = NameAscending;
     std::optional<QPointF> m_sortReference;
+    QMediaPlayer *m_durationReader = nullptr;
+    QTimer *m_durationTimeout = nullptr;
+    std::optional<Note> m_durationNote;
     bool m_grouped = false;
     bool m_gridView = false;
     QString m_error;

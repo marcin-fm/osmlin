@@ -8,11 +8,13 @@
 #include <QDir>
 #include <QFile>
 #include <QGeoCoordinate>
+#include <QMediaPlayer>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <QTimer>
 
 #include <algorithm>
 #include <limits>
@@ -118,7 +120,7 @@ MediaNotes::MediaNotes(const QString &directory, QSettings &settings, Applicatio
     , m_profiles(profiles)
 {
     const int mode = m_settings.value(QStringLiteral("mediaNotes/sortMode"), NameAscending).toInt();
-    if (mode >= NameAscending && mode <= Nearest)
+    if (mode >= NameAscending && mode <= ShortestFirst)
         m_sortMode = mode;
     m_grouped = m_settings.value(QStringLiteral("mediaNotes/grouped"), false).toBool();
     m_gridView = m_settings.value(QStringLiteral("mediaNotes/gridView"), false).toBool();
@@ -137,6 +139,7 @@ QVariantMap MediaNotes::Note::details() const
         {QStringLiteral("icon"), icon},
         {QStringLiteral("modified"), modified},
         {QStringLiteral("size"), size},
+        {QStringLiteral("duration"), duration.value_or(0)},
         {QStringLiteral("hasLocation"), location.has_value()},
         {QStringLiteral("location"), location.value_or(QPointF())},
     };
@@ -162,6 +165,14 @@ QVariantList MediaNotes::notes() const
         };
         std::stable_sort(ordered.begin(), ordered.end(), [&distance](const Note *first, const Note *second) {
             return distance(first) < distance(second);
+        });
+    } else if (m_sortMode == LongestFirst || m_sortMode == ShortestFirst) {
+        std::stable_sort(ordered.begin(), ordered.end(), [this](const Note *first, const Note *second) {
+            const auto firstDuration = first->duration.value_or(0);
+            const auto secondDuration = second->duration.value_or(0);
+            if (!firstDuration || !secondDuration)
+                return firstDuration > 0 && secondDuration == 0;
+            return m_sortMode == LongestFirst ? firstDuration > secondDuration : firstDuration < secondDuration;
         });
     }
     QVariantList items;
@@ -207,7 +218,7 @@ void MediaNotes::refresh()
         notes.append({file.fileName(), name.description.isEmpty() ? stem : name.description,
                       name.suffixStart >= 0 ? name.description : stem,
                       QString::fromLatin1(type->name), QString::fromLatin1(type->icon),
-                      file.lastModified(), name.recorded, file.size(), name.location});
+                      file.lastModified(), name.recorded, file.size(), name.location, {}});
     }
     std::sort(notes.begin(), notes.end(), [this](const Note &first, const Note &second) {
         if (m_sortMode == LastModified && first.modified != second.modified)
@@ -225,23 +236,76 @@ void MediaNotes::refresh()
             return m_sortMode == NameDescending ? byName > 0 : byName < 0;
         return first.id < second.id;
     });
-    if (m_notes == notes)
-        return;
-    m_notes = std::move(notes);
-    emit notesChanged();
+    if (m_notes != notes) {
+        QHash<QString, const Note *> previous;
+        for (const auto &note : std::as_const(m_notes))
+            previous.insert(note.id, &note);
+        for (auto &note : notes) {
+            const auto *old = previous.value(note.id);
+            if (old && *old == note)
+                note.duration = old->duration;
+        }
+        m_notes = std::move(notes);
+        emit notesChanged();
+    }
+    readNextDuration();
 }
 
 void MediaNotes::setSortMode(int mode)
 {
-    if (mode < NameAscending || mode > Nearest || mode == m_sortMode)
+    if (mode < NameAscending || mode > ShortestFirst || mode == m_sortMode)
         return;
-    const bool distanceOrderChanged = m_sortMode == Nearest || mode == Nearest;
+    const bool derivedOrderChanged = m_sortMode >= Nearest || mode >= Nearest;
     m_sortMode = mode;
     m_settings.setValue(QStringLiteral("mediaNotes/sortMode"), mode);
     emit sortModeChanged();
     refresh();
-    if (distanceOrderChanged)
+    if (derivedOrderChanged)
         emit notesChanged();
+}
+
+void MediaNotes::readNextDuration()
+{
+    if (m_durationNote || (m_sortMode != LongestFirst && m_sortMode != ShortestFirst))
+        return;
+    const auto next = std::find_if(m_notes.cbegin(), m_notes.cend(), [](const Note &note) {
+        return note.type != QLatin1String("Photo") && !note.duration;
+    });
+    if (next == m_notes.cend())
+        return;
+
+    if (!m_durationReader) {
+        m_durationReader = new QMediaPlayer(this);
+        m_durationTimeout = new QTimer(this);
+        m_durationTimeout->setSingleShot(true);
+        connect(m_durationTimeout, &QTimer::timeout, this, [this] { finishDuration(0); });
+        connect(m_durationReader, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+            if (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::InvalidMedia)
+                finishDuration(status == QMediaPlayer::LoadedMedia ? m_durationReader->duration() : 0);
+        });
+    }
+
+    m_durationNote = *next;
+    m_durationTimeout->start(3000);
+    const QFileInfo file(QDir(m_directory).filePath(next->id));
+    if (file.isFile() && !file.isSymLink() && file.isReadable())
+        m_durationReader->setSource(QUrl::fromLocalFile(file.absoluteFilePath()));
+    else
+        finishDuration(0);
+}
+
+void MediaNotes::finishDuration(qint64 milliseconds)
+{
+    if (!m_durationNote)
+        return;
+    const auto note = std::find(m_notes.begin(), m_notes.end(), *m_durationNote);
+    if (note != m_notes.end())
+        note->duration = qMax<qint64>(0, milliseconds);
+    m_durationNote.reset();
+    m_durationTimeout->stop();
+    m_durationReader->setSource({});
+    emit notesChanged();
+    QTimer::singleShot(0, this, &MediaNotes::readNextDuration);
 }
 
 void MediaNotes::setSortReference(const QPointF &location)

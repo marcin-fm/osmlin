@@ -10,6 +10,7 @@
 #include "storage/StorageLocation.h"
 
 #include <QAudioDevice>
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QMediaDevices>
@@ -171,6 +172,35 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(notes.removeNote(renamed));
     QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
     QVERIFY(notes.details(renamed).isEmpty());
+
+    const auto importWave = [&](const QString &name, int milliseconds) {
+        QByteArray wave;
+        const quint32 dataSize = 16 * milliseconds;
+        QDataStream out(&wave, QIODevice::WriteOnly);
+        out.setByteOrder(QDataStream::LittleEndian);
+        out.writeRawData("RIFF", 4);
+        out << quint32(36 + dataSize);
+        out.writeRawData("WAVEfmt ", 8);
+        out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
+            << quint32(16000) << quint16(2) << quint16(16);
+        out.writeRawData("data", 4);
+        out << dataSize;
+        wave.append(QByteArray(dataSize, '\0'));
+        const auto path = directory.filePath(name);
+        return writeFixture(path, wave) && notes.importFile(QUrl::fromLocalFile(path));
+    };
+    const auto shortName = QStringLiteral("Short.wav");
+    const auto longName = QStringLiteral("Long.wav");
+    QVERIFY(importWave(shortName, 200));
+    QVERIFY(importWave(longName, 600));
+    notes.setSortMode(MediaNotes::ShortestFirst);
+    QTRY_COMPARE(notes.details(longName).value(QStringLiteral("duration")).toLongLong(), 600);
+    QTRY_COMPARE(notes.details(shortName).value(QStringLiteral("duration")).toLongLong(), 200);
+    QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), shortName);
+    QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), longName);
+    notes.setSortMode(MediaNotes::LongestFirst);
+    QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), longName);
+    QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), shortName);
 }
 
 void MapViewTest::migratesMediaLibrary()

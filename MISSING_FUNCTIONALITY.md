@@ -215,6 +215,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Sort the media library and retain the selected sort order after restart.
     - [x] Sort newest or oldest by recording date, with file modification time as a fallback.
     - [x] Sort by distance from the latest location or the map center.
+    - [x] Sort audio and video notes by duration, placing files without a known duration last.
     - [x] Show photo, video and audio counts and total library size.
     - [x] Import and list photo and video notes together.
 
