@@ -184,7 +184,6 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     auto *settingsDialog = window->findChild<QObject *>(QStringLiteral("panoramaxSettingsDialog"));
     QTRY_VERIFY(settingsDialog && settingsDialog->property("opened").toBool());
     QTRY_VERIFY(item("panoramaxContributor"));
-    item("panoramaxContributor")->setProperty("text", QStringLiteral("Alice"));
     auto touchItem = [&](const char *name) {
         auto *control = item(name);
         QVERIFY(control && control->isVisible());
@@ -192,12 +191,34 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    touchItem("lookupPanoramaxContributor");
+    touchItem("panoramaxContributor");
+    for (auto key : {Qt::Key_A, Qt::Key_L, Qt::Key_I, Qt::Key_C, Qt::Key_E})
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
+    QCOMPARE(layer.contributor(), QString());
+    QTest::keyClick(window, Qt::Key_2);
+    QTRY_VERIFY(layer.contributorLookupId().isEmpty());
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("wrong"));
+    QTest::keyClick(window, Qt::Key_Backspace);
     QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
     touchItem("selectPanoramaxContributor");
+    item("panoramaxFrom")->setProperty("text", QStringLiteral("2024-07-18"));
+    touchItem("pickPanoramaxFrom");
+    QTRY_VERIFY(item("imageryMonthGrid") && item("imageryMonthGrid")->isVisible());
+    QCOMPARE(item("imagerySelectedDate")->property("text").toString(), QStringLiteral("2024-07-18"));
+    touchItem("imageryNextMonth");
+    touchItem("imageryDateCancel");
+    QCOMPARE(item("panoramaxFrom")->property("text").toString(), QStringLiteral("2024-07-18"));
+    touchItem("pickPanoramaxFrom");
+    QTRY_VERIFY(item("imageryDay-2024-07-17"));
+    touchItem("imageryDay-2024-07-17");
+    QTRY_COMPARE(item("imagerySelectedDate")->property("text").toString(), QStringLiteral("2024-07-17"));
+    saveScreenshot(window, QStringLiteral("phone-panoramax-date-picker.png"));
+    touchItem("imageryDateAccept");
     saveScreenshot(window, QStringLiteral("phone-panoramax-contributor.png"));
     touchItem("applyPanoramaxFilters");
     QTRY_COMPARE(layer.contributor(), QStringLiteral("sample-account"));
+    QCOMPARE(layer.from(), QDate(2024, 7, 17));
     QCOMPARE(layer.contributorLabel(), QStringLiteral("Alice@federated.example"));
     QVERIFY(QMetaObject::invokeMethod(settingsDialog, "open"));
     QTRY_VERIFY(settingsDialog->property("opened").toBool());
@@ -210,6 +231,7 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
     QCOMPARE(layer.contributorLabel(), QStringLiteral("Alice@federated.example"));
     layer.setContributor({});
+    layer.setFilters({}, {}, false);
     QVERIFY(QMetaObject::invokeMethod(settingsDialog, "close"));
     QTRY_VERIFY(!settingsDialog->property("opened").toBool());
     const QPoint toggle = sceneCenter(item("showPanoramax"));

@@ -41,7 +41,111 @@ QQC.Dialog {
         contributor.text = selectedContributorLabel || selectedContributorId
         filterError.visible = false
     }
-    onClosed: if (panoramax && layer) layer.cancelContributorLookup()
+    onClosed: {
+        lookupDelay.stop()
+        if (panoramax && layer) layer.cancelContributorLookup()
+    }
+
+    Timer {
+        id: lookupDelay
+        interval: 400
+        onTriggered: {
+            if (dialog.opened && dialog.panoramax && contributor.text.trim())
+                dialog.layer.lookupContributor(contributor.text)
+        }
+    }
+
+    QQC.Dialog {
+        id: datePicker
+        objectName: "imageryDatePicker"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: targetFrom ? qsTr("From date") : qsTr("Through date")
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "imageryDateCancel"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+            QQC.Button {
+                objectName: "imageryDateAccept"
+                text: qsTr("OK")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+            }
+        }
+        property bool targetFrom: true
+        property date chosen: new Date()
+        property int shownYear: chosen.getFullYear()
+        property int shownMonth: chosen.getMonth()
+        function pick(from) {
+            targetFrom = from
+            const existing = dialog.toDate(from ? fromDate.text : throughDate.text)
+            chosen = existing ?? new Date()
+            shownYear = chosen.getFullYear()
+            shownMonth = chosen.getMonth()
+            open()
+        }
+        onAccepted: {
+            if (targetFrom) fromDate.text = Qt.formatDate(chosen, "yyyy-MM-dd")
+            else throughDate.text = Qt.formatDate(chosen, "yyyy-MM-dd")
+        }
+        contentItem: ColumnLayout {
+            RowLayout {
+                QQC.Button {
+                    objectName: "imageryPreviousMonth"
+                    text: "‹"
+                    onClicked: {
+                        const d = new Date(datePicker.shownYear, datePicker.shownMonth - 1, 1)
+                        datePicker.shownYear = d.getFullYear()
+                        datePicker.shownMonth = d.getMonth()
+                    }
+                }
+                QQC.Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: Qt.formatDate(new Date(datePicker.shownYear, datePicker.shownMonth, 1), "MMMM yyyy")
+                }
+                QQC.Button {
+                    objectName: "imageryNextMonth"
+                    text: "›"
+                    onClicked: {
+                        const d = new Date(datePicker.shownYear, datePicker.shownMonth + 1, 1)
+                        datePicker.shownYear = d.getFullYear()
+                        datePicker.shownMonth = d.getMonth()
+                    }
+                }
+            }
+            QQC.DayOfWeekRow { locale: Qt.locale(); Layout.fillWidth: true }
+            QQC.MonthGrid {
+                objectName: "imageryMonthGrid"
+                Layout.fillWidth: true
+                month: datePicker.shownMonth
+                year: datePicker.shownYear
+                locale: Qt.locale()
+                delegate: QQC.Label {
+                    required property date date
+                    required property int month
+                    objectName: "imageryDay-" + Qt.formatDate(date, "yyyy-MM-dd")
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    opacity: month === datePicker.shownMonth ? 1 : 0.4
+                    text: date.getDate()
+                    background: Rectangle {
+                        color: Qt.formatDate(parent.date, "yyyy-MM-dd") === Qt.formatDate(datePicker.chosen, "yyyy-MM-dd")
+                               ? Kirigami.Theme.highlightColor : "transparent"
+                        radius: 4
+                    }
+                }
+                onClicked: function(date) { datePicker.chosen = date }
+            }
+            QQC.Label {
+                objectName: "imagerySelectedDate"
+                text: Qt.formatDate(datePicker.chosen, "yyyy-MM-dd")
+                Layout.alignment: Qt.AlignHCenter
+            }
+        }
+    }
 
     contentItem: QQC.ScrollView {
       clip: true
@@ -79,6 +183,8 @@ QQC.Dialog {
             }
         }
         QQC.Label { text: qsTr("From (YYYY-MM-DD)") }
+        RowLayout {
+        Layout.fillWidth: true
         QQC.TextField {
             id: fromDate
             objectName: dialog.panoramax ? "panoramaxFrom" : "mapillaryFrom"
@@ -86,13 +192,27 @@ QQC.Dialog {
             maximumLength: 10
             inputMethodHints: Qt.ImhDate
         }
+        QQC.Button {
+            objectName: dialog.panoramax ? "pickPanoramaxFrom" : "pickMapillaryFrom"
+            text: qsTr("Choose")
+            onClicked: datePicker.pick(true)
+        }
+        }
         QQC.Label { text: qsTr("Through (YYYY-MM-DD)") }
+        RowLayout {
+        Layout.fillWidth: true
         QQC.TextField {
             id: throughDate
             objectName: dialog.panoramax ? "panoramaxThrough" : "mapillaryThrough"
             Layout.fillWidth: true
             maximumLength: 10
             inputMethodHints: Qt.ImhDate
+        }
+        QQC.Button {
+            objectName: dialog.panoramax ? "pickPanoramaxThrough" : "pickMapillaryThrough"
+            text: qsTr("Choose")
+            onClicked: datePicker.pick(false)
+        }
         }
         QQC.CheckBox {
             id: panorama
@@ -112,7 +232,9 @@ QQC.Dialog {
             onTextEdited: {
                 dialog.selectedContributorId = ""
                 dialog.selectedContributorLabel = ""
+                lookupDelay.stop()
                 dialog.layer.cancelContributorLookup()
+                if (text.trim().length > 0) lookupDelay.restart()
             }
         }
         QQC.Button {
@@ -120,7 +242,10 @@ QQC.Dialog {
             visible: dialog.panoramax
             enabled: !!dialog.layer && contributor.text.trim().length > 0 && !dialog.layer.contributorLookupLoading
             text: dialog.layer?.contributorLookupLoading ? qsTr("Searching…") : qsTr("Find contributor")
-            onClicked: dialog.layer.lookupContributor(contributor.text)
+            onClicked: {
+                lookupDelay.stop()
+                dialog.layer.lookupContributor(contributor.text)
+            }
         }
         QQC.Button {
             objectName: "selectPanoramaxContributor"
@@ -128,6 +253,7 @@ QQC.Dialog {
             Layout.fillWidth: true
             text: dialog.layer?.contributorLookupLabel ?? ""
             onClicked: {
+                lookupDelay.stop()
                 dialog.selectedContributorId = dialog.layer.contributorLookupId
                 dialog.selectedContributorLabel = dialog.layer.contributorLookupLabel
                 contributor.text = dialog.selectedContributorLabel
@@ -154,6 +280,7 @@ QQC.Dialog {
             text: qsTr("Apply filters")
             enabled: dialog.layer !== null
             onClicked: {
+                lookupDelay.stop()
                 const from = dialog.toDate(fromDate.text)
                 const through = dialog.toDate(throughDate.text)
                 if ((!from && fromDate.text) || (!through && throughDate.text)
@@ -172,6 +299,7 @@ QQC.Dialog {
             text: qsTr("Clear filters")
             enabled: dialog.layer !== null
             onClicked: {
+                lookupDelay.stop()
                 fromDate.text = ""
                 throughDate.text = ""
                 panorama.checked = false
