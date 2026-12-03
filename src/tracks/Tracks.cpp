@@ -32,6 +32,8 @@
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QTimeZone>
+#include <QXmlStreamReader>
+#include <QXmlStreamWriter>
 
 #include <algorithm>
 #include <cmath>
@@ -68,6 +70,117 @@ bool copyGpx(const QString &sourcePath, const QString &destinationPath)
             return false;
     }
     return destination.commit();
+}
+
+// Rewrite only OsmAnd's root appearance extensions, preserving unrelated XML.
+bool exportStyledGpx(const QString &sourcePath, const QString &destinationPath,
+                     const QVariantMap &appearance, const QVariantMap &split)
+{
+    QFile source(sourcePath);
+    QSaveFile destination(destinationPath);
+    if (!source.open(QIODevice::ReadOnly) || !destination.open(QIODevice::WriteOnly))
+        return false;
+    const auto osmandNamespace = QStringLiteral("https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx");
+    QMap<QString, QString> values;
+    const auto add = [&](const char *key, const char *name) {
+        const auto k = QString::fromLatin1(key);
+        if (appearance.contains(k))
+            values.insert(QString::fromLatin1(name), appearance.value(k).toString());
+    };
+    add("color", "color");
+    add("width", "width");
+    add("lineStyle", "line_style");
+    add("linePosition", "line_3d_visualization_position_type");
+    add("wallColor", "line_3d_visualization_wall_color_type");
+    add("exaggeration", "vertical_exaggeration_scale");
+    add("fixedHeight", "elevation_meters");
+    for (const auto &pair : {qMakePair("showArrows", "show_arrows"),
+                             qMakePair("showStartFinish", "show_start_finish")}) {
+        const auto key = QString::fromLatin1(pair.first);
+        if (appearance.contains(key))
+            values.insert(QString::fromLatin1(pair.second), appearance.value(key).toBool()
+                          ? QStringLiteral("true") : QStringLiteral("false"));
+    }
+    if (appearance.contains(QStringLiteral("coloring"))) {
+        const auto coloring = appearance.value(QStringLiteral("coloring")).toString();
+        values.insert(QStringLiteral("coloring_type"), coloring == QStringLiteral("elevation")
+                      ? QStringLiteral("altitude") : coloring.isEmpty() ? QStringLiteral("solid") : coloring);
+    }
+    if (appearance.contains(QStringLiteral("visualization"))) {
+        auto value = appearance.value(QStringLiteral("visualization")).toString();
+        const QMap<QString, QString> names{{"speed", "shared_string_speed"},
+            {"sensor_speed", "shared_string_speed"}, {"heart_rate", "map_widget_ant_heart_rate"},
+            {"cadence", "map_widget_ant_bicycle_cadence"}, {"power", "map_widget_ant_bicycle_power"},
+            {"temperature", "shared_string_temperature"}, {"", "none"}};
+        values.insert(QStringLiteral("line_3d_visualization_by_type"), names.value(value, value));
+    }
+    if (!split.isEmpty()) {
+        values.insert(QStringLiteral("split_type"), split.value(QStringLiteral("type")).toString());
+        values.insert(QStringLiteral("split_interval"), split.value(QStringLiteral("interval")).toString());
+    }
+    QXmlStreamReader reader(&source);
+    QXmlStreamWriter writer(&destination);
+    int depth = 0;
+    QString gpxNamespace, rootPrefix;
+    bool rootExtensions = false, wroteExtensions = false;
+    const auto writeValues = [&] {
+        for (auto it = values.cbegin(); it != values.cend(); ++it) {
+            writer.writeStartElement(QStringLiteral("osmlin:") + it.key());
+            writer.writeNamespace(osmandNamespace, QStringLiteral("osmlin"));
+            writer.writeCharacters(it.value());
+            writer.writeEndElement();
+        }
+    };
+    while (!reader.atEnd()) {
+        const auto token = reader.readNext();
+        if (token == QXmlStreamReader::DTD)
+            return false;
+        if (token == QXmlStreamReader::StartElement) {
+            if (depth == 0) {
+                if (reader.name() != u"gpx")
+                    return false;
+                gpxNamespace = reader.namespaceUri().toString();
+                rootPrefix = reader.prefix().toString();
+            } else if (depth == 1 && reader.name() == u"extensions" && reader.namespaceUri() == gpxNamespace) {
+                if (wroteExtensions)
+                    return false;
+                wroteExtensions = rootExtensions = true;
+            } else if (depth == 2 && rootExtensions && values.contains(reader.name().toString())
+                       && (reader.namespaceUri() == osmandNamespace || reader.namespaceUri() == u"https://osmand.net"
+                           || reader.namespaceUri() == u"http://osmand.net"
+                           || (reader.prefix().isEmpty() && (reader.namespaceUri().isEmpty()
+                                                              || reader.namespaceUri() == gpxNamespace)))) {
+                reader.skipCurrentElement();
+                continue;
+            }
+            writer.writeStartElement(reader.qualifiedName().toString());
+            for (const auto &ns : reader.namespaceDeclarations()) {
+                if (ns.prefix().isEmpty())
+                    writer.writeDefaultNamespace(ns.namespaceUri().toString());
+                else
+                    writer.writeNamespace(ns.namespaceUri().toString(), ns.prefix().toString());
+            }
+            for (const auto &attribute : reader.attributes())
+                writer.writeAttribute(attribute.qualifiedName().toString(), attribute.value().toString());
+            ++depth;
+            continue;
+        }
+        if (token == QXmlStreamReader::EndElement) {
+            if (depth == 2 && rootExtensions) {
+                writeValues();
+                rootExtensions = false;
+            } else if (depth == 1 && !wroteExtensions && !values.isEmpty()) {
+                writer.writeStartElement(rootPrefix.isEmpty() ? QStringLiteral("extensions")
+                                         : rootPrefix + QStringLiteral(":extensions"));
+                writeValues();
+                writer.writeEndElement();
+            }
+            --depth;
+        }
+        if (token != QXmlStreamReader::Invalid)
+            writer.writeCurrentToken(reader);
+    }
+    return depth == 0 && !reader.hasError() && !writer.hasError() && destination.commit();
 }
 
 bool validPathName(const QString &name)
@@ -682,15 +795,17 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
     QList<QPointF> path;
     QList<double> speeds;
     QList<double> elevations;
+    QMap<QString, QList<double>> sensorValues;
     analysis.startSection();
     for (const auto &point : points) {
         const auto &position = point->position;
         if (!(std::abs(position.longitude) <= 180 && std::abs(position.latitude) <= 90)) {
             if (path.size() > 1)
-                segments.append({path, color, width, speeds, {}, elevations});
+                segments.append({path, color, width, speeds, {}, elevations, sensorValues});
             path.clear();
             speeds.clear();
             elevations.clear();
+            sensorValues.clear();
             analysis.startSection();
             continue;
         }
@@ -701,10 +816,27 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
             path.append(coordinate);
             speeds.append(analysis.elevationSection.last().speed);
             elevations.append(point->elevation);
+            const auto values = point->getValues();
+            const auto read = [&values](const QStringList &names) {
+                for (const auto &name : names) {
+                    for (const auto &key : {name, QStringLiteral("TrackPointExtension:") + name}) {
+                        bool ok = false;
+                        const auto value = values.value(key).toDouble(&ok);
+                        if (ok && std::isfinite(value))
+                            return value;
+                    }
+                }
+                return 0.0;
+            };
+            sensorValues["heart_rate"].append(read({"hr", "heartrate"}));
+            sensorValues["cadence"].append(read({"cad", "cadence"}));
+            sensorValues["power"].append(read({"power"}));
+            sensorValues["temperature"].append(read({"atemp", "wtemp", "temp"}) + 100);
+            sensorValues["sensor_speed"].append(read({"speed_sensor"}) * 10);
         }
     }
     if (path.size() > 1)
-        segments.append({path, color, width, speeds, {}, elevations});
+        segments.append({path, color, width, speeds, {}, elevations, sensorValues});
 }
 }
 
@@ -761,7 +893,9 @@ Tracks::Tracks(const QString &directory, QObject *parent)
                     continue;
                 track.file = file;
                 track.shown = !hidden.contains(file);
-                track.appearance = appearance.value(file).toMap();
+                const auto overrides = appearance.value(file).toMap();
+                for (auto it = overrides.cbegin(); it != overrides.cend(); ++it)
+                    track.appearance.insert(it.key(), it.value());
                 const auto options = splits.value(file).toMap();
                 track.splitOverride = validatedSplitOptions(options.value(splitTypeKey).toString(),
                                                            options.value(splitIntervalKey).toDouble());
@@ -1255,7 +1389,19 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
             if (std::isfinite(minimum))
                 maximum = std::max(highest, minimum + 50.0);
         }
+        int segmentIndex = 0;
         for (auto segment : track.segments) {
+            segment.showArrows = track.appearance.value(QStringLiteral("showArrows"), false).toBool();
+            const bool showEndpoints = track.appearance.value(QStringLiteral("showStartFinish"), true).toBool();
+            segment.start = showEndpoints && segmentIndex == 0;
+            segment.finish = showEndpoints && segmentIndex == track.segments.size() - 1;
+            ++segmentIndex;
+            segment.visualization = track.appearance.value(QStringLiteral("visualization")).toString();
+            segment.lineStyle = track.appearance.value(QStringLiteral("lineStyle"), QStringLiteral("solid")).toString();
+            segment.linePosition = track.appearance.value(QStringLiteral("linePosition"), QStringLiteral("top")).toString();
+            segment.wallColor = track.appearance.value(QStringLiteral("wallColor"), QStringLiteral("none")).toString();
+            segment.exaggeration = track.appearance.value(QStringLiteral("exaggeration"), 1.0).toDouble();
+            segment.fixedHeight = track.appearance.value(QStringLiteral("fixedHeight"), 1000.0).toDouble();
             if (color.isValid())
                 segment.color = color.rgba();
             if (!width.isEmpty())
@@ -1276,6 +1422,36 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
                     segment.colors.append(QColor(int(from.red() + t * (to.red() - from.red())),
                                                  int(from.green() + t * (to.green() - from.green())),
                                                  int(from.blue() + t * (to.blue() - from.blue()))).rgba());
+                }
+            }
+            if (segment.wallColor == QStringLiteral("altitude") || segment.wallColor == QStringLiteral("speed")
+                || segment.wallColor == QStringLiteral("slope")) {
+                QList<double> values;
+                for (qsizetype i = 0; i < segment.points.size(); ++i) {
+                    double value = segment.wallColor == QStringLiteral("speed") ? segment.speeds.value(i)
+                        : segment.elevations.value(i);
+                    if (segment.wallColor == QStringLiteral("slope")) {
+                        value = 0;
+                        if (i > 0) {
+                            const auto a = segment.points.at(i - 1), b = segment.points.at(i);
+                            double distance = 0;
+                            GeographicLib::Geodesic::WGS84().Inverse(a.y(), a.x(), b.y(), b.x(), distance);
+                            if (distance > 0)
+                                value = 100 * (segment.elevations.at(i) - segment.elevations.at(i - 1)) / distance;
+                        }
+                    }
+                    values.append(value);
+                }
+                double low = std::numeric_limits<double>::infinity(), high = -low;
+                for (double value : values)
+                    if (std::isfinite(value)) {
+                        low = std::min(low, value);
+                        high = std::max(high, value);
+                    }
+                for (double value : values) {
+                    const double ratio = std::isfinite(value) && high > low
+                        ? std::clamp((value - low) / (high - low), 0.0, 1.0) : 0.5;
+                    segment.wallColors.append(QColor::fromHsvF((1 - ratio) / 3, 0.8, 0.9).rgba());
                 }
             }
             segments.append(std::move(segment));
@@ -1960,9 +2136,42 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
     }
     for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
         if (it.key() != QStringLiteral("color") && it.key() != QStringLiteral("width")
-            && it.key() != QStringLiteral("coloring")) {
+            && it.key() != QStringLiteral("coloring") && it.key() != QStringLiteral("showArrows")
+            && it.key() != QStringLiteral("showStartFinish") && it.key() != QStringLiteral("visualization")
+            && it.key() != QStringLiteral("linePosition") && it.key() != QStringLiteral("wallColor")
+            && it.key() != QStringLiteral("exaggeration") && it.key() != QStringLiteral("fixedHeight")
+            && it.key() != QStringLiteral("lineStyle") && it.key() != QStringLiteral("split")) {
             setError(tr("Choose a supported track appearance."));
             return false;
+        }
+        if ((it.key() == QStringLiteral("showArrows") || it.key() == QStringLiteral("showStartFinish"))
+            && it.value().metaType().id() != QMetaType::Bool) {
+            setError(tr("Choose a supported track appearance."));
+            return false;
+        }
+        const auto value = it.value().toString();
+        if (it.key() == QStringLiteral("split")) {
+            const auto split = it.value().toMap();
+            if (validatedSplitOptions(split.value(splitTypeKey).toString(),
+                                      split.value(splitIntervalKey).toDouble()).isEmpty()) {
+                setError(tr("Choose a valid track interval."));
+                return false;
+            }
+        }
+        if ((it.key() == QStringLiteral("visualization") && !QStringList{"", "altitude", "speed", "fixed_height", "heart_rate", "cadence", "power", "temperature", "sensor_speed"}.contains(value))
+            || (it.key() == QStringLiteral("lineStyle") && !QStringList{"solid", "dashed", "dotted"}.contains(value))
+            || (it.key() == QStringLiteral("linePosition") && !QStringList{"", "top", "bottom", "top_bottom"}.contains(value))
+            || (it.key() == QStringLiteral("wallColor") && !QStringList{"", "none", "solid", "upward_gradient", "downward_gradient", "altitude", "speed", "slope"}.contains(value))) {
+            setError(tr("Choose a supported track appearance."));
+            return false;
+        }
+        if (it.key() == QStringLiteral("exaggeration") || it.key() == QStringLiteral("fixedHeight")) {
+            bool ok = false;
+            const double number = it.value().toDouble(&ok);
+            if (!ok || !std::isfinite(number) || number <= 0 || number > 10000) {
+                setError(tr("Choose a supported track appearance."));
+                return false;
+            }
         }
     }
     QSet<int> rows;
@@ -1975,22 +2184,28 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
         rows.insert(row);
     }
     QMap<int, QVariantMap> previous;
+    QMap<int, QVariantMap> previousSplits;
     bool visible = false;
     for (const int row : rows) {
         auto &track = m_tracks[row];
         previous.insert(row, track.appearance);
+        previousSplits.insert(row, track.splitOverride);
         for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
-            if (it.value().toString().isEmpty())
-                track.appearance.remove(it.key());
-            else
+            if (it.key() == QStringLiteral("split")) {
+                const auto split = it.value().toMap();
+                track.splitOverride = validatedSplitOptions(split.value(splitTypeKey).toString(),
+                                                             split.value(splitIntervalKey).toDouble());
+            } else
                 track.appearance.insert(it.key(), it.value());
         }
         visible |= track.shown && track.appearance != previous.value(row);
     }
     saveSettings();
     if (!m_error.isEmpty()) {
-        for (auto it = previous.cbegin(); it != previous.cend(); ++it)
+        for (auto it = previous.cbegin(); it != previous.cend(); ++it) {
             m_tracks[it.key()].appearance = it.value();
+            m_tracks[it.key()].splitOverride = previousSplits.value(it.key());
+        }
         return false;
     }
     if (visible)
@@ -2017,13 +2232,9 @@ bool Tracks::setGradientAppearance(int row, const QString &color, const QString 
 
     auto &track = m_tracks[row];
     const auto previous = track.appearance;
-    track.appearance.clear();
-    if (!color.isEmpty())
-        track.appearance.insert(QStringLiteral("color"), color);
-    if (!width.isEmpty())
-        track.appearance.insert(QStringLiteral("width"), width);
-    if (!coloring.isEmpty())
-        track.appearance.insert(QStringLiteral("coloring"), coloring);
+    track.appearance.insert(QStringLiteral("color"), color);
+    track.appearance.insert(QStringLiteral("width"), width);
+    track.appearance.insert(QStringLiteral("coloring"), coloring);
     saveSettings();
     if (!m_error.isEmpty()) {
         track.appearance = previous;
@@ -2065,6 +2276,49 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     result.created = creationTime(*document);
     const auto color = gpxColor(*document, 0);
     const auto extensions = document->getValues();
+    const auto importedColoring = extensions.value(QStringLiteral("coloring_type")).toString();
+    if (importedColoring == QStringLiteral("speed") || importedColoring == QStringLiteral("altitude"))
+        result.appearance.insert(QStringLiteral("coloring"), importedColoring == QStringLiteral("altitude")
+                                 ? QStringLiteral("elevation") : importedColoring);
+    const auto importedColor = extensions.value(QStringLiteral("color")).toString();
+    if (QColor::isValidColorName(importedColor))
+        result.appearance.insert(QStringLiteral("color"), importedColor);
+    const auto importedWidth = extensions.value(QStringLiteral("width")).toString();
+    if (!importedWidth.isEmpty() && isValidWidth(importedWidth))
+        result.appearance.insert(QStringLiteral("width"), importedWidth);
+    for (const auto &entry : {qMakePair("show_arrows", "showArrows"),
+                              qMakePair("show_start_finish", "showStartFinish")}) {
+        const auto key = QString::fromLatin1(entry.first);
+        if (extensions.contains(key))
+            result.appearance.insert(QString::fromLatin1(entry.second),
+                                     extensions.value(key).toString().compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0);
+    }
+    for (const auto &entry : {qMakePair("line_3d_visualization_by_type", "visualization"),
+                              qMakePair("line_style", "lineStyle"),
+                              qMakePair("line_3d_visualization_position_type", "linePosition"),
+                              qMakePair("line_3d_visualization_wall_color_type", "wallColor"),
+                              qMakePair("vertical_exaggeration_scale", "exaggeration"),
+                              qMakePair("elevation_meters", "fixedHeight")}) {
+        const auto key = QString::fromLatin1(entry.first);
+        if (extensions.contains(key)) {
+            auto value = extensions.value(key).toString();
+            if (value == QStringLiteral("none") && key.endsWith(QStringLiteral("by_type")))
+                value.clear();
+            if (key.endsWith(QStringLiteral("by_type"))) {
+                if (value == QStringLiteral("shared_string_speed"))
+                    value = QStringLiteral("speed");
+                else if (value == QStringLiteral("map_widget_ant_heart_rate"))
+                    value = QStringLiteral("heart_rate");
+                else if (value == QStringLiteral("map_widget_ant_bicycle_cadence"))
+                    value = QStringLiteral("cadence");
+                else if (value == QStringLiteral("map_widget_ant_bicycle_power"))
+                    value = QStringLiteral("power");
+                else if (value == QStringLiteral("shared_string_temperature"))
+                    value = QStringLiteral("temperature");
+            }
+            result.appearance.insert(QString::fromLatin1(entry.second), value);
+        }
+    }
     const auto width = extensions.value(QStringLiteral("width")).toString();
     result.importedSplit = validatedSplitOptions(extensions.value(QStringLiteral("split_type")).toString().toLower(),
                                                  extensions.value(QStringLiteral("split_interval")).toDouble());
@@ -2317,7 +2571,11 @@ bool Tracks::exportGpx(const QString &fileName, const QUrl &destination)
         setError(tr("Choose a different file for the exported track."));
         return false;
     }
-    if (source.isEmpty() || !copyGpx(source, target)) {
+    const bool exported = !source.isEmpty()
+        && (track->appearance.isEmpty() && track->splitOverride.isEmpty()
+            ? copyGpx(source, target)
+            : exportStyledGpx(source, target, track->appearance, track->splitOverride));
+    if (!exported) {
         setError(tr("Could not export the GPX track."));
         return false;
     }

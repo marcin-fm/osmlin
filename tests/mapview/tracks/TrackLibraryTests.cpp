@@ -17,6 +17,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimeZone>
+#include <QXmlStreamReader>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
@@ -115,9 +116,48 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("elevation"));
     saveScreenshot(window, QStringLiteral("phone-track-color-by-elevation.png"));
     QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
+    auto *appearanceScroll = item("trackAppearanceScroll");
+    QVERIFY(appearanceScroll);
+    auto *appearanceFlick = appearanceScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(appearanceFlick);
+    const QPoint start = appearanceScroll->mapToScene({appearanceScroll->width() * .5, appearanceScroll->height() - 40}).toPoint();
+    const QPoint end = start - QPoint(0, 250);
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_VERIFY(appearanceFlick->property("contentY").toReal() > 0);
+    const auto reveal = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control);
+        appearanceFlick->setProperty("contentY", qMax(0.0, control->y() - 50));
+        QTRY_VERIFY(control->isVisible() && window->contentItem()->contains(sceneCenter(control)));
+    };
+    reveal("trackShowStartFinish");
+    tap(sceneCenter(item("trackShowStartFinish")));
+    QVERIFY(!item("trackShowStartFinish")->property("checked").toBool());
+    reveal("track3dVisualization");
+    tap(sceneCenter(item("track3dVisualization")));
+    QTRY_VERIFY(item("track3dVisualization-fixed_height") && item("track3dVisualization-fixed_height")->isVisible());
+    tap(sceneCenter(item("track3dVisualization-fixed_height")));
+    QTRY_COMPARE(item("track3dVisualization")->property("currentValue").toString(), QStringLiteral("fixed_height"));
+    reveal("track3dWall");
+    tap(sceneCenter(item("track3dWall")));
+    QTRY_VERIFY(item("track3dWall-solid") && item("track3dWall-solid")->isVisible());
+    tap(sceneCenter(item("track3dWall-solid")));
+    QTRY_COMPARE(item("track3dWall")->property("currentValue").toString(), QStringLiteral("solid"));
+    appearanceFlick->setProperty("contentY", appearanceFlick->property("contentHeight").toReal() - appearanceFlick->height());
+    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("saveTrackAppearance"))));
     tap(sceneCenter(item("saveTrackAppearance")));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("elevation"));
     QCOMPARE(tracks.visibleSegments().first().colors.size(), 2);
+    QVERIFY(!tracks.visibleSegments().first().start && !tracks.visibleSegments().first().finish);
+    QCOMPARE(tracks.visibleSegments().first().visualization, QStringLiteral("fixed_height"));
+    QCOMPARE(tracks.visibleSegments().first().wallColor, QStringLiteral("solid"));
+    Tracks reopened(directory.path());
+    const auto persisted = reopened.appearance(reopened.rowForFile("elevation.gpx"));
+    QVERIFY(!persisted.value("showStartFinish").toBool());
+    QCOMPARE(persisted.value("visualization").toString(), QStringLiteral("fixed_height"));
+    QCOMPARE(persisted.value("wallColor").toString(), QStringLiteral("solid"));
 }
 
 void MapViewTest::speedGradientPersistence()
@@ -148,14 +188,110 @@ void MapViewTest::speedGradientPersistence()
     QVERIFY(!reopened.setBatchAppearance({"speed.gpx", "missing.gpx"}, {{"width", "thin"}}));
     QCOMPARE(reopened.appearance(restored).value("width").toString(), QStringLiteral("bold"));
     QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"width", "100"}}));
+    QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"showArrows", "true"}}));
+    QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"showArrows", true}}));
+    QVERIFY(reopened.visibleSegments().first().showArrows);
+    QVERIFY(Tracks(directory.path()).visibleSegments().first().showArrows);
+    QVERIFY(!reopened.setBatchAppearance({"speed.gpx", "missing.gpx"}, {{"showStartFinish", false}}));
+    QVERIFY(reopened.visibleSegments().first().start);
+    QVERIFY(reopened.visibleSegments().first().finish);
+    QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"showStartFinish", false},
+        {"visualization", "speed"}, {"lineStyle", "dashed"}, {"linePosition", "top_bottom"}, {"wallColor", "solid"},
+        {"exaggeration", 2.0}, {"fixedHeight", 200.0}}));
+    const auto styled = Tracks(directory.path()).visibleSegments().first();
+    QVERIFY(!styled.start && !styled.finish);
+    QCOMPARE(styled.visualization, QStringLiteral("speed"));
+    QCOMPARE(styled.lineStyle, QStringLiteral("dashed"));
+    QCOMPARE(styled.linePosition, QStringLiteral("top_bottom"));
+    QCOMPARE(styled.wallColor, QStringLiteral("solid"));
+    QCOMPARE(styled.exaggeration, 2.0);
+    QCOMPARE(styled.fixedHeight, 200.0);
+    QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"visualization", "unknown"}}));
+    QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"fixedHeight", -1}}));
+    QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"split", QVariantMap{{"type", "distance"}, {"interval", -1}}}}));
+    QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"split", QVariantMap{{"type", "distance"}, {"interval", 1000}}}}));
+    QCOMPARE(Tracks(directory.path()).splitOptions(restored).value("interval").toDouble(), 1000.0);
     QVERIFY(reopened.setBatchAppearance({"speed.gpx", "speed.gpx"}, {{"width", "thin"}}));
     QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QStringLiteral("speed"));
     QCOMPARE(reopened.appearance(restored).value("color").toString(), QStringLiteral("#d00d0d"));
     QCOMPARE(Tracks(directory.path()).appearance(restored).value("width").toString(), QStringLiteral("thin"));
     QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"coloring", ""}}));
-    QVERIFY(!reopened.appearance(restored).contains("coloring"));
+    QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QString());
     QVERIFY(reopened.setAppearance(restored, {}, {}));
     QVERIFY(reopened.visibleSegments().first().colors.isEmpty());
+    QVERIFY(reopened.visibleSegments().first().showArrows);
+    QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"showArrows", false}}));
+    QVERIFY(!Tracks(directory.path()).visibleSegments().first().showArrows);
+    const auto importedRoot = directory.filePath("imported");
+    QVERIFY(QDir().mkpath(importedRoot));
+    const QByteArray styledGpx = "<gpx version=\"1.1\" xmlns:custom=\"urn:custom\"><extensions>"
+        "<custom:show_arrows>keep</custom:show_arrows><custom:other custom:attr=\"yes\">untouched</custom:other>"
+        "<show_arrows>true</show_arrows><coloring_type>altitude</coloring_type>"
+        "<show_start_finish>false</show_start_finish><line_3d_visualization_by_type>fixed_height"
+        "</line_3d_visualization_by_type><elevation_meters>234</elevation_meters></extensions>"
+        "<trk><trkseg><trkpt lat=\"56\" lon=\"24\"/><trkpt lat=\"56\" lon=\"24.1\"/>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(importedRoot + "/styled.gpx", styledGpx));
+    Tracks imported(importedRoot);
+    const auto importedSegment = imported.visibleSegments().first();
+    QVERIFY(importedSegment.showArrows);
+    QVERIFY(!importedSegment.start && !importedSegment.finish);
+    QCOMPARE(importedSegment.visualization, QStringLiteral("fixed_height"));
+    QCOMPARE(importedSegment.fixedHeight, 234.0);
+    QVERIFY(imported.setBatchAppearance({"styled.gpx"}, {{"visualization", ""}, {"showStartFinish", true},
+        {"showArrows", false}, {"coloring", ""}, {"lineStyle", "dotted"}, {"wallColor", "solid"}}));
+    const auto importedReopened = Tracks(importedRoot).visibleSegments().first();
+    QVERIFY(importedReopened.visualization.isEmpty());
+    QVERIFY(importedReopened.start && importedReopened.finish);
+    const auto exportedPath = directory.filePath("exported.gpx");
+    QVERIFY(imported.exportGpx("styled.gpx", QUrl::fromLocalFile(exportedPath)));
+    QFile original(importedRoot + "/styled.gpx");
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), styledGpx);
+    QFile exported(exportedPath);
+    QVERIFY(exported.open(QIODevice::ReadOnly));
+    const auto exportBytes = exported.readAll();
+    QVERIFY(exportBytes.contains("custom:show_arrows>keep"));
+    QVERIFY(exportBytes.contains("custom:other custom:attr=\"yes\">untouched"));
+    QXmlStreamReader xml(exportBytes);
+    QMap<QString, QString> exportedValues;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement() && xml.namespaceUri() == u"https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx")
+            exportedValues.insert(xml.name().toString(), xml.readElementText());
+    }
+    QVERIFY(!xml.hasError());
+    QCOMPARE(exportedValues.value("coloring_type"), QStringLiteral("solid"));
+    QCOMPARE(exportedValues.value("line_3d_visualization_by_type"), QStringLiteral("none"));
+    Tracks exportedTracks(directory.path());
+    const auto exportedRow = exportedTracks.rowForFile("exported.gpx");
+    QVERIFY(exportedRow >= 0);
+    const auto exportedAppearance = exportedTracks.appearance(exportedRow);
+    QVERIFY(!exportedAppearance.value("showArrows").toBool());
+    QVERIFY(exportedAppearance.value("showStartFinish").toBool());
+    QCOMPARE(exportedAppearance.value("lineStyle").toString(), QStringLiteral("dotted"));
+    QCOMPARE(exportedAppearance.value("wallColor").toString(), QStringLiteral("solid"));
+    QVERIFY(exportedAppearance.value("visualization").toString().isEmpty());
+    QVERIFY(exportedAppearance.value("coloring").toString().isEmpty());
+    QVERIFY(imported.setBatchAppearance({"styled.gpx"}, {{"visualization", "heart_rate"},
+        {"showStartFinish", false}, {"coloring", "speed"}, {"exaggeration", 2.5}}));
+    const auto secondPath = directory.filePath("exported-heart.gpx");
+    QVERIFY(imported.exportGpx("styled.gpx", QUrl::fromLocalFile(secondPath)));
+    Tracks secondImport(directory.path());
+    const auto secondAppearance = secondImport.appearance(secondImport.rowForFile("exported-heart.gpx"));
+    QCOMPARE(secondAppearance.value("visualization").toString(), QStringLiteral("heart_rate"));
+    QCOMPARE(secondAppearance.value("coloring").toString(), QStringLiteral("speed"));
+    QCOMPARE(secondAppearance.value("exaggeration").toDouble(), 2.5);
+    QVERIFY(!secondAppearance.value("showStartFinish").toBool());
+    QVERIFY(!imported.exportGpx("styled.gpx", QUrl::fromLocalFile(importedRoot + "/styled.gpx")));
+    QVERIFY(!imported.exportGpx("styled.gpx", QUrl::fromLocalFile(directory.filePath("missing/output.gpx"))));
+    const auto protectedPath = directory.filePath("protected.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(protectedPath, "existing output"));
+    QVERIFY(MapDownloadFixtures::writeFile(importedRoot + "/styled.gpx", "<gpx><extensions>"));
+    QVERIFY(!imported.exportGpx("styled.gpx", QUrl::fromLocalFile(protectedPath)));
+    QFile protectedOutput(protectedPath);
+    QVERIFY(protectedOutput.open(QIODevice::ReadOnly));
+    QCOMPARE(protectedOutput.readAll(), QByteArray("existing output"));
     QFile file(directory.filePath("speed.gpx"));
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), gpx);
@@ -1116,11 +1252,45 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     window->grabWindow();
     tap(sceneCenter(item("batchTrackWidth-bold")));
     QTRY_COMPARE(combo->property("currentIndex").toInt(), 4);
+    auto *batchScroll = item("batchTrackAppearanceScroll");
+    QVERIFY(batchScroll);
+    auto *batchFlick = batchScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(batchFlick);
+    const QPoint scrollStart = batchScroll->mapToScene({batchScroll->width() * .5, batchScroll->height() - 40}).toPoint();
+    const QPoint scrollEnd = scrollStart - QPoint(0, 250);
+    QTest::touchEvent(window, touch).press(0, scrollStart, window);
+    QTest::touchEvent(window, touch).move(0, scrollEnd, window);
+    QTest::touchEvent(window, touch).release(0, scrollEnd, window);
+    QTRY_VERIFY(batchFlick->property("contentY").toReal() > 0);
+    const auto revealBatch = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control);
+        batchFlick->setProperty("contentY", qMax(0.0, control->y() - 50));
+        QTRY_VERIFY(control->isVisible() && window->contentItem()->contains(sceneCenter(control)));
+    };
+    revealBatch("batchTrackEndpoints");
+    tap(sceneCenter(item("batchTrackEndpoints")));
+    QTRY_VERIFY(item("batchTrackEndpoints-hide") && item("batchTrackEndpoints-hide")->isVisible());
+    tap(sceneCenter(item("batchTrackEndpoints-hide")));
+    QTRY_COMPARE(item("batchTrackEndpoints")->property("currentValue").toString(), QStringLiteral("hide"));
+    revealBatch("batchTrack3d");
+    tap(sceneCenter(item("batchTrack3d")));
+    QTRY_VERIFY(item("batchTrack3d-fixed_height") && item("batchTrack3d-fixed_height")->isVisible());
+    tap(sceneCenter(item("batchTrack3d-fixed_height")));
+    QTRY_COMPARE(item("batchTrack3d")->property("currentValue").toString(), QStringLiteral("fixed_height"));
+    batchFlick->setProperty("contentY", batchFlick->property("contentHeight").toReal() - batchFlick->height());
+    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
     saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
     tap(sceneCenter(item("applyBatchTrackAppearance")));
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("width").toString(),
                  QStringLiteral("bold"));
     QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("width").toString(), QStringLiteral("bold"));
+    Tracks reopened(directory.filePath("tracks"));
+    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
+        const auto appearance = reopened.appearance(reopened.rowForFile(file));
+        QVERIFY(!appearance.value("showStartFinish").toBool());
+        QCOMPARE(appearance.value("visualization").toString(), QStringLiteral("fixed_height"));
+    }
 }
 
 void MapViewTest::persistsTrackVisibilitySelection()

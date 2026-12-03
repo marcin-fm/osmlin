@@ -284,6 +284,14 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Cancel
         onAboutToShow: {
             const appearance = page.tracks.appearance(page.trackRow)
+            trackArrows.checked = appearance.showArrows ?? false
+            trackLineStyle.currentIndex = Math.max(0, trackLineStyle.indexOfValue(appearance.lineStyle ?? "solid"))
+            trackEndpoints.checked = appearance.showStartFinish ?? true
+            track3d.currentIndex = Math.max(0, track3d.indexOfValue(appearance.visualization ?? ""))
+            track3dLine.currentIndex = Math.max(0, track3dLine.indexOfValue(appearance.linePosition ?? "top"))
+            track3dWall.currentIndex = Math.max(0, track3dWall.indexOfValue(appearance.wallColor ?? "none"))
+            track3dHeight.value = appearance.fixedHeight ?? 1000
+            track3dScale.value = Math.round((appearance.exaggeration ?? 1) * 10)
             trackColoring.currentIndex = Math.max(0, trackColoring.indexOfValue(appearance.coloring ?? ""))
             trackColor.currentIndex = Math.max(0, trackColor.indexOfValue(appearance.color ?? ""))
             const width = appearance.width ?? ""
@@ -292,7 +300,13 @@ Kirigami.ScrollablePage {
             customWidth.value = preset >= 0 ? 6 : Number(width)
         }
 
-        contentItem: ColumnLayout {
+        contentItem: QQC.ScrollView {
+          objectName: "trackAppearanceScroll"
+          implicitHeight: Math.min(page.height * 0.72, appearanceContent.implicitHeight)
+          clip: true
+          ColumnLayout {
+            id: appearanceContent
+            width: parent.width
             QQC.Label { text: qsTr("Coloring") }
             QQC.ComboBox {
                 id: trackColoring
@@ -306,6 +320,10 @@ Kirigami.ScrollablePage {
                     { name: qsTr("Speed"), value: "speed" },
                     { name: qsTr("Elevation"), value: "elevation" }
                 ]
+                onActivated: {
+                    if (currentValue !== "")
+                        trackLineStyle.currentIndex = 0
+                }
                 delegate: QQC.ItemDelegate {
                     required property var modelData
                     objectName: "trackColoring-" + modelData.value
@@ -376,6 +394,102 @@ Kirigami.ScrollablePage {
                 to: 24
                 editable: true
             }
+            QQC.ComboBox {
+                id: trackLineStyle
+                objectName: "trackLineStyle"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Line: Solid"), value: "solid" },
+                    { name: qsTr("Line: Dashed"), value: "dashed" },
+                    { name: qsTr("Line: Dotted"), value: "dotted" }
+                ]
+                onActivated: {
+                    if (currentValue !== "solid")
+                        trackColoring.currentIndex = 0
+                }
+            }
+            QQC.CheckBox {
+                id: trackArrows
+                objectName: "trackShowArrows"
+                text: qsTr("Direction arrows")
+            }
+            QQC.CheckBox {
+                id: trackEndpoints
+                objectName: "trackShowStartFinish"
+                text: qsTr("Start and finish icons")
+            }
+            QQC.ComboBox {
+                id: track3d
+                objectName: "track3dVisualization"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "track3dVisualization-" + modelData.value
+                    width: track3d.width
+                    text: modelData.name
+                }
+                model: [
+                    { name: qsTr("3D: None"), value: "" },
+                    { name: qsTr("3D: Altitude"), value: "altitude" },
+                    { name: qsTr("3D: Speed"), value: "speed" },
+                    { name: qsTr("3D: Heart rate"), value: "heart_rate" },
+                    { name: qsTr("3D: Bicycle cadence"), value: "cadence" },
+                    { name: qsTr("3D: Bicycle power"), value: "power" },
+                    { name: qsTr("3D: Temperature"), value: "temperature" },
+                    { name: qsTr("3D: Sensor speed"), value: "sensor_speed" },
+                    { name: qsTr("3D: Fixed height"), value: "fixed_height" }
+                ]
+            }
+            QQC.ComboBox {
+                id: track3dLine
+                objectName: "track3dLine"
+                Layout.fillWidth: true
+                visible: track3d.currentValue !== ""
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Line: Top"), value: "top" },
+                    { name: qsTr("Line: Bottom"), value: "bottom" },
+                    { name: qsTr("Line: Top and bottom"), value: "top_bottom" }
+                ]
+            }
+            QQC.ComboBox {
+                id: track3dWall
+                objectName: "track3dWall"
+                Layout.fillWidth: true
+                visible: track3d.currentValue !== ""
+                textRole: "name"; valueRole: "value"
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "track3dWall-" + modelData.value
+                    width: track3dWall.width
+                    text: modelData.name
+                }
+                model: [
+                    { name: qsTr("Wall: None"), value: "none" },
+                    { name: qsTr("Wall: Solid"), value: "solid" },
+                    { name: qsTr("Wall: Upward gradient"), value: "upward_gradient" },
+                    { name: qsTr("Wall: Downward gradient"), value: "downward_gradient" },
+                    { name: qsTr("Wall: Altitude"), value: "altitude" },
+                    { name: qsTr("Wall: Speed"), value: "speed" },
+                    { name: qsTr("Wall: Slope"), value: "slope" }
+                ]
+            }
+            QQC.SpinBox {
+                id: track3dHeight
+                objectName: "track3dHeight"
+                visible: track3d.currentValue === "fixed_height"
+                from: 1; to: 10000; editable: true
+                Accessible.name: qsTr("Wall height in meters")
+            }
+            QQC.SpinBox {
+                id: track3dScale
+                objectName: "track3dScale"
+                visible: track3d.currentValue !== "" && track3d.currentValue !== "fixed_height"
+                from: 1; to: 100; editable: true
+                Accessible.name: qsTr("Vertical exaggeration in tenths")
+            }
             Kirigami.InlineMessage {
                 Layout.fillWidth: true
                 visible: page.tracks.error.length > 0
@@ -389,11 +503,21 @@ Kirigami.ScrollablePage {
                 onClicked: {
                     const width = trackWidth.currentValue === "custom" ? String(customWidth.value)
                         : trackWidth.currentValue
-                    if (page.tracks.setGradientAppearance(page.trackRow, trackColor.currentValue, width,
-                                                         trackColoring.currentValue))
+                    if (page.tracks.setBatchAppearance([page.tracks.fileName(page.trackRow)],
+                                                       { color: trackColor.currentValue, width: width,
+                                                          coloring: trackColoring.currentValue,
+                                                          lineStyle: trackLineStyle.currentValue,
+                                                         showArrows: trackArrows.checked,
+                                                         showStartFinish: trackEndpoints.checked,
+                                                         visualization: track3d.currentValue,
+                                                         linePosition: track3dLine.currentValue,
+                                                         wallColor: track3dWall.currentValue,
+                                                         fixedHeight: track3dHeight.value,
+                                                         exaggeration: track3dScale.value / 10 }))
                         appearanceDialog.close()
                 }
             }
+          }
         }
     }
 
