@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
     objectName: "mediaNotesPage"
 
     required property MediaNotes mediaNotes
+    required property point sortReference
     property var favorites
     property string noteId: ""
     property bool selecting: false
@@ -54,7 +55,11 @@ Kirigami.ScrollablePage {
         }
     ]
 
-    Component.onCompleted: mediaNotes.refresh()
+    Component.onCompleted: {
+        mediaNotes.setSortReference(sortReference)
+        mediaNotes.refresh()
+    }
+    onSortReferenceChanged: mediaNotes?.setSortReference(sortReference)
     onNoteIdChanged: player.source = ""
     onVisibleChanged: {
         if (!visible)
@@ -433,7 +438,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 model: [qsTr("Name A–Z"), qsTr("Name Z–A"), qsTr("Last modified"),
                         qsTr("Size: large to small"), qsTr("Size: small to large"),
-                        qsTr("Newest first"), qsTr("Oldest first")]
+                        qsTr("Newest first"), qsTr("Oldest first"), qsTr("Nearest")]
                 currentIndex: page.mediaNotes.sortMode
                 onActivated: page.mediaNotes.sortMode = currentIndex
                 Accessible.name: qsTr("Sort media notes")

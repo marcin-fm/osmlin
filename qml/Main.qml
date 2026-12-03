@@ -1204,6 +1204,8 @@ Kirigami.ApplicationWindow {
         MediaNotesPage {
             mediaNotes: root.mediaNotes
             favorites: root.favorites
+            sortReference: root.location?.coordinate.isValid
+                ? Qt.point(root.location.coordinate.longitude, root.location.coordinate.latitude) : map.center
             onCloseRequested: root.pageStack.layers.pop()
             onMapRequested: location => {
                 root.pageStack.layers.clear()

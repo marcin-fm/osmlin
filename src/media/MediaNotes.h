@@ -27,7 +27,10 @@ class MediaNotes final : public QObject
 
 public:
     static constexpr int MinimumZoom = 10;
-    enum SortMode { NameAscending, NameDescending, LastModified, SizeDescending, SizeAscending, NewestFirst, OldestFirst };
+    enum SortMode {
+        NameAscending, NameDescending, LastModified, SizeDescending, SizeAscending,
+        NewestFirst, OldestFirst, Nearest
+    };
     Q_ENUM(SortMode)
 
     struct Pin {
@@ -50,6 +53,7 @@ public:
     void setFavorites(Favorites *favorites) { m_favorites = favorites; }
 
     Q_INVOKABLE void refresh();
+    Q_INVOKABLE void setSortReference(const QPointF &location);
     Q_INVOKABLE bool importFile(const QUrl &source);
     Q_INVOKABLE bool openFile(const QString &id);
     Q_INVOKABLE QUrl localUrl(const QString &id);
@@ -99,6 +103,7 @@ private:
     QList<Note> m_notes;
     bool m_showOnMap = true;
     int m_sortMode = NameAscending;
+    std::optional<QPointF> m_sortReference;
     bool m_grouped = false;
     bool m_gridView = false;
     QString m_error;

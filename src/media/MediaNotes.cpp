@@ -7,6 +7,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QGeoCoordinate>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
@@ -14,6 +15,7 @@
 #include <QStorageInfo>
 
 #include <algorithm>
+#include <limits>
 
 namespace {
 struct MediaType {
@@ -116,7 +118,7 @@ MediaNotes::MediaNotes(const QString &directory, QSettings &settings, Applicatio
     , m_profiles(profiles)
 {
     const int mode = m_settings.value(QStringLiteral("mediaNotes/sortMode"), NameAscending).toInt();
-    if (mode >= NameAscending && mode <= OldestFirst)
+    if (mode >= NameAscending && mode <= Nearest)
         m_sortMode = mode;
     m_grouped = m_settings.value(QStringLiteral("mediaNotes/grouped"), false).toBool();
     m_gridView = m_settings.value(QStringLiteral("mediaNotes/gridView"), false).toBool();
@@ -147,10 +149,25 @@ bool MediaNotes::Note::operator==(const Note &other) const
 
 QVariantList MediaNotes::notes() const
 {
-    QVariantList items;
-    items.reserve(m_notes.size());
+    QList<const Note *> ordered;
+    ordered.reserve(m_notes.size());
     for (const auto &note : m_notes)
-        items.append(note.details());
+        ordered.append(&note);
+    if (m_sortMode == Nearest && m_sortReference) {
+        const QGeoCoordinate reference(m_sortReference->y(), m_sortReference->x());
+        const auto distance = [&reference](const Note *note) {
+            return note->location
+                ? reference.distanceTo(QGeoCoordinate(note->location->y(), note->location->x()))
+                : std::numeric_limits<double>::infinity();
+        };
+        std::stable_sort(ordered.begin(), ordered.end(), [&distance](const Note *first, const Note *second) {
+            return distance(first) < distance(second);
+        });
+    }
+    QVariantList items;
+    items.reserve(ordered.size());
+    for (const auto *note : ordered)
+        items.append(note->details());
     return items;
 }
 
@@ -216,12 +233,26 @@ void MediaNotes::refresh()
 
 void MediaNotes::setSortMode(int mode)
 {
-    if (mode < NameAscending || mode > OldestFirst || mode == m_sortMode)
+    if (mode < NameAscending || mode > Nearest || mode == m_sortMode)
         return;
+    const bool distanceOrderChanged = m_sortMode == Nearest || mode == Nearest;
     m_sortMode = mode;
     m_settings.setValue(QStringLiteral("mediaNotes/sortMode"), mode);
     emit sortModeChanged();
     refresh();
+    if (distanceOrderChanged)
+        emit notesChanged();
+}
+
+void MediaNotes::setSortReference(const QPointF &location)
+{
+    const auto reference = QGeoCoordinate(location.y(), location.x()).isValid()
+        ? std::optional(location) : std::nullopt;
+    if (m_sortReference == reference)
+        return;
+    m_sortReference = reference;
+    if (m_sortMode == Nearest)
+        emit notesChanged();
 }
 
 void MediaNotes::setGrouped(bool grouped)

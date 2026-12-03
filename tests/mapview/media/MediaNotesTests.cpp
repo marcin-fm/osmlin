@@ -79,6 +79,13 @@ void MapViewTest::managesMediaNotes()
     QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("id")).toString(), current);
     notes.setSortMode(MediaNotes::NewestFirst);
     QCOMPARE(notes.notes().last().toMap().value(QStringLiteral("id")).toString(), current);
+    notes.setSortMode(MediaNotes::Nearest);
+    notes.setSortReference(QPointF(135, 67.5));
+    QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), legacy);
+    QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), current);
+    notes.setSortReference(QPointF(0, 0));
+    QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), current);
+    QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), legacy);
     notes.setSortMode(MediaNotes::SizeAscending);
     notes.setGrouped(true);
     notes.setSortMode(99);
