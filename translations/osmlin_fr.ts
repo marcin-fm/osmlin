@@ -63,6 +63,7 @@
 <message><source>Copy name</source><translation>Copier le nom</translation></message>
 <message><source>Copy address</source><translation>Copier l’adresse</translation></message>
 <message><source>Copy coordinates</source><translation>Copier les coordonnées</translation></message>
+<message><source>Copy opening hours</source><translation>Copier les horaires d’ouverture</translation></message>
 <message><source>Copy geo link</source><translation>Copier le lien géographique</translation></message>
 <message><source>Copy map link</source><translation>Copier le lien de la carte</translation></message>
 </context>

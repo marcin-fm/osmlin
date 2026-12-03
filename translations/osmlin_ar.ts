@@ -63,6 +63,7 @@
 <message><source>Copy name</source><translation>نسخ الاسم</translation></message>
 <message><source>Copy address</source><translation>نسخ العنوان</translation></message>
 <message><source>Copy coordinates</source><translation>نسخ الإحداثيات</translation></message>
+<message><source>Copy opening hours</source><translation>نسخ ساعات العمل</translation></message>
 <message><source>Copy geo link</source><translation>نسخ رابط الموقع الجغرافي</translation></message>
 <message><source>Copy map link</source><translation>نسخ رابط الخريطة</translation></message>
 </context>

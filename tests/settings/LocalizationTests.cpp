@@ -62,7 +62,7 @@ int main(int argc, char **argv)
     }();
     const bool shareMessages = [] {
         for (const auto *message : {"Share location", "Copy message", "Copy name", "Copy address",
-                                    "Copy coordinates", "Copy geo link", "Copy map link"}) {
+                                    "Copy coordinates", "Copy opening hours", "Copy geo link", "Copy map link"}) {
             if (QCoreApplication::translate("PlacePanel", message) == QString::fromLatin1(message)) {
                 std::fprintf(stderr, "Missing PlacePanel translation: %s\n", message);
                 return false;
