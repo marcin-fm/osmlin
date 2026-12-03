@@ -4,6 +4,7 @@
 <context><name>Main</name>
 <message><source>Search</source><translation>Rechercher</translation></message>
 <message><source>Configure map</source><translation>Configurer la carte</translation></message>
+<message><source>Open navigation view</source><translation>Ouvrir la vue de navigation</translation></message>
 <message><source>My Places</source><translation>Mes lieux</translation></message>
 <message><source>Plan a route</source><translation>Planifier un itinéraire</translation></message>
 <message><source>Directions</source><translation>Itinéraire</translation></message>

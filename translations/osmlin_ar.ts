@@ -4,6 +4,7 @@
 <context><name>Main</name>
 <message><source>Search</source><translation>بحث</translation></message>
 <message><source>Configure map</source><translation>ضبط الخريطة</translation></message>
+<message><source>Open navigation view</source><translation>فتح عرض الملاحة</translation></message>
 <message><source>My Places</source><translation>المعالم المفضلة</translation></message>
 <message><source>Plan a route</source><translation>تخطيط الطريق</translation></message>
 <message><source>Directions</source><translation>الاتجاهات</translation></message>
