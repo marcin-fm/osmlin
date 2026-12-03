@@ -1095,9 +1095,17 @@ void MapViewTest::retriesOfflineDownloadAfterRestartWithTouch()
     QCoreApplication::processEvents();
 }
 
+void MapViewTest::activatesNewDownloadOnPhone_data()
+{
+    QTest::addColumn<bool>("validArchive");
+    QTest::newRow("completed-download") << true;
+    QTest::newRow("failed-download") << false;
+}
+
 void MapViewTest::activatesNewDownloadOnPhone()
 {
     using namespace MapDownloadFixtures;
+    QFETCH(bool, validArchive);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QFile source(testMap().toLocalFile());
@@ -1105,7 +1113,7 @@ void MapViewTest::activatesNewDownloadOnPhone()
     const auto zip = archiveBytes("New_region_2.obf", source.readAll(), false);
     const auto archive = directory.filePath(QStringLiteral("New_region_2.obf.zip"));
     const auto catalog = directory.filePath(QStringLiteral("index.gz"));
-    QVERIFY(writeFile(archive, zip));
+    QVERIFY(writeFile(archive, validArchive ? zip : QByteArray(zip.size(), 'x')));
     QVERIFY(writeFile(catalog, archiveBytes("index.xml",
         "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" containerSize=\""
         + QByteArray::number(zip.size()) + "\"/></osmand_regions>", true)));
@@ -1117,12 +1125,16 @@ void MapViewTest::activatesNewDownloadOnPhone()
     notifications.setData(R"(
         import QtQml
         QtObject {
+            property bool sawDownload
             property string resultTitle
             property string resultText
             signal available()
             signal unavailable(string message)
             signal action(string operation, string actionName)
-            function update(operation, title, text, actions, progress) {}
+            function update(operation, title, text, actions, progress) {
+                if (operation === "download" && actions.includes("cancel"))
+                    sawDownload = true
+            }
             function remove(operation) {}
             function showResult(title, text) {
                 resultTitle = title
@@ -1179,11 +1191,21 @@ void MapViewTest::activatesNewDownloadOnPhone()
             window->hide();
     });
     tap(row());
+    QTRY_VERIFY(notificationFixture->property("sawDownload").toBool());
+    if (!validArchive) {
+        QTRY_COMPARE(notificationFixture->property("resultTitle").toString(), QStringLiteral("Download failed"));
+        QVERIFY(!downloads.error().isEmpty());
+        QCOMPARE(notificationFixture->property("resultText").toString(), downloads.error());
+        QVERIFY(downloads.installedMaps().isEmpty());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        return;
+    }
+
     const auto installed = QUrl::fromLocalFile(directory.filePath(QStringLiteral("New_region.obf")));
     QTRY_COMPARE(downloads.installedMaps(), QList<QUrl>{installed});
     QTRY_COMPARE(notificationFixture->property("resultTitle").toString(), QStringLiteral("Download complete"));
     QVERIFY(notificationFixture->property("resultText").toString().isEmpty());
-    QTRY_VERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(QTest::qWaitForWindowExposed(window));
 
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction")), "trigger"));
     waitForLayers(window);

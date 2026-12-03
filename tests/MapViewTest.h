@@ -32,6 +32,7 @@ private slots:
     void togglesDownloadedMapBoundariesWithTouch();
     void managesLocalMapOnPhone();
     void selectsLocalMapsOnPhone();
+    void activatesNewDownloadOnPhone_data();
     void activatesNewDownloadOnPhone();
     void retriesOfflineDownloadAfterRestartWithTouch();
     void appliesLiveMapUpdateWithTouch();
