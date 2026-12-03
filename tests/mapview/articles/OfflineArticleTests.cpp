@@ -135,12 +135,14 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("travel.ini")), QSettings::IniFormat);
     TravelGuide guide(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    engine.setInitialProperties({{QStringLiteral("width"), 480}, {QStringLiteral("height"), 853},
                                  {QStringLiteral("travelGuide"), QVariant::fromValue(&guide)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
+    window->showFullScreen();
+    QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const QList<QUrl> maps{QUrl::fromLocalFile(base), QUrl::fromLocalFile(wiki)};
@@ -152,7 +154,16 @@ void MapViewTest::readsOfflineArticleWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
-    const auto tap = [window, touch](const QPoint &point) {
+    const auto tap = [window, touch](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
+        revealControl(control);
+        QTest::qWait(100);
+        const auto bounds = control->mapRectToScene(control->boundingRect());
+        QVERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds));
+        for (auto *parent = control->parentItem(); parent; parent = parent->parentItem())
+            if (parent->clip())
+                QVERIFY(parent->mapRectToScene(parent->boundingRect()).contains(bounds));
+        const auto point = sceneCenter(control);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
@@ -162,10 +173,10 @@ void MapViewTest::readsOfflineArticleWithTouch()
     map->search()->setQuery(QStringLiteral("Monte Carlo"));
     QTRY_VERIFY(!map->search()->busy() && item("searchResult"));
     QVERIFY(map->search()->hasWikipedia(0));
-    tap(sceneCenter(item("searchResult")));
+    tap(item("searchResult"));
     QTRY_VERIFY(item("readWikipedia") && item("readWikipedia")->isVisible());
     waitForLayers(window);
-    tap(sceneCenter(item("readWikipedia")));
+    tap(item("readWikipedia"));
     QTRY_VERIFY(item("wikiArticlePage"));
     waitForLayers(window);
     const auto visibleBody = [&item] {

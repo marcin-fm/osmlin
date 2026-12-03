@@ -307,13 +307,25 @@ QQC.Pane {
                     text: namesGroup.modelData.title + " (" + namesGroup.keys.length + ")"
                     checkable: true
                 }
-                Repeater {
-                    model: namesButton.checked ? namesGroup.keys : []
-                    delegate: QQC.Label {
-                        required property string modelData
-                        Layout.fillWidth: true
-                        text: (modelData || qsTr("Local")) + ": " + namesGroup.modelData.entries[modelData]
-                        wrapMode: Text.Wrap
+                QQC.ScrollView {
+                    visible: namesButton.checked
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(namesColumn.implicitHeight, Kirigami.Units.gridUnit * 6)
+                    clip: true
+                    contentWidth: availableWidth
+                    Column {
+                        id: namesColumn
+                        width: parent.width
+                        Repeater {
+                            model: namesButton.checked ? namesGroup.keys : []
+                            delegate: QQC.Label {
+                                required property string modelData
+                                objectName: (namesGroup.modelData.title === qsTr("Names") ? "poiName-" : "poiAlternateName-") + modelData
+                                width: namesColumn.width
+                                text: (modelData || qsTr("Local")) + ": " + namesGroup.modelData.entries[modelData]
+                                wrapMode: Text.Wrap
+                            }
+                        }
                     }
                 }
             }
