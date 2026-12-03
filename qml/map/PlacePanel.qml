@@ -131,6 +131,15 @@ QQC.Pane {
                 }
             }
             QQC.Button {
+                objectName: "copyPlaceName"
+                visible: panel.placeName.trim().length > 0
+                text: qsTr("Copy name")
+                onClicked: {
+                    panel.copyRequested(panel.placeName)
+                    shareDialog.close()
+                }
+            }
+            QQC.Button {
                 objectName: "copyPlaceGeoLink"
                 text: qsTr("Copy geo link")
                 onClicked: {
