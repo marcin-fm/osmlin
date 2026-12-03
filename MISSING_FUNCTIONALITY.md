@@ -222,6 +222,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show photo, video and audio counts and total library size.
     - [x] Import and list photo and video notes together.
     - [x] Show the recording date, file format, and formatted size in the note viewer.
+    - [x] Show attached favorites in the note viewer and locate them on the map.
 
 ## Accessibility and Linux integration
 

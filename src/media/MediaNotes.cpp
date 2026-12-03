@@ -484,6 +484,13 @@ bool MediaNotes::attachToFavorite(const QString &id, int row, const QVariantMap 
     return true;
 }
 
+QVariantList MediaNotes::attachedFavorites(const QString &id) const
+{
+    if (!m_favorites || id.isEmpty())
+        return {};
+    return m_favorites->favoritesWithMedia(QUrl(QStringLiteral("osmand://media/") + id));
+}
+
 QString MediaNotes::renameNote(const QString &id, const QString &description)
 {
     const auto path = notePath(id);

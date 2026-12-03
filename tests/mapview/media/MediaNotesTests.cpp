@@ -151,6 +151,12 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(favorites.hasMediaLink(href));
     Favorites reloadedFavorites(directory.filePath(QStringLiteral("favorites.gpx")));
     QVERIFY(reloadedFavorites.hasMediaLink(href));
+    const auto attached = notes.attachedFavorites(renamed);
+    QCOMPARE(attached.size(), 1);
+    QCOMPARE(attached.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Homeward"));
+    QCOMPARE(attached.first().toMap().value(QStringLiteral("location")).toPointF(), QPointF(1, 2));
+    QCOMPARE(reloadedFavorites.favoritesWithMedia(href), attached);
+    QVERIFY(notes.attachedFavorites(legacy).isEmpty());
     QVERIFY(notes.renameNote(renamed, QStringLiteral("Other")).isEmpty());
     QVERIFY(!notes.removeNote(renamed));
     // Keep the remaining deletion checks independent of the attachment guard.
@@ -566,6 +572,8 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    notes.setFavorites(&favorites);
     BundledPlugins plugins(settings);
     const auto id = QStringLiteral("osmand.audionotes");
     const auto fileName = QStringLiteral("River Photo_2026-01-02_03-04-05_0wJdvAa0--.png");
@@ -578,6 +586,7 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
                                  {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -713,6 +722,15 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(!item("previousMediaNote")->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-media-gallery.png"));
 
+    const QPointF favoriteLocation(24.162, 56.925);
+    QVERIFY(favorites.add(QStringLiteral("River crossing"), QStringLiteral("Trip"), favoriteLocation));
+    QVERIFY(notes.attachToFavorite(fileName, 0, favorites.favoriteDetails(0)));
+    QTRY_VERIFY(item("mediaAttachedFavorite") && item("mediaAttachedFavorite")->isVisible());
+    QCOMPARE(item("mediaAttachedFavorite")->property("text").toString(), QStringLiteral("River crossing · Trip"));
+    revealControl(item("mediaAttachedFavorite"));
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(item("mediaAttachedFavorite")));
+    QTRY_VERIFY(QLineF(map->center(), favoriteLocation).length() < 0.00005);
     QVERIFY(plugins.setEnabled(id, false));
     QCOMPARE(map->mediaNotes(), nullptr);
     QVERIFY(notes.showOnMap());

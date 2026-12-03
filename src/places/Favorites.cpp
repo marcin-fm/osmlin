@@ -725,6 +725,23 @@ QVariantList Favorites::mediaAttachmentTargets() const
     return targets;
 }
 
+QVariantList Favorites::favoritesWithMedia(const QUrl &href) const
+{
+    QVariantList favorites;
+    for (const auto &point : m_document->points) {
+        const auto attached = std::any_of(point->links.cbegin(), point->links.cend(),
+            [&href](const auto &link) { return link && link->url == href; });
+        if (attached) {
+            favorites.append(QVariantMap{
+                {QStringLiteral("name"), point->name},
+                {QStringLiteral("group"), point->type},
+                {QStringLiteral("location"), coordinates(*point)}
+            });
+        }
+    }
+    return favorites;
+}
+
 bool Favorites::hasMediaLink(const QUrl &href) const
 {
     for (const auto &point : m_document->points)

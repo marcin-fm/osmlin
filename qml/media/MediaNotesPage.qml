@@ -44,6 +44,19 @@ Kirigami.ScrollablePage {
         const items = mediaNotes.notes
         return noteId.length ? items.find(item => item.id === noteId) : undefined
     }
+    property var attachedFavorites: []
+
+    function updateAttachments() {
+        attachedFavorites = favorites && note ? mediaNotes.attachedFavorites(noteId) : []
+    }
+
+    onNoteChanged: updateAttachments()
+    onFavoritesChanged: updateAttachments()
+
+    Connections {
+        target: page.favorites ?? null
+        function onLocationsChanged() { page.updateAttachments() }
+    }
 
     signal closeRequested
     signal mapRequested(point location)
@@ -433,6 +446,23 @@ Kirigami.ScrollablePage {
                 text: qsTr("Show on map")
                 icon.name: "map-globe"
                 onClicked: page.mapRequested(page.note.location)
+            }
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 3
+                visible: page.attachedFavorites.length > 0
+                text: qsTr("Attached to")
+            }
+            Repeater {
+                model: page.attachedFavorites
+                delegate: QQC.Button {
+                    required property var modelData
+                    objectName: "mediaAttachedFavorite"
+                    Layout.fillWidth: true
+                    text: modelData.group ? qsTr("%1 · %2").arg(modelData.name).arg(modelData.group)
+                                          : modelData.name
+                    onClicked: page.mapRequested(modelData.location)
+                }
             }
             QQC.Button {
                 text: qsTr("All notes")

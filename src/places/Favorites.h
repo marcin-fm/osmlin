@@ -70,6 +70,7 @@ public:
     Q_INVOKABLE bool moveIfUnchanged(int row, const QVariantMap &original, const QString &group);
     Q_INVOKABLE QVariantMap favoriteDetails(int row) const;
     Q_INVOKABLE QVariantList mediaAttachmentTargets() const;
+    QVariantList favoritesWithMedia(const QUrl &href) const;
     bool attachMedia(int row, const QVariantMap &original, const QUrl &href, const QString &title);
     bool hasMediaLink(const QUrl &href) const;
     Q_INVOKABLE bool editFavorite(int row, const QVariantMap &original, const QString &name,
