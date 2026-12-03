@@ -81,8 +81,21 @@ int main(int argc, char **argv)
         }
         return true;
     }();
+    const bool maneuverMessages = [] {
+        for (const auto *message : {"Next maneuver: %1", "Next maneuver: %1, %2",
+                                    "Following maneuver: %1", "Following maneuver: %1, %2"}) {
+            const auto translated = QCoreApplication::translate("RoutePanel", message);
+            if (translated == QString::fromLatin1(message) || !translated.contains(QStringLiteral("%1"))
+                || (QString::fromLatin1(message).contains(QStringLiteral("%2"))
+                    && !translated.contains(QStringLiteral("%2")))) {
+                std::fprintf(stderr, "Missing or incomplete RoutePanel translation: %s\n", message);
+                return false;
+            }
+        }
+        return true;
+    }();
     const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
-        && batchMessages && mainMessages && shareMessages && imageryMessages
+        && batchMessages && mainMessages && shareMessages && imageryMessages && maneuverMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");
