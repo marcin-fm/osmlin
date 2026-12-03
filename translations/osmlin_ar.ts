@@ -65,4 +65,22 @@
 <message><source>Copy geo link</source><translation>نسخ رابط الموقع الجغرافي</translation></message>
 <message><source>Copy map link</source><translation>نسخ رابط الخريطة</translation></message>
 </context>
+<context><name>MapillarySettingsDialog</name>
+<message><source>Street-level imagery</source><translation>صور الشوارع</translation></message>
+<message><source>Panoramax street imagery</source><translation>صور الشوارع من بانوراماكس</translation></message>
+<message><source>Contributor name or account ID</source><translation>اسم المساهم أو معرّف حسابه</translation></message>
+<message><source>Find contributor</source><translation>البحث عن مساهم</translation></message>
+<message><source>Searching…</source><translation>جارٍ البحث…</translation></message>
+<message><source>From date</source><translation>تاريخ البدء</translation></message>
+<message><source>Through date</source><translation>تاريخ الانتهاء</translation></message>
+<message><source>Previous month</source><translation>الشهر السابق</translation></message>
+<message><source>Next month</source><translation>الشهر التالي</translation></message>
+<message><source>Choose</source><translation>اختيار</translation></message>
+<message><source>Cancel</source><translation>إلغاء</translation></message>
+<message><source>Panoramas only</source><translation>الصور البانورامية فقط</translation></message>
+<message><source>Apply filters</source><translation>تطبيق عوامل التصفية</translation></message>
+<message><source>Clear filters</source><translation>مسح عوامل التصفية</translation></message>
+<message><source>Clear tile cache</source><translation>مسح ذاكرة التخزين المؤقت لبلاطات الخريطة</translation></message>
+<message><source>Enter valid dates with the start on or before the end.</source><translation>أدخل تاريخين صالحين على ألا يتجاوز تاريخ البدء تاريخ الانتهاء.</translation></message>
+</context>
 </TS>

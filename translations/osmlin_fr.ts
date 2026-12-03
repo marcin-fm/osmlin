@@ -65,4 +65,22 @@
 <message><source>Copy geo link</source><translation>Copier le lien géographique</translation></message>
 <message><source>Copy map link</source><translation>Copier le lien de la carte</translation></message>
 </context>
+<context><name>MapillarySettingsDialog</name>
+<message><source>Street-level imagery</source><translation>Imagerie de rue</translation></message>
+<message><source>Panoramax street imagery</source><translation>Imagerie de rue Panoramax</translation></message>
+<message><source>Contributor name or account ID</source><translation>Nom ou identifiant du compte de contribution</translation></message>
+<message><source>Find contributor</source><translation>Rechercher un compte de contribution</translation></message>
+<message><source>Searching…</source><translation>Recherche en cours…</translation></message>
+<message><source>From date</source><translation>Date de début</translation></message>
+<message><source>Through date</source><translation>Date de fin</translation></message>
+<message><source>Previous month</source><translation>Mois précédent</translation></message>
+<message><source>Next month</source><translation>Mois suivant</translation></message>
+<message><source>Choose</source><translation>Choisir</translation></message>
+<message><source>Cancel</source><translation>Annuler</translation></message>
+<message><source>Panoramas only</source><translation>Panoramas uniquement</translation></message>
+<message><source>Apply filters</source><translation>Appliquer les filtres</translation></message>
+<message><source>Clear filters</source><translation>Effacer les filtres</translation></message>
+<message><source>Clear tile cache</source><translation>Vider le cache des tuiles</translation></message>
+<message><source>Enter valid dates with the start on or before the end.</source><translation>Saisissez des dates valides. La date de début ne doit pas être postérieure à la date de fin.</translation></message>
+</context>
 </TS>

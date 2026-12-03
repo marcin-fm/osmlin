@@ -70,8 +70,19 @@ int main(int argc, char **argv)
         }
         return true;
     }();
+    const bool imageryMessages = [] {
+        for (const auto *message : {"Street-level imagery", "Find contributor", "From date",
+                                    "Through date", "Previous month", "Next month",
+                                    "Apply filters", "Clear tile cache"}) {
+            if (QCoreApplication::translate("MapillarySettingsDialog", message) == QString::fromLatin1(message)) {
+                std::fprintf(stderr, "Missing MapillarySettingsDialog translation: %s\n", message);
+                return false;
+            }
+        }
+        return true;
+    }();
     const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
-        && batchMessages && mainMessages && shareMessages
+        && batchMessages && mainMessages && shareMessages && imageryMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");

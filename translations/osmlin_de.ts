@@ -65,4 +65,22 @@
 <message><source>Copy geo link</source><translation>Geo-Link kopieren</translation></message>
 <message><source>Copy map link</source><translation>Kartenlink kopieren</translation></message>
 </context>
+<context><name>MapillarySettingsDialog</name>
+<message><source>Street-level imagery</source><translation>Straßenbilder</translation></message>
+<message><source>Panoramax street imagery</source><translation>Panoramax-Straßenbilder</translation></message>
+<message><source>Contributor name or account ID</source><translation>Name oder Konto-ID des Mitwirkenden</translation></message>
+<message><source>Find contributor</source><translation>Mitwirkenden suchen</translation></message>
+<message><source>Searching…</source><translation>Suche läuft…</translation></message>
+<message><source>From date</source><translation>Startdatum</translation></message>
+<message><source>Through date</source><translation>Enddatum</translation></message>
+<message><source>Previous month</source><translation>Vorheriger Monat</translation></message>
+<message><source>Next month</source><translation>Nächster Monat</translation></message>
+<message><source>Choose</source><translation>Auswählen</translation></message>
+<message><source>Cancel</source><translation>Abbrechen</translation></message>
+<message><source>Panoramas only</source><translation>Nur Panoramen</translation></message>
+<message><source>Apply filters</source><translation>Filter anwenden</translation></message>
+<message><source>Clear filters</source><translation>Filter zurücksetzen</translation></message>
+<message><source>Clear tile cache</source><translation>Kachel-Zwischenspeicher leeren</translation></message>
+<message><source>Enter valid dates with the start on or before the end.</source><translation>Gültige Daten eingeben. Das Startdatum darf nicht nach dem Enddatum liegen.</translation></message>
+</context>
 </TS>
