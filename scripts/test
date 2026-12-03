@@ -68,7 +68,7 @@ class Case:
         return self.selector.partition(":")[0]
 
 
-def private_environment(directory, runtime):
+def private_environment(directory, runtime, qml_cache=None):
     directory.mkdir()
     env = os.environ.copy()
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DBUS_SESSION_BUS_ADDRESS",
@@ -87,6 +87,8 @@ def private_environment(directory, runtime):
     env["XDG_RUNTIME_DIR"] = str(runtime)
     env["OSMLIN_RUNTIME_PARENT"] = str(runtime)
     env["OSMLIN_FIXTURE_TMP"] = str(directory)
+    if qml_cache is not None:
+        env["QML_DISK_CACHE_PATH"] = str(qml_cache)
     return env
 
 
@@ -261,15 +263,15 @@ def private_runtime():
                 time.sleep(0.1)
 
 
-def run_batch(build, directory, cases, allow_no_oauth):
+def run_batch(build, directory, cases, allow_no_oauth, qml_cache=None):
     # Keep Unix socket paths independent of the depth of the artifact directory.
     with private_runtime() as runtime:
-        return run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime)
+        return run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml_cache)
 
 
-def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime):
+def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml_cache=None):
     suite = cases[0].suite
-    env = private_environment(directory, runtime)
+    env = private_environment(directory, runtime, qml_cache)
     xml = directory / "results.xml"
     if "qt-test" in suite.labels:
         selectors = [case.selector for case in cases]
@@ -318,6 +320,8 @@ def main():
                         help="maximum cases per batch (positive integer)")
     parser.add_argument("--parallel-reviewed", action="store_true",
                         help="run reviewed independent GUI pairs concurrently")
+    parser.add_argument("--shared-qml-cache", action="store_true",
+                        help="reuse a private, per-invocation Qt QML compilation cache")
     parser.add_argument("--allow-no-oauth", action="store_true", help="allow named Qt NetworkAuth skips")
     subcommands = parser.add_subparsers(dest="mode", required=True)
     for mode in ("list", "gate", "feature", "case"):
@@ -343,6 +347,9 @@ def main():
     selected = select(cases, args.mode, getattr(args, "value", None))
     preflight(selected, args)
     artifacts = Path(tempfile.mkdtemp(prefix=f"{args.mode}-", dir=parent)).resolve()
+    qml_cache = artifacts / "qml-cache" if args.shared_qml_cache else None
+    if qml_cache is not None:
+        qml_cache.mkdir(mode=0o700)
     print(f"Artifacts: {artifacts}", flush=True)
     report = []
     batches = groups(selected, args.order, args.batch_size, args.parallel_reviewed)
@@ -354,7 +361,7 @@ def main():
             name = batch[0].feature or batch[0].suite.name
             tasks.append((batch, name, artifacts / f"{index:03d}-{name}"))
         with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
-            futures = [pool.submit(run_batch, build, directory, batch, args.allow_no_oauth)
+            futures = [pool.submit(run_batch, build, directory, batch, args.allow_no_oauth, qml_cache)
                        for batch, _, directory in tasks]
             for (batch, name, _), future in zip(tasks, futures):
                 result = future.result()

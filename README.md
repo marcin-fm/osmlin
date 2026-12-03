@@ -158,6 +158,10 @@ case in its own process for diagnosis.
 GUI case pairs, each with its own display and writable environment. All other
 cases, including synthetic audio and process tests, remain exclusive. Use it
 with `--batch-size 4` to bound the remaining GUI batches on constrained hosts.
+`--shared-qml-cache` reuses Qt's compiled QML cache between batches within
+one invocation. The cache starts empty and remains in that invocation's
+artifact directory; application home, data, config, and other caches remain
+private to each batch. Omit the option for cold-cache diagnosis.
 
 The full gate requires `OSMLIN_REGIONS_FILE` (the OsmAnd `regions.ocbf`),
 `OSMLIN_TEST_MONACO` (the standard Monaco map), `OSMLIN_TEST_CONTOURS`, and

@@ -19,6 +19,20 @@ loader.exec_module(runner)
 
 
 class RuntimeCleanupTest(unittest.TestCase):
+    def test_shared_qml_cache_does_not_share_application_state(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as parent:
+            root = Path(parent)
+            cache = root / "qml-cache"
+            cache.mkdir()
+            one = runner.private_environment(root / "one", root / "runtime-one", cache)
+            two = runner.private_environment(root / "two", root / "runtime-two", cache)
+            self.assertEqual(one["QML_DISK_CACHE_PATH"], str(cache))
+            self.assertEqual(two["QML_DISK_CACHE_PATH"], str(cache))
+            for key in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+                        "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "OSMLIN_TEST_SCREENSHOTS"):
+                self.assertNotEqual(one[key], two[key], key)
+
     def test_retries_disconnected_portal(self):
         remove = runner.shutil.rmtree
         calls = []
