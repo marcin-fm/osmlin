@@ -217,7 +217,7 @@ bool TrackFilters::matches(const QVariantMap &criteria, const Track &track)
             ? track.fileName.left(track.fileName.lastIndexOf(u'/')) : QString();
         bool accepted = false;
         for (const auto &folder : folders)
-            accepted |= directory.startsWith(folder);
+            accepted |= folder.isEmpty() || directory.startsWith(folder);
         if (!accepted)
             return false;
     }
