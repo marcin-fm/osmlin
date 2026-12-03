@@ -92,7 +92,9 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    QVERIFY(window);
+    window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     MapSession session(*map, settings, &profiles);
@@ -273,6 +275,26 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     QVERIFY(zoomScale(profiles));
     QVERIFY(!map->measureFrameRate());
     QVERIFY(!map->measureCameraDistances());
+    QCOMPARE(map->framesPerSecond(), 0.0);
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.development"), true));
+    QTRY_VERIFY(map->measureFrameRate());
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), false));
+    QTRY_VERIFY(!item(QStringLiteral("mapWidget-fps")));
+    QTRY_VERIFY(!map->measureFrameRate());
+    QCOMPARE(map->framesPerSecond(), 0.0);
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("fps"), true));
+    QTRY_VERIFY(map->measureFrameRate());
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-fps")));
+    map->restoreMaps({}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(!map->mapAvailable());
+    QTRY_VERIFY(!item(QStringLiteral("mapWidget-dev_zoom_level"))
+                || !item(QStringLiteral("mapWidget-dev_zoom_level"))->isVisible());
+    QTRY_VERIFY(!map->measureFrameRate());
+    QTRY_COMPARE(map->framesPerSecond(), 0.0);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-dev_zoom_level")));
+    QTRY_VERIFY(zoomLabel().startsWith(QStringLiteral("Map scale · 1 : ")));
     profiles.resetWidgets();
     QVERIFY(!zoomScale(profiles));
     QCOMPARE(averageWidget().value(QStringLiteral("placement")).toString(), QStringLiteral("right"));

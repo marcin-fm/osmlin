@@ -136,7 +136,7 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(QPointF center READ center NOTIFY viewportChanged FINAL)
     Q_PROPERTY(float zoom READ zoom NOTIFY viewportChanged FINAL)
     Q_PROPERTY(bool measureFrameRate READ measureFrameRate WRITE setMeasureFrameRate NOTIFY measureFrameRateChanged FINAL)
-    Q_PROPERTY(int framesPerSecond READ framesPerSecond NOTIFY framesPerSecondChanged FINAL)
+    Q_PROPERTY(double framesPerSecond READ framesPerSecond NOTIFY framesPerSecondChanged FINAL)
     Q_PROPERTY(bool measureCameraDistances READ measureCameraDistances WRITE setMeasureCameraDistances NOTIFY measureCameraDistancesChanged FINAL)
     Q_PROPERTY(double cameraDistance READ cameraDistance NOTIFY cameraDistancesChanged FINAL)
     Q_PROPERTY(double targetDistance READ targetDistance NOTIFY cameraDistancesChanged FINAL)
@@ -202,7 +202,7 @@ public:
     float zoom() const;
     bool measureFrameRate() const { return m_frameRateTimer.isActive(); }
     void setMeasureFrameRate(bool enabled);
-    int framesPerSecond() const { return m_framesPerSecond; }
+    double framesPerSecond() const { return m_framesPerSecond; }
     bool measureCameraDistances() const { return m_measureCameraDistances; }
     void setMeasureCameraDistances(bool enabled);
     double cameraDistance() const { return m_cameraDistance; }
@@ -627,7 +627,7 @@ private:
     QTimer m_frameRateTimer;
     QElapsedTimer m_frameRateSample;
     std::shared_ptr<std::atomic_uint> m_renderedFrames;
-    int m_framesPerSecond = 0;
+    double m_framesPerSecond = 0;
     bool m_measureCameraDistances = false;
     unsigned m_cameraDistanceRevision = 0;
     double m_cameraDistance = 0;
