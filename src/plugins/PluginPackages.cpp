@@ -143,7 +143,8 @@ QJsonValue mapFeedValue(const QJsonValue &mapping, const QJsonObject &item, int 
     return mapping;
 }
 
-std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &owner, const QJsonArray &regions)
+std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &owner, const QString &sourceName,
+                                                              const QJsonArray &regions)
 {
     const auto prefix = QStringLiteral("plugin:") + owner + u'/';
     const QRegularExpression regionPath(QStringLiteral(R"(\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z)"));
@@ -173,7 +174,9 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
         const auto parent = path.lastIndexOf(u'/');
         const auto title = localized(region.value(QStringLiteral("name")));
         result.regions.append({id, parent >= 0 ? prefix + path.left(parent) : QString(),
-                               title.isEmpty() ? parts.constLast() : title, {}, {}});
+                               title.isEmpty() ? parts.constLast() : title, {}, {},
+                               localized(region.value(QStringLiteral("description")).toObject()
+                                             .value(QStringLiteral("text")))});
         for (const auto &key : {QStringLiteral("items"), QStringLiteral("dynamic-items")}) {
             for (const auto &entryValue : region.value(key).toArray()) {
                 const auto item = entryValue.toObject();
@@ -207,8 +210,13 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                     return std::nullopt;
                 entry.timestamp = seconds * 1000;
                 entry.type = *type;
+                entry.description = localized(item.value(QStringLiteral("description")).toObject()
+                                                  .value(QStringLiteral("text")));
+                entry.firstSubName = localized(item.value(QStringLiteral("firstsubname")));
+                entry.secondSubName = localized(item.value(QStringLiteral("secondsubname")));
                 entry.regionId = id;
                 entry.sourceUrl = url;
+                entry.sourceName = sourceName;
                 result.entries.append(std::move(entry));
             }
         }
@@ -520,7 +528,7 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
     MapDownloads::PluginCatalog downloads;
     if (enabled) {
         if (!plugin.downloadRegions.isEmpty()) {
-            auto imported = readDownloadRegions(plugin.id, plugin.downloadRegions);
+            auto imported = readDownloadRegions(plugin.id, plugin.name, plugin.downloadRegions);
             const auto &regions = plugin.downloadRegions;
             const bool hasFeeds = std::any_of(regions.cbegin(), regions.cend(), [](const QJsonValue &region) {
                 const auto object = region.toObject();
@@ -698,18 +706,31 @@ void PluginPackages::startDownloadFeeds(Plugin &plugin)
         connect(reply, &QNetworkReply::finished, this, [this, owner = plugin.id, index, feed, reply] {
             m_downloadFeeds.remove(owner, reply);
             reply->deleteLater();
-            if (!m_downloads || reply->error() != QNetworkReply::NoError || reply->bytesAvailable() > maxFeedBytes)
+            const auto feedKey = owner + u'/' + QString::number(index);
+            const auto failed = [this, &feedKey] {
+                m_feedErrors.insert(feedKey, tr("Could not load a plugin download catalog. Existing entries remain available."));
+                emit feedErrorChanged();
+            };
+            if (!m_downloads)
                 return;
+            if (reply->error() != QNetworkReply::NoError || reply->bytesAvailable() > maxFeedBytes) {
+                failed();
+                return;
+            }
             const auto document = QJsonDocument::fromJson(reply->readAll());
             const auto items = document.object().value(feed.value(QStringLiteral("items-path")).toString());
-            if (!items.isArray() || items.toArray().size() > maxFeedItems)
+            if (!items.isArray() || items.toArray().size() > maxFeedItems) {
+                failed();
                 return;
+            }
 
             const auto mapping = feed.value(QStringLiteral("mapping"));
             QJsonArray mapped;
             for (const auto &item : items.toArray()) {
-                if (!item.isObject())
+                if (!item.isObject()) {
+                    failed();
                     return;
+                }
                 mapped.append(mapFeedValue(mapping, item.toObject()));
             }
             for (auto &package : m_packages) {
@@ -720,9 +741,13 @@ void PluginPackages::startDownloadFeeds(Plugin &plugin)
                     auto target = regions.at(index).toObject();
                     target.insert(QStringLiteral("dynamic-items"), mapped);
                     regions.replace(index, target);
-                    if (auto catalog = readDownloadRegions(owner, regions)) {
+                    if (auto catalog = readDownloadRegions(owner, active.name, regions)) {
                         active.activeDownloadRegions = std::move(regions);
                         m_downloads->setPluginCatalog(owner, std::move(*catalog));
+                        if (m_feedErrors.remove(feedKey))
+                            emit feedErrorChanged();
+                    } else {
+                        failed();
                     }
                     return;
                 }
@@ -740,6 +765,17 @@ void PluginPackages::stopDownloadFeeds(const QString &owner)
         reply->abort();
         reply->deleteLater();
     }
+    bool changed = false;
+    for (auto it = m_feedErrors.begin(); it != m_feedErrors.end();) {
+        if (it.key().startsWith(owner + u'/')) {
+            it = m_feedErrors.erase(it);
+            changed = true;
+        } else {
+            ++it;
+        }
+    }
+    if (changed)
+        emit feedErrorChanged();
 }
 
 bool PluginPackages::setStylePluginEnabled(const QString &id, bool enabled)

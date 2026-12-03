@@ -83,6 +83,7 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
             error.clear();
         if (error.isEmpty() && !m_cancelled) {
             if (!m_installing.incremental) {
+                rememberInstalledSource(m_installing);
                 checkInstalledMaps();
                 emit mapInstalled(QUrl::fromLocalFile(localPath(m_installing)));
             }
@@ -133,6 +134,27 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
     case FileName: return entry.fileName;
     case BackedUp: return row.backedUp;
     case TypeLabel: return entry.type == MapCatalog::Type::Standard ? QString() : MapCatalog::typeLabel(entry.type);
+    case SourceName: return entry.sourceName;
+    case SubName: {
+        QStringList names;
+        if (!entry.firstSubName.isEmpty())
+            names.append(entry.firstSubName);
+        if (!entry.secondSubName.isEmpty())
+            names.append(entry.secondSubName);
+        return names.join(QStringLiteral(" • "));
+    }
+    case LocalGroup: {
+        QString group;
+        switch (entry.type) {
+        case MapCatalog::Type::Standard: group = tr("Standard maps"); break;
+        case MapCatalog::Type::Roads: group = tr("Roads only"); break;
+        case MapCatalog::Type::Contours: group = tr("Terrain"); break;
+        case MapCatalog::Type::Depth: group = tr("Nautical maps"); break;
+        case MapCatalog::Type::Wikipedia:
+        case MapCatalog::Type::Travel: group = tr("Wikipedia and travel maps"); break;
+        }
+        return row.backedUp ? tr("Backed up · %1").arg(group) : tr("Installed · %1").arg(group);
+    }
     case LiveAvailable: return m_view == LocalMaps && !row.backedUp && !MapCatalog::liveRegion(entry.fileName).isEmpty();
     default: return {};
     }
@@ -143,7 +165,8 @@ QHash<int, QByteArray> MapDownloads::roleNames() const
     return {{Title, "mapTitle"}, {ArchiveName, "archiveName"}, {LocalUrl, "localUrl"},
             {Size, "sizeLabel"}, {UpdateAvailable, "updateAvailable"}, {FileName, "fileName"},
             {BackedUp, "backedUp"}, {TypeLabel, "typeLabel"}, {LiveAvailable, "liveAvailable"},
-            {IsRegion, "isRegion"}, {RegionId, "regionId"}};
+            {IsRegion, "isRegion"}, {RegionId, "regionId"}, {SubName, "subName"},
+            {LocalGroup, "localGroup"}, {SourceName, "sourceName"}};
 }
 
 QString MapDownloads::filter() const { return m_filter; }
@@ -161,6 +184,15 @@ QString MapDownloads::regionTitle() const
     for (const auto &region : m_regions)
         if (region.id == m_regionPath.constLast())
             return region.title;
+    return {};
+}
+QString MapDownloads::regionDescription() const
+{
+    if (m_regionPath.isEmpty())
+        return {};
+    for (const auto &region : m_regions)
+        if (region.id == m_regionPath.constLast())
+            return region.description;
     return {};
 }
 bool MapDownloads::canGoBack() const { return !m_regionPath.isEmpty(); }
@@ -190,6 +222,11 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
     else
         m_pluginCatalogs.insert(owner, std::move(catalog));
     rebuildCatalog();
+    for (const auto &entry : m_entries)
+        if (!entry.sourceName.isEmpty()
+            && (QFileInfo::exists(localPath(entry))
+                || QFileInfo::exists(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName))))
+            rememberInstalledSource(entry);
     while (!m_regionPath.isEmpty()
            && std::none_of(m_regions.cbegin(), m_regions.cend(), [this](const Region &region) {
                return region.id == m_regionPath.constLast();
@@ -318,7 +355,7 @@ bool MapDownloads::retryRecoverableDownload()
     if (id.isEmpty() || !m_activity.isEmpty())
         return false;
     if (std::none_of(m_entries.cbegin(), m_entries.cend(), [&id](const auto &entry) {
-            return entry.catalogId() == id;
+            return entry.catalogId() == id && !entry.deprecated;
         })) {
         m_error = tr("This map is unavailable in the current catalog. Refresh the catalog and try again.");
         emit stateChanged();
@@ -360,6 +397,10 @@ QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
             {QStringLiteral("fileName"), item->fileName},
             {QStringLiteral("type"), MapCatalog::typeLabel(item->type)},
             {QStringLiteral("description"), item->description},
+            {QStringLiteral("sourceName"), item->sourceName},
+            {QStringLiteral("deprecated"), item->deprecated},
+            {QStringLiteral("firstSubName"), item->firstSubName},
+            {QStringLiteral("secondSubName"), item->secondSubName},
             {QStringLiteral("downloadSize"), item->downloadSize > 0 ? QLocale().formattedDataSize(item->downloadSize) : QString()},
             {QStringLiteral("installedSize"), item->installedSize > 0 ? QLocale().formattedDataSize(item->installedSize) : QString()},
             {QStringLiteral("timestamp"), item->timestamp > 0 ? QDateTime::fromMSecsSinceEpoch(item->timestamp) : QDateTime()},
@@ -717,6 +758,46 @@ QString MapDownloads::localPath(const MapCatalog::Entry &entry) const
     return directory.filePath(entry.incremental ? liveFolder + u'/' + entry.fileName : entry.fileName);
 }
 
+void MapDownloads::rememberInstalledSource(const MapCatalog::Entry &entry)
+{
+    if (!m_settings || entry.sourceName.isEmpty() || entry.fileName.isEmpty())
+        return;
+    const auto key = QStringLiteral("downloads/installedSource/")
+        + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
+    QVariantMap metadata = m_settings->value(key).toMap();
+    const auto retain = [&metadata](const QString &key, const QVariant &value) {
+        if (!value.toString().isEmpty())
+            metadata.insert(key, value);
+    };
+    retain(QStringLiteral("name"), entry.title);
+    retain(QStringLiteral("source"), entry.sourceName);
+    retain(QStringLiteral("firstSubName"), entry.firstSubName);
+    retain(QStringLiteral("secondSubName"), entry.secondSubName);
+    retain(QStringLiteral("regionId"), entry.regionId);
+    retain(QStringLiteral("sourceUrl"), entry.sourceUrl);
+    retain(QStringLiteral("description"), entry.description);
+    m_settings->setValue(key, metadata);
+    m_settings->sync();
+}
+
+void MapDownloads::restoreInstalledSource(MapCatalog::Entry &entry) const
+{
+    if (!m_settings || entry.fileName.isEmpty())
+        return;
+    const auto key = QStringLiteral("downloads/installedSource/")
+        + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
+    const auto metadata = m_settings->value(key).toMap();
+    const auto title = metadata.value(QStringLiteral("name")).toString();
+    if (!title.isEmpty())
+        entry.title = title;
+    entry.sourceName = metadata.value(QStringLiteral("source")).toString();
+    entry.firstSubName = metadata.value(QStringLiteral("firstSubName")).toString();
+    entry.secondSubName = metadata.value(QStringLiteral("secondSubName")).toString();
+    entry.regionId = metadata.value(QStringLiteral("regionId")).toString();
+    entry.sourceUrl = metadata.value(QStringLiteral("sourceUrl")).toUrl();
+    entry.description = metadata.value(QStringLiteral("description")).toString();
+}
+
 void MapDownloads::updateRows()
 {
     beginResetModel();
@@ -778,7 +859,8 @@ void MapDownloads::updateRows()
     } else if (m_view != LocalMaps) {
         for (const auto &entry : m_entries) {
             catalogFiles.insert(entry.fileName);
-            if ((m_view == AllMaps ? entry.type == m_catalogType : m_updates.contains(entry.fileName))
+            if ((m_view == AllMaps ? entry.type == m_catalogType && !entry.deprecated
+                                   : m_updates.contains(entry.fileName))
                 && entry.title.contains(filter, Qt::CaseInsensitive))
                 m_rows.append({entry});
         }
@@ -790,19 +872,24 @@ void MapDownloads::updateRows()
             const auto type = MapCatalog::fileType(name);
             if (catalogFiles.contains(name) || (m_view == AllMaps && type != m_catalogType))
                 continue;
-            const auto title = MapCatalog::fileTitle(name);
-            if (title.contains(filter, Qt::CaseInsensitive)) {
-                auto entry = MapCatalog::Entry{title, {}, name, 0, 0, 0, type};
-                if (m_view == LocalMaps && !backedUp) {
-                    for (const auto &candidate : m_entries) {
-                        if (candidate.fileName == name) {
-                            entry = candidate;
-                            break;
-                        }
+            auto entry = MapCatalog::Entry{MapCatalog::fileTitle(name), {}, name, 0, 0, 0, type};
+            if (m_view == LocalMaps) {
+                restoreInstalledSource(entry);
+                for (const auto &candidate : m_entries) {
+                    if (candidate.fileName == name) {
+                        auto current = candidate;
+                        if (current.sourceName.isEmpty()) current.sourceName = entry.sourceName;
+                        if (current.firstSubName.isEmpty()) current.firstSubName = entry.firstSubName;
+                        if (current.secondSubName.isEmpty()) current.secondSubName = entry.secondSubName;
+                        if (current.description.isEmpty()) current.description = entry.description;
+                        if (current.sourceUrl.isEmpty()) current.sourceUrl = entry.sourceUrl;
+                        entry = std::move(current);
+                        break;
                     }
                 }
-                m_rows.append({entry, backedUp});
             }
+            if (entry.title.contains(filter, Qt::CaseInsensitive))
+                m_rows.append({entry, backedUp});
         }
     };
     if (m_view != Updates) {
@@ -810,6 +897,25 @@ void MapDownloads::updateRows()
         appendLocal(directory, false);
         if (m_view == LocalMaps)
             appendLocal(QDir(directory.filePath(backupFolder)), true);
+    }
+    if (m_view == LocalMaps) {
+        const auto groupOrder = [](MapCatalog::Type type) {
+            switch (type) {
+            case MapCatalog::Type::Standard: return 0;
+            case MapCatalog::Type::Roads: return 1;
+            case MapCatalog::Type::Contours: return 2;
+            case MapCatalog::Type::Depth: return 3;
+            case MapCatalog::Type::Wikipedia:
+            case MapCatalog::Type::Travel: return 4;
+            }
+            return 5;
+        };
+        std::stable_sort(m_rows.begin(), m_rows.end(), [&](const Row &a, const Row &b) {
+            if (a.backedUp != b.backedUp)
+                return !a.backedUp;
+            const auto left = groupOrder(a.entry.type), right = groupOrder(b.entry.type);
+            return left != right ? left < right : a.entry.title.compare(b.entry.title, Qt::CaseInsensitive) < 0;
+        });
     }
     endResetModel();
 }
@@ -829,7 +935,7 @@ QList<MapDownloads::Row> MapDownloads::regionRows(const QString &current) const
     QList<Row> maps;
     QSet<QString> groups;
     for (const auto &entry : m_entries) {
-        if (entry.type != m_catalogType)
+        if (entry.type != m_catalogType || entry.deprecated)
             continue;
         const auto base = entry.archiveName.section(QStringLiteral("_2."), 0, 0).toCaseFolded();
         auto id = entry.regionId.isEmpty() ? byDownload.value(base) : entry.regionId;
@@ -956,11 +1062,15 @@ void MapDownloads::checkInstalledMaps()
     const auto previousCount = m_updates.size();
     m_updates.clear();
     for (const auto &entry : m_entries) {
-        if (entry.timestamp <= 0)
+        if (entry.deprecated || entry.timestamp <= 0)
             continue;
         const auto installed = MapCatalog::installedTimestamp(localPath(entry));
-        // Android's regional map comparison uses UTC dates formatted to the minute.
-        if (installed > 0 && installed / 60000 != entry.timestamp / 60000)
+        const QFileInfo backupFile(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName));
+        const auto backup = backupFile.isFile() ? backupFile.lastModified().toMSecsSinceEpoch() : 0;
+        // Android compares both active and backup index dates at UTC-minute
+        // precision. A matching backup already has this catalog version.
+        if ((installed > 0 || backup > 0) && installed / 60000 != entry.timestamp / 60000
+            && (backup <= 0 || backup / 60000 != entry.timestamp / 60000))
             m_updates.insert(entry.fileName);
     }
     updateRows();
@@ -979,6 +1089,12 @@ void MapDownloads::setSettings(QSettings &settings)
 {
     m_settings = &settings;
     emit automaticLiveUpdatesChanged();
+    for (const auto &entry : m_entries)
+        if (!entry.sourceName.isEmpty()
+            && (QFileInfo::exists(localPath(entry))
+                || QFileInfo::exists(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName))))
+            rememberInstalledSource(entry);
+    updateRows();
     m_liveTimer.start(0);
 }
 
@@ -1253,7 +1369,7 @@ void MapDownloads::download(const QString &archiveName)
     const auto entry = std::find_if(m_entries.cbegin(), m_entries.cend(), [&archiveName](const auto &candidate) {
         return candidate.catalogId() == archiveName;
     });
-    if (entry == m_entries.cend())
+    if (entry == m_entries.cend() || entry->deprecated)
         return;
     if (deferMeteredDownload([this, archiveName] { download(archiveName); }))
         return;

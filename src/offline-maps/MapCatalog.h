@@ -30,6 +30,10 @@ struct Entry {
     QString description;
     QString regionId;
     QUrl sourceUrl;
+    QString firstSubName;
+    QString secondSubName;
+    QString sourceName;
+    bool deprecated = false;
 
     QString catalogId() const { return sourceUrl.isEmpty() ? archiveName : fileName; }
 };

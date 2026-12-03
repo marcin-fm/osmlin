@@ -187,26 +187,33 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
     };
     Index index;
     QSet<QString> seen;
-    while (xml.readNextStartElement()) {
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (!xml.isStartElement())
+            continue;
         const auto attributes = xml.attributes();
-        const auto type = types.constFind(attributes.value(QStringLiteral("type")).toString());
-        if (type != types.cend() && attributes.value(QStringLiteral("isHidden")) != QLatin1String("true")) {
+        const auto tag = attributes.value(QStringLiteral("type")).toString();
+        const auto type = types.constFind(tag);
+        if ((type != types.cend() || tag == QLatin1String("deleted_map"))
+            && attributes.value(QStringLiteral("isHidden")) != QLatin1String("true")) {
             const auto name = attributes.value(QStringLiteral("name")).toString();
             const auto match = obfName.match(name);
             const auto localName = match.captured(1) + match.captured(2) + QStringLiteral(".obf");
-            if (match.hasMatch() && fileType(localName) == *type && !seen.contains(name)) {
+            const auto resourceType = fileType(localName);
+            const bool accepted = tag == QLatin1String("deleted_map")
+                ? (resourceType == Type::Standard || resourceType == Type::Roads)
+                : resourceType == *type;
+            if (match.hasMatch() && accepted && !seen.contains(name)) {
                 seen.insert(name);
                 index.entries.append({fileTitle(localName), name, localName,
                     attributes.value(QStringLiteral("containerSize")).toLongLong(),
                     attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                    attributes.value(QStringLiteral("timestamp")).toLongLong(), *type, false,
+                    attributes.value(QStringLiteral("timestamp")).toLongLong(), resourceType, false,
                     attributes.value(QStringLiteral("description")).toString()});
+                index.entries.last().deprecated = tag == QLatin1String("deleted_map");
             }
         }
-        xml.skipCurrentElement();
     }
-    while (!xml.atEnd())
-        xml.readNext();
     if (xml.hasError())
         return {{}, xml.errorString()};
     std::sort(index.entries.begin(), index.entries.end(), [](const Entry &left, const Entry &right) {

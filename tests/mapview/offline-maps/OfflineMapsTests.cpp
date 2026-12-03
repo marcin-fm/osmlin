@@ -1086,6 +1086,8 @@ void MapViewTest::selectsLocalMapsOnPhone()
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
     QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->showMaximized();
+    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
     waitForLayers(window);
     auto *touch = QTest::createTouchDevice();
@@ -1098,6 +1100,9 @@ void MapViewTest::selectsLocalMapsOnPhone()
     };
     tap(QStringLiteral("localMapsTab"));
     QTRY_VERIFY(downloads.activity().isEmpty());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineLocalGroupHeader")));
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("offlineLocalGroupHeader"))->property("text").toString(),
+             QStringLiteral("Installed · Standard maps"));
     tap(QStringLiteral("selectLocalMapsButton"));
     tap(QStringLiteral("localMapSelection"));
     tap(QStringLiteral("batchBackupMapsButton"));
@@ -1224,8 +1229,8 @@ void MapViewTest::activatesNewDownloadOnPhone()
     const auto catalog = directory.filePath(QStringLiteral("index.gz"));
     QVERIFY(writeFile(archive, validArchive ? zip : QByteArray(zip.size(), 'x')));
     QVERIFY(writeFile(catalog, archiveBytes("index.xml",
-        "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" containerSize=\""
-        + QByteArray::number(zip.size()) + "\"/></osmand_regions>", true)));
+        "<osmand_regions><group><region type=\"map\" name=\"New_region_2.obf.zip\" containerSize=\""
+        + QByteArray::number(zip.size()) + "\"/></group></osmand_regions>", true)));
 
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(archive));
     downloads.setMeteredConnectionProvider([metered] { return metered; });
@@ -1300,6 +1305,7 @@ void MapViewTest::activatesNewDownloadOnPhone()
         if (downloads.canCancel())
             window->hide();
     });
+    saveScreenshot(window, QStringLiteral("phone-nested-catalog.png"));
     tap(row());
     if (metered) {
         auto *dialog = window->findChild<QObject *>(QStringLiteral("meteredDownloadDialog"));

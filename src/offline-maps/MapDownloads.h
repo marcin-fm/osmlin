@@ -32,6 +32,7 @@ class MapDownloads : public QAbstractListModel
     Q_PROPERTY(int updateCount READ updateCount NOTIFY updateCountChanged FINAL)
     Q_PROPERTY(bool automaticLiveUpdates READ automaticLiveUpdates WRITE setAutomaticLiveUpdates NOTIFY automaticLiveUpdatesChanged FINAL)
     Q_PROPERTY(QString regionTitle READ regionTitle NOTIFY regionChanged FINAL)
+    Q_PROPERTY(QString regionDescription READ regionDescription NOTIFY regionChanged FINAL)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY regionChanged FINAL)
     Q_PROPERTY(bool regionBoundariesAvailable READ regionBoundariesAvailable CONSTANT FINAL)
     Q_PROPERTY(QStringList browsePath READ browsePath NOTIFY regionChanged FINAL)
@@ -50,6 +51,7 @@ public:
         QString title;
         QString downloadName;
         QList<QList<QPoint>> boundaries;
+        QString description;
     };
 
     struct DownloadedRegion {
@@ -88,6 +90,7 @@ public:
     bool automaticLiveUpdates() const;
     void setAutomaticLiveUpdates(bool enabled);
     QString regionTitle() const;
+    QString regionDescription() const;
     bool canGoBack() const;
     bool regionBoundariesAvailable() const { return m_regionBoundariesAvailable; }
     QString regionBoundariesPath() const { return m_regionBoundariesPath; }
@@ -149,7 +152,7 @@ private:
     QString m_regionBoundariesPath;
     bool m_regionBoundariesAvailable = false;
     enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,
-                LiveAvailable, IsRegion, RegionId };
+                 LiveAvailable, IsRegion, RegionId, SubName, LocalGroup, SourceName };
     struct Row {
         MapCatalog::Entry entry;
         bool backedUp = false;
@@ -181,6 +184,8 @@ private:
     QStringList recoverableDownloads() const;
     void saveRecoverableDownloads(const QStringList &ids);
     QString localPath(const MapCatalog::Entry &entry) const;
+    void rememberInstalledSource(const MapCatalog::Entry &entry);
+    void restoreInstalledSource(MapCatalog::Entry &entry) const;
 
     void rebuildCatalog();
 
