@@ -43,10 +43,17 @@ int main(int argc, char **argv)
     const auto twoDeleted = QCoreApplication::translate("OfflineMapsPage", "Permanently delete %n selected map(s)?", nullptr, 2);
     const bool batchMessages = !oneProcessed.contains(QStringLiteral("map(s)")) && oneProcessed != twoProcessed
         && !oneDeleted.contains(QStringLiteral("map(s)")) && oneDeleted != twoDeleted;
-    const bool mapActions =
-        QCoreApplication::translate("Main", "Configure map") != QStringLiteral("Configure map")
-        && QCoreApplication::translate("Main", "My Places") != QStringLiteral("My Places")
-        && QCoreApplication::translate("Main", "Plan a route") != QStringLiteral("Plan a route");
+    const bool mapActions = [&] {
+        for (const auto *action : {"Configure map", "My Places", "Plan a route", "Dashboard",
+                                   "Offline maps", "Trip recording", "Weather", "Travel guides",
+                                   "Plugins", "Help"}) {
+            if (QCoreApplication::translate("Main", action) == QString::fromLatin1(action)) {
+                std::fprintf(stderr, "Missing Main translation: %s\n", action);
+                return false;
+            }
+        }
+        return true;
+    }();
     const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
         && batchMessages && mapActions
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);

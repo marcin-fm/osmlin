@@ -11,6 +11,13 @@
 <message><source>Favorites</source><translation>Favoriten</translation></message>
 <message><source>Tracks</source><translation>Tracks</translation></message>
 <message><source>Back</source><translation>Zurück</translation></message>
+<message><source>Dashboard</source><translation>Übersichtsseite</translation></message>
+<message><source>Offline maps</source><translation>Offline-Karten</translation></message>
+<message><source>Trip recording</source><translation>Streckenaufzeichnung</translation></message>
+<message><source>Weather</source><translation>Wetter</translation></message>
+<message><source>Travel guides</source><translation>Reiseführer</translation></message>
+<message><source>Plugins</source><translation>Erweiterungen</translation></message>
+<message><source>Help</source><translation>Hilfe</translation></message>
 </context>
 <context><name>RecordingDialog</name>
 <message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>%n Punkt aufgezeichnet</numerusform><numerusform>%n Punkte aufgezeichnet</numerusform></translation></message>

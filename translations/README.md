@@ -7,9 +7,9 @@ number/date formatting and text direction as well as catalog selection. An
 unknown saved preference falls back to the system locale; missing catalogs and
 messages fall back to English source text.
 
-The six shared Main strings in each catalog use the corresponding
-`shared_string_*` translations from OsmAnd's Android `res/values-{fr,de,ar}`
-resources. Recording and offline-map batch counts use Qt numerus rules. The
+Shared Main actions use corresponding translations from OsmAnd's Android
+`res/values-{fr,de,ar}` resources where the wording matches. Recording and
+offline-map batch counts use Qt numerus rules. The
 catalogs cover the messages in their named QML contexts. Review context and
 placeholders before reusing Android wording.
 

@@ -11,6 +11,13 @@
 <message><source>Favorites</source><translation>المفضلة</translation></message>
 <message><source>Tracks</source><translation>المسارات</translation></message>
 <message><source>Back</source><translation>عودة</translation></message>
+<message><source>Dashboard</source><translation>لوحة التحكم</translation></message>
+<message><source>Offline maps</source><translation>خرائط دون اتصال</translation></message>
+<message><source>Trip recording</source><translation>تسجيل الرحلة</translation></message>
+<message><source>Weather</source><translation>الطقس</translation></message>
+<message><source>Travel guides</source><translation>أدلة السفر</translation></message>
+<message><source>Plugins</source><translation>الملحقات</translation></message>
+<message><source>Help</source><translation>مساعدة</translation></message>
 </context>
 <context><name>RecordingDialog</name>
 <message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>لم تُسجّل أي نقطة</numerusform><numerusform>سُجّلت نقطة واحدة</numerusform><numerusform>سُجّلت نقطتان</numerusform><numerusform>سُجّلت %n نقاط</numerusform><numerusform>سُجّلت %n نقطة</numerusform><numerusform>سُجّلت %n نقطة</numerusform></translation></message>
