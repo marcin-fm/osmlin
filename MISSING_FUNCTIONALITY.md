@@ -222,6 +222,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Toggle between selecting and deselecting all media notes in selection mode.
     - [x] Browse previous and next media notes from the detail view.
     - [x] Switch between list and grid layouts and retain the choice after reopening.
+    - [ ] Resize the media grid with a pinch and retain separate column counts for portrait and landscape.
     - [x] Sort the media library and retain the selected sort order after restart.
     - [x] Sort newest or oldest by recording date, with file modification time as a fallback.
     - [x] Sort by distance from the latest location or the map center.
