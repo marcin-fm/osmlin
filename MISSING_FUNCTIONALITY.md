@@ -120,9 +120,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
-  - [ ] Complete configurable quick-action buttons.
+  - [x] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
-    - [ ] Add remaining map style, orientation and layer actions.
+    - [x] Add remaining map style, orientation and layer actions.
     - [x] Add remaining navigation destination, pause/resume and voice actions.
     - [x] Add the interface action to open the navigation view.
     - [x] Add remaining favorite, marker and track actions.
@@ -225,7 +225,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Toggle between selecting and deselecting all media notes in selection mode.
     - [x] Browse previous and next media notes from the detail view.
     - [x] Switch between list and grid layouts and retain the choice after reopening.
-    - [ ] Resize the media grid with a pinch and retain separate column counts for portrait and landscape.
+    - [x] Resize the media grid with a pinch and retain separate column counts for portrait and landscape.
     - [x] Sort the media library and retain the selected sort order after restart.
     - [x] Sort newest or oldest by recording date, with file modification time as a fallback.
     - [x] Sort by distance from the latest location or the map center.
