@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
     required property SearchHistory history
     required property RoutePlanner planner
     required property var profiles
+    required property BundledPlugins plugins
     required property var nearbyFavorites
     required property bool canSearch
 
@@ -27,6 +28,15 @@ Kirigami.ScrollablePage {
     signal placeChosen(point location, string title, string detail, bool favorite)
     signal directionsRequested(point location)
     readonly property var options: profiles?.dashboardOptions ?? ({route: true, waypoints: true, history: true, favorites: true, plugins: true, historyRows: 5, favoriteRows: 5})
+    readonly property var featuredPlugins: {
+        if (!plugins)
+            return []
+        const eligible = plugins.catalog.filter(plugin =>
+            !["skimaps.plugin", "nauticalPlugin.plugin", "osmand.development"].includes(plugin.id))
+        const active = eligible.filter(plugin => plugins.activeIds.includes(plugin.id))
+        const inactive = eligible.filter(plugin => !plugins.activeIds.includes(plugin.id))
+        return inactive.slice(0, 1).concat(active, inactive.slice(1)).slice(0, 5)
+    }
 
     title: qsTr("Dashboard")
     actions: Kirigami.Action {
@@ -292,10 +302,30 @@ Kirigami.ScrollablePage {
             objectName: "dashboardPlugins"
             Layout.fillWidth: true
             title: qsTr("Plugins")
-            visible: page.options.plugins
-            QQC.Button {
-                text: qsTr("Manage plugins")
-                onClicked: page.pluginsRequested()
+            visible: page.options.plugins && page.featuredPlugins.length > 0
+
+            ColumnLayout {
+                anchors.fill: parent
+
+                Repeater {
+                    model: page.featuredPlugins
+
+                    QQC.ItemDelegate {
+                        required property var modelData
+                        objectName: "dashboardPlugin-" + modelData.id
+                        Layout.fillWidth: true
+                        icon.name: modelData.icon
+                        text: page.plugins.activeIds.includes(modelData.id)
+                            ? qsTr("%1 · Enabled").arg(modelData.name)
+                            : modelData.name
+                        onClicked: page.pluginsRequested()
+                    }
+                }
+
+                QQC.Button {
+                    text: qsTr("Manage plugins")
+                    onClicked: page.pluginsRequested()
+                }
             }
         }
     }

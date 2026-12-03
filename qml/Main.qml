@@ -2169,6 +2169,7 @@ Kirigami.ApplicationWindow {
             history: root.searchHistory
             planner: map.routePlanner
             profiles: root.profiles
+            plugins: root.plugins
             nearbyFavorites: root.favorites?.nearby(map.markerSortReference(), root.profiles?.dashboardOptions.favoriteRows ?? 5) ?? []
             canSearch: map.mapName.length > 0
             onCloseRequested: root.pageStack.layers.pop()

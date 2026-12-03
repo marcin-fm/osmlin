@@ -9,6 +9,7 @@
 #include "map/MapSession.h"
 #include "places/MapMarkers.h"
 #include "places/Favorites.h"
+#include "plugins/BundledPlugins.h"
 #include "search/ProjectedCoordinates.h"
 #include "search/SearchHistory.h"
 #include "tracks/Tracks.h"
@@ -1279,6 +1280,7 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
     auto options = profiles.dashboardOptions();
     QCOMPARE(options.value(QStringLiteral("historyRows")).toInt(), 5);
     QVERIFY(options.value(QStringLiteral("favorites")).toBool());
@@ -1312,6 +1314,7 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
                                  {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
                                  {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
@@ -1436,4 +1439,20 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     saveScreenshot(window, QStringLiteral("phone-dashboard.png"));
     tap(item("dashboardHistoryEntry"));
     QTRY_COMPARE(item("placeName")->property("text").toString(), QStringLiteral("Riga"));
+
+    for (const auto *key : {"route", "waypoints", "history", "favorites"})
+        options.insert(QString::fromLatin1(key), false);
+    QVERIFY(profiles.setDashboardOptions(options));
+    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
+    QTRY_VERIFY(item("dashboardPlugin-osmand.aistracker"));
+    waitForLayers(window);
+    auto *dashboardPage = item("dashboardPage");
+    QCOMPARE(dashboardPage->property("featuredPlugins").toList().size(), 5);
+    QVERIFY(!item("dashboardPlugin-skimaps.plugin"));
+    auto *recording = item("dashboardPlugin-osmand.monitoring");
+    QVERIFY(recording && recording->isVisible());
+    QCOMPARE(recording->property("text").toString(), QStringLiteral("Trip recording · Enabled"));
+    QVERIFY(!window->grabWindow().isNull());
+    tap(recording);
+    QTRY_VERIFY(item("pluginsPage") && item("pluginsPage")->isVisible());
 }
