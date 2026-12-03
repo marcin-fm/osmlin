@@ -175,6 +175,30 @@ QQC.Pane {
         title: qsTr("Approximate track")
         modal: true
         closePolicy: QQC.Popup.NoAutoClose
+        property bool pendingCalculation: false
+        onOpened: recalculate()
+
+        function recalculate() {
+            if (!opened || approximationProfile.count === 0)
+                return
+            pendingCalculation = true
+            panel.editor.cancelApproximation()
+            if (!panel.editor.approximating) {
+                pendingCalculation = false
+                panel.editor.previewApproximation(approximationProfile.currentValue, approximationDistance.value)
+            }
+        }
+
+        Connections {
+            target: panel.editor
+            function onChanged() {
+                if (approximationDialog.opened && approximationDialog.pendingCalculation
+                    && !panel.editor.approximating) {
+                    approximationDialog.pendingCalculation = false
+                    panel.editor.previewApproximation(approximationProfile.currentValue, approximationDistance.value)
+                }
+            }
+        }
 
         contentItem: ColumnLayout {
             QQC.ComboBox {
@@ -185,19 +209,20 @@ QQC.Pane {
                 textRole: "name"
                 valueRole: "id"
                 model: panel.editor.routingProfiles.filter(profile => profile.offlineRouter)
-                enabled: !panel.editor.approximating
-                onActivated: panel.editor.cancelApproximation()
+                onActivated: approximationDialog.recalculate()
             }
-            QQC.Label { text: qsTr("Distance from track (m)") }
-            QQC.SpinBox {
+            QQC.Label { text: qsTr("Threshold distance: %1 m").arg(approximationDistance.value) }
+            QQC.Slider {
                 id: approximationDistance
                 objectName: "approximationDistance"
-                from: 1
-                to: 1000
+                Layout.fillWidth: true
+                from: 0
+                to: 100
+                stepSize: 5
+                snapMode: QQC.Slider.SnapAlways
                 value: 50
-                editable: true
-                enabled: !panel.editor.approximating
-                onValueModified: panel.editor.cancelApproximation()
+                onMoved: if (!pressed) approximationDialog.recalculate()
+                onPressedChanged: if (!pressed) approximationDialog.recalculate()
             }
             QQC.ProgressBar {
                 objectName: "approximationProgress"
@@ -216,15 +241,10 @@ QQC.Pane {
                     objectName: "cancelApproximation"
                     text: qsTr("Cancel")
                     onClicked: {
+                        approximationDialog.pendingCalculation = false
                         panel.editor.cancelApproximation()
                         approximationDialog.close()
                     }
-                }
-                QQC.Button {
-                    objectName: "previewApproximation"
-                    text: qsTr("Preview")
-                    enabled: !panel.editor.approximating && approximationProfile.count > 0
-                    onClicked: panel.editor.previewApproximation(approximationProfile.currentValue, approximationDistance.value)
                 }
                 QQC.Button {
                     objectName: "applyApproximation"
