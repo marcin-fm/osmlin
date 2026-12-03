@@ -221,7 +221,7 @@ def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime):
             wrapper = ["dbus-run-session", "--", "bash", str(SCRIPTS / "test-headless.sh")]
             if cases[0].function == AUDIO_CASE:
                 wrapper = ["bash", str(SCRIPTS / "test-audio-headless.sh")]
-            command = wrapper + [str(build), "--map-test"] + command[1:]
+            command = wrapper + [str(build), "--executable"] + command
     else:
         command = ["ctest", "--test-dir", str(build), "--output-on-failure",
                    "--output-junit", str(xml), "-R", f"^{re.escape(suite.name)}$"]

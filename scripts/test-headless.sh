@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-    printf 'Usage: %s <build-directory> [ctest arguments… | --map-test [QTest arguments…]]\n' "$0" >&2
+    printf 'Usage: %s <build-directory> [ctest arguments… | --map-test [QTest arguments…] | --executable <path> [arguments…]]\n' "$0" >&2
     exit 2
 fi
 
@@ -39,9 +39,16 @@ if [[ ! -S "$runtime/$WAYLAND_DISPLAY" ]]; then
     exit 1
 fi
 
-if [[ ${1:-} == --map-test ]]; then
-    shift
-    "$build/osmlin-map-test" "$@"
-else
-    ctest --test-dir "$build" --output-on-failure "$@"
-fi
+case ${1:-} in
+    --map-test)
+        shift
+        "$build/osmlin-map-test" "$@"
+        ;;
+    --executable)
+        shift
+        "$@"
+        ;;
+    *)
+        ctest --test-dir "$build" --output-on-failure "$@"
+        ;;
+esac
