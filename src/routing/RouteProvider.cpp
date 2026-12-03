@@ -56,6 +56,10 @@ struct RouteProvider::RouteGeometry {
 
 namespace {
 
+RouteProvider::Route prepareOnlineMatchedRoute(const RouteProvider::Route &matched,
+                                               const RouteProvider::Route &original,
+                                               const QString &profile, const QDateTime &startTime);
+
 class TrackApproximationProgress final : public RouteCalculationProgress {
 public:
     explicit TrackApproximationProgress(std::shared_ptr<RouteProvider::ApproximationProgress> progress)
@@ -257,6 +261,7 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
         auto route = RouteProvider::followTrack(selection, {}, profile, approach);
         if (route.points.size() < 2)
             return fail(QCoreApplication::translate("RouteProvider", "GPX routing response contains no route."));
+        QDateTime externalStartTime;
         if (options.onlineGpxTimestamps) {
             QList<QDateTime> times;
             QList<QPointF> points;
@@ -278,14 +283,19 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
                 if (durations.size() == route.points.size() - 1) {
                     route.edgeTimes = durations;
                     route.duration = std::accumulate(durations.cbegin(), durations.cend(), 0.0);
+                    externalStartTime = times.first();
                 }
             }
         }
         if (options.onlineGpxApproximate) {
             const auto approximationProfile = options.onlineGpxApproximationProfile.isEmpty() ? profile : options.onlineGpxApproximationProfile;
             auto approximated = RouteProvider::approximateTrack(maps, route.points, approximationProfile, 50.0, options);
-            if (approximated.error.isEmpty() && approximated.points.size() >= 2)
-                route = std::move(approximated);
+            if (approximated.error.isEmpty() && approximated.points.size() >= 2) {
+                auto prepared = prepareOnlineMatchedRoute(approximated, route, approximationProfile,
+                                                         externalStartTime);
+                if (prepared.error.isEmpty() && prepared.points.size() >= 2)
+                    route = std::move(prepared);
+            }
         }
         qsizetype from = 0;
         for (const auto &stop : stops) {
@@ -902,6 +912,88 @@ void addSegmentTime(RouteProvider::Route &route, qsizetype first, qsizetype last
         ? seconds / length : 1 / fallbackSpeed;
     for (auto i = first; i < last; ++i)
         route.edgeTimes[i] *= secondsPerMeter;
+}
+
+RouteProvider::Route prepareOnlineMatchedRoute(const RouteProvider::Route &matched,
+                                               const RouteProvider::Route &original,
+                                               const QString &profile, const QDateTime &startTime)
+{
+    const QList<QPointF> endpoints{matched.points.constFirst(), matched.points.constLast()};
+    auto document = RouteProvider::exportMeasurement(endpoints, {profile, profile}, {matched});
+    document->creator = QStringLiteral("OsmAndRouterV2");
+    RouteProvider::TrackSelection selection;
+    selection.document = document;
+    RouteProvider::TrackApproach approach;
+    approach.fromBeginning = true;
+    approach.routeConnections = false;
+    auto result = RouteProvider::followTrack(selection, {}, profile, approach);
+    if (!result.error.isEmpty() || result.points.size() < 2)
+        return result;
+    result.geometry = matched.geometry;
+    auto segment = document->tracks.first()->segments.first();
+    QList<qsizetype> exportedIndices;
+    const auto exportedPoints = gpxPoints(segment->points, &exportedIndices);
+    if (exportedPoints != result.points)
+        return RouteProvider::Route{};
+    for (const auto index : matched.approximationIndices) {
+        if (index < 0 || index >= exportedIndices.size())
+            return RouteProvider::Route{};
+        result.approximationIndices.append(exportedIndices.at(index));
+    }
+    result.gpx = document;
+
+    // The exported point mapping is monotonic. Merge collapsed input anchors,
+    // retaining elapsed time until the next distinct matched point.
+    const auto &indices = result.approximationIndices;
+    const bool validMapping = indices.size() == original.points.size()
+        && original.edgeTimes.size() + 1 == original.points.size()
+        && !indices.isEmpty() && indices.first() == 0 && indices.last() == result.points.size() - 1
+        && std::is_sorted(indices.cbegin(), indices.cend());
+    if (startTime.isValid() && validMapping) {
+        double elapsed = 0;
+        qsizetype previous = 0;
+        for (qsizetype i = 1; i < indices.size(); ++i) {
+            elapsed += original.edgeTimes.at(i - 1);
+            if (indices.at(i) > previous) {
+                addSegmentTime(result, previous, indices.at(i), elapsed, RouteProvider::profileSpeed(profile));
+                previous = indices.at(i);
+                elapsed = 0;
+            }
+        }
+        if (elapsed > 0 && !result.edgeTimes.isEmpty())
+            result.edgeTimes.last() += elapsed;
+        result.duration = std::accumulate(result.edgeTimes.cbegin(), result.edgeTimes.cend(), 0.0);
+        if (exportedIndices.size() == segment->points.size()) {
+            double seconds = 0;
+            segment->points[0]->timestamp = startTime;
+            for (qsizetype i = 1; i < segment->points.size(); ++i) {
+                for (auto index = exportedIndices.at(i - 1); index < exportedIndices.at(i); ++index)
+                    seconds += result.edgeTimes.at(index);
+                segment->points[i]->timestamp = startTime.addMSecs(qRound64(seconds * 1000));
+            }
+            qsizetype bundleIndex = 0;
+            for (auto &bundle : segment->routeSegments) {
+                bool okStart = false, okLength = false;
+                const auto first = bundle->startTrackPointIndex.toLongLong(&okStart);
+                const auto length = bundle->length.toLongLong(&okLength);
+                if (okStart && okLength && first >= 0 && length >= 2
+                    && first + length <= segment->points.size()) {
+                    double bundleTime = 0;
+                    for (qsizetype i = exportedIndices.at(first); i < exportedIndices.at(first + length - 1); ++i)
+                        bundleTime += result.edgeTimes.at(i);
+                    bundle->segmentTime = QString::number(bundleTime, 'f', 3);
+                    for (auto &extension : segment->extensions) {
+                        if (extension->name == QLatin1String("route")
+                            && bundleIndex < extension->subextensions.size())
+                            extension->subextensions[bundleIndex]->attributes.insert(
+                                QStringLiteral("segmentTime"), bundle->segmentTime);
+                    }
+                }
+                ++bundleIndex;
+            }
+        }
+    }
+    return result;
 }
 
 void appendTrackPart(RouteProvider::Route &route, const RouteProvider::Route &part, double speed)
