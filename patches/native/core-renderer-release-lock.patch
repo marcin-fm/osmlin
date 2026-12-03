@@ -1,0 +1,30 @@
+diff --git a/src/Map/MapRendererResourcesManager.cpp b/src/Map/MapRendererResourcesManager.cpp
+--- a/src/Map/MapRendererResourcesManager.cpp
++++ b/src/Map/MapRendererResourcesManager.cpp
+@@ -3402,20 +3402,13 @@ void OsmAnd::MapRendererResourcesManager::releaseAllResources(bool gpuContextLost)
+ {
+     stopResourceWorkers();
+ 
+-    QWriteLocker scopedLocker(&_resourcesStoragesLock);
++    // A canceled async tile request may still need a provider lookup before
++    // completing. Do not hold the write lock while waiting for it.
++    const auto resourcesCollections = safeGetAllResourcesCollections();
++    for (const auto& resourcesCollection : resourcesCollections)
++        blockingReleaseResourcesFrom(resourcesCollection, gpuContextLost);
+ 
+-    // Release all resources
+-    for (const auto& resourcesCollections : _storageByType)
+-    {
+-        for (const auto& resourcesCollection : constOf(resourcesCollections))
+-        {
+-            if (!resourcesCollection)
+-                continue;
+-            blockingReleaseResourcesFrom(resourcesCollection, gpuContextLost);
+-        }
+-    }
+-    for (const auto& resourcesCollection : _pendingRemovalResourcesCollections)
+-        blockingReleaseResourcesFrom(resourcesCollection, gpuContextLost);
++    QWriteLocker scopedLocker(&_resourcesStoragesLock);
+     _pendingRemovalResourcesCollections.clear();
+ 
+     // Release all bindings

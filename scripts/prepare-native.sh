@@ -71,6 +71,7 @@ prepare OsmAnd-core 8559d61432357d9c303dc7e28313fe5598008748 core \
     "$patches/core-linux-routing.patch" \
     "$patches/core-geotiff-local-coverage.patch" \
     "$patches/core-online-raster-images.patch" \
+    "$patches/core-renderer-release-lock.patch" \
     "$patches/core-weather-provider-lifetime.patch"
 prepare OsmAnd-resources 8169ef810ad19580743dd5f614d3f85db61d69ba resources \
     "$patches/resources-cmake.patch" \
