@@ -235,6 +235,7 @@ Kirigami.ScrollablePage {
             groupColor.text = ""
             groupIcon.text = ""
             groupBackground.text = ""
+            updateGroupPoints.checked = true
         }
         contentItem: ColumnLayout {
             QQC.Label { text: qsTr("Move waypoints to group") }
@@ -243,6 +244,13 @@ Kirigami.ScrollablePage {
             QQC.TextField { id: groupColor; objectName: "waypointGroupColor"; Layout.fillWidth: true; placeholderText: qsTr("Color, e.g. #e6a530") }
             QQC.TextField { id: groupIcon; objectName: "waypointGroupIcon"; Layout.fillWidth: true; placeholderText: qsTr("Icon") }
             QQC.TextField { id: groupBackground; objectName: "waypointGroupBackground"; Layout.fillWidth: true; placeholderText: qsTr("Background") }
+            QQC.CheckBox {
+                id: updateGroupPoints
+                objectName: "updateWaypointGroupPoints"
+                Layout.fillWidth: true
+                text: qsTr("Apply appearance to existing waypoints")
+                checked: true
+            }
             Kirigami.InlineMessage {
                 Layout.fillWidth: true
                 visible: page.tracks.error.length > 0
@@ -257,6 +265,7 @@ Kirigami.ScrollablePage {
                     if (groupColor.text.length) changes.color = groupColor.text
                     if (groupIcon.text.length) changes.icon = groupIcon.text
                     if (groupBackground.text.length) changes.background = groupBackground.text
+                    changes.updatePointsAppearance = updateGroupPoints.checked
                     if (page.tracks.updateWaypointGroup(page.tracks.fileName(page.trackRow), waypointGroupDialog.group, changes)) {
                         ++page.overviewRevision
                         waypointGroupDialog.close()
