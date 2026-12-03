@@ -718,6 +718,19 @@ void MapViewTest::downloadsWeatherWithTouch()
     QCOMPARE(tiles, (QSet<QString>{QStringLiteral("4_9_11.tiff.gz"), QStringLiteral("4_10_11.tiff.gz")}));
     QCOMPARE(forecast.downloadedRegion(), QStringLiteral("country"));
     QTRY_VERIFY(!forecast.busy());
+    auto *interval = sceneItem(window->contentItem(), QStringLiteral("weatherUpdateInterval"));
+    QTRY_VERIFY(interval && interval->isVisible() && interval->isEnabled());
+    window->grabWindow();
+    const auto intervalPosition = sceneCenter(interval);
+    QTest::touchEvent(window, touch).press(0, intervalPosition, window);
+    QTest::touchEvent(window, touch).release(0, intervalPosition, window);
+    auto *intervalPopup = interval->property("popup").value<QObject *>();
+    QVERIFY(intervalPopup);
+    QTRY_VERIFY(intervalPopup->property("visible").toBool());
+    QCOMPARE(interval->property("count").toInt(), 4);
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(forecast.updateInterval(), WeatherForecast::Weekly);
     auto *wifiOnly = sceneItem(window->contentItem(), QStringLiteral("weatherWifiOnly"));
     QTRY_VERIFY(wifiOnly && wifiOnly->isVisible() && wifiOnly->isEnabled()
                 && wifiOnly->width() > 0 && wifiOnly->height() > 0);
