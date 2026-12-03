@@ -80,6 +80,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [x] Copy a place’s contact details by holding the contact row.
+    - [x] Copy a POI’s displayed opening hours by holding the opening-hours row.
     - [x] Copy a named place's name from the share dialog.
     - [x] Copy a saved favorite's address from the share dialog.
     - [x] Copy a full offline search address from the share dialog.
