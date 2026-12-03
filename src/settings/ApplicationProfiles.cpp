@@ -973,6 +973,7 @@ QStringList ApplicationProfiles::quickActions() const
                                 QStringLiteral("navAddFirstIntermediate"), QStringLiteral("favorites.showhide"),
                                  QStringLiteral("gpx.showhide"), QStringLiteral("nav.voice"),
                                    QStringLiteral("add.favorite"), QStringLiteral("add.marker"), QStringLiteral("gpx.add"),
+                                   QStringLiteral("tracks.showhide"),
                                   QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
                                   QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
                                   QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
@@ -999,6 +1000,7 @@ bool ApplicationProfiles::addQuickAction(const QString &id)
                                 QStringLiteral("navAddFirstIntermediate"), QStringLiteral("favorites.showhide"),
                                  QStringLiteral("gpx.showhide"), QStringLiteral("nav.voice"),
                                    QStringLiteral("add.favorite"), QStringLiteral("add.marker"), QStringLiteral("gpx.add"),
+                                   QStringLiteral("tracks.showhide"),
                                   QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
                                   QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
                                   QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
@@ -1027,7 +1029,7 @@ bool ApplicationProfiles::removeQuickAction(const QString &id)
 QStringList ApplicationProfiles::mapQuickActionChoices(const QString &id) const
 {
     if (id != QLatin1String("orientation") && id != QLatin1String("mapstyle.change")
-        && id != QLatin1String("mapsource.change"))
+        && id != QLatin1String("mapsource.change") && id != QLatin1String("tracks.showhide"))
         return {};
     return m_settings.value(QStringLiteral("quickActions/%1/options/%2").arg(m_active, id)).toStringList();
 }
@@ -1035,12 +1037,63 @@ QStringList ApplicationProfiles::mapQuickActionChoices(const QString &id) const
 void ApplicationProfiles::setMapQuickActionChoices(const QString &id, const QStringList &choices)
 {
     if (id != QLatin1String("orientation") && id != QLatin1String("mapstyle.change")
-        && id != QLatin1String("mapsource.change"))
+        && id != QLatin1String("mapsource.change") && id != QLatin1String("tracks.showhide"))
         return;
     auto unique = choices;
     unique.removeDuplicates();
     m_settings.setValue(QStringLiteral("quickActions/%1/options/%2").arg(m_active, id), unique);
     emit quickActionsChanged();
+}
+
+QVariantMap ApplicationProfiles::savedQuickActionOptions(const QString &id) const
+{
+    if (id != QLatin1String("add.favorite") && id != QLatin1String("add.marker")
+        && id != QLatin1String("gpx.add") && id != QLatin1String("tracks.showhide"))
+        return {};
+    return m_settings.value(QStringLiteral("quickActions/%1/savedOptions/%2").arg(m_active, id)).toMap();
+}
+
+void ApplicationProfiles::setSavedQuickActionOptions(const QString &id, const QVariantMap &options)
+{
+    if (id != QLatin1String("add.favorite") && id != QLatin1String("add.marker")
+        && id != QLatin1String("gpx.add") && id != QLatin1String("tracks.showhide"))
+        return;
+    m_settings.setValue(QStringLiteral("quickActions/%1/savedOptions/%2").arg(m_active, id), options);
+    emit quickActionsChanged();
+}
+
+void ApplicationProfiles::relocateQuickActionTracks(const QMap<QString, QString> &paths)
+{
+    m_settings.beginGroup(QStringLiteral("quickActions"));
+    const auto profiles = m_settings.childGroups();
+    m_settings.endGroup();
+    bool changed = false;
+    for (const auto &profile : profiles) {
+        const auto key = QStringLiteral("quickActions/%1/options/tracks.showhide").arg(profile);
+        auto choices = m_settings.value(key).toStringList();
+        bool updated = false;
+        for (auto &choice : choices) {
+            if (paths.contains(choice)) {
+                choice = paths.value(choice);
+                updated = true;
+            }
+        }
+        if (updated) {
+            choices.removeDuplicates();
+            m_settings.setValue(key, choices);
+            changed = true;
+        }
+        const auto gpxKey = QStringLiteral("quickActions/%1/savedOptions/gpx.add").arg(profile);
+        auto options = m_settings.value(gpxKey).toMap();
+        const auto file = options.value(QStringLiteral("track")).toString();
+        if (paths.contains(file)) {
+            options.insert(QStringLiteral("track"), paths.value(file));
+            m_settings.setValue(gpxKey, options);
+            changed = true;
+        }
+    }
+    if (changed)
+        emit quickActionsChanged();
 }
 
 bool ApplicationProfiles::moveQuickAction(const QString &id, int offset)

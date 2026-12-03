@@ -7,6 +7,8 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -173,7 +175,7 @@ void MapViewTest::filtersRecordingFixes()
     QSettings settings(directory.filePath(QStringLiteral("trip.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     const QPointF first(24.159547, 56.92607);
     const QPointF second(24.1612, 56.92632);
     {
@@ -380,18 +382,47 @@ void MapViewTest::recoversRecordingWaypoints()
     QVERIFY(directory.isValid());
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    {
+        auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-waypoints"));
+        legacy.setDatabaseName(database);
+        QVERIFY(legacy.open());
+        QSqlQuery query(legacy);
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE waypoints (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " time INTEGER NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,"
+            " name TEXT, category TEXT, description TEXT, track_name TEXT NOT NULL, stem TEXT NOT NULL,"
+            " color TEXT, icon TEXT, background TEXT)")));
+        legacy.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("legacy-waypoints"));
     MapLocation location(new TestPositionSource);
     const QPointF coordinate(24.159547, 56.92607);
+    {
+        QSettings blocked(directory.path(), QSettings::IniFormat);
+        TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("blocked.sqlite")), &blocked);
+        QVERIFY(recorder.shown());
+        recorder.setShown(false);
+        QVERIFY(!recorder.error().isEmpty());
+        QVERIFY(recorder.shown());
+        QVERIFY(blocked.value(QStringLiteral("recording/shown")).toBool());
+    }
     qint64 keep = 0;
     qint64 remove = 0;
     {
-        TrackRecorder recorder(tracks, location, database);
+        TrackRecorder recorder(tracks, location, database, &settings);
+        QVERIFY(recorder.shown());
+        recorder.setShown(false);
+        QVERIFY(!recorder.shown());
         QVERIFY(!recorder.addWaypoint(coordinate, {}, {}, {}));
         recorder.start();
         QVERIFY(!recorder.addWaypoint(QPointF(361, 57), {}, {}, {}));
+        QVERIFY(!recorder.addWaypoint(coordinate, QStringLiteral("Invalid"), {}, {},
+                                     {{QStringLiteral("color"), QStringLiteral("invalid-color")}}));
+        QVERIFY(recorder.waypoints().isEmpty());
         QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("River"), {}, {},
                                      {{QStringLiteral("color"), QStringLiteral("#d00d0d")},
-                                      {QStringLiteral("icon"), QStringLiteral("special_star")}}));
+            {QStringLiteral("icon"), QStringLiteral("special_star")},
+            {QStringLiteral("address"), QStringLiteral("Forest road")}}));
         QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("Duplicate location"), {}, {}));
         QVERIFY(recorder.canSave());
         QCOMPARE(recorder.pointCount(), 0);
@@ -401,11 +432,16 @@ void MapViewTest::recoversRecordingWaypoints()
         QVERIFY(keep > 0 && remove > keep);
     }
     {
-        TrackRecorder recorder(tracks, location, database);
+        TrackRecorder recorder(tracks, location, database, &settings);
+        QVERIFY(!recorder.shown());
+        recorder.setShown(true);
+        QVERIFY(recorder.shown());
         QCOMPARE(recorder.state(), TrackRecorder::Paused);
         QVERIFY(recorder.canSave());
         QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("color")).toString(),
                  QStringLiteral("#d00d0d"));
+        QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("address")).toString(),
+                 QStringLiteral("Forest road"));
         QVERIFY(recorder.updateWaypoint(keep, QStringLiteral("Crossing"), QStringLiteral("Hike"),
                                         QStringLiteral("Downstream"),
                                         {{QStringLiteral("background"), QStringLiteral("square")}}));
@@ -432,6 +468,9 @@ void MapViewTest::recoversRecordingWaypoints()
     QCOMPARE(point.value(QStringLiteral("icon")).toString(), QStringLiteral("special_star"));
     QCOMPARE(point.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
     QCOMPARE(point.value(QStringLiteral("location")).toPointF(), coordinate);
+    QFile exported(directory.filePath(QStringLiteral("tracks/") + tracks.fileName(0)));
+    QVERIFY(exported.open(QIODevice::ReadOnly));
+    QVERIFY(exported.readAll().contains("Forest road"));
     TrackRecorder recorder(tracks, location, database);
     QCOMPARE(recorder.state(), TrackRecorder::Idle);
     QVERIFY(recorder.waypoints().isEmpty());

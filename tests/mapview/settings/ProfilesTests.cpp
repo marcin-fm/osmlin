@@ -5,11 +5,14 @@
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/CoordinateFormats.h"
+#include "search/MapSearch.h"
 #include "map/MapSession.h"
 #include "places/MapMarkers.h"
+#include "places/Favorites.h"
 #include "search/ProjectedCoordinates.h"
 #include "search/SearchHistory.h"
 #include "tracks/Tracks.h"
+#include "tracks/TrackRecorder.h"
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QClipboard>
@@ -29,6 +32,12 @@ using namespace MapViewTestSupport;
 
 void MapViewTest::persistsQuickActions()
 {
+    MapSearch search;
+    QSignalSpy addressReady(&search, &MapSearch::quickActionAddressReady);
+    search.lookupQuickActionAddress(QPointF(181, 91), 47);
+    QTRY_COMPARE(addressReady.size(), 1);
+    QCOMPARE(addressReady.first().at(0).toInt(), 47);
+    QVERIFY(addressReady.first().at(1).toString().isEmpty());
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
@@ -113,6 +122,28 @@ void MapViewTest::persistsQuickActions()
     QCOMPARE(configuredReloaded.quickActions().first(), QStringLiteral("gpx.add"));
     QCOMPARE(configuredReloaded.mapQuickActionChoices(QStringLiteral("mapsource.change")),
              (QStringList{QStringLiteral("2"), QStringLiteral("1")}));
+    QVERIFY(configuredReloaded.addQuickAction(QStringLiteral("tracks.showhide")));
+    configuredReloaded.setMapQuickActionChoices(QStringLiteral("tracks.showhide"),
+                                                 {QStringLiteral("a.gpx"), QStringLiteral("b.gpx"),
+                                                  QStringLiteral("a.gpx")});
+    ApplicationProfiles tracksReloaded(settings);
+    QVERIFY(tracksReloaded.quickActions().contains(QStringLiteral("tracks.showhide")));
+    QCOMPARE(tracksReloaded.mapQuickActionChoices(QStringLiteral("tracks.showhide")),
+             (QStringList{QStringLiteral("a.gpx"), QStringLiteral("b.gpx")}));
+    tracksReloaded.setSavedQuickActionOptions("gpx.add", {{"track", "a.gpx"}, {"name", "Camp"}, {"predefined", true}});
+    tracksReloaded.setSavedQuickActionOptions("add.favorite", {{"name", "Home"}, {"category", "Trips"}, {"dialog", false}});
+    tracksReloaded.setActive(QStringLiteral("bicycle"));
+    QVERIFY(tracksReloaded.mapQuickActionChoices(QStringLiteral("tracks.showhide")).isEmpty());
+    QVERIFY(tracksReloaded.savedQuickActionOptions("gpx.add").isEmpty());
+    tracksReloaded.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "other.gpx"});
+    tracksReloaded.relocateQuickActionTracks({{"a.gpx", "folder/new.gpx"}});
+    QCOMPARE(tracksReloaded.mapQuickActionChoices("tracks.showhide"), (QStringList{"folder/new.gpx", "other.gpx"}));
+    tracksReloaded.setActive(QStringLiteral("default"));
+    QCOMPARE(tracksReloaded.mapQuickActionChoices("tracks.showhide"), (QStringList{"folder/new.gpx", "b.gpx"}));
+    ApplicationProfiles optionsReloaded(settings);
+    QCOMPARE(optionsReloaded.savedQuickActionOptions("gpx.add").value("track").toString(), QStringLiteral("folder/new.gpx"));
+    QCOMPARE(optionsReloaded.savedQuickActionOptions("gpx.add").value("name").toString(), QStringLiteral("Camp"));
+    QCOMPARE(optionsReloaded.savedQuickActionOptions("add.favorite").value("category").toString(), QStringLiteral("Trips"));
     configuredReloaded.setActive(QStringLiteral("bicycle"));
     QVERIFY(configuredReloaded.mapQuickActionChoices(QStringLiteral("mapsource.change")).isEmpty());
     const QStringList androidNavigation{QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
@@ -146,22 +177,33 @@ void MapViewTest::overlayQuickActionsWithTouch()
     profiles.setQuickActionsEnabled(true);
     QVERIFY(profiles.addQuickAction("favorites.showhide"));
     QVERIFY(profiles.addQuickAction("gpx.showhide"));
+    QVERIFY(profiles.addQuickAction("tracks.showhide"));
+    profiles.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "c.gpx", "missing.gpx"});
     QVERIFY(profiles.addQuickAction("nav.voice"));
     QVERIFY(profiles.addQuickAction("add.marker"));
     QVERIFY(profiles.addQuickAction("gpx.add"));
+    QVERIFY(profiles.addQuickAction("add.favorite"));
     Tracks tracks(directory.path());
+    MapLocation location(new TestPositionSource);
+    TrackRecorder recorder(tracks, location, directory.filePath("recording.sqlite"), &settings);
     MapMarkers markers(directory.filePath("markers.json"));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    connect(&tracks, &Tracks::tracksRelocated, &profiles, &ApplicationProfiles::relocateQuickActionTracks);
     QVERIFY(tracks.setShownFiles({"a.gpx", "b.gpx"}));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{"width", 390}, {"height", 720},
                                  {"startupMaps", QVariantList{testMap()}},
                                  {"profiles", QVariant::fromValue(&profiles)},
                                  {"tracks", QVariant::fromValue(&tracks)},
+                                 {"recorder", QVariant::fromValue(&recorder)},
+                                 {"favorites", QVariant::fromValue(&favorites)},
                                  {"markers", QVariant::fromValue(&markers)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
+    window->showFullScreen();
+    QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_VERIFY(map->mapAvailable());
@@ -169,9 +211,33 @@ void MapViewTest::overlayQuickActionsWithTouch()
     auto *touch = QTest::createTouchDevice();
     auto *menu = window->findChild<QObject *>("quickActionsMenu");
     QVERIFY(menu);
-    const auto tap = [touch](QQuickItem *target) {
+    auto *profilesAction = window->findChild<QObject *>("profilesAction");
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), "profilesPage"));
+    QVERIFY(QMetaObject::invokeMethod(sceneItem(window->contentItem(), "profilesPage"),
+                                      "configureQuickActionsRequested"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), "quickActionTracksAsk"));
+    waitForLayers(window);
+    auto *askSetting = sceneItem(window->contentItem(), "quickActionTracksAsk");
+    revealControl(askSetting);
+    saveScreenshot(window, QStringLiteral("phone-quick-settings-before-touch.png"));
+    const auto askPoint = sceneCenter(askSetting);
+    QTest::touchEvent(window, touch).press(0, askPoint, window);
+    QTest::touchEvent(window, touch).release(0, askPoint, window);
+    QTRY_VERIFY(profiles.savedQuickActionOptions("tracks.showhide").value("ask").toBool());
+    saveScreenshot(window, QStringLiteral("phone-quick-settings-before-second-touch.png"));
+    QTest::touchEvent(window, touch).press(0, askPoint, window);
+    QTest::touchEvent(window, touch).release(0, askPoint, window);
+    QTRY_VERIFY(!profiles.savedQuickActionOptions("tracks.showhide").value("ask").toBool());
+    auto *stack = window->property("pageStack").value<QObject *>();
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers && QMetaObject::invokeMethod(layers, "clear"));
+    waitForLayers(window);
+    int touchCapture = 0;
+    const auto tap = [touch, &touchCapture](QQuickItem *target) {
         QVERIFY(target && target->isVisible());
         auto *window = target->window();
+        saveScreenshot(window, QStringLiteral("phone-quick-before-touch-%1.png").arg(++touchCapture, 2, 10, QLatin1Char('0')));
         const auto point = sceneCenter(target);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
@@ -194,21 +260,55 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QVERIFY(reloaded.quickActions().contains("gpx.showhide"));
     reloaded.setActive("bicycle");
     QVERIFY(reloaded.showFavorites());
+    run("tracks.showhide");
+    QTRY_COMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
+    run("tracks.showhide");
+    QTRY_COMPARE(tracks.shownFiles(), (QStringList{"b.gpx"}));
+    run("tracks.showhide");
+    QTRY_COMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
+    profiles.setSavedQuickActionOptions("tracks.showhide", {{"ask", true}});
+    run("tracks.showhide");
+    auto *visibility = window->findChild<QObject *>("trackVisibilityDialog");
+    QTRY_VERIFY(visibility && visibility->property("opened").toBool());
+    auto *cancelVisibility = sceneItem(window->contentItem(), "cancelTrackVisibility");
+    QTRY_VERIFY(cancelVisibility && cancelVisibility->isVisible());
+    tap(cancelVisibility);
+    QTRY_VERIFY(!visibility->property("opened").toBool());
+    QCOMPARE(tracks.shownFiles(), (QStringList{"a.gpx", "b.gpx", "c.gpx"}));
+    run("tracks.showhide");
+    QTRY_VERIFY(visibility->property("opened").toBool());
+    auto *recordingVisibility = sceneItem(window->contentItem(), "stageCurrentRecordingVisibility");
+    QTRY_VERIFY(recordingVisibility && recordingVisibility->isVisible());
+    tap(recordingVisibility);
+    auto *applyVisibility = sceneItem(window->contentItem(), "applyTrackVisibility");
+    QTRY_VERIFY(applyVisibility && applyVisibility->isEnabled());
+    tap(applyVisibility);
+    QTRY_VERIFY(!visibility->property("opened").toBool());
+    QVERIFY(!recorder.shown());
+    recorder.setShown(true);
+    profiles.setSavedQuickActionOptions("tracks.showhide", {{"ask", false}});
+    profiles.setMapQuickActionChoices("tracks.showhide", {"@current-recording"});
+    run("tracks.showhide");
+    QTRY_VERIFY(!recorder.shown());
+    run("tracks.showhide");
+    QTRY_VERIFY(recorder.shown());
+    profiles.setMapQuickActionChoices("tracks.showhide", {"a.gpx", "c.gpx", "missing.gpx"});
     run("gpx.showhide");
     QTRY_VERIFY(tracks.shownFiles().isEmpty());
     Tracks reopened(directory.path());
     QVERIFY(reopened.shownFiles().isEmpty());
     QVERIFY(QFile::remove(directory.filePath("b.gpx")));
     QVERIFY(reopened.toggleAllShown());
-    QCOMPARE(reopened.shownFiles(), QStringList{"a.gpx"});
+    QCOMPARE(reopened.shownFiles(), (QStringList{"a.gpx", "c.gpx"}));
     Tracks restored(directory.path());
-    QCOMPARE(restored.shownFiles(), QStringList{"a.gpx"});
+    QCOMPARE(restored.shownFiles(), (QStringList{"a.gpx", "c.gpx"}));
     QVERIFY(restored.toggleAllShown());
     const int row = restored.rowForFile("a.gpx");
     QVERIFY(row >= 0);
     QCOMPARE(restored.renameTrack(row, "renamed"), QStringLiteral("renamed"));
     QVERIFY(restored.toggleAllShown());
-    QCOMPARE(restored.shownFiles(), QStringList{"renamed.gpx"});
+    QCOMPARE(restored.shownFiles(), (QStringList{"renamed.gpx", "c.gpx"}));
+    QCOMPARE(restored.renameTrack(restored.rowForFile("renamed.gpx"), "a"), QStringLiteral("a"));
     run("favorites.showhide");
     QTRY_VERIFY(profiles.showFavorites());
     const bool muted = map->routePlanner()->voiceMuted();
@@ -216,6 +316,10 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTRY_COMPARE(map->routePlanner()->voiceMuted(), !muted);
     run("nav.voice");
     QTRY_COMPARE(map->routePlanner()->voiceMuted(), muted);
+    QVERIFY(profiles.removeQuickAction("favorites.showhide"));
+    QVERIFY(profiles.removeQuickAction("gpx.showhide"));
+    QVERIFY(profiles.removeQuickAction("tracks.showhide"));
+    QVERIFY(profiles.removeQuickAction("nav.voice"));
     run("add.marker");
     auto *cancel = sceneItem(window->contentItem(), "navigationPointCancel");
     QTRY_VERIFY(cancel && cancel->isVisible());
@@ -228,6 +332,10 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTRY_COMPARE(markers.rowCount(), 1);
     MapMarkers reopenedMarkers(directory.filePath("markers.json"));
     QCOMPARE(reopenedMarkers.rowCount(), 1);
+    profiles.setSavedQuickActionOptions("add.marker", {{"manual", false}});
+    run("add.marker");
+    QTRY_COMPARE(markers.rowCount(), 2);
+    QVERIFY(!confirm->isVisible());
     run("gpx.add");
     QTRY_VERIFY(cancel && cancel->isVisible());
     tap(cancel);
@@ -238,6 +346,67 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTRY_VERIFY(confirm && confirm->isVisible());
     tap(confirm);
     QTRY_VERIFY(waypoint->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-quick-waypoint.png"));
+    QMetaObject::invokeMethod(waypoint, "close");
+    profiles.setSavedQuickActionOptions("add.favorite", {{"name", "Camp"}, {"category", "Trips"}, {"dialog", false}});
+    run("add.favorite");
+    QTRY_VERIFY(confirm && confirm->isVisible());
+    tap(confirm);
+    QTRY_COMPARE(favorites.rowCount(), 1);
+    Favorites reopenedFavorites(directory.filePath("favorites.gpx"));
+    QCOMPARE(reopenedFavorites.rowCount(), 1);
+    profiles.setSavedQuickActionOptions("add.favorite", {{"dialog", false}, {"manual", false}});
+    run("add.favorite");
+    auto *addressDialog = window->findChild<QObject *>("quickAddressDialog");
+    auto *favoriteDialog = window->findChild<QObject *>("addFavoriteDialog");
+    QTRY_VERIFY((addressDialog && addressDialog->property("opened").toBool())
+                || (favoriteDialog && favoriteDialog->property("opened").toBool())
+                || favorites.rowCount() == 2);
+    QTRY_VERIFY(!addressDialog->property("opened").toBool());
+    if (favoriteDialog->property("opened").toBool())
+        QVERIFY(QMetaObject::invokeMethod(favoriteDialog, "close"));
+    else
+        QCOMPARE(favorites.rowCount(), 2);
+    recorder.start();
+    profiles.setSavedQuickActionOptions("gpx.add", {{"track", "@current-recording"},
+        {"predefined", true}, {"name", "Recording waypoint"}, {"address", "Trail"}});
+    run("gpx.add");
+    QTRY_VERIFY(confirm && confirm->isVisible());
+    tap(confirm);
+    QTRY_COMPARE(recorder.waypoints().size(), 1);
+    QCOMPARE(recorder.waypoints().first().toMap().value("address").toString(), QStringLiteral("Trail"));
+    profiles.setSavedQuickActionOptions("gpx.add", {{"track", "a.gpx"}, {"predefined", true},
+        {"name", "Spring"}, {"category", "Water"}, {"description", "Safe"},
+        {"address", "Forest road"}, {"color", "#ff0000"}, {"icon", "special_star"}, {"background", "circle"}});
+    run("gpx.add");
+    QTRY_VERIFY(confirm && confirm->isVisible());
+    tap(confirm);
+    QFile updated(directory.filePath("a.gpx"));
+    QVERIFY(updated.open(QIODevice::ReadOnly));
+    const auto contents = updated.readAll();
+    QVERIFY(contents.contains("Spring"));
+    QVERIFY(contents.contains("Forest road"));
+    QVERIFY(contents.contains("Water"));
+    QVERIFY(contents.contains("Safe"));
+    const auto savedPoints = tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList();
+    QCOMPARE(savedPoints.size(), 1);
+    const auto savedPoint = savedPoints.first().toMap();
+    QCOMPARE(savedPoint.value("address").toString(), QStringLiteral("Forest road"));
+    QVERIFY(!tracks.addWaypoint("a.gpx", QPointF(24, 56), "Invalid", {}, {},
+                                {{"color", "invalid-color"}}));
+    QCOMPARE(tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().size(), 1);
+    QVERIFY(!tracks.addWaypoint("missing.gpx", QPointF(24, 56), "Missing", {}, {}));
+    QVERIFY(!tracks.setShownFiles({"missing.gpx"}));
+    QVERIFY(tracks.updateWaypoint("a.gpx", savedPoint, "Spring renamed", "Water", "Safe",
+                                  {{"color", "#ff0000"}, {"icon", "special_star"}, {"background", "circle"}}));
+    const auto updatedPoint = tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().first().toMap();
+    QCOMPARE(updatedPoint.value("address").toString(), QStringLiteral("Forest road"));
+    QVERIFY(tracks.updateWaypointGroup("a.gpx", "Water", {{"category", "Springs"}}));
+    QCOMPARE(tracks.overview(tracks.rowForFile("a.gpx")).value("waypoints").toList().first().toMap()
+                 .value("address").toString(), QStringLiteral("Forest road"));
+    QCOMPARE(tracks.renameTrack(tracks.rowForFile("a.gpx"), "moved"), QStringLiteral("moved"));
+    QCOMPARE(profiles.savedQuickActionOptions("gpx.add").value("track").toString(), QStringLiteral("moved.gpx"));
+    QVERIFY(profiles.mapQuickActionChoices("tracks.showhide").contains("moved.gpx"));
 }
 
 void MapViewTest::quickMapActions()

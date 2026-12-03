@@ -18,6 +18,7 @@ QQC.Dialog {
     property var original: ({})
     property bool confirmingDelete: false
     property string error
+    property bool predefinedAutomatic: false
     property string appearanceColor: ""
     property string appearanceIcon: ""
     property string appearanceShape: ""
@@ -33,16 +34,18 @@ QQC.Dialog {
     width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 25)
 
     function showFor(coordinates: point, name: string, description: string, fileName: string, waypoint: var) {
+        predefinedAutomatic = false
         dialog.location = coordinates
         dialog.fileName = fileName
         dialog.original = waypoint
         dialog.confirmingDelete = false
         dialog.error = ""
-        trackPicker.currentIndex = 0
-        currentRecording.checked = recordingAvailable && (tracks?.count ?? 0) === 0
+        trackPicker.currentIndex = Math.max(0, tracks.rowForFile(fileName))
+        currentRecording.checked = recordingAvailable && (fileName === "@current-recording" || (tracks?.count ?? 0) === 0)
         waypointName.text = name
         category.text = waypoint.category ?? ""
         details.text = description
+        address.text = waypoint.address ?? ""
         appearanceColor = waypoint.color ?? ""
         appearanceIcon = waypoint.icon ?? ""
         appearanceShape = waypoint.background ?? ""
@@ -55,6 +58,11 @@ QQC.Dialog {
         dialog.open()
     }
 
+    function showForPredefined(coordinates: point, name: string, description: string, waypoint: var) {
+        showFor(coordinates, name, description, "", waypoint)
+        predefinedAutomatic = true
+    }
+
     function commit() {
         const file = editing ? fileName : trackPicker.currentValue
         const recording = editingRecording || (!editing && currentRecording.checked)
@@ -62,6 +70,7 @@ QQC.Dialog {
         const description = details.text
         const appearance = { color: colorField.text.trim(), icon: iconField.text.trim(),
                              background: shapePicker.currentValue }
+        appearance.address = address.text.trim()
         let changed
         if (recording && !recorder)
             changed = false
@@ -118,7 +127,7 @@ QQC.Dialog {
             id: waypointName
             objectName: "trackWaypointName"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete
+            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
             placeholderText: qsTr("Name")
             Accessible.name: placeholderText
         }
@@ -127,7 +136,7 @@ QQC.Dialog {
             id: category
             objectName: "trackWaypointCategory"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete
+            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
             placeholderText: qsTr("Group")
             Accessible.name: placeholderText
         }
@@ -136,8 +145,17 @@ QQC.Dialog {
             id: details
             objectName: "trackWaypointDescription"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete
+            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
             placeholderText: qsTr("Description")
+            Accessible.name: placeholderText
+        }
+
+        QQC.TextField {
+            id: address
+            objectName: "trackWaypointAddress"
+            Layout.fillWidth: true
+            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
+            placeholderText: qsTr("Address")
             Accessible.name: placeholderText
         }
 
@@ -145,7 +163,7 @@ QQC.Dialog {
             id: colorField
             objectName: "trackWaypointColor"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete
+            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
             placeholderText: qsTr("Color (e.g. #d00d0d)")
             Accessible.name: placeholderText
         }
@@ -154,7 +172,7 @@ QQC.Dialog {
             id: iconField
             objectName: "trackWaypointIcon"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete
+            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
             placeholderText: qsTr("Icon name (default: special_star)")
             Accessible.name: placeholderText
         }
@@ -163,7 +181,7 @@ QQC.Dialog {
             id: shapePicker
             objectName: "trackWaypointShape"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete
+            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
             textRole: "label"
             valueRole: "value"
             Accessible.name: qsTr("Shape")

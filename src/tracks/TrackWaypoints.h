@@ -14,6 +14,7 @@ struct Point {
     QString color;
     QString icon;
     QString background;
+    QString address;
 };
 
 enum class Result { Saved, Changed, Failed };

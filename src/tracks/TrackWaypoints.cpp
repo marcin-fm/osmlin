@@ -28,6 +28,7 @@ void writeAppearance(QXmlStreamWriter &writer, const TrackWaypoints::Point &poin
     write(QStringLiteral("color"), point.color);
     write(QStringLiteral("icon"), point.icon);
     write(QStringLiteral("background"), point.background);
+    write(QStringLiteral("address"), point.address);
 }
 
 QString fieldName(const QString &prefix, const QString &name)
@@ -52,7 +53,7 @@ void writePoint(QXmlStreamWriter &writer, const QString &prefix, const TrackWayp
     writeField(writer, prefix, QStringLiteral("name"), point.name);
     writeField(writer, prefix, QStringLiteral("desc"), point.description);
     writeField(writer, prefix, QStringLiteral("type"), point.category);
-    if (!point.color.isEmpty() || !point.icon.isEmpty() || !point.background.isEmpty()) {
+    if (!point.color.isEmpty() || !point.icon.isEmpty() || !point.background.isEmpty() || !point.address.isEmpty()) {
         writer.writeStartElement(fieldName(prefix, QStringLiteral("extensions")));
         writeAppearance(writer, point);
         writer.writeEndElement();
@@ -109,12 +110,13 @@ TrackWaypoints::Result editPoint(QXmlStreamReader &reader, QXmlStreamWriter &wri
     const auto prefix = reader.prefix().toString();
     bool extensionsSeen = false;
     bool inExtensions = false;
-    bool appearanceSeen[3] = {false, false, false};
-    const QString names[] = {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")};
-    const QString before[] = {original.color, original.icon, original.background};
+    bool appearanceSeen[4] = {false, false, false, false};
+    const QString names[] = {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background"), QStringLiteral("address")};
+    const QString before[] = {original.color, original.icon, original.background, original.address};
     const QString after[] = {replacement ? replacement->color : QString(),
                              replacement ? replacement->icon : QString(),
-                             replacement ? replacement->background : QString()};
+                             replacement ? replacement->background : QString(),
+                             replacement ? replacement->address : QString()};
     const auto same = [](const QString &a, const QString &b, bool color) {
         if (a == b) return true;
         const QColor ca(a), cb(b);
@@ -126,6 +128,7 @@ TrackWaypoints::Result editPoint(QXmlStreamReader &reader, QXmlStreamWriter &wri
         if (!appearanceSeen[0]) missing.color = after[0];
         if (!appearanceSeen[1]) missing.icon = after[1];
         if (!appearanceSeen[2]) missing.background = after[2];
+        if (!appearanceSeen[3]) missing.address = after[3];
         writeAppearance(writer, missing);
     };
     const auto writeBefore = [&](int order) {
@@ -146,18 +149,18 @@ TrackWaypoints::Result editPoint(QXmlStreamReader &reader, QXmlStreamWriter &wri
             if (depth == 2 && inExtensions
                 && (reader.namespaceUri().isEmpty() || reader.namespaceUri() == ns
                     || reader.namespaceUri().contains(u"osmand.net"))) {
-                 for (int i = 0; i < 3; ++i) {
-                     if (reader.name() != names[i]) continue;
-                     // Preserve attributes and namespace declarations on known fields.
-                     if (replacement && !after[i].isEmpty())
-                         writer.writeCurrentToken(reader);
-                     const auto value = reader.readElementText();
+                for (int i = 0; i < 4; ++i) {
+                    if (reader.name() != names[i]) continue;
+                    // Preserve attributes and namespace declarations on known fields.
+                    if (replacement && !after[i].isEmpty())
+                        writer.writeCurrentToken(reader);
+                    const auto value = reader.readElementText();
                     if (reader.hasError()) return Result::Failed;
                     if (appearanceSeen[i] || !same(value, before[i], i == 0)) return Result::Changed;
-                     appearanceSeen[i] = true;
-                     if (replacement && !after[i].isEmpty()) {
-                         writer.writeCharacters(after[i]);
-                         writer.writeEndElement();
+                    appearanceSeen[i] = true;
+                    if (replacement && !after[i].isEmpty()) {
+                        writer.writeCharacters(after[i]);
+                        writer.writeEndElement();
                     }
                     goto nextToken;
                 }
@@ -191,10 +194,10 @@ TrackWaypoints::Result editPoint(QXmlStreamReader &reader, QXmlStreamWriter &wri
                     return Result::Changed;
             }
             writeBefore(std::numeric_limits<int>::max());
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 4; ++i)
                 if (!appearanceSeen[i] && !before[i].isEmpty()) return Result::Changed;
             if (!extensionsSeen && replacement
-                && (!after[0].isEmpty() || !after[1].isEmpty() || !after[2].isEmpty())) {
+                && (!after[0].isEmpty() || !after[1].isEmpty() || !after[2].isEmpty() || !after[3].isEmpty())) {
                 writer.writeStartElement(fieldName(prefix, QStringLiteral("extensions")));
                 writeMissing();
                 writer.writeEndElement();

@@ -281,6 +281,7 @@ Kirigami.ApplicationWindow {
         { id: "change.profile.previous", name: qsTr("Previous profile") },
         { id: "favorites.showhide", name: qsTr("Show / hide favorites") },
         { id: "gpx.showhide", name: qsTr("Show / hide all tracks") },
+        { id: "tracks.showhide", name: qsTr("Show / hide selected tracks") },
         { id: "nav.voice", name: qsTr("Mute / unmute voice guidance") },
         { id: "add.favorite", name: qsTr("Add favorite") },
         { id: "add.marker", name: qsTr("Add map marker") },
@@ -304,6 +305,18 @@ Kirigami.ApplicationWindow {
             return root.profiles?.showFavorites ? qsTr("Hide favorites") : qsTr("Show favorites")
         if (id === "gpx.showhide")
             return (root.tracks?.shownFiles.length ?? 0) > 0 ? qsTr("Hide all tracks") : qsTr("Show all tracks")
+        if (id === "tracks.showhide") {
+            if (root.profiles?.savedQuickActionOptions(id).ask)
+                return qsTr("Select tracks on map")
+            const choices = root.profiles?.mapQuickActionChoices(id) ?? []
+            const existing = choices.filter(file => file === "@current-recording"
+                ? root.recorder !== null : root.tracks && root.tracks.rowForFile(file) >= 0)
+            if (!existing.length)
+                return qsTr("Select tracks on map")
+            return existing.every(file => file === "@current-recording"
+                                  ? root.recorder.shown : root.tracks.shownFiles.includes(file))
+                ? qsTr("Hide selected tracks") : qsTr("Show selected tracks")
+        }
         if (id === "nav.voice")
             return map.routePlanner.voiceMuted ? qsTr("Unmute voice guidance") : qsTr("Mute voice guidance")
         if (id === "nav.resumepause" || id === "navigationPauseResume")
@@ -429,6 +442,35 @@ Kirigami.ApplicationWindow {
         case "configureMap": configureMapAction.trigger(); break
         case "favorites.showhide": if (root.profiles) root.profiles.showFavorites = !root.profiles.showFavorites; break
         case "gpx.showhide": root.tracks?.toggleAllShown(); break
+        case "tracks.showhide": {
+            if (!root.tracks) break
+            const choices = root.profiles?.mapQuickActionChoices(id) ?? []
+            const existing = choices.filter(file => file === "@current-recording"
+                ? root.recorder !== null : root.tracks.rowForFile(file) >= 0)
+            if (root.profiles?.savedQuickActionOptions(id).ask || !existing.length) {
+                quickTrackVisibility.start("", {}, {}, "")
+                break
+            }
+            const shown = root.tracks.shownFiles.concat(root.recorder?.shown ? ["@current-recording"] : [])
+            const hide = existing.every(file => shown.includes(file))
+            const next = hide ? shown.filter(file => !existing.includes(file))
+                              : shown.concat(existing.filter(file => !shown.includes(file)))
+            const previousTracks = root.tracks.shownFiles
+            if (!root.tracks.setShownFiles(next.filter(file => file !== "@current-recording")))
+                root.showPassiveNotification(root.tracks.error)
+            else if (root.recorder && existing.includes("@current-recording")) {
+                root.recorder.shown = next.includes("@current-recording")
+                if (root.recorder.shown !== next.includes("@current-recording")) {
+                    const error = root.recorder.error
+                    if (!root.tracks.setShownFiles(previousTracks))
+                        root.showPassiveNotification(qsTr("%1 Track visibility could not be restored: %2")
+                                                     .arg(error).arg(root.tracks.error))
+                    else
+                        root.showPassiveNotification(error)
+                }
+            }
+            break
+        }
         case "nav.voice": map.routePlanner.voiceMuted = !map.routePlanner.voiceMuted; break
         case "change.profile.next": root.cycleQuickActionProfile(1); break
         case "change.profile.previous": root.cycleQuickActionProfile(-1); break
@@ -439,6 +481,8 @@ Kirigami.ApplicationWindow {
                     || (id === "gpx.add" && root.tracks)) {
                 root.navigationPointAction = id
                 placePanel.dismiss()
+                if (root.profiles?.savedQuickActionOptions(id).manual === false)
+                    root.applyNavigationPoint()
             }
             break
         case "navDirectionsFrom":
@@ -476,17 +520,116 @@ Kirigami.ApplicationWindow {
     }
 
     property string navigationPointAction: ""
+    property int quickAddressSerial: 0
+    property var quickAddressPending: null
+
+    function finishQuickAddress(name, forceEditor) {
+        const pending = root.quickAddressPending
+        if (!pending)
+            return
+        root.quickAddressPending = null
+        quickAddressDialog.close()
+        if (pending.action === "add.favorite") {
+            if (!forceEditor && pending.options.dialog === false && name) {
+                if (!root.favorites.addFavorite(name, pending.options.category ?? "", pending.location, "", "",
+                                               pending.options.color ? { color: pending.options.color } : {}))
+                    root.showPassiveNotification(root.favorites.error)
+            } else {
+                addFavorite.location = pending.location
+                favoriteName.text = name
+                favoriteGroup.text = pending.options.category ?? ""
+                favoriteDescription.clear()
+                favoriteAddress.clear()
+                favoriteColor.text = pending.options.color ?? ""
+                favoriteIcon.clear()
+                favoriteShape.currentIndex = 0
+                favoriteError.visible = false
+                addFavorite.open()
+            }
+        } else {
+            const options = pending.options
+            const appearance = { category: options.category ?? "", color: options.color ?? "",
+                                 icon: options.icon ?? "", background: options.background ?? "" }
+            const file = options.track ?? ""
+            if (!forceEditor && name && file === "@current-recording" && waypointDialog.recordingAvailable) {
+                if (!root.recorder.addWaypoint(pending.location, name, options.category ?? "", options.description ?? "", appearance))
+                    root.showPassiveNotification(root.recorder.error)
+            } else if (!forceEditor && name && file && root.tracks.rowForFile(file) >= 0) {
+                if (!root.tracks.addWaypoint(file, pending.location, name, options.category ?? "", options.description ?? "", appearance))
+                    root.showPassiveNotification(root.tracks.error)
+            } else if (!forceEditor && name) {
+                waypointDialog.showForPredefined(pending.location, name, options.description ?? "", appearance)
+            } else {
+                waypointDialog.showFor(pending.location, name, options.description ?? "", file, appearance)
+            }
+        }
+    }
+
+    function lookupQuickAddress(action, options, location) {
+        root.quickAddressPending = { action: action, options: options, location: location, id: ++root.quickAddressSerial }
+        quickAddressDialog.open()
+        map.search.lookupQuickActionAddress(location, root.quickAddressSerial)
+    }
+
+    Connections {
+        target: map.search
+        function onQuickActionAddressReady(requestId, address) {
+            if (root.quickAddressPending && root.quickAddressPending.id === requestId)
+                root.finishQuickAddress(address, !address)
+        }
+    }
+
+    QQC.Dialog {
+        id: quickAddressDialog
+        objectName: "quickAddressDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 25)
+        modal: true
+        closePolicy: QQC.Popup.NoAutoClose
+        title: qsTr("Search address")
+        contentItem: QQC.Label { text: qsTr("Looking up the address…") }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                text: qsTr("Skip")
+                onClicked: root.finishQuickAddress(root.quickAddressPending?.action === "add.favorite" ? qsTr("Favorite") : qsTr("Waypoint"), false)
+            }
+            QQC.Button {
+                text: qsTr("Enter name")
+                onClicked: root.finishQuickAddress("", true)
+            }
+        }
+    }
+
+    TrackVisibilityDialog {
+        id: quickTrackVisibility
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        tracks: root.tracks
+        recorder: root.recorder
+    }
 
     function applyNavigationPoint() {
         const action = root.navigationPointAction
         if (action === "add.favorite") {
             root.navigationPointAction = ""
+            const options = root.profiles?.savedQuickActionOptions(action) ?? {}
+            if (!options.name) {
+                root.lookupQuickAddress(action, options, map.center)
+                return
+            }
+            if (options.name && options.dialog === false) {
+                if (!root.favorites.addFavorite(options.name, options.category ?? "", map.center, "", "",
+                                                options.color ? { color: options.color } : {}))
+                    root.showPassiveNotification(root.favorites.error)
+                return
+            }
             addFavorite.location = map.center
-            favoriteName.clear()
-            favoriteGroup.clear()
+            favoriteName.text = options.name ?? ""
+            favoriteGroup.text = options.category ?? ""
             favoriteDescription.clear()
             favoriteAddress.clear()
-            favoriteColor.clear()
+            favoriteColor.text = options.color ?? ""
             favoriteIcon.clear()
             favoriteShape.currentIndex = 0
             favoriteError.visible = false
@@ -505,7 +648,42 @@ Kirigami.ApplicationWindow {
                 root.showPassiveNotification(qsTr("No track or current recording is available."))
                 return
             }
-            waypointDialog.showFor(map.center, "", "", "", ({}))
+            const options = root.profiles?.savedQuickActionOptions(action) ?? {}
+            if (options.predefined && !options.name && !options.address) {
+                root.lookupQuickAddress(action, options, map.center)
+                return
+            }
+            const file = options.track ?? ""
+            if (options.predefined && file === "@current-recording"
+                    && waypointDialog.recordingAvailable && (options.name || options.address)) {
+                const appearance = { color: options.color ?? "", icon: options.icon ?? "",
+                                     background: options.background ?? "",
+                                     address: options.name ? (options.address ?? "") : "" }
+                if (!root.recorder.addWaypoint(map.center, options.name || options.address,
+                                               options.category ?? "", options.description ?? "", appearance))
+                    root.showPassiveNotification(root.recorder.error)
+                return
+            }
+            if (options.predefined && file && root.tracks.rowForFile(file) >= 0
+                    && (options.name || options.address)) {
+                const appearance = { color: options.color ?? "", icon: options.icon ?? "",
+                                     background: options.background ?? "",
+                                     address: options.name ? (options.address ?? "") : "" }
+                if (!root.tracks.addWaypoint(file, map.center, options.name || options.address,
+                                             options.category ?? "", options.description ?? "", appearance))
+                    root.showPassiveNotification(root.tracks.error)
+                return
+            }
+            const waypoint = options.predefined
+                ? { category: options.category ?? "", color: options.color ?? "",
+                    icon: options.icon ?? "", background: options.background ?? "",
+                    address: options.name ? (options.address ?? "") : "" }
+                : {}
+            if (options.predefined && (options.name || options.address))
+                waypointDialog.showForPredefined(map.center, options.name || options.address,
+                                                 options.description ?? "", waypoint)
+            else
+                waypointDialog.showFor(map.center, "", "", file, waypoint)
             return
         }
         const index = [["navDirectionsFrom", "nav.directions"], ["navReplaceDestination", "nav.destination.replace"],
@@ -1425,6 +1603,133 @@ Kirigami.ApplicationWindow {
                                     root.profiles.setMapQuickActionChoices(mapActionSettings.modelData, choices)
                                 }
                             }
+                        }
+                    }
+                }
+                ColumnLayout {
+                    visible: root.profiles.quickActions.includes("tracks.showhide") && root.tracks !== null
+                    QQC.Label {
+                        text: qsTr("Selected tracks (leave empty to choose each time)")
+                        font.bold: true
+                    }
+                    QQC.CheckBox {
+                        objectName: "quickActionTracksAsk"
+                        text: qsTr("Choose tracks every time")
+                        checked: {
+                            root.profiles.quickActions
+                            return root.profiles.savedQuickActionOptions("tracks.showhide").ask ?? false
+                        }
+                        onClicked: root.profiles.setSavedQuickActionOptions("tracks.showhide", { ask: checked })
+                    }
+                    Repeater {
+                        model: root.tracks
+                        delegate: QQC.CheckBox {
+                            required property string fileName
+                            required property string name
+                            objectName: "quickActionTrack-" + fileName
+                            text: fileName.includes("/") ? fileName : name
+                            checked: {
+                                root.profiles.quickActions
+                                return root.profiles.mapQuickActionChoices("tracks.showhide").includes(fileName)
+                            }
+                            onClicked: {
+                                let choices = root.profiles.mapQuickActionChoices("tracks.showhide")
+                                if (checked && !choices.includes(fileName)) choices.push(fileName)
+                                else if (!checked) choices = choices.filter(value => value !== fileName)
+                                root.profiles.setMapQuickActionChoices("tracks.showhide", choices)
+                            }
+                        }
+                    }
+                    QQC.CheckBox {
+                        objectName: "quickActionTrack-currentRecording"
+                        visible: root.recorder !== null
+                        text: qsTr("Current track recording")
+                        checked: {
+                            root.profiles.quickActions
+                            return root.profiles.mapQuickActionChoices("tracks.showhide").includes("@current-recording")
+                        }
+                        onClicked: {
+                            let choices = root.profiles.mapQuickActionChoices("tracks.showhide")
+                            if (checked && !choices.includes("@current-recording")) choices.push("@current-recording")
+                            else if (!checked) choices = choices.filter(value => value !== "@current-recording")
+                            root.profiles.setMapQuickActionChoices("tracks.showhide", choices)
+                        }
+                    }
+                }
+                Repeater {
+                    model: ["add.favorite", "add.marker", "gpx.add"]
+                    delegate: ColumnLayout {
+                        id: savedActionSettings
+                        required property string modelData
+                        visible: root.profiles.quickActions.includes(modelData)
+                        function options() { return root.profiles.savedQuickActionOptions(modelData) }
+                        function setOption(key, value) {
+                            const values = options()
+                            values[key] = value
+                            root.profiles.setSavedQuickActionOptions(modelData, values)
+                        }
+                        QQC.Label {
+                            text: qsTr("%1 settings").arg(root.quickActionName(savedActionSettings.modelData))
+                            font.bold: true
+                        }
+                        QQC.CheckBox {
+                            objectName: "quickActionManualLocation-" + savedActionSettings.modelData
+                            text: qsTr("Choose location on map")
+                            checked: {
+                                root.profiles.quickActions
+                                return savedActionSettings.options().manual ?? true
+                            }
+                            onClicked: savedActionSettings.setOption("manual", checked)
+                        }
+                        QQC.CheckBox {
+                            objectName: "quickActionSavedAutomatic-" + savedActionSettings.modelData
+                            visible: savedActionSettings.modelData !== "add.marker"
+                            text: savedActionSettings.modelData === "gpx.add" ? qsTr("Use predefined waypoint") : qsTr("Show editor")
+                            checked: {
+                                root.profiles.quickActions
+                                return savedActionSettings.modelData === "gpx.add"
+                                    ? (savedActionSettings.options().predefined ?? false)
+                                    : (savedActionSettings.options().dialog ?? true)
+                            }
+                            onClicked: savedActionSettings.setOption(savedActionSettings.modelData === "gpx.add" ? "predefined" : "dialog", checked)
+                        }
+                        Repeater {
+                            model: savedActionSettings.modelData === "gpx.add"
+                                   ? [{key: "name", label: qsTr("Name")}, {key: "category", label: qsTr("Group")},
+                                      {key: "description", label: qsTr("Description")}, {key: "address", label: qsTr("Address")},
+                                      {key: "color", label: qsTr("Color")}, {key: "icon", label: qsTr("Icon")},
+                                      {key: "background", label: qsTr("Shape")}]
+                                   : savedActionSettings.modelData === "add.favorite"
+                                     ? [{key: "name", label: qsTr("Name")}, {key: "category", label: qsTr("Group")},
+                                        {key: "color", label: qsTr("Color")}] : []
+                            delegate: QQC.TextField {
+                                required property var modelData
+                                objectName: "quickActionSavedField-" + savedActionSettings.modelData + "-" + modelData.key
+                                Layout.fillWidth: true
+                                placeholderText: modelData.label
+                                Accessible.name: placeholderText
+                                text: {
+                                    root.profiles.quickActions
+                                    return savedActionSettings.options()[modelData.key] ?? ""
+                                }
+                                onEditingFinished: savedActionSettings.setOption(modelData.key, text)
+                            }
+                        }
+                        QQC.ComboBox {
+                            objectName: "quickActionWaypointTrack"
+                            visible: savedActionSettings.modelData === "gpx.add"
+                            Layout.fillWidth: true
+                             model: [{ name: qsTr("Choose track each time"), file: "" }].concat(
+                                        root.recorder ? [{ name: qsTr("Current track recording"), file: "@current-recording" }] : []).concat(
+                                       root.tracks ? Array.from({length: root.tracks.count}, (_, i) =>
+                                           ({ name: root.tracks.fileName(i), file: root.tracks.fileName(i) })) : [])
+                            textRole: "name"
+                            valueRole: "file"
+                            currentIndex: {
+                                root.profiles.quickActions
+                                return Math.max(0, indexOfValue(savedActionSettings.options().track ?? ""))
+                            }
+                            onActivated: savedActionSettings.setOption("track", currentValue)
                         }
                     }
                 }

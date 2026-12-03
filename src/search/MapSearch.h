@@ -143,6 +143,7 @@ public:
     Q_INVOKABLE bool hasWikipedia(int row) const;
     Q_INVOKABLE QVariantMap osmPoi(int row) const;
     Q_INVOKABLE QVariant coordinateLocation(const QString &text) const;
+    Q_INVOKABLE void lookupQuickActionAddress(const QPointF &location, int requestId);
     Q_INVOKABLE void enterLastCity();
     Q_INVOKABLE void leaveAddress();
     QString lastCityName() const;
@@ -153,6 +154,7 @@ public:
     std::optional<PoiQuery> poiQuery(const QString &category) const;
 
 signals:
+    void quickActionAddressReady(int requestId, const QString &address);
     void queryChanged();
     void busyChanged();
     void searchRadiusChanged();

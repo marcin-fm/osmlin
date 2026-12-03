@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
+#include <QColor>
 #include <QSqlQuery>
 #include <QSqlRecord>
 #include <QTimeZone>
@@ -39,6 +40,8 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
       m_lock(databasePath + QStringLiteral(".lock"))
 {
     restoreOptions();
+    if (m_settings)
+        m_shown = m_settings->value(QStringLiteral("recording/shown"), true).toBool();
     if (m_profiles)
         connect(m_profiles, &ApplicationProfiles::activeChanged, this, &TrackRecorder::restoreOptions);
 
@@ -72,7 +75,7 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
             "CREATE TABLE IF NOT EXISTS waypoints (id INTEGER PRIMARY KEY AUTOINCREMENT,"
             " time INTEGER NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,"
             " name TEXT, category TEXT, description TEXT, track_name TEXT NOT NULL, stem TEXT NOT NULL,"
-            " color TEXT, icon TEXT, background TEXT)"))) {
+            " color TEXT, icon TEXT, background TEXT, address TEXT)"))) {
         setError(tr("Could not initialize the recording database."));
         m_database.close();
         return;
@@ -93,7 +96,7 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
         }
     }
     for (const auto &column : {QStringLiteral("color"), QStringLiteral("icon"),
-                               QStringLiteral("background")}) {
+                               QStringLiteral("background"), QStringLiteral("address")}) {
         if (!m_database.record(QStringLiteral("waypoints")).contains(column)
             && !query.exec(QStringLiteral("ALTER TABLE waypoints ADD COLUMN ") + column + QStringLiteral(" TEXT"))) {
             setError(tr("Could not update recording database."));
@@ -137,6 +140,8 @@ QString TrackRecorder::error() const
 QList<Tracks::Segment> TrackRecorder::visibleSegments() const
 {
     QList<Tracks::Segment> result;
+    if (!m_shown)
+        return result;
     for (const auto &fixes : m_segments) {
         if (fixes.size() < 2)
             continue;
@@ -147,6 +152,24 @@ QList<Tracks::Segment> TrackRecorder::visibleSegments() const
         result.append(std::move(segment));
     }
     return result;
+}
+
+void TrackRecorder::setShown(bool shown)
+{
+    if (m_shown == shown)
+        return;
+    if (m_settings) {
+        m_settings->setValue(QStringLiteral("recording/shown"), shown);
+        m_settings->sync();
+        if (m_settings->status() != QSettings::NoError) {
+            m_settings->setValue(QStringLiteral("recording/shown"), m_shown);
+            setError(tr("Could not save track settings."));
+            return;
+        }
+    }
+    m_shown = shown;
+    setError({});
+    emit visibilityChanged();
 }
 
 QVariantList TrackRecorder::waypoints() const
@@ -162,7 +185,8 @@ QVariantList TrackRecorder::waypoints() const
             {QStringLiteral("description"), point.description},
             {QStringLiteral("color"), point.color},
             {QStringLiteral("icon"), point.icon},
-            {QStringLiteral("background"), point.background}});
+            {QStringLiteral("background"), point.background},
+            {QStringLiteral("address"), point.address}});
     }
     return result;
 }
@@ -175,15 +199,20 @@ bool TrackRecorder::addWaypoint(const QPointF &location, const QString &name,
         setError(tr("There is no recording for this waypoint."));
         return false;
     }
-    const auto time = QDateTime::currentDateTimeUtc();
-    startDraft(time);
     const auto color = appearance.value(QStringLiteral("color")).toString();
     const auto icon = appearance.value(QStringLiteral("icon")).toString();
     const auto background = appearance.value(QStringLiteral("background")).toString();
+    const auto address = appearance.value(QStringLiteral("address")).toString();
+    if (!color.isEmpty() && !QColor::fromString(color).isValid()) {
+        setError(tr("Enter a color such as #e6a530."));
+        return false;
+    }
+    const auto time = QDateTime::currentDateTimeUtc();
+    startDraft(time);
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
         "INSERT INTO waypoints (time, latitude, longitude, name, category, description, track_name, stem,"
-        " color, icon, background) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        " color, icon, background, address) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     query.addBindValue(time.toMSecsSinceEpoch());
     query.addBindValue(location.y());
     query.addBindValue(location.x());
@@ -195,12 +224,13 @@ bool TrackRecorder::addWaypoint(const QPointF &location, const QString &name,
     query.addBindValue(color);
     query.addBindValue(icon);
     query.addBindValue(background);
+    query.addBindValue(address);
     if (!query.exec()) {
         setError(tr("Could not store the recording waypoint."));
         return false;
     }
     m_waypoints.append({query.lastInsertId().toLongLong(), location, time, name, category, description,
-                        color, icon, background});
+                        color, icon, background, address});
     setError({});
     emit waypointsChanged();
     emit pointsChanged();
@@ -219,9 +249,14 @@ bool TrackRecorder::updateWaypoint(qint64 id, const QString &name, const QString
     const auto color = appearance.value(QStringLiteral("color"), point->color).toString();
     const auto icon = appearance.value(QStringLiteral("icon"), point->icon).toString();
     const auto background = appearance.value(QStringLiteral("background"), point->background).toString();
+    const auto address = appearance.value(QStringLiteral("address"), point->address).toString();
+    if (!color.isEmpty() && !QColor::fromString(color).isValid()) {
+        setError(tr("Enter a color such as #e6a530."));
+        return false;
+    }
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
-        "UPDATE waypoints SET name = ?, category = ?, description = ?, color = ?, icon = ?, background = ?"
+        "UPDATE waypoints SET name = ?, category = ?, description = ?, color = ?, icon = ?, background = ?, address = ?"
         " WHERE id = ?"));
     query.addBindValue(name);
     query.addBindValue(category);
@@ -229,6 +264,7 @@ bool TrackRecorder::updateWaypoint(qint64 id, const QString &name, const QString
     query.addBindValue(color);
     query.addBindValue(icon);
     query.addBindValue(background);
+    query.addBindValue(address);
     query.addBindValue(id);
     if (!query.exec() || query.numRowsAffected() != 1) {
         setError(tr("Could not update the recording waypoint."));
@@ -240,6 +276,7 @@ bool TrackRecorder::updateWaypoint(qint64 id, const QString &name, const QString
     point->color = color;
     point->icon = icon;
     point->background = background;
+    point->address = address;
     setError({});
     emit waypointsChanged();
     emit pointsChanged();
@@ -508,7 +545,7 @@ void TrackRecorder::restoreDraft()
     }
     if (!query.exec(QStringLiteral(
             "SELECT id, time, latitude, longitude, name, category, description, track_name, stem,"
-            " color, icon, background"
+            " color, icon, background, address"
             " FROM waypoints ORDER BY id"))) {
         setError(tr("Could not recover the recording waypoints."));
         m_database.close();
@@ -519,7 +556,8 @@ void TrackRecorder::restoreDraft()
                             QPointF(query.value(3).toDouble(), query.value(2).toDouble()),
                             QDateTime::fromMSecsSinceEpoch(query.value(1).toLongLong(), QTimeZone::UTC),
                             query.value(4).toString(), query.value(5).toString(), query.value(6).toString(),
-                            query.value(9).toString(), query.value(10).toString(), query.value(11).toString()});
+                           query.value(9).toString(), query.value(10).toString(), query.value(11).toString(),
+                           query.value(12).toString()});
         if (m_trackName.isEmpty()) {
             m_trackName = query.value(7).toString();
             m_fileStem = query.value(8).toString();
@@ -621,6 +659,7 @@ bool TrackRecorder::saveDraft()
         addAppearance(QStringLiteral("color"), saved.color);
         addAppearance(QStringLiteral("icon"), saved.icon);
         addAppearance(QStringLiteral("background"), saved.background);
+        addAppearance(QStringLiteral("address"), saved.address);
         document.points.append(point);
     }
     if (!m_tracks.saveRecording(document, m_fileStem + QStringLiteral(".gpx"))) {
