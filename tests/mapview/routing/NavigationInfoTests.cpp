@@ -313,19 +313,40 @@ void MapViewTest::opensNavigationInformationWithTouch()
     map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
     QTRY_VERIFY(map->mapAvailable());
     info.setRoutePlanner(map->routePlanner());
+    map->routePlanner()->setVoiceProvider(QStringLiteral("disabled"));
     QVERIFY(!action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(id, true));
     QTRY_VERIFY(action->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     QCOMPARE(source->starts, 1);
+    auto *noLocation = window->findChild<QObject *>(QStringLiteral("navigationLocationUnavailable"));
+    QVERIFY(noLocation);
+    QTRY_VERIFY(noLocation->property("visible").toBool());
+    QCOMPARE(noLocation->property("text").toString(),
+             QStringLiteral("No location information available. Check the location service and permissions."));
     source->report(QPointF(24.15, 56.93), 1, 6, 90);
     map->routePlanner()->beginTo(QPointF(24.17, 56.93), location.fix());
     QTRY_VERIFY(info.hasTarget());
+    auto *noCompass = window->findChild<QObject *>(QStringLiteral("navigationCompassUnavailable"));
+    QVERIFY(noCompass);
+    QTRY_VERIFY(noCompass->property("visible").toBool());
+    QVERIFY(noCompass->property("text").toString().contains(QStringLiteral("Compass heading unavailable")));
 
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
+    auto *hintButton = item("announceNavigationHint");
+    QVERIFY(hintButton);
+    auto *hintAccessible = QAccessible::queryAccessibleInterface(hintButton);
+    QVERIFY(hintAccessible);
+    QCOMPARE(hintAccessible->role(), QAccessible::Button);
+    QCOMPARE(hintAccessible->text(QAccessible::Name), QStringLiteral("Announce navigation hint"));
+    QSignalSpy requestedHints(&info, &NavigationInfo::announce);
+    hintButton->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(requestedHints.size(), 1);
+    item("navigationAccessibilitySettings")->forceActiveFocus();
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](QQuickItem *control) {
         const auto point = sceneCenter(control);
@@ -390,6 +411,23 @@ void MapViewTest::opensNavigationInformationWithTouch()
     };
     tap(map);
     QTRY_VERIFY(hasVisibleText(hasVisibleText, window->contentItem()));
+    QSignalSpy automaticAnnouncements(&info, &NavigationInfo::announce);
+    info.setAutomatic(true);
+    source->report(QPointF(24.15, 56.93), 1, 6, 270);
+    QTRY_COMPARE(automaticAnnouncements.size(), 1);
+    const auto automaticHint = automaticAnnouncements.first().first().toString();
+    QVERIFY(automaticHint != hint);
+    const auto hasAutomaticText = [&automaticHint](auto &&find, QQuickItem *parent) -> bool {
+        if (parent->isVisible() && parent->property("text").toString() == automaticHint)
+            return true;
+        for (auto *child : parent->childItems()) {
+            if (find(find, child))
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY(hasAutomaticText(hasAutomaticText, window->contentItem()));
+    info.setAutomatic(false);
 
     auto *locationDialog = window->findChild<QObject *>(QStringLiteral("accessibleLocationDialog"));
     QVERIFY(locationDialog);

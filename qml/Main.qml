@@ -962,6 +962,14 @@ Kirigami.ApplicationWindow {
         restoreMode: Binding.RestoreNone
     }
 
+    Connections {
+        target: root.navigationInfo
+        function onAnnounce(message) {
+            if (message)
+                root.showPassiveNotification(message)
+        }
+    }
+
     onAccessibilityActiveChanged: {
         if (!accessibilityActive) {
             accessibleLocationDialog.close()
@@ -4070,9 +4078,7 @@ Kirigami.ApplicationWindow {
                 onTapped: eventPoint => {
                     map.forceActiveFocus()
                     if (root.navigationInfo?.enabled) {
-                        const hint = root.navigationInfo.requestNavigationHint()
-                        if (hint)
-                            root.showPassiveNotification(hint)
+                        root.navigationInfo.requestNavigationHint()
                     } else {
                         map.selectPoi(eventPoint.position)
                     }
