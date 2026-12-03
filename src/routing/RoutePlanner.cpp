@@ -2125,7 +2125,7 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
     const double shortRadius = alarmRadius(7);
     const auto &alarms = m_route.alarms;
     QStringList messages;
-    using enum RouteProvider::AlarmType;
+    using AlarmType = RouteProvider::AlarmType;
     for (auto index = m_nextAlarm; index < alarms.size(); ++index) {
         const auto &alarm = alarms.at(index);
         if (m_seenAlarms.contains(index))
@@ -2141,21 +2141,21 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         const double distance = m_progress.distanceToPoint(progress, alarm.first);
         if (distance > longRadius)
             break;
-        const bool shortWarning = alarm.type == TrafficCalming || alarm.type == Hazard;
+        const bool shortWarning = alarm.type == AlarmType::TrafficCalming || alarm.type == AlarmType::Hazard;
         if (shortWarning && distance > shortRadius)
             continue;
         m_seenAlarms.insert(index);
 
         int preference = TrafficWarnings;
         switch (alarm.type) {
-        case SpeedCamera:
-        case RedLightCamera:
+        case AlarmType::SpeedCamera:
+        case AlarmType::RedLightCamera:
             preference = Cameras;
             break;
-        case PedestrianCrossing:
+        case AlarmType::PedestrianCrossing:
             preference = Pedestrians;
             break;
-        case Tunnel:
+        case AlarmType::Tunnel:
             preference = Tunnels;
             break;
         default:
