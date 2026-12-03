@@ -7,8 +7,11 @@ share="$prefix/share"
 
 mv "$share/applications/osmlin.desktop" "$share/applications/$app_id.desktop"
 desktop-file-edit --set-icon="$app_id" "$share/applications/$app_id.desktop"
-mv "$share/icons/hicolor/scalable/apps/osmlin.svg" \
-    "$share/icons/hicolor/scalable/apps/$app_id.svg"
+icon="$share/icons/hicolor/128x128/apps/$app_id.png"
+mkdir -p "$(dirname "$icon")"
+rsvg-convert --width=128 --height=128 --output="$icon" \
+    "$share/icons/hicolor/scalable/apps/osmlin.svg"
+rm "$share/icons/hicolor/scalable/apps/osmlin.svg"
 mv "$share/mime/packages/osmlin-mime.xml" "$share/mime/packages/$app_id.xml"
 install -Dm644 "packaging/flatpak/$app_id.metainfo.xml" "$share/metainfo/$app_id.metainfo.xml"
 
