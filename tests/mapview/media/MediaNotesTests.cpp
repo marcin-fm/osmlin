@@ -276,7 +276,7 @@ void MapViewTest::selectsMediaStorageWithTouch()
     auto *chooser = window->findChild<QObject *>("storageFolderChooser");
     QVERIFY(chooser);
     QTRY_VERIFY(chooser->property("visible").toBool());
-    QVERIFY(chooser->setProperty("currentFolder", QUrl::fromLocalFile(destination)));
+    QVERIFY(chooser->setProperty("selectedFolder", QUrl::fromLocalFile(destination)));
     QVERIFY(QMetaObject::invokeMethod(chooser, "accept"));
     QTRY_VERIFY(!chooser->property("visible").toBool());
     QTRY_VERIFY2(storage.pending(), qPrintable(storage.error()));

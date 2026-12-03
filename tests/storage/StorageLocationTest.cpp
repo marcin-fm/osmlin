@@ -2,8 +2,10 @@
 
 #include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QStorageInfo>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QtTest>
 
 class StorageLocationTest : public QObject {
@@ -16,6 +18,11 @@ private slots:
     void separateMediaSurvivesDataMove();
     void rejectsUnavailableAndReentrantChanges();
     void mediaFailureAndRetry();
+    void settingsFailureDoesNotSchedule();
+    void settingsFailureAtCommitPreservesOriginal();
+    void destinationDisappearsDuringCopy();
+    void interruptedProcessCanRetry();
+    void migrationWorker();
 };
 
 static void put(const QString &path, const QByteArray &data)
@@ -82,8 +89,10 @@ void StorageLocationTest::cancellationPreservesPending()
     QVERIFY(location.pending());
     QCOMPARE(location.dataPath(), root.path() + "/data");
     QVERIFY(QFile::exists(root.path() + "/data/large"));
-    location.cancelPending();
+    QVERIFY(location.cancelPending());
     QVERIFY(!location.pending());
+    QSettings reopened(root.path() + "/settings.ini", QSettings::IniFormat);
+    QVERIFY(!StorageLocation(reopened, root.path() + "/data").pending());
 }
 
 void StorageLocationTest::interruptedCopyCanRetryAfterReopen()
@@ -191,6 +200,130 @@ void StorageLocationTest::mediaFailureAndRetry()
         QCOMPARE(QFileInfo(location.mediaPath() + "/note.jpg").size(), qint64(2 * 1024 * 1024));
         QVERIFY(QFileInfo::exists(source));
     }
+}
+
+void StorageLocationTest::settingsFailureDoesNotSchedule()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    if (!QFileInfo("/sys").isDir())
+        QSKIP("No read-only sysfs available.");
+    QSettings settings(QStringLiteral("/sys/osmlin-storage-test/settings.ini"), QSettings::IniFormat);
+    StorageLocation location(settings, root.path() + "/data");
+    QVERIFY(!location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
+    QCOMPARE(settings.status(), QSettings::AccessError);
+    QVERIFY(!location.pending());
+    QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
+}
+
+void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    QVERIFY(QDir(root.path()).mkdir("settings"));
+    put(root.path() + "/data/item", QByteArray(8 * 1024 * 1024, 'x'));
+    const auto settingsPath = root.path() + "/settings/storage.ini";
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    StorageLocation location(settings, root.path() + "/data");
+    QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
+    bool displaced = false;
+    connect(&location, &StorageLocation::changed, &location, [&] {
+        if (location.busy() && !displaced) {
+            displaced = QDir(root.path()).rename("settings", "settings-saved");
+            if (displaced)
+                QVERIFY(QFile::link(QStringLiteral("/sys"), root.path() + "/settings"));
+        }
+    });
+    QVERIFY(!location.migrate());
+    QVERIFY(displaced);
+    QCOMPARE(settings.status(), QSettings::AccessError);
+    QCOMPARE(location.dataPath(), root.path() + "/data");
+    QVERIFY(location.pending());
+    QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
+    QVERIFY(QFile::exists(root.path() + "/data/item"));
+    QVERIFY(QFile::remove(root.path() + "/settings"));
+    QVERIFY(QDir(root.path()).rename("settings-saved", "settings"));
+    QSettings reopened(settingsPath, QSettings::IniFormat);
+    StorageLocation retry(reopened, root.path() + "/data");
+    QCOMPARE(retry.dataPath(), root.path() + "/data");
+    QVERIFY(retry.pending());
+    QVERIFY2(retry.migrate(), qPrintable(retry.error()));
+    QVERIFY(QFile::exists(retry.dataPath() + "/item"));
+}
+
+void StorageLocationTest::destinationDisappearsDuringCopy()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.path() + "/data/item", QByteArray(8 * 1024 * 1024, 'x'));
+    QSettings settings(root.path() + "/settings.ini", QSettings::IniFormat);
+    StorageLocation location(settings, root.path() + "/data");
+    QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
+    bool removed = false;
+    connect(&location, &StorageLocation::changed, &location, [&] {
+        if (location.busy() && !removed)
+            removed = QDir(root.path()).rename("destination", "disconnected");
+    });
+    QVERIFY(!location.migrate());
+    QVERIFY(removed);
+    QVERIFY(location.pending());
+    QCOMPARE(location.dataPath(), root.path() + "/data");
+    QVERIFY(location.error().contains("unavailable"));
+    QVERIFY(QFile::exists(root.path() + "/data/item"));
+    QVERIFY(QDir(root.path()).rename("disconnected", "destination"));
+    QVERIFY(location.migrate());
+    QVERIFY(QFile::exists(location.dataPath() + "/item"));
+}
+
+void StorageLocationTest::migrationWorker()
+{
+    const QString root = qEnvironmentVariable("OSMLIN_STORAGE_WORKER_ROOT");
+    if (root.isEmpty())
+        return;
+    QSettings settings(root + "/settings.ini", QSettings::IniFormat);
+    StorageLocation location(settings, root + "/data");
+    connect(&location, &StorageLocation::changed, &location, [&] {
+        if (location.busy() && location.progress() > 0) {
+            fputs("COPY_STARTED\n", stdout);
+            fflush(stdout);
+            // Hold the commit point until the parent terminates this process.
+            QThread::sleep(60);
+        }
+    });
+    location.migrate();
+}
+
+void StorageLocationTest::interruptedProcessCanRetry()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.path() + "/data/item", QByteArray(8 * 1024 * 1024, 'x'));
+    QSettings settings(root.path() + "/settings.ini", QSettings::IniFormat);
+    StorageLocation location(settings, root.path() + "/data");
+    QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
+    QProcess process;
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("OSMLIN_STORAGE_WORKER_ROOT"), root.path());
+    process.setProcessEnvironment(env);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("migrationWorker")});
+    QVERIFY(process.waitForStarted());
+    QByteArray output;
+    while (!output.contains("COPY_STARTED") && process.waitForReadyRead(10000))
+        output += process.readAllStandardOutput();
+    QVERIFY2(output.contains("COPY_STARTED"), output.constData());
+    process.kill();
+    QVERIFY(process.waitForFinished());
+    QSettings reopened(root.path() + "/settings.ini", QSettings::IniFormat);
+    StorageLocation retry(reopened, root.path() + "/data");
+    QVERIFY(retry.pending());
+    QCOMPARE(retry.dataPath(), root.path() + "/data");
+    QVERIFY(QFile::exists(root.path() + "/data/item"));
+    QVERIFY(retry.migrate());
+    QCOMPARE(QFileInfo(retry.dataPath() + "/item").size(), qint64(8 * 1024 * 1024));
 }
 
 QTEST_GUILESS_MAIN(StorageLocationTest)

@@ -241,6 +241,7 @@ set(osmlin_qml_files
     qml/settings/DisplayLanguageDialog.qml
     qml/settings/ProfilesPage.qml
     qml/storage/StorageLocationPage.qml
+    qml/storage/StorageMigrationWindow.qml
     qml/tracks/LiveMonitoringDialog.qml
     qml/tracks/RecordingDialog.qml
     qml/tracks/TrackActivityDialog.qml
@@ -399,6 +400,15 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-storage-location-test PRIVATE src)
     target_link_libraries(osmlin-storage-location-test PRIVATE Qt6::Core Qt6::Concurrent Qt6::Qml Qt6::Test)
     add_test(NAME storage-location COMMAND osmlin-storage-location-test)
+    add_executable(osmlin-storage-migration-ui-test tests/storage/StorageMigrationUiTest.cpp
+        src/storage/StorageLocation.cpp src/storage/StorageLocation.h src/storage/StorageCopy.cpp)
+    target_include_directories(osmlin-storage-migration-ui-test PRIVATE src)
+    target_compile_definitions(osmlin-storage-migration-ui-test PRIVATE
+        STORAGE_MIGRATION_QML="${CMAKE_CURRENT_SOURCE_DIR}/qml/storage/StorageMigrationWindow.qml")
+    target_link_libraries(osmlin-storage-migration-ui-test PRIVATE
+        Qt6::Core Qt6::Concurrent Qt6::Qml Qt6::Quick Qt6::Test)
+    add_test(NAME storage-migration-ui COMMAND osmlin-storage-migration-ui-test)
+    set_tests_properties(storage-migration-ui PROPERTIES LABELS "gui;feature:storage;qt-test")
 
     qt_add_executable(osmlin-localization-test tests/settings/LocalizationTests.cpp)
     target_include_directories(osmlin-localization-test PRIVATE src)

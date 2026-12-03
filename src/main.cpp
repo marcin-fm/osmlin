@@ -50,6 +50,7 @@
 #include <QQmlContext>
 #include <QEventLoop>
 #include <QLockFile>
+#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTextToSpeech>
@@ -230,88 +231,7 @@ int main(int argc, char **argv)
         }
         QQmlApplicationEngine recovery;
         recovery.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
-        recovery.loadData(R"QML(
-import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
-
-ApplicationWindow {
-    visible: true
-    width: 420
-    height: 360
-    title: qsTr("Storage migration")
-    property bool continueStartup: false
-    onClosing: function(event) { if (storage.busy) event.accepted = false }
-
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 20
-        spacing: 12
-
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: storage.pending
-                ? qsTr("Copy your files to the selected location before opening osmlin. Original files are kept.")
-                : qsTr("The selected storage is unavailable. Reconnect it before continuing.")
-        }
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: storage.error
-            visible: text.length > 0
-        }
-        ProgressBar {
-            Layout.fillWidth: true
-            visible: storage.busy
-            value: storage.progress
-        }
-        Label {
-            Layout.fillWidth: true
-            elide: Text.ElideMiddle
-            visible: storage.busy
-            text: storage.currentFile
-        }
-        Button {
-            Layout.fillWidth: true
-            visible: storage.pending && !storage.busy
-            text: qsTr("Copy files")
-            onClicked: {
-                if (storage.migrate()) {
-                    continueStartup = true
-                    close()
-                }
-            }
-        }
-        Button {
-            Layout.fillWidth: true
-            visible: storage.busy
-            text: qsTr("Cancel copy")
-            onClicked: storage.cancelCopy()
-        }
-        Button {
-            Layout.fillWidth: true
-            visible: !storage.busy
-            text: storage.pending ? qsTr("Keep current location") : qsTr("Retry")
-            onClicked: {
-                if (storage.pending)
-                    storage.cancelPending()
-                if (storage.available()) {
-                    continueStartup = true
-                    close()
-                }
-            }
-        }
-        Button {
-            Layout.fillWidth: true
-            enabled: !storage.busy
-            text: qsTr("Exit")
-            onClicked: close()
-        }
-        Item { Layout.fillHeight: true }
-    }
-}
-)QML");
+        recovery.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/StorageMigrationWindow.qml")));
         if (recovery.rootObjects().isEmpty())
             return EXIT_FAILURE;
         auto *window = qobject_cast<QWindow *>(recovery.rootObjects().first());
@@ -359,6 +279,7 @@ ApplicationWindow {
     }
 
     int result = EXIT_FAILURE;
+    bool restartForStorage = false;
     {
         const QDir dataDir(storage.dataPath());
         if (!PlaceBackup::recoverResources(dataDir.filePath(QStringLiteral("backup-metadata.json.restore")),
@@ -672,10 +593,25 @@ ApplicationWindow {
                                               Q_ARG(QVariant, QVariant(backupFile)),
                                               Q_ARG(QVariant, QVariant(backupFile.fileName())));
                 result = app.exec();
+                restartForStorage = window->property("restartForStorage").toBool();
             }
         }
     }
 
     OsmAnd::ReleaseCore();
+    if (restartForStorage) {
+        // The new process can migrate immediately, so flush the old session's
+        // map and profile paths before releasing the single-instance lock.
+        settings.sync();
+        if (settings.status() != QSettings::NoError) {
+            qCritical("Could not save settings before restarting. Open osmlin again to retry.");
+            return EXIT_FAILURE;
+        }
+        instanceLock.unlock();
+        if (!QProcess::startDetached(QCoreApplication::applicationFilePath(), {})) {
+            qCritical("Could not restart osmlin. Open it again to copy the selected storage.");
+            return EXIT_FAILURE;
+        }
+    }
     return result;
 }

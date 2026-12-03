@@ -28,7 +28,7 @@ public:
     double progress() const { return m_progress; }
     QString currentFile() const { return m_currentFile; }
     Q_INVOKABLE bool schedule(const QUrl &directory, bool media);
-    Q_INVOKABLE void cancelPending();
+    Q_INVOKABLE bool cancelPending();
     Q_INVOKABLE void cancelCopy();
     // Called before opening any data-owning service.
     Q_INVOKABLE bool migrate();
@@ -44,4 +44,5 @@ private:
     double m_progress = 0;
     bool m_busy = false;
     std::atomic_bool m_cancel{false};
+    quint64 m_copyGeneration = 0;
 };

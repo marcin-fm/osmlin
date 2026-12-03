@@ -110,11 +110,21 @@ bool StorageLocation::schedule(const QUrl &directory, bool media)
             return false;
         }
     }
+    const auto oldParent = m_settings.value(pendingParent);
+    const auto oldMedia = m_settings.value(pendingMedia);
+    const auto oldDevice = m_settings.value(QStringLiteral("storage/pendingDevice"));
     m_settings.setValue(pendingParent, to);
     m_settings.setValue(pendingMedia, media);
     m_settings.setValue(QStringLiteral("storage/pendingDevice"), QStorageInfo(to).device());
     m_settings.sync();
     if (m_settings.status() != QSettings::NoError) {
+        const auto restore = [this](const QString &key, const QVariant &value) {
+            if (value.isValid()) m_settings.setValue(key, value);
+            else m_settings.remove(key);
+        };
+        restore(pendingParent, oldParent);
+        restore(pendingMedia, oldMedia);
+        restore(QStringLiteral("storage/pendingDevice"), oldDevice);
         setError(tr("Could not save the requested storage change."));
         return false;
     }
@@ -122,15 +132,26 @@ bool StorageLocation::schedule(const QUrl &directory, bool media)
     return true;
 }
 
-void StorageLocation::cancelPending()
+bool StorageLocation::cancelPending()
 {
     if (m_busy)
-        return;
+        return false;
+    const auto parent = m_settings.value(pendingParent);
+    const auto media = m_settings.value(pendingMedia);
+    const auto device = m_settings.value(QStringLiteral("storage/pendingDevice"));
     m_settings.remove(pendingParent);
     m_settings.remove(pendingMedia);
     m_settings.remove(QStringLiteral("storage/pendingDevice"));
     m_settings.sync();
-    emit changed();
+    if (m_settings.status() != QSettings::NoError) {
+        if (parent.isValid()) m_settings.setValue(pendingParent, parent);
+        if (media.isValid()) m_settings.setValue(pendingMedia, media);
+        if (device.isValid()) m_settings.setValue(QStringLiteral("storage/pendingDevice"), device);
+        setError(tr("Could not save cancellation of the storage change."));
+        return false;
+    }
+    setError({});
+    return true;
 }
 
 void StorageLocation::cancelCopy()
@@ -152,6 +173,11 @@ bool StorageLocation::migrate()
         return false;
     }
     const QString source = media ? mediaPath() : dataPath();
+    // Capture before the copy: the settings file itself may become inaccessible
+    // while copying, and QSettings can then refresh its cache from an empty path.
+    QMap<QString, QVariant> oldValues;
+    for (const auto &key : m_settings.allKeys())
+        oldValues.insert(key, m_settings.value(key));
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString name = QStringLiteral("osmlin-%1").arg(id);
     if (!QDir(parent).mkdir(name)) {
@@ -159,30 +185,50 @@ bool StorageLocation::migrate()
         return false;
     }
     const QString target = QDir(parent).filePath(name);
+    const QByteArray sourceDevice = QStorageInfo(source).device();
+    std::atomic_bool disconnected{false};
     m_cancel.store(false);
     m_busy = true;
     m_progress = 0;
+    m_currentFile.clear();
+    m_error.clear();
+    const auto generation = ++m_copyGeneration;
     emit changed();
     QFutureWatcher<StorageCopy::Result> watcher;
     QEventLoop loop;
     connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
-    watcher.setFuture(QtConcurrent::run([this, source, target] {
-        return StorageCopy::copy(source, target, [this](qint64 copied, qint64 total, const QString &file) {
-            const double value = total > 0 ? double(copied) / double(total) : 1;
-            QMetaObject::invokeMethod(this, [this, value, file] {
-                m_progress = value;
-                m_currentFile = file;
-                emit changed();
-            }, Qt::QueuedConnection);
+    watcher.setFuture(QtConcurrent::run([this, source, target, parent, device, sourceDevice, generation, &disconnected] {
+        const auto canContinue = [this, source, parent, device, sourceDevice, &disconnected] {
+            if (!availableOnDevice(source, sourceDevice) || !availableOnDevice(parent, device)) {
+                disconnected.store(true);
+                return false;
+            }
             return !m_cancel.load();
-        });
+        };
+        return StorageCopy::copy(source, target, [this, generation, &canContinue]
+                                 (qint64 copied, qint64 total, const QString &file) {
+            if (!canContinue())
+                return false;
+            const double value = total > 0 ? double(copied) / double(total) : 1;
+            QMetaObject::invokeMethod(this, [this, value, file, generation] {
+                if (m_busy && m_copyGeneration == generation) {
+                    m_progress = value;
+                    m_currentFile = file;
+                    emit changed();
+                }
+            }, Qt::QueuedConnection);
+            return true;
+        }, canContinue);
     }));
     if (!watcher.isFinished())
         loop.exec();
     const auto result = watcher.result();
-    if (!result.success || !availableOnDevice(parent, device)) {
+    if (!result.success || !availableOnDevice(source, sourceDevice) || !availableOnDevice(parent, device)) {
         m_busy = false;
-        setError(result.cancelled ? tr("Migration cancelled. Original files were retained.")
+        setError(disconnected.load() || !availableOnDevice(source, sourceDevice)
+                     || !availableOnDevice(parent, device)
+                 ? tr("The source or selected storage became unavailable. Original files were retained.")
+            : result.cancelled ? tr("Migration cancelled. Original files were retained.")
             : result.error.isEmpty() ? tr("The selected storage became unavailable.") : result.error);
         return false;
     }
@@ -193,10 +239,6 @@ bool StorageLocation::migrate()
     }
     // Keep an in-memory snapshot so a failed settings write cannot make this
     // process use a destination that was never durably selected.
-    const auto oldKeys = m_settings.allKeys();
-    QMap<QString, QVariant> oldValues;
-    for (const auto &key : oldKeys)
-        oldValues.insert(key, m_settings.value(key));
     // QSettings sync is the commit point. Originals and incomplete copies are
     // intentionally retained, including across a crash before this point.
     m_settings.setValue(media ? mediaKey : dataKey, target);

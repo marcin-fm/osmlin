@@ -1,6 +1,6 @@
 import QtQuick
-import QtQuick.Controls as QQC
 import QtCore
+import QtQuick.Controls as QQC
 import Qt.labs.folderlistmodel
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
@@ -12,6 +12,7 @@ Kirigami.ScrollablePage {
     property StorageLocation storage
     property bool selectingMedia: false
     signal closeRequested
+    signal restartRequested
     actions: [Kirigami.Action {
         text: qsTr("Close")
         icon.name: "window-close"
@@ -20,52 +21,61 @@ Kirigami.ScrollablePage {
     QQC.Dialog {
         id: chooser
         objectName: "storageFolderChooser"
+        title: page.selectingMedia ? qsTr("Choose media storage") : qsTr("Choose data storage")
+        modal: true
         parent: QQC.Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(parent.width - 24, 600)
-        height: Math.min(parent.height - 24, 720)
-        modal: true
-        title: page.selectingMedia ? qsTr("Choose media storage") : qsTr("Choose data storage")
-        property url currentFolder: StandardPaths.writableLocation(StandardPaths.HomeLocation)
-        onAccepted: page.storage.schedule(currentFolder, page.selectingMedia)
+        width: Math.min(parent.width - 24, 520)
+        height: Math.min(parent.height - 24, 600)
+        property alias selectedFolder: folderModel.folder
+        onOpened: folderModel.folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
+        onAccepted: page.storage.schedule(folderModel.folder, page.selectingMedia)
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "storageFolderCancel"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+                onClicked: chooser.reject()
+            }
+            QQC.Button {
+                objectName: "storageFolderSelect"
+                text: qsTr("Select folder")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+                onClicked: chooser.accept()
+            }
+        }
         contentItem: ColumnLayout {
             QQC.Label {
                 Layout.fillWidth: true
-                wrapMode: Text.WrapAnywhere
-                text: chooser.currentFolder.toString().replace(/^file:\/\//, "")
+                elide: Text.ElideMiddle
+                text: folderModel.folder.toString().replace(/^file:\/\//, "")
             }
             QQC.Button {
+                objectName: "storageFolderUp"
                 text: qsTr("Parent folder")
-                enabled: folders.parentFolder.toString().length > 0
-                onClicked: chooser.currentFolder = folders.parentFolder
+                enabled: folderModel.parentFolder.toString().length > 0
+                onClicked: folderModel.folder = folderModel.parentFolder
             }
-            QQC.ScrollView {
+            ListView {
+                objectName: "storageFolderList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                ListView {
-                    clip: true
-                    model: FolderListModel {
-                        id: folders
-                        folder: chooser.currentFolder
-                        showDirs: true
-                        showFiles: false
-                        showDotAndDotDot: false
-                        sortField: FolderListModel.Name
-                    }
-                    delegate: QQC.ItemDelegate {
-                        required property string fileName
-                        required property url fileUrl
-                        width: ListView.view.width
-                        text: fileName
-                        onClicked: chooser.currentFolder = fileUrl
-                    }
+                clip: true
+                model: FolderListModel {
+                    id: folderModel
+                    showDirs: true
+                    showFiles: false
+                    showDotAndDotDot: false
                 }
+                delegate: QQC.ItemDelegate {
+                    required property string fileName
+                    required property url fileUrl
+                    width: ListView.view.width
+                    text: fileName
+                    onClicked: folderModel.folder = fileUrl
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
             }
-        }
-        footer: QQC.DialogButtonBox {
-            standardButtons: QQC.DialogButtonBox.Cancel | QQC.DialogButtonBox.Ok
-            onAccepted: chooser.accept()
-            onRejected: chooser.reject()
         }
     }
     ColumnLayout {
@@ -87,12 +97,18 @@ Kirigami.ScrollablePage {
         QQC.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Choose an existing folder on internal or mounted removable storage. A new folder will be created inside it. Close and reopen osmlin to copy the files; originals are kept.")
+            text: qsTr("Choose an existing folder on internal or mounted removable storage. A new folder will be created inside it. osmlin must restart before copying so that files cannot change during migration. Originals are kept.")
         }
         QQC.Label {
             Layout.fillWidth: true; wrapMode: Text.Wrap
             visible: page.storage.pending
             text: qsTr("A location change is scheduled for the next start.")
+        }
+        QQC.Button {
+            objectName: "startStorageMigration"
+            visible: page.storage.pending
+            text: qsTr("Restart and copy files")
+            onClicked: restartConfirmation.open()
         }
         QQC.Button {
             objectName: "cancelScheduledStorage"
@@ -104,6 +120,18 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true; wrapMode: Text.Wrap
             visible: page.storage.error.length > 0
             text: page.storage.error
+        }
+    }
+    QQC.Dialog {
+        id: restartConfirmation
+        objectName: "storageRestartConfirmation"
+        title: qsTr("Restart osmlin?")
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: page.restartRequested()
+        contentItem: QQC.Label {
+            wrapMode: Text.Wrap
+            text: qsTr("Save any work before restarting. The copy can be cancelled on the next screen.")
         }
     }
 }

@@ -15,6 +15,7 @@ private slots:
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
     void rejectsInsufficientSpace();
+    void cancelsDuringPreflight();
 };
 
 static void writeFile(const QString &path, const QByteArray &contents)
@@ -92,11 +93,12 @@ void StorageCopyTest::rejectsInsufficientSpace()
     QVERIFY(QDir(root.path()).mkdir("from"));
     QVERIFY(QDir(root.path()).mkdir("to"));
     const qint64 available = QStorageInfo(root.path() + "/to").bytesAvailable();
-    if (available < 0 || available > std::numeric_limits<qint64>::max() / 2)
+    constexpr qint64 margin = qint64(4) * 1024 * 1024 * 1024;
+    if (available < 0 || available > std::numeric_limits<qint64>::max() - margin)
         QSKIP("Available space is not measurable.");
     QFile sparse(root.path() + "/from/large");
     QVERIFY(sparse.open(QIODevice::WriteOnly));
-    if (!sparse.resize(available + 1))
+    if (!sparse.resize(available + margin))
         QSKIP("Filesystem does not support a sparse test file of the required size.");
     sparse.close();
     const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to");
@@ -104,6 +106,19 @@ void StorageCopyTest::rejectsInsufficientSpace()
     QVERIFY(result.error.contains("insufficient space"));
     QVERIFY(QFile::exists(sparse.fileName()));
     QVERIFY(!QFile::exists(root.path() + "/to/large"));
+}
+
+void StorageCopyTest::cancelsDuringPreflight()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    writeFile(root.path() + "/from/map", "source");
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+                                         {}, [] { return false; });
+    QVERIFY(result.cancelled);
+    QVERIFY(QFile::exists(root.path() + "/from/map"));
+    QVERIFY(!QFile::exists(root.path() + "/to/map"));
 }
 
 QTEST_GUILESS_MAIN(StorageCopyTest)

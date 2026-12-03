@@ -13,12 +13,15 @@
 #include "backup/PlaceBackup.h"
 #include "backup/CloudBackup.h"
 #include "storage/StorageLocation.h"
+#include "plugins/PluginPackages.h"
 
 #include <QByteArray>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QLocale>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -369,6 +372,159 @@ void MapViewTest::firstRunLowSpaceRecovery()
     QTRY_VERIFY(window->findChild<QObject *>("storageLocationPage"));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("storageLocationPage"), "closeRequested"));
     QTRY_VERIFY(storageButton() && storageButton()->isVisible());
+}
+
+void MapViewTest::storageSettingsRestartWithTouch()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    QVERIFY(QDir().mkpath(directory.filePath("data")));
+    QVERIFY(QDir().mkpath(directory.filePath("destination")));
+    QSettings settings(directory.filePath("storage.ini"), QSettings::IniFormat);
+    StorageLocation storage(settings, directory.filePath("data"));
+    MapDownloads downloads(directory.filePath("data/maps"), QUrl::fromLocalFile(directory.filePath("missing")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window)
+        window->showMaximized();
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QVERIFY(QRect(QPoint(0, 0), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    tap(manual());
+    waitForLayers(window);
+    const auto storageButton = [window] { return sceneItem(window->contentItem(), "firstRunMapsStorage"); };
+    QTRY_VERIFY(storageButton() && storageButton()->isVisible());
+    revealControl(storageButton());
+    tap(storageButton());
+    QTRY_VERIFY(window->findChild<QObject *>("storageLocationPage"));
+    waitForLayers(window);
+    const auto choose = [window] { return sceneItem(window->contentItem(), "chooseDataLocation"); };
+    QTRY_VERIFY(choose() && choose()->isVisible());
+    revealControl(choose());
+    tap(choose());
+    auto *chooser = window->findChild<QObject *>("storageFolderChooser");
+    QTRY_VERIFY(chooser && chooser->property("visible").toBool());
+    QVERIFY(chooser->setProperty("selectedFolder", QUrl::fromLocalFile(directory.filePath("destination"))));
+    const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
+    QTRY_VERIFY(selectFolder() && selectFolder()->isVisible());
+    saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));
+    tap(selectFolder());
+    QTRY_VERIFY(storage.pending());
+    const auto start = [window] { return sceneItem(window->contentItem(), "startStorageMigration"); };
+    QTRY_VERIFY(start() && start()->isVisible());
+    revealControl(start());
+    saveScreenshot(window, QStringLiteral("storage-settings-pending.png"));
+    tap(start());
+    auto *dialog = window->findChild<QObject *>("storageRestartConfirmation");
+    QTRY_VERIFY(dialog && dialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(storage.pending());
+    const auto cancel = [window] { return sceneItem(window->contentItem(), "cancelScheduledStorage"); };
+    QTRY_VERIFY(cancel() && cancel()->isVisible());
+    revealControl(cancel());
+    tap(cancel());
+    QTRY_VERIFY(!storage.pending());
+}
+
+void MapViewTest::migratedStorageReopensLibraries()
+{
+    using namespace MapDownloadFixtures;
+    const auto reopenRoot = qEnvironmentVariable("OSMLIN_STORAGE_REOPEN_FIXTURE");
+    if (!reopenRoot.isEmpty()) {
+        QSettings reopened(reopenRoot + "/storage.ini", QSettings::IniFormat);
+        StorageLocation storage(reopened, reopenRoot + "/data");
+        QVERIFY(storage.available());
+        QVERIFY(storage.dataPath() != reopenRoot + "/data");
+        QCOMPARE(reopened.value(QStringLiteral("map/files")).toStringList(),
+                 QStringList{storage.dataPath() + "/maps/fixture.obf"});
+        MapDownloads maps(storage.dataPath() + "/maps");
+        const auto installed = maps.installedMaps();
+        QCOMPARE(installed.size(), 1);
+        QQuickWindow window;
+        window.resize(390, 720);
+        MapView map(window.contentItem());
+        map.setSize(window.size());
+        MapSession session(map, reopened);
+        session.restore(installed);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTRY_COMPARE(map.openedMaps(), installed);
+        Favorites favorites(storage.dataPath() + "/favorites/favorites.gpx");
+        QCOMPARE(favorites.rowCount(), 1);
+        Tracks tracks(storage.dataPath() + "/tracks");
+        QCOMPARE(tracks.rowCount(), 1);
+        PluginPackages plugins(storage.dataPath() + "/plugin-packages");
+        QCOMPARE(plugins.packages().size(), 1);
+        map.setMapStyleDirectory(storage.dataPath() + "/rendering");
+        plugins.restoreEnabledStyles(map, reopened);
+        QVERIFY2(plugins.error().isEmpty(), qPrintable(plugins.error()));
+        QVERIFY(map.setMapAppearance(QStringLiteral("storage_style"), 100, 100));
+        return;
+    }
+    QTemporaryDir directory;
+    const QDir root(directory.path());
+    QVERIFY(root.mkpath("data/maps"));
+    QVERIFY(root.mkpath("destination"));
+    const QString data = root.filePath("data");
+    const QString settingsPath = root.filePath("storage.ini");
+    QVERIFY(QFile::copy(testMap().toLocalFile(), data + "/maps/fixture.obf"));
+    const auto sourceGpx = root.filePath("source.gpx");
+    QVERIFY(writeFile(sourceGpx, QByteArrayLiteral(
+        "<?xml version=\"1.0\"?><gpx version=\"1.1\" creator=\"test\" "
+        "xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Test track</name>"
+        "<trkseg><trkpt lat=\"48\" lon=\"2\"/><trkpt lat=\"48.1\" lon=\"2.1\"/>"
+        "</trkseg></trk></gpx>")));
+    const auto package = root.filePath("plugin.osf");
+    QVERIFY(writeFile(package, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.storage","name":{"":"Storage plugin"}},{"type":"FILE","pluginId":"example.storage","subtype":"rendering_style","file":"rendering/storage_style.render.xml"}]})"},
+        {"rendering/storage_style.render.xml", R"(<renderingStyle name="Storage style" depends="default"/>)"}
+    })));
+    {
+        Favorites favorites(data + "/favorites/favorites.gpx");
+        QVERIFY(favorites.add("Saved place", "Trips", {2, 48}));
+        Tracks tracks(data + "/tracks");
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(sourceGpx)));
+        PluginPackages plugins(data + "/plugin-packages");
+        MapView map;
+        map.setMapStyleDirectory(data + "/rendering");
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        plugins.restoreEnabledStyles(map, settings);
+        QVERIFY2(plugins.importPackage(QUrl::fromLocalFile(package)), qPrintable(plugins.error()));
+        QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.storage"), true), qPrintable(plugins.error()));
+        settings.sync();
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue(QStringLiteral("map/files"), QStringList{data + "/maps/fixture.obf"});
+        settings.setValue(QStringLiteral("map/center"), QPointF(24.16, 56.93));
+        settings.setValue(QStringLiteral("map/zoom"), 14);
+        StorageLocation storage(settings, data);
+        QVERIFY(storage.schedule(QUrl::fromLocalFile(root.filePath("destination")), false));
+        QVERIFY2(storage.migrate(), qPrintable(storage.error()));
+    }
+    QProcess child;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("OSMLIN_STORAGE_REOPEN_FIXTURE"), root.path());
+    child.setProcessEnvironment(environment);
+    child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("migratedStorageReopensLibraries")});
+    QVERIFY(child.waitForStarted());
+    QVERIFY2(child.waitForFinished(60000), qPrintable(child.errorString()));
+    QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+    QVERIFY2(child.exitCode() == 0, child.readAllStandardOutput().constData());
 }
 
 void MapViewTest::firstRunManualAndOfflineFailure()

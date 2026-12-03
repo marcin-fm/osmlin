@@ -14,5 +14,6 @@ public:
         QString error;
     };
 
-    static Result copy(const QString &source, const QString &destination, Progress progress = {});
+    static Result copy(const QString &source, const QString &destination, Progress progress = {},
+                       std::function<bool()> shouldContinue = {});
 };
