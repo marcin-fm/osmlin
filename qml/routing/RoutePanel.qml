@@ -36,8 +36,10 @@ QQC.Pane {
             visible: panel.planner.resumePending
             Layout.fillWidth: true
             QQC.Label {
+                objectName: "savedNavigationHeading"
                 text: qsTr("Resume saved navigation?")
                 Layout.fillWidth: true
+                Accessible.role: Accessible.Heading
             }
             QQC.Label {
                 text: panel.planner.resumeProblem
@@ -62,14 +64,18 @@ QQC.Pane {
             visible: panel.planner.arrivalPending
             Layout.fillWidth: true
             QQC.Label {
+                objectName: "arrivalHeading"
                 text: qsTr("You have arrived.")
                 Layout.fillWidth: true
+                Accessible.role: Accessible.Heading
             }
             QQC.Label {
+                objectName: "arrivalError"
                 text: panel.planner.arrivalError
                 visible: text.length > 0
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
+                Accessible.role: Accessible.AlertMessage
             }
             ColumnLayout {
                 Layout.fillWidth: true

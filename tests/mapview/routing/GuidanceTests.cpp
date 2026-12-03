@@ -1652,6 +1652,12 @@ void MapViewTest::arrivalParkingTouch()
     QVERIFY(!planner->arrivalPending());
     planner->updatePosition(arrival);
     QVERIFY(planner->arrivalPending());
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("arrivalHeading"));
+    QVERIFY(heading && heading->isVisible());
+    const auto *accessibleHeading = QAccessible::queryAccessibleInterface(heading);
+    QVERIFY(accessibleHeading);
+    QCOMPARE(accessibleHeading->role(), QAccessible::Heading);
+    QCOMPARE(accessibleHeading->text(QAccessible::Name), QStringLiteral("You have arrived."));
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](QQuickItem *control) {
         const auto point = sceneCenter(control);
@@ -1672,6 +1678,12 @@ void MapViewTest::arrivalParkingTouch()
     tap(recalculate);
     QTRY_VERIFY(planner->arrivalPending());
     QVERIFY(!planner->arrivalError().isEmpty());
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("arrivalError"));
+    QVERIFY(error && error->isVisible());
+    const auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), planner->arrivalError());
     QCOMPARE(planner->state(), RoutePlanner::Ready);
     QCOMPARE(planner->nextTarget(), QGeoCoordinate(0.01, 0.02));
     saveScreenshot(window, QStringLiteral("phone-arrival-recalculate-error.png"));
