@@ -60,8 +60,14 @@ struct Options {
     bool considerTemporaryLimitations = true;
     std::optional<std::time_t> departureTime;
     bool onlineRouting = false;
+    QString onlineProvider = QStringLiteral("osrm");
     QString onlineUrl;
     QString onlineVehicle;
+    QString onlineApiKey;
+    bool onlineGpxApproximate = false;
+    QString onlineGpxApproximationProfile;
+    bool onlineGpxTimestamps = false;
+    bool onlineGpxFallback = false;
 };
 
 struct Parameter {

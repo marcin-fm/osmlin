@@ -66,6 +66,7 @@ private slots:
     void routesPublicTransportOffline();
     void editsNumericRoutingChoicesWithTouch();
     void onlineRoutingProvider();
+    void onlineRoutingEngines();
     void showsTransitItineraryWithTouch();
     void browsesTransitStopWithTouch();
     void appliesRoutingOptions_data();

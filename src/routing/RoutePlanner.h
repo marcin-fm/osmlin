@@ -45,8 +45,16 @@ class RoutePlanner : public QObject
     Q_PROPERTY(double routeRecalculationDistance READ routeRecalculationDistance WRITE setRouteRecalculationDistance NOTIFY routingOptionsChanged FINAL)
     Q_PROPERTY(QVariantList routingOptions READ routingOptions NOTIFY routingOptionsChanged FINAL)
     Q_PROPERTY(QString routingProvider READ routingProvider WRITE setRoutingProvider NOTIFY routingOptionsChanged FINAL)
+    Q_PROPERTY(QStringList onlineRoutingInstances READ onlineRoutingInstances NOTIFY routingOptionsChanged FINAL)
+    Q_PROPERTY(QString onlineRoutingInstance READ onlineRoutingInstance WRITE setOnlineRoutingInstance NOTIFY routingOptionsChanged FINAL)
+    Q_PROPERTY(QString onlineRoutingInstanceName READ onlineRoutingInstanceName WRITE setOnlineRoutingInstanceName NOTIFY routingOptionsChanged FINAL)
     Q_PROPERTY(QString onlineRoutingUrl READ onlineRoutingUrl WRITE setOnlineRoutingUrl NOTIFY routingOptionsChanged FINAL)
     Q_PROPERTY(QString onlineRoutingVehicle READ onlineRoutingVehicle WRITE setOnlineRoutingVehicle NOTIFY routingOptionsChanged FINAL)
+    Q_PROPERTY(QString onlineRoutingApiKey READ onlineRoutingApiKey WRITE setOnlineRoutingApiKey NOTIFY routingOptionsChanged FINAL)
+    Q_PROPERTY(bool onlineGpxApproximate READ onlineGpxApproximate WRITE setOnlineGpxApproximate NOTIFY routingOptionsChanged FINAL)
+    Q_PROPERTY(QString onlineGpxApproximationProfile READ onlineGpxApproximationProfile WRITE setOnlineGpxApproximationProfile NOTIFY routingOptionsChanged FINAL)
+    Q_PROPERTY(bool onlineGpxTimestamps READ onlineGpxTimestamps WRITE setOnlineGpxTimestamps NOTIFY routingOptionsChanged FINAL)
+    Q_PROPERTY(bool onlineGpxFallback READ onlineGpxFallback WRITE setOnlineGpxFallback NOTIFY routingOptionsChanged FINAL)
     Q_PROPERTY(QVariantList routeAlternatives READ routeAlternatives NOTIFY routeChanged FINAL)
     Q_PROPERTY(int routeAlternativeIndex READ routeAlternativeIndex WRITE setRouteAlternativeIndex NOTIFY routeChanged FINAL)
     Q_PROPERTY(QVariantList avoidedRoads READ avoidedRoads NOTIFY avoidedRoadsChanged FINAL)
@@ -151,11 +159,29 @@ public:
     void setRouteRecalculationDistance(double distance);
     QVariantList routingOptions() const;
     QString routingProvider() const;
+    QStringList onlineRoutingInstances() const;
+    QString onlineRoutingInstance() const;
+    void setOnlineRoutingInstance(const QString &id);
+    QString onlineRoutingInstanceName() const;
+    void setOnlineRoutingInstanceName(const QString &name);
+    Q_INVOKABLE QString onlineRoutingNameForInstance(const QString &id) const;
+    Q_INVOKABLE void addOnlineRoutingInstance();
+    Q_INVOKABLE void removeOnlineRoutingInstance();
     void setRoutingProvider(const QString &provider);
     QString onlineRoutingUrl() const;
     void setOnlineRoutingUrl(const QString &url);
     QString onlineRoutingVehicle() const;
     void setOnlineRoutingVehicle(const QString &vehicle);
+    QString onlineRoutingApiKey() const;
+    void setOnlineRoutingApiKey(const QString &key);
+    bool onlineGpxApproximate() const;
+    void setOnlineGpxApproximate(bool value);
+    QString onlineGpxApproximationProfile() const;
+    void setOnlineGpxApproximationProfile(const QString &value);
+    bool onlineGpxTimestamps() const;
+    void setOnlineGpxTimestamps(bool value);
+    bool onlineGpxFallback() const;
+    void setOnlineGpxFallback(bool value);
     QVariantList routeAlternatives() const;
     int routeAlternativeIndex() const { return m_routeAlternativeIndex; }
     void setRouteAlternativeIndex(int index);

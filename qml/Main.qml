@@ -2810,22 +2810,35 @@ Kirigami.ApplicationWindow {
             objectName: "routeDirectionsPage"
             title: map.routePlanner.publicTransport ? qsTr("Public transport") : qsTr("Directions")
             header: ColumnLayout {
-                visible: map.routePlanner.publicTransport
+                visible: map.routePlanner.publicTransport || map.routePlanner.routeAlternatives.length > 1
                 QQC.ComboBox {
                     objectName: "transitChoices"
                     Layout.fillWidth: true
                     Layout.margins: Kirigami.Units.smallSpacing
-                    visible: count > 1
+                    visible: map.routePlanner.publicTransport && count > 1
                     Accessible.name: qsTr("Itinerary")
                     model: map.routePlanner.transitChoices
                     textRole: "title"
                     currentIndex: map.routePlanner.transitIndex
                     onActivated: map.routePlanner.transitIndex = currentIndex
                 }
+                QQC.ComboBox {
+                    objectName: "routeAlternativeChoices"
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.smallSpacing
+                    visible: !map.routePlanner.publicTransport && count > 1
+                    enabled: !map.routePlanner.guiding
+                    Accessible.name: qsTr("Alternative route")
+                    model: map.routePlanner.routeAlternatives
+                    textRole: "label"
+                    currentIndex: map.routePlanner.routeAlternativeIndex
+                    onActivated: map.routePlanner.routeAlternativeIndex = currentIndex
+                }
                 QQC.Label {
                     Layout.fillWidth: true
                     Layout.margins: Kirigami.Units.smallSpacing
                     wrapMode: Text.Wrap
+                    visible: map.routePlanner.publicTransport
                     text: map.routePlanner.summary
                 }
                 QQC.Label {
@@ -3106,30 +3119,131 @@ Kirigami.ApplicationWindow {
                         textRole: "label"
                         valueRole: "id"
                         model: [{id: "offline", label: qsTr("Offline")},
-                                {id: "osrm", label: qsTr("OSRM online")}]
+                                {id: "osrm", label: qsTr("OSRM online")},
+                                {id: "graphhopper", label: qsTr("GraphHopper online")},
+                                {id: "ors", label: qsTr("openrouteservice online")},
+                                {id: "gpx", label: qsTr("GPX online")}]
                         currentIndex: indexOfValue(map.routePlanner.routingProvider)
                         onActivated: map.routePlanner.routingProvider = currentValue
                     }
-                    QQC.TextField {
-                        objectName: "onlineRoutingUrl"
-                        visible: map.routePlanner.routingProvider === "osrm" && !map.routePlanner.publicTransport
+                    QQC.ComboBox {
+                        objectName: "onlineRoutingInstance"
+                        visible: map.routePlanner.routingProvider !== "offline" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
                         enabled: !map.routePlanner.guiding
                         Layout.fillWidth: true
-                        placeholderText: qsTr("OSRM server URL")
+                        model: {
+                            // Refer to the current name so renaming refreshes the labels.
+                            let name = map.routePlanner.onlineRoutingInstanceName
+                            return [qsTr("Default")].concat(map.routePlanner.onlineRoutingInstances.map(
+                                id => map.routePlanner.onlineRoutingNameForInstance(id)))
+                        }
+                        currentIndex: map.routePlanner.onlineRoutingInstance === "" ? 0 : map.routePlanner.onlineRoutingInstances.indexOf(map.routePlanner.onlineRoutingInstance) + 1
+                        onActivated: map.routePlanner.onlineRoutingInstance = index === 0 ? "" : map.routePlanner.onlineRoutingInstances[index - 1]
+                    }
+                    QQC.Button {
+                        objectName: "addOnlineRoutingInstance"
+                        visible: map.routePlanner.routingProvider !== "offline" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        text: qsTr("Add routing provider configuration")
+                        onClicked: map.routePlanner.addOnlineRoutingInstance()
+                    }
+                    QQC.TextField {
+                        objectName: "onlineRoutingInstanceName"
+                        visible: map.routePlanner.routingProvider !== "offline" && map.routePlanner.onlineRoutingInstance !== "" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Configuration name")
+                        text: map.routePlanner.onlineRoutingInstanceName
+                        onEditingFinished: map.routePlanner.onlineRoutingInstanceName = text
+                    }
+                    QQC.Button {
+                        visible: map.routePlanner.routingProvider !== "offline" && map.routePlanner.onlineRoutingInstance !== "" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        text: qsTr("Remove routing provider configuration")
+                        onClicked: map.routePlanner.removeOnlineRoutingInstance()
+                    }
+                    QQC.TextField {
+                        objectName: "onlineRoutingUrl"
+                        visible: map.routePlanner.routingProvider !== "offline" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Server URL")
                         text: map.routePlanner.onlineRoutingUrl
                         onEditingFinished: map.routePlanner.onlineRoutingUrl = text
                     }
                     QQC.ComboBox {
                         objectName: "onlineRoutingVehicle"
-                        visible: map.routePlanner.routingProvider === "osrm" && !map.routePlanner.publicTransport
+                        visible: map.routePlanner.routingProvider !== "offline" && map.routePlanner.routingProvider !== "gpx"
+                                 && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
                         enabled: !map.routePlanner.guiding
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "id"
-                        model: [{id: "car", label: qsTr("Car")}, {id: "bike", label: qsTr("Bike")},
-                                {id: "foot", label: qsTr("Foot")}]
+                        model: map.routePlanner.routingProvider === "ors"
+                            ? [{id:"driving-car",label:qsTr("Car")}, {id:"driving-hgv",label:qsTr("Heavy vehicle")},
+                               {id:"cycling-regular",label:qsTr("Cycling")}, {id:"cycling-road",label:qsTr("Road cycling")},
+                               {id:"cycling-mountain",label:qsTr("Mountain biking")}, {id:"cycling-electric",label:qsTr("Electric bicycle")},
+                               {id:"foot-walking",label:qsTr("Walking")}, {id:"foot-hiking",label:qsTr("Hiking")},
+                               {id:"wheelchair",label:qsTr("Wheelchair")}]
+                            : map.routePlanner.routingProvider === "graphhopper"
+                            ? [{id:"car",label:qsTr("Car")}, {id:"bike",label:qsTr("Bike")}, {id:"foot",label:qsTr("Foot")},
+                               {id:"hike",label:qsTr("Hiking")}, {id:"mtb",label:qsTr("Mountain biking")},
+                               {id:"racingbike",label:qsTr("Racing bicycle")}, {id:"scooter",label:qsTr("Scooter")},
+                               {id:"truck",label:qsTr("Truck")}, {id:"small_truck",label:qsTr("Small truck")}]
+                            : [{id:"car",label:qsTr("Car")}, {id:"bike",label:qsTr("Bike")}, {id:"foot",label:qsTr("Foot")}]
                         currentIndex: indexOfValue(map.routePlanner.onlineRoutingVehicle)
                         onActivated: map.routePlanner.onlineRoutingVehicle = currentValue
+                    }
+                    QQC.TextField {
+                        objectName: "onlineRoutingApiKey"
+                        visible: (map.routePlanner.routingProvider === "graphhopper" || map.routePlanner.routingProvider === "ors")
+                                 && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("API key (optional)")
+                        echoMode: TextInput.Password
+                        text: map.routePlanner.onlineRoutingApiKey
+                        onEditingFinished: map.routePlanner.onlineRoutingApiKey = text
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "onlineGpxApproximate"
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.routingProvider === "gpx" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        text: qsTr("Approximate GPX to offline roads")
+                        checked: map.routePlanner.onlineGpxApproximate
+                        onToggled: map.routePlanner.onlineGpxApproximate = checked
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "onlineGpxTimestamps"
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.routingProvider === "gpx" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        text: qsTr("Use GPX timestamps")
+                        checked: map.routePlanner.onlineGpxTimestamps
+                        onToggled: map.routePlanner.onlineGpxTimestamps = checked
+                    }
+                    QQC.ComboBox {
+                        objectName: "onlineGpxApproximationProfile"
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.routingProvider === "gpx" && map.routePlanner.onlineGpxApproximate
+                                 && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        textRole: "label"
+                        valueRole: "id"
+                        model: [{id:"", label:qsTr("Current profile")}, {id:"car", label:qsTr("Car")},
+                                {id:"bicycle", label:qsTr("Bicycle")}, {id:"pedestrian", label:qsTr("Pedestrian")}]
+                        currentIndex: indexOfValue(map.routePlanner.onlineGpxApproximationProfile)
+                        onActivated: map.routePlanner.onlineGpxApproximationProfile = currentValue
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "onlineGpxFallback"
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.routingProvider === "gpx" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        text: qsTr("Use offline routing on failure")
+                        checked: map.routePlanner.onlineGpxFallback
+                        onToggled: map.routePlanner.onlineGpxFallback = checked
                     }
                     QQC.ItemDelegate {
                         objectName: "showAlongRoute"

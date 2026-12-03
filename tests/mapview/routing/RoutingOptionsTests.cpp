@@ -74,13 +74,17 @@ void MapViewTest::onlineRoutingProvider()
     const auto request = socket->readAll();
     QVERIFY(request.contains("/route/v1/bike/1.000000,2.000000;2.000000,3.000000;3.000000,4.000000"));
     QVERIFY(request.contains("alternatives=true"));
-    const QByteArray body = R"({"code":"Ok","routes":[{"distance":1000,"duration":100,"geometry":{"type":"LineString","coordinates":[[1,2],[3,4]]},"legs":[]},{"distance":1200,"duration":120,"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"legs":[]}]})";
+    const QByteArray body = R"({"code":"Ok","routes":[{"distance":1000,"duration":100,"geometry":{"type":"LineString","coordinates":[[1,2],[3,4]]},"legs":[{"steps":[{"distance":20,"name":"Main","maneuver":{"type":"turn","modifier":"left","location":[1,2]}},{"distance":30,"name":"","maneuver":{"type":"roundabout","exit":2,"location":[3,4]}}]}]},{"distance":1200,"duration":120,"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"legs":[]}]})";
     socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
     socket->flush();
     QTRY_VERIFY(future.isFinished());
     auto route = future.result();
     QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
     QCOMPARE(route.points.size(), 2);
+    QCOMPARE(route.steps.size(), 2);
+    QCOMPARE(route.steps.at(0).turn, QStringLiteral("TL"));
+    QCOMPARE(route.steps.at(0).streetName, QStringLiteral("Main"));
+    QCOMPARE(route.steps.at(1).turn, QStringLiteral("RNDB2"));
     QCOMPARE(route.alternatives.size(), 1);
     QCOMPARE(route.alternatives.first().distance, 1200.0);
     QCOMPARE(route.edgeTimes.size(), route.points.size() - 1);
@@ -93,6 +97,241 @@ void MapViewTest::onlineRoutingProvider()
     options.onlineUrl = QStringLiteral("file:///bad");
     route = RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {}, options);
     QVERIFY(!route.error.isEmpty());
+
+    // Exercise selection through the real directions page, using only the local server.
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window)
+        window->showMaximized();
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    QTRY_VERIFY(window->visibility() == QWindow::Maximized);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *uiPlanner = map->routePlanner();
+    uiPlanner->setSettings(settings);
+    uiPlanner->setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort()));
+    uiPlanner->setRoutingProvider(QStringLiteral("osrm"));
+    uiPlanner->begin();
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *optionsButton = sceneItem(window->contentItem(), QStringLiteral("routeOptions"));
+    QTRY_VERIFY(optionsButton && optionsButton->isVisible());
+    tap(optionsButton);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeOptionsPage")));
+    waitForLayers(window);
+    auto *add = sceneItem(window->contentItem(), QStringLiteral("addOnlineRoutingInstance"));
+    QTRY_VERIFY(add && add->isVisible());
+    tap(add);
+    QTRY_VERIFY(!uiPlanner->onlineRoutingInstance().isEmpty());
+    auto *name = sceneItem(window->contentItem(), QStringLiteral("onlineRoutingInstanceName"));
+    QVERIFY(name && name->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-online-routing-configuration.png"));
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeRouteOptions"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    waitForLayers(window);
+    uiPlanner->setOnlineRoutingInstance({});
+    uiPlanner->choosePoint({1, 2});
+    uiPlanner->choosePoint({3, 4});
+    QTRY_VERIFY(server.hasPendingConnections());
+    socket = server.nextPendingConnection();
+    QTRY_VERIFY(socket->bytesAvailable() > 0);
+    socket->readAll();
+    socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+    socket->flush();
+    QTRY_COMPARE(uiPlanner->state(), RoutePlanner::Ready);
+    QCOMPARE(uiPlanner->routeAlternatives().size(), 2);
+    auto *directions = sceneItem(window->contentItem(), QStringLiteral("routeDirections"));
+    QVERIFY(directions && directions->isVisible());
+    tap(directions);
+    const auto alternative = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("routeAlternativeChoices"));
+    };
+    QTRY_VERIFY(alternative() && alternative()->isVisible());
+    waitForLayers(window);
+    tap(alternative());
+    QTRY_VERIFY(alternative()->property("popup").value<QObject *>()->property("visible").toBool());
+    auto *popup = alternative()->property("popup").value<QObject *>();
+    auto *content = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    QQuickItem *choice = nullptr;
+    const auto findChoice = [&](auto &&self, QQuickItem *item) -> void {
+        if (item->property("index").isValid() && item->property("index").toInt() == 1
+            && item->isVisible() && item->width() > 0 && item->height() > 0)
+            choice = item;
+        for (auto *child : item->childItems())
+            self(self, child);
+    };
+    QTRY_VERIFY(([&] { findChoice(findChoice, content); return choice != nullptr; })());
+    tap(choice);
+    QTRY_COMPARE(uiPlanner->routeAlternativeIndex(), 1);
+    QCOMPARE(uiPlanner->points().size(), 3);
+    saveScreenshot(window, QStringLiteral("phone-online-route-alternatives.png"));
+}
+
+void MapViewTest::onlineRoutingEngines()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("engines.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    QCOMPARE(planner.routingProvider(), QStringLiteral("offline"));
+    planner.setRoutingProvider(QStringLiteral("graphhopper"));
+    planner.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1234/route"));
+    planner.setOnlineRoutingVehicle(QStringLiteral("mtb"));
+    planner.setOnlineRoutingApiKey(QStringLiteral("fixture-key"));
+    planner.setRoutingProvider(QStringLiteral("ors"));
+    planner.setOnlineRoutingVehicle(QStringLiteral("foot-hiking"));
+    planner.setOnlineRoutingApiKey(QStringLiteral("ors-fixture"));
+    planner.setRoutingProvider(QStringLiteral("graphhopper"));
+    QCOMPARE(planner.onlineRoutingVehicle(), QStringLiteral("mtb"));
+    QCOMPARE(planner.onlineRoutingApiKey(), QStringLiteral("fixture-key"));
+    settings.sync();
+    QSettings reopened(directory.filePath(QStringLiteral("engines.ini")), QSettings::IniFormat);
+    RoutePlanner restored;
+    restored.setSettings(reopened);
+    QCOMPARE(restored.routingProvider(), QStringLiteral("graphhopper"));
+    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1234/route"));
+    restored.setRoutingProvider(QStringLiteral("ors"));
+    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("foot-hiking"));
+    QCOMPARE(restored.onlineRoutingApiKey(), QStringLiteral("ors-fixture"));
+    restored.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(restored.routingProvider(), QStringLiteral("offline"));
+    restored.setProfile(QStringLiteral("car"));
+    restored.setRoutingProvider(QStringLiteral("graphhopper"));
+    restored.addOnlineRoutingInstance();
+    const auto firstInstance = restored.onlineRoutingInstance();
+    restored.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:1111/first"));
+    restored.setOnlineRoutingVehicle(QStringLiteral("foot"));
+    restored.setOnlineRoutingInstanceName(QStringLiteral("Walking"));
+    restored.addOnlineRoutingInstance();
+    const auto secondInstance = restored.onlineRoutingInstance();
+    QVERIFY(firstInstance != secondInstance);
+    restored.setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:2222/second"));
+    restored.setOnlineRoutingVehicle(QStringLiteral("bike"));
+    restored.setOnlineRoutingInstance(firstInstance);
+    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1111/first"));
+    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("foot"));
+    restored.setOnlineRoutingInstance(secondInstance);
+    QCOMPARE(restored.onlineRoutingVehicle(), QStringLiteral("bike"));
+    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:2222/second"));
+    restored.setOnlineRoutingInstance({});
+    QCOMPARE(restored.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1234/route"));
+    restored.setRoutingProvider(QStringLiteral("gpx"));
+    restored.setOnlineGpxApproximate(true);
+    restored.setOnlineGpxApproximationProfile(QStringLiteral("bicycle"));
+    restored.setOnlineGpxTimestamps(true);
+    restored.setOnlineGpxFallback(true);
+    reopened.sync();
+    QSettings thirdSettings(directory.filePath(QStringLiteral("engines.ini")), QSettings::IniFormat);
+    RoutePlanner third;
+    third.setSettings(thirdSettings);
+    third.setRoutingProvider(QStringLiteral("graphhopper"));
+    third.setOnlineRoutingInstance(firstInstance);
+    QCOMPARE(third.onlineRoutingVehicle(), QStringLiteral("foot"));
+    QCOMPARE(third.onlineRoutingInstanceName(), QStringLiteral("Walking"));
+    third.setOnlineRoutingInstance(secondInstance);
+    QCOMPARE(third.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:2222/second"));
+    third.removeOnlineRoutingInstance();
+    QCOMPARE(third.onlineRoutingInstance(), QString());
+    QCOMPARE(third.onlineRoutingUrl(), QStringLiteral("http://127.0.0.1:1234/route"));
+    third.setRoutingProvider(QStringLiteral("gpx"));
+    QVERIFY(third.onlineGpxApproximate());
+    QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("bicycle"));
+    QVERIFY(third.onlineGpxTimestamps());
+    QVERIFY(third.onlineGpxFallback());
+
+    // A failed GPX service can fall back to the installed offline routing map.
+    RouteProvider::Options fallback;
+    fallback.onlineRouting = true;
+    fallback.onlineProvider = QStringLiteral("gpx");
+    fallback.onlineUrl = QStringLiteral("file:///invalid");
+    fallback.onlineGpxFallback = true;
+    const auto offline = RouteProvider::calculate(
+        {QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
+        {24.159547, 56.92607}, {24.169659, 56.923128}, QStringLiteral("car"), {}, fallback);
+    QVERIFY2(offline.error.isEmpty(), qPrintable(offline.error));
+    QVERIFY(offline.points.size() > 2);
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto run = [&](const QString &provider, const QByteArray &body, const QByteArray &expected,
+                         bool success, bool credential = true) {
+        RouteProvider::Options options;
+        options.onlineRouting = true;
+        options.onlineProvider = provider;
+        options.onlineVehicle = provider == QLatin1String("ors") ? QStringLiteral("foot-hiking") : QStringLiteral("bike");
+        if (credential)
+            options.onlineApiKey = QStringLiteral("fixture-key");
+        options.onlineGpxTimestamps = true;
+        options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
+        auto future = QtConcurrent::run([options] {
+            return RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {{2, 3}}, options);
+        });
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *socket = server.nextPendingConnection();
+        QTRY_VERIFY(socket->bytesAvailable() > 0);
+        QByteArray request = socket->readAll();
+        if (provider == QLatin1String("ors")) {
+            QTRY_VERIFY(request.contains("\r\n\r\n"));
+            const auto bodyStart = request.indexOf("\r\n\r\n") + 4;
+            QTRY_VERIFY_WITH_TIMEOUT(request.size() > bodyStart || (request += socket->readAll()).size() > bodyStart, 5000);
+        }
+        QVERIFY2(request.contains(expected), request.constData());
+        if (provider == QLatin1String("ors")) {
+            QCOMPARE(request.contains("Authorization: fixture-key"), credential);
+            QVERIFY(request.contains("[1,2]"));
+        }
+        socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+        socket->flush();
+        QTRY_VERIFY(future.isFinished());
+        const auto route = future.result();
+        if (!success) {
+            QVERIFY(!route.error.isEmpty());
+            return;
+        }
+        QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+        QCOMPARE(route.points.size(), 3);
+        if (provider == QLatin1String("gpx"))
+            QCOMPARE(route.duration, 120.0);
+        if (provider != QLatin1String("gpx")) {
+            QCOMPARE(route.stopIndices.size(), 1);
+            QCOMPARE(route.steps.size(), 1);
+            QCOMPARE(route.steps.first().turn, QStringLiteral("TL"));
+            QCOMPARE(route.duration, 120.0);
+        }
+    };
+    run(QStringLiteral("graphhopper"),
+        R"({"paths":[{"distance":1000,"time":120000,"points":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"instructions":[{"sign":-2,"text":"Turn left","street_name":"Main","distance":100,"interval":[1,2]}]}]})",
+        "profile=bike", true);
+    run(QStringLiteral("ors"),
+        R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":0,"instruction":"Turn left","name":"Main","distance":100,"way_points":[1,2]}]}]}}]})",
+        "POST /route/foot-hiking/geojson", true);
+    run(QStringLiteral("gpx"),
+        R"(<?xml version="1.0"?><gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="2" lon="1"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="3" lon="2"><time>2026-01-01T00:01:00Z</time></trkpt><trkpt lat="4" lon="3"><time>2026-01-01T00:02:00Z</time></trkpt></trkseg></trk></gpx>)",
+        "point=2.000000,1.000000", true);
+    run(QStringLiteral("graphhopper"), R"({"message":"bad key"})", "profile=bike", false);
+    run(QStringLiteral("ors"), "not json", "POST /route/foot-hiking/geojson", false);
+    run(QStringLiteral("ors"), R"({"error":{"message":"API key required"}})",
+        "POST /route/foot-hiking/geojson", false, false);
+    run(QStringLiteral("gpx"), "<gpx>broken", "point=2.000000,1.000000", false);
+    RouteProvider::Options noFallback;
+    noFallback.onlineRouting = true;
+    noFallback.onlineProvider = QStringLiteral("gpx");
+    noFallback.onlineUrl = QStringLiteral("file:///invalid");
+    const auto onlineError = RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {}, noFallback);
+    QVERIFY(onlineError.error.contains(QStringLiteral("URL")));
+    noFallback.onlineGpxFallback = true;
+    const auto fallbackError = RouteProvider::calculate({}, {1, 2}, {3, 4}, QStringLiteral("car"), {}, noFallback);
+    QVERIFY(!fallbackError.error.isEmpty());
+    QVERIFY(fallbackError.error != onlineError.error);
 }
 
 void MapViewTest::editsNumericRoutingChoicesWithTouch()
