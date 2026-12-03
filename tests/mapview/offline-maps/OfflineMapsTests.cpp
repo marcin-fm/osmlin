@@ -15,6 +15,7 @@
 #include "storage/StorageLocation.h"
 #include "plugins/PluginPackages.h"
 
+#include <QAccessible>
 #include <QByteArray>
 #include <QDateTime>
 #include <QDir>
@@ -846,6 +847,14 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
 
     const auto cancel = [&] { return sceneItem(window->contentItem(), QStringLiteral("cancelDownloadButton")); };
     QTRY_VERIFY(cancel() && cancel()->isVisible());
+    auto *cancelAccessible = QAccessible::queryAccessibleInterface(cancel());
+    QVERIFY(cancelAccessible);
+    QCOMPARE(cancelAccessible->text(QAccessible::Name), QStringLiteral("Cancel download"));
+    auto *progress = sceneItem(window->contentItem(), QStringLiteral("mapDownloadProgress"));
+    QVERIFY(progress && progress->isVisible());
+    auto *progressAccessible = QAccessible::queryAccessibleInterface(progress);
+    QVERIFY(progressAccessible);
+    QCOMPARE(progressAccessible->text(QAccessible::Name), downloads.activity());
     tap(cancel());
     auto *dialog = window->findChild<QObject *>(QStringLiteral("confirmCancelDownloadDialog"));
     QVERIFY(dialog);
@@ -911,6 +920,9 @@ void MapViewTest::opensDownloadDetailsOnPhone()
     waitForLayers(window);
     const auto button = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsButton")); };
     QTRY_VERIFY(button() && button()->isVisible());
+    auto *detailsAccessible = QAccessible::queryAccessibleInterface(button());
+    QVERIFY(detailsAccessible);
+    QCOMPARE(detailsAccessible->text(QAccessible::Name), QStringLiteral("Details for Monaco europe"));
     auto *touch = QTest::createTouchDevice();
     const auto position = sceneCenter(button());
     QTest::touchEvent(window, touch).press(0, position, window);

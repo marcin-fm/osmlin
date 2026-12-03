@@ -271,6 +271,7 @@ Kirigami.ScrollablePage {
             QQC.ProgressBar {
                 objectName: "mapDownloadProgress"
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 4
+                Accessible.name: page.downloads.activity
                 indeterminate: page.downloads.progress < 0
                 value: Math.max(0, page.downloads.progress)
             }
@@ -278,6 +279,7 @@ Kirigami.ScrollablePage {
                 objectName: "cancelDownloadButton"
                 visible: page.downloads.canCancel
                 text: qsTr("Cancel")
+                Accessible.name: qsTr("Cancel download")
                 onClicked: confirmCancelDownload.open()
             }
         }
@@ -487,6 +489,7 @@ Kirigami.ScrollablePage {
                     objectName: "localMapSelection"
                     visible: row.managing && page.selectionMode
                     checked: page.selectedIndex(row.fileName, row.backedUp) >= 0
+                    Accessible.name: qsTr("Select %1").arg(row.mapTitle)
                     onClicked: page.toggleSelection(row.fileName, row.backedUp)
                 }
                 ColumnLayout {
@@ -533,6 +536,7 @@ Kirigami.ScrollablePage {
                     objectName: "offlineMapDetailsButton"
                     visible: !row.managing && row.archiveName.length > 0
                     text: qsTr("Details")
+                    Accessible.name: qsTr("Details for %1").arg(row.mapTitle)
                     onClicked: {
                         itemDetails.archiveName = row.archiveName
                         itemDetails.open()
@@ -543,6 +547,8 @@ Kirigami.ScrollablePage {
                     visible: row.updateAvailable && !page.selectionMode
                     enabled: !page.downloads.activity.length
                     text: row.sizeLabel.length ? qsTr("Update · %1").arg(row.sizeLabel) : qsTr("Update")
+                    Accessible.name: qsTr("Update %1").arg(row.mapTitle)
+                    Accessible.description: row.sizeLabel
                     onClicked: page.downloads.download(row.archiveName)
                 }
                 QQC.Button {
@@ -550,6 +556,8 @@ Kirigami.ScrollablePage {
                     visible: row.managing && !page.selectionMode
                     enabled: !page.downloads.activity.length
                     text: row.backedUp ? qsTr("Restore") : qsTr("Back up")
+                    Accessible.name: row.backedUp ? qsTr("Restore %1").arg(row.mapTitle)
+                                                  : qsTr("Back up %1").arg(row.mapTitle)
                     onClicked: page.downloads.changeLocalMap(row.fileName, row.backedUp,
                         row.backedUp ? MapDownloads.Restore : MapDownloads.Backup)
                 }
@@ -558,6 +566,7 @@ Kirigami.ScrollablePage {
                     visible: row.managing && !page.selectionMode
                     enabled: !page.downloads.activity.length
                     text: qsTr("Delete")
+                    Accessible.name: qsTr("Delete %1").arg(row.mapTitle)
                     onClicked: {
                         confirmDelete.fileName = row.fileName
                         confirmDelete.mapTitle = row.mapTitle
