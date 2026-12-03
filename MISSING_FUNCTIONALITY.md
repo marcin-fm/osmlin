@@ -220,9 +220,11 @@ The source-port phase is complete when every item is checked and the final pass 
       - [ ] Explain when an operation cannot continue and preserve recoverable data.
   - [ ] Port navigation screen-wake controls — Android [TurnScreenOnFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/TurnScreenOnFragment.java).
     - [x] Set keep-awake versus system timeout per profile.
-    - [ ] Offer wake on navigation instruction and configurable duration where supported.
+    - [x] Offer display inhibition on navigation instructions and configurable duration where supported.
+    - [ ] Verify waking a sleeping display on Phosh if the platform exposes a supported API.
     - [x] Release inhibition when navigation stops.
-    - [ ] Verify release on exit and graceful fallback when the platform refuses inhibition.
+    - [x] Release inhibition on exit and continue when inhibition is refused.
+    - [ ] Verify the actual compositor inhibition lifecycle on a Phosh device.
   - [ ] Ship remaining translations and support pluralization, RTL layouts and scalable text.
   - [ ] Provide installable desktop and Phosh packages with required native libraries, resources and Qt/Kirigami dependencies.
     - [x] Build an x86-64 Fedora RPM with native libraries, runtime dependencies, and desktop and MIME integration.
