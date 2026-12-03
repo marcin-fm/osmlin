@@ -204,7 +204,7 @@ QQC.Dialog {
                     delegate: QQC.CheckBox {
                         required property string modelData
                         Layout.fillWidth: true
-                        text: modelData === "" ? qsTr("Main folder only") : modelData
+                        text: modelData === "" ? qsTr("All folders") : modelData
                         checked: dialog.selectedFolders.includes(modelData)
                         onToggled: {
                             let selected = dialog.selectedFolders.slice()

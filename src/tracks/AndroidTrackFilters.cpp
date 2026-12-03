@@ -126,8 +126,15 @@ std::optional<QVariantMap> AndroidTrackFilters::decode(const QJsonArray &filters
                 return std::nullopt;
         } else if (type == folder || type == activity || type == city || type == color || type == width) {
             auto selected = filter.value(selectedItems);
-            if (selected.isUndefined() && type == folder)
-                selected = filter.value(QStringLiteral("selectedFolders"));
+            if (selected.isUndefined()) {
+                // Kotlin's ListTrackFilter accepts every historical serial name
+                // for every list filter, not just the corresponding type.
+                for (const auto &alias : {"selectedFolders", "selectedCities", "selectedColors", "selectedWidths"}) {
+                    selected = filter.value(QLatin1String(alias));
+                    if (!selected.isUndefined())
+                        break;
+                }
+            }
             if (!selected.isArray())
                 return std::nullopt;
             QStringList paths;
@@ -142,17 +149,30 @@ std::optional<QVariantMap> AndroidTrackFilters::decode(const QJsonArray &filters
                                 : QStringLiteral("widths"), paths);
         } else if (type == other) {
             const auto flags = filter.value(selectedParams);
-            if (!flags.isArray())
-                return std::nullopt;
-            for (const auto &flag : flags.toArray()) {
-                if (flag.toString() == visible)
-                    criteria.insert(QStringLiteral("visible"), true);
-                else if (flag.toString() == waypoints)
-                    criteria.insert(QStringLiteral("waypoints"), true);
-                else if (flag.toString() == u"HAS_VEHICLE_METRICS")
-                    criteria.insert(QStringLiteral("vehicleMetrics"), true);
-                else
+            if (flags.isUndefined() || flags.isNull()) {
+                // Older Android exports stored these fields before selectedParams.
+                for (const auto &field : {qMakePair("isVisibleOnMap", "visible"),
+                                          qMakePair("hasWaypoints", "waypoints"),
+                                          qMakePair("hasVM", "vehicleMetrics")}) {
+                    const auto value = filter.value(QLatin1String(field.first));
+                    if (!value.isUndefined() && !value.isBool())
+                        return std::nullopt;
+                    if (value.toBool())
+                        criteria.insert(QLatin1String(field.second), true);
+                }
+            } else {
+                if (!flags.isArray())
                     return std::nullopt;
+                for (const auto &flag : flags.toArray()) {
+                    if (flag.toString() == visible)
+                        criteria.insert(QStringLiteral("visible"), true);
+                    else if (flag.toString() == waypoints)
+                        criteria.insert(QStringLiteral("waypoints"), true);
+                    else if (flag.toString() == u"HAS_VEHICLE_METRICS")
+                        criteria.insert(QStringLiteral("vehicleMetrics"), true);
+                    else
+                        return std::nullopt;
+                }
             }
         } else {
             const auto range = std::find_if(std::begin(ranges), std::end(ranges), [&type](const Range &range) {

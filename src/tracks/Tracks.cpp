@@ -238,7 +238,7 @@ struct TrackAnalysis {
     qint64 movingMillis = 0;
     double elevationGain = 0;
     double elevationLoss = 0;
-    Statistics elevation, trackSpeed, sensorSpeed, heartRate, cadence, power, temperature;
+    Statistics elevation, trackSpeed, sensorSpeed, heartRate, cadence, power, temperature, filterTemperature;
     QDateTime firstTime;
     QDateTime lastTime;
     QDateTime firstSectionTime;
@@ -306,10 +306,13 @@ struct TrackAnalysis {
         }
         const auto air = read({QStringLiteral("atemp")});
         const auto water = read({QStringLiteral("wtemp"), QStringLiteral("temp")});
-        if (std::isfinite(air))
-            temperature.add(std::isfinite(water) ? std::max(air, water) : air);
-        else if (std::isfinite(water))
-            temperature.add(water);
+        const auto value = std::isfinite(air) ? (std::isfinite(water) ? std::max(air, water) : air) : water;
+        if (std::isfinite(value)) {
+            temperature.add(value);
+            // GpxTrackAnalysis aggregates only positive sensor temperatures for filters.
+            if (value > 0)
+                filterTemperature.add(value);
+        }
     }
 
     void add(const Gpx::WptPt &point, const QPointF &previous)
@@ -2201,6 +2204,8 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
         {QStringLiteral("activity"), TrackActivity::label(result.activity)},
         {QStringLiteral("distance"), analysis.distance},
         {QStringLiteral("duration"), analysis.duration(result.canJoinSegments && !result.joinSegments)},
+        {QStringLiteral("filterDuration"), analysis.firstTime.isValid() && analysis.lastTime.isValid()
+             ? std::max(qint64(0), analysis.firstTime.msecsTo(analysis.lastTime)) / 1000.0 : 0.0},
         {QStringLiteral("points"), analysis.coordinates.size()},
         {QStringLiteral("hasGpsTrack"), std::any_of(document->tracks.cbegin(), document->tracks.cend(),
              [](const auto &track) {
@@ -2230,6 +2235,8 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
         {QStringLiteral("maxTemperature"), std::trunc(analysis.temperature.maximum)},
         {QStringLiteral("avgTemperature"), analysis.temperature.mean()},
         {QStringLiteral("hasTemperature"), analysis.temperature.count > 0},
+        {QStringLiteral("filterAvgTemperature"), analysis.filterTemperature.mean()},
+        {QStringLiteral("filterMaxTemperature"), std::trunc(analysis.filterTemperature.maximum)},
         {QStringLiteral("hasVehicleMetrics"), analysis.hasVehicleMetrics},
         {QStringLiteral("filterColor"), color
              ? (QColor::fromRgba(color).alpha() == 255

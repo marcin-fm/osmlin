@@ -12,6 +12,7 @@
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -163,6 +164,16 @@ void MapViewTest::groupsTracksByMeasuredValues()
     QVERIFY(list.groups().isEmpty());
     list.setGroup(absent);
     QCOMPARE(list.fileNames(), QStringList{"Missing.gpx"});
+    if (type == "TEMP_AVG") {
+        list.setGroup({});
+        list.setOrganization({});
+        // Android ignores non-positive samples and takes the warmer of air
+        // and water for each point: (20 + 25) / 2.
+        list.setCriteria({{"minTemperature", 22.5}, {"maxTemperature", 22.5}});
+        QCOMPARE(list.fileNames(), QStringList{"Recorded.gpx"});
+        list.setCriteria({{"minTemperature", 22.6}});
+        QVERIFY(list.fileNames().isEmpty());
+    }
 }
 
 void MapViewTest::groupsTracksByNearestCity()
@@ -459,6 +470,153 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QTRY_VERIFY(item("organizedTrackGroup-2024-01-01"));
 }
 
+void MapViewTest::smartFilterRangeTypes_data()
+{
+    QTest::addColumn<QString>("type");
+    QTest::addColumn<QString>("minimum");
+    QTest::addColumn<QString>("maximum");
+    QTest::addColumn<QString>("metric");
+    const struct { const char *type; const char *min; const char *max; const char *metric; } rows[] = {
+        {"LENGTH", "minDistance", "maxDistance", "distance"},
+        {"DURATION", "minDuration", "maxDuration", "duration"},
+        {"MAX_ALTITUDE", "minAltitude", "maxAltitude", "altitude"},
+        {"TIME_IN_MOTION", "minMovingTime", "maxMovingTime", "movingTime"},
+        {"AVERAGE_SPEED", "minAverageSpeed", "maxAverageSpeed", "averageSpeed"},
+        {"MAX_SPEED", "minMaximumSpeed", "maxMaximumSpeed", "maximumSpeed"},
+        {"UPHILL", "minUphill", "maxUphill", "uphill"},
+        {"DOWNHILL", "minDownhill", "maxDownhill", "downhill"},
+        {"AVERAGE_ALTITUDE", "minAverageAltitude", "maxAverageAltitude", "averageAltitude"},
+        {"AVERAGE_SENSOR_SPEED", "minSensorSpeed", "maxSensorSpeed", "avgSensorSpeed"},
+        {"MAX_SENSOR_SPEED", "minPeakSensorSpeed", "maxPeakSensorSpeed", "maxSensorSpeed"},
+        {"AVERAGE_SENSOR_HEART_RATE", "minHeartRate", "maxHeartRate", "avgHeartRate"},
+        {"MAX_SENSOR_HEART_RATE", "minPeakHeartRate", "maxPeakHeartRate", "maxHeartRate"},
+        {"AVERAGE_SENSOR_CADENCE", "minCadence", "maxCadence", "avgCadence"},
+        {"MAX_SENSOR_CADENCE", "minPeakCadence", "maxPeakCadence", "maxCadence"},
+        {"AVERAGE_SENSOR_BICYCLE_POWER", "minPower", "maxPower", "avgPower"},
+        {"MAX_SENSOR_BICYCLE_POWER", "minPeakPower", "maxPeakPower", "maxPower"},
+        {"AVERAGE_SENSOR_TEMPERATURE", "minTemperature", "maxTemperature", "avgTemperature"},
+        {"MAX_SENSOR_TEMPERATURE", "minPeakTemperature", "maxPeakTemperature", "maxTemperature"},
+    };
+    for (const auto &row : rows)
+        QTest::newRow(row.type) << QString::fromLatin1(row.type) << QString::fromLatin1(row.min)
+                               << QString::fromLatin1(row.max) << QString::fromLatin1(row.metric);
+}
+
+void MapViewTest::smartFilterRangeTypes()
+{
+    QFETCH(QString, type);
+    QFETCH(QString, minimum);
+    QFETCH(QString, maximum);
+    QFETCH(QString, metric);
+    const QVariantMap values{{minimum, 10.0}, {maximum, 20.0}};
+    const auto criteria = TrackFilters::normalize(values);
+    QVERIFY(criteria);
+    const auto encoded = AndroidTrackFilters::encode(*criteria);
+    QCOMPARE(encoded.size(), 1);
+    QCOMPARE(encoded.first().toObject().value("filterType").toString(), type);
+    QCOMPARE(AndroidTrackFilters::decode(encoded), criteria);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("folders.json");
+    SmartTrackFolders folders(path);
+    QVERIFY(folders.save({}, "range", *criteria));
+    SmartTrackFolders reopened(path);
+    QCOMPARE(reopened.criteria("range"), *criteria);
+    QVERIFY(reopened.save("range", "range", {{minimum, 15.0}}));
+    SmartTrackFolders edited(path);
+    QCOMPARE(edited.criteria("range"), (QVariantMap{{minimum, 15.0}}));
+    TrackFilters::Track track;
+    const auto setValue = [&](double value) {
+        if (metric == "distance") track.distance = value;
+        else if (metric == "duration") track.duration = value;
+        else if (metric == "altitude") track.maximumAltitude = value;
+        else track.metrics.insert(metric, value);
+    };
+    setValue(10);
+    QVERIFY(TrackFilters::matches(*criteria, track));
+    setValue(20);
+    QVERIFY(TrackFilters::matches(*criteria, track));
+    setValue(9);
+    QVERIFY(!TrackFilters::matches(*criteria, track));
+    setValue(21);
+    QVERIFY(!TrackFilters::matches(*criteria, track));
+    if (metric == "altitude") {
+        track.hasMaximumAltitude = false;
+        QVERIFY(!TrackFilters::matches(*criteria, track));
+        const auto defaults = TrackFilters::normalize({{minimum, -100}, {maximum, -100}});
+        QVERIFY(defaults);
+        QVERIFY(TrackFilters::matches(*defaults, track));
+    } else if (metric != "distance" && metric != "duration") {
+        track.metrics.remove(metric);
+        QVERIFY(!TrackFilters::matches(*criteria, track));
+        const auto defaults = TrackFilters::normalize({{maximum, 0}});
+        QVERIFY(defaults);
+        QVERIFY(TrackFilters::matches(*defaults, track));
+    }
+    const auto lowerOnly = TrackFilters::normalize({{minimum, 10}});
+    const auto upperOnly = TrackFilters::normalize({{maximum, 20}});
+    QVERIFY(lowerOnly && upperOnly);
+    QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*lowerOnly)), lowerOnly);
+    QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*upperOnly)), upperOnly);
+    if (metric == "altitude") track.hasMaximumAltitude = true;
+    setValue(1000);
+    QVERIFY(TrackFilters::matches(*lowerOnly, track));
+    setValue(0);
+    QVERIFY(TrackFilters::matches(*upperOnly, track));
+}
+
+void MapViewTest::smartFilterNonRangeTypes_data()
+{
+    QTest::addColumn<QString>("type");
+    for (const char *type : {"NAME", "DATE_CREATION", "FOLDER", "CITY", "ACTIVITY", "COLOR", "WIDTH", "OTHER"})
+        QTest::newRow(type) << QString::fromLatin1(type);
+}
+
+void MapViewTest::smartFilterNonRangeTypes()
+{
+    QFETCH(QString, type);
+    TrackFilters::Track track;
+    QVariantMap values;
+    if (type == "NAME") { values = {{"name", "RIDE"}}; track.name = "Morning ride"; }
+    else if (type == "DATE_CREATION") {
+        values = {{"fromMillis", qint64(1000)}, {"toMillis", qint64(2000)}};
+        track.hasCreationTime = true; track.creationTime = 1000;
+    } else if (type == "FOLDER") {
+        values = {{"folders", QStringList{"Trips", "Other"}}}; track.fileName = "Trips/sub/ride.gpx";
+    } else if (type == "CITY") { values = {{"cities", QStringList{"Riga", "Paris"}}}; track.city = "Riga"; }
+    else if (type == "ACTIVITY") { values = {{"activities", QStringList{"cycling", "walking"}}}; track.activity = "cycling"; }
+    else if (type == "COLOR") { values = {{"colors", QStringList{"#FF0000", ""}}}; track.color = "#FF0000"; }
+    else if (type == "WIDTH") { values = {{"widths", QStringList{"thin", "wide"}}}; track.width = "thin"; }
+    else { values = {{"visible", true}, {"waypoints", true}, {"vehicleMetrics", true}};
+        track.visible = track.hasWaypoints = track.hasVehicleMetrics = true; }
+    const auto criteria = TrackFilters::normalize(values);
+    QVERIFY(criteria);
+    const auto encoded = AndroidTrackFilters::encode(*criteria);
+    QCOMPARE(encoded.size(), 1);
+    QCOMPARE(encoded.first().toObject().value("filterType").toString(), type);
+    QCOMPARE(AndroidTrackFilters::decode(encoded), criteria);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("folders.json");
+    SmartTrackFolders folders(path);
+    QVERIFY(folders.save({}, "selection", *criteria));
+    SmartTrackFolders reopened(path);
+    QCOMPARE(reopened.criteria("selection"), *criteria);
+    QVERIFY(TrackFilters::matches(*criteria, track));
+    if (type == "NAME") track.name.clear();
+    else if (type == "DATE_CREATION") {
+        track.creationTime = 2000;
+        QVERIFY(TrackFilters::matches(*criteria, track));
+        track.creationTime = 2001;
+    } else if (type == "FOLDER") track.fileName = "Different/ride.gpx";
+    else if (type == "CITY") track.cityKnown = false;
+    else if (type == "ACTIVITY") track.activity.clear();
+    else if (type == "COLOR") track.color = "#00FF00";
+    else if (type == "WIDTH") track.width.clear();
+    else track.hasWaypoints = false;
+    QVERIFY(!TrackFilters::matches(*criteria, track));
+}
+
 void MapViewTest::filtersTracksAndPersistsSmartFolders()
 {
     using namespace MapDownloadFixtures;
@@ -484,8 +642,8 @@ void MapViewTest::filtersTracksAndPersistsSmartFolders()
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(waypointFile)));
     const auto coldFile = directory.filePath(QStringLiteral("Cold.gpx"));
     QVERIFY(writeFile(coldFile, R"(<gpx xmlns:osmand="https://osmand.net"><trk><trkseg>
-        <trkpt lat="56" lon="24"><extensions><osmand:atemp>-2</osmand:atemp><osmand:vm_espeed>900</osmand:vm_espeed></extensions></trkpt>
-        <trkpt lat="56" lon="24.01"><extensions><osmand:atemp>0</osmand:atemp></extensions></trkpt>
+        <trkpt lat="56" lon="24"><extensions><osmand:atemp>-2</osmand:atemp><osmand:hr>120</osmand:hr><osmand:vm_espeed>900</osmand:vm_espeed></extensions></trkpt>
+        <trkpt lat="56" lon="24.01"><extensions><osmand:atemp>0</osmand:atemp><osmand:hr>160</osmand:hr></extensions></trkpt>
         </trkseg></trk></gpx>)"));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(coldFile), "Trips"));
     TrackList list;
@@ -496,15 +654,20 @@ void MapViewTest::filtersTracksAndPersistsSmartFolders()
     QCOMPARE(list.rowCount(), 5);
     list.setCriteria({{"minTemperature", -1}, {"maxTemperature", -1}, {"vehicleMetrics", true}});
     QCOMPARE(list.fileNames(), QStringList{"Trips/Cold.gpx"});
-    list.setCriteria({{"minPeakTemperature", 0}, {"maxPeakTemperature", 0}});
+    list.setCriteria({{"minHeartRate", 140}, {"maxHeartRate", 140},
+                      {"minPeakHeartRate", 160}, {"vehicleMetrics", true}});
     QCOMPARE(list.fileNames(), QStringList{"Trips/Cold.gpx"});
+    list.setCriteria({{"minHeartRate", 140}, {"maxPeakHeartRate", 159}});
+    QVERIFY(list.fileNames().isEmpty());
+    list.setCriteria({{"maxPeakHeartRate", 0}});
+    QCOMPARE(list.rowCount(), 4);
     list.setCriteria({{"name", " MORNING "}, {"folder", "Trips"}});
-    QCOMPARE(list.rowCount(), 2);
+    QCOMPARE(list.rowCount(), 3); // Android FolderTrackFilter uses a raw directory prefix.
     list.setCriteria({{"folder", ""}});
-    QCOMPARE(list.rowCount(), 1);
+    QCOMPARE(list.rowCount(), 5);
 
     const QVariantMap criteria{
-        {"name", "  morning "}, {"folder", "Trips"}, {"from", "2026-03-09"}, {"to", "2026-03-09"},
+        {"name", "  morning "}, {"folder", "Trips/Spring"}, {"from", "2026-03-09"}, {"to", "2026-03-09"},
         {"minDistance", 1500}, {"maxDistance", 2500}, {"minDuration", 120}, {"maxDuration", 120},
         {"minAltitude", 100}, {"maxAltitude", 100}, {"visible", true}, {"waypoints", true}};
     list.setCriteria(criteria);
@@ -518,9 +681,9 @@ void MapViewTest::filtersTracksAndPersistsSmartFolders()
     tracks.setShown(row, true);
     QCOMPARE(list.rowCount(), 1);
     list.setCriteria({{"maxAltitude", 100}});
-    QCOMPARE(list.rowCount(), 2);
+    QCOMPARE(list.rowCount(), 5);
     list.setCriteria({{"maxDuration", 0}, {"maxAltitude", -100}, {"maxDistance", 0}});
-    QCOMPARE(list.rowCount(), 0);
+    QCOMPARE(list.rowCount(), 2);
     list.setCriteria({{"minDistance", 30}, {"maxDistance", 25}});
     QVERIFY(!list.validCriteria());
     QCOMPARE(list.rowCount(), 0);
@@ -573,7 +736,7 @@ QVERIFY(!TrackFilters::normalize({{"fromMillis", 1.5}}));
     QVERIFY(normalizedFolders.has_value());
     QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*normalizedFolders)), normalizedFolders);
     list.setCriteria(*normalizedFolders);
-    QCOMPARE(list.rowCount(), 3);
+    QCOMPARE(list.rowCount(), 4);
     QVERIFY(!list.checkCriteria({{"folders", QStringList{"Trips", "../bad"}}}));
     QVERIFY(!list.checkCriteria({{"folder", "Trips"}, {"folders", QStringList{"Other"}}}));
     const QJsonArray legacyFolders{QJsonObject{{"filterType", "FOLDER"},
@@ -581,6 +744,47 @@ QVERIFY(!TrackFilters::normalize({{"fromMillis", 1.5}}));
     const auto legacyDecoded = AndroidTrackFilters::decode(legacyFolders);
     QVERIFY(legacyDecoded.has_value());
     QCOMPARE(legacyDecoded->value("folders").toStringList(), (QStringList{"Trips", "Missing"}));
+    for (const auto &entry : {qMakePair("CITY", "selectedCities"), qMakePair("COLOR", "selectedColors"),
+                              qMakePair("WIDTH", "selectedWidths")}) {
+        const QJsonArray old{QJsonObject{{"filterType", entry.first}, {entry.second, QJsonArray{"one", "two"}}}};
+        const auto decoded = AndroidTrackFilters::decode(old);
+        QVERIFY(decoded);
+        QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*decoded)), decoded);
+    }
+    const auto crossAlias = AndroidTrackFilters::decode(QJsonArray{QJsonObject{
+        {"filterType", "ACTIVITY"}, {"selectedWidths", QJsonArray{"hiking"}}}});
+    QVERIFY(crossAlias);
+    QCOMPARE(crossAlias->value("activities").toStringList(), (QStringList{"hiking"}));
+    const QJsonArray legacyOther{QJsonObject{{"filterType", "OTHER"}, {"isVisibleOnMap", true},
+                                              {"hasWaypoints", true}, {"hasVM", false}}};
+    const auto legacyFlags = AndroidTrackFilters::decode(legacyOther);
+    QVERIFY(legacyFlags);
+    QCOMPARE(*legacyFlags, (QVariantMap{{"visible", true}, {"waypoints", true}}));
+    QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*legacyFlags)), legacyFlags);
+    QVERIFY(!AndroidTrackFilters::decode(QJsonArray{QJsonObject{{"filterType", "OTHER"},
+                                                                {"hasVM", "true"}}}));
+    const auto modernFlags = AndroidTrackFilters::decode(QJsonArray{QJsonObject{
+        {"filterType", "OTHER"}, {"selectedParams", QJsonArray{}}, {"hasVM", true}}});
+    QVERIFY(modernFlags);
+    QVERIFY(modernFlags->isEmpty());
+    {
+        const auto legacyStore = directory.filePath("legacy-smart-folders.json");
+        const QJsonObject oldFolder{{"folderName", "Legacy"}, {"filters", legacyOther}};
+        QVERIFY(writeFile(legacyStore, QJsonDocument(QJsonObject{
+            {"Legacy", QJsonObject{{"android", oldFolder}, {"criteria", QJsonValue::Null}}}}).toJson()));
+        SmartTrackFolders legacy(legacyStore);
+        QCOMPARE(legacy.criteria("Legacy"), *legacyFlags);
+        QVERIFY(legacy.save("Legacy", "Legacy", {{"visible", true}, {"vehicleMetrics", true}}));
+        SmartTrackFolders reopenedLegacy(legacyStore);
+        QCOMPARE(reopenedLegacy.criteria("Legacy"),
+                 (QVariantMap{{"visible", true}, {"vehicleMetrics", true}}));
+        QFile savedFile(legacyStore);
+        QVERIFY(savedFile.open(QIODevice::ReadOnly));
+        const auto savedFlags = QJsonDocument::fromJson(savedFile.readAll()).object().value("Legacy").toObject()
+                                    .value("android").toObject().value("filters").toArray().first().toObject();
+        QVERIFY(!savedFlags.contains("hasWaypoints"));
+        QVERIFY(!savedFlags.contains("isVisibleOnMap"));
+    }
     const QVariantMap sensorCriteria{{"activities", QStringList{"cycling", "unlisted"}},
                                     {"minSensorSpeed", 1.5}, {"maxHeartRate", 160},
                                     {"minPeakPower", 200}, {"minTemperature", -10}};
@@ -594,13 +798,59 @@ QVERIFY(!TrackFilters::normalize({{"fromMillis", 1.5}}));
                            {"maxPower", 250}, {"avgTemperature", 5}};
     QVERIFY(TrackFilters::matches(*normalizedSensors, sensorTrack));
     sensorTrack.metrics.remove("avgHeartRate");
-    QVERIFY(!TrackFilters::matches(*normalizedSensors, sensorTrack));
+    QVERIFY(TrackFilters::matches(*normalizedSensors, sensorTrack));
     const QVariantMap extraCriteria{{"cities", QStringList{"Riga", "stale"}},
                                     {"colors", QStringList{"#FF0000", ""}},
                                     {"widths", QStringList{"thin"}}, {"vehicleMetrics", true}};
     const auto normalizedExtra = TrackFilters::normalize(extraCriteria);
     QVERIFY(normalizedExtra);
     QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*normalizedExtra)), normalizedExtra);
+    // List alternatives are OR; independent Android filter types and OTHER flags are AND.
+    TrackFilters::Track combined;
+    combined.name = "Morning ride";
+    combined.fileName = "Trips/Spring/ride.gpx";
+    combined.activity = "cycling";
+    combined.city = "Riga";
+    combined.color = "red";
+    combined.width = "thin";
+    combined.visible = combined.hasWaypoints = combined.hasVehicleMetrics = true;
+    combined.date = QDate(2026, 3, 9);
+    combined.metrics.insert("avgPower", 100);
+    const QVariantMap all{{"name", "RIDE"}, {"folders", QStringList{"Other", "Trips"}},
+        {"activities", QStringList{"walking", "cycling"}}, {"cities", QStringList{"Riga", "Paris"}},
+        {"colors", QStringList{"blue", "red"}}, {"widths", QStringList{"thin", "wide"}},
+        {"visible", true}, {"waypoints", true}, {"vehicleMetrics", true},
+        {"from", "2026-03-09"}, {"to", "2026-03-09"}, {"minPower", 100}, {"maxPower", 100}};
+    const auto combinedCriteria = TrackFilters::normalize(all);
+    QVERIFY(combinedCriteria);
+    QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*combinedCriteria)), combinedCriteria);
+    QVERIFY(TrackFilters::matches(*combinedCriteria, combined));
+    const auto rejects = [&](const TrackFilters::Track &candidate) {
+        return !TrackFilters::matches(*combinedCriteria, candidate);
+    };
+    auto changedTrack = combined;
+    changedTrack.name = "walk";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.fileName = "Elsewhere/ride.gpx";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.activity = "running";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.cityKnown = false;
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.color = "green";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.width = "medium";
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.visible = false;
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.hasWaypoints = false;
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.hasVehicleMetrics = false;
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.date = QDate();
+    QVERIFY(rejects(changedTrack));
+    changedTrack = combined; changedTrack.metrics.clear();
+    QVERIFY(rejects(changedTrack));
     TrackFilters::Track extraTrack;
     extraTrack.city = "Riga";
     extraTrack.color = "#FF0000";
@@ -635,6 +885,7 @@ QVERIFY(!TrackFilters::normalize({{"fromMillis", 1.5}}));
     QVERIFY(folders->save({}, "Multiple folders", multiFolders));
     QVERIFY(folders->save({}, "Sensor activity", sensorCriteria));
     QVERIFY(folders->save({}, "Extra", extraCriteria));
+    QVERIFY(folders->save({}, "Combined", *combinedCriteria));
     Favorites backupFavorites(directory.filePath("favorites.gpx"));
     PlaceBackup backup(backupFavorites, tracks);
     const auto archive = QUrl::fromLocalFile(directory.filePath("smart-filters.osf"));
@@ -644,11 +895,13 @@ QVERIFY(!TrackFilters::normalize({{"fromMillis", 1.5}}));
     QVERIFY2(restore.importArchive(archive), qPrintable(restore.error()));
     QCOMPARE(restoredTracks.smartFolders()->criteria("Extra"), *normalizedExtra);
     QCOMPARE(restoredTracks.smartFolders()->criteria("Sensor activity"), *normalizedSensors);
+    QCOMPARE(restoredTracks.smartFolders()->criteria("Combined"), *combinedCriteria);
+    QVERIFY(TrackFilters::matches(restoredTracks.smartFolders()->criteria("Combined"), combined));
     QVERIFY(!folders->save("Walks", "Evenings", criteria));
     QVERIFY(!folders->save("Missing", "New", criteria));
     QVERIFY(folders->save("Walks", "Weekend", criteria));
-    QCOMPARE(folders->names(), (QStringList{"Evenings", "Extra", "Metric ranges", "Multiple folders", "Sensor activity", "Weekend"}));
-    QCOMPARE(changed.count(), 7);
+    QCOMPARE(folders->names(), (QStringList{"Combined", "Evenings", "Extra", "Metric ranges", "Multiple folders", "Sensor activity", "Weekend"}));
+    QCOMPARE(changed.count(), 8);
     {
         Tracks reopened(root.path());
         QCOMPARE(reopened.smartFolders()->names(), folders->names());
@@ -666,7 +919,7 @@ QVERIFY(!TrackFilters::normalize({{"fromMillis", 1.5}}));
     QCOMPARE(list.rowCount(), 0);
     QVERIFY(folders->remove("Weekend"));
     QVERIFY(!folders->remove("Weekend"));
-    QCOMPARE(folders->names(), (QStringList{"Evenings", "Extra", "Metric ranges", "Multiple folders", "Sensor activity"}));
+    QCOMPARE(folders->names(), (QStringList{"Combined", "Evenings", "Extra", "Metric ranges", "Multiple folders", "Sensor activity"}));
     QCOMPARE(tracks.rowCount(), 4);
 
     const QByteArray malformed = QByteArrayLiteral("{\"broken\":{\"minAltitude\":\"x\"}}");
@@ -692,11 +945,13 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(river)));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(coast)));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    engine.setInitialProperties({{QStringLiteral("width"), 480}, {QStringLiteral("height"), 853},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window)
+        window->showFullScreen();
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
     const auto item = [window](const char *name) {
@@ -743,6 +998,20 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 2);
     QTRY_VERIFY(item("smartTrackFolder-River walks") && item("smartTrackFolder-River walks")->isVisible());
     tap("smartTrackFolder-River walks");
+    QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-smart-track-results.png"));
+    tap("filterTracks");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(item("filterTrackName")->property("text").toString(), QStringLiteral("river"));
+    QVERIFY(item("filterTrackName")->setProperty("text", QStringLiteral("coast")));
+    tap("saveSmartTrackFolder");
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QCOMPARE(tracks.smartFolders()->criteria("River walks").value("name").toString(), QStringLiteral("coast"));
+    {
+        Tracks reopened(directory.filePath(QStringLiteral("tracks")));
+        QCOMPARE(reopened.smartFolders()->criteria("River walks").value("name").toString(), QStringLiteral("coast"));
+    }
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
     saveScreenshot(window, QStringLiteral("phone-smart-track-folder.png"));
     tap("deleteSmartTrackFolder");
