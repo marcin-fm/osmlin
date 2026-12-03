@@ -27,13 +27,13 @@ to switch its update source without deleting its data.
 ## Enable publishing
 
 In the GitHub repository, select **GitHub Actions** as the Pages source.
-In **Secrets and variables → Actions**, set the repository secret
-`FLATPAK_GPG_PRIVATE_KEY` to a base64-encoded export of a dedicated,
-noninteractive Flatpak signing key. Set the repository variables
-`FLATPAK_GPG_FINGERPRINT` to its full fingerprint and `FLATPAK_PUBLISH` to `true`.
-Keep the same signing key across releases so existing installations continue
-to trust updates. If the `github-pages` environment restricts deployment
-branches, allow `phase2.5/flatpak`.
+In the `github-pages` deployment environment, set `FLATPAK_GPG_PRIVATE_KEY`
+as a secret containing a base64-encoded export of a dedicated, noninteractive
+Flatpak signing key, and set `FLATPAK_GPG_FINGERPRINT` as a variable containing
+its full fingerprint. In **Secrets and variables → Actions**, set the
+repository variable `FLATPAK_PUBLISH` to `true`. Keep the same signing key
+across releases so existing installations continue to trust updates. If the
+environment restricts deployment branches, allow `phase2.5/flatpak`.
 
 Publishing runs on pushes to `phase2.5/flatpak` after both architecture smoke
 tests pass. Each deployment includes the newest build for both architectures,
