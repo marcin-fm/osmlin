@@ -126,8 +126,15 @@ std::optional<QVariantMap> AndroidTrackFilters::decode(const QJsonArray &filters
                 return std::nullopt;
         } else if (type == folder || type == activity || type == city || type == color || type == width) {
             auto selected = filter.value(selectedItems);
-            if (selected.isUndefined() && type == folder)
-                selected = filter.value(QStringLiteral("selectedFolders"));
+            if (selected.isUndefined()) {
+                // Kotlin's ListTrackFilter accepts every historical serial name
+                // for every list filter, not just the corresponding type.
+                for (const auto &alias : {"selectedFolders", "selectedCities", "selectedColors", "selectedWidths"}) {
+                    selected = filter.value(QLatin1String(alias));
+                    if (!selected.isUndefined())
+                        break;
+                }
+            }
             if (!selected.isArray())
                 return std::nullopt;
             QStringList paths;

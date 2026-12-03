@@ -41,16 +41,16 @@ const Range peakPower{"minPeakPower", "maxPeakPower"};
 const Range avgTemperature{"minTemperature", "maxTemperature", true};
 const Range peakTemperature{"minPeakTemperature", "maxPeakTemperature", true};
 
-struct Metric { const Range *range; const char *key; };
+struct Metric { const Range *range; const char *key; double missing = 0; };
 const Metric metrics[] = {
-    {&movingTime, "movingTime"}, {&averageSpeed, "averageSpeed"},
+    {&movingTime, "movingTime"}, {&averageSpeed, "averageSpeed", -1},
     {&maximumSpeed, "maximumSpeed"}, {&uphill, "uphill"}, {&downhill, "downhill"},
     {&averageAltitude, "averageAltitude"},
-    {&avgSensorSpeed, "avgSensorSpeed"}, {&peakSensorSpeed, "maxSensorSpeed"},
-    {&avgHeartRate, "avgHeartRate"}, {&peakHeartRate, "maxHeartRate"},
-    {&avgCadence, "avgCadence"}, {&peakCadence, "maxCadence"},
-    {&avgPower, "avgPower"}, {&peakPower, "maxPower"},
-    {&avgTemperature, "avgTemperature"}, {&peakTemperature, "maxTemperature"}
+    {&avgSensorSpeed, "avgSensorSpeed", -1}, {&peakSensorSpeed, "maxSensorSpeed"},
+    {&avgHeartRate, "avgHeartRate", -1}, {&peakHeartRate, "maxHeartRate"},
+    {&avgCadence, "avgCadence", -1}, {&peakCadence, "maxCadence"},
+    {&avgPower, "avgPower", -1}, {&peakPower, "maxPower"},
+    {&avgTemperature, "avgTemperature", -1}, {&peakTemperature, "maxTemperature"}
 };
 
 bool validFolder(const QString &folder)
@@ -210,14 +210,14 @@ bool TrackFilters::matches(const QVariantMap &criteria, const Track &track)
     }
     if (criteria.value(QStringLiteral("vehicleMetrics")).toBool() && !track.hasVehicleMetrics)
         return false;
-    if (!track.hasMaximumAltitude && (criteria.contains(altitude.minimum) || criteria.contains(altitude.maximum)))
-        return false;
     if (criteria.contains(folderKey) || criteria.contains(foldersKey)) {
         const auto folders = criteria.contains(folderKey)
             ? QStringList{criteria.value(folderKey).toString()} : criteria.value(foldersKey).toStringList();
+        const auto directory = track.fileName.contains(u'/')
+            ? track.fileName.left(track.fileName.lastIndexOf(u'/')) : QString();
         bool accepted = false;
         for (const auto &folder : folders)
-            accepted |= folder.isEmpty() ? !track.fileName.contains(u'/') : track.fileName.startsWith(folder + u'/');
+            accepted |= directory.startsWith(folder);
         if (!accepted)
             return false;
     }
@@ -234,14 +234,13 @@ bool TrackFilters::matches(const QVariantMap &criteria, const Track &track)
         return false;
     for (const auto &metric : metrics) {
         const auto value = track.metrics.value(QLatin1String(metric.key));
-        if (!value.isValid()) {
-            if (criteria.contains(metric.range->minimum) || criteria.contains(metric.range->maximum))
-                return false;
-        } else if (!inRange(criteria, value.toDouble(), *metric.range)) {
+        // GpxTrackAnalysis uses -1 for an unavailable average speed/sensor
+        // reading, while its absent maxima and other aggregates default to 0.
+        if (!inRange(criteria, value.isValid() ? value.toDouble() : metric.missing, *metric.range)) {
             return false;
         }
     }
     return inRange(criteria, track.distance, distance)
         && inRange(criteria, track.duration, duration)
-        && inRange(criteria, track.maximumAltitude, altitude);
+        && inRange(criteria, track.hasMaximumAltitude ? track.maximumAltitude : -100.0, altitude);
 }

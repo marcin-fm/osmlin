@@ -37,6 +37,7 @@ QJsonArray mergeFilterExtensions(const QJsonArray &original, const QJsonArray &e
                 QStringLiteral("isSelectAllItemsSelected"), QStringLiteral("valueFrom"),
                 QStringLiteral("valueTo"), QStringLiteral("minValue"), QStringLiteral("maxValue"),
                 QStringLiteral("selectedParams"), QStringLiteral("selectedFolders"),
+                QStringLiteral("selectedCities"), QStringLiteral("selectedColors"), QStringLiteral("selectedWidths"),
                 QStringLiteral("isVisibleOnMap"), QStringLiteral("hasWaypoints"), QStringLiteral("hasVM"),
                 QStringLiteral("allItems"), QStringLiteral("allItemsCollection")};
             for (auto it = old.begin(); it != old.end(); ++it) {

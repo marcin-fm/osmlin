@@ -202,6 +202,10 @@ private slots:
     void filtersTrackWithTouch();
     void setsIndividualAndSelectedTrackActivityWithTouch();
     void filtersTracksAndPersistsSmartFolders();
+    void smartFilterRangeTypes_data();
+    void smartFilterRangeTypes();
+    void smartFilterNonRangeTypes_data();
+    void smartFilterNonRangeTypes();
     void managesSmartTrackFoldersWithTouch();
     void persistsTrackVisibilitySelection();
     void stagesTrackVisibilityWithTouch();

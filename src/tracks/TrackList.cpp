@@ -412,11 +412,11 @@ bool TrackList::filterAcceptsRow(int row, const QModelIndex &) const
         const auto created = track.created > 0 ? track.created : track.modified;
         const auto date = created > 0 ? QDateTime::fromMSecsSinceEpoch(created).date() : QDate();
         const auto distance = track.overview.value(QStringLiteral("distance")).toDouble();
-        const auto duration = track.overview.value(QStringLiteral("duration")).toDouble();
+        const auto duration = track.overview.value(QStringLiteral("filterDuration")).toDouble();
         const auto altitude = track.overview.value(QStringLiteral("maxElevation")).toDouble();
         const bool hasElevation = track.overview.value(QStringLiteral("hasElevation")).toBool();
         TrackFilters::Track parameters{file, track.name, date, distance, duration,
-                                       hasElevation ? altitude : -100.0,
+                                       hasElevation ? std::max(-100.0, altitude) : -100.0,
                                        track.shown, !track.waypoints.isEmpty()};
         parameters.activity = track.activity;
         parameters.creationTime = created;
@@ -452,10 +452,8 @@ bool TrackList::filterAcceptsRow(int row, const QModelIndex &) const
                 && track.overview.value(QLatin1String(pair.second)).toDouble() != -1)
                 parameters.metrics.insert(QLatin1String(pair.first), track.overview.value(QLatin1String(pair.first)));
         }
-        if (track.overview.value(QStringLiteral("hasTemperature")).toBool()) {
-            parameters.metrics.insert(QStringLiteral("avgTemperature"), track.overview.value(QStringLiteral("avgTemperature")));
-            parameters.metrics.insert(QStringLiteral("maxTemperature"), track.overview.value(QStringLiteral("maxTemperature")));
-        }
+        parameters.metrics.insert(QStringLiteral("avgTemperature"), track.overview.value(QStringLiteral("filterAvgTemperature"), -1));
+        parameters.metrics.insert(QStringLiteral("maxTemperature"), track.overview.value(QStringLiteral("filterMaxTemperature"), 0));
         return TrackFilters::matches(m_criteria, parameters);
     }
     const auto separator = file.lastIndexOf(u'/');
