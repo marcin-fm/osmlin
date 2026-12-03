@@ -1635,4 +1635,18 @@ void MapViewTest::selectsMapPoiWithTouch()
     QVERIFY2(name.contains(QStringLiteral("Biergarten"), Qt::CaseInsensitive), qPrintable(description));
     QVERIFY(QLineF(panel->property("location").toPointF(), location).length() < 0.00005);
     saveScreenshot(window, QStringLiteral("phone-map-poi.png"));
+
+    OsmAnd::Amenity contact(nullptr);
+    const auto phone = QStringLiteral("+1 234");
+    contact.decodedValuesOverride.insert(QStringLiteral("phone"), phone);
+    QVERIFY(panel->setProperty("osmPoi", OsmPoiEdits::details(contact)));
+    const auto phoneButton = [panel] { return sceneItem(panel, QStringLiteral("poiContact-phone")); };
+    QTRY_VERIFY(phoneButton() && phoneButton()->isVisible());
+    revealControl(phoneButton());
+    QVERIFY(!window->grabWindow().isNull());
+    const auto position = sceneCenter(phoneButton());
+    QGuiApplication::clipboard()->clear();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), phone);
+    QTest::touchEvent(window, touch).release(0, position, window);
 }

@@ -347,6 +347,7 @@ QQC.Pane {
                     return labels[modelData.kind] + ": " + modelData.text
                 }
                 enabled: modelData.choices.some(choice => (choice.url ?? "").length > 0)
+                onPressAndHold: panel.copyRequested(modelData.text)
                 onClicked: {
                     if (modelData.choices.length === 1)
                         Qt.openUrlExternally(modelData.choices[0].url)
