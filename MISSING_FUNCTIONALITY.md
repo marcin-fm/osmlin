@@ -150,7 +150,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Recover linked marker history and ordering after interrupted writes across the marker store and source GPX files.
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [ ] Complete Android track appearance options and batch operations not already available.
-  - [ ] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
+  - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
   - [ ] Complete smart-folder filter support.
     - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
