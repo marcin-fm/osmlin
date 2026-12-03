@@ -15,6 +15,7 @@
 #include "tracks/Tracks.h"
 #include "articles/OfflineArticleText.h"
 
+#include <QAccessible>
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
@@ -261,6 +262,12 @@ void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()
     };
     QTRY_VERIFY(item("wikiArticlePage"));
     auto *page = item("wikiArticlePage");
+    auto *loading = item("wikiArticleLoading");
+    QVERIFY(loading && loading->isVisible());
+    auto *loadingAccessible = QAccessible::queryAccessibleInterface(loading);
+    QVERIFY(loadingAccessible);
+    QCOMPARE(loadingAccessible->text(QAccessible::Name),
+             QStringLiteral("Looking for an offline Wikipedia article"));
     const QVariantMap translation{
         {QStringLiteral("title"), QStringLiteral("Monte Carlo")},
         {QStringLiteral("sections"), OfflineArticleText::sections(
@@ -272,6 +279,12 @@ void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()
     const QVariant translations = QVariantMap{{QStringLiteral("en"), translation}};
     QVERIFY(QMetaObject::invokeMethod(page, "showArticle", Q_ARG(QString, QStringLiteral("en")),
                                       Q_ARG(QVariant, translations)));
+    QTRY_VERIFY(!loading->isVisible());
+    QTRY_VERIFY(item("wikiArticleSectionHeading1") && item("wikiArticleSectionHeading1")->isVisible());
+    auto *headingAccessible = QAccessible::queryAccessibleInterface(item("wikiArticleSectionHeading1"));
+    QVERIFY(headingAccessible);
+    QCOMPARE(headingAccessible->role(), QAccessible::Heading);
+    QCOMPARE(headingAccessible->text(QAccessible::Name), QStringLiteral("History"));
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         auto *target = item(name);

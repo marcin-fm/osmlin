@@ -83,7 +83,9 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         QQC.BusyIndicator {
+            objectName: "wikiArticleLoading"
             Layout.alignment: Qt.AlignHCenter
+            Accessible.name: qsTr("Looking for an offline Wikipedia article")
             visible: page.loading
             running: visible
         }
@@ -187,10 +189,13 @@ Kirigami.ScrollablePage {
             model: page.sections
             delegate: ColumnLayout {
                 id: sectionView
+                required property int index
                 required property var modelData
                 Layout.fillWidth: true
                 Kirigami.Heading {
+                    objectName: "wikiArticleSectionHeading" + sectionView.index
                     Layout.fillWidth: true
+                    Accessible.role: Accessible.Heading
                     visible: text.length > 0
                     text: sectionView.modelData.heading
                     level: Math.max(1, Math.min(5, sectionView.modelData.level))

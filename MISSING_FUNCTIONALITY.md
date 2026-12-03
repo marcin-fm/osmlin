@@ -232,6 +232,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
     - [x] Name the search field for screen readers and let keyboard users move between the query and results and open a result.
     - [x] Name offline map actions by region and identify the active transfer and its cancellation control.
+    - [x] Identify offline Wikipedia lookups and expose article section headings to screen readers.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
