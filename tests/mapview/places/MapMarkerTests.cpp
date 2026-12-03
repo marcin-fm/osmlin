@@ -15,6 +15,9 @@
 #include <QDateTime>
 #include <QLocale>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -672,6 +675,7 @@ void MapViewTest::enablesFavoriteMarkersWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     QVERIFY(window);
+    window->showFullScreen();
     QVERIFY(QTest::qWaitForWindowActive(window));
     auto *action = window->findChild<QObject *>(QStringLiteral("markersAction"));
     QVERIFY(action);
@@ -706,9 +710,44 @@ void MapViewTest::enablesFavoriteMarkersWithTouch()
     auto *undo = window->findChild<QObject *>(QStringLiteral("undoMoveAllMarkersAction"));
     QVERIFY(undo && QMetaObject::invokeMethod(undo, "trigger"));
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("moveAllMarkersToHistoryAction")), "trigger"));
+    // Exercise the toolbar overflow and the actual menu item with touch.
+    const auto findVisible = [](QQuickItem *root, const auto &predicate, const auto &self) -> QQuickItem * {
+        if (root->isVisible() && root->width() > 0 && root->height() > 0 && predicate(root))
+            return root;
+        for (auto *child : root->childItems()) {
+            if (auto *found = self(child, predicate, self))
+                return found;
+        }
+        return nullptr;
+    };
+    const auto moreButton = [&] {
+        return findVisible(window->contentItem(), [](QQuickItem *item) {
+            auto *action = item->property("action").value<QObject *>();
+            return action && action->property("tooltip").toString() == QStringLiteral("More Actions");
+        }, findVisible);
+    };
+    QTRY_VERIFY(moreButton());
+    tap(moreButton());
+    const auto moveAll = [&] {
+        return findVisible(window->contentItem(), [](QQuickItem *item) {
+            return item->property("text").toString() == QStringLiteral("Move all to history")
+                && item->property("action").isValid();
+        }, findVisible);
+    };
+    QTRY_VERIFY(moveAll());
+    saveScreenshot(window, QStringLiteral("phone-marker-bulk-menu.png"));
+    tap(moveAll());
     QTRY_VERIFY(markers.activeMarkers().isEmpty());
-    QVERIFY(QMetaObject::invokeMethod(undo, "trigger"));
+    const auto undoButton = [&] {
+        return findVisible(window->contentItem(), [](QQuickItem *item) {
+            return item->property("text").toString() == QStringLiteral("Undo")
+                && item->property("action").isValid();
+        }, findVisible);
+    };
+    QTRY_VERIFY(undoButton());
+    QTest::qWait(600);
+    saveScreenshot(window, QStringLiteral("phone-marker-bulk-history.png"));
+    tap(undoButton());
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QVERIFY(!favorites.markerPoints(QStringLiteral("Walks")).first().passed);
 }
@@ -742,9 +781,33 @@ void MapViewTest::synchronizesTrackWaypointMarkers()
     }
     {
         Tracks tracks(directory.path());
+        const auto first = tracks.waypoints(0).first();
+        const auto second = tracks.waypoints(0).last();
+        const auto entry = [&](const Tracks::Waypoint &point) {
+            return QJsonObject{{QStringLiteral("favorite"), false},
+                {QStringLiteral("favoriteId"), QString()}, {QStringLiteral("group"), QString()},
+                {QStringLiteral("name"), point.name}, {QStringLiteral("longitude"), point.location.x()},
+                {QStringLiteral("latitude"), point.location.y()}, {QStringLiteral("track"), file},
+                {QStringLiteral("waypoint"), point.index}, {QStringLiteral("before"), point.visitedAt},
+                {QStringLiteral("after"), 0}};
+        };
+        QVERIFY(tracks.setWaypointVisitedAt(0, first.index, 0));
+        QFile journal(bulkPath + QStringLiteral(".history-journal"));
+        QVERIFY(journal.open(QIODevice::WriteOnly));
+        const auto data = QJsonDocument(QJsonObject{{QStringLiteral("version"), 1},
+            {QStringLiteral("transaction"), QStringLiteral("interrupted-undo")},
+            {QStringLiteral("entries"), QJsonArray{entry(first), entry(second)}}}).toJson();
+        QCOMPARE(journal.write(data), data.size());
+        journal.close();
         MapMarkers bulk(bulkPath, nullptr, &tracks);
+        QVERIFY2(bulk.error().isEmpty(), qPrintable(bulk.error()));
+        QCOMPARE(tracks.waypoints(0).first().visitedAt, first.visitedAt);
+        QVERIFY(!QFileInfo::exists(journal.fileName()));
         QVERIFY(bulk.canUndoMoveToHistory());
         QVERIFY(bulk.undoMoveToHistory());
+        MapMarkers undoReopened(bulkPath, nullptr, &tracks);
+        QVERIFY(!undoReopened.canUndoMoveToHistory());
+        QCOMPARE(undoReopened.activeMarkers(), bulk.activeMarkers());
         const auto active = bulk.activeMarkers();
         QCOMPARE(active.size(), bulkBefore.size());
         for (qsizetype i = 0; i < active.size(); ++i) {
@@ -758,6 +821,89 @@ void MapViewTest::synchronizesTrackWaypointMarkers()
         }
         QVERIFY(!tracks.waypoints(0).first().passed);
         QVERIFY(!tracks.waypoints(0).last().passed);
+    }
+    // Simulate process interruption after a source write, both before and
+    // after the marker store's atomic commit.
+    {
+        const auto transaction = QStringLiteral("interrupted-transaction");
+        const qint64 visited = 1700000000000;
+        Tracks tracks(directory.path());
+        const auto point = tracks.waypoints(0).first();
+        const auto secondPoint = tracks.waypoints(0).last();
+        const QJsonObject entry{{QStringLiteral("favorite"), false},
+            {QStringLiteral("favoriteId"), QString()}, {QStringLiteral("group"), QString()},
+            {QStringLiteral("name"), point.name}, {QStringLiteral("longitude"), point.location.x()},
+            {QStringLiteral("latitude"), point.location.y()}, {QStringLiteral("track"), file},
+            {QStringLiteral("waypoint"), point.index}, {QStringLiteral("before"), 0},
+            {QStringLiteral("after"), visited}};
+        auto secondEntry = entry;
+        secondEntry.insert(QStringLiteral("name"), secondPoint.name);
+        secondEntry.insert(QStringLiteral("longitude"), secondPoint.location.x());
+        secondEntry.insert(QStringLiteral("latitude"), secondPoint.location.y());
+        secondEntry.insert(QStringLiteral("waypoint"), secondPoint.index);
+        const auto journalPath = bulkPath + QStringLiteral(".history-journal");
+        const auto writeJournal = [&] {
+            QFile journal(journalPath);
+            if (!journal.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                return false;
+            const auto data = QJsonDocument(QJsonObject{{QStringLiteral("version"), 1},
+                {QStringLiteral("transaction"), transaction},
+                {QStringLiteral("entries"), QJsonArray{entry, secondEntry}}}).toJson();
+            return journal.write(data) == data.size();
+        };
+        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited));
+        QVERIFY(writeJournal());
+        MapMarkers recovered(bulkPath, nullptr, &tracks);
+        QVERIFY2(recovered.error().isEmpty(), qPrintable(recovered.error()));
+        QVERIFY(!tracks.waypoints(0).first().passed);
+        QVERIFY(!QFileInfo::exists(journalPath));
+        QCOMPARE(recovered.activeMarkers().size(), bulkBefore.size());
+
+        QFile store(bulkPath);
+        QVERIFY(store.open(QIODevice::ReadOnly));
+        auto root = QJsonDocument::fromJson(store.readAll()).object();
+        store.close();
+        root.insert(QStringLiteral("historyTransaction"), transaction);
+        QVERIFY(store.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        const auto data = QJsonDocument(root).toJson();
+        QCOMPARE(store.write(data), data.size());
+        store.close();
+        QVERIFY(writeJournal());
+        MapMarkers committed(bulkPath, nullptr, &tracks);
+        QVERIFY2(committed.error().isEmpty(), qPrintable(committed.error()));
+        QCOMPARE(tracks.waypoints(0).first().visitedAt, visited);
+        QCOMPARE(tracks.waypoints(0).last().visitedAt, visited);
+        QVERIFY(!QFileInfo::exists(journalPath));
+        // A conflicting external edit must not be overwritten on recovery.
+        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited + 1000));
+        QVERIFY(tracks.setWaypointVisitedAt(0, secondPoint.index, 0));
+        QVERIFY(writeJournal());
+        MapMarkers conflict(bulkPath, nullptr, &tracks);
+        QVERIFY(!conflict.error().isEmpty());
+        QVERIFY(QFileInfo::exists(journalPath));
+        QCOMPARE(tracks.waypoints(0).first().visitedAt, visited + 1000);
+        QCOMPARE(tracks.waypoints(0).last().visitedAt, qint64(0));
+        QVERIFY(!conflict.add(QStringLiteral("Blocked"), {24, 56}));
+        QVERIFY(tracks.setWaypointVisitedAt(0, point.index, visited));
+        MapMarkers retry(bulkPath, nullptr, &tracks);
+        QVERIFY2(retry.error().isEmpty(), qPrintable(retry.error()));
+        QVERIFY(!QFileInfo::exists(journalPath));
+        QCOMPARE(tracks.waypoints(0).last().visitedAt, visited);
+        QFile badJournal(journalPath);
+        QVERIFY(badJournal.open(QIODevice::WriteOnly));
+        QCOMPARE(badJournal.write("{broken"), qint64(7));
+        badJournal.close();
+        MapMarkers invalid(bulkPath, nullptr, &tracks);
+        QVERIFY(!invalid.error().isEmpty());
+        QVERIFY(!invalid.add(QStringLiteral("Blocked"), {24, 56}));
+        QVERIFY(QFileInfo::exists(journalPath));
+        QVERIFY(badJournal.remove());
+    }
+    // Restore the fixture to its initial state for the other scenarios.
+    {
+        Tracks tracks(directory.path());
+        QVERIFY(tracks.setWaypointVisitedAt(0, tracks.waypoints(0).first().index, 0));
+        QVERIFY(tracks.setWaypointVisitedAt(0, tracks.waypoints(0).last().index, 0));
     }
     {
         Tracks tracks(directory.path());

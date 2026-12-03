@@ -94,6 +94,7 @@ private:
     bool save(QList<Marker> markers);
     bool saveHistoryChange(QList<Marker> markers, const QList<Marker> &changed, qint64 visitedAt);
     bool setLinkedVisitedAt(const Marker &marker, qint64 visitedAt);
+    bool recoverHistoryChange();
     bool save(QList<Marker> markers, const QStringList &groups, const TrackGroups &trackGroups);
     void apply(QList<Marker> markers);
     QList<Marker> synchronizedMarkers(const QStringList &groups, const TrackGroups &trackGroups,
@@ -102,6 +103,7 @@ private:
     bool fail(const QString &message);
 
     QString m_path;
+    QString m_historyTransaction;
     QString m_error;
     Favorites *m_favorites;
     Tracks *m_tracks;
