@@ -840,6 +840,14 @@ void MapViewTest::appliesExternalMapStyleWithTouch()
     tap(QStringLiteral("mapAppearance"));
     tap(QStringLiteral("mapStyleChoice"));
     tap(QStringLiteral("mapStyle-rose-map"));
+    auto *styleChoice = sceneItem(window->contentItem(), QStringLiteral("mapStyleChoice"));
+    QVERIFY(styleChoice);
+    auto *stylePopup = styleChoice->property("popup").value<QObject *>();
+    QVERIFY(stylePopup);
+    QTRY_COMPARE(styleChoice->property("currentValue").toString(), QStringLiteral("rose-map"));
+    QTRY_VERIFY(!stylePopup->property("visible").toBool());
+    QTRY_VERIFY(remove->isVisible() && remove->isEnabled());
+    window->grabWindow();
     tap(QStringLiteral("removeMapStyle"));
     tap(QStringLiteral("confirmRemoveMapStyle"));
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
