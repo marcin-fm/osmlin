@@ -22,6 +22,53 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::rendersRaisedTrackAndRestoresFlatLine()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56.925\" lon=\"24.157\"/>"
+        "<trkpt lat=\"56.927\" lon=\"24.162\"/>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("wall.gpx"), gpx));
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("wall.gpx");
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setShown(row, true));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.1595, 56.926}, 16);
+    map->restoreTilt(45, 45);
+    QTRY_COMPARE(map->zoom(), 16);
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+    QTest::qWait(1000);
+    const auto redPixels = [&] {
+        const auto image = mapImage(window);
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                const QColor color(image.pixel(x, y));
+                if (color.red() > 200 && color.green() < 60 && color.blue() < 60)
+                    ++count;
+            }
+        return count;
+    };
+    const auto flatRed = redPixels();
+    QVERIFY(tracks.setBatchAppearance({"wall.gpx"}, {{"visualization", "fixed_height"},
+        {"fixedHeight", 500.0}, {"wallColor", "solid"}, {"linePosition", "top_bottom"},
+        {"color", "#ff0000"}}));
+    QTRY_VERIFY_WITH_TIMEOUT(redPixels() > flatRed + 1000, 10000);
+    QVERIFY(tracks.setBatchAppearance({"wall.gpx"}, {{"visualization", ""}}));
+    QTRY_VERIFY_WITH_TIMEOUT(redPixels() < flatRed + 1000, 10000);
+}
+
 void MapViewTest::elevationGradientPersistence()
 {
     const QTemporaryDir directory;

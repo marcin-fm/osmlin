@@ -1585,7 +1585,12 @@ private:
         }
         if (m_tracks.isEmpty())
             return;
-        m_trackLines = std::make_shared<OsmAnd::VectorLinesCollection>();
+        const bool raised = std::any_of(m_tracks.cbegin(), m_tracks.cend(), [](const Tracks::Segment &segment) {
+            return !segment.visualization.isEmpty();
+        });
+        // Core adds and removes its flat elevation provider with volumetric
+        // collections, while retaining any provider backed by heightmap data.
+        m_trackLines = std::make_shared<OsmAnd::VectorLinesCollection>(raised);
         m_trackEndpoints = std::make_shared<OsmAnd::MapMarkersCollection>();
         int order = -50000;
         QHash<QString, QPair<quint32, float>> styles;
