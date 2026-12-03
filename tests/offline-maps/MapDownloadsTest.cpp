@@ -211,9 +211,12 @@ void MapDownloadsTest::navigatesCatalogRegions()
         "<region type=\"map\" name=\"Brittany_france_europe_2.obf.zip\"/>"
         "<region type=\"map\" name=\"Unknown_2.obf.zip\"/></osmand_regions>", true)));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(path));
-    downloads.setRegions({{QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
-                          {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"), QStringLiteral("France_europe")},
-                          {QStringLiteral("brittany"), QStringLiteral("france"), QStringLiteral("Brittany"), QStringLiteral("Brittany_france_europe")}});
+    const QList<MapDownloads::Region> regions{
+        {QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
+        {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"), QStringLiteral("France_europe")},
+        {QStringLiteral("brittany"), QStringLiteral("france"), QStringLiteral("Brittany"), QStringLiteral("Brittany_france_europe")},
+    };
+    downloads.setRegions(regions);
     downloads.refresh();
     QTRY_VERIFY(downloads.activity().isEmpty());
     const auto role = [&](const QByteArray &name) { return downloads.roleNames().key(name); };
@@ -244,6 +247,34 @@ void MapDownloadsTest::navigatesCatalogRegions()
     QCOMPARE(downloads.browsePath(), pathToFrance);
     QCOMPARE(regionsChanged.size(), 1);
     QCOMPARE(modelReset.size(), 1);
+
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads browser(directory.path(), QUrl::fromLocalFile(path));
+        browser.setRegions(regions);
+        browser.setSettings(settings);
+        browser.openBrowser();
+        browser.refresh();
+        QTRY_VERIFY(browser.activity().isEmpty());
+        browser.enterRegion(QStringLiteral("europe"));
+        browser.enterRegion(QStringLiteral("france"));
+        QCOMPARE(browser.browsePath(), pathToFrance);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads browser(directory.path(), QUrl::fromLocalFile(path));
+        browser.setRegions(regions);
+        browser.setSettings(settings);
+        browser.openBrowser();
+        browser.refresh();
+        QTRY_VERIFY(browser.activity().isEmpty());
+        QCOMPARE(browser.browsePath(), pathToFrance);
+        QCOMPARE(browser.regionTitle(), QStringLiteral("France"));
+    }
+
     downloads.setRegions({});
     QCOMPARE(downloads.rowCount(), 3);
 }
