@@ -9,7 +9,8 @@
 
 #include <limits>
 
-StorageCopy::Result StorageCopy::copy(const QString &source, const QString &destination, Progress progress)
+StorageCopy::Result StorageCopy::copy(const QString &source, const QString &destination, Progress progress,
+                                      std::function<bool()> shouldContinue)
 {
     const QFileInfo sourceInfo(source);
     const QFileInfo destinationInfo(destination);
@@ -32,6 +33,8 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
                     QDirIterator::Subdirectories);
     const QDir root(from);
     while (it.hasNext()) {
+        if (shouldContinue && !shouldContinue())
+            return {false, true, {}};
         it.next();
         const QFileInfo item = it.fileInfo();
         const auto relative = root.relativeFilePath(item.absoluteFilePath());
@@ -59,6 +62,8 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         return {false, true, {}};
 
     for (const auto &directory : directories) {
+        if (shouldContinue && !shouldContinue())
+            return {false, true, {}};
         if (!QDir(to).mkpath(directory))
             return {false, false, QStringLiteral("Cannot create directory: %1").arg(directory)};
     }

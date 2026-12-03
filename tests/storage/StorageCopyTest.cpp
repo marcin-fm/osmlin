@@ -15,6 +15,7 @@ private slots:
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
     void rejectsInsufficientSpace();
+    void cancelsDuringPreflight();
 };
 
 static void writeFile(const QString &path, const QByteArray &contents)
@@ -104,6 +105,19 @@ void StorageCopyTest::rejectsInsufficientSpace()
     QVERIFY(result.error.contains("insufficient space"));
     QVERIFY(QFile::exists(sparse.fileName()));
     QVERIFY(!QFile::exists(root.path() + "/to/large"));
+}
+
+void StorageCopyTest::cancelsDuringPreflight()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    writeFile(root.path() + "/from/map", "source");
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+                                         {}, [] { return false; });
+    QVERIFY(result.cancelled);
+    QVERIFY(QFile::exists(root.path() + "/from/map"));
+    QVERIFY(!QFile::exists(root.path() + "/to/map"));
 }
 
 QTEST_GUILESS_MAIN(StorageCopyTest)
