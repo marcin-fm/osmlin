@@ -84,6 +84,7 @@ public:
         QString categorySuggestion;
         int matchedWords = 0;
         Source source = Source::Local;
+        QString shareAddress;
 
         bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name) const
         {

@@ -515,7 +515,7 @@ void findStructuredAddresses(OsmAnd::ObfDataInterface &data, const QString &quer
 
         const auto title = street->getName(language, false);
         const auto settlement = street->streetGroup->getName(language, false);
-        add(title, settlement, street->position31, street, matchesSettlement ? 1 : 0);
+        add(title, settlement, street->position31, street, matchesSettlement ? 1 : 0, false);
         if (!number.isEmpty())
             streets.append(std::move(street));
         return false;
@@ -551,7 +551,7 @@ void findStructuredAddresses(OsmAnd::ObfDataInterface &data, const QString &quer
         const auto streetName = street->getName(language, false);
         const auto settlement = street->streetGroup->getName(language, false);
         add(houseMatch->title, MapSearch::tr("%1, %2").arg(streetName, settlement),
-            houseMatch->position, nullptr, 1 + int(houseMatch->match));
+            houseMatch->position, nullptr, 1 + int(houseMatch->match), true);
     }
 }
 
@@ -580,7 +580,7 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                           std::shared_ptr<const OsmAnd::Address> address = nullptr, bool wikipedia = false,
                           int addressMatch = 0, QVariantMap osmPoi = {},
                           MapSearch::Result::Source source = MapSearch::Result::Source::Address,
-                          int nameMatches = -1) {
+                          int nameMatches = -1, bool buildingAddress = false) {
         if (title.isEmpty())
             return;
 
@@ -596,6 +596,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
             duplicate->wikipedia |= wikipedia;
             if (duplicate->osmPoi.isEmpty())
                 duplicate->osmPoi = std::move(osmPoi);
+            if (buildingAddress && duplicate->shareAddress.isEmpty())
+                duplicate->shareAddress = MapSearch::tr("%1 %2").arg(title, detail).trimmed();
             return;
         }
 
@@ -604,6 +606,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                                  OsmAnd::Utilities::distance31(origin, coordinate), prefix, {}, wikipedia, addressMatch,
                                  std::move(osmPoi)};
         result.source = source;
+        if (buildingAddress)
+            result.shareAddress = MapSearch::tr("%1 %2").arg(result.title, result.detail).trimmed();
         const auto words = query.split(addressSeparators, Qt::SkipEmptyParts);
         for (const auto &word : words) {
             const OsmAnd::CollatorStringMatcher matcher(word, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
@@ -715,7 +719,9 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                 ++nameMatches;
         }
         add(address->getName(language, false), detail, address->position31, std::move(next),
-            false, 0, {}, MapSearch::Result::Source::Address, nameMatches);
+            false, 0, {}, MapSearch::Result::Source::Address, nameMatches,
+            address->addressType == OsmAnd::AddressType::Building
+                && static_cast<const OsmAnd::Building &>(*address).street != nullptr);
     };
 
     using GroupType = OsmAnd::ObfAddressStreetGroupType;
@@ -754,9 +760,11 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                                                           OsmAnd::ObfDataTypesMask().set(OsmAnd::ObfDataType::Address));
         findStructuredAddresses(*data, query, language, box, origin, controller,
                                 [&](QString title, QString detail, const auto &position,
-                                    const std::shared_ptr<const OsmAnd::Address> &street, int rank) {
+                                    const std::shared_ptr<const OsmAnd::Address> &street, int rank,
+                                    bool buildingAddress) {
             add(std::move(title), std::move(detail), position,
-                addressMode == MapSearch::Address ? street : nullptr, false, rank);
+                addressMode == MapSearch::Address ? street : nullptr, false, rank, {},
+                MapSearch::Result::Source::Address, -1, buildingAddress);
         });
     }
     if (addressScope && addressScope->addressType == OsmAnd::AddressType::Street
@@ -771,7 +779,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
         data->loadBuildingsFromStreets(streets, nullptr, nullptr, [&](const auto &building) {
             const auto match = matchHouse(*building, query, language);
             if (match.match != HouseMatch::None)
-                add(match.title, streetName, match.position);
+                add(match.title, streetName, match.position, nullptr, false, 0, {},
+                    MapSearch::Result::Source::Address, -1, true);
             else if (matchesAddressWord(*building, nameMatcher))
                 addAddress(building);
             return false;
@@ -921,12 +930,7 @@ QString MapSearch::resultAddress(int row) const
 {
     if (row < 0 || row >= m_results.size())
         return {};
-    const auto &result = m_results.at(row);
-    if (result.source != Result::Source::Address)
-        return {};
-    if (result.addressMatch > 0)
-        return tr("%1 %2").arg(result.title, result.detail);
-    return {};
+    return m_results.at(row).shareAddress;
 }
 
 void MapSearch::setQuery(const QString &query)
