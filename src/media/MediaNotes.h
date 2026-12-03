@@ -26,6 +26,8 @@ class MediaNotes final : public QObject
     Q_PROPERTY(int sortMode READ sortMode WRITE setSortMode NOTIFY sortModeChanged FINAL)
     Q_PROPERTY(bool grouped READ grouped WRITE setGrouped NOTIFY groupedChanged FINAL)
     Q_PROPERTY(bool gridView READ gridView WRITE setGridView NOTIFY gridViewChanged FINAL)
+    Q_PROPERTY(int portraitGridColumns READ portraitGridColumns WRITE setPortraitGridColumns NOTIFY gridColumnsChanged FINAL)
+    Q_PROPERTY(int landscapeGridColumns READ landscapeGridColumns WRITE setLandscapeGridColumns NOTIFY gridColumnsChanged FINAL)
 
 public:
     static constexpr int MinimumZoom = 10;
@@ -52,6 +54,10 @@ public:
     void setGrouped(bool grouped);
     bool gridView() const { return m_gridView; }
     void setGridView(bool gridView);
+    int portraitGridColumns() const;
+    void setPortraitGridColumns(int columns);
+    int landscapeGridColumns() const;
+    void setLandscapeGridColumns(int columns);
     void setFavorites(Favorites *favorites) { m_favorites = favorites; }
 
     Q_INVOKABLE void refresh();
@@ -75,6 +81,7 @@ signals:
     void sortModeChanged();
     void groupedChanged();
     void gridViewChanged();
+    void gridColumnsChanged();
 
 private:
     friend class MediaCapture;

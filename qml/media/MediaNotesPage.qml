@@ -20,6 +20,10 @@ Kirigami.ScrollablePage {
     property var selectedIds: []
     property var collapsedGroups: []
     readonly property bool grouped: mediaNotes.grouped
+    readonly property bool gridPortrait: height >= width
+    readonly property int gridColumns: gridPinch.previewColumns
+        || (gridPortrait ? mediaNotes.portraitGridColumns : mediaNotes.landscapeGridColumns)
+        || (gridPortrait ? 4 : 7)
     readonly property var mediaTypes: ["Photo", "Video", "Audio"]
     readonly property var visibleNotes: {
         const notes = mediaNotes.notes
@@ -82,6 +86,39 @@ Kirigami.ScrollablePage {
         mediaNotes.refresh()
     }
     onSortReferenceChanged: mediaNotes?.setSortReference(sortReference)
+    PinchHandler {
+        id: gridPinch
+        objectName: "mediaGridPinch"
+        parent: page.flickable
+        target: null
+        enabled: page.visible && !page.noteId.length && page.mediaNotes.gridView
+        grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
+        property int startingColumns: 0
+        property int previewColumns: 0
+        property bool portrait: true
+        onActiveChanged: {
+            if (active) {
+                portrait = page.gridPortrait
+                startingColumns = page.gridColumns
+            } else {
+                if (previewColumns && previewColumns !== startingColumns) {
+                    if (portrait)
+                        page.mediaNotes.portraitGridColumns = previewColumns
+                    else
+                        page.mediaNotes.landscapeGridColumns = previewColumns
+                }
+                previewColumns = 0
+            }
+        }
+        onUpdated: {
+            if (active) {
+                const minimum = portrait ? 2 : 4
+                const maximum = portrait ? 5 : 8
+                previewColumns = Math.max(minimum, Math.min(maximum,
+                    Math.round(startingColumns / activeScale)))
+            }
+        }
+    }
     MediaPlayer {
         id: player
         audioOutput: AudioOutput {}
@@ -644,10 +681,9 @@ Kirigami.ScrollablePage {
                     }
                     GridLayout {
                         id: noteLayout
+                        objectName: "mediaNotesGrid"
                         Layout.fillWidth: true
-                        columns: page.mediaNotes.gridView
-                            ? Math.min(5, Math.max(2, Math.floor(mediaGroup.width / (Kirigami.Units.gridUnit * 8))))
-                            : 1
+                        columns: page.mediaNotes.gridView ? page.gridColumns : 1
                         uniformCellWidths: true
                         columnSpacing: Kirigami.Units.smallSpacing
                         Repeater {
