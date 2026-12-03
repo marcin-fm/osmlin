@@ -25,8 +25,8 @@ The source-port phase is complete when every item is checked and the final pass 
   - [ ] Migrate existing data to the chosen location.
     - [x] Copy installed maps, retain the original files, and reopen the new location after restart.
     - [x] Cancel a copy without removing the original files.
-    - [ ] Verify progress and cancellation from the storage settings screen.
-    - [ ] Recover from insufficient space, inaccessible destinations and interrupted moves.
+    - [x] Verify progress and cancellation from the storage settings screen.
+    - [x] Recover from insufficient space, inaccessible destinations and interrupted moves.
     - [ ] Reopen installed maps, tracks, favorites and plugin resources after restart.
   - [x] Select and migrate a separate media-note location while preserving library references.
 - [x] **Provide in-app help** — Android [help screens](../OsmAnd/OsmAnd/src/net/osmand/plus/help/).
