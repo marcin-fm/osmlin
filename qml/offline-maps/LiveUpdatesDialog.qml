@@ -13,6 +13,7 @@ QQC.Dialog {
     required property MapDownloads downloads
     property string fileName
     property string mapTitle
+    property var scheduleStatus: ({})
 
     anchors.centerIn: QQC.Overlay.overlay
     width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
@@ -29,9 +30,17 @@ QQC.Dialog {
     onAccepted: downloads.setLiveUpdatePreferences(fileName, frequency.currentIndex, timeOfDay.currentIndex, wifi.checked)
     onOpened: {
         const preferences = downloads.liveUpdatePreferences(fileName)
+        scheduleStatus = preferences
         frequency.currentIndex = preferences.frequency
         timeOfDay.currentIndex = preferences.timeOfDay
         wifi.checked = preferences.wifiOnly
+    }
+    Connections {
+        target: dialog.downloads
+        function onStateChanged() {
+            if (dialog.opened)
+                dialog.scheduleStatus = dialog.downloads.liveUpdatePreferences(dialog.fileName)
+        }
     }
 
     contentItem: ColumnLayout {
@@ -43,6 +52,24 @@ QQC.Dialog {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             text: dialog.mapTitle
+        }
+        QQC.Label {
+            objectName: "lastSuccessfulLiveUpdate"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            readonly property string dateText: dialog.scheduleStatus.lastSuccessful
+                ? Qt.formatDateTime(dialog.scheduleStatus.lastSuccessful, Locale.ShortFormat) : ""
+            text: dateText.length ? qsTr("Last successful check: %1").arg(dateText)
+                                  : qsTr("No successful checks yet.")
+        }
+        QQC.Label {
+            objectName: "nextScheduledLiveUpdate"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            readonly property string dateText: dialog.scheduleStatus.nextCheck
+                ? Qt.formatDateTime(dialog.scheduleStatus.nextCheck, Locale.ShortFormat) : ""
+            visible: dateText.length > 0
+            text: qsTr("Next scheduled check: %1").arg(dateText)
         }
         QQC.Label {
             Layout.fillWidth: true

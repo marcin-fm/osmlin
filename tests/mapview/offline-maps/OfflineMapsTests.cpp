@@ -1428,6 +1428,11 @@ void MapViewTest::appliesLiveMapUpdateWithTouch()
     saveScreenshot(window, QStringLiteral("phone-live-map-updates.png"));
     tap(QStringLiteral("updateLiveMapButton"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("checkLiveMapButton")));
+    const auto lastCheck = [window] { return sceneItem(window->contentItem(), QStringLiteral("lastSuccessfulLiveUpdate")); };
+    const auto nextCheck = [window] { return sceneItem(window->contentItem(), QStringLiteral("nextScheduledLiveUpdate")); };
+    QTRY_VERIFY(lastCheck() && nextCheck());
+    QCOMPARE(lastCheck()->property("text").toString(), QStringLiteral("No successful checks yet."));
+    QVERIFY(!nextCheck()->isVisible());
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-live-map-schedule.png"));
     tap(QStringLiteral("checkLiveMapButton"));
@@ -1435,6 +1440,7 @@ void MapViewTest::appliesLiveMapUpdateWithTouch()
     QTRY_COMPARE(downloads.installedMaps(), (QList<QUrl>{base, patch}));
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     tap(QStringLiteral("updateLiveMapButton"));
+    QTRY_VERIFY(lastCheck() && lastCheck()->property("text").toString().startsWith(QStringLiteral("Last successful check:")));
     tap(QStringLiteral("liveUpdatesFrequency"));
     tap(QStringLiteral("liveUpdatesFrequency2"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("liveUpdatesWifiOnly")));
@@ -1443,6 +1449,11 @@ void MapViewTest::appliesLiveMapUpdateWithTouch()
     tap(QStringLiteral("saveLiveUpdateSchedule"));
     QTRY_COMPARE(downloads.liveUpdatePreferences(QStringLiteral("Test_region.obf")).value("frequency").toInt(), 2);
     QVERIFY(downloads.liveUpdatePreferences(QStringLiteral("Test_region.obf")).value("wifiOnly").toBool());
+    tap(QStringLiteral("updateLiveMapButton"));
+    QTRY_VERIFY(nextCheck() && nextCheck()->isVisible());
+    QVERIFY(nextCheck()->property("text").toString().startsWith(QStringLiteral("Next scheduled check:")));
+    tap(QStringLiteral("checkLiveMapButton"));
+    QTRY_VERIFY(downloads.activity().isEmpty());
     auto *back = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     waitForLayers(window);

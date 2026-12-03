@@ -106,6 +106,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Stop a scheduled download if Wi-Fi is lost after retrieving the update index.
     - [x] Run due checks without starting a window, using the same installed maps, preferences and retry state.
     - [x] Run due checks from an opt-in Linux user timer while the app is closed, including catch-up after downtime.
+    - [x] Show the last successful check and the next scheduled check for each map.
   - [x] Restore download browsing and let the user retry a failed manual download after restart.
     - [x] Retry a failed manual download after restart.
     - [x] Restore the previous catalog region after restart.

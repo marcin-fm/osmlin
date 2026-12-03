@@ -1040,10 +1040,17 @@ LiveUpdateSchedule::Preferences MapDownloads::livePreferences(const QString &key
 
 QVariantMap MapDownloads::liveUpdatePreferences(const QString &baseMap) const
 {
-    const auto preferences = livePreferences(liveSettingsKey(baseMap));
+    const auto key = liveSettingsKey(baseMap);
+    const auto preferences = livePreferences(key);
+    const auto lastSuccessful = m_settings && !key.isEmpty()
+        ? m_settings->value(key + u"/lastSuccessful").toDateTime() : QDateTime();
+    const auto nextCheck = preferences.frequency != LiveUpdateSchedule::Off
+        ? LiveUpdateSchedule::nextAttempt(readLiveSchedule(key)) : QDateTime();
     return {{QStringLiteral("frequency"), int(preferences.frequency)},
         {QStringLiteral("timeOfDay"), int(preferences.timeOfDay)},
-        {QStringLiteral("wifiOnly"), preferences.wifiOnly}};
+        {QStringLiteral("wifiOnly"), preferences.wifiOnly},
+        {QStringLiteral("lastSuccessful"), lastSuccessful},
+        {QStringLiteral("nextCheck"), nextCheck}};
 }
 
 void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly)
@@ -1435,8 +1442,11 @@ void MapDownloads::finish(QString error, bool transfer)
     m_liveScheduled = false;
     if (m_settings && !check.isEmpty()) {
         const auto preferences = livePreferences(check);
-        const auto next = LiveUpdateSchedule::afterAttempt(QDateTime::currentDateTime(), preferences,
-            readLiveSchedule(check), m_error.isEmpty() && !m_cancelled);
+        const auto now = QDateTime::currentDateTime();
+        const auto successful = m_error.isEmpty() && !m_cancelled;
+        if (successful)
+            m_settings->setValue(check + u"/lastSuccessful", now);
+        const auto next = LiveUpdateSchedule::afterAttempt(now, preferences, readLiveSchedule(check), successful);
         writeLiveSchedule(check, next);
     }
     if (transfer && !m_cancelled && !m_liveOneShot)
