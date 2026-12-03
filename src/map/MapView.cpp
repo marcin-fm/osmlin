@@ -2662,7 +2662,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
     connect(&m_frameRateTimer, &QTimer::timeout, this, [this] {
         const auto elapsed = m_frameRateSample.restart();
         const auto frames = m_renderedFrames->exchange(0, std::memory_order_relaxed);
-        const int rate = elapsed > 0 ? qRound(1000.0 * frames / elapsed) : 0;
+        const double rate = elapsed > 0 ? qRound(10000.0 * frames / elapsed) / 10.0 : 0.0;
         if (rate == m_framesPerSecond)
             return;
         m_framesPerSecond = rate;
@@ -3021,7 +3021,7 @@ void MapView::setMeasureFrameRate(bool enabled)
     } else {
         m_frameRateTimer.stop();
         m_renderedFrames.reset();
-        if (std::exchange(m_framesPerSecond, 0) != 0)
+        if (std::exchange(m_framesPerSecond, 0.0) != 0)
             emit framesPerSecondChanged();
     }
     update();
