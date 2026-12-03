@@ -733,6 +733,7 @@ QVariantList Favorites::favoritesWithMedia(const QUrl &href) const
             [&href](const auto &link) { return link && link->url == href; });
         if (attached) {
             favorites.append(QVariantMap{
+                {QStringLiteral("id"), point->getValues().value(markerId).toString()},
                 {QStringLiteral("name"), point->name},
                 {QStringLiteral("group"), point->type},
                 {QStringLiteral("location"), coordinates(*point)}
@@ -768,6 +769,22 @@ bool Favorites::attachMedia(int row, const QVariantMap &original, const QUrl &hr
     auto document = copyDocument(*m_document);
     document->points[row] = std::move(point);
     return save(std::move(document));
+}
+
+bool Favorites::detachMedia(const QString &favoriteId, const QUrl &href)
+{
+    for (int row = 0; row < rowCount(); ++row) {
+        const auto &source = *m_document->points.at(row);
+        if (source.getValues().value(markerId).toString() != favoriteId || !editableFavorite(source))
+            continue;
+        auto point = copyPoint(source);
+        if (!point->links.removeIf([&href](const auto &link) { return link && link->url == href; }))
+            break;
+        auto document = copyDocument(*m_document);
+        document->points[row] = std::move(point);
+        return save(std::move(document));
+    }
+    return fail(tr("This media attachment is no longer available for editing."));
 }
 
 bool Favorites::editFavorite(int row, const QVariantMap &original, const QString &name,

@@ -159,8 +159,14 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(notes.attachedFavorites(legacy).isEmpty());
     QVERIFY(notes.renameNote(renamed, QStringLiteral("Other")).isEmpty());
     QVERIFY(!notes.removeNote(renamed));
-    // Keep the remaining deletion checks independent of the attachment guard.
-    notes.setFavorites(nullptr);
+    QVERIFY(!notes.detachFromFavorite(renamed, QStringLiteral("missing-favorite")));
+    QCOMPARE(notes.attachedFavorites(renamed), attached);
+    const auto favoriteId = attached.first().toMap().value(QStringLiteral("id")).toString();
+    QVERIFY(!favoriteId.isEmpty());
+    QVERIFY(notes.detachFromFavorite(renamed, favoriteId));
+    QVERIFY(notes.attachedFavorites(renamed).isEmpty());
+    QVERIFY(QFileInfo::exists(QDir(library).filePath(renamed)));
+    QVERIFY(!Favorites(directory.filePath(QStringLiteral("favorites.gpx"))).hasMediaLink(href));
     QCOMPARE(notes.localUrl(renamed).toLocalFile(), QDir(library).filePath(renamed));
     const auto copy = directory.filePath(QStringLiteral("exported.3gp"));
     QVERIFY(!notes.saveCopy(renamed, QUrl(QStringLiteral("https://example.test/export.3gp"))));
@@ -727,6 +733,21 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(notes.attachToFavorite(fileName, 0, favorites.favoriteDetails(0)));
     QTRY_VERIFY(item("mediaAttachedFavorite") && item("mediaAttachedFavorite")->isVisible());
     QCOMPARE(item("mediaAttachedFavorite")->property("text").toString(), QStringLiteral("River crossing · Trip"));
+    revealControl(item("detachMediaFavorite"));
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(item("detachMediaFavorite")));
+    QTRY_VERIFY(item("confirmDetachMediaFavorite") && item("confirmDetachMediaFavorite")->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("confirmDetachMediaFavorite") || !item("confirmDetachMediaFavorite")->isVisible());
+    QCOMPARE(notes.attachedFavorites(fileName).size(), 1);
+    tap(sceneCenter(item("detachMediaFavorite")));
+    QTRY_VERIFY(item("confirmDetachMediaFavorite") && item("confirmDetachMediaFavorite")->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(item("confirmDetachMediaFavorite")));
+    QTRY_VERIFY(notes.attachedFavorites(fileName).isEmpty());
+    QVERIFY(QFileInfo::exists(notes.localUrl(fileName).toLocalFile()));
+    QVERIFY(notes.attachToFavorite(fileName, 0, favorites.favoriteDetails(0)));
+    QTRY_VERIFY(item("mediaAttachedFavorite") && item("mediaAttachedFavorite")->isVisible());
     revealControl(item("mediaAttachedFavorite"));
     QVERIFY(!window->grabWindow().isNull());
     tap(sceneCenter(item("mediaAttachedFavorite")));

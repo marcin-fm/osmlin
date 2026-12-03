@@ -63,6 +63,7 @@ public:
     Q_INVOKABLE bool shareNotes(const QStringList &ids);
     Q_INVOKABLE bool attachToFavorite(const QString &id, int row, const QVariantMap &original);
     Q_INVOKABLE QVariantList attachedFavorites(const QString &id) const;
+    Q_INVOKABLE bool detachFromFavorite(const QString &id, const QString &favoriteId);
     Q_INVOKABLE QString renameNote(const QString &id, const QString &description);
     Q_INVOKABLE bool removeNote(const QString &id);
     Q_INVOKABLE QVariantMap details(const QString &id) const;

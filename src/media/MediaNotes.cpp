@@ -491,6 +491,18 @@ QVariantList MediaNotes::attachedFavorites(const QString &id) const
     return m_favorites->favoritesWithMedia(QUrl(QStringLiteral("osmand://media/") + id));
 }
 
+bool MediaNotes::detachFromFavorite(const QString &id, const QString &favoriteId)
+{
+    if (!m_favorites)
+        return fail(tr("Favorites are unavailable."));
+    if (id.isEmpty() || favoriteId.isEmpty())
+        return fail(tr("Choose a media attachment to detach."));
+    if (!m_favorites->detachMedia(favoriteId, QUrl(QStringLiteral("osmand://media/") + id)))
+        return fail(m_favorites->error());
+    setError({});
+    return true;
+}
+
 QString MediaNotes::renameNote(const QString &id, const QString &description)
 {
     const auto path = notePath(id);

@@ -223,6 +223,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Import and list photo and video notes together.
     - [x] Show the recording date, file format, and formatted size in the note viewer.
     - [x] Show attached favorites in the note viewer and locate them on the map.
+    - [x] Detach a note from a favorite after confirmation while keeping the media file.
 
 ## Accessibility and Linux integration
 

@@ -72,6 +72,7 @@ public:
     Q_INVOKABLE QVariantList mediaAttachmentTargets() const;
     QVariantList favoritesWithMedia(const QUrl &href) const;
     bool attachMedia(int row, const QVariantMap &original, const QUrl &href, const QString &title);
+    bool detachMedia(const QString &favoriteId, const QUrl &href);
     bool hasMediaLink(const QUrl &href) const;
     Q_INVOKABLE bool editFavorite(int row, const QVariantMap &original, const QString &name,
                                   const QString &group, const QString &description,

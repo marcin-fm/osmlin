@@ -247,6 +247,48 @@ Kirigami.ScrollablePage {
         }
     }
 
+    QQC.Dialog {
+        id: detachDialog
+        objectName: "detachMediaFavoriteDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Detach from favorite?")
+        property string mediaId
+        property var favorite: null
+        property string error: ""
+        onAboutToShow: error = ""
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Remove the link to %1? The media file will be kept.")
+                    .arg(detachDialog.favorite?.name ?? "")
+                wrapMode: Text.Wrap
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: detachDialog.error
+                type: Kirigami.MessageType.Error
+            }
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            onRejected: detachDialog.reject()
+            QQC.Button {
+                objectName: "confirmDetachMediaFavorite"
+                text: qsTr("Detach")
+                onClicked: {
+                    if (page.mediaNotes.detachFromFavorite(detachDialog.mediaId, detachDialog.favorite.id))
+                        detachDialog.close()
+                    else
+                        detachDialog.error = page.mediaNotes.error
+                }
+            }
+        }
+    }
+
     FileDialog {
         id: importPicker
         objectName: "importMediaNotePicker"
@@ -455,13 +497,28 @@ Kirigami.ScrollablePage {
             }
             Repeater {
                 model: page.attachedFavorites
-                delegate: QQC.Button {
+                delegate: RowLayout {
+                    id: attachment
                     required property var modelData
-                    objectName: "mediaAttachedFavorite"
                     Layout.fillWidth: true
-                    text: modelData.group ? qsTr("%1 · %2").arg(modelData.name).arg(modelData.group)
-                                          : modelData.name
-                    onClicked: page.mapRequested(modelData.location)
+                    QQC.Button {
+                        objectName: "mediaAttachedFavorite"
+                        Layout.fillWidth: true
+                        text: attachment.modelData.group
+                            ? qsTr("%1 · %2").arg(attachment.modelData.name).arg(attachment.modelData.group)
+                            : attachment.modelData.name
+                        onClicked: page.mapRequested(attachment.modelData.location)
+                    }
+                    QQC.Button {
+                        objectName: "detachMediaFavorite"
+                        text: qsTr("Detach")
+                        Accessible.name: qsTr("Detach from %1").arg(attachment.modelData.name)
+                        onClicked: {
+                            detachDialog.mediaId = page.noteId
+                            detachDialog.favorite = attachment.modelData
+                            detachDialog.open()
+                        }
+                    }
                 }
             }
             QQC.Button {
