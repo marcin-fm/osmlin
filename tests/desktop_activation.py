@@ -2,6 +2,7 @@
 """Two-process activation regression; run inside scripts/test-headless.sh."""
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -45,7 +46,30 @@ with tempfile.TemporaryDirectory(prefix="activation-", dir=os.environ.get("OSMLI
                      ("--check-due-live-updates",)]:
             result = launch(*args)
             assert result.returncode != 0, args
-        print("warm focus request, geo, shortcut, GPX import and malformed/updater rejection passed")
+        # A lock owner which cannot service IPC must not cause another writer.
+        os.kill(owner.pid, signal.SIGSTOP)
+        pending = subprocess.Popen([app, "--shortcut", "my_places"], env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(1)
+        assert pending.poll() is None, "launcher unexpectedly escaped the held lock"
+        owner.kill()
+        owner.wait(timeout=10)
+        assert pending.wait(timeout=10) != 0, "disconnected owner was reported as success"
+        # Stale lock and socket recovery must allow a new GUI owner.
+        owner = subprocess.Popen([app], env=env, stdout=log, stderr=log)
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline:
+            locks = list((root / "config").rglob("storage.lock"))
+            if locks and locks[0].read_text().splitlines()[0] == str(owner.pid):
+                break
+            assert owner.poll() is None, "restarted owner exited"
+            time.sleep(.1)
+        else:
+            raise AssertionError("restarted owner did not acquire the lock")
+        result = launch("--shortcut", "my_places")
+        assert result.returncode == 0, result.stderr.decode(errors="replace")
+        assert owner.poll() is None
+        print("warm focus request, geo, navigation, shortcut, GPX import, malformed/updater rejection, IPC disconnect and restart passed")
     finally:
         owner.terminate()
         try:
