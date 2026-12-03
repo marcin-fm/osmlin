@@ -372,12 +372,11 @@ WeatherForecast::WeatherForecast(QSettings &settings, const QString &downloadDir
         emit busyChanged();
         QTimer::singleShot(0, this, &WeatherForecast::refreshRegionIfDue);
     });
-    if (!path.isEmpty()) {
-        startImport(QUrl::fromLocalFile(path),
-                    currentEntry.value(QStringLiteral("ecmwf"), settings.value(QStringLiteral("weather/ecmwf"))).toBool(),
-                    currentEntry.value(QStringLiteral("requestedTimes"), settings.value(QStringLiteral("weather/requestedTimes"))).toInt(),
-                    legacyRegion);
-    } else {
+    if (path.isEmpty()
+        || !startImport(QUrl::fromLocalFile(path),
+                        currentEntry.value(QStringLiteral("ecmwf"), settings.value(QStringLiteral("weather/ecmwf"))).toBool(),
+                        currentEntry.value(QStringLiteral("requestedTimes"), settings.value(QStringLiteral("weather/requestedTimes"))).toInt(),
+                        legacyRegion)) {
         QTimer::singleShot(0, this, &WeatherForecast::refreshRegionIfDue);
     }
 }
