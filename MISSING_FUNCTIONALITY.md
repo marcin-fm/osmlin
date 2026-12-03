@@ -120,7 +120,7 @@ The source-port phase is complete when every item is checked and the final pass 
     - [ ] Offer matching standard-map and Wikipedia downloads for a destination, including multiple or unavailable region matches.
 - [ ] **Extend route measurement** — Android [measurement tool](../OsmAnd/OsmAnd/src/net/osmand/plus/measurementtool/); osmlin [MeasureRoute](src/routing/MeasureRoute.cpp).
   - [ ] Port remaining Android GPX approximation and snap-to-road controls.
-    - [ ] Allow progress and cancellation without damaging the original track.
+    - [x] Allow progress and cancellation without damaging the original track.
     - [x] Preserve control points and route information when saving the result.
     - [x] Cancel and retry routing without changing the measurement's control points.
 
