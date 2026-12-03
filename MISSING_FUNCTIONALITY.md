@@ -153,6 +153,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
     - [ ] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
+    - [x] Analyze and split an individual segment and select its interval or chart point on the map.
 - [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
   - [x] Handle Android profile conflicts without overwriting personal profiles.
   - [x] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.
@@ -190,6 +191,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Download the named region and its outlying subregions rather than only a map-center area.
   - [ ] Add remaining scheduled refresh and Wi-Fi-only options for regional forecasts.
     - [x] Refresh queued regions with the forecast screen closed.
+    - [x] Resume scheduled regional forecasts at startup when the selected forecast file is missing.
   - [ ] Preserve independently downloaded regions and their prior forecasts through failed updates.
 - [ ] **Extend external sensors** — Android [external sensors](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/externalsensors/); osmlin [CyclingSensor](src/sensors/CyclingSensor.cpp), [HeartRateSensor](src/sensors/HeartRateSensor.cpp).
   - [ ] Add Bluetooth running speed and cadence.
