@@ -124,8 +124,21 @@ int main(int argc, char **argv)
     const QCommandLineOption liveFixtureOption(QStringLiteral("live-update-local-fixture"),
         QObject::tr("Use a loopback HTTP fixture for the one-shot live update check."), QStringLiteral("url"));
     parser.addOption(liveFixtureOption);
+    const QCommandLineOption downloadFixtureOption(QStringLiteral("download-local-fixture"),
+        QObject::tr("Use a loopback HTTP fixture for map downloads."), QStringLiteral("url"));
+    parser.addOption(downloadFixtureOption);
     parser.process(app);
     const bool liveUpdateOnly = parser.isSet(liveUpdateOption);
+    QUrl downloadFixture;
+    if (parser.isSet(downloadFixtureOption)) {
+        downloadFixture = QUrl(parser.value(downloadFixtureOption));
+        if (liveUpdateOnly || downloadFixture.scheme() != u"http"
+            || (downloadFixture.host() != u"127.0.0.1" && downloadFixture.host() != u"::1")
+            || !downloadFixture.userInfo().isEmpty() || downloadFixture.hasQuery() || downloadFixture.hasFragment()) {
+            qCritical("The download fixture must be a loopback HTTP URL used with the graphical app.");
+            return EXIT_FAILURE;
+        }
+    }
     QUrl liveFixture;
     if (parser.isSet(liveFixtureOption)) {
         liveFixture = QUrl(parser.value(liveFixtureOption));
@@ -362,7 +375,13 @@ ApplicationWindow {
         MediaCapture mediaCapture(mediaNotes);
         OnlineRasterSources onlineRasterSources(dataDir.filePath(QStringLiteral("tile-sources.xml")),
                                                 cacheDir.filePath(QStringLiteral("online-tiles")));
-        MapDownloads downloads(dataDir.filePath(QStringLiteral("maps")));
+        MapDownloads downloads(dataDir.filePath(QStringLiteral("maps")),
+            downloadFixture.isEmpty() ? QUrl(QStringLiteral("https://download.osmand.net/get_indexes?gzip"))
+                                      : downloadFixture.resolved(QUrl(QStringLiteral("/get_indexes?gzip"))),
+            downloadFixture.isEmpty() ? QUrl(QStringLiteral("https://download.osmand.net/download"))
+                                      : downloadFixture.resolved(QUrl(QStringLiteral("/download"))),
+            downloadFixture.isEmpty() ? QUrl(QStringLiteral("https://osmand.net/check_live"))
+                                      : downloadFixture.resolved(QUrl(QStringLiteral("/check_live"))));
         downloads.setSettings(settings);
         const auto installed = downloads.installedMaps();
         if (!maps.isEmpty()) {
