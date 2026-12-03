@@ -230,6 +230,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Provide usable feedback when location, compass or speech is unavailable.
     - [ ] Integrate physical vibration on Phosh where supported.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
+    - [x] Name the search field for screen readers and let keyboard users move between the query and results and open a result.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
