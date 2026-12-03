@@ -99,6 +99,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
   - [ ] Fill remaining route, POI, transport and map-detail layer controls.
+    - [x] Select POIs displayed by custom filters and toggle their rendered labels per profile.
+    - [x] Hide transport layers without discarding the selected stops and transport settings.
+    - [x] Save native route symbol class selections and retain raster layer composition across restarts.
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
     - [x] Account for both compressed download and expanded archive space.
