@@ -1305,7 +1305,12 @@ QGeoRectangle Tracks::bounds(int row) const
 
 std::shared_ptr<const OsmAnd::GpxDocument> Tracks::document(int row) const
 {
-    const auto path = managedFilePath(fileName(row));
+    return documentForFile(fileName(row));
+}
+
+std::shared_ptr<const OsmAnd::GpxDocument> Tracks::documentForFile(const QString &fileName) const
+{
+    const auto path = managedFilePath(fileName);
     return path.isEmpty() ? nullptr : Gpx::loadFrom(path);
 }
 

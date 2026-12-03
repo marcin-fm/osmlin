@@ -1520,20 +1520,43 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
     }
     QString problem;
     bool blocked = false;
-    const int trackRow = !file.isEmpty() && tracks ? tracks->rowForFile(file) : -1;
+    auto document = !file.isEmpty() && tracks ? tracks->documentForFile(file) : nullptr;
     const bool canRestoreDestination = validPoint(destination);
-    std::shared_ptr<const OsmAnd::GpxDocument> document;
     if (!valid) {
         problem = tr("Saved navigation data is invalid.");
         blocked = true;
-    } else if (!file.isEmpty() && trackRow < 0 && !canRestoreDestination) {
+    } else if (!file.isEmpty() && !document && !canRestoreDestination) {
         problem = tr("The saved track is unavailable.");
         blocked = true;
     } else if (!fix.isValid()) {
         problem = tr("Waiting for your location.");
     } else {
-        if (trackRow >= 0)
-            document = tracks->document(trackRow);
+        if (document && canRestoreDestination) {
+            const int segment = saved.value(QStringLiteral("segment")).toInt();
+            const int route = saved.value(QStringLiteral("route")).toInt();
+            qsizetype selectedPoints = 0;
+            if (route >= 0) {
+                if (route < document->routes.size())
+                    selectedPoints = document->routes.at(route)->points.size();
+            } else {
+                int index = 0;
+                for (const auto &track : document->tracks) {
+                    for (const auto &entry : track->segments) {
+                        if (segment < 0 || segment == index)
+                            selectedPoints += entry->points.size();
+                        ++index;
+                    }
+                }
+                if (segment < 0 && selectedPoints == 0) {
+                    for (const auto &entry : document->routes)
+                        selectedPoints += entry->points.size();
+                }
+            }
+            // A file can still exist after its selected route/segment was
+            // removed. Use the same destination fallback as a missing file.
+            if (selectedPoints < 2)
+                document.reset();
+        }
         if (!file.isEmpty() && !document && !canRestoreDestination) {
             problem = tr("The saved track could not be opened.");
             blocked = true;
@@ -1861,14 +1884,17 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     }
     const auto &progress = m_latestProgress;
     const auto previousPassedStops = m_passedStops;
-    const auto previousRouteEdge = m_routeEdge;
     if (!progress.offRoute) {
         if (!estimated)
             setRouteEdge(std::max(m_routeEdge, progress.matchedEdge));
         if (followingTrack()) {
-            m_trackRemaining = progress.remaining;
-            if (!estimated && m_routeEdge != previousRouteEdge)
+            // Persist measured progress even within the same edge: a long GPX
+            // segment may otherwise resume far behind the last position.  An
+            // estimated fix must never replace the last measured checkpoint.
+            if (!estimated) {
+                m_trackRemaining = progress.remaining;
                 saveNavigation();
+            }
         } else if (!estimated)
             m_passedStops = std::max(m_passedStops, m_rerouteStopOffset + progress.passedStops);
     }
@@ -2125,7 +2151,7 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
     const double shortRadius = alarmRadius(7);
     const auto &alarms = m_route.alarms;
     QStringList messages;
-    using enum RouteProvider::AlarmType;
+    using AlarmType = RouteProvider::AlarmType;
     for (auto index = m_nextAlarm; index < alarms.size(); ++index) {
         const auto &alarm = alarms.at(index);
         if (m_seenAlarms.contains(index))
@@ -2141,21 +2167,21 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         const double distance = m_progress.distanceToPoint(progress, alarm.first);
         if (distance > longRadius)
             break;
-        const bool shortWarning = alarm.type == TrafficCalming || alarm.type == Hazard;
+        const bool shortWarning = alarm.type == AlarmType::TrafficCalming || alarm.type == AlarmType::Hazard;
         if (shortWarning && distance > shortRadius)
             continue;
         m_seenAlarms.insert(index);
 
         int preference = TrafficWarnings;
         switch (alarm.type) {
-        case SpeedCamera:
-        case RedLightCamera:
+        case AlarmType::SpeedCamera:
+        case AlarmType::RedLightCamera:
             preference = Cameras;
             break;
-        case PedestrianCrossing:
+        case AlarmType::PedestrianCrossing:
             preference = Pedestrians;
             break;
-        case Tunnel:
+        case AlarmType::Tunnel:
             preference = Tunnels;
             break;
         default:

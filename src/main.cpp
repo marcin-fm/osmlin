@@ -631,6 +631,10 @@ ApplicationWindow {
                     QObject::connect(map, &MapView::openedMapsChanged, map, restoreNavigation);
                     QObject::connect(&location, &MapLocation::fixChanged, map, restoreNavigation);
                     restoreNavigation();
+                    // A restored journey needs a location even when no widget
+                    // or other workflow has requested position updates yet.
+                    if (planner->resumePending())
+                        location.startUpdates();
                 }
                 auto *window = engine.rootObjects().constFirst();
                 const bool hasMapLink = link || !navigationUrl.isEmpty();
