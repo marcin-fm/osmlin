@@ -347,7 +347,8 @@ ApplicationWindow {
                 downloads.setWifiConnectionProvider([] { return false; });
             downloads.setSettings(settings);
             QObject::connect(&downloads, &MapDownloads::dueLiveUpdatesFinished, &app, [&] {
-                result = settings.status() == QSettings::NoError ? EXIT_SUCCESS : EXIT_FAILURE;
+                result = settings.status() == QSettings::NoError && !downloads.dueLiveUpdatesFailed()
+                    ? EXIT_SUCCESS : EXIT_FAILURE;
                 app.quit();
             });
             downloads.runDueLiveUpdatesOnce();

@@ -180,6 +180,13 @@ The packaged systemd user timer is opt-in. Enable it with
 15 minutes while the user manager runs; each region keeps its own update and retry
 schedule. For an executable outside systemd’s standard search path, override
 `ExecStart` in a user service drop-in with the installed executable’s absolute path.
+Nothing enables the timer automatically. The user manager must be running; missed
+calendar events are caught up when it starts again. Checks that fail return a
+nonzero service status and retain their scheduled retry; inspect them with
+`systemctl --user status osmlin-live-updates.service` and the user journal.
+An unavailable storage location or a storage lock held by another instance also
+produces a nonzero status. Running the app normally continues to check its own
+schedules independently of whether the background timer is enabled.
 
 ## Upstream
 
