@@ -145,9 +145,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
     - [ ] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
-- [ ] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
-  - [ ] Handle Android profile conflicts without overwriting personal profiles.
-  - [ ] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.
+- [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
+  - [x] Handle Android profile conflicts without overwriting personal profiles.
+  - [x] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.
 
 ## Backup and contributions
 
