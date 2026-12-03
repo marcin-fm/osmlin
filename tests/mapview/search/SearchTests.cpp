@@ -12,6 +12,7 @@
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
 
+#include <QAccessible>
 #include <QClipboard>
 #include <QDateTime>
 #include <QDir>
@@ -471,6 +472,12 @@ void MapViewTest::opensCoordinateResultWithTouch()
     waitForLayers(window);
 
     auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(query);
+    auto *accessibleQuery = QAccessible::queryAccessibleInterface(query);
+    QVERIFY(accessibleQuery);
+    QCOMPARE(accessibleQuery->role(), QAccessible::EditableText);
+    QCOMPARE(accessibleQuery->text(QAccessible::Name),
+             QStringLiteral("Find a place or enter coordinates"));
     auto *touch = QTest::createTouchDevice();
     const auto queryPosition = sceneCenter(query);
     QTest::touchEvent(window, touch).press(0, queryPosition, window);

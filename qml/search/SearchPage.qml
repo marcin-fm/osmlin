@@ -460,6 +460,7 @@ Kirigami.ScrollablePage {
                         return qsTr("Enter a postcode")
                     return qsTr("Find a place or enter coordinates")
                 }
+                Accessible.name: placeholderText
                 text: page.search.query
                 onTextEdited: page.search.query = text
                 onAccepted: focus = false
