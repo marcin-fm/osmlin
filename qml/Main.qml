@@ -482,8 +482,9 @@ Kirigami.ApplicationWindow {
                     text: modelData.name
                     onClicked: {
                         const action = mapActionChooser.actionId
+                        const option = modelData.id
                         mapActionChooser.close()
-                        root.runQuickAction(action, false, undefined, undefined, modelData.id)
+                        root.runQuickAction(action, false, undefined, undefined, option)
                     }
                 }
             }

@@ -228,9 +228,11 @@ void MapViewTest::mapModeQuickActionWithTouch()
                                  {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
+auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+QVERIFY(window && QTest::qWaitForWindowActive(window));
+window->showMaximized();
+QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_VERIFY(map->mapAvailable());
     map->setPalette(MapView::Day);
@@ -287,9 +289,11 @@ void MapViewTest::mapLayerQuickActionsWithTouch()
                                  {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
-    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    QVERIFY(window && QTest::qWaitForWindowActive(window));
-    auto *map = window->findChild<MapView *>();
+auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+QVERIFY(window && QTest::qWaitForWindowActive(window));
+window->showMaximized();
+QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_VERIFY(map->mapAvailable());
     map->setRasterLayersEnabled(true);
@@ -329,8 +333,17 @@ void MapViewTest::mapLayerQuickActionsWithTouch()
     QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
     tap(item("quickActionRun-mapstyle.change"));
     QTRY_VERIFY(item("mapQuickActionChoose-default") && item("mapQuickActionChoose-default")->isVisible());
-    tap(item("mapQuickActionChoose-default"));
-    QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
+    auto *chooser = window->findChild<QObject *>(QStringLiteral("mapQuickActionChooser"));
+    QVERIFY(chooser);
+    QTRY_VERIFY(chooser->property("opened").toBool());
+    auto *defaultChoice = item("mapQuickActionChoose-default");
+    auto *popupItem = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
+    QVERIFY(popupItem);
+    QTRY_VERIFY(QRect(QPoint(0, 0), window->size()).contains(sceneCenter(defaultChoice)));
+    QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(defaultChoice))));
+    tap(defaultChoice);
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+    QTRY_VERIFY2_WITH_TIMEOUT(map->mapStyle() == QStringLiteral("default"), qPrintable(map->mapStyleError()), 5000);
     // A configured local file can disappear after configuration. Keep the
     // current layer intact instead of replacing it with an invalid source.
     profiles.setMapQuickActionChoices("mapoverlay.change", {"local:file:///does-not-exist/tiles.sqlitedb"});
