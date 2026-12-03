@@ -12,6 +12,7 @@
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -484,8 +485,8 @@ void MapViewTest::filtersTracksAndPersistsSmartFolders()
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(waypointFile)));
     const auto coldFile = directory.filePath(QStringLiteral("Cold.gpx"));
     QVERIFY(writeFile(coldFile, R"(<gpx xmlns:osmand="https://osmand.net"><trk><trkseg>
-        <trkpt lat="56" lon="24"><extensions><osmand:atemp>-2</osmand:atemp><osmand:vm_espeed>900</osmand:vm_espeed></extensions></trkpt>
-        <trkpt lat="56" lon="24.01"><extensions><osmand:atemp>0</osmand:atemp></extensions></trkpt>
+        <trkpt lat="56" lon="24"><extensions><osmand:atemp>-2</osmand:atemp><osmand:hr>120</osmand:hr><osmand:vm_espeed>900</osmand:vm_espeed></extensions></trkpt>
+        <trkpt lat="56" lon="24.01"><extensions><osmand:atemp>0</osmand:atemp><osmand:hr>160</osmand:hr></extensions></trkpt>
         </trkseg></trk></gpx>)"));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(coldFile), "Trips"));
     TrackList list;
@@ -498,6 +499,13 @@ void MapViewTest::filtersTracksAndPersistsSmartFolders()
     QCOMPARE(list.fileNames(), QStringList{"Trips/Cold.gpx"});
     list.setCriteria({{"minPeakTemperature", 0}, {"maxPeakTemperature", 0}});
     QCOMPARE(list.fileNames(), QStringList{"Trips/Cold.gpx"});
+    list.setCriteria({{"minHeartRate", 140}, {"maxHeartRate", 140},
+                      {"minPeakHeartRate", 160}, {"vehicleMetrics", true}});
+    QCOMPARE(list.fileNames(), QStringList{"Trips/Cold.gpx"});
+    list.setCriteria({{"minHeartRate", 140}, {"maxPeakHeartRate", 159}});
+    QVERIFY(list.fileNames().isEmpty());
+    list.setCriteria({{"maxPeakHeartRate", 0}});
+    QVERIFY(list.fileNames().isEmpty());
     list.setCriteria({{"name", " MORNING "}, {"folder", "Trips"}});
     QCOMPARE(list.rowCount(), 2);
     list.setCriteria({{"folder", ""}});
@@ -581,6 +589,36 @@ QVERIFY(!TrackFilters::normalize({{"fromMillis", 1.5}}));
     const auto legacyDecoded = AndroidTrackFilters::decode(legacyFolders);
     QVERIFY(legacyDecoded.has_value());
     QCOMPARE(legacyDecoded->value("folders").toStringList(), (QStringList{"Trips", "Missing"}));
+    const QJsonArray legacyOther{QJsonObject{{"filterType", "OTHER"}, {"isVisibleOnMap", true},
+                                              {"hasWaypoints", true}, {"hasVM", false}}};
+    const auto legacyFlags = AndroidTrackFilters::decode(legacyOther);
+    QVERIFY(legacyFlags);
+    QCOMPARE(*legacyFlags, (QVariantMap{{"visible", true}, {"waypoints", true}}));
+    QCOMPARE(AndroidTrackFilters::decode(AndroidTrackFilters::encode(*legacyFlags)), legacyFlags);
+    QVERIFY(!AndroidTrackFilters::decode(QJsonArray{QJsonObject{{"filterType", "OTHER"},
+                                                                {"hasVM", "true"}}}));
+    const auto modernFlags = AndroidTrackFilters::decode(QJsonArray{QJsonObject{
+        {"filterType", "OTHER"}, {"selectedParams", QJsonArray{}}, {"hasVM", true}}});
+    QVERIFY(modernFlags);
+    QVERIFY(modernFlags->isEmpty());
+    {
+        const auto legacyStore = directory.filePath("legacy-smart-folders.json");
+        const QJsonObject oldFolder{{"folderName", "Legacy"}, {"filters", legacyOther}};
+        QVERIFY(writeFile(legacyStore, QJsonDocument(QJsonObject{
+            {"Legacy", QJsonObject{{"android", oldFolder}, {"criteria", QJsonValue::Null}}}}).toJson()));
+        SmartTrackFolders legacy(legacyStore);
+        QCOMPARE(legacy.criteria("Legacy"), *legacyFlags);
+        QVERIFY(legacy.save("Legacy", "Legacy", {{"visible", true}, {"vehicleMetrics", true}}));
+        SmartTrackFolders reopenedLegacy(legacyStore);
+        QCOMPARE(reopenedLegacy.criteria("Legacy"),
+                 (QVariantMap{{"visible", true}, {"vehicleMetrics", true}}));
+        QFile savedFile(legacyStore);
+        QVERIFY(savedFile.open(QIODevice::ReadOnly));
+        const auto savedFlags = QJsonDocument::fromJson(savedFile.readAll()).object().value("Legacy").toObject()
+                                    .value("android").toObject().value("filters").toArray().first().toObject();
+        QVERIFY(!savedFlags.contains("hasWaypoints"));
+        QVERIFY(!savedFlags.contains("isVisibleOnMap"));
+    }
     const QVariantMap sensorCriteria{{"activities", QStringList{"cycling", "unlisted"}},
                                     {"minSensorSpeed", 1.5}, {"maxHeartRate", 160},
                                     {"minPeakPower", 200}, {"minTemperature", -10}};
@@ -692,11 +730,13 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(river)));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(coast)));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    engine.setInitialProperties({{QStringLiteral("width"), 480}, {QStringLiteral("height"), 853},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window)
+        window->showFullScreen();
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
     const auto item = [window](const char *name) {
@@ -743,6 +783,18 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 2);
     QTRY_VERIFY(item("smartTrackFolder-River walks") && item("smartTrackFolder-River walks")->isVisible());
     tap("smartTrackFolder-River walks");
+    QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
+    tap("filterTracks");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(item("filterTrackName")->property("text").toString(), QStringLiteral("river"));
+    QVERIFY(item("filterTrackName")->setProperty("text", QStringLiteral("coast")));
+    tap("saveSmartTrackFolder");
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QCOMPARE(tracks.smartFolders()->criteria("River walks").value("name").toString(), QStringLiteral("coast"));
+    {
+        Tracks reopened(directory.filePath(QStringLiteral("tracks")));
+        QCOMPARE(reopened.smartFolders()->criteria("River walks").value("name").toString(), QStringLiteral("coast"));
+    }
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
     saveScreenshot(window, QStringLiteral("phone-smart-track-folder.png"));
     tap("deleteSmartTrackFolder");

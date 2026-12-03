@@ -447,7 +447,9 @@ bool TrackList::filterAcceptsRow(int row, const QModelIndex &) const
                                  qMakePair("avgHeartRate", "avgHeartRate"), qMakePair("maxHeartRate", "avgHeartRate"),
                                  qMakePair("avgCadence", "avgCadence"), qMakePair("maxCadence", "avgCadence"),
                                  qMakePair("avgPower", "avgPower"), qMakePair("maxPower", "avgPower")}) {
-            if (track.overview.value(QLatin1String(pair.second)).toDouble() != -1)
+            if (track.overview.contains(QLatin1String(pair.second))
+                && track.overview.contains(QLatin1String(pair.first))
+                && track.overview.value(QLatin1String(pair.second)).toDouble() != -1)
                 parameters.metrics.insert(QLatin1String(pair.first), track.overview.value(QLatin1String(pair.first)));
         }
         if (track.overview.value(QStringLiteral("hasTemperature")).toBool()) {
