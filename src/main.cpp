@@ -95,6 +95,9 @@ std::unique_ptr<QTextToSpeech> navigationSpeech(const QString &provider)
 
 int main(int argc, char **argv)
 {
+    // The launcher grants this single-use token to this process, even when it
+    // merely forwards the request to an already-running window.
+    const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");
     // The timer entry point must not require a display server.
     for (int i = 1; i < argc; ++i) {
         if (QByteArray(argv[i]) == "--check-due-live-updates")
@@ -258,6 +261,7 @@ int main(int argc, char **argv)
                 QJsonArray payload;
                 payload.append(QJsonArray::fromStringList(activationArguments));
                 payload.append(QJsonArray::fromStringList(requested));
+                payload.append(QString::fromUtf8(activationToken));
                 socket.write(QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n');
                 if (socket.waitForBytesWritten(5000) && socket.waitForReadyRead(30000)
                     && socket.readAll() == "ok\n")
@@ -622,7 +626,7 @@ int main(int argc, char **argv)
                         location.startUpdates();
                 }
                 auto *window = engine.rootObjects().constFirst();
-                const auto dispatch = [&](bool warm) {
+                const auto dispatch = [&](bool warm, const QByteArray &token = {}) {
                 QStringList importErrors;
                 for (const auto &file : trackFiles) {
                     if (!tracks.importGpx(file))
@@ -674,7 +678,18 @@ int main(int argc, char **argv)
                     if (auto *w = qobject_cast<QWindow *>(window)) {
                         w->show();
                         w->raise();
+                        // Qt Wayland's requestActivate consumes the standard
+                        // launcher token from the environment synchronously.
+                        const auto previousToken = qgetenv("XDG_ACTIVATION_TOKEN");
+                        if (!token.isEmpty())
+                            qputenv("XDG_ACTIVATION_TOKEN", token);
                         w->requestActivate();
+                        if (!token.isEmpty()) {
+                            if (previousToken.isEmpty())
+                                qunsetenv("XDG_ACTIVATION_TOKEN");
+                            else
+                                qputenv("XDG_ACTIVATION_TOKEN", previousToken);
+                        }
                     }
                 }
                 };
@@ -693,8 +708,9 @@ int main(int argc, char **argv)
                                 return;
                             const auto document = QJsonDocument::fromJson(client->readLine());
                             const auto payload = document.array();
-                            bool valid = document.isArray() && payload.size() == 2
-                                && payload.at(0).isArray() && payload.at(1).isArray();
+                            bool valid = document.isArray() && payload.size() == 3
+                                && payload.at(0).isArray() && payload.at(1).isArray()
+                                && payload.at(2).isString();
                             QStringList args, actions;
                             if (valid) {
                                 for (const auto &v : payload.at(0).toArray()) {
@@ -710,7 +726,7 @@ int main(int argc, char **argv)
                                 && (actions.isEmpty() || shortcuts.contains(actions.first()));
                             if (valid && parseInputs(args)) {
                                 requested = actions;
-                                dispatch(true);
+                                dispatch(true, payload.at(2).toString().toUtf8());
                                 client->write("ok\n");
                             } else {
                                 client->write("error\n");
