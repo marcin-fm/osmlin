@@ -322,6 +322,39 @@ void MapViewTest::onlineRoutingEngines()
     run(QStringLiteral("ors"), R"({"error":{"message":"API key required"}})",
         "POST /route/foot-hiking/geojson", false, false);
     run(QStringLiteral("gpx"), "<gpx>broken", "point=2.000000,1.000000", false);
+
+    // The GPX provider can match a downloaded trace against the installed roads.
+    const auto &trace = offline.points;
+    const QList<QUrl> maps{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))};
+    RouteProvider::Options approximation;
+    approximation.onlineRouting = true;
+    approximation.onlineProvider = QStringLiteral("gpx");
+    approximation.onlineGpxApproximate = true;
+    approximation.onlineGpxApproximationProfile = QStringLiteral("car");
+    approximation.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route").arg(server.serverPort());
+    auto future = QtConcurrent::run([maps, trace, approximation] {
+        return RouteProvider::calculate(maps, trace.constFirst(), trace.constLast(),
+                                        QStringLiteral("car"), {}, approximation);
+    });
+    QTRY_VERIFY(server.hasPendingConnections());
+    auto *socket = server.nextPendingConnection();
+    QTRY_VERIFY(socket->canReadLine());
+    QVERIFY(socket->readLine().contains("point="));
+    QByteArray gpx = R"(<gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>)";
+    for (const auto &point : trace) {
+        gpx += "<trkpt lat=\"" + QByteArray::number(point.y(), 'f', 8)
+            + "\" lon=\"" + QByteArray::number(point.x(), 'f', 8) + "\"/>";
+    }
+    gpx += "</trkseg></trk></gpx>";
+    socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(gpx.size())
+                  + "\r\nConnection: close\r\n\r\n" + gpx);
+    socket->flush();
+    QTRY_VERIFY(future.isFinished());
+    const auto matched = future.result();
+    QVERIFY2(matched.error.isEmpty(), qPrintable(matched.error));
+    QCOMPARE(matched.approximationIndices.size(), trace.size());
+    QVERIFY(matched.geometry);
+
     RouteProvider::Options noFallback;
     noFallback.onlineRouting = true;
     noFallback.onlineProvider = QStringLiteral("gpx");
