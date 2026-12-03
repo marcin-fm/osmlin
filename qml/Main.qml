@@ -781,6 +781,8 @@ Kirigami.ApplicationWindow {
         title: "osmlin"
         modal: true
         isMenu: true
+        handleClosedIcon.name: ""
+        handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
         actions: [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
                   measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
                   openMapsAction, weatherAction, travelAction, astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,

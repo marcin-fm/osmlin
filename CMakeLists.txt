@@ -258,7 +258,7 @@ set(osmlin_qml_files
     qml/widgets/DeviceWidgetPanel.qml
     qml/widgets/WidgetsPage.qml
 )
-set(osmlin_qml_resources qml/help/HelpCatalog.js)
+set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg)
 # Keep the Osmlin module flat in both resource bundles while organizing source by feature.
 foreach(source IN LISTS osmlin_qml_files osmlin_qml_resources)
     get_filename_component(resource_name "${source}" NAME)
