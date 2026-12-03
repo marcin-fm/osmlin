@@ -1150,6 +1150,57 @@ void MapViewTest::includesManagedMapsOnRestore()
     QVERIFY(QLineF(map->center(), center).length() < 0.00001);
 }
 
+void MapViewTest::protectsLinkedDownloadedTrackWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto maps = directory.filePath(QStringLiteral("maps"));
+    QVERIFY(QDir().mkpath(maps));
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("tracks"))));
+    const auto track = directory.filePath(QStringLiteral("tracks/test.gpx"));
+    const QByteArray gpx("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    const QByteArray markers("{\"markers\":[{\"trackFile\":\"test.gpx\"}],\"trackGroups\":{\"test.gpx\":[\"test\"]}}");
+    QVERIFY(writeFile(track, gpx));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("markers.json")), markers));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml", "<osmand_regions/>", true)));
+    MapDownloads downloads(maps, QUrl::fromLocalFile(catalog));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        const auto item = [&] { return sceneItem(window->contentItem(), name); };
+        QTRY_VERIFY(item() && item()->isVisible());
+        const auto position = sceneCenter(item());
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("localMapsTab"));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    tap(QStringLiteral("backupRestoreMapButton"));
+    QTRY_VERIFY(!downloads.error().isEmpty());
+    QFile input(track);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    QCOMPARE(input.readAll(), gpx);
+    QFile markerFile(directory.filePath(QStringLiteral("markers.json")));
+    QVERIFY(markerFile.open(QIODevice::ReadOnly));
+    QCOMPARE(markerFile.readAll(), markers);
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-linked-track-backup-refused.png"));
+    delete window;
+    QCoreApplication::processEvents();
+}
+
 void MapViewTest::preservesRasterOnFailedUpdateWithTouch()
 {
     using namespace MapDownloadFixtures;
@@ -1209,6 +1260,10 @@ void MapViewTest::preservesRasterOnFailedUpdateWithTouch()
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QTRY_VERIFY(!downloads.error().isEmpty());
+    auto *errorMessage = window->findChild<QObject *>(QStringLiteral("offlineMapsError"));
+    QVERIFY(errorMessage);
+    QTRY_COMPARE(errorMessage->property("text").toString(), downloads.error());
+    QTest::qWait(500); // Allow the inline-message reveal animation to finish before capturing.
     saveScreenshot(window, QStringLiteral("phone-raster-update-failure.png"));
     QFile retained(installed);
     QVERIFY(retained.open(QIODevice::ReadOnly));

@@ -216,6 +216,8 @@ private slots:
     void smartFilterNonRangeTypes();
     void managesSmartTrackFoldersWithTouch();
     void persistsTrackVisibilitySelection();
+    void refreshesDownloadedTrack();
+    void protectsLinkedDownloadedTrackWithTouch();
     void stagesTrackVisibilityWithTouch();
     void savesActiveMarkersAsGpx();
     void savesMarkerTrackWithTouch();

@@ -396,6 +396,8 @@ int main(int argc, char **argv)
         RoutePlaces routePlaces(settings, profiles, favorites);
         SearchHistory searchHistory(dataDir.filePath(QStringLiteral("search-history.json")), &settings);
         Tracks tracks(dataDir.filePath(QStringLiteral("tracks")));
+        QObject::connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
+        QObject::connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
         QObject::connect(&tracks, &Tracks::tracksRelocated, &profiles, &ApplicationProfiles::relocateQuickActionTracks);
         PlaceBackup placeBackup(favorites, tracks, &profiles);
         placeBackup.setMapDirectory(dataDir.filePath(QStringLiteral("maps")));

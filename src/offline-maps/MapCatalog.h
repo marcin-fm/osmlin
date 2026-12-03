@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QByteArray>
 #include <QString>
 #include <QUrl>
 #include <memory>
@@ -12,11 +13,12 @@ struct InstallControl {
     std::mutex mutex;
     bool cancelled = false;
     bool committed = false;
+    bool protectTrack = false;
     bool cancel();
     bool isCancelled();
 };
 
-enum class Type { Standard, Roads, Contours, Wikipedia, Depth, Travel, StarMap, Font, Hillshade, Slope, Sqlite, DepthContour, GeoTiff };
+enum class Type { Standard, Roads, Contours, Wikipedia, Depth, Travel, StarMap, Font, Hillshade, Slope, Sqlite, DepthContour, GeoTiff, Gpx };
 
 struct Entry {
     QString title;

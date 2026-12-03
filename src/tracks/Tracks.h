@@ -113,6 +113,7 @@ public:
     int saveWaypoints(OsmAnd::GpxDocument &document, const QString &name);
     int saveGeneratedTrack(OsmAnd::GpxDocument &document, const QString &name);
     static bool canImportGpx(const QString &path);
+    void refreshDownloadedTrack(const QUrl &file);
     static bool isValidWidth(const QString &width);
     static QVariantMap routeChart(const OsmAnd::GpxDocument *document);
 

@@ -24,6 +24,7 @@
 #include <OsmAndCore/Data/ObfReader.h>
 #include <OsmAndCore/ITypefaceFinder.h>
 #include <OsmAndCore/SkiaUtilities.h>
+#include <OsmAndCore/GpxDocument.h>
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -35,6 +36,10 @@
 #include <cstdio>
 #include <memory>
 #include <system_error>
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#include <linux/fs.h>
 
 namespace {
 using Archive = std::unique_ptr<archive, decltype(&archive_read_free)>;
@@ -126,6 +131,8 @@ MapCatalog::Type MapCatalog::fileType(const QString &name)
         return Type::Sqlite;
     if (name.endsWith(QLatin1String(".tif"), Qt::CaseInsensitive))
         return Type::GeoTiff;
+    if (name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
+        return Type::Gpx;
     return Type::Standard;
 }
 
@@ -171,6 +178,7 @@ QString MapCatalog::typeLabel(Type type)
     case Type::Sqlite: return tr("Online maps");
     case Type::DepthContour: return tr("Depth contours");
     case Type::GeoTiff: return tr("Elevation maps");
+    case Type::Gpx: return tr("GPX tracks");
     }
     return {};
 }
@@ -236,6 +244,7 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         {QStringLiteral("slope"), Type::Slope},
         {QStringLiteral("sqlite"), Type::Sqlite},
         {QStringLiteral("geotiff"), Type::GeoTiff},
+        {QStringLiteral("gpx"), Type::Gpx},
     };
     Index index;
     QSet<QString> seen;
@@ -249,6 +258,18 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         if ((type != types.cend() || tag == QLatin1String("deleted_map"))
             && attributes.value(QStringLiteral("isHidden")) != QLatin1String("true")) {
             const auto name = attributes.value(QStringLiteral("name")).toString();
+            if (type != types.cend() && *type == Type::Gpx) {
+                static const QRegularExpression gpxName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.gpx\z)"));
+                if (gpxName.match(name).hasMatch() && !seen.contains(name)) {
+                    seen.insert(name);
+                    index.entries.append({fileTitle(name), name, name,
+                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
+                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
+                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::Gpx, false,
+                        attributes.value(QStringLiteral("description")).toString()});
+                }
+                continue;
+            }
             if (type != types.cend() && *type == Type::GeoTiff) {
                 static const QRegularExpression tifName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_.-]*\.tif\z)"));
                 if (tifName.match(name).hasMatch() && !seen.contains(name)) {
@@ -461,6 +482,8 @@ QUrl MapCatalog::downloadUrl(QUrl endpoint, const Entry &entry)
         query.addQueryItem(QStringLiteral("slope"), QStringLiteral("yes"));
     if (entry.type == Type::GeoTiff)
         query.addQueryItem(QStringLiteral("heightmap"), QStringLiteral("yes"));
+    if (entry.type == Type::Gpx)
+        query.addQueryItem(QStringLiteral("gpx"), QStringLiteral("yes"));
     endpoint.setQuery(query);
     return endpoint;
 }
@@ -485,13 +508,14 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         || !(entry.fileName.endsWith(QLatin1String(".obf"))
              || (entry.type == Type::StarMap && entry.fileName.endsWith(QLatin1String(".stardb")))
              || (entry.type == Type::Font && entry.fileName.endsWith(QLatin1String(".otf")))
-             || (entry.type == Type::GeoTiff && entry.fileName.endsWith(QLatin1String(".tif")))
+              || (entry.type == Type::GeoTiff && entry.fileName.endsWith(QLatin1String(".tif")))
+              || (entry.type == Type::Gpx && entry.fileName.endsWith(QLatin1String(".gpx")))
              || ((entry.type == Type::Hillshade || entry.type == Type::Slope || entry.type == Type::Sqlite)
                  && entry.fileName.endsWith(QLatin1String(".sqlitedb")))))
         return tr("The map has an invalid file name.");
 
     const bool raster = entry.type == Type::Hillshade || entry.type == Type::Slope || entry.type == Type::Sqlite;
-    const bool direct = raster || entry.type == Type::GeoTiff;
+    const bool direct = raster || entry.type == Type::GeoTiff || entry.type == Type::Gpx;
     Archive reader(archive_read_new(), &archive_read_free);
     if (entry.incremental || entry.type == Type::StarMap || direct) {
         archive_read_support_format_raw(reader.get());
@@ -625,6 +649,29 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
     } else if (entry.type == Type::GeoTiff) {
         if (!validElevationFile(stagedPath))
             return tr("The download does not contain a readable Web Mercator elevation GeoTIFF.");
+    } else if (entry.type == Type::Gpx) {
+        QFile xmlFile(stagedPath);
+        if (!xmlFile.open(QIODevice::ReadOnly))
+            return tr("The download does not contain a readable GPX track.");
+        QXmlStreamReader xml(&xmlFile);
+        if (!xml.readNextStartElement() || xml.name() != QLatin1String("gpx"))
+            return tr("The download does not contain a readable GPX track.");
+        while (!xml.atEnd())
+            xml.readNext();
+        if (xml.hasError())
+            return tr("The download does not contain a readable GPX track.");
+        const auto gpx = OsmAnd::GpxDocument::loadFrom(stagedPath);
+        bool content = gpx && !gpx->points.isEmpty();
+        if (gpx) {
+            for (const auto &route : gpx->routes)
+                content |= route && !route->points.isEmpty();
+            for (const auto &track : gpx->tracks)
+                if (track)
+                    for (const auto &segment : track->segments)
+                        content |= segment && !segment->points.isEmpty();
+        }
+        if (!content)
+            return tr("The download does not contain a readable GPX track.");
     } else if (entry.type == Type::Font) {
         if (!OsmAnd::ITypefaceFinder::Typeface::fromFile(QFile::encodeName(stagedPath).constData()))
             return tr("The archive does not contain a readable font.");
@@ -638,6 +685,16 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         lock = std::unique_lock<std::mutex>(control->mutex);
         if (control->cancelled)
             return tr("Installation cancelled.");
+    }
+    if (control && control->protectTrack) {
+        // Tracks are editable outside this process. A digest check followed by
+        // rename cannot protect an edit made between those two operations.
+        // Require an explicit move of the old track before installing another.
+        if (syscall(SYS_renameat2, AT_FDCWD, QFile::encodeName(stagedPath).constData(),
+                    AT_FDCWD, QFile::encodeName(targetPath).constData(), RENAME_NOREPLACE) != 0)
+            return tr("The track could not be installed without replacing an existing file.");
+        control->committed = true;
+        return {};
     }
     if (std::rename(QFile::encodeName(stagedPath).constData(), QFile::encodeName(targetPath).constData()) != 0) {
         const auto error = std::error_code(errno, std::generic_category());
