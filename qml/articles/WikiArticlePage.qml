@@ -37,19 +37,25 @@ Kirigami.ScrollablePage {
                 page.linkLookupCancelled()
                 const previous = page.history[page.history.length - 1]
                 page.history = page.history.slice(0, -1)
-                page.translations = previous.translations
-                page.language = previous.language
-                page.placeName = previous.placeName
-                page.loading = false
-                Qt.callLater(function() {
-                    page.flickable.contentY = Math.max(page.flickable.originY,
-                        Math.min(previous.scrollY, page.flickable.originY
-                                 + Math.max(0, page.flickable.contentHeight - page.flickable.height)))
-                })
+                page.restoreArticleState(previous)
             } else {
                 page.closeRequested()
             }
         }
+    }
+
+    function currentArticleState() {
+        return {translations, language, placeName, scrollY: flickable.contentY}
+    }
+
+    function restoreArticleState(previous) {
+        showArticle(previous.language, previous.translations)
+        placeName = previous.placeName
+        Qt.callLater(function() {
+            page.flickable.contentY = Math.max(page.flickable.originY,
+                Math.min(previous.scrollY, page.flickable.originY
+                         + Math.max(0, page.flickable.contentHeight - page.flickable.height)))
+        })
     }
 
     function showArticle(selectedLanguage: string, localTranslations: var) {
@@ -119,9 +125,10 @@ Kirigami.ScrollablePage {
         QQC.ComboBox {
             objectName: "wikiImagePolicy"
             Layout.fillWidth: true
+            visible: page.guide !== null
             Accessible.name: qsTr("Article image downloads")
             model: [qsTr("Images off"), qsTr("Images on"), qsTr("Images on Wi-Fi")]
-            currentIndex: page.guide.imageDownloadPolicy
+            currentIndex: page.guide?.imageDownloadPolicy ?? 0
             onActivated: page.guide.imageDownloadPolicy = currentIndex
         }
         Repeater {
@@ -219,10 +226,7 @@ Kirigami.ScrollablePage {
                         let title
                         try { title = decodeURIComponent(match[2]).replace(/_/g, " ") }
                         catch (e) { return }
-                        page.history = page.history.concat([{translations: page.translations,
-                                                             language: page.language,
-                                                             placeName: page.placeName,
-                                                             scrollY: page.flickable.contentY}])
+                        page.history = page.history.concat([page.currentArticleState()])
                         page.placeName = title
                         page.translations = ({})
                         page.loading = true

@@ -127,8 +127,13 @@ void MapViewTest::readsOfflineArticleWithTouch()
     if (wiki.isEmpty() || base.isEmpty())
         QSKIP("Set OSMLIN_TEST_WIKIPEDIA and OSMLIN_TEST_MONACO to the regional Wikipedia and standard OBF files.");
 
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("travel.ini")), QSettings::IniFormat);
+    TravelGuide guide(settings);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("travelGuide"), QVariant::fromValue(&guide)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -184,6 +189,27 @@ void MapViewTest::readsOfflineArticleWithTouch()
     map->lookupWikipedia({7.427, 43.739}, QStringLiteral("This title is not in the map"));
     QTRY_COMPARE(article.size(), 1);
     QVERIFY(article.first().at(1).toMap().isEmpty());
+
+    auto articleWithLocation = translations;
+    auto english = articleWithLocation.value(QStringLiteral("en")).toMap();
+    english.insert(QStringLiteral("links"), QVariantList{
+        QVariantMap{{QStringLiteral("text"), QStringLiteral("Show Monaco on the map")},
+                    {QStringLiteral("url"), QStringLiteral("geo:43.739,7.427?z=16")}}});
+    articleWithLocation.insert(QStringLiteral("en"), english);
+    auto *wikiPage = item("wikiArticlePage");
+    QVERIFY(QMetaObject::invokeMethod(wikiPage, "showArticle", Q_ARG(QString, QStringLiteral("en")),
+                                      Q_ARG(QVariant, QVariant(articleWithLocation))));
+    QTRY_VERIFY(item("wikiArticleLink0"));
+    revealControl(item("wikiArticleLink0"));
+    tap(sceneCenter(item("wikiArticleLink0")));
+    QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
+    QCOMPARE(item("returnToTravelArticle")->property("text").toString(),
+             QStringLiteral("Return to Wikipedia article"));
+    waitForLayers(window);
+    tap(sceneCenter(item("returnToTravelArticle")));
+    QTRY_VERIFY(item("wikiArticlePage") && item("wikiArticlePage")->isVisible());
+    QCOMPARE(item("wikiArticlePage")->property("translations").toMap(), articleWithLocation);
+    QCOMPARE(item("wikiArticlePage")->property("language").toString(), QStringLiteral("en"));
 }
 
 void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()

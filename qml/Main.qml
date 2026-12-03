@@ -267,6 +267,7 @@ Kirigami.ApplicationWindow {
     property string pendingShortcut: ""
     property var pendingGeoLink: null
     property var travelReturnContext: null
+    property var wikiReturnContext: null
     property int myPlacesTab: profiles?.myPlacesTab ?? 0
     readonly property var orientationModes: [
         { name: qsTr("Manually rotated"), mode: MapView.ManualRotation },
@@ -2144,13 +2145,26 @@ Kirigami.ApplicationWindow {
         WikiArticlePage {
             id: articlePage
             property var travelContext: null
+            property var returnContext: null
             guide: root.travelGuide
-            onCloseRequested: root.pageStack.layers.pop()
+            onCloseRequested: {
+                const travel = articlePage.returnContext ? articlePage.travelContext : null
+                root.pageStack.layers.pop()
+                if (travel)
+                    root.pageStack.layers.push(travelGuidePage, {returnContext: travel})
+            }
             onLinkedArticleRequested: (title, reference) => map.lookupWikipedia(articlePage.location, title, reference)
             onLinkLookupCancelled: map.cancelWikipediaLookup()
             onLinkedLocationRequested: target => {
-                if (articlePage.travelContext)
-                    root.travelReturnContext = articlePage.travelContext
+                root.travelReturnContext = null
+                root.wikiReturnContext = {
+                    placeName: articlePage.placeName,
+                    longitude: articlePage.location.x,
+                    latitude: articlePage.location.y,
+                    travelContext: articlePage.travelContext,
+                    article: articlePage.currentArticleState(),
+                    history: articlePage.history
+                }
                 root.openGeoLink(target)
             }
             onDownloadRequested: {
@@ -2163,6 +2177,12 @@ Kirigami.ApplicationWindow {
                 target: map
                 function onWikipediaLoaded(language, translations) {
                     articlePage.showArticle(language, translations)
+                }
+            }
+            Component.onCompleted: {
+                if (returnContext) {
+                    history = returnContext.history
+                    restoreArticleState(returnContext.article)
                 }
             }
             Component.onDestruction: map.cancelWikipediaLookup()
@@ -4200,15 +4220,27 @@ Kirigami.ApplicationWindow {
             anchors.top: mapMessage.visible ? mapMessage.bottom : parent.top
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.margins: Kirigami.Units.largeSpacing
-            visible: root.travelReturnContext !== null
+            visible: root.travelReturnContext !== null || root.wikiReturnContext !== null
             z: 51
-            text: qsTr("Return to travel article")
+            text: root.wikiReturnContext ? qsTr("Return to Wikipedia article") : qsTr("Return to travel article")
             icon.name: "go-previous"
             onClicked: {
-                const context = root.travelReturnContext
-                root.travelReturnContext = null
                 placePanel.dismiss()
-                root.pageStack.layers.push(travelGuidePage, {returnContext: context})
+                if (root.wikiReturnContext) {
+                    const context = root.wikiReturnContext
+                    root.wikiReturnContext = null
+                    root.pageStack.layers.push(wikipediaPage, {
+                        placeName: context.placeName,
+                        location: Qt.point(context.longitude, context.latitude),
+                        downloadsAvailable: root.downloads !== null,
+                        travelContext: context.travelContext,
+                        returnContext: context
+                    })
+                } else {
+                    const context = root.travelReturnContext
+                    root.travelReturnContext = null
+                    root.pageStack.layers.push(travelGuidePage, {returnContext: context})
+                }
             }
         }
 
