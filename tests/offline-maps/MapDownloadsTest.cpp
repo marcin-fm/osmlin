@@ -1363,6 +1363,14 @@ void MapDownloadsTest::parsesAndFiltersSpecializedMaps()
         QCOMPARE(reopened.rowCount(), 1);
         QCOMPARE(reopened.data(reopened.index(0), reopened.roleNames().key("typeLabel")).toString(),
                  MapCatalog::typeLabel(MapCatalog::Type::DepthContour));
+        reopened.changeLocalMap(QStringLiteral("Sea.obf"), false, MapDownloads::Backup);
+        QVERIFY2(reopened.error().isEmpty(), qPrintable(reopened.error()));
+        QVERIFY(QFileInfo::exists(depthDirectory.filePath(QStringLiteral("backup/Sea.obf"))));
+        reopened.changeLocalMap(QStringLiteral("Sea.obf"), true, MapDownloads::Restore);
+        QVERIFY2(reopened.error().isEmpty(), qPrintable(reopened.error()));
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), mapBytes);
+        installed.close();
     }
     downloads.setCatalogType(int(MapCatalog::Type::Contours));
     QCOMPARE(downloads.rowCount(), 2);
