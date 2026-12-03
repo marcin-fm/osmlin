@@ -63,6 +63,7 @@ class RoutePlanner : public QObject
     Q_PROPERTY(bool guiding READ guiding NOTIFY guidanceChanged FINAL)
     Q_PROPERTY(bool guidancePaused READ guidancePaused NOTIFY guidanceChanged FINAL)
     Q_PROPERTY(bool arrivalPending READ arrivalPending NOTIFY arrivalPendingChanged FINAL)
+    Q_PROPERTY(QString arrivalError READ arrivalError NOTIFY arrivalPendingChanged FINAL)
     Q_PROPERTY(bool resumePending READ resumePending NOTIFY resumePendingChanged FINAL)
     Q_PROPERTY(QString resumeProblem READ resumeProblem NOTIFY resumePendingChanged FINAL)
     Q_PROPERTY(QString guidance READ guidance NOTIFY guidanceChanged FINAL)
@@ -181,6 +182,7 @@ public:
     bool guiding() const;
     bool guidancePaused() const { return m_guidancePaused; }
     bool arrivalPending() const { return m_arrivalPending; }
+    QString arrivalError() const { return m_arrivalError; }
     bool resumePending() const { return m_resumePending; }
     QString resumeProblem() const { return m_resumeProblem; }
     QString guidance() const;
@@ -298,6 +300,7 @@ public:
     Q_INVOKABLE bool exportDirections(const QUrl &file) const;
 
 signals:
+    void intermediateArrived();
     void applicationProfilesChanged();
     void unitsChanged();
     void stateChanged();
@@ -371,6 +374,8 @@ private:
     void setArrivalPending(bool pending);
 
     bool m_arrivalPending = false;
+    QString m_arrivalError;
+    std::optional<RouteProvider::Route> m_arrivalRouteBeforeRecalculation;
 
     QList<QUrl> m_maps;
     QPointF m_start;

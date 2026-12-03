@@ -130,6 +130,7 @@ Kirigami.ApplicationWindow {
         function onGuidanceChanged() { root.updateBackgroundNotifications() }
         function onNavigationChanged() { root.updateBackgroundNotifications() }
         function onRouteChanged() { root.updateBackgroundNotifications() }
+        function onIntermediateArrived() { root.showPassiveNotification(qsTr("Intermediate destination reached.")) }
     }
     Connections {
         target: root.recorder

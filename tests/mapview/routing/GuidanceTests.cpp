@@ -638,31 +638,55 @@ void MapViewTest::tracksRouteProgress()
     QVERIFY(progress.advance(fix(0.003, 0.00295, 0), route, 12).arrived);
 
     // Exercise the planner transitions, not just the geometry counter.
+    QTemporaryDir navigationDirectory;
+    QVERIFY(navigationDirectory.isValid());
+    QSettings navigationSettings(navigationDirectory.filePath(QStringLiteral("route.ini")), QSettings::IniFormat);
     RoutePlanner planner;
+    planner.setSettings(navigationSettings);
     planner.m_route = route;
     planner.m_stops = {{0.003, 0}};
+    planner.m_profile = QStringLiteral("pedestrian");
+    planner.m_end = {0.003, 0.003};
     planner.m_destinationSet = true;
     planner.m_state = RoutePlanner::Ready;
     QSignalSpy speech(&planner, &RoutePlanner::speak);
     QSignalSpy stopped(&planner, &RoutePlanner::stopSpeaking);
+    QSignalSpy intermediate(&planner, &RoutePlanner::intermediateArrived);
     planner.startGuidance();
     planner.updatePosition(fix(0.003, 0.001, 0));
     QCOMPARE(speech.count(), 1);
     QCOMPARE(speech.last().first().toString(), QStringLiteral("Intermediate destination reached."));
     QVERIFY(planner.guiding());
+    QCOMPARE(intermediate.count(), 1);
     QVERIFY(planner.stops().isEmpty());
-    QCOMPARE(planner.nextTarget(), QGeoCoordinate(0, 0)); // Destination not supplied by this fixture.
+    QVERIFY(navigationSettings.value(QStringLiteral("navigation/activeRoute")).toMap()
+                .value(QStringLiteral("stops")).toList().isEmpty());
+    QCOMPARE(planner.nextTarget(), QGeoCoordinate(0.003, 0.003));
+    {
+        // Resume without an offline-map fixture, while preserving the saved stops.
+        auto saved = navigationSettings.value(QStringLiteral("navigation/activeRoute")).toMap();
+        saved.insert(QStringLiteral("profile"), RouteProvider::aircraftProfile);
+        navigationSettings.setValue(QStringLiteral("navigation/activeRoute"), saved);
+        RoutePlanner reopened;
+        reopened.setSettings(navigationSettings);
+        QVERIFY(reopened.resumePending());
+        reopened.restoreNavigation(nullptr, fix(0.003, 0.001, 0));
+        QTRY_VERIFY(reopened.guiding());
+        QVERIFY(reopened.stops().isEmpty());
+        QCOMPARE(reopened.nextTarget(), QGeoCoordinate(0.003, 0.003));
+    }
     planner.updatePosition(fix(0.003, 0.0011, 0));
-    QCOMPARE(speech.count(), 2);
-    QVERIFY(speech.last().first().toString().startsWith(QStringLiteral("Destination in ")));
+    QCOMPARE(intermediate.count(), 1);
+    QCOMPARE(speech.count(), 1);
     planner.updatePosition(fix(0.003, 0.00295, 0));
-    QCOMPARE(speech.count(), 3);
+    QCOMPARE(speech.count(), 2);
     QCOMPARE(speech.last().first().toString(), QStringLiteral("You have arrived."));
+    QVERIFY(!navigationSettings.contains(QStringLiteral("navigation/activeRoute")));
     QCOMPARE(stopped.count(), 2); // Start and destination; no stop after arrival speech.
     planner.updatePosition(fix(0.003, 0.00295, 0));
-    QCOMPARE(speech.count(), 3);
+    QCOMPARE(speech.count(), 2);
     planner.finishArrival();
-    QCOMPARE(speech.count(), 3);
+    QCOMPARE(speech.count(), 2);
 
     RoutePlanner muted;
     muted.m_route = route;
@@ -1368,9 +1392,19 @@ void MapViewTest::resumesActiveNavigation()
     restored.startGuidance();
     restored.updatePosition(arrival);
     QVERIFY(restored.arrivalPending());
+    // A failed continuation must leave the arrived route and its actions available.
+    restored.m_profile = QStringLiteral("car");
+    restored.m_maps.clear();
+    restored.recalculateAfterArrival();
+    QTRY_VERIFY(restored.arrivalPending());
+    QCOMPARE(restored.state(), RoutePlanner::Ready);
+    QVERIFY(!restored.arrivalError().isEmpty());
+    QCOMPARE(restored.nextTarget(), QGeoCoordinate(0.01, 0.02));
+    restored.m_profile = RouteProvider::aircraftProfile;
     restored.finishArrival();
     QCOMPARE(restored.state(), RoutePlanner::Idle);
     QVERIFY(!restored.arrivalPending());
+    QVERIFY(restored.arrivalError().isEmpty());
 
     // Recalculation always resumes, including after a prior paused restore.
     restored.beginTo({0.02, 0.01}, fix);
@@ -1560,20 +1594,68 @@ void MapViewTest::arrivalParkingTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
+    window->showMaximized();
     QVERIFY(QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *planner = map->routePlanner();
-    planner->beginTo({0.02, 0.01}, {});
-    planner->setArrivalPending(true);
+    planner->setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo start(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    const QGeoPositionInfo arrival(QGeoCoordinate(0.01, 0.01995), QDateTime::currentDateTimeUtc());
+    QVERIFY(planner->beginThrough({{0, 0}, {0.01, 0.005}, {0.02, 0.01}}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->startGuidance();
+    planner->updatePosition(QGeoPositionInfo(QGeoCoordinate(0.005, 0.01), QDateTime::currentDateTimeUtc()));
+    QVERIFY(planner->guiding());
+    QVERIFY(planner->stops().isEmpty());
+    QVERIFY(!planner->arrivalPending());
+    planner->updatePosition(arrival);
+    QVERIFY(planner->arrivalPending());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *continuation = sceneItem(window->contentItem(), QStringLiteral("continueAfterArrival"));
+    QTRY_VERIFY(continuation && continuation->isVisible());
+    tap(continuation);
+    QVERIFY(!planner->arrivalPending());
+    planner->startGuidance();
+    planner->updatePosition(arrival);
+    QVERIFY(planner->arrivalPending());
+    planner->m_profile = QStringLiteral("car");
+    emit planner->profileChanged();
+    auto *recalculate = sceneItem(window->contentItem(), QStringLiteral("recalculateAfterArrival"));
+    QTRY_VERIFY(recalculate && recalculate->isVisible());
+    tap(recalculate);
+    QTRY_VERIFY(planner->arrivalPending());
+    QVERIFY(!planner->arrivalError().isEmpty());
+    QCOMPARE(planner->state(), RoutePlanner::Ready);
+    QCOMPARE(planner->nextTarget(), QGeoCoordinate(0.01, 0.02));
+    saveScreenshot(window, QStringLiteral("phone-arrival-recalculate-error.png"));
+    planner->m_profile = RouteProvider::aircraftProfile;
+    emit planner->profileChanged();
+    tap(recalculate);
+    QTRY_VERIFY(planner->guiding());
+    planner->updatePosition(arrival);
+    QVERIFY(planner->arrivalPending());
+    auto *finish = sceneItem(window->contentItem(), QStringLiteral("finishArrival"));
+    QTRY_VERIFY(finish && finish->isVisible());
+    tap(finish);
+    QCOMPARE(planner->state(), RoutePlanner::Idle);
+    planner->beginTo({0.02, 0.01}, start);
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->startGuidance();
+    planner->updatePosition(arrival);
+    QVERIFY(planner->arrivalPending());
+    planner->m_profile = QStringLiteral("car");
+    emit planner->profileChanged();
     auto *button = sceneItem(window->contentItem(), QStringLiteral("findParkingAfterArrival"));
     QTRY_VERIFY(button && button->isVisible());
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-arrival-parking.png"));
-    auto *touch = QTest::createTouchDevice();
-    const auto point = sceneCenter(button);
-    QTest::touchEvent(window, touch).press(0, point, window);
-    QTest::touchEvent(window, touch).release(0, point, window);
+    tap(button);
     QTRY_COMPARE(map->search()->category(), QStringLiteral("parking"));
     QVERIFY(!planner->arrivalPending());
 }
