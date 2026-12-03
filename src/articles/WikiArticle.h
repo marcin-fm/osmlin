@@ -7,7 +7,7 @@
 
 #include <memory>
 
-namespace OsmAnd { class Amenity; class IObfsCollection; }
+namespace OsmAnd { class Amenity; class IObfsCollection; class IQueryController; }
 
 namespace WikiArticle {
 
@@ -32,6 +32,7 @@ Article fromTags(const QHash<QString, QString> &tags, const QHash<QString, QStri
                  const QString &title, const QString &preferredLanguage);
 Article find(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
              const QPointF &location, const QString &title, const QString &language,
-             const QString &reference = {});
+             const QString &reference = {},
+             const std::shared_ptr<const OsmAnd::IQueryController> &controller = {});
 
 }

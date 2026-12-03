@@ -75,6 +75,7 @@
 #include <OsmAndCore/Map/WeatherRasterLayerProvider.h>
 #include <OsmAndCore/Map/WeatherDataConverter.h>
 #include <OsmAndCore/ObfsCollection.h>
+#include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/SkiaUtilities.h>
 #include <OsmAndCore/Utilities.h>
 #include <gdal_priv.h>
@@ -2788,6 +2789,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
 
 MapView::~MapView()
 {
+    cancelWikipediaLookup();
     m_linkedRoadWorker.waitForFinished();
     for (auto *watcher : std::as_const(m_wikipediaWorkers))
         watcher->waitForFinished();
@@ -4433,8 +4435,10 @@ void MapView::showTransitLeg(int index)
 
 void MapView::lookupWikipedia(const QPointF &location, const QString &title, const QString &reference)
 {
-    const auto request = ++m_wikipediaRequest;
+    cancelWikipediaLookup();
+    const auto request = m_wikipediaRequest;
     const auto generation = m_generation;
+    m_wikipediaController = std::make_shared<OsmAnd::SimpleQueryController>();
     auto *watcher = new QFutureWatcher<WikiArticle::Article>(this);
     m_wikipediaWorkers.append(watcher);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, request, generation] {
@@ -4443,6 +4447,7 @@ void MapView::lookupWikipedia(const QPointF &location, const QString &title, con
         if (request != m_wikipediaRequest || generation != m_generation)
             return;
 
+        m_wikipediaController.reset();
         const auto article = watcher->result();
         QVariantMap translations;
         for (auto it = article.translations.cbegin(); it != article.translations.cend(); ++it) {
@@ -4456,12 +4461,17 @@ void MapView::lookupWikipedia(const QPointF &location, const QString &title, con
         emit wikipediaLoaded(article.language, translations);
     });
     watcher->setFuture(QtConcurrent::run(WikiArticle::find, m_collection, location, title,
-                                       QLocale().name().section(QLatin1Char('_'), 0, 0), reference));
+                                       QLocale().name().section(QLatin1Char('_'), 0, 0), reference,
+                                       m_wikipediaController));
 }
 
 void MapView::cancelWikipediaLookup()
 {
     ++m_wikipediaRequest;
+    if (m_wikipediaController) {
+        m_wikipediaController->abort();
+        m_wikipediaController.reset();
+    }
 }
 
 void MapView::lookupTransitStop(const QPointF &location, const QString &id)
@@ -4673,6 +4683,7 @@ void MapView::requestMaps(const QList<QUrl> &urls, float restoredZoom, bool disc
     m_discardPrevious = discardPrevious;
     clearRuler();
     const bool alreadyLoading = mapsLoading();
+    cancelWikipediaLookup();
     ++m_generation;
     if (!alreadyLoading)
         emit mapsLoadingChanged();

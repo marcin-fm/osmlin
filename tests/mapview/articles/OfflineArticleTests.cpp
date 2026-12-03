@@ -1,4 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/ObfsCollection.h>
+#include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Utilities.h>
 
 #include "MapViewTest.h"
@@ -186,6 +188,18 @@ void MapViewTest::readsOfflineArticleWithTouch()
     map->lookupWikipedia({7.434, 43.747}, QStringLiteral("A different name"), QStringLiteral("en:Monte_Carlo"));
     QTRY_COMPARE(article.size(), 1);
     QVERIFY(!article.takeFirst().at(1).toMap().isEmpty());
+    const auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    collection->addFile(wiki);
+    const QPointF monteCarlo(7.434, 43.747);
+    const auto title = QStringLiteral("Monte Carlo");
+    const auto language = QStringLiteral("en");
+    const auto reference = QStringLiteral("en:Monte_Carlo");
+    const auto controller = std::make_shared<OsmAnd::SimpleQueryController>();
+    controller->abort();
+    QVERIFY(WikiArticle::find(collection, monteCarlo, title, language, reference, controller)
+                .translations.isEmpty());
+    QVERIFY(!WikiArticle::find(collection, monteCarlo, title, language, reference)
+                 .translations.isEmpty());
     map->lookupWikipedia({7.427, 43.739}, QStringLiteral("This title is not in the map"));
     QTRY_COMPARE(article.size(), 1);
     QVERIFY(article.first().at(1).toMap().isEmpty());
@@ -210,6 +224,10 @@ void MapViewTest::readsOfflineArticleWithTouch()
     QTRY_VERIFY(item("wikiArticlePage") && item("wikiArticlePage")->isVisible());
     QCOMPARE(item("wikiArticlePage")->property("translations").toMap(), articleWithLocation);
     QCOMPARE(item("wikiArticlePage")->property("language").toString(), QStringLiteral("en"));
+
+    map->lookupWikipedia(monteCarlo, title, reference);
+    QVERIFY(window->close());
+    QTRY_VERIFY(!window->isVisible());
 }
 
 void MapViewTest::browsesWikipediaContentsAndLinksWithTouch()

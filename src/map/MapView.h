@@ -40,6 +40,7 @@ class OnlineRasterSources;
 namespace OsmAnd {
 class IMapStyle;
 class OnlineRasterMapLayerProvider;
+class SimpleQueryController;
 }
 
 Q_MOC_INCLUDE("map/OnlineRasterSources.h")
@@ -644,6 +645,7 @@ private:
     quint64 m_routeRevision = 0;
     std::shared_ptr<const OsmAnd::IObfsCollection> m_collection;
     quint64 m_wikipediaRequest = 0;
+    std::shared_ptr<OsmAnd::SimpleQueryController> m_wikipediaController;
     QList<QFutureWatcher<WikiArticle::Article> *> m_wikipediaWorkers;
     quint64 m_stopRequest = 0;
     TransportStops::Stop m_stop;

@@ -8,6 +8,7 @@
 #include <OsmAndCore/Data/Amenity.h>
 #include <OsmAndCore/ICoreResourcesProvider.h>
 #include <OsmAndCore/IObfsCollection.h>
+#include <OsmAndCore/IQueryController.h>
 #include <OsmAndCore/ObfDataInterface.h>
 #include <OsmAndCore/Utilities.h>
 #include <QGeoCoordinate>
@@ -169,10 +170,12 @@ WikiArticle::Article WikiArticle::fromTags(const QHash<QString, QString> &tags,
 
 WikiArticle::Article WikiArticle::find(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
                                       const QPointF &location, const QString &title, const QString &language,
-                                      const QString &reference)
+                                      const QString &reference,
+                                      const std::shared_ptr<const OsmAnd::IQueryController> &controller)
 {
     constexpr double radius = 150;
-    if (!collection || !QGeoCoordinate(location.y(), location.x()).isValid())
+    if (!collection || !QGeoCoordinate(location.y(), location.x()).isValid()
+        || (controller && controller->isAborted()))
         return {};
 
     const auto origin = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
@@ -216,9 +219,13 @@ WikiArticle::Article WikiArticle::find(const std::shared_ptr<const OsmAnd::IObfs
             return false;
         };
     if (hasLink) {
-        data->scanAmenitiesByName(wantedTitle, nullptr, &origin, nullptr, nullptr, &categories, nullptr, visit);
+        data->scanAmenitiesByName(wantedTitle, nullptr, &origin, nullptr, nullptr, &categories, nullptr, visit,
+                                  controller);
     } else {
-        data->loadAmenities(nullptr, &area, nullptr, OsmAnd::InvalidZoomLevel, &categories, nullptr, visit);
+        data->loadAmenities(nullptr, &area, nullptr, OsmAnd::InvalidZoomLevel, &categories, nullptr, visit,
+                            controller);
     }
+    if (controller && controller->isAborted())
+        return {};
     return best;
 }
