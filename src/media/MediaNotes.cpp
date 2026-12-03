@@ -116,6 +116,7 @@ MediaNotes::MediaNotes(const QString &directory, QSettings &settings, Applicatio
     if (mode >= NameAscending && mode <= SizeAscending)
         m_sortMode = mode;
     m_grouped = m_settings.value(QStringLiteral("mediaNotes/grouped"), false).toBool();
+    m_gridView = m_settings.value(QStringLiteral("mediaNotes/gridView"), false).toBool();
     connect(&profiles, &ApplicationProfiles::activeChanged, this, &MediaNotes::loadVisibility);
     loadVisibility();
     refresh();
@@ -221,6 +222,15 @@ void MediaNotes::setGrouped(bool grouped)
     m_grouped = grouped;
     m_settings.setValue(QStringLiteral("mediaNotes/grouped"), grouped);
     emit groupedChanged();
+}
+
+void MediaNotes::setGridView(bool gridView)
+{
+    if (m_gridView == gridView)
+        return;
+    m_gridView = gridView;
+    m_settings.setValue(QStringLiteral("mediaNotes/gridView"), gridView);
+    emit gridViewChanged();
 }
 
 QString MediaNotes::visibilityKey() const

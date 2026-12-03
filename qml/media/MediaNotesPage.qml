@@ -449,6 +449,12 @@ Kirigami.ScrollablePage {
                 checked: page.grouped
                 onToggled: page.mediaNotes.grouped = checked
             }
+            QQC.Switch {
+                objectName: "mediaNotesGridView"
+                text: qsTr("Grid view")
+                checked: page.mediaNotes.gridView
+                onToggled: page.mediaNotes.gridView = checked
+            }
             Flow {
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
@@ -520,28 +526,52 @@ Kirigami.ScrollablePage {
                                 : page.collapsedGroups.concat([type])
                         }
                     }
-                    Repeater {
-                        model: mediaGroup.collapsed ? [] : mediaGroup.entries
-                        delegate: QQC.ItemDelegate {
-                    id: noteRow
-                    required property int index
-                    required property var modelData
-                    objectName: "mediaNote-" + index
-                    Layout.fillWidth: true
-                    contentItem: QQC.Label {
-                        text: noteRow.text
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    text: (page.selecting ? (page.selectedIds.includes(modelData.id) ? "☑ " : "☐ ") : "") + modelData.title
-                    icon.name: modelData.icon
-                    onClicked: {
-                        if (page.selecting)
-                            page.toggleSelection(modelData.id)
-                        else
-                            page.noteId = modelData.id
-                    }
+                    GridLayout {
+                        id: noteLayout
+                        Layout.fillWidth: true
+                        columns: page.mediaNotes.gridView
+                            ? Math.min(5, Math.max(2, Math.floor(mediaGroup.width / (Kirigami.Units.gridUnit * 8))))
+                            : 1
+                        uniformCellWidths: true
+                        columnSpacing: Kirigami.Units.smallSpacing
+                        Repeater {
+                            model: mediaGroup.collapsed ? [] : mediaGroup.entries
+                            delegate: QQC.ItemDelegate {
+                                id: noteRow
+                                required property int index
+                                required property var modelData
+                                objectName: "mediaNote-" + index
+                                Layout.fillWidth: true
+                                readonly property bool selected: page.selectedIds.includes(modelData.id)
+                                text: (page.selecting ? (selected ? "☑ " : "☐ ") : "") + modelData.title
+                                icon.name: modelData.icon
+                                Accessible.description: page.selecting
+                                    ? (selected ? qsTr("Selected") : qsTr("Not selected")) : ""
+                                contentItem: ColumnLayout {
+                                    Image {
+                                        visible: page.mediaNotes.gridView && noteRow.modelData.type === "Photo"
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: visible ? Kirigami.Units.gridUnit * 5 : 0
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                        sourceSize: Qt.size(240, 160)
+                                        source: visible ? page.mediaNotes.localUrl(noteRow.modelData.id) : ""
+                                    }
+                                    QQC.Label {
+                                        Layout.fillWidth: true
+                                        text: noteRow.text
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                }
+                                onClicked: {
+                                    if (page.selecting)
+                                        page.toggleSelection(modelData.id)
+                                    else
+                                        page.noteId = modelData.id
+                                }
+                            }
                         }
                     }
                 }

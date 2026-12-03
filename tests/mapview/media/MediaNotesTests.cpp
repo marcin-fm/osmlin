@@ -621,6 +621,15 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(photo.save(secondPhoto));
     QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
     QVERIFY(notes.importFile(QUrl::fromLocalFile(secondPhoto)));
+    QTRY_VERIFY(item("mediaNotesGridView") && item("mediaNotesGridView")->isVisible());
+    window->grabWindow();
+    tap(sceneCenter(item("mediaNotesGridView")));
+    QTRY_VERIFY(notes.gridView());
+    MediaNotes reopened(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    QVERIFY(reopened.gridView());
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-1"));
+    QTRY_COMPARE(sceneCenter(item("mediaNote-0")).y(), sceneCenter(item("mediaNote-1")).y());
+    saveScreenshot(window, QStringLiteral("phone-media-grid.png"));
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     window->grabWindow();
     tap(sceneCenter(item("mediaNote-0")));
