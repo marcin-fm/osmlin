@@ -293,15 +293,18 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Label {
+                objectName: "mediaNoteCreated"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: page.note ? Qt.formatDateTime(page.note.modified, Locale.ShortFormat) : ""
+                text: page.note ? qsTr("Created: %1")
+                    .arg(page.note.created.toLocaleString(Qt.locale(), Locale.ShortFormat)) : ""
             }
             QQC.Label {
                 objectName: "mediaNoteDetails"
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: page.note ? qsTr("%1 · %2 bytes").arg(page.note.type).arg(page.note.size) : ""
+                text: page.note ? qsTr("%1 · %2").arg(page.note.format || page.note.type)
+                    .arg(Qt.locale().formattedDataSize(page.note.size)) : ""
             }
             QQC.Label {
                 Layout.fillWidth: true

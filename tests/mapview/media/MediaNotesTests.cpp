@@ -632,6 +632,10 @@ void MapViewTest::opensMediaNotePinWithTouch()
     tap(sceneCenter(item("mediaNote-0")));
     QTRY_VERIFY(item("showMediaNoteOnMap") && item("showMediaNoteOnMap")->isVisible());
     QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
+    const auto created = QDateTime(QDate(2026, 1, 2), QTime(3, 4, 5));
+    QCOMPARE(item("mediaNoteCreated")->property("text").toString(),
+             QStringLiteral("Created: %1").arg(QLocale().toString(created, QLocale::ShortFormat)));
+    QVERIFY(item("mediaNoteDetails")->property("text").toString().startsWith(QStringLiteral("PNG · ")));
     saveScreenshot(window, QStringLiteral("phone-media-note.png"));
     tap(sceneCenter(item("showMediaNoteOnMap")));
     waitForLayers(window);

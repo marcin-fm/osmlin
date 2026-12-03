@@ -221,6 +221,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Sort audio and video notes by duration, placing files without a known duration last.
     - [x] Show photo, video and audio counts and total library size.
     - [x] Import and list photo and video notes together.
+    - [x] Show the recording date, file format, and formatted size in the note viewer.
 
 ## Accessibility and Linux integration
 

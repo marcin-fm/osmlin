@@ -138,6 +138,8 @@ QVariantMap MediaNotes::Note::details() const
         {QStringLiteral("type"), type},
         {QStringLiteral("icon"), icon},
         {QStringLiteral("modified"), modified},
+        {QStringLiteral("created"), recorded.isValid() ? recorded : modified},
+        {QStringLiteral("format"), QFileInfo(id).suffix().toUpper()},
         {QStringLiteral("size"), size},
         {QStringLiteral("duration"), duration.value_or(0)},
         {QStringLiteral("hasLocation"), location.has_value()},
