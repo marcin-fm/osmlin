@@ -896,9 +896,9 @@ void MapViewTest::speaksRouteWarnings()
     planner.setSettings(settings);
     const int routeEvents = RoutePlanner::RouteRecalculation | RoutePlanner::RouteDeviation;
     QCOMPARE(planner.spokenWarnings(), RoutePlanner::TrafficWarnings | routeEvents);
-    using enum RouteProvider::AlarmType;
+    using AlarmType = RouteProvider::AlarmType;
     planner.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.0015, 0}, {0.005, 0}};
-    planner.m_route.alarms = {{Stop, 1, 1}, {SpeedCamera, 2, 2}, {Tunnel, 3, 4}};
+    planner.m_route.alarms = {{AlarmType::Stop, 1, 1}, {AlarmType::SpeedCamera, 2, 2}, {AlarmType::Tunnel, 3, 4}};
     planner.m_progress.reset(planner.m_route);
 
     QSignalSpy speech(&planner, &RoutePlanner::speak);
@@ -907,7 +907,7 @@ void MapViewTest::speaksRouteWarnings()
     const auto progress = planner.m_progress.advance(fix, planner.m_route, 12);
     planner.announceWarnings(progress, fix);
     QCOMPARE(speech.count(), 1);
-    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(Stop)));
+    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(AlarmType::Stop)));
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
 
@@ -917,7 +917,7 @@ void MapViewTest::speaksRouteWarnings()
     planner.resetRouteWarnings();
     planner.announceWarnings(progress, fix);
     QCOMPARE(speech.count(), 1);
-    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(SpeedCamera)));
+    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(AlarmType::SpeedCamera)));
 
     planner.setVoiceMuted(true);
     planner.announceWarnings(progress, fix);
