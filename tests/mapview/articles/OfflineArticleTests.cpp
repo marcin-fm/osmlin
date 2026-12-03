@@ -227,12 +227,14 @@ void MapViewTest::readsOfflineArticleWithTouch()
                                       Q_ARG(QVariant, QVariant(articleWithLocation))));
     QTRY_VERIFY(item("wikiArticleLink0"));
     revealControl(item("wikiArticleLink0"));
-    tap(sceneCenter(item("wikiArticleLink0")));
+    const auto linkPoint = sceneCenter(item("wikiArticleLink0"));
+    QTest::touchEvent(window, touch).press(0, linkPoint, window);
+    QTest::touchEvent(window, touch).release(0, linkPoint, window);
     QTRY_VERIFY(item("returnToTravelArticle") && item("returnToTravelArticle")->isVisible());
     QCOMPARE(item("returnToTravelArticle")->property("text").toString(),
              QStringLiteral("Return to Wikipedia article"));
     waitForLayers(window);
-    tap(sceneCenter(item("returnToTravelArticle")));
+    tap(item("returnToTravelArticle"));
     QTRY_VERIFY(item("wikiArticlePage") && item("wikiArticlePage")->isVisible());
     QCOMPARE(item("wikiArticlePage")->property("translations").toMap(), articleWithLocation);
     QCOMPARE(item("wikiArticlePage")->property("language").toString(), QStringLiteral("en"));

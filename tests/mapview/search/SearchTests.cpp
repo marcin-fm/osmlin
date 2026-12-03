@@ -169,6 +169,17 @@ void MapViewTest::searchesNamedPointsOfInterest()
             foundTower = true;
     }
     QVERIFY(foundTower);
+    multilingual.setQuery(QString::fromUtf8("Ајфелов торањ"));
+    QTRY_VERIFY(!multilingual.busy());
+    bool foundAlternate = false;
+    for (int row = 0; row < multilingual.rowCount(); ++row) {
+        const auto details = multilingual.osmPoi(row);
+        if (details.value(QStringLiteral("names")).toMap().value(QString()).toString() == QLatin1String("Tour Eiffel")
+            && details.value(QStringLiteral("alternateNames")).toMap().value(QStringLiteral("sr")).toString()
+                == QString::fromUtf8("Ајфелов торањ"))
+            foundAlternate = true;
+    }
+    QVERIFY(foundAlternate);
     multilingual.setQuery(QStringLiteral("No such Eiffel landmark 927461"));
     QTRY_VERIFY(!multilingual.busy());
     for (int row = 0; row < multilingual.rowCount(); ++row) {
@@ -689,24 +700,21 @@ void MapViewTest::showsPoiNamesWithTouch()
     };
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTRY_VERIFY(item("poiNames") && item("poiNames")->isVisible());
+    waitForLayers(window);
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-poi-names-before-tap.png"));
     tap(item("poiNames"));
+    QTRY_VERIFY(item("poiNames")->property("checked").toBool());
+    saveScreenshot(window, QStringLiteral("phone-poi-names-after-tap.png"));
     QTRY_VERIFY(item("poiName-en") && item("poiName-en")->isVisible());
     QCOMPARE(item("poiName-en")->property("text").toString(), QStringLiteral("en: Eiffel Tower"));
     revealControl(item("poiName-en"));
     saveScreenshot(window, QStringLiteral("phone-poi-names.png"));
-    // Also cover the alternate-name group with a controlled OBF-equivalent
-    // amenity: the Eiffel fixture's alternate tags vary between map versions.
-    OsmAnd::Amenity alternate(nullptr);
-    alternate.decodedValuesOverride.insert(QStringLiteral("alt_name:fr"), QStringLiteral("La Dame de fer"));
-    auto details = item("placePanel")->property("osmPoi").toMap();
-    details.insert(QStringLiteral("alternateNames"),
-                   OsmPoiEdits::details(alternate).value(QStringLiteral("alternateNames")));
-    QVERIFY(item("placePanel")->setProperty("osmPoi", details));
     tap(item("poiNames"));
     QTRY_VERIFY(item("poiAlternateNames") && item("poiAlternateNames")->isVisible());
     tap(item("poiAlternateNames"));
-    QTRY_VERIFY(item("poiAlternateName-fr") && item("poiAlternateName-fr")->isVisible());
-    QCOMPARE(item("poiAlternateName-fr")->property("text").toString(), QStringLiteral("fr: La Dame de fer"));
+    QTRY_VERIFY(item("poiAlternateName-sr") && item("poiAlternateName-sr")->isVisible());
+    QCOMPARE(item("poiAlternateName-sr")->property("text").toString(), QString::fromUtf8("sr: Ајфелов торањ"));
     saveScreenshot(window, QStringLiteral("phone-poi-alternate-names.png"));
 }
 
