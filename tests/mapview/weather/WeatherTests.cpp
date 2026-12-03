@@ -574,7 +574,10 @@ void MapViewTest::refreshesQueuedWeatherRegionsWithoutOpenForecast()
         installed.insert(region, entry);
     }
     settings.setValue(key, installed);
-    settings.remove(QStringLiteral("weather"));
+    // A selected file that disappeared must not prevent the independent
+    // scheduled region queue from running at startup.
+    settings.setValue(QStringLiteral("weather/currentRegion"), QStringLiteral("missing"));
+    settings.setValue(QStringLiteral("weather/file"), directory.filePath(QStringLiteral("missing.tifsqlite")));
     client->urls.clear();
     client->frames = 0;
     {
