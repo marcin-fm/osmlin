@@ -1889,6 +1889,40 @@ void MapViewTest::selectsMapPoiWithTouch()
     tap(sceneCenter(choice));
     QTRY_COMPARE(map->poiCategories().contains(key), wasSelected);
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    map->setPoiCategories({});
+    const auto filterId = map->search()->saveCustomFilter({}, QStringLiteral("Beer garden overlay"), {},
+        {{QStringLiteral("sustenance"), QStringList{QStringLiteral("biergarten")}}});
+    QVERIFY(!filterId.isEmpty());
+    int filterIndex = 0;
+    while (filterIndex < entries.size()
+           && !entries.at(filterIndex).toMap().value(QStringLiteral("poiFilters")).toBool())
+        ++filterIndex;
+    QVERIFY(filterIndex < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex",
+        Q_ARG(int, filterIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *filtersButton = sceneItem(window->contentItem(), QStringLiteral("openPoiFilters"));
+    QTRY_VERIFY(filtersButton && filtersButton->isVisible());
+    tap(sceneCenter(filtersButton));
+    auto *filtersDialog = window->findChild<QObject *>(QStringLiteral("poiFiltersDialog"));
+    QTRY_VERIFY(filtersDialog && filtersDialog->property("opened").toBool());
+    auto *filtersList = sceneItem(window->contentItem(), QStringLiteral("poiFiltersList"));
+    QVERIFY(filtersList);
+    const auto filters = filtersList->property("model").toList();
+    int selectedIndex = 0;
+    while (selectedIndex < filters.size()
+           && filters.at(selectedIndex).toMap().value(QStringLiteral("key")).toString() != filterId)
+        ++selectedIndex;
+    QVERIFY(selectedIndex < filters.size());
+    QVERIFY(QMetaObject::invokeMethod(filtersList, "positionViewAtIndex",
+        Q_ARG(int, selectedIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *filterChoice = sceneItem(window->contentItem(), QStringLiteral("poiFilter-") + filterId);
+    QTRY_VERIFY(filterChoice && filterChoice->isVisible());
+    tap(sceneCenter(filterChoice));
+    QTRY_COMPARE(map->poiFilters(), QStringList{filterId});
+    QCOMPARE(settings.value(QStringLiteral("map/appearance/default/poiFilters")).toStringList(), map->poiFilters());
+    QVERIFY(QMetaObject::invokeMethod(filtersDialog, "close"));
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);

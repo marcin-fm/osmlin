@@ -1286,7 +1286,8 @@ private:
             const auto categories = poi->getDecodedCategories();
             if (std::none_of(categories.cbegin(), categories.cend(), [this](const auto &category) {
                     return m_poiCategories.contains(category.category);
-                }))
+                }) && std::none_of(m_poiQueries.cbegin(), m_poiQueries.cend(),
+                    [&poi](const auto &query) { return query.matches(*poi); }))
                 continue;
 
             OsmAnd::PointI pixel;
@@ -4027,7 +4028,7 @@ void MapView::selectPoi(const QPointF &pixel)
 {
     const bool mayHaveTrackWaypoints = qRound(m_zoom) >= trackWaypointMinimumZoom && (m_tracks || m_recorder);
     const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= aisMinimumZoom;
-    if (m_poiCategories.isEmpty() && !(m_showWikipedia && m_wikipediaEnabled)
+    if (m_poiCategories.isEmpty() && m_poiFilters.isEmpty() && !(m_showWikipedia && m_wikipediaEnabled)
         && !m_renderOptions.contains(transportStopsOption)
         && !mayHaveTrackWaypoints && !mayHaveAisTargets
         && (!m_osmNotes || m_osmNotes->pins().isEmpty())

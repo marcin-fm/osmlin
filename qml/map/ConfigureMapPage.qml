@@ -50,6 +50,7 @@ Kirigami.ScrollablePage {
         height: Math.min(implicitHeight, page.height - 2 * Kirigami.Units.largeSpacing)
         standardButtons: QQC.Dialog.Close
         contentItem: ListView {
+            objectName: "poiFiltersList"
             implicitHeight: contentHeight
             clip: true
             model: page.mapView.search.categories
