@@ -767,6 +767,54 @@ void MapViewTest::downloadsWeatherWithTouch()
     QVERIFY(!QFileInfo::exists(path));
 }
 
+void MapViewTest::managesOpenCatalogWeatherLifecycle()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto name = QStringLiteral("Test_country.tifsqlite");
+    const auto path = directory.filePath(name);
+    QFile fixture(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    const auto bytes = fixture.readAll();
+    QVERIFY(writeFile(path, bytes));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.path());
+    WeatherForecast weather(settings);
+    downloads.setLocalOperationGuard([&weather](const QUrl &file) { return weather.localRemovalError(file); });
+    connect(&downloads, &MapDownloads::mapRemoved, &weather, &WeatherForecast::localFileRemoved);
+    QVERIFY(weather.openForecast(QUrl::fromLocalFile(path), false));
+    downloads.changeLocalMap(name, false, MapDownloads::Backup);
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(QFileInfo::exists(path));
+    QTRY_VERIFY(!weather.busy());
+    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+    QCOMPARE(weather.times().size(), 2);
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("backup"))));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("backup/") + name), QByteArray("existing")));
+    downloads.changeLocalMap(name, false, MapDownloads::Backup);
+    QVERIFY(!downloads.error().isEmpty());
+    QCOMPARE(weather.times().size(), 2);
+    QCOMPARE(settings.value(QStringLiteral("weather/file")).toString(), QFileInfo(path).canonicalFilePath());
+    QVERIFY(QFile::remove(directory.filePath(QStringLiteral("backup/") + name)));
+    downloads.changeLocalMap(name, false, MapDownloads::Backup);
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(weather.times().isEmpty());
+    QVERIFY(!settings.contains(QStringLiteral("weather/file")));
+    downloads.changeLocalMap(name, true, MapDownloads::Restore);
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(weather.openForecast(QUrl::fromLocalFile(path), false));
+    QTRY_VERIFY(!weather.busy());
+    QCOMPARE(weather.times().size(), 2);
+    downloads.changeLocalMap(name, false, MapDownloads::Delete);
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(weather.times().isEmpty());
+    WeatherForecast restored(settings);
+    QTRY_VERIFY(!restored.busy());
+    QVERIFY(restored.times().isEmpty());
+    QVERIFY(restored.error().isEmpty());
+}
+
 void MapViewTest::opensCatalogWeatherAndRejectsBadUpdateWithTouch()
 {
     using namespace MapDownloadFixtures;

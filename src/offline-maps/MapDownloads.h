@@ -105,6 +105,7 @@ public:
     void setAvailableSpaceProvider(std::function<qint64(const QString &)> provider);
     void setWifiConnectionProvider(std::function<bool()> provider);
     void setMeteredConnectionProvider(std::function<bool()> provider);
+    void setLocalOperationGuard(std::function<QString(const QUrl &)> guard);
     QStringList browsePath() const { return m_regionPath; }
     Q_INVOKABLE bool restoreBrowsePath(const QStringList &path);
     QString recoverableDownload() const;
@@ -151,6 +152,7 @@ signals:
     void meteredDownloadConfirmationRequested();
 
 private:
+    std::function<QString(const QUrl &)> m_localOperationGuard;
     QString m_regionBoundariesPath;
     bool m_regionBoundariesAvailable = false;
     enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,

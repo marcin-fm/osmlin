@@ -93,6 +93,8 @@ public:
     Q_INVOKABLE bool supportsContourBand(int band) const;
 
     Q_INVOKABLE bool openForecast(const QUrl &file, bool ecmwf);
+    QString localRemovalError(const QUrl &file) const;
+    void localFileRemoved(const QUrl &file);
     Q_INVOKABLE bool downloadAt(const QPointF &center, bool ecmwf);
     Q_INVOKABLE bool downloadRegion(const QString &id, const QVariantList &bounds, bool ecmwf,
                                     const QString &title = {});

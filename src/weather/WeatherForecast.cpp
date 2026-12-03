@@ -660,6 +660,38 @@ void WeatherForecast::applyUnits()
     applyOpacity();
 }
 
+QString WeatherForecast::localRemovalError(const QUrl &file) const
+{
+    if (busy() && file.isLocalFile()
+        && file.fileName().endsWith(QLatin1String(".tifsqlite"), Qt::CaseInsensitive))
+        return tr("Wait for the weather forecast to finish loading before moving or deleting it.");
+    for (auto region = m_installedRegions.cbegin(); region != m_installedRegions.cend(); ++region) {
+        const auto path = region.value().toMap().value(QStringLiteral("path")).toString();
+        if (!path.isEmpty() && QFileInfo(path).absoluteFilePath() == QFileInfo(file.toLocalFile()).absoluteFilePath())
+            return tr("Remove this forecast from the weather region manager first.");
+    }
+    return {};
+}
+
+void WeatherForecast::localFileRemoved(const QUrl &file)
+{
+    if (!file.isLocalFile() || m_forecast.path.isEmpty()
+        || QFileInfo(file.toLocalFile()).absoluteFilePath() != QFileInfo(m_forecast.path).absoluteFilePath())
+        return;
+    stopPlayback();
+    m_forecast = {};
+    m_regionId.clear();
+    m_selectedTime = 0;
+    m_settings.remove(QStringLiteral("weather/file"));
+    m_settings.remove(QStringLiteral("weather/currentRegion"));
+    m_settings.sync();
+    setError(m_settings.status() == QSettings::NoError ? QString()
+             : tr("The forecast was removed, but the settings could not be saved."));
+    emit forecastChanged();
+    emit selectionChanged();
+    emit updatesChanged();
+}
+
 bool WeatherForecast::openForecast(const QUrl &file, bool ecmwf)
 {
     const auto path = QFileInfo(file.toLocalFile()).canonicalFilePath();

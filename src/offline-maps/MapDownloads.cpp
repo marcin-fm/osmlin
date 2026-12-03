@@ -1121,6 +1121,12 @@ bool MapDownloads::validLocalOperation(const QString &name, bool backedUp, Local
 QString MapDownloads::applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation)
 {
     const QDir directory(m_directory);
+    if (!backedUp && m_localOperationGuard) {
+        const auto path = localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)});
+        const auto error = m_localOperationGuard(QUrl::fromLocalFile(path));
+        if (!error.isEmpty())
+            return error;
+    }
     if (!backedUp && MapCatalog::fileType(name) == MapCatalog::Type::Gpx) {
         QFile markers(directory.filePath(QStringLiteral("../markers.json")));
         if (markers.exists()) {
@@ -1160,6 +1166,11 @@ QString MapDownloads::applyLocalOperation(const QString &name, bool backedUp, Lo
     if (!(operation == Delete ? file.remove() : file.rename(destination)))
         return file.errorString();
     return {};
+}
+
+void MapDownloads::setLocalOperationGuard(std::function<QString(const QUrl &)> guard)
+{
+    m_localOperationGuard = std::move(guard);
 }
 
 void MapDownloads::publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation)
