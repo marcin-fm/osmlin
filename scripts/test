@@ -123,10 +123,11 @@ def discover(suites, env):
                 function = fields[1]
                 selector = function if len(fields) == 2 else f"{function}:{fields[2]}"
                 inventory.append(selector)
-                cases.append(Case(suite, map_owners.get(function, feature), selector))
+                owner = map_owners.get(function, feature) if suite.name == "map-view" else feature
+                cases.append(Case(suite, owner, selector))
         if not inventory or len(inventory) != len(set(inventory)):
             raise ValueError(f"{suite.name} returned an empty or duplicate QtTest inventory")
-        if "gui" in suite.labels:
+        if suite.name == "map-view":
             actual = {selector.partition(":")[0] for selector in inventory}
             if actual != map_owners.keys():
                 raise ValueError(f"GUI ownership differs from QtTest discovery: {sorted(actual ^ map_owners.keys())}")
