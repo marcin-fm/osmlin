@@ -489,6 +489,10 @@ void MapViewTest::opensCoordinateResultWithTouch()
     const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchResult")); };
     QTRY_VERIFY(row() && row()->isVisible());
     QCOMPARE(row()->property("placeDetail").toString(), QStringLiteral("Coordinates"));
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(row()->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(query->hasActiveFocus());
     saveScreenshot(window, QStringLiteral("phone-coordinate-search.png"));
     const auto rowPosition = sceneCenter(row());
     QTest::touchEvent(window, touch).press(0, rowPosition, window);
@@ -505,6 +509,22 @@ void MapViewTest::opensCoordinateResultWithTouch()
     panel->setHeight(panel->parentItem()->height() - 10);
     QTRY_VERIFY(zoomPanel->isVisible());
     QTRY_VERIFY(zoomPanel->mapToScene(QPointF()).y() >= 0);
+
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(query);
+    query->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    for (const auto key : {Qt::Key_5, Qt::Key_6, Qt::Key_Period, Qt::Key_9, Qt::Key_6, Qt::Key_Comma,
+                           Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1})
+        QTest::keyClick(window, key);
+    QTRY_VERIFY(row() && row()->property("placeLocation").toPointF() == QPointF(24.1, 56.96));
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(row()->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.96)).length() < 0.00001);
 }
 
 void MapViewTest::searchesFavoritesWithTouch()

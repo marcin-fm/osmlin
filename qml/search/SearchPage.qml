@@ -464,6 +464,15 @@ Kirigami.ScrollablePage {
                 text: page.search.query
                 onTextEdited: page.search.query = text
                 onAccepted: focus = false
+                Keys.onDownPressed: event => {
+                    if (list.count > 0) {
+                        list.currentIndex = 0
+                        list.currentItem?.forceActiveFocus(Qt.TabFocusReason)
+                        event.accepted = true
+                    } else {
+                        event.accepted = false
+                    }
+                }
             }
 
             QQC.BusyIndicator {
@@ -721,6 +730,26 @@ Kirigami.ScrollablePage {
 
         model: page.choosingCategory ? categoryRows : placeRows
         reuseItems: true
+        keyNavigationEnabled: false
+
+        Keys.onPressed: event => {
+            if (event.modifiers !== Qt.NoModifier || !currentItem?.activeFocus)
+                return
+            if (event.key === Qt.Key_Up && currentIndex === 0) {
+                query.forceActiveFocus(Qt.BacktabFocusReason)
+                event.accepted = true
+            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                const next = currentIndex + (event.key === Qt.Key_Up ? -1 : 1)
+                if (next >= 0 && next < count) {
+                    currentIndex = next
+                    currentItem?.forceActiveFocus(Qt.TabFocusReason)
+                }
+                event.accepted = true
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                currentItem.clicked()
+                event.accepted = true
+            }
+        }
 
         header: Column {
             width: list.width
