@@ -7,6 +7,8 @@
 #include <QDir>
 #include <QFile>
 #include <QSettings>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTcpServer>
@@ -27,6 +29,8 @@ private slots:
     void parsesNestedCatalogEntries();
     void showsCatalogItemDetails();
     void parsesAndFiltersSpecializedMaps();
+    void managesStarCatalog();
+    void managesFont();
     void managesTravelResources();
     void fileType_data();
     void fileType();
@@ -68,6 +72,149 @@ private slots:
     void selectsStandardCoverageAndFallback();
     void ranksWikipediaArticleCoverage();
 };
+
+void MapDownloadsTest::managesFont()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(QStringLiteral("/usr/share/fonts/urw-base35/URWBookman-Light.otf"));
+    if (!source.open(QIODevice::ReadOnly))
+        QSKIP("A local OpenType fixture is required");
+    const auto bytes = source.readAll();
+    const auto archive = directory.filePath(QStringLiteral("font.otf.zip"));
+    QVERIFY(writeFile(archive, archiveBytes("font.otf", bytes, false)));
+    const auto index = MapCatalog::readIndex(archiveBytes("index.xml",
+        "<osmand_regions><region type=\"fonts\" name=\"font.otf.zip\" timestamp=\"1700000000000\"/>"
+        "<region type=\"fonts\" name=\"font.variant.otf.zip\"/>"
+        "<region type=\"fonts\" name=\"../bad.otf.zip\"/></osmand_regions>", true));
+    QVERIFY(index.error.isEmpty());
+    QCOMPARE(index.entries.size(), 2);
+    QCOMPARE(index.entries.last().fileName, QStringLiteral("font.variant.otf"));
+    const auto entry = index.entries.first();
+    QCOMPARE(entry.type, MapCatalog::Type::Font);
+    QCOMPARE(QUrlQuery(MapCatalog::downloadUrl(QUrl(QStringLiteral("https://example.test/download")), entry))
+                 .queryItemValue(QStringLiteral("fonts")), QStringLiteral("yes"));
+    const auto feed = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(feed, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"fonts\" name=\"font.otf.zip\" timestamp=\"1700000000000\"/></osmand_regions>", true)));
+    MapDownloads browser(directory.path(), QUrl::fromLocalFile(feed), QUrl::fromLocalFile(archive));
+    browser.refresh();
+    QTRY_VERIFY(browser.activity().isEmpty());
+    browser.setCatalogType(int(MapCatalog::Type::Font));
+    QCOMPARE(browser.rowCount(), 1);
+    browser.download(entry.archiveName);
+    QTRY_VERIFY(browser.activity().isEmpty());
+    QVERIFY2(browser.error().isEmpty(), qPrintable(browser.error()));
+    QCOMPARE(browser.updateCount(), 0);
+    QFile installed(directory.filePath(entry.fileName));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), bytes);
+    installed.close();
+    QVERIFY(installed.open(QIODevice::ReadWrite));
+    QVERIFY(installed.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.timestamp - 120000, QTimeZone::UTC),
+                                  QFileDevice::FileModificationTime));
+    installed.close();
+    browser.refresh();
+    QTRY_VERIFY(browser.activity().isEmpty());
+    QCOMPARE(browser.updateCount(), 1);
+    browser.download(entry.archiveName);
+    QTRY_VERIFY(browser.activity().isEmpty());
+    QVERIFY2(browser.error().isEmpty(), qPrintable(browser.error()));
+    QCOMPARE(browser.updateCount(), 0);
+    QVERIFY(writeFile(archive, archiveBytes("font.otf", "invalid", false)));
+    QVERIFY(!MapCatalog::installArchive(archive, entry, directory.path()).isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), bytes);
+    installed.close();
+    MapDownloads local(directory.path());
+    local.setView(MapDownloads::LocalMaps);
+    QCOMPARE(local.rowCount(), 1);
+    QVERIFY(local.installedMaps().isEmpty());
+    local.changeLocalMap(entry.fileName, false, MapDownloads::Backup);
+    QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("backup/") + entry.fileName)));
+    local.changeLocalMap(entry.fileName, true, MapDownloads::Restore);
+    QVERIFY(QFileInfo::exists(directory.filePath(entry.fileName)));
+    local.changeLocalMap(entry.fileName, false, MapDownloads::Delete);
+    QVERIFY(!QFileInfo::exists(directory.filePath(entry.fileName)));
+}
+
+void MapDownloadsTest::managesStarCatalog()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source.sqlite"));
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("star-fixture"));
+        db.setDatabaseName(source);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE Objects (name TEXT, ra REAL, dec REAL, mag REAL, type TEXT)")));
+        QVERIFY(query.exec(QStringLiteral("INSERT INTO Objects VALUES ('Sirius', 6.75, -16.7, -1.4, 'star')")));
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("star-fixture"));
+    QFile file(source);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    const auto archive = directory.filePath(QStringLiteral("stars.stardb.gz"));
+    QVERIFY(writeFile(archive, archiveBytes("stars.stardb", bytes, true)));
+    const auto index = MapCatalog::readIndex(archiveBytes("index.xml",
+        "<osmand_regions><region type=\"starmap\" name=\"stars.stardb.gz\" timestamp=\"1700000000000\"/>"
+        "<region type=\"starmap\" name=\"../unsafe.stardb.gz\"/></osmand_regions>", true));
+    QVERIFY(index.error.isEmpty());
+    QCOMPARE(index.entries.size(), 1);
+    const auto entry = index.entries.first();
+    QCOMPARE(entry.type, MapCatalog::Type::StarMap);
+    QCOMPARE(entry.fileName, QStringLiteral("stars.stardb"));
+    const auto feed = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(feed, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"starmap\" name=\"stars.stardb.gz\" timestamp=\"1700000000000\"/></osmand_regions>", true)));
+    MapDownloads browser(directory.path(), QUrl::fromLocalFile(feed), QUrl::fromLocalFile(archive));
+    browser.setRegions({{QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}, {}}});
+    browser.refresh();
+    QTRY_VERIFY(browser.activity().isEmpty());
+    browser.setCatalogType(int(MapCatalog::Type::StarMap));
+    QCOMPARE(browser.rowCount(), 1);
+    QSignalSpy installedSignal(&browser, &MapDownloads::mapInstalled);
+    browser.download(entry.archiveName);
+    QTRY_VERIFY(browser.activity().isEmpty());
+    QVERIFY2(browser.error().isEmpty(), qPrintable(browser.error()));
+    QCOMPARE(installedSignal.size(), 1);
+    QCOMPARE(browser.updateCount(), 0);
+    QFile installed(directory.filePath(entry.fileName));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), bytes);
+    installed.close();
+    QVERIFY(installed.open(QIODevice::ReadWrite));
+    QVERIFY(installed.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.timestamp - 120000, QTimeZone::UTC),
+                                  QFileDevice::FileModificationTime));
+    installed.close();
+    browser.refresh();
+    QTRY_VERIFY(browser.activity().isEmpty());
+    QCOMPARE(browser.updateCount(), 1);
+    browser.download(entry.archiveName);
+    QTRY_VERIFY(browser.activity().isEmpty());
+    QVERIFY2(browser.error().isEmpty(), qPrintable(browser.error()));
+    QCOMPARE(browser.updateCount(), 0);
+    QVERIFY(writeFile(archive, archiveBytes("stars.stardb", "invalid", true)));
+    QVERIFY(!MapCatalog::installArchive(archive, entry, directory.path()).isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), bytes);
+    installed.close();
+    MapDownloads downloads(directory.path());
+    downloads.setView(MapDownloads::LocalMaps);
+    QCOMPARE(downloads.rowCount(), 1);
+    QVERIFY(downloads.installedMaps().isEmpty());
+    downloads.changeLocalMap(entry.fileName, false, MapDownloads::Backup);
+    QVERIFY(!QFileInfo::exists(directory.filePath(entry.fileName)));
+    QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("backup/") + entry.fileName)));
+    downloads.changeLocalMap(entry.fileName, true, MapDownloads::Restore);
+    QVERIFY(QFileInfo::exists(directory.filePath(entry.fileName)));
+    downloads.changeLocalMap(entry.fileName, false, MapDownloads::Delete);
+    QVERIFY(!QFileInfo::exists(directory.filePath(entry.fileName)));
+}
 
 void MapDownloadsTest::selectsStandardCoverageAndFallback()
 {

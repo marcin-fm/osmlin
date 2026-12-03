@@ -190,6 +190,19 @@ bool Astronomy::loadCatalog(const QUrl &file)
     return true;
 }
 
+void Astronomy::removeCatalog(const QUrl &file)
+{
+    if (!m_settings || !file.isLocalFile()
+        || m_settings->value(QStringLiteral("astronomy/catalogPath")).toString() != file.toLocalFile())
+        return;
+    m_settings->remove(QStringLiteral("astronomy/catalogPath"));
+    m_catalog.clear();
+    m_constellationStars.clear();
+    m_constellationLines.clear();
+    m_catalogName.clear();
+    emit catalogChanged();
+}
+
 QVariantList Astronomy::sky(const QPointF &location, const QDateTime &date) const
 {
     if (!valid(location, date))

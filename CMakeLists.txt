@@ -553,7 +553,7 @@ if(BUILD_TESTING)
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
     target_include_directories(osmlin-download-test PRIVATE src tests)
     target_link_libraries(osmlin-download-test PRIVATE
-        Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network LibArchive::LibArchive OsmAndCore_shared
+        Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Sql LibArchive::LibArchive OsmAndCore_shared
     )
     add_test(NAME map-downloads COMMAND osmlin-download-test)
     add_executable(osmlin-live-schedule-test tests/offline-maps/LiveUpdateScheduleTest.cpp src/offline-maps/LiveUpdateSchedule.cpp)

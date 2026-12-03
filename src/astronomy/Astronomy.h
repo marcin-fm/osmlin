@@ -26,6 +26,7 @@ public:
     Q_INVOKABLE QVariantList eclipses(const QPointF &location, const QDateTime &date) const;
     Q_INVOKABLE QDateTime adjustObservationTime(const QDateTime &date, const QString &field, int direction) const;
     Q_INVOKABLE bool loadCatalog(const QUrl &file);
+    void removeCatalog(const QUrl &file);
     QString catalogName() const;
     bool hasConstellations() const;
 

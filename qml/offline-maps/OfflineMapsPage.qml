@@ -447,6 +447,8 @@ Kirigami.ScrollablePage {
             QQC.Button {
                 objectName: "offlineMapDetailsDownload"
                 visible: !!itemDetails.details.archiveName && !itemDetails.details.deprecated
+                         && !(itemDetails.details.installed && !itemDetails.details.updateAvailable
+                              && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".obf"))
                 enabled: !page.downloads.activity.length
                 text: itemDetails.details.updateAvailable ? qsTr("Update")
                     : itemDetails.details.installed ? qsTr("Open") : qsTr("Download")
@@ -505,9 +507,9 @@ Kirigami.ScrollablePage {
                     page.downloads.enterRegion(regionId)
                 else if (managing && page.selectionMode)
                     page.toggleSelection(fileName, backedUp)
-                else if (installed)
+                else if (installed && fileName.toLowerCase().endsWith(".obf"))
                     page.openMap(localUrl)
-                else if (!managing)
+                else if (!installed && !managing)
                     page.downloads.download(archiveName)
             }
 
@@ -525,6 +527,7 @@ Kirigami.ScrollablePage {
                     QQC.Button {
                         objectName: "openFirstRunLocalMap"
                         visible: page.firstRun && row.managing && row.installed && !page.selectionMode
+                                 && row.fileName.toLowerCase().endsWith(".obf")
                         flat: true
                         text: qsTr("Open %1").arg(row.mapTitle)
                         onClicked: page.openMap(row.localUrl)
@@ -573,7 +576,9 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Label {
                     visible: row.isRegion || (!row.managing && !row.updateAvailable)
-                    text: row.isRegion ? "›" : row.installed ? qsTr("Open") : qsTr("Download · %1").arg(row.sizeLabel)
+                    text: row.isRegion ? "›" : row.installed
+                          ? (!row.fileName.toLowerCase().endsWith(".obf") ? qsTr("Installed") : qsTr("Open"))
+                          : qsTr("Download · %1").arg(row.sizeLabel)
                 }
                 QQC.Button {
                     objectName: "offlineMapDetailsButton"

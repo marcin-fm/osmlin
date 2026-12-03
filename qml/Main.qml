@@ -2056,11 +2056,17 @@ Repeater {
     Connections {
         target: root.downloads
         function onMapInstalled(file) {
-            if (!file.toString().toLowerCase().endsWith(".travel.obf"))
+            if (file.toString().toLowerCase().endsWith(".otf"))
+                root.showPassiveNotification(qsTr("Restart osmlin to use the installed font."))
+            if (file.toString().toLowerCase().endsWith(".obf")
+                    && !file.toString().toLowerCase().endsWith(".travel.obf"))
                 map.activateInstalledMap(file)
         }
         function onMapRemoved(file) {
-            if (!file.toString().toLowerCase().endsWith(".travel.obf"))
+            if (file.toString().toLowerCase().endsWith(".otf"))
+                root.showPassiveNotification(qsTr("Restart osmlin to apply the font change."))
+            if (file.toString().toLowerCase().endsWith(".obf")
+                    && !file.toString().toLowerCase().endsWith(".travel.obf"))
                 map.deactivateInstalledMap(file)
         }
     }
@@ -2152,7 +2158,7 @@ Repeater {
     Connections {
         target: root.downloads
         function onMapInstalled(file) {
-            if (root.firstRun)
+            if (root.firstRun && file.toString().toLowerCase().endsWith(".obf"))
                 root.finishFirstRun()
         }
     }

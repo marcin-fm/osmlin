@@ -44,6 +44,7 @@
 #include <QCommandLineParser>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -55,6 +56,7 @@
 #include <QDBusConnection>
 #include <QStandardPaths>
 #include <QTextToSpeech>
+#include <QTemporaryDir>
 #include <QTranslator>
 #include "desktop/ScreenWake.h"
 #include "desktop/BackgroundNotifications.h"
@@ -308,7 +310,20 @@ int main(int argc, char **argv)
     const auto resources = OsmAnd::CoreResourcesEmbeddedBundle::loadFromLibrary(
         QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
     MapView::configureTerrainProjections();
-    if (!OsmAnd::InitializeCore(resources))
+    // The core scans recursively. Give it only active fonts, not the backup
+    // directory or unrelated files below the map storage root.
+    QTemporaryDir activeFonts;
+    if (!activeFonts.isValid())
+        return EXIT_FAILURE;
+    const QDir mapsDirectory(QDir(storage.dataPath()).filePath(QStringLiteral("maps")));
+    const auto fonts = mapsDirectory.entryInfoList({QStringLiteral("*.otf")},
+                                                   QDir::Files | QDir::NoSymLinks);
+    for (const auto &font : fonts) {
+        if (!QFile::copy(font.absoluteFilePath(), QDir(activeFonts.path()).filePath(font.fileName())))
+            return EXIT_FAILURE;
+    }
+    const auto fontDirectory = QFile::encodeName(activeFonts.path());
+    if (!OsmAnd::InitializeCore(resources, fontDirectory.constData()))
         return EXIT_FAILURE;
 
     if (liveUpdateOnly) {
@@ -430,6 +445,11 @@ int main(int argc, char **argv)
                 travelGuide.addBook(file);
         };
         QObject::connect(&downloads, &MapDownloads::mapInstalled, &travelGuide, addDownloadedTravelBook);
+        QObject::connect(&downloads, &MapDownloads::mapInstalled, &astronomy, [&astronomy](const QUrl &file) {
+            if (file.fileName().endsWith(QLatin1String(".stardb"), Qt::CaseInsensitive))
+                astronomy.loadCatalog(file);
+        });
+        QObject::connect(&downloads, &MapDownloads::mapRemoved, &astronomy, &Astronomy::removeCatalog);
         QObject::connect(&downloads, &MapDownloads::mapRemoved, &travelGuide, [&travelGuide](const QUrl &file) {
             if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
                 travelGuide.removeBook(file);

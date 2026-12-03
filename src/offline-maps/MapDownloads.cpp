@@ -34,6 +34,12 @@ QStringList localFiles(const QDir &directory)
     return directory.entryList(mapFilter, QDir::Files | QDir::Readable, QDir::Name);
 }
 
+QStringList localResources(const QDir &directory)
+{
+    return directory.entryList({QStringLiteral("*.obf"), QStringLiteral("*.stardb"), QStringLiteral("*.otf")},
+                               QDir::Files | QDir::Readable, QDir::Name);
+}
+
 QString liveSettingsKey(const QString &baseMap)
 {
     const auto region = MapCatalog::liveRegion(baseMap).toCaseFolded();
@@ -152,6 +158,8 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
         case MapCatalog::Type::Depth: group = tr("Nautical maps"); break;
         case MapCatalog::Type::Wikipedia:
         case MapCatalog::Type::Travel: group = tr("Wikipedia and travel maps"); break;
+        case MapCatalog::Type::StarMap: group = tr("Star maps"); break;
+        case MapCatalog::Type::Font: group = tr("Fonts"); break;
         }
         return row.backedUp ? tr("Backed up · %1").arg(group) : tr("Installed · %1").arg(group);
     }
@@ -179,7 +187,7 @@ int MapDownloads::catalogType() const { return int(m_catalogType); }
 int MapDownloads::updateCount() const { return m_updates.size(); }
 QString MapDownloads::regionTitle() const
 {
-    if (m_regionPath.isEmpty())
+    if (m_regionPath.isEmpty() || m_catalogType == MapCatalog::Type::StarMap || m_catalogType == MapCatalog::Type::Font)
         return {};
     for (const auto &region : m_regions)
         if (region.id == m_regionPath.constLast())
@@ -188,14 +196,14 @@ QString MapDownloads::regionTitle() const
 }
 QString MapDownloads::regionDescription() const
 {
-    if (m_regionPath.isEmpty())
+    if (m_regionPath.isEmpty() || m_catalogType == MapCatalog::Type::StarMap || m_catalogType == MapCatalog::Type::Font)
         return {};
     for (const auto &region : m_regions)
         if (region.id == m_regionPath.constLast())
             return region.description;
     return {};
 }
-bool MapDownloads::canGoBack() const { return !m_regionPath.isEmpty(); }
+bool MapDownloads::canGoBack() const { return m_catalogType != MapCatalog::Type::StarMap && m_catalogType != MapCatalog::Type::Font && !m_regionPath.isEmpty(); }
 
 void MapDownloads::setRegions(const QList<Region> &regions)
 {
@@ -381,7 +389,8 @@ QStringList MapDownloads::catalogTypes() const
     using MapCatalog::Type;
     return {MapCatalog::typeLabel(Type::Standard), MapCatalog::typeLabel(Type::Roads),
             MapCatalog::typeLabel(Type::Contours), MapCatalog::typeLabel(Type::Wikipedia),
-             MapCatalog::typeLabel(Type::Depth), MapCatalog::typeLabel(Type::Travel)};
+            MapCatalog::typeLabel(Type::Depth), MapCatalog::typeLabel(Type::Travel),
+            MapCatalog::typeLabel(Type::StarMap), MapCatalog::typeLabel(Type::Font)};
 }
 
 QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
@@ -414,7 +423,8 @@ QList<QUrl> MapDownloads::installedMaps() const
     QList<QUrl> maps;
     const QDir directory(m_directory);
     for (const auto &name : localFiles(directory))
-        if (MapCatalog::fileType(name) != MapCatalog::Type::Travel)
+        if (name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
+            && MapCatalog::fileType(name) != MapCatalog::Type::Travel)
             maps.append(QUrl::fromLocalFile(directory.absoluteFilePath(name)));
     auto patches = m_liveMaps.keys();
     std::sort(patches.begin(), patches.end());
@@ -529,12 +539,13 @@ void MapDownloads::setCatalogType(int type)
 {
     if (type != int(MapCatalog::Type::Wikipedia))
         m_wikipediaSelection = false;
-    if (type < int(MapCatalog::Type::Standard) || type > int(MapCatalog::Type::Travel)
+    if (type < int(MapCatalog::Type::Standard) || type > int(MapCatalog::Type::Font)
         || type == int(m_catalogType))
         return;
     m_catalogType = MapCatalog::Type(type);
     updateRows();
     emit catalogTypeChanged();
+    emit regionChanged();
 }
 
 void MapDownloads::selectWikipedia()
@@ -851,7 +862,8 @@ void MapDownloads::updateRows()
         return;
     }
     const auto filter = m_filter.simplified();
-    if (m_view == AllMaps && filter.isEmpty() && !m_regions.isEmpty()) {
+    if (m_view == AllMaps && m_catalogType != MapCatalog::Type::StarMap && m_catalogType != MapCatalog::Type::Font
+        && filter.isEmpty() && !m_regions.isEmpty()) {
         const auto current = m_regionPath.isEmpty() ? QString() : m_regionPath.constLast();
         m_rows = regionRows(current);
         for (const auto &entry : m_entries)
@@ -866,9 +878,10 @@ void MapDownloads::updateRows()
         }
     }
     const auto appendLocal = [&](const QDir &directory, bool backedUp) {
-        if (m_view == AllMaps && filter.isEmpty() && !m_regionPath.isEmpty() && !m_regions.isEmpty())
+        if (m_view == AllMaps && m_catalogType != MapCatalog::Type::StarMap && m_catalogType != MapCatalog::Type::Font
+            && filter.isEmpty() && !m_regionPath.isEmpty() && !m_regions.isEmpty())
             return;
-        for (const auto &name : localFiles(directory)) {
+        for (const auto &name : localResources(directory)) {
             const auto type = MapCatalog::fileType(name);
             if (catalogFiles.contains(name) || (m_view == AllMaps && type != m_catalogType))
                 continue;
@@ -907,6 +920,8 @@ void MapDownloads::updateRows()
             case MapCatalog::Type::Depth: return 3;
             case MapCatalog::Type::Wikipedia:
             case MapCatalog::Type::Travel: return 4;
+            case MapCatalog::Type::StarMap: return 5;
+            case MapCatalog::Type::Font: return 6;
             }
             return 5;
         };
@@ -989,7 +1004,10 @@ void MapDownloads::changeLocalMap(const QString &name, bool backedUp, LocalOpera
 
 bool MapDownloads::validLocalOperation(const QString &name, bool backedUp, LocalOperation operation)
 {
-    return QFileInfo(name).fileName() == name && name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
+    return QFileInfo(name).fileName() == name
+        && (name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
+            || name.endsWith(QLatin1String(".stardb"), Qt::CaseInsensitive)
+            || name.endsWith(QLatin1String(".otf"), Qt::CaseInsensitive))
         && (operation == Delete || operation == (backedUp ? Restore : Backup));
 }
 
@@ -1064,7 +1082,10 @@ void MapDownloads::checkInstalledMaps()
     for (const auto &entry : m_entries) {
         if (entry.deprecated || entry.timestamp <= 0)
             continue;
-        const auto installed = MapCatalog::installedTimestamp(localPath(entry));
+        const QFileInfo activeFile(localPath(entry));
+        const auto installed = (entry.type == MapCatalog::Type::StarMap || entry.type == MapCatalog::Type::Font)
+            ? (activeFile.isFile() ? activeFile.lastModified().toMSecsSinceEpoch() : 0)
+            : MapCatalog::installedTimestamp(localPath(entry));
         const QFileInfo backupFile(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName));
         const auto backup = backupFile.isFile() ? backupFile.lastModified().toMSecsSinceEpoch() : 0;
         // Android compares both active and backup index dates at UTC-minute

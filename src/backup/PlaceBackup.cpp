@@ -389,6 +389,8 @@ bool PlaceBackup::writeArchive(const QStringList &files, bool favorites, bool in
             case MapCatalog::Type::Wikipedia: subtype = QStringLiteral("wiki_map"); prefix = QStringLiteral("wiki/"); break;
             case MapCatalog::Type::Depth: subtype = QStringLiteral("nautical_depth"); prefix = QStringLiteral("nautical/"); break;
             case MapCatalog::Type::Travel: subtype = QStringLiteral("travel"); prefix = QStringLiteral("travel/"); break;
+            case MapCatalog::Type::StarMap: continue;
+            case MapCatalog::Type::Font: continue;
             }
             const auto path = prefix + name;
             if (entryPath(path).isEmpty() || !MapCatalog::validMapFile(source.filePath(name))
