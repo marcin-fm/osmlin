@@ -115,9 +115,9 @@ The source-port phase is complete when every item is checked and the final pass 
   - [ ] Complete article navigation and linked content.
     - [ ] Follow linked articles and GPX routes while retaining article context.
     - [x] Handle article images and unavailable linked media.
-  - [ ] Finish saved destinations and regional downloads.
+  - [x] Finish saved destinations and regional downloads.
     - [x] Reopen a saved destination's route after restart without the originating book.
-    - [ ] Offer matching standard-map and Wikipedia downloads for a destination, including multiple or unavailable region matches.
+    - [x] Offer matching standard-map and Wikipedia downloads for a destination, including multiple or unavailable region matches.
 - [ ] **Extend route measurement** — Android [measurement tool](../OsmAnd/OsmAnd/src/net/osmand/plus/measurementtool/); osmlin [MeasureRoute](src/routing/MeasureRoute.cpp).
   - [ ] Port remaining Android GPX approximation and snap-to-road controls.
     - [x] Allow progress and cancellation without damaging the original track.
