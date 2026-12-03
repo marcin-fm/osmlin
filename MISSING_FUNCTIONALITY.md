@@ -48,7 +48,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Defer recalculation until a start is available; keep the final destination fixed.
   - [ ] Complete Android route-provider choices and alternatives beyond the existing offline routing implementation — [Android online routing](../OsmAnd/OsmAnd/src/net/osmand/plus/onlinerouting/), [RouteProvider](src/routing/RouteProvider.cpp).
 - [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
-  - [ ] Complete arrival and continuation actions for intermediate and final destinations.
+  - [x] Complete arrival and continuation actions for intermediate and final destinations.
   - [x] Preview maneuvers from the directions list.
     - [x] Show the maneuver's expected time.
     - [x] Center the map on the selected maneuver without changing the zoom.
