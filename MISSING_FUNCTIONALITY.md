@@ -93,8 +93,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Finish Android-style preview and Apply/Cancel behavior for map appearance settings.
     - [x] Restore terrain palette, opacity and zoom limits when canceling a preview.
   - [ ] Complete terrain appearance.
-    - [ ] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
-    - [ ] Store selected palettes and zoom limits independently by profile and terrain mode.
+    - [x] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
+    - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
   - [ ] Fill remaining route, POI, transport and map-detail layer controls.
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
