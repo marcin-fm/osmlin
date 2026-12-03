@@ -279,9 +279,9 @@ Kirigami.ScrollablePage {
                     {type: "FAVOURITES", label: qsTr("Favorites")},
                     {type: "SEARCH_HISTORY", label: qsTr("Search history")}
                 ]
-            delegate: QQC.CheckBox {
-                required property var modelData
-                objectName: "cloudCategory" + modelData.type
+                delegate: QQC.CheckBox {
+                    required property var modelData
+                    objectName: "cloudCategory" + modelData.type
                     text: modelData.label
                     checked: page.signedIn && page.backup.syncCategoryEnabled(modelData.type)
                     onClicked: page.backup.setSyncCategoryEnabled(modelData.type, checked)

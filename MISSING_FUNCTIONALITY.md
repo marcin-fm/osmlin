@@ -175,9 +175,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [x] Upload and restore search history through the cloud backup protocol.
   - [x] Restore a selected historical GPX version.
   - [ ] Add remaining data types beyond currently supported GPX and favorite operations.
-  - [ ] Complete automatic synchronization and per-category settings.
-    - [ ] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.
-    - [ ] Retain failed items for retry and recheck remote changes before uploading.
+  - [x] Complete automatic synchronization and per-category settings.
+    - [x] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.
+    - [x] Retain failed items for retry and recheck remote changes before uploading.
   - [ ] Support remote deletion, trash, historical versions and local/remote conflict resolution.
     - [ ] Review local and remote changes by touch before resolving a conflict.
     - [ ] Recover from interrupted deletion using a persistent quarantine.
