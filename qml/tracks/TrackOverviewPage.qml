@@ -17,6 +17,7 @@ Kirigami.ScrollablePage {
     required property bool mapAvailable
     required property bool navigationActive
     property int overviewRevision: 0
+    property string segmentError: ""
     readonly property var overview: {
         overviewRevision
         return tracks.overview(trackRow)
@@ -396,6 +397,7 @@ Kirigami.ScrollablePage {
         modal: true
         standardButtons: QQC.Dialog.Cancel
         property var saved: ({})
+        property var segmentChoice: null
         onAboutToShow: {
             saved = page.tracks.splitOptions(page.trackRow)
             splitType.currentIndex = Math.max(0, splitType.indexOfValue(saved.type ?? "no_split"))
@@ -465,9 +467,22 @@ Kirigami.ScrollablePage {
                 objectName: "saveTrackSplit"
                 Layout.alignment: Qt.AlignRight
                 text: qsTr("Apply")
+                enabled: !splitDialog.segmentChoice || splitType.currentValue !== "no_split"
                 onClicked: {
                     const interval = splitInterval.visible ? splitInterval.currentValue : 0
-                    if (page.tracks.setSplitOptions(page.trackRow, splitType.currentValue, interval)) {
+                    if (splitDialog.segmentChoice) {
+                        const result = page.tracks.segmentIntervals(page.trackRow, splitDialog.segmentChoice,
+                                                                   splitType.currentValue, interval)
+                        splitDialog.close()
+                        if (result.rows !== undefined) {
+                            page.segmentError = ""
+                            intervalsDialog.segmentResults = result
+                            intervalsDialog.forSegment = true
+                            intervalsDialog.open()
+                        } else {
+                            page.segmentError = qsTr("The track has changed. Reopen it to analyze this segment.")
+                        }
+                    } else if (page.tracks.setSplitOptions(page.trackRow, splitType.currentValue, interval)) {
                         page.trackIntervals = page.tracks.intervals(page.trackRow)
                         splitDialog.close()
                     }
@@ -484,15 +499,17 @@ Kirigami.ScrollablePage {
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
         modal: true
         standardButtons: QQC.Dialog.Close
+        property bool forSegment: false
+        property var segmentResults: ({})
 
         contentItem: ListView {
             id: intervalList
             implicitHeight: Math.min(contentHeight, page.height / 2)
             clip: true
-            model: page.trackIntervals.rows ?? []
+            model: (intervalsDialog.forSegment ? intervalsDialog.segmentResults.rows : page.trackIntervals.rows) ?? []
             header: Kirigami.InlineMessage {
                 width: intervalList.width
-                visible: page.trackIntervals.truncated ?? false
+                visible: (intervalsDialog.forSegment ? intervalsDialog.segmentResults.truncated : page.trackIntervals.truncated) ?? false
                 height: visible ? implicitHeight : 0
                 type: Kirigami.MessageType.Warning
                 text: qsTr("Only the first %1 intervals are shown.").arg(intervalList.count)
@@ -759,17 +776,51 @@ Kirigami.ScrollablePage {
                 visible: (page.overview.segmentChoices?.length ?? 0) > 0
                 text: qsTr("Segments")
             }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: page.segmentError.length > 0
+                text: page.segmentError
+                type: Kirigami.MessageType.Warning
+            }
             Repeater {
                 model: page.overview.segmentChoices ?? []
-                delegate: QQC.ItemDelegate {
+                delegate: RowLayout {
                     required property var modelData
-                    objectName: "deleteTrackSegment-" + modelData.segment
                     Layout.fillWidth: true
-                    text: qsTr("Delete %1").arg(modelData.label)
-                    onClicked: {
-                        deleteSegmentDialog.choice = modelData
-                        deleteSegmentDialog.fileName = page.tracks.fileName(page.trackRow)
-                        deleteSegmentDialog.open()
+                    QQC.ItemDelegate {
+                        objectName: "deleteTrackSegment-" + modelData.segment
+                        Layout.fillWidth: true
+                        text: qsTr("Delete %1").arg(modelData.label)
+                        onClicked: {
+                            deleteSegmentDialog.choice = modelData
+                            deleteSegmentDialog.fileName = page.tracks.fileName(page.trackRow)
+                            deleteSegmentDialog.open()
+                        }
+                    }
+                    QQC.ItemDelegate {
+                        objectName: "analyzeTrackSegment-" + modelData.segment
+                        text: qsTr("Analyze")
+                        Accessible.name: qsTr("Analyze %1").arg(modelData.label)
+                        onClicked: {
+                            const analysis = page.tracks.segmentChart(page.trackRow, modelData)
+                            if (analysis.elevation?.length || analysis.speed?.length) {
+                                page.segmentError = ""
+                                page.analysisRequested(analysis)
+                            } else {
+                                page.segmentError = analysis.distance === undefined
+                                    ? qsTr("The track has changed. Reopen it to analyze this segment.")
+                                    : qsTr("This segment has no elevation or speed data to chart.")
+                            }
+                        }
+                    }
+                    QQC.ItemDelegate {
+                        objectName: "splitTrackSegment-" + modelData.segment
+                        text: qsTr("Split")
+                        Accessible.name: qsTr("Split %1").arg(modelData.label)
+                        onClicked: {
+                            splitDialog.segmentChoice = modelData
+                            splitDialog.open()
+                        }
                     }
                 }
             }
@@ -802,14 +853,20 @@ Kirigami.ScrollablePage {
                 visible: (page.overview.navigationChoices?.length ?? 0) > 0
                 text: qsTr("Split interval")
                 icon.name: "edit-cut"
-                onClicked: splitDialog.open()
+                onClicked: {
+                    splitDialog.segmentChoice = null
+                    splitDialog.open()
+                }
             }
             QQC.Button {
                 objectName: "openTrackIntervals"
                 Layout.fillWidth: true
                 visible: (page.trackIntervals.rows?.length ?? 0) > 0
                 text: qsTr("Track intervals (%1)").arg(page.trackIntervals.rows?.length ?? 0)
-                onClicked: intervalsDialog.open()
+                onClicked: {
+                    intervalsDialog.forSegment = false
+                    intervalsDialog.open()
+                }
             }
             QQC.Label {
                 Layout.fillWidth: true
