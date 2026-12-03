@@ -77,13 +77,15 @@ QQC.Dialog {
             wrapMode: Text.Wrap
             readonly property string dateText: dialog.scheduleStatus.nextCheck
                 ? Qt.formatDateTime(dialog.scheduleStatus.nextCheck, Locale.ShortFormat) : ""
-            visible: dateText.length > 0
+            visible: dialog.downloads.automaticLiveUpdates && dateText.length > 0
             text: qsTr("Next scheduled check: %1").arg(dateText)
         }
         QQC.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Automatic checks run while osmlin is open. Enable the osmlin-live-updates.timer systemd user timer to check while the app is closed.")
+            text: dialog.downloads.automaticLiveUpdates
+                ? qsTr("Automatic checks run while osmlin is open. Enable the osmlin-live-updates.timer systemd user timer to check while the app is closed.")
+                : qsTr("Automatic live updates are paused. You can still check for updates manually.")
         }
         QQC.Label {
             text: qsTr("Check for updates")

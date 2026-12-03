@@ -1449,6 +1449,8 @@ void MapViewTest::appliesLiveMapUpdateWithTouch()
     tap(QStringLiteral("localMapsTab"));
     QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
     QTRY_VERIFY(downloads.activity().isEmpty());
+    tap(QStringLiteral("automaticLiveUpdates"));
+    QTRY_VERIFY(!downloads.automaticLiveUpdates());
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("updateLiveMapButton")));
     window->grabWindow();
     saveScreenshot(window, QStringLiteral("phone-live-map-updates.png"));
@@ -1480,6 +1482,8 @@ void MapViewTest::appliesLiveMapUpdateWithTouch()
     tap(QStringLiteral("saveLiveUpdateSchedule"));
     QTRY_COMPARE(downloads.liveUpdatePreferences(QStringLiteral("Test_region.obf")).value("frequency").toInt(), 2);
     QVERIFY(downloads.liveUpdatePreferences(QStringLiteral("Test_region.obf")).value("wifiOnly").toBool());
+    tap(QStringLiteral("automaticLiveUpdates"));
+    QTRY_VERIFY(downloads.automaticLiveUpdates());
     tap(QStringLiteral("updateLiveMapButton"));
     QTRY_VERIFY(nextCheck() && nextCheck()->isVisible());
     QVERIFY(nextCheck()->property("text").toString().startsWith(QStringLiteral("Next scheduled check:")));

@@ -52,6 +52,7 @@ private slots:
     void installsLiveUpdateAndTracksBaseMap();
     void stopsLiveSeriesIfAnyPatchFails();
     void checksDueLiveMapsAfterRestart();
+    void pausesAutomaticLiveUpdatesAcrossRestart();
     void aggregateLiveSpaceRejectsAndRetries();
     void wifiRestrictionRetriesPerRegionAndAllowsManualChecks();
     void wifiLossAfterLiveIndexStopsScheduledDownload();
@@ -687,6 +688,48 @@ void MapDownloadsTest::checksDueLiveMapsAfterRestart()
         downloads.setLiveUpdatePreferences(fileName, 0, 0, false);
         QVERIFY(!settings.value(key + u"next").toDateTime().isValid());
     }
+}
+
+void MapDownloadsTest::pausesAutomaticLiveUpdatesAcrossRestart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates/>"));
+    const auto url = QUrl::fromLocalFile(feed);
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    const auto due = QDateTime::currentDateTime().addSecs(-60);
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), url, url, url);
+        downloads.setSettings(settings);
+        QVERIFY(downloads.automaticLiveUpdates());
+        downloads.setAutomaticLiveUpdates(false);
+        downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Daily, LiveUpdateSchedule::Morning, false);
+        settings.setValue(key + u"next", due);
+        settings.sync();
+    }
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), url, url, url);
+    downloads.setSettings(settings);
+    QVERIFY(!downloads.automaticLiveUpdates());
+    QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+    downloads.runDueLiveUpdatesOnce();
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(settings.value(key + u"next").toDateTime(), due);
+    QVERIFY(!settings.value(key + u"lastSuccessful").toDateTime().isValid());
+
+    QSignalSpy transfer(&downloads, &MapDownloads::stateChanged);
+    downloads.updateLive(fileName);
+    QTRY_VERIFY(transfer.size() >= 2 && downloads.activity().isEmpty());
+    QVERIFY(settings.value(key + u"lastSuccessful").toDateTime().isValid());
+    const auto next = settings.value(key + u"next").toDateTime();
+    QVERIFY(next > due);
+    settings.setValue(key + u"next", due);
+    downloads.setAutomaticLiveUpdates(true);
+    QTRY_COMPARE(settings.value(key + u"next").toDateTime(), next);
 }
 
 void MapDownloadsTest::wifiRestrictionRetriesPerRegionAndAllowsManualChecks()

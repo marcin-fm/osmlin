@@ -978,7 +978,23 @@ void MapDownloads::refresh()
 void MapDownloads::setSettings(QSettings &settings)
 {
     m_settings = &settings;
+    emit automaticLiveUpdatesChanged();
     m_liveTimer.start(0);
+}
+
+bool MapDownloads::automaticLiveUpdates() const
+{
+    return !m_settings || m_settings->value(QStringLiteral("liveUpdates/enabled"), true).toBool();
+}
+
+void MapDownloads::setAutomaticLiveUpdates(bool enabled)
+{
+    if (!m_settings || automaticLiveUpdates() == enabled)
+        return;
+    m_settings->setValue(QStringLiteral("liveUpdates/enabled"), enabled);
+    emit automaticLiveUpdatesChanged();
+    if (enabled)
+        m_liveTimer.start(0);
 }
 
 void MapDownloads::runDueLiveUpdatesOnce()
@@ -1101,7 +1117,7 @@ void MapDownloads::checkDueLiveUpdates()
     if (!m_activity.isEmpty() || m_pendingMeteredDownload)
         return;
     const auto now = QDateTime::currentDateTime();
-    const auto files = localFiles(QDir(m_directory));
+    const auto files = automaticLiveUpdates() ? localFiles(QDir(m_directory)) : QStringList();
     for (const auto &file : files) {
         const auto key = liveSettingsKey(file);
         const auto preferences = livePreferences(key);

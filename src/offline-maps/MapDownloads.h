@@ -30,6 +30,7 @@ class MapDownloads : public QAbstractListModel
     Q_PROPERTY(int catalogType READ catalogType WRITE setCatalogType NOTIFY catalogTypeChanged FINAL)
     Q_PROPERTY(QStringList catalogTypes READ catalogTypes CONSTANT FINAL)
     Q_PROPERTY(int updateCount READ updateCount NOTIFY updateCountChanged FINAL)
+    Q_PROPERTY(bool automaticLiveUpdates READ automaticLiveUpdates WRITE setAutomaticLiveUpdates NOTIFY automaticLiveUpdatesChanged FINAL)
     Q_PROPERTY(QString regionTitle READ regionTitle NOTIFY regionChanged FINAL)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY regionChanged FINAL)
     Q_PROPERTY(bool regionBoundariesAvailable READ regionBoundariesAvailable CONSTANT FINAL)
@@ -84,6 +85,8 @@ public:
     void setCatalogType(int type);
     QStringList catalogTypes() const;
     int updateCount() const;
+    bool automaticLiveUpdates() const;
+    void setAutomaticLiveUpdates(bool enabled);
     QString regionTitle() const;
     bool canGoBack() const;
     bool regionBoundariesAvailable() const { return m_regionBoundariesAvailable; }
@@ -132,6 +135,7 @@ signals:
     void viewChanged();
     void catalogTypeChanged();
     void updateCountChanged();
+    void automaticLiveUpdatesChanged();
     void regionChanged();
     void downloadedRegionsChanged();
     void mapInstalled(const QUrl &file);

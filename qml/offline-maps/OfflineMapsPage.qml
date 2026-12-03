@@ -105,6 +105,14 @@ Kirigami.ScrollablePage {
             }
         }
 
+        QQC.Switch {
+            objectName: "automaticLiveUpdates"
+            visible: page.downloads.view === MapDownloads.LocalMaps && !page.selectionMode
+            text: qsTr("Automatic live updates")
+            checked: page.downloads.automaticLiveUpdates
+            onToggled: page.downloads.automaticLiveUpdates = checked
+        }
+
         GridLayout {
             Layout.fillWidth: true
             columns: 3
