@@ -876,6 +876,23 @@ Kirigami.ApplicationWindow {
         map.lookupWikipedia(location, title, reference)
     }
 
+    function captureTravelContext() {
+        const layers = root.pageStack.layers
+        let guide = null
+        const articles = []
+        for (let i = 1; i < layers.depth; ++i) {
+            const page = layers.get(i)
+            if (page.objectName === "travelGuidePage") {
+                guide = {tab: page.selectedTab, query: page.searchText}
+                articles.length = 0
+            } else if (guide && page.objectName === "travelArticlePage") {
+                articles.push({article: page.article, language: page.language,
+                               scrollY: page.flickable.contentY})
+            }
+        }
+        return guide && articles.length ? {guide: guide, articles: articles} : null
+    }
+
     function reportImportErrors(message) {
         root.showPassiveNotification(message)
     }
@@ -1421,8 +1438,17 @@ Kirigami.ApplicationWindow {
                 if (returnContext) {
                     const context = returnContext
                     returnContext = null
-                    Qt.callLater(() => root.pageStack.layers.push(travelArticlePage,
-                        {article: context.article, language: context.language, guides: guides}))
+                    if (context.guide) {
+                        guides.selectedTab = context.guide.tab
+                        guides.searchText = context.guide.query
+                    }
+                    const articles = context.articles || [context]
+                    Qt.callLater(() => {
+                        for (const entry of articles)
+                            root.pageStack.layers.push(travelArticlePage,
+                                {article: entry.article, language: entry.language, guides: guides,
+                                 restoredScrollY: entry.scrollY ?? -1})
+                    })
                 }
             }
         }
@@ -1437,7 +1463,7 @@ Kirigami.ApplicationWindow {
             wikipediaDownloadsAvailable: root.downloads !== null
             onCloseRequested: root.pageStack.layers.pop()
             onMapRequested: (location, title, detail) => {
-                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                root.travelReturnContext = root.captureTravelContext()
                 root.showSavedPlace(location, title, detail, false)
             }
             onWikipediaDownloadRequested: (location, title) => root.openWikipediaDownloads(location, title)
@@ -1448,18 +1474,21 @@ Kirigami.ApplicationWindow {
             onLinkedArticleRequested: article => root.pageStack.layers.push(travelArticlePage,
                 {article: article, guides: articlePage.guides})
             onLinkedLocationRequested: target => {
-                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                root.travelReturnContext = root.captureTravelContext()
                 root.openGeoLink(target)
             }
             onLinkedWaypointRequested: (target, title) => {
-                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                root.travelReturnContext = root.captureTravelContext()
                 const row = root.travelGuide.saveArticleTrack(root.tracks, title)
-                if (row < 0 || !root.tracks.setShown(row, true))
+                if (row < 0 || !root.tracks.setShown(row, true)) {
                     root.showPassiveNotification(qsTr("Could not save the article GPX."))
+                    root.travelReturnContext = null
+                    return
+                }
                 root.openGeoLink(target)
             }
             onLinkedWikipediaRequested: (location, title, reference) => root.openWikipedia(location, title, reference,
-                {article: articlePage.article, language: articlePage.language})
+                root.captureTravelContext())
             onLinkedTrackRequested: title => {
                 const row = root.travelGuide.saveArticleTrack(root.tracks, title)
                 if (row < 0) {
@@ -1469,12 +1498,12 @@ Kirigami.ApplicationWindow {
                 root.pageStack.layers.push(trackOverviewPage, {
                     trackRow: row,
                     title: title,
-                    travelContext: {article: articlePage.article, language: articlePage.language}
+                    travelContext: root.captureTravelContext()
                 })
             }
             onParentRequested: title => {
-                guides.searchFor(title)
-                root.pageStack.layers.pop()
+                articlePage.guides.searchFor(title)
+                root.pageStack.layers.pop(articlePage.guides)
             }
         }
     }

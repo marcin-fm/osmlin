@@ -16,6 +16,8 @@ Kirigami.ScrollablePage {
     property MapDownloads downloads: null
     required property point mapCenter
     property var travelResources: ({ status: "", items: [] })
+    property alias selectedTab: tabs.currentIndex
+    property alias searchText: searchField.text
     signal closeRequested
     signal articleChosen(var article)
     signal savedArticleRemoved(var article)
