@@ -180,7 +180,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.
     - [x] Retain failed items for retry and recheck remote changes before uploading.
   - [ ] Support remote deletion, trash, historical versions and local/remote conflict resolution.
-    - [ ] Review local and remote changes by touch before resolving a conflict.
+    - [x] Review local and remote changes by touch before resolving a conflict.
     - [ ] Recover from interrupted deletion using a persistent quarantine.
   - [ ] Handle account entitlement and service limitations through a suitable Linux flow.
 - [ ] **Complete OSM contribution workflows** — Android [OSM editing](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/osmedit/); osmlin [OsmNotes](src/editing/OsmNotes.cpp), [OsmPoiEdits](src/editing/OsmPoiEdits.cpp), [OsmGpxUpload](src/editing/OsmGpxUpload.cpp).
