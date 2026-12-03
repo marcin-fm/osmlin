@@ -469,14 +469,24 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             m_sequencePictures.append(picture);
         }
         QUrl next;
-        for (const auto &link : root.value(QStringLiteral("links")).toArray()) {
-            const auto obj = link.toObject();
-            if (obj.value(QStringLiteral("rel")).toString() == QStringLiteral("next"))
-                next = url.resolved(QUrl(obj.value(QStringLiteral("href")).toString()));
+        if (m_provider == MapillaryProvider) {
+            const auto href = root.value(QStringLiteral("paging")).toObject().value(QStringLiteral("next")).toString();
+            if (!href.isEmpty())
+                next = url.resolved(QUrl(href));
+        } else {
+            for (const auto &link : root.value(QStringLiteral("links")).toArray()) {
+                const auto obj = link.toObject();
+                if (obj.value(QStringLiteral("rel")).toString() == QStringLiteral("next")) {
+                    const auto href = obj.value(QStringLiteral("href")).toString();
+                    if (!href.isEmpty())
+                        next = url.resolved(QUrl(href));
+                    break;
+                }
+            }
         }
         if (!next.isEmpty() && next.scheme() == m_sequenceEndpoint.scheme()
             && next.host() == m_sequenceEndpoint.host() && next.port() == m_sequenceEndpoint.port()
-            && page < 99 && m_sequencePictures.size() < 10000) {
+            && next.userInfo().isEmpty() && next != url && page < 99 && m_sequencePictures.size() < 10000) {
             emit sequenceChanged();
             requestSequencePage(next, page + 1);
             return;

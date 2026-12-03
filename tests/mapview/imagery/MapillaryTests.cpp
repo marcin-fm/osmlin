@@ -115,6 +115,18 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     QVERIFY(layer.error().isEmpty());
     QCOMPARE(server.requests.size(), 2);
+
+    layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+    server.sequenceBody = R"({"data":[],"paging":{"next":"?after=next-page"}})";
+    server.sequenceBodies.insert("/api/images?after=next-page", R"({"data":[
+      {"id":"offscreen","sequence":"river","captured_at":1721320000000,
+       "geometry":{"coordinates":[3,48]}}
+    ]})");
+    QVERIFY(layer.setFilters({}, {}, false));
+    layer.loadSequence(first);
+    QTRY_COMPARE(layer.sequenceNeighbor(first, 1).value(QStringLiteral("id")).toString(),
+                 QStringLiteral("offscreen"));
+    QVERIFY(server.requests.contains("/api/images?after=next-page"));
 }
 
 void MapViewTest::retriesFailedImageryTile()
