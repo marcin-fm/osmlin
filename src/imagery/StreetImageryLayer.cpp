@@ -86,6 +86,7 @@ StreetImageryLayer::StreetImageryLayer(Provider provider, QSettings &settings,
     m_filters.through = m_settings.value(prefix + QStringLiteral("through")).toDate();
     m_filters.panoramaOnly = m_settings.value(prefix + QStringLiteral("panoramaOnly"), false).toBool();
     m_contributor = m_settings.value(prefix + QStringLiteral("contributor")).toString();
+    m_contributorLabel = m_settings.value(prefix + QStringLiteral("contributorLabel")).toString();
     restorePreference();
 }
 
@@ -168,16 +169,95 @@ bool StreetImageryLayer::setFilters(const QDate &from, const QDate &through, boo
 
 bool StreetImageryLayer::setContributor(const QString &contributor)
 {
-    if (m_provider != PanoramaxProvider || contributor.size() > 128)
+    return setContributorWithLabel(contributor, {});
+}
+
+bool StreetImageryLayer::setContributorWithLabel(const QString &contributor, const QString &label)
+{
+    if (m_provider != PanoramaxProvider || contributor.size() > 128 || label.size() > 256)
         return false;
     const QString value = contributor.trimmed();
-    if (value == m_contributor)
+    const QString display = value.isEmpty() ? QString() : label.trimmed();
+    if (value == m_contributor && display == m_contributorLabel)
         return true;
     m_contributor = value;
+    m_contributorLabel = display;
     m_settings.setValue(QStringLiteral("panoramax/contributor"), value);
+    m_settings.setValue(QStringLiteral("panoramax/contributorLabel"), display);
     collectFeatures();
     emit filtersChanged();
     return true;
+}
+
+void StreetImageryLayer::cancelContributorLookup()
+{
+    if (m_contributorReply) {
+        disconnect(m_contributorReply, nullptr, this, nullptr);
+        m_contributorReply->abort();
+        m_contributorReply->deleteLater();
+        m_contributorReply.clear();
+    }
+    m_contributorLookupError.clear();
+    m_contributorLookupId.clear();
+    m_contributorLookupLabel.clear();
+    emit contributorLookupChanged();
+}
+
+void StreetImageryLayer::lookupContributor(const QString &name)
+{
+    cancelContributorLookup();
+    const QString queryText = name.trimmed();
+    if (m_provider != PanoramaxProvider || queryText.isEmpty() || queryText.size() > 128)
+        return;
+    QUrl url = m_contributorEndpoint;
+    QUrlQuery query(url);
+    query.addQueryItem(QStringLiteral("q"), queryText);
+    url.setQuery(query);
+    QNetworkRequest request(url);
+    request.setTransferTimeout(10000);
+    auto *reply = m_network.get(request);
+    m_contributorReply = reply;
+    emit contributorLookupChanged();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, queryText] {
+        if (m_contributorReply != reply)
+            return;
+        m_contributorReply.clear();
+        const auto bytes = reply->read(1024 * 1024 + 1);
+        QJsonParseError error;
+        const auto document = QJsonDocument::fromJson(bytes, &error);
+        if (reply->error() != QNetworkReply::NoError || bytes.size() > 1024 * 1024
+            || error.error != QJsonParseError::NoError || !document.isObject()
+            || !document.object().value(QStringLiteral("features")).isArray()) {
+            m_contributorLookupError = tr("Could not look up contributors. Your current filters are unchanged.");
+        } else {
+            const auto features = document.object().value(QStringLiteral("features")).toArray();
+            QJsonObject best;
+            for (const auto &entry : features) {
+                if (!entry.isObject())
+                    continue;
+                const auto user = entry.toObject();
+                if (best.isEmpty())
+                    best = user;
+                if (queryText.compare(user.value(QStringLiteral("name")).toString(), Qt::CaseInsensitive) == 0
+                    || queryText.compare(user.value(QStringLiteral("label")).toString(), Qt::CaseInsensitive) == 0) {
+                    best = user;
+                    break;
+                }
+            }
+            const auto id = best.value(QStringLiteral("id")).toString();
+            auto label = best.value(QStringLiteral("label")).toString();
+            if (label.isEmpty())
+                label = best.value(QStringLiteral("name")).toString();
+            if (id.isEmpty() || id.size() > 128 || label.isEmpty() || label.size() > 256)
+                m_contributorLookupError = tr("No matching contributor found. Your current filters are unchanged.");
+            else {
+                m_contributorLookupId = id;
+                m_contributorLookupLabel = label;
+            }
+        }
+        reply->deleteLater();
+        emit contributorLookupChanged();
+    });
 }
 
 void StreetImageryLayer::clearCache()

@@ -25,10 +25,11 @@ public:
                     requests.append(target);
                     const bool photo = target.startsWith(m_path.toUtf8() + "photo?");
                     const bool sequence = target.startsWith("/api/collections/") || target.startsWith("/api/images?");
-                    const QByteArray body = sequence ? sequenceBodies.value(target, sequenceBody) : photo ? photoBody : malformed ? QByteArray("\x0a", 1)
+                    const bool users = target.startsWith("/api/users/search?");
+                    const QByteArray body = users ? usersBody : sequence ? sequenceBodies.value(target, sequenceBody) : photo ? photoBody : malformed ? QByteArray("\x0a", 1)
                         : selectedPath.isEmpty() || target == selectedPath ? m_tile : QByteArray();
                     socket->write("HTTP/1.1 200 OK\r\nContent-Type: "
-                                   + QByteArray(sequence ? "application/json" : photo ? "image/png" : "application/vnd.mapbox-vector-tile") + "\r\n"
+                                   + QByteArray(sequence || users ? "application/json" : photo ? "image/png" : "application/vnd.mapbox-vector-tile") + "\r\n"
                                   "Connection: close\r\nContent-Length: " + QByteArray::number(body.size())
                                   + "\r\n\r\n" + body);
                     socket->disconnectFromHost();
@@ -46,6 +47,7 @@ public:
     QByteArray selectedPath;
     QByteArray photoBody;
     QByteArray sequenceBody;
+    QByteArray usersBody;
     QHash<QByteArray, QByteArray> sequenceBodies;
     bool malformed = false;
 
