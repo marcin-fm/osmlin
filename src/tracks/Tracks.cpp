@@ -1564,6 +1564,7 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
     const auto newGroup = changes.contains(QStringLiteral("category"))
         ? changes.value(QStringLiteral("category")).toString().trimmed() : group;
     const bool renameGroup = newGroup != group;
+    const bool updatePointsAppearance = changes.value(QStringLiteral("updatePointsAppearance"), true).toBool();
     if (renameGroup && std::any_of(track.waypoints.cbegin(), track.waypoints.cend(),
                                   [&](const Waypoint &point) { return point.category == newGroup; })) {
         setError(tr("A waypoint group with this name already exists."));
@@ -1581,9 +1582,9 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
             data.value(QStringLiteral("address")).toString()};
         originals.insert(pointIndex, point);
         if (changes.contains(QStringLiteral("category"))) point.category = changes.value(QStringLiteral("category")).toString().trimmed();
-        if (changes.contains(QStringLiteral("color"))) point.color = changes.value(QStringLiteral("color")).toString();
-        if (changes.contains(QStringLiteral("icon"))) point.icon = changes.value(QStringLiteral("icon")).toString();
-        if (changes.contains(QStringLiteral("background"))) point.background = changes.value(QStringLiteral("background")).toString();
+        if (updatePointsAppearance && changes.contains(QStringLiteral("color"))) point.color = changes.value(QStringLiteral("color")).toString();
+        if (updatePointsAppearance && changes.contains(QStringLiteral("icon"))) point.icon = changes.value(QStringLiteral("icon")).toString();
+        if (updatePointsAppearance && changes.contains(QStringLiteral("background"))) point.background = changes.value(QStringLiteral("background")).toString();
         if (!point.color.isEmpty() && !QColor::fromString(point.color).isValid()) {
             setError(tr("Enter a color such as #e6a530."));
             return false;
@@ -1594,6 +1595,11 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
     for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")})
         if (changes.contains(key))
             groupAppearance.insert(key, changes.value(key));
+    const auto color = groupAppearance.value(QStringLiteral("color")).toString();
+    if (!color.isEmpty() && !QColor::fromString(color).isValid()) {
+        setError(tr("Enter a color such as #e6a530."));
+        return false;
+    }
     const auto result = TrackWaypoints::writeBatch(path, originals, replacements, group, newGroup, renameGroup,
                                                    groupAppearance);
     if (result != TrackWaypoints::Result::Saved) {

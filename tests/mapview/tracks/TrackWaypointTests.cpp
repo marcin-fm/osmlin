@@ -242,13 +242,23 @@ void MapViewTest::inheritsWaypointGroupAppearance()
                                  {{QStringLiteral("color"), QStringLiteral("#abcdef")}}));
     QCOMPARE(tracks.visibleWaypointPins().first().waypoint.value(QStringLiteral("effective_color")).toString(),
              QStringLiteral("#abcdef"));
+    QVERIFY(tracks.updateWaypointGroup(trackName, QStringLiteral("Walk"),
+        {{QStringLiteral("color"), QStringLiteral("#2255aa")},
+         {QStringLiteral("updatePointsAppearance"), false}}));
+    QCOMPARE(tracks.visibleWaypointPins().first().waypoint.value(QStringLiteral("effective_color")).toString(),
+             QStringLiteral("#abcdef"));
+    const auto beforeInvalidGroup = readTrack(path);
+    QVERIFY(!tracks.updateWaypointGroup(trackName, QStringLiteral("Walk"),
+        {{QStringLiteral("color"), QStringLiteral("invalid-color")},
+         {QStringLiteral("updatePointsAppearance"), false}}));
+    QCOMPARE(readTrack(path), beforeInvalidGroup);
     pin = tracks.visibleWaypointPins().first().waypoint;
     QVERIFY(tracks.updateWaypoint(trackName, pin, QStringLiteral("Changed"), QStringLiteral("Walk"), {},
                                  {{QStringLiteral("color"), QString()}}));
     Tracks reopened(directory.path());
     QVERIFY(reopened.setShown(0, true));
     pin = reopened.visibleWaypointPins().first().waypoint;
-    QCOMPARE(pin.value(QStringLiteral("effective_color")).toString(), QStringLiteral("#ff123456"));
+    QCOMPARE(pin.value(QStringLiteral("effective_color")).toString(), QStringLiteral("#ff2255aa"));
     QVERIFY(reopened.setWaypointGroupVisible(trackName, QStringLiteral("Walk"), false));
     Tracks hidden(directory.path());
     QVERIFY(hidden.setShown(0, true));
@@ -263,7 +273,7 @@ void MapViewTest::inheritsWaypointGroupAppearance()
     QVERIFY(imported.visibleWaypointPins().isEmpty());
     QVERIFY(imported.setWaypointGroupVisible(QStringLiteral("exported.gpx"), QStringLiteral("Walk"), true));
     QCOMPARE(imported.visibleWaypointPins().first().waypoint.value(QStringLiteral("effective_color")).toString(),
-             QStringLiteral("#ff123456"));
+             QStringLiteral("#ff2255aa"));
 }
 
 void MapViewTest::editsWaypointGroupWithTouch()
