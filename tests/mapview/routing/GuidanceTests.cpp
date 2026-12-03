@@ -1572,6 +1572,22 @@ void MapViewTest::rejectsInvalidNavigationResume()
         QCOMPARE(fallback.m_route.points.constLast(), QPointF(0.02, 0));
     }
     QVERIFY(managed.remove());
+    {
+        Tracks emptyTracks(directory.filePath(QStringLiteral("tracks")));
+        QCOMPARE(emptyTracks.rowForFile(tracks.fileName(0)), -1);
+        settings.setValue(QStringLiteral("navigation/activeRoute"), withoutDestination);
+        RoutePlanner retry;
+        retry.setSettings(settings);
+        retry.restoreNavigation(&emptyTracks, fix);
+        QVERIFY(retry.resumePending());
+        QVERIFY(managed.open(QIODevice::WriteOnly));
+        QCOMPARE(managed.write(gpx), gpx.size());
+        managed.close();
+        retry.resumeSavedNavigation();
+        QTRY_VERIFY(retry.guidancePaused());
+        QVERIFY(retry.followingTrack());
+        QVERIFY(managed.remove());
+    }
     settings.setValue(QStringLiteral("navigation/activeRoute"), trackWithDestination);
     {
         RoutePlanner fallback;

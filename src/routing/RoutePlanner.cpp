@@ -1520,20 +1520,17 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
     }
     QString problem;
     bool blocked = false;
-    const int trackRow = !file.isEmpty() && tracks ? tracks->rowForFile(file) : -1;
+    auto document = !file.isEmpty() && tracks ? tracks->documentForFile(file) : nullptr;
     const bool canRestoreDestination = validPoint(destination);
-    std::shared_ptr<const OsmAnd::GpxDocument> document;
     if (!valid) {
         problem = tr("Saved navigation data is invalid.");
         blocked = true;
-    } else if (!file.isEmpty() && trackRow < 0 && !canRestoreDestination) {
+    } else if (!file.isEmpty() && !document && !canRestoreDestination) {
         problem = tr("The saved track is unavailable.");
         blocked = true;
     } else if (!fix.isValid()) {
         problem = tr("Waiting for your location.");
     } else {
-        if (trackRow >= 0)
-            document = tracks->document(trackRow);
         if (document && canRestoreDestination) {
             const int segment = saved.value(QStringLiteral("segment")).toInt();
             const int route = saved.value(QStringLiteral("route")).toInt();

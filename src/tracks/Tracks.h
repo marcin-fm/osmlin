@@ -76,6 +76,7 @@ public:
     QList<WaypointPin> visibleWaypointPins() const;
     QGeoRectangle bounds(int row) const;
     std::shared_ptr<const OsmAnd::GpxDocument> document(int row) const;
+    std::shared_ptr<const OsmAnd::GpxDocument> documentForFile(const QString &fileName) const;
     Q_INVOKABLE int rowForFile(const QString &fileName) const;
     Q_INVOKABLE QString fileName(int row) const;
     QList<Waypoint> waypoints(int row) const;
