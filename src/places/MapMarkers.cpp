@@ -58,32 +58,26 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
 {
     if (m_favorites) {
         connect(m_favorites, &Favorites::locationsChanged, this, [this] {
-            if (!m_changingHistory && !m_favoriteGroups.isEmpty()) {
-                auto markers = synchronizedMarkers(m_favoriteGroups, m_trackGroups);
-                if (!save(markers))
-                    apply(std::move(markers));
-            }
-        });
-        connect(m_favorites, &Favorites::groupRenamed, this, [this](const QString &oldName, const QString &newName) {
-            auto groups = m_favoriteGroups;
-            const auto index = groups.indexOf(oldName);
-            if (index >= 0) {
-                groups[index] = newName;
-                auto markers = synchronizedMarkers(groups, m_trackGroups, {}, {{oldName, newName}});
-                if (!save(markers, groups, m_trackGroups)) {
-                    m_favoriteGroups = groups;
-                    emit favoriteGroupsChanged();
-                    apply(std::move(markers));
+            if (!m_changingHistory) {
+                auto groups = m_favoriteGroups;
+                const auto changes = m_favorites->markerGroupChanges();
+                for (int i = qMin(m_favoriteGroupRevision, int(changes.size())); i < changes.size(); ++i) {
+                    const auto &change = changes.at(i);
+                    const auto index = groups.indexOf(change.first);
+                    if (index >= 0) {
+                        if (change.second.isNull())
+                            groups.removeAt(index);
+                        else
+                            groups[index] = change.second;
+                    }
                 }
-            }
-        });
-        connect(m_favorites, &Favorites::groupRemoved, this, [this](const QString &name) {
-            auto groups = m_favoriteGroups;
-            if (groups.removeAll(name)) {
                 auto markers = synchronizedMarkers(groups, m_trackGroups);
                 if (!save(markers, groups, m_trackGroups)) {
-                    m_favoriteGroups = groups;
-                    emit favoriteGroupsChanged();
+                    if (m_favoriteGroups != groups) {
+                        m_favoriteGroups = groups;
+                        emit favoriteGroupsChanged();
+                    }
+                    m_favoriteGroupRevision = changes.size();
                     apply(std::move(markers));
                 }
             }
@@ -133,6 +127,21 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
         for (const auto &value : root.value(QStringLiteral("favoriteGroups")).toArray()) {
             if (value.isString() && !m_favoriteGroups.contains(value.toString()))
                 m_favoriteGroups.append(value.toString());
+        }
+        if (m_favorites && m_favorites->error().isEmpty()) {
+            const auto changes = m_favorites->markerGroupChanges();
+            const auto revision = qBound(0, root.value(QStringLiteral("favoriteGroupRevision")).toInt(), int(changes.size()));
+            for (int i = revision; i < changes.size(); ++i) {
+                const auto &change = changes.at(i);
+                const auto index = m_favoriteGroups.indexOf(change.first);
+                if (index >= 0) {
+                    if (change.second.isNull())
+                        m_favoriteGroups.removeAt(index);
+                    else
+                        m_favoriteGroups[index] = change.second;
+                }
+            }
+            m_favoriteGroupRevision = changes.size();
         }
         const auto trackGroups = root.value(QStringLiteral("trackGroups")).toObject();
         for (auto group = trackGroups.begin(); group != trackGroups.end(); ++group) {
@@ -888,6 +897,7 @@ bool MapMarkers::save(QList<Marker> markers, const QStringList &groups, const Tr
                                    {QStringLiteral("visitedAt"), marker.visitedAt}});
     const auto data = QJsonDocument(QJsonObject{{QStringLiteral("markers"), entries},
         {QStringLiteral("favoriteGroups"), QJsonArray::fromStringList(groups)},
+        {QStringLiteral("favoriteGroupRevision"), m_favorites ? int(m_favorites->markerGroupChanges().size()) : m_favoriteGroupRevision},
         {QStringLiteral("trackGroups"), tracks},
         {QStringLiteral("historyTransaction"), m_historyTransaction},
         {QStringLiteral("historyUndo"), QJsonObject{{QStringLiteral("position"), m_lastHistoryPosition},
@@ -901,6 +911,8 @@ bool MapMarkers::save(QList<Marker> markers, const QStringList &groups, const Tr
         emit favoriteGroupsChanged();
     }
     m_trackGroups = trackGroups;
+    if (m_favorites)
+        m_favoriteGroupRevision = m_favorites->markerGroupChanges().size();
     apply(std::move(markers));
     if (!m_error.isEmpty()) {
         m_error.clear();

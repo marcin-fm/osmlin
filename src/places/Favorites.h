@@ -52,6 +52,7 @@ public:
     std::shared_ptr<const OsmAnd::IFavoriteLocationsCollection> mapLocations(bool showParking = true, bool showFavorites = true) const;
     QList<SearchPoint> searchPoints() const;
     QList<MarkerPoint> markerPoints(const QString &group) const;
+    QList<QPair<QString, QString>> markerGroupChanges() const;
     bool setMarkerVisitedAt(const QString &group, const QString &name, const QPointF &location, qint64 visitedAt);
     bool ensureMarkerIds();
     bool setMarkerVisitedAtById(const QString &id, qint64 visitedAt);

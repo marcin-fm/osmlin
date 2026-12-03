@@ -114,4 +114,5 @@ private:
     int m_lastHistoryPosition = 0;
     bool m_changingHistory = false;
     bool m_loadFailed = false;
+    int m_favoriteGroupRevision = 0;
 };
