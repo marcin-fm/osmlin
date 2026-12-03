@@ -284,6 +284,8 @@ public:
     Q_INVOKABLE bool applyStopEdit();
     void sortStopsByDistance(const QGeoCoordinate &currentLocation = {});
     Q_INVOKABLE void removeStop(int index);
+    Q_INVOKABLE bool moveRouteTarget(int index, int direction);
+    Q_INVOKABLE bool removeRouteTarget(int index, const QPointF &expected);
     Q_INVOKABLE void clear();
     Q_INVOKABLE void reverse();
     Q_INVOKABLE void startGuidance();
@@ -342,6 +344,7 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    bool canEditRouteTargets() const;
     friend class MapViewTest;
     QString formatDistance(double distance) const;
     QString guidanceText(const RouteProgress::Update &progress) const;

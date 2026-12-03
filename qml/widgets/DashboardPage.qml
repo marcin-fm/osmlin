@@ -58,6 +58,75 @@ Kirigami.ScrollablePage {
         }
     }
 
+    component WaypointRow: RowLayout {
+        id: waypoint
+        required property int targetIndex
+        required property point location
+        required property string label
+        property bool destination: false
+
+        QQC.ItemDelegate {
+            objectName: waypoint.destination ? "dashboardDestination" : "dashboardWaypoint-" + waypoint.targetIndex
+            Layout.fillWidth: true
+            text: waypoint.label
+            icon.name: waypoint.destination ? "go-jump" : "mark-location"
+            onClicked: page.routeWaypointChosen(waypoint.location, waypoint.label)
+        }
+        QQC.ToolButton {
+            visible: waypoint.destination && page.planner.state === RoutePlanner.Ready
+            enabled: !page.planner.publicTransport
+            text: qsTr("Directions")
+            icon.name: "go-jump"
+            display: QQC.AbstractButton.IconOnly
+            onClicked: page.routeDetailsRequested()
+        }
+        QQC.ToolButton {
+            id: actionsButton
+            objectName: "dashboardWaypointActions-" + waypoint.targetIndex
+            visible: waypointsCard.editable
+            text: qsTr("Actions for %1").arg(waypoint.label)
+            icon.name: "overflow-menu"
+            display: QQC.AbstractButton.IconOnly
+            onClicked: {
+                if (waypointsCard.expanded && waypointsCard.stops.length)
+                    waypointActions.open()
+                else
+                    page.confirmWaypointRemoval(waypoint.targetIndex, waypoint.location, waypoint.label)
+            }
+
+            QQC.Menu {
+                id: waypointActions
+                y: actionsButton.height
+                QQC.MenuItem {
+                    objectName: "dashboardVisitBefore-" + waypoint.targetIndex
+                    text: qsTr("Visit before")
+                    visible: waypoint.targetIndex > 0
+                    height: visible ? implicitHeight : 0
+                    onTriggered: page.planner.moveRouteTarget(waypoint.targetIndex, -1)
+                }
+                QQC.MenuItem {
+                    objectName: "dashboardVisitAfter-" + waypoint.targetIndex
+                    text: qsTr("Visit after")
+                    visible: !waypoint.destination
+                    height: visible ? implicitHeight : 0
+                    onTriggered: page.planner.moveRouteTarget(waypoint.targetIndex, 1)
+                }
+                QQC.MenuItem {
+                    objectName: "dashboardRemoveWaypoint-" + waypoint.targetIndex
+                    text: qsTr("Remove")
+                    onTriggered: page.confirmWaypointRemoval(waypoint.targetIndex, waypoint.location, waypoint.label)
+                }
+            }
+        }
+    }
+
+    function confirmWaypointRemoval(index: int, location: point, label: string) {
+        removeWaypoint.targetIndex = index
+        removeWaypoint.location = location
+        removeWaypoint.label = label
+        removeWaypoint.open()
+    }
+
     ColumnLayout {
         QQC.Button {
             objectName: "dashboardConfigure"
@@ -120,6 +189,8 @@ Kirigami.ScrollablePage {
             property bool expanded: false
             readonly property var destination: page.planner.routeDestination
             readonly property var stops: page.planner.stops
+            readonly property bool editable: page.planner.hasDestination && !page.planner.guiding
+                && !page.planner.guidancePaused && !page.planner.followingTrack && !page.planner.publicTransport
             Layout.fillWidth: true
             title: qsTr("Waypoints (%1)").arg(stops.length + 1)
             visible: page.options.waypoints && destination.isValid
@@ -128,23 +199,21 @@ Kirigami.ScrollablePage {
                 anchors.fill: parent
                 Repeater {
                     model: waypointsCard.expanded ? waypointsCard.stops : []
-                    delegate: QQC.ItemDelegate {
+                    delegate: WaypointRow {
                         required property int index
                         required property point modelData
-                        objectName: "dashboardWaypoint-" + index
                         Layout.fillWidth: true
-                        text: qsTr("Stop %1").arg(index + 1)
-                        icon.name: "mark-location"
-                        onClicked: page.routeWaypointChosen(modelData, text)
+                        targetIndex: index
+                        location: modelData
+                        label: qsTr("Stop %1").arg(index + 1)
                     }
                 }
-                QQC.ItemDelegate {
-                    objectName: "dashboardDestination"
+                WaypointRow {
                     Layout.fillWidth: true
-                    text: qsTr("Destination")
-                    icon.name: "go-jump"
-                    onClicked: page.routeWaypointChosen(
-                                   Qt.point(waypointsCard.destination.longitude, waypointsCard.destination.latitude), text)
+                    targetIndex: waypointsCard.stops.length
+                    destination: true
+                    label: qsTr("Destination")
+                    location: Qt.point(waypointsCard.destination.longitude, waypointsCard.destination.latitude)
                 }
                 QQC.Button {
                     objectName: "dashboardShowWaypoints"
@@ -154,8 +223,7 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Button {
                     objectName: "dashboardEditWaypoints"
-                    visible: page.planner.hasDestination && !page.planner.guiding && !page.planner.guidancePaused
-                             && !page.planner.followingTrack && !page.planner.publicTransport
+                    visible: waypointsCard.editable
                     text: qsTr("Edit stops")
                     onClicked: page.routeStopsRequested()
                 }
@@ -262,6 +330,20 @@ Kirigami.ScrollablePage {
             QQC.SpinBox { id: favoriteRows; objectName: "dashboardFavoriteRows"; from: 1; to: 10; enabled: favoritesEnabled.checked; Accessible.name: qsTr("Favorites rows") }
             QQC.CheckBox { id: pluginsEnabled; objectName: "dashboardPluginsEnabled"; text: qsTr("Plugins") }
         }
+    }
+
+    QQC.Dialog {
+        id: removeWaypoint
+        objectName: "dashboardWaypointRemoval"
+        property int targetIndex
+        property point location
+        property string label
+        title: qsTr("Remove waypoint?")
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.No
+        contentItem: QQC.Label { text: removeWaypoint.label }
+        onAccepted: page.planner.removeRouteTarget(targetIndex, location)
     }
 
     QQC.Dialog {

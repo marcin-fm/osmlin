@@ -2967,6 +2967,57 @@ void RoutePlanner::removeStop(int index)
         calculate();
 }
 
+bool RoutePlanner::canEditRouteTargets() const
+{
+    return m_destinationSet && !m_editingStops && !m_guiding && !m_guidancePaused
+        && !followingTrack() && !publicTransport();
+}
+
+bool RoutePlanner::moveRouteTarget(int index, int direction)
+{
+    const auto destinationIndex = m_stops.size();
+    if (!canEditRouteTargets() || index < 0 || index > destinationIndex
+        || (direction != -1 && direction != 1))
+        return false;
+    const auto nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex > destinationIndex)
+        return false;
+    if (nextIndex < destinationIndex && index < destinationIndex) {
+        moveStop(index, nextIndex);
+        return true;
+    }
+    const auto stopIndex = qMin(index, nextIndex);
+    qSwap(m_end, m_stops[stopIndex]);
+    emit stopsChanged();
+    if (m_state != PickStart && m_state != PickDestination)
+        calculate();
+    return true;
+}
+
+bool RoutePlanner::removeRouteTarget(int index, const QPointF &expected)
+{
+    const auto destinationIndex = m_stops.size();
+    if (!canEditRouteTargets() || index < 0 || index > destinationIndex)
+        return false;
+    if (index < destinationIndex) {
+        if (m_stops.at(index) != expected)
+            return false;
+        removeStop(index);
+        return true;
+    }
+    if (m_end != expected)
+        return false;
+    if (m_stops.isEmpty()) {
+        clear();
+        return true;
+    }
+    m_end = m_stops.takeLast();
+    emit stopsChanged();
+    if (m_state != PickStart && m_state != PickDestination)
+        calculate();
+    return true;
+}
+
 void RoutePlanner::clear()
 {
     if (m_editingStops)
