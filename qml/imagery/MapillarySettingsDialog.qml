@@ -95,6 +95,7 @@ QQC.Dialog {
                 QQC.Button {
                     objectName: "imageryPreviousMonth"
                     text: "‹"
+                    Accessible.name: qsTr("Previous month")
                     onClicked: {
                         const d = new Date(datePicker.shownYear, datePicker.shownMonth - 1, 1)
                         datePicker.shownYear = d.getFullYear()
@@ -109,6 +110,7 @@ QQC.Dialog {
                 QQC.Button {
                     objectName: "imageryNextMonth"
                     text: "›"
+                    Accessible.name: qsTr("Next month")
                     onClicked: {
                         const d = new Date(datePicker.shownYear, datePicker.shownMonth + 1, 1)
                         datePicker.shownYear = d.getFullYear()
@@ -126,14 +128,24 @@ QQC.Dialog {
                 delegate: QQC.Label {
                     required property date date
                     required property int month
+                    readonly property bool chosen: Qt.formatDate(date, "yyyy-MM-dd")
+                        === Qt.formatDate(datePicker.chosen, "yyyy-MM-dd")
                     objectName: "imageryDay-" + Qt.formatDate(date, "yyyy-MM-dd")
+                    activeFocusOnTab: month === datePicker.shownMonth
+                    Accessible.role: Accessible.Button
+                    Accessible.name: Qt.locale().toString(date, Locale.LongFormat)
+                    Accessible.selected: chosen
+                    Accessible.onPressAction: datePicker.chosen = date
+                    Keys.onSpacePressed: datePicker.chosen = date
+                    Keys.onReturnPressed: datePicker.chosen = date
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     opacity: month === datePicker.shownMonth ? 1 : 0.4
                     text: date.getDate()
                     background: Rectangle {
-                        color: Qt.formatDate(parent.date, "yyyy-MM-dd") === Qt.formatDate(datePicker.chosen, "yyyy-MM-dd")
-                               ? Kirigami.Theme.highlightColor : "transparent"
+                        color: parent.chosen ? Kirigami.Theme.highlightColor : "transparent"
+                        border.color: Kirigami.Theme.highlightColor
+                        border.width: parent.activeFocus ? 1 : 0
                         radius: 4
                     }
                 }
