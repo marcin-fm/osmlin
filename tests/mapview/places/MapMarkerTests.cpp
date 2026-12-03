@@ -710,7 +710,7 @@ void MapViewTest::enablesFavoriteMarkersWithTouch()
     auto *undo = window->findChild<QObject *>(QStringLiteral("undoMoveAllMarkersAction"));
     QVERIFY(undo && QMetaObject::invokeMethod(undo, "trigger"));
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
-    // Exercise the toolbar overflow and the actual menu item with touch.
+    // The compositor may give the maximized window enough room for the action.
     const auto findVisible = [](QQuickItem *root, const auto &predicate, const auto &self) -> QQuickItem * {
         if (root->isVisible() && root->width() > 0 && root->height() > 0 && predicate(root))
             return root;
@@ -726,14 +726,15 @@ void MapViewTest::enablesFavoriteMarkersWithTouch()
             return action && action->property("tooltip").toString() == QStringLiteral("More Actions");
         }, findVisible);
     };
-    QTRY_VERIFY(moreButton());
-    tap(moreButton());
     const auto moveAll = [&] {
         return findVisible(window->contentItem(), [](QQuickItem *item) {
-            return item->property("text").toString() == QStringLiteral("Move all to history")
-                && item->property("action").isValid();
+            auto *action = item->property("action").value<QObject *>();
+            return action && action->objectName() == QStringLiteral("moveAllMarkersToHistoryAction");
         }, findVisible);
     };
+    QTRY_VERIFY(moveAll() || moreButton());
+    if (!moveAll())
+        tap(moreButton());
     QTRY_VERIFY(moveAll());
     saveScreenshot(window, QStringLiteral("phone-marker-bulk-menu.png"));
     tap(moveAll());
