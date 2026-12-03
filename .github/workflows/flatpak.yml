@@ -39,7 +39,7 @@ jobs:
       - name: Install Flatpak tooling and configure Flathub
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends appstream-compose elfutils flatpak flatpak-builder
+          sudo apt-get install -y --no-install-recommends elfutils flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub "$FLATHUB"
           test "$(flatpak --default-arch)" = "${{ matrix.arch }}"
 
@@ -65,6 +65,7 @@ jobs:
           flatpak run --command=sh "$APP_ID" -ec '
             test -f "/app/share/applications/$FLATPAK_ID.desktop"
             test -f "/app/share/icons/hicolor/scalable/apps/$FLATPAK_ID.svg"
+            test -s "/app/share/app-info/xmls/$FLATPAK_ID.xml.gz"
             test -s /app/bin/resources/proj/proj.db
             for library in /app/bin/core/*.so /app/bin/resources/*.so; do
               test -f "$library"

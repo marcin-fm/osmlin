@@ -4,9 +4,7 @@
   "runtime-version": "6.11",
   "sdk": "org.kde.Sdk",
   "command": "osmlin",
-  "rename-desktop-file": "osmlin.desktop",
-  "rename-icon": "osmlin",
-  "rename-mime-file": "osmlin-mime.xml",
+  "appstream-compose": false,
   "finish-args": [
     "--socket=wayland",
     "--socket=fallback-x11",
@@ -31,7 +29,7 @@
       "name": "glu",
       "only-arches": ["x86_64"],
       "buildsystem": "meson",
-      "config-opts": ["-Dgl_provider=gl"],
+      "config-opts": ["--libdir=lib", "-Dgl_provider=gl"],
       "sources": [
         {
           "type": "archive",
@@ -54,7 +52,7 @@
         "cmake -S . -B flatpak-build -G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DOSMAND_UPSTREAM=\"$PWD/upstream\" -DOSMLIN_USE_GLES=\"$OSMLIN_FLATPAK_GLES\"",
         "cmake --build flatpak-build --target osmlin --parallel 2",
         "cmake --install flatpak-build --component Runtime",
-        "install -Dm644 packaging/flatpak/io.github.marcin_fm.osmlin.metainfo.xml /app/share/metainfo/io.github.marcin_fm.osmlin.metainfo.xml",
+        "bash packaging/flatpak/install-appstream.sh",
         "install -Dm644 upstream/OsmAnd-core/LICENSE /app/share/licenses/osmlin/OsmAnd-core-LICENSE",
         "install -Dm644 third_party/astronomy-engine/LICENSE /app/share/licenses/osmlin/Astronomy-Engine-LICENSE"
       ],
