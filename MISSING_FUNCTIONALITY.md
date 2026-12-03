@@ -239,5 +239,7 @@ The source-port phase is complete when every item is checked and the final pass 
   - [ ] Complete dashboard card configuration and links to their owning screens.
     - [x] Show the destination and intermediate stops, and link to the map and route editor.
     - [x] Reorder and remove route waypoints from dashboard rows with confirmation.
-    - [ ] Match Android’s remaining dashboard cards.
+    - [x] Show featured plugins with enabled state and link to the Plugins screen.
+    - [ ] Offer the first-use choice between the dashboard and the main menu.
+    - [ ] Surface a previous-run crash with a local diagnostic action.
   - [ ] Choose Linux equivalents for vehicle-display integration and Android-only purchase/entitlement flows where those features are in scope.
