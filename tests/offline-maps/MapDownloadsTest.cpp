@@ -1272,11 +1272,12 @@ void MapDownloadsTest::parsesAndFiltersSpecializedMaps()
         "<wiki type=\"wikimap\" name=\"Monaco_europe_2.wiki.obf.zip\"/>"
         "<depth type=\"depthmap\" name=\"Great_Lakes_contours_2.depth.obf.zip\"/>"
         "<depth type=\"depth\" name=\"Obsolete_2.depth.obf.zip\"/>"
+        "<depth type=\"depth\" name=\"Sea_2.obf.zip\"/>"
         "<region type=\"map\" name=\"Invalid_2.wiki.obf.zip\"/>"
         "</osmand_regions>", true);
     auto index = MapCatalog::readIndex(gzip);
     QVERIFY2(index.error.isEmpty(), qPrintable(index.error));
-    QCOMPARE(index.entries.size(), 6);
+    QCOMPARE(index.entries.size(), 7);
     QVERIFY(index.entries.first().description.isEmpty());
     const auto endpoint = QUrl(QStringLiteral("https://example.test/download"));
     QStringList contourNames;
@@ -1294,6 +1295,9 @@ void MapDownloadsTest::parsesAndFiltersSpecializedMaps()
         } else if (entry.type == MapCatalog::Type::Depth) {
             QCOMPARE(entry.fileName, QStringLiteral("Great_Lakes_contours.depth.obf"));
             QCOMPARE(query.queryItemValue(QStringLiteral("depth")), QStringLiteral("yes"));
+        } else if (entry.type == MapCatalog::Type::DepthContour) {
+            QCOMPARE(entry.fileName, QStringLiteral("Sea.obf"));
+            QCOMPARE(query.queryItemValue(QStringLiteral("inapp")), QStringLiteral("depth"));
         }
     }
     QCOMPARE(contourNames, (QStringList{QStringLiteral("Monaco_europe.srtmf.obf"),
@@ -1323,6 +1327,43 @@ void MapDownloadsTest::parsesAndFiltersSpecializedMaps()
     QCOMPARE(downloads.rowCount(), 1);
     QCOMPARE(downloads.data(downloads.index(0), downloads.roleNames().key("fileName")).toString(),
              QStringLiteral("Great_Lakes_contours.depth.obf"));
+    downloads.setCatalogType(int(MapCatalog::Type::DepthContour));
+    QCOMPARE(downloads.rowCount(), 1);
+    {
+        QTemporaryDir depthDirectory;
+        QVERIFY(depthDirectory.isValid());
+        const auto depthIndex = depthDirectory.filePath(QStringLiteral("index.gz"));
+        const auto depthArchive = depthDirectory.filePath(QStringLiteral("Sea_2.obf.zip"));
+        QVERIFY(writeFile(depthIndex, gzip));
+        QVERIFY(writeFile(depthArchive, archiveBytes("Sea_2.obf", mapBytes, false)));
+        QSettings settings(depthDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        MapDownloads depthDownloads(depthDirectory.path(), QUrl::fromLocalFile(depthIndex), QUrl::fromLocalFile(depthArchive));
+        depthDownloads.setSettings(settings);
+        depthDownloads.setRegions({});
+        depthDownloads.refresh();
+        QTRY_VERIFY(depthDownloads.activity().isEmpty());
+        depthDownloads.setCatalogType(int(MapCatalog::Type::DepthContour));
+        depthDownloads.download(QStringLiteral("Sea_2.obf.zip"));
+        QTRY_VERIFY(depthDownloads.activity().isEmpty());
+        QVERIFY2(depthDownloads.error().isEmpty(), qPrintable(depthDownloads.error()));
+        QFile installed(depthDirectory.filePath(QStringLiteral("Sea.obf")));
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), mapBytes);
+        installed.close();
+        QVERIFY(writeFile(depthArchive, QByteArrayLiteral("invalid archive")));
+        depthDownloads.download(QStringLiteral("Sea_2.obf.zip"));
+        QTRY_VERIFY(depthDownloads.activity().isEmpty());
+        QVERIFY(!depthDownloads.error().isEmpty());
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), mapBytes);
+        installed.close();
+        MapDownloads reopened(depthDirectory.path(), {}, {});
+        reopened.setSettings(settings);
+        reopened.setView(MapDownloads::LocalMaps);
+        QCOMPARE(reopened.rowCount(), 1);
+        QCOMPARE(reopened.data(reopened.index(0), reopened.roleNames().key("typeLabel")).toString(),
+                 MapCatalog::typeLabel(MapCatalog::Type::DepthContour));
+    }
     downloads.setCatalogType(int(MapCatalog::Type::Contours));
     QCOMPARE(downloads.rowCount(), 2);
     downloads.setFilter(QStringLiteral("meters"));

@@ -143,6 +143,7 @@ QString MapCatalog::typeLabel(Type type)
     case Type::Hillshade: return tr("Hillshade maps");
     case Type::Slope: return tr("Slope maps");
     case Type::Sqlite: return tr("Online maps");
+    case Type::DepthContour: return tr("Depth contours");
     }
     return {};
 }
@@ -200,6 +201,7 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         {QStringLiteral("srtm_map"), Type::Contours},
         {QStringLiteral("wikimap"), Type::Wikipedia},
         {QStringLiteral("depthmap"), Type::Depth},
+        {QStringLiteral("depth"), Type::DepthContour},
         {QStringLiteral("travel"), Type::Travel},
         {QStringLiteral("starmap"), Type::StarMap},
         {QStringLiteral("fonts"), Type::Font},
@@ -274,13 +276,14 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
             const auto resourceType = fileType(localName);
             const bool accepted = tag == QLatin1String("deleted_map")
                 ? (resourceType == Type::Standard || resourceType == Type::Roads)
-                : resourceType == *type;
+                : resourceType == *type || (*type == Type::DepthContour && resourceType == Type::Standard);
             if (match.hasMatch() && accepted && !seen.contains(name)) {
                 seen.insert(name);
                 index.entries.append({fileTitle(localName), name, localName,
                     attributes.value(QStringLiteral("containerSize")).toLongLong(),
                     attributes.value(QStringLiteral("contentSize")).toLongLong(),
-                    attributes.value(QStringLiteral("timestamp")).toLongLong(), resourceType, false,
+                    attributes.value(QStringLiteral("timestamp")).toLongLong(),
+                    tag == QLatin1String("depth") ? Type::DepthContour : resourceType, false,
                     attributes.value(QStringLiteral("description")).toString()});
                 index.entries.last().deprecated = tag == QLatin1String("deleted_map");
             }
@@ -404,6 +407,8 @@ QUrl MapCatalog::downloadUrl(QUrl endpoint, const Entry &entry)
         query.addQueryItem(QStringLiteral("wiki"), QStringLiteral("yes"));
     if (entry.type == Type::Depth)
         query.addQueryItem(QStringLiteral("depth"), QStringLiteral("yes"));
+    if (entry.type == Type::DepthContour)
+        query.addQueryItem(QStringLiteral("inapp"), QStringLiteral("depth"));
     if (entry.type == Type::Travel)
         query.addQueryItem(QStringLiteral("wikivoyage"), QStringLiteral("yes"));
     if (entry.type == Type::Font)

@@ -157,6 +157,7 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
         case MapCatalog::Type::Roads: group = tr("Roads only"); break;
         case MapCatalog::Type::Contours: group = tr("Terrain"); break;
         case MapCatalog::Type::Depth: group = tr("Nautical maps"); break;
+        case MapCatalog::Type::DepthContour: group = tr("Nautical maps"); break;
         case MapCatalog::Type::Wikipedia:
         case MapCatalog::Type::Travel: group = tr("Wikipedia and travel maps"); break;
         case MapCatalog::Type::StarMap: group = tr("Star maps"); break;
@@ -396,7 +397,7 @@ QStringList MapDownloads::catalogTypes() const
             MapCatalog::typeLabel(Type::Depth), MapCatalog::typeLabel(Type::Travel),
             MapCatalog::typeLabel(Type::StarMap), MapCatalog::typeLabel(Type::Font),
             MapCatalog::typeLabel(Type::Hillshade), MapCatalog::typeLabel(Type::Slope),
-            MapCatalog::typeLabel(Type::Sqlite)};
+            MapCatalog::typeLabel(Type::Sqlite), MapCatalog::typeLabel(Type::DepthContour)};
 }
 
 QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
@@ -556,7 +557,7 @@ void MapDownloads::setCatalogType(int type)
 {
     if (type != int(MapCatalog::Type::Wikipedia))
         m_wikipediaSelection = false;
-    if (type < int(MapCatalog::Type::Standard) || type > int(MapCatalog::Type::Sqlite)
+    if (type < int(MapCatalog::Type::Standard) || type > int(MapCatalog::Type::DepthContour)
         || type == int(m_catalogType))
         return;
     m_catalogType = MapCatalog::Type(type);
@@ -805,7 +806,7 @@ void MapDownloads::rememberInstalledSource(const MapCatalog::Entry &entry)
     retain(QStringLiteral("sourceUrl"), entry.sourceUrl);
     retain(QStringLiteral("description"), entry.description);
     if (entry.type == MapCatalog::Type::Hillshade || entry.type == MapCatalog::Type::Slope
-        || entry.type == MapCatalog::Type::Sqlite)
+        || entry.type == MapCatalog::Type::Sqlite || entry.type == MapCatalog::Type::DepthContour)
         metadata.insert(QStringLiteral("resourceType"), int(entry.type));
     m_settings->setValue(key, metadata);
     m_settings->sync();
@@ -823,6 +824,8 @@ void MapDownloads::restoreInstalledSource(MapCatalog::Entry &entry) const
         && (type == int(MapCatalog::Type::Hillshade) || type == int(MapCatalog::Type::Slope)
             || type == int(MapCatalog::Type::Sqlite)))
         entry.type = MapCatalog::Type(type);
+    if (entry.type == MapCatalog::Type::Standard && type == int(MapCatalog::Type::DepthContour))
+        entry.type = MapCatalog::Type::DepthContour;
     const auto title = metadata.value(QStringLiteral("name")).toString();
     if (!title.isEmpty())
         entry.title = title;
@@ -945,6 +948,7 @@ void MapDownloads::updateRows()
             case MapCatalog::Type::Roads: return 1;
             case MapCatalog::Type::Contours: return 2;
             case MapCatalog::Type::Depth: return 3;
+            case MapCatalog::Type::DepthContour: return 3;
             case MapCatalog::Type::Wikipedia:
             case MapCatalog::Type::Travel: return 4;
             case MapCatalog::Type::StarMap: return 5;
