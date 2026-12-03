@@ -190,13 +190,29 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         if (onlineRasterSources && !name.isEmpty())
             m_map.setOnlineRasterSource(role, onlineRasterSources, name);
     }
-    connect(&m_map, &MapView::localRasterSourcesChanged, this, [this, rasterSourceKeys] {
-        for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster})
-            m_settings.setValue(rasterSourceKeys[role], m_map.localRasterSource(role).toLocalFile());
+    std::array<QString, 3> localSources;
+    std::array<QString, 3> onlineSources;
+    for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {
+        localSources[role] = m_map.localRasterSource(role).toLocalFile();
+        onlineSources[role] = m_map.onlineRasterSource(role);
+    }
+    connect(&m_map, &MapView::localRasterSourcesChanged, this, [this, rasterSourceKeys, localSources]() mutable {
+        for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {
+            const auto source = m_map.localRasterSource(role).toLocalFile();
+            if (source != localSources[role]) {
+                localSources[role] = source;
+                m_settings.setValue(rasterSourceKeys[role], source);
+            }
+        }
     });
-    connect(&m_map, &MapView::onlineRasterSourcesChanged, this, [this, onlineSourceKeys] {
-        for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster})
-            m_settings.setValue(onlineSourceKeys[role], m_map.onlineRasterSource(role));
+    connect(&m_map, &MapView::onlineRasterSourcesChanged, this, [this, onlineSourceKeys, onlineSources]() mutable {
+        for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {
+            const auto source = m_map.onlineRasterSource(role);
+            if (source != onlineSources[role]) {
+                onlineSources[role] = source;
+                m_settings.setValue(onlineSourceKeys[role], source);
+            }
+        }
     });
     m_map.setMapSource(MapView::MapSource(
         m_settings.value(QStringLiteral("map/source"), MapView::OfflineVector).toInt()));
@@ -332,6 +348,15 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
     m_map.setPoiCategories(m_settings.value(QStringLiteral("map/poiCategories")).toStringList());
     connect(&m_map, &MapView::poiCategoriesChanged, this, [this] {
         m_settings.setValue(QStringLiteral("map/poiCategories"), m_map.poiCategories());
+    });
+    const auto restorePoiFilters = [this, appearanceKey] {
+        m_map.setPoiFilters(m_settings.value(appearanceKey() + QStringLiteral("poiFilters")).toStringList());
+    };
+    restorePoiFilters();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restorePoiFilters);
+    connect(&m_map, &MapView::poiFiltersChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("poiFilters"), m_map.poiFilters());
     });
     const auto restoreWikipedia = [this, appearanceKey] {
         m_map.setShowWikipedia(m_settings.value(appearanceKey() + QStringLiteral("showWikipedia")).toBool());

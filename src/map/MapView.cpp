@@ -629,9 +629,17 @@ public:
             poiCategories.removeAll(wikipedia);
         else if (view->m_showWikipedia && !poiCategories.contains(wikipedia))
             poiCategories.append(wikipedia);
-        if (m_poiCategories != poiCategories || m_wikipediaLanguages != view->m_wikipediaLanguages) {
+        if (m_poiCategories != poiCategories || m_wikipediaLanguages != view->m_wikipediaLanguages
+            || m_poiFilterRevision != view->m_poiFilterRevision) {
             m_poiCategories = std::move(poiCategories);
             m_wikipediaLanguages = view->m_wikipediaLanguages;
+            m_poiFilterRevision = view->m_poiFilterRevision;
+            m_poiQueries.clear();
+            for (const auto &id : view->m_poiFilters) {
+                const auto query = view->m_search.poiQuery(id);
+                if (query)
+                    m_poiQueries.append(*query);
+            }
             m_poiPending = true;
         }
         const auto fix = view->m_location
@@ -955,22 +963,33 @@ private:
             m_renderer->removeSymbolsProvider(m_poiSymbols);
             m_poiSymbols.reset();
         }
-        if (!m_collection || m_poiCategories.isEmpty())
+        if (!m_collection || (m_poiCategories.isEmpty() && m_poiQueries.isEmpty()))
             return;
 
         QHash<QString, QStringList> categories;
         for (const auto &category : m_poiCategories)
             categories.insert(category, {});
+        for (const auto &query : m_poiQueries) {
+            for (auto it = query.categories.cbegin(); it != query.categories.cend(); ++it)
+                categories.insert(it.key(), {});
+        }
         const auto icons = std::make_shared<PoiIcons>(m_scale);
         const auto wikipedia = QStringLiteral("osmwiki");
         OsmAnd::ObfPoiSectionReader::VisitorFunction filter;
-        if (m_poiCategories.contains(wikipedia) && !m_wikipediaLanguages.isEmpty()) {
-            filter = [selected = m_poiCategories, languages = m_wikipediaLanguages, wikipedia](const auto &amenity) {
+        {
+            filter = [selected = m_poiCategories, languages = m_wikipediaLanguages,
+                      queries = m_poiQueries, wikipedia](const auto &amenity) {
                 for (const auto &category : amenity->getDecodedCategories()) {
                     if (category.category != wikipedia && selected.contains(category.category))
                         return true;
                 }
-                return WikiArticle::matchesOverlayLanguages(*amenity, languages);
+                if (selected.contains(wikipedia) && WikiArticle::matchesOverlayLanguages(*amenity, languages))
+                    return true;
+                for (const auto &query : queries) {
+                    if (query.matches(*amenity))
+                        return true;
+                }
+                return false;
             };
         }
         m_poiSymbols = std::make_shared<OsmAnd::AmenitySymbolsProvider>(
@@ -2021,7 +2040,8 @@ private:
         else
             m_renderer->resetMapLayerProvider(1);
         m_renderer->setMapLayerConfiguration(0, OsmAnd::MapLayerConfiguration().setOpacityFactor(
-            underlay ? m_rasterLayers.vectorOpacity / 255.0f : 1.0f));
+            underlay ? m_rasterLayers.vectorOpacity / 255.0f
+                     : overlay ? (255 - m_rasterLayers.overlayOpacity) / 255.0f : 1.0f));
         m_renderer->setMapLayerConfiguration(1, OsmAnd::MapLayerConfiguration().setOpacityFactor(
             m_rasterLayers.overlayOpacity / 255.0f));
         if (!needsOnline)
@@ -2685,6 +2705,8 @@ private:
     std::shared_ptr<OsmAnd::TransportStopSymbolsProvider> m_stopOverlay;
     bool m_stopOverlayPending = false;
     QStringList m_poiCategories;
+    QList<MapSearch::PoiQuery> m_poiQueries;
+    quint64 m_poiFilterRevision = 0;
     QStringList m_wikipediaLanguages;
     bool m_poiPending = false;
     bool m_stylePending = false;
@@ -2771,6 +2793,10 @@ private:
 
 MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
 {
+    connect(&m_search, &MapSearch::categoriesChanged, this, [this] {
+        ++m_poiFilterRevision;
+        update();
+    });
     m_frameRateTimer.setInterval(1000);
     connect(&m_frameRateTimer, &QTimer::timeout, this, [this] {
         const auto elapsed = m_frameRateSample.restart();
@@ -3567,6 +3593,25 @@ QVariantList MapView::routeLayerChoices() const
     return style ? RouteLayers::choices(*style) : QVariantList{};
 }
 
+QVariantList MapView::routeClassChoices() const
+{
+    const auto style = resolvedStyle();
+    return style ? RouteLayers::classChoices(*style) : QVariantList{};
+}
+
+bool MapView::setRouteClassEnabled(const QString &id, bool enabled)
+{
+    const auto style = resolvedStyle();
+    if (!style || !id.startsWith(QLatin1String(".route.")) || !style->getSymbolClass(id))
+        return false;
+    auto layers = m_routeLayers;
+    if (!layers.setClassEnabled(id, enabled))
+        return false;
+    setRouteLayers(layers);
+    emit routeLayerSettingsApplied();
+    return true;
+}
+
 void MapView::restoreRouteLayers(const QVariantMap &settings)
 {
     setRouteLayers(RouteLayers::fromSettings(settings));
@@ -3897,6 +3942,30 @@ void MapView::setPoiCategory(const QString &category, bool enabled)
     else
         categories.removeAll(category);
     setPoiCategories(categories);
+}
+
+void MapView::setPoiFilters(const QStringList &filters)
+{
+    auto keys = filters;
+    keys.removeAll(QString());
+    keys.removeDuplicates();
+    keys.sort();
+    if (m_poiFilters == keys)
+        return;
+    m_poiFilters = std::move(keys);
+    ++m_poiFilterRevision;
+    emit poiFiltersChanged();
+    update();
+}
+
+void MapView::setPoiFilter(const QString &filter, bool enabled)
+{
+    auto filters = m_poiFilters;
+    if (enabled)
+        filters.append(filter);
+    else
+        filters.removeAll(filter);
+    setPoiFilters(filters);
 }
 
 bool MapView::showWikipedia() const

@@ -95,6 +95,7 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(int mapMagnifier READ mapMagnifier NOTIFY mapAppearanceChanged FINAL)
     Q_PROPERTY(int mapTextScale READ mapTextScale NOTIFY mapAppearanceChanged FINAL)
     Q_PROPERTY(QVariantList routeLayerChoices READ routeLayerChoices NOTIFY routeLayerChoicesChanged FINAL)
+    Q_PROPERTY(QVariantList routeClassChoices READ routeClassChoices NOTIFY routeLayerChoicesChanged FINAL)
     Q_PROPERTY(QVariantMap routeLayerSettings READ routeLayerSettings NOTIFY routeLayerSettingsChanged FINAL)
     Q_PROPERTY(QVariantMap renderAttributeGroups READ renderAttributeGroups NOTIFY renderAttributeGroupsChanged FINAL)
     Q_PROPERTY(QVariantMap renderAttributes READ renderAttributes NOTIFY renderAttributesChanged FINAL)
@@ -131,6 +132,7 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(bool topographyEnabled READ topographyEnabled WRITE setTopographyEnabled NOTIFY topographyEnabledChanged FINAL)
     Q_PROPERTY(bool hasDepthMaps READ hasDepthMaps NOTIFY openedMapsChanged FINAL)
     Q_PROPERTY(QStringList poiCategories READ poiCategories WRITE setPoiCategories NOTIFY poiCategoriesChanged FINAL)
+    Q_PROPERTY(QStringList poiFilters READ poiFilters WRITE setPoiFilters NOTIFY poiFiltersChanged FINAL)
     Q_PROPERTY(bool showWikipedia READ showWikipedia WRITE setShowWikipedia NOTIFY showWikipediaChanged FINAL)
     Q_PROPERTY(QStringList wikipediaLanguages READ wikipediaLanguages WRITE setWikipediaLanguages NOTIFY wikipediaLanguagesChanged FINAL)
     Q_PROPERTY(bool wikipediaEnabled READ wikipediaEnabled WRITE setWikipediaEnabled NOTIFY wikipediaEnabledChanged FINAL)
@@ -281,10 +283,12 @@ public:
     Q_INVOKABLE bool setMapLabelPreferences(const QString &language, bool transliterate, bool showLocal);
     void restoreMapLabelPreferences(const MapLabelPreferences &labels, bool transliterationConfigured);
     QVariantList routeLayerChoices() const;
+    QVariantList routeClassChoices() const;
     QVariantMap routeLayerSettings() const { return m_routeLayers.settings(); }
     void restoreRouteLayers(const QVariantMap &settings);
     Q_INVOKABLE bool setRouteLayerEnabled(const QString &id, bool enabled);
     Q_INVOKABLE bool setRouteLayerOption(const QString &id, const QString &value);
+    Q_INVOKABLE bool setRouteClassEnabled(const QString &id, bool enabled);
     QVariantList coordinateGridFormats() const;
     Q_INVOKABLE QVariantList searchProjectedGridFormats(const QString &query) const;
     bool coordinateGridEnabled() const { return m_grid.enabled; }
@@ -345,6 +349,9 @@ public:
     QStringList poiCategories() const;
     void setPoiCategories(const QStringList &categories);
     Q_INVOKABLE void setPoiCategory(const QString &category, bool enabled);
+    QStringList poiFilters() const { return m_poiFilters; }
+    void setPoiFilters(const QStringList &filters);
+    Q_INVOKABLE void setPoiFilter(const QString &filter, bool enabled);
     bool showWikipedia() const;
     void setShowWikipedia(bool show);
     QStringList wikipediaLanguages() const;
@@ -484,6 +491,7 @@ signals:
     void terrainZoomRangeChanged();
     void topographyEnabledChanged();
     void poiCategoriesChanged();
+    void poiFiltersChanged();
     void showWikipediaChanged();
     void wikipediaLanguagesChanged();
     void wikipediaEnabledChanged();
@@ -726,6 +734,8 @@ private:
     int m_terrainMaximumZoom = TerrainDefaultMaximumZoom;
     bool m_topographyEnabled = true;
     QStringList m_poiCategories;
+    QStringList m_poiFilters;
+    quint64 m_poiFilterRevision = 0;
     bool m_showWikipedia = false;
     QStringList m_wikipediaLanguages;
     bool m_wikipediaEnabled = true;

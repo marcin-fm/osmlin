@@ -1825,6 +1825,8 @@ void MapViewTest::selectsMapPoiWithTouch()
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showMaximized();
     QVERIFY(window);
     QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
@@ -1855,6 +1857,38 @@ void MapViewTest::selectsMapPoiWithTouch()
     tap(sceneCenter(category));
     QTRY_COMPARE(map->poiCategories(), QStringList{QStringLiteral("sustenance")});
     QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
+    auto *configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(configList);
+    const auto entries = configList->property("model").toList();
+    int categoryIndex = 0;
+    while (categoryIndex < entries.size()
+           && !entries.at(categoryIndex).toMap().value(QStringLiteral("poiCategories")).toBool())
+        ++categoryIndex;
+    QVERIFY(categoryIndex < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex",
+        Q_ARG(int, categoryIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *more = sceneItem(window->contentItem(), QStringLiteral("openPoiCategories"));
+    QTRY_VERIFY(more && more->isVisible());
+    tap(sceneCenter(more));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("poiCategoriesDialog"));
+    QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+    auto *categoryList = sceneItem(window->contentItem(), QStringLiteral("poiCategoriesList"));
+    QVERIFY(categoryList);
+    const auto available = categoryList->property("model").toList();
+    QVERIFY(!available.isEmpty());
+    const auto key = available.first().toMap().value(QStringLiteral("key")).toString();
+    QVERIFY(!key.isEmpty());
+    const auto choiceName = QStringLiteral("poiCategoryChoice-") + key;
+    auto *choice = sceneItem(window->contentItem(), choiceName);
+    QTRY_VERIFY(choice && choice->isVisible());
+    const bool wasSelected = map->poiCategories().contains(key);
+    tap(sceneCenter(choice));
+    QTRY_COMPARE(map->poiCategories().contains(key), !wasSelected);
+    QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
+    tap(sceneCenter(choice));
+    QTRY_COMPARE(map->poiCategories().contains(key), wasSelected);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);

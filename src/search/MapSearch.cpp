@@ -1575,6 +1575,19 @@ void MapSearch::lookupQuickActionAddress(const QPointF &location, int requestId)
     }));
 }
 
+bool MapSearch::PoiQuery::matches(const OsmAnd::Amenity &place) const
+{
+    bool categoryMatches = false;
+    for (const auto &category : place.getDecodedCategories()) {
+        const auto it = categories.constFind(category.category);
+        if (it != categories.cend() && (it->isEmpty() || it->contains(category.subcategory))) {
+            categoryMatches = true;
+            break;
+        }
+    }
+    return categoryMatches && matchesPoi(place, !name.isEmpty(), name, conditions, QDateTime::currentDateTime());
+}
+
 std::optional<MapSearch::PoiQuery> MapSearch::poiQuery(const QString &category) const
 {
     const auto custom = m_customFilters.constFind(category);
