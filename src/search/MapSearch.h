@@ -99,6 +99,7 @@ public:
         QString name;
         QString language;
         PoiConditions conditions;
+        bool matches(const OsmAnd::Amenity &place) const;
 
         QList<RouteProximity::Match> alongRoute(const QList<QPointF> &route, int radius,
             const std::shared_ptr<OsmAnd::SimpleQueryController> &controller) const;

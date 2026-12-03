@@ -3,6 +3,7 @@
 #include "RouteLayers.h"
 
 #include <QCoreApplication>
+#include <algorithm>
 
 namespace {
 struct Option {
@@ -136,6 +137,25 @@ QVariantList RouteLayers::choices(const OsmAnd::IMapStyle &style)
     return choices;
 }
 
+QVariantList RouteLayers::classChoices(const OsmAnd::IMapStyle &style)
+{
+    QVariantList result;
+    for (const auto &item : style.getSymbolClasses()) {
+        const auto id = style.getStringById(item->getNameId());
+        if (!id.startsWith(QLatin1String(".route.")))
+            continue;
+        result.append(QVariantMap{{QStringLiteral("id"), id},
+            {QStringLiteral("name"), item->getTitle().isEmpty() ? id : item->getTitle()},
+            {QStringLiteral("defaultEnabled"), item->getDefaultSetting()},
+            {QStringLiteral("depth"), id.count(QLatin1Char('.')) - 2}});
+    }
+    std::sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("id")).toString()
+            < b.toMap().value(QStringLiteral("id")).toString();
+    });
+    return result;
+}
+
 RouteLayers RouteLayers::fromSettings(const QVariantMap &settings)
 {
     RouteLayers result;
@@ -144,6 +164,11 @@ RouteLayers RouteLayers::fromSettings(const QVariantMap &settings)
     const auto options = settings.value(QStringLiteral("options")).toMap();
     for (auto it = options.cbegin(); it != options.cend(); ++it)
         result.setOption(it.key(), it.value().toString());
+    const auto classes = settings.value(QStringLiteral("classes")).toMap();
+    for (auto it = classes.cbegin(); it != classes.cend(); ++it) {
+        if (it.value().metaType().id() == QMetaType::Bool)
+            result.setClassEnabled(it.key(), it.value().toBool());
+    }
     return result;
 }
 
@@ -152,7 +177,16 @@ QVariantMap RouteLayers::settings() const
     QVariantMap options;
     for (auto it = m_options.cbegin(); it != m_options.cend(); ++it)
         options.insert(it.key(), it.value());
-    return {{QStringLiteral("enabled"), m_enabled}, {QStringLiteral("options"), options}};
+    return {{QStringLiteral("enabled"), m_enabled}, {QStringLiteral("options"), options},
+            {QStringLiteral("classes"), m_classes}};
+}
+
+bool RouteLayers::setClassEnabled(const QString &id, bool enabled)
+{
+    if (!id.startsWith(QLatin1String(".route.")))
+        return false;
+    m_classes.insert(id, enabled);
+    return true;
 }
 
 bool RouteLayers::setEnabled(const QString &id, bool enabled)
@@ -191,6 +225,10 @@ bool RouteLayers::setOption(const QString &id, const QString &value)
 
 void RouteLayers::addTo(QHash<QString, QString> &settings, const OsmAnd::IMapStyle &style) const
 {
+    for (auto it = m_classes.cbegin(); it != m_classes.cend(); ++it) {
+        if (style.getSymbolClass(it.key()))
+            settings.insert(it.key(), it.value().toBool() ? QStringLiteral("true") : QStringLiteral("false"));
+    }
     using Type = OsmAnd::MapStyleValueDataType;
     const auto setBoolean = [&settings, &style](const QString &attribute, bool value) {
         if (hasParameter(style, attribute, Type::Boolean))

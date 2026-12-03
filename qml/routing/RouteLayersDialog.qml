@@ -120,6 +120,26 @@ QQC.Dialog {
                     }
                 }
             }
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: dialog.mapView.routeClassChoices.length > 0
+                text: qsTr("Route details")
+            }
+            Repeater {
+                model: dialog.mapView.routeClassChoices
+                QQC.SwitchDelegate {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    leftPadding: Kirigami.Units.largeSpacing * (1 + modelData.depth)
+                    objectName: "routeClass-" + modelData.id
+                    text: modelData.name
+                    checked: {
+                        const values = dialog.mapView.routeLayerSettings.classes || {}
+                        return values[modelData.id] === undefined ? modelData.defaultEnabled : values[modelData.id]
+                    }
+                    onToggled: dialog.mapView.setRouteClassEnabled(modelData.id, checked)
+                }
+            }
         }
     }
 }
