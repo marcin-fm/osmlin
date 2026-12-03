@@ -16,6 +16,7 @@ private slots:
     void interruptedCopyCanRetryAfterReopen();
     void separateMediaSurvivesDataMove();
     void rejectsUnavailableAndReentrantChanges();
+    void settingsFailureDoesNotSchedule();
     void destinationDisappearsDuringCopy();
     void interruptedProcessCanRetry();
     void migrationWorker();
@@ -162,6 +163,21 @@ void StorageLocationTest::rejectsUnavailableAndReentrantChanges()
     });
     QVERIFY(location.migrate());
     QVERIFY(checked);
+}
+
+void StorageLocationTest::settingsFailureDoesNotSchedule()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    if (!QFileInfo("/sys").isDir())
+        QSKIP("No read-only sysfs available.");
+    QSettings settings(QStringLiteral("/sys/osmlin-storage-test/settings.ini"), QSettings::IniFormat);
+    StorageLocation location(settings, root.path() + "/data");
+    QVERIFY(!location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
+    QCOMPARE(settings.status(), QSettings::AccessError);
+    QVERIFY(!location.pending());
+    QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
 }
 
 void StorageLocationTest::destinationDisappearsDuringCopy()
