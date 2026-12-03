@@ -262,14 +262,26 @@ Kirigami.ScrollablePage {
                 text: qsTr("Automatic backup runs while signed in. Existing cloud changes require review; local deletions are not synchronized.")
                 wrapMode: Text.Wrap
             }
+            QQC.Button {
+                objectName: "cloudRetryPending"
+                text: qsTr("Retry interrupted upload")
+                enabled: !page.backup.busy && page.backup.autoSync
+                onClicked: page.backup.retryPendingUpload()
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("A retry checks the cloud first, but may create another version if a previous upload succeeded and is not yet listed.")
+                wrapMode: Text.Wrap
+            }
             Repeater {
                 model: [
                     {type: "GPX", label: qsTr("Tracks")},
                     {type: "FAVOURITES", label: qsTr("Favorites")},
                     {type: "SEARCH_HISTORY", label: qsTr("Search history")}
                 ]
-                delegate: QQC.CheckBox {
-                    required property var modelData
+            delegate: QQC.CheckBox {
+                required property var modelData
+                objectName: "cloudCategory" + modelData.type
                     text: modelData.label
                     checked: page.signedIn && page.backup.syncCategoryEnabled(modelData.type)
                     onClicked: page.backup.setSyncCategoryEnabled(modelData.type, checked)

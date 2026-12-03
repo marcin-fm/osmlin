@@ -58,6 +58,7 @@ public:
     Q_INVOKABLE bool syncCategoryEnabled(const QString &type) const;
     Q_INVOKABLE void setSyncCategoryEnabled(const QString &type, bool enabled);
     Q_INVOKABLE void syncNow();
+    Q_INVOKABLE void retryPendingUpload();
     Q_INVOKABLE void upload(const QString &type, const QString &key);
     Q_INVOKABLE bool canRestore(const QVariantMap &version) const;
     Q_INVOKABLE void restore(const QVariantMap &version);
@@ -111,9 +112,11 @@ private:
     QByteArray m_syncHash;
     QString m_syncName;
     QString m_syncType;
+    QString m_syncLocalKey;
     qint64 m_syncUploadedVersion = 0;
     qint64 m_syncUploadedInfoVersion = 0;
     bool m_syncing = false;
+    bool m_retryPending = false;
     QUrl m_endpoint;
     QNetworkAccessManager m_network;
     QNetworkReply *m_reply = nullptr;

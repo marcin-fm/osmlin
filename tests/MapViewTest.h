@@ -136,6 +136,7 @@ private slots:
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();
     void uploadsCloudGpxAndFavoriteGroup();
+    void cloudSyncProcessRestart();
     void cloudSearchHistory();
     void publishesOsmNoteDrafts();
     void signsInToOsmAndPublishesEdits();
