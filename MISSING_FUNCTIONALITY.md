@@ -72,7 +72,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Fill remaining search result details and actions.
     - [x] Search saved favorites by name and select them from the results.
     - [ ] Show alternate names and related offline articles where supplied by the data.
-    - [ ] Preserve context when opening linked Wikipedia or travel articles.
+    - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
     - [ ] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
@@ -116,7 +116,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 ## Travel, Wikipedia and planning
 
 - [ ] **Extend travel guides** — Android [wikivoyage](../OsmAnd/OsmAnd/src/net/osmand/plus/wikivoyage/); osmlin [TravelGuide](src/articles/TravelGuide.cpp), [TravelArticlePage](qml/articles/TravelArticlePage.qml).
-  - [ ] Complete article navigation and linked content.
+  - [x] Complete article navigation and linked content.
     - [x] Follow linked articles and GPX routes while retaining article context.
     - [x] Handle article images and unavailable linked media.
   - [x] Finish saved destinations and regional downloads.
