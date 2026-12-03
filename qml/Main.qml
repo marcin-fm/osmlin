@@ -2155,9 +2155,10 @@ Kirigami.ApplicationWindow {
                 trackRow: row,
                 title: name
             })
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical) => {
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address) => {
                 root.pageStack.layers.pop()
                 placePanel.show(location, title, detail, false)
+                placePanel.placeAddress = address
                 placePanel.wikipedia = wikipedia
                 placePanel.osmPoi = osmPoi
                 placePanel.historical = historical

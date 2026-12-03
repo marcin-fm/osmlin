@@ -142,6 +142,7 @@ public:
     Q_INVOKABLE void leaveFavoriteGroup();
     Q_INVOKABLE bool hasWikipedia(int row) const;
     Q_INVOKABLE QVariantMap osmPoi(int row) const;
+    Q_INVOKABLE QString resultAddress(int row) const;
     Q_INVOKABLE QVariant coordinateLocation(const QString &text) const;
     Q_INVOKABLE void lookupQuickActionAddress(const QPointF &location, int requestId);
     Q_INVOKABLE void enterLastCity();

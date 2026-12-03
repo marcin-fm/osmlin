@@ -12,6 +12,7 @@
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
 
+#include <QClipboard>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -1484,6 +1485,22 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+    waitForLayers(window);
+    const auto tapControl = [window, touch](const QString &name) {
+        auto *control = sceneItem(window->contentItem(), name);
+        QVERIFY(control && control->isVisible());
+        revealControl(control);
+        QVERIFY(!window->grabWindow().isNull());
+        const auto center = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+    };
+    tapControl(QStringLiteral("sharePlace"));
+    auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
+    QVERIFY(shareDialog);
+    QTRY_VERIFY(shareDialog->property("opened").toBool());
+    tapControl(QStringLiteral("copyPlaceAddress"));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("100 Bridge Street, Westbrook"));
 }
 
 void MapViewTest::searchesOfflinePostcodes()

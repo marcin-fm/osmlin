@@ -917,6 +917,18 @@ QVariantMap MapSearch::osmPoi(int row) const
     return row >= 0 && row < m_results.size() ? m_results.at(row).osmPoi : QVariantMap{};
 }
 
+QString MapSearch::resultAddress(int row) const
+{
+    if (row < 0 || row >= m_results.size())
+        return {};
+    const auto &result = m_results.at(row);
+    if (result.source != Result::Source::Address)
+        return {};
+    if (result.addressMatch > 0)
+        return tr("%1 %2").arg(result.title, result.detail);
+    return {};
+}
+
 void MapSearch::setQuery(const QString &query)
 {
     if (m_query == query)

@@ -32,7 +32,7 @@ Kirigami.ScrollablePage {
         return history && tabs.currentIndex !== 1 && search.addressMode === MapSearch.Everywhere
             && !search.favoriteScope.length && search.query.trim().length ? history.matching(search.query) : []
     }
-    signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical)
+    signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address)
     signal closeRequested
     signal historyTrackChosen(int row, string name)
 
@@ -82,7 +82,7 @@ Kirigami.ScrollablePage {
         sourceComponent: CoordinateSearchDialog {
             profiles: page.profiles
             search: page.search
-        onChosen: location => page.placeChosen(location, qsTr("Coordinates"), "", false, ({}), false)
+        onChosen: location => page.placeChosen(location, qsTr("Coordinates"), "", false, ({}), false, "")
         }
     }
 
@@ -742,7 +742,7 @@ Kirigami.ScrollablePage {
                             page.openHistorySource(modelData.trackFile ?? "")
                         else
                             page.placeChosen(modelData.location, modelData.title,
-                                             modelData.detail, false, ({}), true)
+                                             modelData.detail, false, ({}), true, "")
                     }
                 }
             }
@@ -847,7 +847,8 @@ Kirigami.ScrollablePage {
                 } else {
                     page.placeChosen(placeLocation, placeTitle, placeDetail,
                                      !page.showingHistory && page.search.hasWikipedia(index),
-                                     page.showingHistory ? ({}) : page.search.osmPoi(index), page.showingHistory)
+                                     page.showingHistory ? ({}) : page.search.osmPoi(index), page.showingHistory,
+                                     page.showingHistory ? "" : page.search.resultAddress(index))
                 }
             }
 
