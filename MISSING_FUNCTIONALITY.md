@@ -225,6 +225,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show attached favorites in the note viewer and locate them on the map.
     - [x] Detach a note from a favorite after confirmation while keeping the media file.
     - [x] Rename a note and update its favorite attachments.
+    - [x] Delete a note and remove its favorite attachments after confirmation.
 
 ## Accessibility and Linux integration
 

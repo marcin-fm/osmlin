@@ -798,6 +798,8 @@ bool Favorites::replaceMediaLink(const QUrl &oldUrl, const QUrl &newUrl, const Q
                 continue;
             if (!edited)
                 edited = copyPoint(*point);
+            if (newUrl.isEmpty())
+                continue;
             auto replacement = std::make_shared<Document::Link>();
             replacement->value = link->value;
             replacement->attributes = link->attributes;
@@ -806,6 +808,8 @@ bool Favorites::replaceMediaLink(const QUrl &oldUrl, const QUrl &newUrl, const Q
             replacement->text = title;
             edited->links[i] = std::move(replacement);
         }
+        if (edited && newUrl.isEmpty())
+            edited->links.removeIf([&oldUrl](const auto &link) { return link && link->url == oldUrl; });
         if (edited)
             point = std::move(edited);
     }

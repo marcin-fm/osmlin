@@ -146,7 +146,7 @@ Kirigami.ScrollablePage {
         modal: true
         title: qsTr("Delete selected notes?")
         contentItem: QQC.Label {
-            text: qsTr("Delete %1 selected media notes?").arg(page.selectedIds.length)
+            text: qsTr("Delete %1 selected media notes and remove their favorite attachments?").arg(page.selectedIds.length)
             wrapMode: Text.Wrap
         }
         footer: QQC.DialogButtonBox {
@@ -229,7 +229,9 @@ Kirigami.ScrollablePage {
         contentItem: QQC.Label {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: qsTr("Delete “%1” from the media notes library?").arg(page.note?.title ?? "")
+            text: page.attachedFavorites.length
+                ? qsTr("Delete “%1” and remove it from its attached favorites?").arg(page.note?.title ?? "")
+                : qsTr("Delete “%1” from the media notes library?").arg(page.note?.title ?? "")
         }
         footer: QQC.DialogButtonBox {
             standardButtons: QQC.DialogButtonBox.Cancel

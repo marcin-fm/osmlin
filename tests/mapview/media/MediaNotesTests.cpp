@@ -194,7 +194,6 @@ void MapViewTest::managesMediaNotes()
         if (otherId != attached.first().toMap().value(QStringLiteral("id")).toString())
             QVERIFY(notes.detachFromFavorite(renamed, otherId));
     }
-    QVERIFY(!notes.removeNote(renamed));
     QVERIFY(!notes.detachFromFavorite(renamed, QStringLiteral("missing-favorite")));
     QCOMPARE(notes.attachedFavorites(renamed), attached);
     const auto favoriteId = attached.first().toMap().value(QStringLiteral("id")).toString();
@@ -217,7 +216,18 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(QFileInfo::exists(QDir(library).filePath(renamed)));
     QCOMPARE(notes.details(renamed).value(QStringLiteral("location")).toPointF(), QPointF(135, 67.5));
     QVERIFY(!notes.removeNote(QStringLiteral("../outside.mp4")));
+    for (int row = 0; row < favorites.rowCount(); ++row)
+        QVERIFY(notes.attachToFavorite(renamed, row, favorites.favoriteDetails(row)));
+    QCOMPARE(notes.attachedFavorites(renamed).size(), 2);
+    QVERIFY(QFile::rename(favoritesPath, savedFavorites));
+    QVERIFY(QDir().mkdir(favoritesPath));
+    QVERIFY(!notes.removeNote(renamed));
+    QVERIFY(QFileInfo::exists(QDir(library).filePath(renamed)));
+    QCOMPARE(notes.attachedFavorites(renamed).size(), 2);
+    QVERIFY(QDir().rmdir(favoritesPath));
+    QVERIFY(QFile::rename(savedFavorites, favoritesPath));
     QVERIFY(notes.removeNote(renamed));
+    QVERIFY(!Favorites(favoritesPath).hasMediaLink(href));
     QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
     QVERIFY(notes.details(renamed).isEmpty());
 
@@ -297,13 +307,13 @@ void MapViewTest::migratesMediaLibrary()
         QVERIFY(favorites.hasMediaLink(href));
         QCOMPARE(notes.notes().size(), 1);
         QCOMPARE(notes.localUrl(id).toLocalFile(), moved + QLatin1Char('/') + id);
-        QVERIFY(!notes.removeNote(id));
         const auto source = root.filePath(QStringLiteral("new.jpg"));
         QVERIFY(writeFixture(source, "new"));
         settings.setValue(QStringLiteral("storage/mediaDevice"), QByteArray("wrong-device"));
         notes.refresh();
         QCOMPARE(notes.notes().size(), 1);
         QVERIFY(notes.renameNote(id, QStringLiteral("Other")).isEmpty());
+        QVERIFY(!notes.removeNote(id));
         QVERIFY(!notes.importFile(QUrl::fromLocalFile(source)));
         QVERIFY(!QFileInfo::exists(moved + QStringLiteral("/new.jpg")));
         QVERIFY(notes.localUrl(id).isEmpty());
@@ -724,7 +734,6 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(notes.attachedFavorites(fileName).isEmpty());
     const auto attachedToBridge = notes.attachedFavorites(renamed);
     QCOMPARE(attachedToBridge.size(), 1);
-    QVERIFY(notes.detachFromFavorite(renamed, attachedToBridge.first().toMap().value(QStringLiteral("id")).toString()));
     revealControl(item("deleteMediaNote"));
     tap(sceneCenter(item("deleteMediaNote")));
     QTRY_VERIFY(item("confirmMediaNoteDelete") && item("confirmMediaNoteDelete")->isVisible());
@@ -732,10 +741,12 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!item("confirmMediaNoteDelete") || !item("confirmMediaNoteDelete")->isVisible());
     QCOMPARE(notes.notes().size(), 1);
+    QCOMPARE(notes.attachedFavorites(renamed).size(), 1);
     tap(sceneCenter(item("deleteMediaNote")));
     QTRY_VERIFY(item("confirmMediaNoteDelete") && item("confirmMediaNoteDelete")->isVisible());
     tap(sceneCenter(item("confirmMediaNoteDelete")));
     QTRY_VERIFY(notes.notes().isEmpty());
+    QVERIFY(notes.attachedFavorites(renamed).isEmpty());
     QTRY_VERIFY(item("showMediaNotes")->isVisible());
 
     const auto secondName = QStringLiteral("Second.png");

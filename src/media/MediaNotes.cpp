@@ -569,10 +569,14 @@ bool MediaNotes::removeNote(const QString &id)
     const auto path = notePath(id);
     if (path.isEmpty())
         return false;
-    if (m_favorites && m_favorites->hasMediaLink(QUrl(QStringLiteral("osmand://media/") + id)))
-        return fail(tr("This note is attached to a favorite and cannot yet be deleted."));
+    const QUrl href(QStringLiteral("osmand://media/") + id);
+    const bool attached = m_favorites && m_favorites->hasMediaLink(href);
+    // Save the links first so a failed save never leaves a reference to a deleted file.
+    if (attached && !m_favorites->replaceMediaLink(href, {}, {}))
+        return fail(m_favorites->error());
     if (!QFile::remove(path))
-        return fail(tr("Could not delete the media note."));
+        return fail(attached ? tr("Favorite attachments were removed, but the media file could not be deleted.")
+                             : tr("Could not delete the media note."));
     setError({});
     refresh();
     return true;
