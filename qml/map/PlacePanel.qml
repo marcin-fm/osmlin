@@ -74,6 +74,7 @@ QQC.Pane {
 
     readonly property string primaryCoordinateId: profiles ? profiles.coordinateFormatIds[0] : ""
     readonly property string primaryCoordinates: profiles ? profiles.formatCoordinates(primaryCoordinateId, location) : ""
+    readonly property bool canCopyCoordinates: !profiles || primaryCoordinates.length > 0
     readonly property string shareLatitude: location.y.toFixed(5)
     readonly property string shareLongitude: location.x.toFixed(5)
     readonly property string shareGeoUrl: "geo:" + shareLatitude + "," + shareLongitude
@@ -82,6 +83,10 @@ QQC.Pane {
     readonly property string shareMessage: (placeName.length ? placeName + "\n" : "")
                                           + (detail.length && detail !== placeName ? detail + "\n" : "")
                                           + qsTr("Location") + ": " + shareGeoUrl + "\n" + shareMapUrl
+
+    function copyPrimaryCoordinates() {
+        copyRequested(primaryCoordinateId === "builtin:ddd" ? "" : primaryCoordinates)
+    }
 
     function show(coordinates: point, name: string, description: string, favorite: bool) {
         shareDialog.close()
@@ -147,6 +152,15 @@ QQC.Pane {
                 text: qsTr("Copy address")
                 onClicked: {
                     panel.copyRequested(panel.placeAddress)
+                    shareDialog.close()
+                }
+            }
+            QQC.Button {
+                objectName: "copyPlaceShareCoordinates"
+                text: qsTr("Copy coordinates")
+                enabled: panel.canCopyCoordinates
+                onClicked: {
+                    panel.copyPrimaryCoordinates()
                     shareDialog.close()
                 }
             }
@@ -389,8 +403,8 @@ QQC.Pane {
             QQC.Button {
                 objectName: "copyPlace"
                 text: qsTr("Copy coordinates")
-                enabled: !panel.profiles || panel.primaryCoordinates.length > 0
-                onClicked: panel.copyRequested(panel.primaryCoordinateId === "builtin:ddd" ? "" : panel.primaryCoordinates)
+                enabled: panel.canCopyCoordinates
+                onClicked: panel.copyPrimaryCoordinates()
             }
             QQC.ToolButton {
                 id: otherFormats

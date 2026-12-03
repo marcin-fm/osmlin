@@ -1501,6 +1501,12 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     QTRY_VERIFY(shareDialog->property("opened").toBool());
     tapControl(QStringLiteral("copyPlaceAddress"));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("100 Bridge Street, Westbrook"));
+    QTRY_VERIFY(!shareDialog->property("opened").toBool());
+    tapControl(QStringLiteral("sharePlace"));
+    QTRY_VERIFY(shareDialog->property("opened").toBool());
+    tapControl(QStringLiteral("copyPlaceShareCoordinates"));
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("%1, %2")
+        .arg(location.y(), 0, 'f', 6).arg(location.x(), 0, 'f', 6));
 }
 
 void MapViewTest::searchesOfflinePostcodes()
