@@ -53,9 +53,11 @@ The source-port phase is complete when every item is checked and the final pass 
     - [x] Show the maneuver's expected time.
     - [x] Center the map on the selected maneuver without changing the zoom.
   - [ ] Fill remaining per-profile spoken alert categories, thresholds and timing, including road warnings and speeding.
-  - [ ] Restore navigation across restart.
+  - [x] Restore navigation across restart.
     - [x] Resume a saved destination using its saved routing profile once a position fix is available.
-    - [ ] Restore the selected GPX and its guidance state in all supported cases.
+    - [x] Restore the selected GPX and its guidance state in supported cases.
+      - [x] Restore the selected segment or route, direction, connection options, and pause state.
+      - [x] Preserve remaining progress and recover from a missing or invalid GPX with retry or destination fallback.
 - [ ] **Extend transit and GPX navigation** — [Android transport](../OsmAnd/OsmAnd/src/net/osmand/plus/transport/), [RoutePlanner](src/routing/RoutePlanner.cpp), [TransportStopPage](qml/transport/TransportStopPage.qml).
   - [x] Complete transit itinerary details.
     - [x] Show transfer counts and available service intervals.
