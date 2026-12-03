@@ -661,7 +661,7 @@ public:
             m_trackWaypointsRevision = view->m_trackWaypointsRevision;
             m_trackWaypoints = view->m_tracks ? view->m_tracks->visibleWaypointPins()
                                               : QList<Tracks::WaypointPin>();
-            if (view->m_recorder) {
+            if (view->m_recorder && view->m_recorder->shown()) {
                 for (const auto &entry : view->m_recorder->waypoints()) {
                     const auto waypoint = entry.toMap();
                     m_trackWaypoints.append({waypoint.value(QStringLiteral("location")).toPointF(), {}, waypoint});
@@ -3948,6 +3948,8 @@ void MapView::setRecorder(TrackRecorder *recorder)
     if (m_recorder) {
         connect(m_recorder, &TrackRecorder::pointsChanged, this, &MapView::refreshTracks);
         connect(m_recorder, &TrackRecorder::waypointsChanged, this, &MapView::refreshTrackWaypoints);
+        connect(m_recorder, &TrackRecorder::visibilityChanged, this, &MapView::refreshTracks);
+        connect(m_recorder, &TrackRecorder::visibilityChanged, this, &MapView::refreshTrackWaypoints);
         connect(m_recorder, &QObject::destroyed, this, [this] {
             refreshTracks();
             refreshTrackWaypoints();

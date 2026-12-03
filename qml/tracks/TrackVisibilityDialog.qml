@@ -11,6 +11,9 @@ QQC.Dialog {
     objectName: "trackVisibilityDialog"
 
     required property Tracks tracks
+    property TrackRecorder recorder: null
+    property bool originalRecording: false
+    property bool draftRecording: false
     property string scopeTitle
     property var scopeCriteria: ({})
     property var scopeOrganization: ({})
@@ -19,7 +22,8 @@ QQC.Dialog {
     property var draft: []
     property string error
     property var tabFiles: []
-    readonly property bool dirty: original.length !== draft.length
+    readonly property bool dirty: (recorder !== null && originalRecording !== draftRecording)
+        || original.length !== draft.length
         || original.some(file => !draft.includes(file))
     readonly property bool allSelected: tabFiles.length > 0 && tabFiles.every(file => draft.includes(file))
 
@@ -37,6 +41,8 @@ QQC.Dialog {
         scopeGroup = group ?? ""
         original = tracks.shownFiles
         draft = original.slice()
+        originalRecording = recorder?.shown ?? false
+        draftRecording = originalRecording
         tabs.currentIndex = title ? 2 : 0
         updateTab()
         if (title)
@@ -67,6 +73,13 @@ QQC.Dialog {
     }
 
     contentItem: ColumnLayout {
+        QQC.CheckBox {
+            objectName: "stageCurrentRecordingVisibility"
+            visible: dialog.recorder !== null
+            text: qsTr("Current track recording")
+            checked: dialog.draftRecording
+            onToggled: dialog.draftRecording = checked
+        }
         QQC.TabBar {
             id: tabs
             Layout.fillWidth: true
@@ -157,10 +170,19 @@ QQC.Dialog {
                 text: qsTr("Apply")
                 enabled: dialog.dirty
                 onClicked: {
-                    if (dialog.tracks.setShownFiles(dialog.draft))
-                        dialog.accept()
-                    else
+                    if (!dialog.tracks.setShownFiles(dialog.draft)) {
                         dialog.error = dialog.tracks.error
+                    } else if (dialog.recorder !== null) {
+                        dialog.recorder.shown = dialog.draftRecording
+                        if (dialog.recorder.shown !== dialog.draftRecording) {
+                            const error = dialog.recorder.error
+                            dialog.error = dialog.tracks.setShownFiles(dialog.original) ? error
+                                : qsTr("%1 Track visibility could not be restored: %2").arg(error).arg(dialog.tracks.error)
+                        } else
+                            dialog.accept()
+                    } else {
+                        dialog.accept()
+                    }
                 }
             }
         }

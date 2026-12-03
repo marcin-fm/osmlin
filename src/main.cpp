@@ -396,6 +396,7 @@ ApplicationWindow {
         RoutePlaces routePlaces(settings, profiles, favorites);
         SearchHistory searchHistory(dataDir.filePath(QStringLiteral("search-history.json")), &settings);
         Tracks tracks(dataDir.filePath(QStringLiteral("tracks")));
+        QObject::connect(&tracks, &Tracks::tracksRelocated, &profiles, &ApplicationProfiles::relocateQuickActionTracks);
         PlaceBackup placeBackup(favorites, tracks, &profiles);
         placeBackup.setMapDirectory(dataDir.filePath(QStringLiteral("maps")));
         placeBackup.setMetadataFile(dataDir.filePath(QStringLiteral("backup-metadata.json")));

@@ -1495,7 +1495,7 @@ bool Tracks::updateWaypoint(const QString &fileName, const QVariantMap &original
     QVariantMap point{{QStringLiteral("location"), original.value(QStringLiteral("location"))},
         {QStringLiteral("name"), name}, {QStringLiteral("category"), category},
         {QStringLiteral("description"), description}};
-    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")})
+    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background"), QStringLiteral("address")})
         point.insert(key, appearance.value(key, original.value(key)));
     return editWaypoint(fileName, original, point);
 }
@@ -1570,7 +1570,8 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
         TrackWaypoints::Point point{data.value(QStringLiteral("location")).toPointF(),
             data.value(QStringLiteral("name")).toString(), group,
             data.value(QStringLiteral("description")).toString(), data.value(QStringLiteral("color")).toString(),
-            data.value(QStringLiteral("icon")).toString(), data.value(QStringLiteral("background")).toString()};
+            data.value(QStringLiteral("icon")).toString(), data.value(QStringLiteral("background")).toString(),
+            data.value(QStringLiteral("address")).toString()};
         originals.insert(pointIndex, point);
         if (changes.contains(QStringLiteral("category"))) point.category = changes.value(QStringLiteral("category")).toString().trimmed();
         if (changes.contains(QStringLiteral("color"))) point.color = changes.value(QStringLiteral("color")).toString();
@@ -1682,7 +1683,7 @@ bool Tracks::editWaypoint(const QString &fileName, const QVariantMap &original, 
             data.value(QStringLiteral("name")).toString(), data.value(QStringLiteral("category")).toString(),
             data.value(QStringLiteral("description")).toString(),
             data.value(QStringLiteral("color")).toString(), data.value(QStringLiteral("icon")).toString(),
-            data.value(QStringLiteral("background")).toString()};
+            data.value(QStringLiteral("background")).toString(), data.value(QStringLiteral("address")).toString()};
     };
     const auto previous = toPoint(original);
     auto next = toPoint(replacement);
@@ -2103,6 +2104,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
                 {QStringLiteral("color"), values.value(QStringLiteral("color")).toString()},
                 {QStringLiteral("icon"), values.value(QStringLiteral("icon")).toString()},
                 {QStringLiteral("background"), values.value(QStringLiteral("background")).toString()},
+                {QStringLiteral("address"), values.value(QStringLiteral("address")).toString()},
                 {QStringLiteral("location"), location}});
         }
     }

@@ -93,6 +93,9 @@ public:
     Q_INVOKABLE bool moveQuickActionTo(const QString &id, int index);
     Q_INVOKABLE QStringList mapQuickActionChoices(const QString &id) const;
     Q_INVOKABLE void setMapQuickActionChoices(const QString &id, const QStringList &choices);
+    Q_INVOKABLE QVariantMap savedQuickActionOptions(const QString &id) const;
+    Q_INVOKABLE void setSavedQuickActionOptions(const QString &id, const QVariantMap &options);
+    void relocateQuickActionTracks(const QMap<QString, QString> &paths);
     Q_PROPERTY(int radiusRulerMode READ radiusRulerMode WRITE setRadiusRulerMode NOTIFY widgetsChanged FINAL)
     int radiusRulerMode() const;
     Q_INVOKABLE void setRadiusRulerMode(int mode);

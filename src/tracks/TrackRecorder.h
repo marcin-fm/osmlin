@@ -24,6 +24,7 @@ class TrackRecorder : public QObject
     Q_PROPERTY(State state READ state NOTIFY stateChanged FINAL)
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged FINAL)
     Q_PROPERTY(QVariantList waypoints READ waypoints NOTIFY waypointsChanged FINAL)
+    Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY visibilityChanged FINAL)
     Q_PROPERTY(bool canSave READ canSave NOTIFY pointsChanged FINAL)
     Q_PROPERTY(double distance READ distance NOTIFY pointsChanged FINAL)
     Q_PROPERTY(double duration READ duration NOTIFY pointsChanged FINAL)
@@ -54,6 +55,8 @@ public:
     State state() const;
     int pointCount() const;
     bool canSave() const;
+    bool shown() const { return m_shown; }
+    void setShown(bool shown);
     double distance() const { return m_distance; }
     double duration() const { return m_durationMs / 1000.0; }
     bool segmentPending() const { return m_segmentPending; }
@@ -87,6 +90,7 @@ signals:
     void stateChanged();
     void pointsChanged();
     void waypointsChanged();
+    void visibilityChanged();
     void optionsChanged();
     void errorChanged();
 
@@ -107,6 +111,7 @@ private:
         QString color;
         QString icon;
         QString background;
+        QString address;
     };
 
     void startDraft(const QDateTime &time);
@@ -136,6 +141,7 @@ private:
     QString m_error;
     QString m_activity;
     int m_pointCount = 0;
+    bool m_shown = true;
     double m_distance = 0;
     qint64 m_durationMs = 0;
     int m_interval = 5;
