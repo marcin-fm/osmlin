@@ -2110,3 +2110,84 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     }
     return route;
 }
+
+RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection &selection, const QList<QUrl> &maps,
+                                                           const QString &profile, const TrackApproach &approach,
+                                                           const Options &options, const QPointF &destination,
+                                                           const QList<QPointF> &stops)
+{
+    auto route = followTrack(selection, maps, profile, approach, options);
+    if (!route.error.isEmpty() || route.points.isEmpty())
+        return route;
+    // GpxRouteHelper chooses the last near-equivalent track point and joins
+    // the requested endpoint if it is more than 60 m from that point.
+    qsizetype last = route.points.size() - 1;
+    double best = std::numeric_limits<double>::max();
+    for (qsizetype i = route.points.size(); i-- > 0;) {
+        const auto distance = geoCoordinate(route.points.at(i)).distanceTo(geoCoordinate(destination));
+        if (distance < best) {
+            last = i;
+            best = distance - 40;
+        }
+    }
+    const auto join = route.points.at(last);
+    if (last + 1 < route.points.size()) {
+        route.points.resize(last + 1);
+        route.edgeTimes.resize(last);
+        route.steps.removeIf([last](const auto &step) { return step.pointIndex > last; });
+        route.roads.removeIf([last](const auto &road) { return road.first >= last; });
+        for (auto &road : route.roads)
+            road.last = std::min(road.last, last);
+        route.alarms.removeIf([last](const auto &alarm) { return alarm.first > last; });
+        for (auto &alarm : route.alarms)
+            alarm.last = std::min(alarm.last, last);
+        route.trafficLights.removeIf([last](const auto index) { return index > last; });
+    }
+    route.stopIndices.clear();
+    const auto finalGap = geoCoordinate(join).distanceTo(geoCoordinate(destination));
+    if (finalGap > 60) {
+        auto connector = approach.routeConnections && usesOfflineRouter(profile)
+            ? calculate(maps, join, destination, profile, {}, options)
+            : calculateStraightRoute(join, destination, {}, profileSpeed(profile));
+        if (!connector.error.isEmpty()) {
+            connector = calculateStraightRoute(join, destination, {}, profileSpeed(profile));
+            route.warning = QCoreApplication::translate("RouteProvider",
+                "Could not calculate one or more offline track connections; straight lines are used.");
+        }
+        appendTrackPart(route, connector, profileSpeed(profile));
+    }
+    if (route.points.size() < 2) {
+        Route result;
+        result.error = QCoreApplication::translate("RouteProvider", "The GPX selection has no navigable path.");
+        return result;
+    }
+    qsizetype previous = 0;
+    for (const auto &stop : stops) {
+        qsizetype nearest = previous;
+        double distance = std::numeric_limits<double>::max();
+        for (qsizetype i = previous; i < route.points.size(); ++i) {
+            const auto candidate = geoCoordinate(stop).distanceTo(geoCoordinate(route.points.at(i)));
+            if (candidate < distance) {
+                nearest = i;
+                distance = candidate;
+            }
+        }
+        route.stopIndices.append(nearest);
+        previous = nearest;
+    }
+    QList<double> distances{0};
+    for (qsizetype i = 1; i < route.points.size(); ++i)
+        distances.append(distances.constLast()
+            + geoCoordinate(route.points.at(i - 1)).distanceTo(geoCoordinate(route.points.at(i))));
+    route.distance = distances.constLast();
+    for (qsizetype i = 0; i < route.steps.size(); ++i) {
+        auto &step = route.steps[i];
+        const double end = i + 1 < route.steps.size() ? distances.at(route.steps[i + 1].pointIndex) : route.distance;
+        step.distance = end - distances.at(step.pointIndex);
+    }
+    route.duration = 0;
+    for (const auto seconds : route.edgeTimes)
+        route.duration += seconds;
+    route.gpx.reset();
+    return route;
+}

@@ -74,6 +74,19 @@ void MapViewTest::routesOffline()
     QCOMPARE(direct.points, (QList<QPointF>{start, middle, end}));
     QVERIFY(direct.stopIndices.isEmpty());
     QVERIFY(direct.duration > 0);
+    const QPointF changedEnd(end.x() + 0.02, end.y());
+    const auto changed = RouteProvider::followTrackWithTargets(selection, {}, QStringLiteral("car"),
+        {}, {}, changedEnd, {middle});
+    QVERIFY2(changed.error.isEmpty(), qPrintable(changed.error));
+    QCOMPARE(changed.points.last(), changedEnd);
+    QCOMPARE(changed.stopIndices.size(), 1);
+    QCOMPARE(changed.points.at(changed.stopIndices.first()), middle);
+    QCOMPARE(changed.edgeTimes.size(), changed.points.size() - 1);
+    QVERIFY(changed.distance > direct.distance);
+    const auto truncated = RouteProvider::followTrackWithTargets(selection, {}, QStringLiteral("car"),
+        {}, {}, middle, {});
+    QCOMPARE(truncated.points.last(), middle);
+    QVERIFY(truncated.distance < direct.distance);
     selection.reverse = true;
     const auto reversed = RouteProvider::followTrack(selection, {}, QStringLiteral("car"));
     QCOMPARE(reversed.points, (QList<QPointF>{end, middle, start}));
@@ -487,6 +500,39 @@ void MapViewTest::sortsRouteStopsByDistance()
     QTRY_COMPARE(quick.state(), RoutePlanner::Ready);
     QCOMPARE(quick.points().last(), early);
     QCOMPARE(quick.stops(), (QList<QPointF>{early, destination}));
+
+    QTemporaryDir quickDirectory;
+    QVERIFY(quickDirectory.isValid());
+    QSettings quickSettings(quickDirectory.filePath(QStringLiteral("guidance-actions.ini")), QSettings::IniFormat);
+    RoutePlanner activeQuick;
+    activeQuick.setSettings(quickSettings);
+    activeQuick.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(activeQuick.beginThrough({start, early, destination}));
+    QTRY_COMPARE(activeQuick.state(), RoutePlanner::Ready);
+    activeQuick.startGuidance();
+    QVERIFY(!activeQuick.quickActionPoint(last, 1)); // A current fix is required.
+    const QGeoPositionInfo quickFix(QGeoCoordinate(start.y(), start.x()), QDateTime::currentDateTimeUtc());
+    activeQuick.updatePosition(quickFix);
+    QVERIFY(activeQuick.quickActionPoint(last, 1));
+    QTRY_COMPARE(activeQuick.state(), RoutePlanner::Ready);
+    QVERIFY(activeQuick.guiding());
+    QCOMPARE(activeQuick.nextTarget(), QGeoCoordinate(early.y(), early.x()));
+    QCOMPARE(quickSettings.value(QStringLiteral("navigation/activeRoute")).toMap()
+                 .value(QStringLiteral("destination")).toPointF(), last);
+    QVERIFY(activeQuick.quickActionRemoveNext());
+    QTRY_COMPARE(activeQuick.state(), RoutePlanner::Ready);
+    QVERIFY(activeQuick.guiding());
+    QCOMPARE(activeQuick.nextTarget(), QGeoCoordinate(last.y(), last.x()));
+    activeQuick.pauseGuidance();
+    QVERIFY(activeQuick.quickActionPoint(final, 3));
+    QTRY_COMPARE(activeQuick.state(), RoutePlanner::Ready);
+    QVERIFY(activeQuick.guidancePaused());
+    QCOMPARE(activeQuick.nextTarget(), QGeoCoordinate(final.y(), final.x()));
+    QVERIFY(activeQuick.quickActionRemoveNext());
+    QTRY_COMPARE(activeQuick.state(), RoutePlanner::Ready);
+    QVERIFY(activeQuick.guidancePaused());
+    QVERIFY(activeQuick.quickActionRemoveNext());
+    QVERIFY(activeQuick.arrivalPending());
 
     // The draft combines additions, reordering and removal without touching the route.
     RoutePlanner draft;

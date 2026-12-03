@@ -2730,6 +2730,8 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
     connect(&m_routePlanner, &RoutePlanner::guidanceStarted, this, [this] {
         if (!m_location)
             return;
+        if (m_gpxSimulationActive)
+            return;
         if (m_simulateNavigation) {
             m_routePlanner.setSimulatedNavigation(true);
             const auto edgeSpeeds = m_simulationMode == Realistic ? m_routePlanner.simulationSpeeds() : QList<double>();
@@ -2749,10 +2751,10 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
         if (!m_routePlanner.guiding()) {
             m_autoFollowTimer.stop();
             stopTunnelEstimate();
-            if (m_routePlanner.guidancePaused()) {
+            if (!m_gpxSimulationActive && m_routePlanner.guidancePaused()) {
                 m_simulationPaused = m_simulationTimer.isActive();
                 m_simulationTimer.stop();
-            } else {
+            } else if (!m_gpxSimulationActive) {
                 stopSimulation();
             }
         }
@@ -2767,6 +2769,13 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
             startTunnelEstimate();
             m_location->recenter();
         }
+    });
+    connect(&m_routePlanner, &RoutePlanner::guidanceRouteChanged, this, [this] {
+        if (m_gpxSimulationActive || (!m_simulationTimer.isActive() && !m_simulationPaused))
+            return;
+        const auto edgeSpeeds = m_simulationMode == Realistic ? m_routePlanner.simulationSpeeds() : QList<double>();
+        m_simulation.start(m_routePlanner.points(), RouteSimulation::Mode(m_simulationMode),
+                           m_simulationSpeed, edgeSpeeds, m_routePlanner.simulationTrafficLights());
     });
     m_simulationTimer.setInterval(RouteSimulation::intervalMs);
     connect(&m_simulationTimer, &QTimer::timeout, this, &MapView::advanceSimulation);
@@ -4050,7 +4059,9 @@ void MapView::setLocation(MapLocation *location)
         return;
     m_autoFollowTimer.stop();
     stopTunnelEstimate();
-    if (m_simulationTimer.isActive() || m_simulationPaused)
+    if (m_gpxSimulationActive)
+        stopGpxSimulation();
+    else if (m_simulationTimer.isActive() || m_simulationPaused)
         m_routePlanner.stopGuidance();
     if (m_location)
         disconnect(m_location, nullptr, this, nullptr);
@@ -4157,11 +4168,130 @@ void MapView::setSimulationSpeed(int speedKmh)
 
 void MapView::advanceSimulation()
 {
+    if (m_gpxSimulationActive) {
+        if (!m_gpxSimulationRecordedTime) {
+            auto fix = m_simulation.next(QDateTime::currentDateTimeUtc());
+            if (!fix.isValid()) {
+                stopGpxSimulation();
+                return;
+            }
+            if (fix.hasAttribute(QGeoPositionInfo::GroundSpeed))
+                fix.setAttribute(QGeoPositionInfo::GroundSpeed,
+                                 fix.attribute(QGeoPositionInfo::GroundSpeed) * m_gpxSimulationSpeedup);
+            m_location->setSimulatedFix(fix);
+            m_simulationTimer.start(std::max(1, int(RouteSimulation::intervalMs / m_gpxSimulationSpeedup)));
+            return;
+        }
+        if (m_gpxSimulationIndex >= m_gpxSimulationPoints.size()) {
+            stopGpxSimulation();
+            return;
+        }
+        auto fix = m_gpxSimulationPoints.at(m_gpxSimulationIndex++);
+        const auto recordedTime = fix.timestamp();
+        if (m_gpxSimulationIndex > 1) {
+            const auto &previous = m_gpxSimulationPoints.at(m_gpxSimulationIndex - 2);
+            const auto distance = previous.coordinate().distanceTo(fix.coordinate());
+            const auto elapsed = std::abs(previous.timestamp().msecsTo(recordedTime)) / 1000.0;
+            if (!fix.hasAttribute(QGeoPositionInfo::GroundSpeed) && elapsed > 0)
+                fix.setAttribute(QGeoPositionInfo::GroundSpeed, distance / elapsed * m_gpxSimulationSpeedup);
+            if (!fix.hasAttribute(QGeoPositionInfo::Direction) && distance > 3)
+                fix.setAttribute(QGeoPositionInfo::Direction, previous.coordinate().azimuthTo(fix.coordinate()));
+        }
+        if (!fix.hasAttribute(QGeoPositionInfo::HorizontalAccuracy))
+            fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5);
+        int interval = RouteSimulation::intervalMs;
+        if (m_gpxSimulationIndex < m_gpxSimulationPoints.size() && recordedTime.isValid()) {
+            const auto nextTime = m_gpxSimulationPoints.at(m_gpxSimulationIndex).timestamp();
+            if (nextTime.isValid())
+                interval = int(std::clamp<qint64>(std::abs(recordedTime.msecsTo(nextTime)), 1, 86400000));
+        }
+        fix.setTimestamp(QDateTime::currentDateTimeUtc());
+        m_location->setSimulatedFix(fix);
+        m_simulationTimer.start(std::max(1, int(interval / m_gpxSimulationSpeedup)));
+        return;
+    }
     const auto fix = m_simulation.next(QDateTime::currentDateTimeUtc());
     if (m_location && fix.isValid())
         m_location->setSimulatedFix(fix);
     else
         m_routePlanner.stopGuidance();
+}
+
+bool MapView::startGpxSimulation(const QUrl &file, double speedup, int cutoffMeters, bool currentRecording)
+{
+    if (!m_location || !std::isfinite(speedup) || speedup < 1 || speedup > 8
+        || cutoffMeters < 0)
+        return false;
+    QList<QGeoPositionInfo> points;
+    if (currentRecording) {
+        if (!m_recorder)
+            return false;
+        points = m_recorder->recordedPositions();
+    } else {
+        if (!file.isLocalFile())
+            return false;
+        const auto document = OsmAnd::GpxDocument::loadFrom(file.toLocalFile());
+        if (!document)
+            return false;
+        for (const auto &track : document->tracks)
+            for (const auto &segment : track->segments)
+                for (const auto &point : segment->points) {
+                    QGeoCoordinate coordinate(point->position.latitude, point->position.longitude);
+                    if (!coordinate.isValid())
+                        continue;
+                    if (std::isfinite(point->elevation))
+                        coordinate.setAltitude(point->elevation);
+                    QGeoPositionInfo fix(coordinate, point->timestamp);
+                    if (std::isfinite(point->speed) && point->speed > 0)
+                        fix.setAttribute(QGeoPositionInfo::GroundSpeed, point->speed);
+                    if (std::isfinite(point->heading) && point->heading >= 0 && point->heading < 360)
+                        fix.setAttribute(QGeoPositionInfo::Direction, point->heading);
+                    if (std::isfinite(point->horizontalDilutionOfPrecision)
+                        && point->horizontalDilutionOfPrecision >= 0)
+                        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, point->horizontalDilutionOfPrecision);
+                    points.append(fix);
+                }
+    }
+    double distance = 0;
+    qsizetype first = 0;
+    while (first + 1 < points.size() && distance < cutoffMeters) {
+        distance += points.at(first).coordinate().distanceTo(points.at(first + 1).coordinate());
+        ++first;
+    }
+    points.remove(0, first);
+    if (points.size() < 2)
+        return false;
+    stopSimulation();
+    m_gpxSimulationPoints = std::move(points);
+    m_gpxSimulationIndex = 0;
+    m_gpxSimulationSpeedup = speedup;
+    m_gpxSimulationRecordedTime = m_gpxSimulationPoints.constFirst().timestamp().isValid()
+        && m_gpxSimulationPoints.constFirst().timestamp().toMSecsSinceEpoch() != 0;
+    if (!m_gpxSimulationRecordedTime) {
+        QList<QPointF> path;
+        path.reserve(m_gpxSimulationPoints.size());
+        for (const auto &fix : std::as_const(m_gpxSimulationPoints))
+            path.append({fix.coordinate().longitude(), fix.coordinate().latitude()});
+        m_simulation.start(path, RouteSimulation::Mode(m_simulationMode), m_simulationSpeed);
+    }
+    m_gpxSimulationActive = true;
+    emit gpxSimulationActiveChanged();
+    m_location->beginSimulation();
+    advanceSimulation();
+    return true;
+}
+
+void MapView::stopGpxSimulation()
+{
+    if (!m_gpxSimulationActive)
+        return;
+    m_gpxSimulationActive = false;
+    m_gpxSimulationPoints.clear();
+    m_simulationTimer.stop();
+    m_simulationTimer.setInterval(RouteSimulation::intervalMs);
+    if (m_location)
+        m_location->endSimulation();
+    emit gpxSimulationActiveChanged();
 }
 
 void MapView::startTunnelEstimate()
@@ -4194,6 +4324,10 @@ void MapView::stopTunnelEstimate()
 
 void MapView::stopSimulation()
 {
+    if (m_gpxSimulationActive) {
+        stopGpxSimulation();
+        return;
+    }
     if (!m_simulationTimer.isActive() && !m_simulationPaused)
         return;
     m_simulationPaused = false;

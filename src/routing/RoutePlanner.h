@@ -255,7 +255,7 @@ public:
     void setSpeedLimitTolerance(double value);
     void setSettings(QSettings &settings);
     QList<QPointF> stops() const;
-    bool hasDestination() const { return m_destinationSet; }
+    bool hasDestination() const { return m_destinationSet || (followingTrack() && !m_route.points.isEmpty()); }
     QList<QPointF> draftStops() const { return m_draftStops; }
     QGeoCoordinate draftStart() const;
     QGeoCoordinate draftDestination() const;
@@ -302,6 +302,8 @@ public:
     bool beginThrough(const QList<QPointF> &points);
     Q_INVOKABLE void changeDestination();
     Q_INVOKABLE bool quickActionPoint(const QPointF &point, int action);
+    Q_INVOKABLE bool quickActionRemoveNext();
+    Q_INVOKABLE void toggleQuickActionAutoZoom();
     Q_INVOKABLE void addStop(const QPointF &point);
     // Positions: 0 = first intermediate, 1 = last intermediate, 2 = new destination.
     Q_INVOKABLE bool insertStop(const QPointF &point, int position);
@@ -343,6 +345,7 @@ signals:
     void resumePendingChanged();
     void guidanceStarted();
     void guidanceResumed();
+    void guidanceRouteChanged();
     void navigationChanged();
     void showArrivalTimeChanged();
     void arrivalDistanceChanged();
@@ -395,7 +398,7 @@ private:
     void addAvoidedRoad(const RouteProvider::Road &road);
     void saveAvoidedRoads();
     void saveNavigation();
-    void initializeGuidance(bool paused);
+    void initializeGuidance(bool paused, bool restarting = true);
     void clearNavigation();
     void setArrivalPending(bool pending);
 
@@ -483,6 +486,8 @@ private:
     QHash<QString, bool> m_snapToRoad;
     QHash<QString, bool> m_alwaysShowSpeedLimit;
     QHash<QString, AutoZoomScale> m_autoZoomScales;
+    QHash<QString, AutoZoomScale> m_previousAutoZoomScales;
+    bool m_quickActionRecalculation = false;
     QHash<QString, int> m_autoFollowDelays;
     QString m_autoFollowProfile;
     QVariantMap m_navigation;

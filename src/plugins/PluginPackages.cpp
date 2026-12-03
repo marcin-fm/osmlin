@@ -80,6 +80,14 @@ QString quickActionType(const QJsonObject &item)
         {"gpx.showhide"_L1, 28, "gpx.showhide"_L1},
         {"nav.startstop"_L1, 25, "navigationStartStop"_L1},
         {"nav.resumepause"_L1, 26, "navigationPauseResume"_L1},
+        {"nav.voice"_L1, 11, "nav.voice"_L1},
+        {"nav.directions"_L1, 19, "nav.directions"_L1},
+        {"nav.destination.add"_L1, 20, "nav.destination.add"_L1},
+        {"nav.destination.replace"_L1, 21, "nav.destination.replace"_L1},
+        {"nav.intermediate.add"_L1, 22, "nav.intermediate.add"_L1},
+        {"nav.autozoom"_L1, 23, "nav.autozoom"_L1},
+        {"nav.destination.remove"_L1, 34, "nav.destination.remove"_L1},
+        {"location.simulation"_L1, 45, "location.simulation"_L1},
         {"map.zoom.in"_L1, 50, "zoomIn"_L1},
         {"map.zoom.out"_L1, 51, "zoomOut"_L1},
         {"map.move.my_location"_L1, 52, "myLocation"_L1},
@@ -568,13 +576,25 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
                 if (type == QStringLiteral("orientation") && !params.isUndefined()
                     && !params.isNull() && params.toString() != QStringLiteral("{}"))
                     continue;
-                const auto dialog = QJsonDocument::fromJson(params.toString().toUtf8())
-                    .object().value(QStringLiteral("dialog"));
+                const auto parameters = params.isObject() ? params.toObject()
+                    : QJsonDocument::fromJson(params.toString().toUtf8()).object();
+                const auto dialog = parameters.value(QStringLiteral("dialog"));
+                const auto manual = parameters.value(QStringLiteral("select_location_manually"));
+                const auto selectedGpx = parameters.value(QStringLiteral("use_selected_gpx_file"));
+                const auto speedup = parameters.value(QStringLiteral("simulation_speedup"));
+                const auto cutoff = parameters.value(QStringLiteral("simulation_cutoff"));
                 quickActions.append(QVariantMap{
                     {QStringLiteral("key"), QStringLiteral("plugin:%1/%2/%3").arg(plugin.id, button.id).arg(index)},
                     {QStringLiteral("type"), type},
                     {QStringLiteral("name"), item.value(QStringLiteral("name")).toString()},
                     {QStringLiteral("confirmStop"), dialog.toBool() || dialog.toString() == QStringLiteral("true")},
+                    {QStringLiteral("manualLocation"), manual.isUndefined() || manual.toBool()
+                        || manual.toString() == QStringLiteral("true")},
+                    {QStringLiteral("simulation"), QVariantMap{
+                        {QStringLiteral("selected"), selectedGpx.toBool() || selectedGpx.toString() == QStringLiteral("true")},
+                        {QStringLiteral("file"), parameters.value(QStringLiteral("gpx_file_path")).toString()},
+                        {QStringLiteral("speedup"), speedup.isUndefined() ? 1.0 : speedup.toVariant().toDouble()},
+                        {QStringLiteral("cutoff"), cutoff.toVariant().toInt()}}},
                 });
             }
         }

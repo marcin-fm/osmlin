@@ -995,7 +995,9 @@ QStringList ApplicationProfiles::quickActions() const
                                   QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
                                   QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
                                   QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
-                                  QStringLiteral("change.profile.next"), QStringLiteral("change.profile.previous")};
+                                  QStringLiteral("change.profile.next"), QStringLiteral("change.profile.previous"),
+                                  QStringLiteral("nav.autozoom"), QStringLiteral("nav.destination.remove"),
+                                  QStringLiteral("location.simulation")};
     QStringList result;
     const auto saved = m_settings.value(QStringLiteral("quickActions/") + m_active + QStringLiteral("/list")).toStringList();
     for (const auto &id : saved) {
@@ -1022,7 +1024,9 @@ bool ApplicationProfiles::addQuickAction(const QString &id)
                                   QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
                                   QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
                                   QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
-                                  QStringLiteral("change.profile.next"), QStringLiteral("change.profile.previous")};
+                                  QStringLiteral("change.profile.next"), QStringLiteral("change.profile.previous"),
+                                  QStringLiteral("nav.autozoom"), QStringLiteral("nav.destination.remove"),
+                                  QStringLiteral("location.simulation")};
     auto actions = quickActions();
     if (!supported.contains(id) || actions.contains(id))
         return false;
@@ -1110,6 +1114,67 @@ void ApplicationProfiles::relocateQuickActionTracks(const QMap<QString, QString>
     }
     if (changed)
         emit quickActionsChanged();
+}
+
+static bool isNavigationPointAction(const QString &id)
+{
+    return id == QLatin1String("nav.directions") || id == QLatin1String("nav.destination.replace")
+        || id == QLatin1String("nav.destination.add") || id == QLatin1String("nav.intermediate.add")
+        || id == QLatin1String("navDirectionsFrom") || id == QLatin1String("navReplaceDestination")
+        || id == QLatin1String("navAddDestination") || id == QLatin1String("navAddFirstIntermediate");
+}
+
+bool ApplicationProfiles::navigationQuickActionManual(const QString &id) const
+{
+    return isNavigationPointAction(id)
+        && m_settings.value(QStringLiteral("quickActions/%1/navigationManual/%2").arg(m_active, id), true).toBool();
+}
+
+void ApplicationProfiles::setNavigationQuickActionManual(const QString &id, bool manual)
+{
+    if (!isNavigationPointAction(id) || navigationQuickActionManual(id) == manual)
+        return;
+    m_settings.setValue(QStringLiteral("quickActions/%1/navigationManual/%2").arg(m_active, id), manual);
+    emit quickActionsChanged();
+}
+
+bool ApplicationProfiles::navigationQuickActionConfirmStop() const
+{
+    return m_settings.value(QStringLiteral("quickActions/%1/confirmNavigationStop").arg(m_active), false).toBool();
+}
+
+void ApplicationProfiles::setNavigationQuickActionConfirmStop(bool confirm)
+{
+    if (navigationQuickActionConfirmStop() == confirm)
+        return;
+    m_settings.setValue(QStringLiteral("quickActions/%1/confirmNavigationStop").arg(m_active), confirm);
+    emit quickActionsChanged();
+}
+
+QVariantMap ApplicationProfiles::gpxSimulationQuickAction() const
+{
+    const auto key = QStringLiteral("quickActions/%1/gpxSimulation").arg(m_active);
+    const auto saved = m_settings.value(key).toMap();
+    return {{QStringLiteral("selected"), saved.value(QStringLiteral("selected"), false)},
+            {QStringLiteral("file"), saved.value(QStringLiteral("file"), QString())},
+            {QStringLiteral("current"), saved.value(QStringLiteral("current"), false)},
+            {QStringLiteral("speedup"), saved.value(QStringLiteral("speedup"), 1.0)},
+            {QStringLiteral("cutoff"), saved.value(QStringLiteral("cutoff"), 0)}};
+}
+
+void ApplicationProfiles::setGpxSimulationQuickAction(const QVariantMap &options)
+{
+    const double speedup = options.value(QStringLiteral("speedup"), 1.0).toDouble();
+    const int cutoff = options.value(QStringLiteral("cutoff"), 0).toInt();
+    if (!std::isfinite(speedup) || speedup < 1 || speedup > 8 || cutoff < 0)
+        return;
+    m_settings.setValue(QStringLiteral("quickActions/%1/gpxSimulation").arg(m_active),
+                        QVariantMap{{QStringLiteral("selected"), options.value(QStringLiteral("selected"), false).toBool()},
+                                    {QStringLiteral("file"), options.value(QStringLiteral("file")).toString()},
+                                    {QStringLiteral("current"), options.value(QStringLiteral("current"), false).toBool()},
+                                    {QStringLiteral("speedup"), speedup},
+                                    {QStringLiteral("cutoff"), cutoff}});
+    emit quickActionsChanged();
 }
 
 bool ApplicationProfiles::moveQuickAction(const QString &id, int offset)

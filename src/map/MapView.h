@@ -79,6 +79,7 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(bool simulateNavigation READ simulateNavigation WRITE setSimulateNavigation NOTIFY simulateNavigationChanged FINAL)
     Q_PROPERTY(SimulationMode simulationMode READ simulationMode WRITE setSimulationMode NOTIFY simulationModeChanged FINAL)
     Q_PROPERTY(int simulationSpeed READ simulationSpeed WRITE setSimulationSpeed NOTIFY simulationSpeedChanged FINAL)
+    Q_PROPERTY(bool gpxSimulationActive READ gpxSimulationActive NOTIFY gpxSimulationActiveChanged FINAL)
     Q_PROPERTY(MapMarkers *markers READ markers WRITE setMarkers NOTIFY markersChanged FINAL)
     Q_PROPERTY(OsmNotes *osmNotes READ osmNotes WRITE setOsmNotes NOTIFY osmNotesChanged FINAL)
     Q_PROPERTY(MediaNotes *mediaNotes READ mediaNotes WRITE setMediaNotes NOTIFY mediaNotesChanged FINAL)
@@ -229,6 +230,9 @@ public:
     void setSimulationMode(SimulationMode mode);
     int simulationSpeed() const;
     void setSimulationSpeed(int speedKmh);
+    bool gpxSimulationActive() const { return m_gpxSimulationActive; }
+    Q_INVOKABLE bool startGpxSimulation(const QUrl &file, double speedup, int cutoffMeters, bool currentRecording = false);
+    Q_INVOKABLE void stopGpxSimulation();
     MapMarkers *markers() const;
     void setMarkers(MapMarkers *markers);
     OsmNotes *osmNotes() const { return m_osmNotes; }
@@ -438,6 +442,7 @@ signals:
     void simulateNavigationChanged();
     void simulationModeChanged();
     void simulationSpeedChanged();
+    void gpxSimulationActiveChanged();
     void markersChanged();
     void osmNotesChanged();
     void osmNoteSelected(const QString &id);
@@ -669,6 +674,11 @@ private:
     RouteSimulation m_simulation;
     QTimer m_simulationTimer;
     bool m_simulationPaused = false;
+    bool m_gpxSimulationActive = false;
+    QList<QGeoPositionInfo> m_gpxSimulationPoints;
+    qsizetype m_gpxSimulationIndex = 0;
+    double m_gpxSimulationSpeedup = 1;
+    bool m_gpxSimulationRecordedTime = false;
     QTimer m_tunnelTimer;
     QElapsedTimer m_tunnelFixAge;
     bool m_simulateNavigation = false;

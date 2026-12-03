@@ -206,5 +206,8 @@ struct TrackApproach {
 
 Route followTrack(const TrackSelection &selection, const QList<QUrl> &maps, const QString &profile,
                   const TrackApproach &approach = {}, const Options &options = {});
+Route followTrackWithTargets(const TrackSelection &selection, const QList<QUrl> &maps, const QString &profile,
+                             const TrackApproach &approach, const Options &options,
+                             const QPointF &destination, const QList<QPointF> &stops);
 
 }
