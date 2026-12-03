@@ -91,4 +91,10 @@
 <message><source>A Mapillary access token is required. Set OSMLIN_MAPILLARY_ACCESS_TOKEN before starting osmlin.</source><translation>يلزم رمز وصول إلى Mapillary. اضبط OSMLIN_MAPILLARY_ACCESS_TOKEN قبل تشغيل osmlin.</translation></message>
 <message><source>Enter valid dates with the start on or before the end.</source><translation>أدخل تاريخين صالحين على ألا يتجاوز تاريخ البدء تاريخ الانتهاء.</translation></message>
 </context>
+<context><name>RoutePanel</name>
+<message><source>Next maneuver: %1, %2</source><translation>المناورة التالية: %1، %2</translation></message>
+<message><source>Next maneuver: %1</source><translation>المناورة التالية: %1</translation></message>
+<message><source>Following maneuver: %1, %2</source><translation>المناورة التي تليها: %1، %2</translation></message>
+<message><source>Following maneuver: %1</source><translation>المناورة التي تليها: %1</translation></message>
+</context>
 </TS>

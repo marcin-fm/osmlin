@@ -91,4 +91,10 @@
 <message><source>A Mapillary access token is required. Set OSMLIN_MAPILLARY_ACCESS_TOKEN before starting osmlin.</source><translation>Un jeton d’accès Mapillary est nécessaire. Définissez OSMLIN_MAPILLARY_ACCESS_TOKEN avant de lancer osmlin.</translation></message>
 <message><source>Enter valid dates with the start on or before the end.</source><translation>Saisissez des dates valides. La date de début ne doit pas être postérieure à la date de fin.</translation></message>
 </context>
+<context><name>RoutePanel</name>
+<message><source>Next maneuver: %1, %2</source><translation>Prochaine manœuvre : %1, %2</translation></message>
+<message><source>Next maneuver: %1</source><translation>Prochaine manœuvre : %1</translation></message>
+<message><source>Following maneuver: %1, %2</source><translation>Manœuvre suivante : %1, %2</translation></message>
+<message><source>Following maneuver: %1</source><translation>Manœuvre suivante : %1</translation></message>
+</context>
 </TS>
