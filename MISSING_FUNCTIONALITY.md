@@ -215,9 +215,9 @@ The source-port phase is complete when every item is checked and the final pass 
       - [x] Show navigation state and offer pause, resume and stop where supported.
       - [x] Show recording state and offer pause, resume and save without discarding the draft.
       - [x] Show download progress, completion and failure when the window is not foregrounded.
-    - [ ] Handle window close and backgrounding during navigation, recording and downloads.
-      - [ ] Keep operations explicitly chosen to continue alive where supported and let the user return to them.
-      - [ ] Explain when an operation cannot continue and preserve recoverable data.
+    - [x] Handle window close and backgrounding during navigation, recording and downloads.
+      - [x] Keep operations explicitly chosen to continue alive where supported and let the user return to them.
+      - [x] Explain when an operation cannot continue and preserve recoverable data.
   - [ ] Port navigation screen-wake controls — Android [TurnScreenOnFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/TurnScreenOnFragment.java).
     - [x] Set keep-awake versus system timeout per profile.
     - [x] Offer display inhibition on navigation instructions and configurable duration where supported.

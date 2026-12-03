@@ -767,25 +767,57 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
     downloads.download(QStringLiteral("New_region_2.obf.zip"));
     QTRY_VERIFY(downloads.canCancel());
     QQmlApplicationEngine engine;
+    QQmlComponent notifications(&engine);
+    notifications.setData(R"(
+        import QtQml
+        QtObject {
+            signal available()
+            signal unavailable(string message)
+            signal action(string operation, string actionName)
+            function update(operation, title, text, actions, progress) {
+                if (operation === "download")
+                    available()
+            }
+            function remove(operation) {}
+            function showResult(title, text) {}
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> notificationFixture(notifications.create());
+    QVERIFY2(notificationFixture, qPrintable(notifications.errorString()));
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("backgroundNotifications"), QVariant::fromValue(notificationFixture.get())},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
     QVERIFY(QTest::qWaitForWindowExposed(window));
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
-    waitForLayers(window);
     QTRY_VERIFY(request);
 
-    const auto cancel = [&] { return sceneItem(window->contentItem(), QStringLiteral("cancelDownloadButton")); };
-    QTRY_VERIFY(cancel() && cancel()->isVisible());
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](QQuickItem *item) {
         const auto position = sceneCenter(item);
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
     };
+    QVERIFY(QMetaObject::invokeMethod(window, "updateBackgroundNotifications"));
+    window->close();
+    const auto keepRunning = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("keepRunningInBackground"));
+    };
+    QTRY_VERIFY(keepRunning() && keepRunning()->isVisible() && keepRunning()->isEnabled());
+    window->grabWindow();
+    tap(keepRunning());
+    QTRY_VERIFY(!window->isVisible());
+    QVERIFY(downloads.canCancel());
+    QVERIFY(QMetaObject::invokeMethod(notificationFixture.get(), "action",
+                                     Q_ARG(QString, QStringLiteral("download")),
+                                     Q_ARG(QString, QStringLiteral("default"))));
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    waitForLayers(window);
+
+    const auto cancel = [&] { return sceneItem(window->contentItem(), QStringLiteral("cancelDownloadButton")); };
+    QTRY_VERIFY(cancel() && cancel()->isVisible());
     tap(cancel());
     auto *dialog = window->findChild<QObject *>(QStringLiteral("confirmCancelDownloadDialog"));
     QVERIFY(dialog);
