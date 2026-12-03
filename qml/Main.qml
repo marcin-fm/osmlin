@@ -59,6 +59,12 @@ Kirigami.ApplicationWindow {
     property HelpContent helpContent
     property WeatherForecast weather
     property ApplicationProfiles profiles
+    readonly property var orderedPanelWidgets: {
+        if (!profiles)
+            return []
+        const revision = profiles.widgets
+        return profiles.widgetsForLayout(width > height ? "landscape" : "portrait")
+    }
     property BundledPlugins plugins
     property PluginPackages pluginPackages
     property MediaNotes mediaNotes
@@ -310,6 +316,13 @@ Kirigami.ApplicationWindow {
         { id: "mapsource.change", name: qsTr("Change map source") },
         { id: "mapoverlay.showhide", name: qsTr("Show / hide map overlay") },
         { id: "mapunderlay.showhide", name: qsTr("Show / hide map underlay") },
+        { id: "mapoverlay.change", name: qsTr("Change map overlay") },
+        { id: "mapunderlay.change", name: qsTr("Change map underlay") },
+        { id: "daynight.switch", name: qsTr("Change map mode") },
+        { id: "map.scroll.up", name: qsTr("Scroll map up") },
+        { id: "map.scroll.down", name: qsTr("Scroll map down") },
+        { id: "map.scroll.left", name: qsTr("Scroll map left") },
+        { id: "map.scroll.right", name: qsTr("Scroll map right") },
         { id: "tilt", name: qsTr("Switch 2D / 3D") },
         { id: "zoomIn", name: qsTr("Zoom in") },
         { id: "zoomOut", name: qsTr("Zoom out") },
@@ -401,13 +414,37 @@ Kirigami.ApplicationWindow {
             return root.orientationModes.map(option => ({ id: String(option.mode), name: option.name, available: true }))
         if (id === "mapstyle.change")
             return map.mapStyles.map(option => ({ id: option.id, name: option.name, available: true }))
-        if (id === "mapsource.change")
-            return [
+        if (id === "mapsource.change") {
+            const choices = [
                 { id: String(MapView.OfflineVector), name: qsTr("Offline vector maps"), available: true },
                 { id: String(MapView.OsmAndHd), name: qsTr("OsmAnd HD (online)"), available: true },
                 { id: String(MapView.LocalRaster), name: qsTr("Local raster"), available: map.localBaseTitle.length > 0 },
                 { id: String(MapView.OnlineRaster), name: qsTr("Online raster"), available: map.onlineBaseTitle.length > 0 }
             ]
+            for (const source of root.onlineRasterSources?.installedSources() ?? [])
+                choices.push({ id: "online:" + source.id, name: source.name, available: true })
+            for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
+                if (!choices.some(option => option.id === saved))
+                    choices.push({ id: saved, name: saved, available: false })
+            return choices
+        }
+        if (id === "mapoverlay.change" || id === "mapunderlay.change") {
+            const role = id === "mapoverlay.change" ? MapView.OverlayRaster : MapView.UnderlayRaster
+            const local = map.localRasterSource(role).toString()
+            const choices = [{ id: "none", name: qsTr("None"), available: true }]
+            if (local.length)
+                choices.push({ id: "local:" + local, name: id === "mapoverlay.change" ? map.localOverlayTitle : map.localUnderlayTitle, available: true })
+            for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
+                if (saved.startsWith("local:") && !choices.some(option => option.id === saved))
+                    choices.push({ id: saved, name: saved.substring(6), available: true })
+            const online = root.onlineRasterSources?.installedSources() ?? []
+            for (const source of online)
+                choices.push({ id: "online:" + source.id, name: source.name, available: true })
+            for (const saved of root.profiles?.mapQuickActionChoices(id) ?? [])
+                if (!choices.some(option => option.id === saved))
+                    choices.push({ id: saved, name: saved, available: false })
+            return choices
+        }
         return []
     }
 
@@ -417,7 +454,47 @@ Kirigami.ApplicationWindow {
         const options = selected.filter(value => available.includes(value))
         if (!options.length)
             return ""
+        if (options.length === 1 && options[0] === String(current)) {
+            if (id === "mapsource.change")
+                return String(MapView.OfflineVector)
+            if (id === "mapoverlay.change" || id === "mapunderlay.change")
+                return "none"
+        }
         return options[(options.indexOf(String(current)) + 1) % options.length]
+    }
+
+    QQC.Dialog {
+        id: mapActionChooser
+        objectName: "mapQuickActionChooser"
+        property string actionId: ""
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 400)
+        modal: true
+        title: root.quickActionName(actionId)
+        standardButtons: QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            Repeater {
+                model: {
+                    root.profiles.quickActions
+                    const ids = root.profiles.mapQuickActionChoices(mapActionChooser.actionId)
+                    const options = root.mapActionOptions(mapActionChooser.actionId)
+                    return ids.map(id => options.find(option => option.id === id))
+                              .filter(option => option && option.available)
+                }
+                delegate: QQC.Button {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    objectName: "mapQuickActionChoose-" + modelData.id
+                    text: modelData.name
+                    onClicked: {
+                        const action = mapActionChooser.actionId
+                        const option = modelData.id
+                        mapActionChooser.close()
+                        root.runQuickAction(action, false, undefined, undefined, option)
+                    }
+                }
+            }
+        }
     }
 
     readonly property var keyboardKeys: [
@@ -455,7 +532,21 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    function runQuickAction(id, confirmStop, manualLocation, simulationOptions) {
+    function runQuickAction(id, confirmStop, manualLocation, simulationOptions, chosenOption) {
+        if ((id === "mapoverlay.change" || id === "mapunderlay.change") && !map.rasterLayersEnabled) {
+            root.showPassiveNotification(qsTr("Enable raster map layers first."))
+            return
+        }
+        if (chosenOption === undefined && root.profiles?.mapQuickActionShowsDialog(id)) {
+            const choices = root.profiles.mapQuickActionChoices(id)
+            if (!choices.length) {
+                root.showPassiveNotification(qsTr("Add an available item to this action."))
+                return
+            }
+            mapActionChooser.actionId = id
+            mapActionChooser.open()
+            return
+        }
         switch (id) {
         case "orientation": {
             const choices = root.profiles?.mapQuickActionChoices(id) ?? []
@@ -467,15 +558,24 @@ Kirigami.ApplicationWindow {
             break
         }
         case "mapstyle.change": {
-            const next = root.nextMapActionOption(id, map.mapStyle)
+            const next = chosenOption ?? root.nextMapActionOption(id, map.mapStyle)
             if (next !== "" && !map.setMapAppearance(next, map.mapMagnifier, map.mapTextScale))
                 root.showPassiveNotification(map.mapStyleError)
             else if (next === "") root.showPassiveNotification(qsTr("Add an available map style to this action."))
             break
         }
         case "mapsource.change": {
-            const next = root.nextMapActionOption(id, map.mapSource)
-            if (next !== "") map.mapSource = Number(next)
+            const choices = root.profiles?.mapQuickActionChoices(id) ?? []
+            const onlineId = "online:" + map.onlineRasterSource(MapView.BaseRaster)
+            const current = map.mapSource === MapView.OnlineRaster && choices.includes(onlineId)
+                    ? onlineId : String(map.mapSource)
+            const next = chosenOption ?? root.nextMapActionOption(id, current)
+            if (next.startsWith("online:")) {
+                if (map.setOnlineRasterSource(MapView.BaseRaster, root.onlineRasterSources, next.substring(7)))
+                    map.mapSource = MapView.OnlineRaster
+                else root.showPassiveNotification(qsTr("Map source is unavailable."))
+            }
+            else if (next !== "") map.mapSource = Number(next)
             else root.showPassiveNotification(qsTr("Add an available map source to this action."))
             break
         }
@@ -489,6 +589,50 @@ Kirigami.ApplicationWindow {
                 map.rasterUnderlay = !map.rasterUnderlay
             else root.showPassiveNotification(qsTr("Configure a map underlay first."))
             break
+        case "mapoverlay.change":
+        case "mapunderlay.change": {
+            if (!map.rasterLayersEnabled) {
+                root.showPassiveNotification(qsTr("Enable raster map layers first."))
+                break
+            }
+            const overlay = id === "mapoverlay.change"
+            const role = overlay ? MapView.OverlayRaster : MapView.UnderlayRaster
+            const enabled = overlay ? map.rasterOverlay : map.rasterUnderlay
+            const local = map.localRasterSource(role).toString()
+            const current = !enabled ? "none" : local.length ? "local:" + local : "online:" + map.onlineRasterSource(role)
+            const next = chosenOption ?? root.nextMapActionOption(id, current)
+            if (!next) {
+                root.showPassiveNotification(qsTr("Add an available map layer to this action."))
+                break
+            }
+            let success = true
+            if (next.startsWith("local:"))
+                success = map.setLocalRasterSource(role, next.substring(6))
+            else if (next.startsWith("online:"))
+                success = map.setOnlineRasterSource(role, root.onlineRasterSources, next.substring(7))
+            if (!success) {
+                root.showPassiveNotification(qsTr("Map layer is unavailable."))
+                break
+            }
+            if (overlay) map.rasterOverlay = next !== "none"
+            else map.rasterUnderlay = next !== "none"
+            break
+        }
+        case "daynight.switch": map.toggleDayNight(); break
+        case "map.scroll.up":
+        case "map.scroll.down":
+        case "map.scroll.left":
+        case "map.scroll.right": {
+            const offsets = { "map.scroll.up": [0, 200], "map.scroll.down": [0, -200],
+                              "map.scroll.left": [200, 0], "map.scroll.right": [-200, 0] }
+            const center = Qt.point(map.width / 2, map.height / 2)
+            const dx = offsets[id][0]
+            const dy = offsets[id][1]
+            map.beginGesture(Qt.point(center.x - dx / 2, center.y - dy / 2))
+            map.moveGesture(Qt.point(center.x + dx / 2, center.y + dy / 2))
+            map.endGesture()
+            break
+        }
         case "tilt": map.toggleTilt(); break
         case "zoomIn": map.zoomAt(Qt.point(map.width / 2, map.height / 2), 1); break
         case "zoomOut": map.zoomAt(Qt.point(map.width / 2, map.height / 2), -1); break
@@ -874,6 +1018,23 @@ Kirigami.ApplicationWindow {
             {placeName: title, location: location, downloadsAvailable: root.downloads !== null,
              travelContext: travelContext})
         map.lookupWikipedia(location, title, reference)
+    }
+
+    function captureTravelContext() {
+        const layers = root.pageStack.layers
+        let guide = null
+        const articles = []
+        for (let i = 1; i < layers.depth; ++i) {
+            const page = layers.get(i)
+            if (page.objectName === "travelGuidePage") {
+                guide = {tab: page.selectedTab, query: page.searchText}
+                articles.length = 0
+            } else if (guide && page.objectName === "travelArticlePage") {
+                articles.push({article: page.article, language: page.language,
+                               scrollY: page.flickable.contentY})
+            }
+        }
+        return guide && articles.length ? {guide: guide, articles: articles} : null
     }
 
     function reportImportErrors(message) {
@@ -1421,8 +1582,17 @@ Kirigami.ApplicationWindow {
                 if (returnContext) {
                     const context = returnContext
                     returnContext = null
-                    Qt.callLater(() => root.pageStack.layers.push(travelArticlePage,
-                        {article: context.article, language: context.language, guides: guides}))
+                    if (context.guide) {
+                        guides.selectedTab = context.guide.tab
+                        guides.searchText = context.guide.query
+                    }
+                    const articles = context.articles || [context]
+                    Qt.callLater(() => {
+                        for (const entry of articles)
+                            root.pageStack.layers.push(travelArticlePage,
+                                {article: entry.article, language: entry.language, guides: guides,
+                                 restoredScrollY: entry.scrollY ?? -1})
+                    })
                 }
             }
         }
@@ -1437,7 +1607,7 @@ Kirigami.ApplicationWindow {
             wikipediaDownloadsAvailable: root.downloads !== null
             onCloseRequested: root.pageStack.layers.pop()
             onMapRequested: (location, title, detail) => {
-                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                root.travelReturnContext = root.captureTravelContext()
                 root.showSavedPlace(location, title, detail, false)
             }
             onWikipediaDownloadRequested: (location, title) => root.openWikipediaDownloads(location, title)
@@ -1448,18 +1618,21 @@ Kirigami.ApplicationWindow {
             onLinkedArticleRequested: article => root.pageStack.layers.push(travelArticlePage,
                 {article: article, guides: articlePage.guides})
             onLinkedLocationRequested: target => {
-                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                root.travelReturnContext = root.captureTravelContext()
                 root.openGeoLink(target)
             }
             onLinkedWaypointRequested: (target, title) => {
-                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                root.travelReturnContext = root.captureTravelContext()
                 const row = root.travelGuide.saveArticleTrack(root.tracks, title)
-                if (row < 0 || !root.tracks.setShown(row, true))
+                if (row < 0 || !root.tracks.setShown(row, true)) {
                     root.showPassiveNotification(qsTr("Could not save the article GPX."))
+                    root.travelReturnContext = null
+                    return
+                }
                 root.openGeoLink(target)
             }
             onLinkedWikipediaRequested: (location, title, reference) => root.openWikipedia(location, title, reference,
-                {article: articlePage.article, language: articlePage.language})
+                root.captureTravelContext())
             onLinkedTrackRequested: title => {
                 const row = root.travelGuide.saveArticleTrack(root.tracks, title)
                 if (row < 0) {
@@ -1469,12 +1642,12 @@ Kirigami.ApplicationWindow {
                 root.pageStack.layers.push(trackOverviewPage, {
                     trackRow: row,
                     title: title,
-                    travelContext: {article: articlePage.article, language: articlePage.language}
+                    travelContext: root.captureTravelContext()
                 })
             }
             onParentRequested: title => {
-                guides.searchFor(title)
-                root.pageStack.layers.pop()
+                articlePage.guides.searchFor(title)
+                root.pageStack.layers.pop(articlePage.guides)
             }
         }
     }
@@ -1721,7 +1894,7 @@ Kirigami.ApplicationWindow {
                     }
                 }
                 Repeater {
-                    model: ["nav.directions", "nav.destination.replace", "nav.destination.add", "nav.intermediate.add",
+model: ["nav.directions", "nav.destination.replace", "nav.destination.add", "nav.intermediate.add",
                             "navDirectionsFrom", "navReplaceDestination", "navAddDestination", "navAddFirstIntermediate"]
                     delegate: QQC.CheckBox {
                         required property string modelData
@@ -1819,7 +1992,7 @@ root.profiles.setGpxSimulationQuickAction(options)
 }
 }
 Repeater {
-                    model: ["orientation", "mapstyle.change", "mapsource.change"]
+model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change", "mapunderlay.change"]
                     delegate: ColumnLayout {
                         id: mapActionSettings
                         required property string modelData
@@ -1828,13 +2001,68 @@ Repeater {
                             text: qsTr("%1 choices").arg(root.quickActionName(mapActionSettings.modelData))
                             font.bold: true
                         }
+                        QQC.CheckBox {
+                            visible: mapActionSettings.modelData !== "orientation"
+                            text: qsTr("Show selection dialog")
+                            objectName: "quickActionShowDialog-" + mapActionSettings.modelData
+                            checked: {
+                                root.profiles.quickActions
+                                return root.profiles.mapQuickActionShowsDialog(mapActionSettings.modelData)
+                            }
+                            onToggled: root.profiles.setMapQuickActionShowsDialog(mapActionSettings.modelData, checked)
+                        }
+                        Repeater {
+                            model: {
+                                root.profiles.quickActions
+                                return root.profiles.mapQuickActionChoices(mapActionSettings.modelData)
+                            }
+                            delegate: RowLayout {
+                                id: selectedMapActionOption
+                                required property string modelData
+                                required property int index
+                                QQC.Label {
+                                    Layout.fillWidth: true
+                                    text: {
+                                        const option = root.mapActionOptions(mapActionSettings.modelData)
+                                                .find(item => item.id === selectedMapActionOption.modelData)
+                                        return option ? option.name : selectedMapActionOption.modelData + qsTr(" (unavailable)")
+                                    }
+                                }
+                                QQC.ToolButton {
+                                    objectName: "quickActionOptionUp-" + mapActionSettings.modelData + "-" + selectedMapActionOption.modelData
+                                    text: "↑"
+                                    enabled: selectedMapActionOption.index > 0
+                                    onClicked: {
+                                        const choices = root.profiles.mapQuickActionChoices(mapActionSettings.modelData)
+                                        const index = selectedMapActionOption.index
+                                        const value = choices[index]
+                                        choices[index] = choices[index - 1]
+                                        choices[index - 1] = value
+                                        root.profiles.setMapQuickActionChoices(mapActionSettings.modelData, choices)
+                                    }
+                                }
+                                QQC.ToolButton {
+                                    objectName: "quickActionOptionDown-" + mapActionSettings.modelData + "-" + selectedMapActionOption.modelData
+                                    text: "↓"
+                                    enabled: selectedMapActionOption.index + 1 < root.profiles.mapQuickActionChoices(mapActionSettings.modelData).length
+                                    onClicked: {
+                                        const choices = root.profiles.mapQuickActionChoices(mapActionSettings.modelData)
+                                        const index = selectedMapActionOption.index
+                                        const value = choices[index]
+                                        choices[index] = choices[index + 1]
+                                        choices[index + 1] = value
+                                        root.profiles.setMapQuickActionChoices(mapActionSettings.modelData, choices)
+                                    }
+                                }
+                            }
+                        }
                         Repeater {
                             model: root.mapActionOptions(mapActionSettings.modelData)
                             delegate: QQC.CheckBox {
                                 required property var modelData
                                 objectName: "quickActionOption-" + mapActionSettings.modelData + "-" + modelData.id
                                 text: modelData.name + (modelData.available ? "" : qsTr(" (unavailable)"))
-                                enabled: modelData.available
+                                enabled: modelData.available || checked
                                 checked: {
                                     root.profiles.quickActions
                                     return root.profiles.mapQuickActionChoices(mapActionSettings.modelData).includes(modelData.id)
@@ -4958,7 +5186,7 @@ Repeater {
             mapView: map
             recorder: root.recorder
             onRecordingRequested: recordingDialog.open()
-            widgets: root.profiles?.widgets.filter(widget => widget.enabled
+            widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
                 && ((widget.panel === "device" && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
                      || (root.recordingActive && root.recorder !== null && widget.panel === "recording")
                      || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
@@ -4977,7 +5205,7 @@ Repeater {
             mapView: map
             recorder: root.recorder
             onRecordingRequested: recordingDialog.open()
-            widgets: root.profiles?.widgets.filter(widget => widget.enabled && widget.placement === placement
+            widgets: root.orderedPanelWidgets.filter(widget => widget.enabled && widget.placement === placement
                 && (widget.panel === "device" || (root.developmentActive && widget.panel === "development"))) ?? []
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
                 && widgets.length > 0

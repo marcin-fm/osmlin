@@ -419,8 +419,8 @@ OsmAnd::SingleSkImage locationDot(qreal scale)
 class PoiIcons final : public OsmAnd::CoreResourcesAmenityIconProvider
 {
 public:
-    explicit PoiIcons(qreal scale)
-        : CoreResourcesAmenityIconProvider(OsmAnd::getCoreResourcesProvider(), scale)
+    explicit PoiIcons(qreal scale, bool labels)
+        : CoreResourcesAmenityIconProvider(OsmAnd::getCoreResourcesProvider(), scale), m_labels(labels)
     {
         QImage image(qRound(18 * scale), qRound(18 * scale), QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::transparent);
@@ -444,8 +444,15 @@ public:
         return icon ? icon : m_fallback;
     }
 
+    QString getCaption(const std::shared_ptr<const OsmAnd::Amenity> &poi,
+                       OsmAnd::ZoomLevel zoom) const override
+    {
+        return m_labels && poi ? poi->getName(QString(), false) : QString();
+    }
+
 private:
     sk_sp<SkImage> m_fallback;
+    bool m_labels;
 };
 
 class TransportStopIcons final : public OsmAnd::ITransportRouteIconProvider
@@ -574,18 +581,28 @@ public:
             m_styles = m_externalStyles ? m_externalStyles : MapStyles::bundled();
             m_stylePending = true;
         }
-        if (m_renderOptions != view->m_renderOptions) {
+        auto effectiveOptions = view->m_renderOptions;
+        auto effectiveAttributes = view->m_renderAttributes;
+        if (!view->m_showTransport) {
+            effectiveOptions.removeAll(transportStopsOption);
+            for (const auto &item : view->renderAttributeGroups().value(QStringLiteral("transport")).toList()) {
+                const auto id = item.toMap().value(QStringLiteral("id")).toString();
+                effectiveOptions.removeAll(id);
+                effectiveAttributes.insert(id, QStringLiteral("false"));
+            }
+        }
+        if (m_renderOptions != effectiveOptions) {
             m_stopOverlayPending |= m_renderOptions.contains(transportStopsOption)
-                != view->m_renderOptions.contains(transportStopsOption);
-            m_renderOptions = view->m_renderOptions;
+                != effectiveOptions.contains(transportStopsOption);
+            m_renderOptions = std::move(effectiveOptions);
             m_stylePending = true;
         }
         if (!(m_routeLayers == view->m_routeLayers)) {
             m_routeLayers = view->m_routeLayers;
             m_stylePending |= m_mapSource == MapView::OfflineVector;
         }
-        if (m_renderAttributes != view->m_renderAttributes) {
-            m_renderAttributes = view->m_renderAttributes;
+        if (m_renderAttributes != effectiveAttributes) {
+            m_renderAttributes = std::move(effectiveAttributes);
             m_stylePending |= m_mapSource == MapView::OfflineVector;
         }
         const int contourZoom = view->m_topographyEnabled ? view->m_contourZoom : 0;
@@ -629,9 +646,18 @@ public:
             poiCategories.removeAll(wikipedia);
         else if (view->m_showWikipedia && !poiCategories.contains(wikipedia))
             poiCategories.append(wikipedia);
-        if (m_poiCategories != poiCategories || m_wikipediaLanguages != view->m_wikipediaLanguages) {
+        if (m_poiCategories != poiCategories || m_wikipediaLanguages != view->m_wikipediaLanguages
+            || m_poiFilterRevision != view->m_poiFilterRevision || m_showPoiLabels != view->m_showPoiLabels) {
             m_poiCategories = std::move(poiCategories);
             m_wikipediaLanguages = view->m_wikipediaLanguages;
+            m_poiFilterRevision = view->m_poiFilterRevision;
+            m_showPoiLabels = view->m_showPoiLabels;
+            m_poiQueries.clear();
+            for (const auto &id : view->m_poiFilters) {
+                const auto query = view->m_search.poiQuery(id);
+                if (query)
+                    m_poiQueries.append(*query);
+            }
             m_poiPending = true;
         }
         const auto fix = view->m_location
@@ -955,22 +981,33 @@ private:
             m_renderer->removeSymbolsProvider(m_poiSymbols);
             m_poiSymbols.reset();
         }
-        if (!m_collection || m_poiCategories.isEmpty())
+        if (!m_collection || (m_poiCategories.isEmpty() && m_poiQueries.isEmpty()))
             return;
 
         QHash<QString, QStringList> categories;
         for (const auto &category : m_poiCategories)
             categories.insert(category, {});
-        const auto icons = std::make_shared<PoiIcons>(m_scale);
+        for (const auto &query : m_poiQueries) {
+            for (auto it = query.categories.cbegin(); it != query.categories.cend(); ++it)
+                categories.insert(it.key(), {});
+        }
+        const auto icons = std::make_shared<PoiIcons>(m_scale, m_showPoiLabels);
         const auto wikipedia = QStringLiteral("osmwiki");
         OsmAnd::ObfPoiSectionReader::VisitorFunction filter;
-        if (m_poiCategories.contains(wikipedia) && !m_wikipediaLanguages.isEmpty()) {
-            filter = [selected = m_poiCategories, languages = m_wikipediaLanguages, wikipedia](const auto &amenity) {
+        {
+            filter = [selected = m_poiCategories, languages = m_wikipediaLanguages,
+                      queries = m_poiQueries, wikipedia](const auto &amenity) {
                 for (const auto &category : amenity->getDecodedCategories()) {
                     if (category.category != wikipedia && selected.contains(category.category))
                         return true;
                 }
-                return WikiArticle::matchesOverlayLanguages(*amenity, languages);
+                if (selected.contains(wikipedia) && WikiArticle::matchesOverlayLanguages(*amenity, languages))
+                    return true;
+                for (const auto &query : queries) {
+                    if (query.matches(*amenity))
+                        return true;
+                }
+                return false;
             };
         }
         m_poiSymbols = std::make_shared<OsmAnd::AmenitySymbolsProvider>(
@@ -1267,7 +1304,8 @@ private:
             const auto categories = poi->getDecodedCategories();
             if (std::none_of(categories.cbegin(), categories.cend(), [this](const auto &category) {
                     return m_poiCategories.contains(category.category);
-                }))
+                }) && std::none_of(m_poiQueries.cbegin(), m_poiQueries.cend(),
+                    [&poi](const auto &query) { return query.matches(*poi); }))
                 continue;
 
             OsmAnd::PointI pixel;
@@ -1389,7 +1427,8 @@ private:
 
     void addLine(const std::shared_ptr<OsmAnd::VectorLinesCollection> &collection,
                  const QList<QPointF> &path, quint32 fill, quint32 outline, double width, int order,
-                 bool dashed = false, const QList<quint32> &colors = {})
+                 bool dashed = false, const QList<quint32> &colors = {}, bool arrows = false,
+                 const Tracks::Segment *track = nullptr)
     {
         QList<OsmAnd::PointI> points;
         points.reserve(path.size());
@@ -1406,13 +1445,58 @@ private:
             .setOutlineWidth(outline ? lineScale : 0)
             .setFillColor(OsmAnd::FColorARGB(fill))
             .setOutlineColor(OsmAnd::FColorARGB(outline));
-        if (dashed)
+        if (dashed || (track && track->lineStyle == QStringLiteral("dashed")))
             builder.setLineDash({4 * lineScale, 4 * lineScale});
+        else if (track && track->lineStyle == QStringLiteral("dotted"))
+            builder.setLineDash({lineScale, 3 * lineScale});
+        if (arrows) {
+            const int size = qMax(1, qRound(16 * m_scale));
+            QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(Qt::white, qMax(1.0, 2.0 * m_scale), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.drawPolyline(QPolygonF{QPointF(size * .25, size * .7), QPointF(size * .5, size * .35),
+                                           QPointF(size * .75, size * .7)});
+            painter.end();
+            builder.setPathIcon(symbolImage(image)).setPathIconStep(48 * m_scale).setShouldShowArrows(true);
+        }
         if (colors.size() == points.size()) {
             QList<OsmAnd::FColorARGB> mapping;
             for (const auto color : colors)
                 mapping.append(OsmAnd::FColorARGB(color));
             builder.setColorizationMapping(mapping).setColorizationScheme(1);
+        }
+        if (track && !track->visualization.isEmpty()) {
+            QList<float> heights;
+            const auto values = track->visualization == QStringLiteral("speed") ? track->speeds
+                : track->visualization == QStringLiteral("altitude") ? track->elevations
+                : track->sensorValues.value(track->visualization);
+            for (int i = 0; i < points.size(); ++i) {
+                double height = track->visualization == QStringLiteral("fixed_height") ? track->fixedHeight
+                    : i < values.size() && std::isfinite(values.at(i)) ? values.at(i) : 0;
+                if (track->visualization == QStringLiteral("speed"))
+                    height *= 10;
+                heights.append(float(height));
+            }
+            const QColor color = QColor::fromRgba(fill);
+            const float alpha = color.alphaF();
+            const auto wall = track->wallColor;
+            if (track->wallColors.size() == points.size()) {
+                QList<OsmAnd::FColorARGB> mapping;
+                for (const auto color : track->wallColors)
+                    mapping.append(OsmAnd::FColorARGB(color));
+                builder.setOutlineColorizationMapping(mapping).setColorizationScheme(1);
+            }
+            const float nearAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("upward_gradient") ? 0 : alpha;
+            const float farAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("downward_gradient") ? 0 : alpha;
+            builder.setHeights(heights)
+                .setElevationScaleFactor(track->exaggeration)
+                .setElevatedLineVisibility(track->linePosition != QStringLiteral("bottom"))
+                .setSurfaceLineVisibility(track->linePosition != QStringLiteral("top"))
+                .setOutlineWidth(width * lineScale / 2)
+                .setNearOutlineColor(OsmAnd::FColorARGB(nearAlpha, color.redF(), color.greenF(), color.blueF()))
+                .setFarOutlineColor(OsmAnd::FColorARGB(farAlpha, color.redF(), color.greenF(), color.blueF()));
         }
         builder.buildAndAddToCollection(collection);
     }
@@ -1533,9 +1617,19 @@ private:
             m_renderer->removeSymbolsProvider(m_trackLines);
             m_trackLines.reset();
         }
+        if (m_trackEndpoints) {
+            m_renderer->removeSymbolsProvider(m_trackEndpoints);
+            m_trackEndpoints.reset();
+        }
         if (m_tracks.isEmpty())
             return;
-        m_trackLines = std::make_shared<OsmAnd::VectorLinesCollection>();
+        const bool raised = std::any_of(m_tracks.cbegin(), m_tracks.cend(), [](const Tracks::Segment &segment) {
+            return !segment.visualization.isEmpty();
+        });
+        // Core adds and removes its flat elevation provider with volumetric
+        // collections, while retaining any provider backed by heightmap data.
+        m_trackLines = std::make_shared<OsmAnd::VectorLinesCollection>(raised);
+        m_trackEndpoints = std::make_shared<OsmAnd::MapMarkersCollection>();
         int order = -50000;
         QHash<QString, QPair<quint32, float>> styles;
         for (const auto &segment : std::as_const(m_tracks)) {
@@ -1544,9 +1638,23 @@ private:
                 style = styles.insert(segment.width, trackStyle(segment.width, zoom));
             const auto [color, width] = style.value();
             addLine(m_trackLines, segment.points, segment.color ? segment.color : color, 0, width, order++,
-                    false, segment.colors);
+                    false, segment.colors, segment.showArrows, &segment);
+            if (!segment.points.isEmpty()) {
+                for (const bool start : {true, false}) {
+                    if (!(start ? segment.start : segment.finish))
+                        continue;
+                    const auto point = start ? segment.points.first() : segment.points.last();
+                    OsmAnd::MapMarkerBuilder().setMarkerId(order++).setBaseOrder(-50001)
+                        .setPosition(OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()}))
+                        .setPinIcon(placePin(m_scale, start ? QColor("#2eaa54") : QColor("#d43535")))
+                        .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
+                        .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
+                        .buildAndAddToCollection(m_trackEndpoints);
+                }
+            }
         }
         m_renderer->addSymbolsProvider(m_trackLines);
+        m_renderer->addSymbolsProvider(m_trackEndpoints);
     }
 
     QPair<quint32, float> transitStyle(const RouteProvider::TransitLeg &leg, int zoom) const
@@ -1951,7 +2059,8 @@ private:
         else
             m_renderer->resetMapLayerProvider(1);
         m_renderer->setMapLayerConfiguration(0, OsmAnd::MapLayerConfiguration().setOpacityFactor(
-            underlay ? m_rasterLayers.vectorOpacity / 255.0f : 1.0f));
+            underlay ? m_rasterLayers.vectorOpacity / 255.0f
+                     : overlay ? (255 - m_rasterLayers.overlayOpacity) / 255.0f : 1.0f));
         m_renderer->setMapLayerConfiguration(1, OsmAnd::MapLayerConfiguration().setOpacityFactor(
             m_rasterLayers.overlayOpacity / 255.0f));
         if (!needsOnline)
@@ -2615,6 +2724,9 @@ private:
     std::shared_ptr<OsmAnd::TransportStopSymbolsProvider> m_stopOverlay;
     bool m_stopOverlayPending = false;
     QStringList m_poiCategories;
+    QList<MapSearch::PoiQuery> m_poiQueries;
+    quint64 m_poiFilterRevision = 0;
+    bool m_showPoiLabels = false;
     QStringList m_wikipediaLanguages;
     bool m_poiPending = false;
     bool m_stylePending = false;
@@ -2663,6 +2775,7 @@ private:
     float m_viewportElevation = 90;
     QSize m_viewportSize;
     std::shared_ptr<OsmAnd::VectorLinesCollection> m_trackLines;
+    std::shared_ptr<OsmAnd::MapMarkersCollection> m_trackEndpoints;
     int m_trackZoom = -1;
     QList<Tracks::Segment> m_tracks;
     quint64 m_tracksRevision = 0;
@@ -2700,6 +2813,10 @@ private:
 
 MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
 {
+    connect(&m_search, &MapSearch::categoriesChanged, this, [this] {
+        ++m_poiFilterRevision;
+        update();
+    });
     m_frameRateTimer.setInterval(1000);
     connect(&m_frameRateTimer, &QTimer::timeout, this, [this] {
         const auto elapsed = m_frameRateSample.restart();
@@ -3245,6 +3362,11 @@ void MapView::setPalette(Palette palette)
     emit paletteChanged();
 }
 
+void MapView::toggleDayNight()
+{
+    setPalette(m_night ? Day : Night);
+}
+
 void MapView::previewMapMode(int mode)
 {
     if (mode < Day || mode > LightSensor || m_previewPalette == mode)
@@ -3489,6 +3611,25 @@ QVariantList MapView::routeLayerChoices() const
 {
     const auto style = resolvedStyle();
     return style ? RouteLayers::choices(*style) : QVariantList{};
+}
+
+QVariantList MapView::routeClassChoices() const
+{
+    const auto style = resolvedStyle();
+    return style ? RouteLayers::classChoices(*style) : QVariantList{};
+}
+
+bool MapView::setRouteClassEnabled(const QString &id, bool enabled)
+{
+    const auto style = resolvedStyle();
+    if (!style || !id.startsWith(QLatin1String(".route.")) || !style->getSymbolClass(id))
+        return false;
+    auto layers = m_routeLayers;
+    if (!layers.setClassEnabled(id, enabled))
+        return false;
+    setRouteLayers(layers);
+    emit routeLayerSettingsApplied();
+    return true;
 }
 
 void MapView::restoreRouteLayers(const QVariantMap &settings)
@@ -3823,6 +3964,48 @@ void MapView::setPoiCategory(const QString &category, bool enabled)
     setPoiCategories(categories);
 }
 
+void MapView::setPoiFilters(const QStringList &filters)
+{
+    auto keys = filters;
+    keys.removeAll(QString());
+    keys.removeDuplicates();
+    keys.sort();
+    if (m_poiFilters == keys)
+        return;
+    m_poiFilters = std::move(keys);
+    ++m_poiFilterRevision;
+    emit poiFiltersChanged();
+    update();
+}
+
+void MapView::setShowPoiLabels(bool show)
+{
+    if (m_showPoiLabels == show)
+        return;
+    m_showPoiLabels = show;
+    emit showPoiLabelsChanged();
+    update();
+}
+
+void MapView::setShowTransport(bool show)
+{
+    if (m_showTransport == show)
+        return;
+    m_showTransport = show;
+    emit showTransportChanged();
+    update();
+}
+
+void MapView::setPoiFilter(const QString &filter, bool enabled)
+{
+    auto filters = m_poiFilters;
+    if (enabled)
+        filters.append(filter);
+    else
+        filters.removeAll(filter);
+    setPoiFilters(filters);
+}
+
 bool MapView::showWikipedia() const
 {
     return m_showWikipedia;
@@ -3882,8 +4065,8 @@ void MapView::selectPoi(const QPointF &pixel)
 {
     const bool mayHaveTrackWaypoints = qRound(m_zoom) >= trackWaypointMinimumZoom && (m_tracks || m_recorder);
     const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= aisMinimumZoom;
-    if (m_poiCategories.isEmpty() && !(m_showWikipedia && m_wikipediaEnabled)
-        && !m_renderOptions.contains(transportStopsOption)
+    if (m_poiCategories.isEmpty() && m_poiFilters.isEmpty() && !(m_showWikipedia && m_wikipediaEnabled)
+        && !(m_showTransport && m_renderOptions.contains(transportStopsOption))
         && !mayHaveTrackWaypoints && !mayHaveAisTargets
         && (!m_osmNotes || m_osmNotes->pins().isEmpty())
         && (!m_mediaNotes || !m_mediaNotes->showOnMap() || qRound(m_zoom) < MediaNotes::MinimumZoom)

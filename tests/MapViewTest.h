@@ -134,6 +134,9 @@ private slots:
     void draftsOsmPoiWithTouch();
     void signsInToCloudAndListsVersions();
     void opensCloudInventoryWithTouch();
+    void reviewsCloudConflictWithTouch();
+    void reviewsCloudFavoriteChoiceWithTouch();
+    void resolvesPersonalCloudConflict();
     void restoresCloudGpxVersions();
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();
@@ -182,9 +185,11 @@ private slots:
     void speedGradientPersistence();
     void colorsTracksBySpeedWithTouch();
     void elevationGradientPersistence();
+    void rendersRaisedTrackAndRestoresFlatLine();
     void colorsTracksByElevationWithTouch();
     void sortsSavedTracksWithTouch();
     void managesPhysicalTrackFolders();
+    void importsKmlAndKmzTracks();
     void summarizesTrackFolders();
     void managesTrackFoldersWithTouch();
     void exportsSelectedTracks();
@@ -352,6 +357,8 @@ private slots:
     void persistsAccessibilitySpeechRate();
     void changesAccessibilitySpeechRateWithTouch();
     void quickActionsWithTouch();
+    void mapModeQuickActionWithTouch();
+    void mapLayerQuickActionsWithTouch();
     void overlayQuickActionsWithTouch();
     void quickMapActions();
     void importsAndroidProfiles();

@@ -51,10 +51,15 @@ const QRegularExpression addressSeparators(QStringLiteral(R"([\s,;]+)"));
 
 OsmAnd::AreaI localBox(int radius, const OsmAnd::PointI &origin)
 {
-    const auto area = OsmAnd::Utilities::boundingBox31FromAreaInMeters(radius, origin);
     constexpr auto edge = qint64(std::numeric_limits<int>::max());
+    // The core helper narrows the *diameter* to int32, which overflows at
+    // expanded radii (and sooner at high latitudes). Keep the arithmetic wide.
+    const auto metersPerUnit = OsmAnd::Utilities::getMetersPerTileUnit(
+        OsmAnd::ZoomLevel31, origin.y, 1);
+    const auto halfSize = qint64(std::min(double(edge), radius / metersPerUnit));
     const auto clip = [edge](qint64 value) { return int(std::clamp(value, qint64(0), edge)); };
-    return {clip(area.top()), clip(area.left()), clip(area.bottom()), clip(area.right())};
+    return {clip(qint64(origin.y) - halfSize), clip(qint64(origin.x) - halfSize),
+            clip(qint64(origin.y) + halfSize), clip(qint64(origin.x) + halfSize)};
 }
 
 QString searchLanguage()
@@ -940,6 +945,7 @@ void MapSearch::setQuery(const QString &query)
     m_query = query;
     resetSearchRadius();
     emit queryChanged();
+    emit searchRadiusChanged();
     queueSearch();
 }
 
@@ -964,8 +970,10 @@ int MapSearch::searchRadius() const
 
 bool MapSearch::canSearchMore() const
 {
-    const bool namedSearch = m_query.trimmed().size() >= 2 && !m_favoriteGroup
-        && m_addressPath.isEmpty() && m_addressMode == Everywhere && !parseLocation(m_query);
+    const auto querySize = m_query.trimmed().size();
+    const bool namedSearch = !m_favoriteGroup && m_addressPath.isEmpty()
+        && (m_addressMode == Postcode ? querySize > 0 : querySize >= 2)
+        && !parseLocation(m_query);
     return m_collection && (!m_category.isEmpty() || namedSearch) && !m_busy && m_radiusLevel < 7;
 }
 
@@ -1565,6 +1573,19 @@ void MapSearch::lookupQuickActionAddress(const QPointF &location, int requestId)
             address = tr("Near %1").arg(address);
         return address;
     }));
+}
+
+bool MapSearch::PoiQuery::matches(const OsmAnd::Amenity &place) const
+{
+    bool categoryMatches = false;
+    for (const auto &category : place.getDecodedCategories()) {
+        const auto it = categories.constFind(category.category);
+        if (it != categories.cend() && (it->isEmpty() || it->contains(category.subcategory))) {
+            categoryMatches = true;
+            break;
+        }
+    }
+    return categoryMatches && matchesPoi(place, !name.isEmpty(), name, conditions, QDateTime::currentDateTime());
 }
 
 std::optional<MapSearch::PoiQuery> MapSearch::poiQuery(const QString &category) const

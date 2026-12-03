@@ -65,7 +65,7 @@ Restore maps and custom styles separately from other backup categories. This avo
 mixing the resource recovery journal with stores that have independent commit
 operations; select the remaining categories in a second import.
 
-In **Tracks**, use **Folders** to organize GPX files in nested folders. Import adds GPX files to the open folder. Use **Sort by** to order each folder by name, date, distance, duration, or proximity. **Nearest to current location** uses the map center until a location fix is available. OsmAnd backups retain the folder structure of saved tracks.
+In **Tracks**, use **Folders** to organize GPX files in nested folders. Import adds GPX, KML, or KMZ files to the open folder; KML and KMZ are converted to GPX. Use **Sort by** to order each folder by name, date, distance, duration, or proximity. **Nearest to current location** uses the map center until a location fix is available. OsmAnd backups retain the folder structure of saved tracks.
 
 Use **Filter tracks** to search by name, folder, date, distance, duration, altitude, map visibility, or waypoints. Save the filters as a smart folder to see matching tracks as your library changes. Deleting a smart folder keeps its tracks.
 
@@ -133,7 +133,7 @@ the script refuses a nonempty directory.
 
 Settings and user files are stored using Qt's standard user configuration and application-data locations, outside the installation prefix. Replacing or removing the installed files does not remove that user data. Preserve those locations during upgrades; an external data directory configured by a user must also be retained. No package-manager uninstall or migration behavior is implemented here.
 
-The launcher accepts local OBF, travel OBF, GPX and OSF files and `geo:` links. OsmAnd navigation links may be passed explicitly as described above; the desktop entry deliberately does not claim all HTTP or HTTPS links. Unsupported remote URLs and file types are rejected rather than opened as maps. Opening a GPX imports a copy into the track library; opening an OSF presents the backup chooser before import.
+The launcher accepts local OBF, travel OBF, GPX, KML, KMZ and OSF files and `geo:` links. OsmAnd navigation links may be passed explicitly as described above; the desktop entry deliberately does not claim all HTTP or HTTPS links. Unsupported remote URLs and file types are rejected rather than opened as maps. Opening GPX, KML or KMZ imports a GPX copy into the track library; opening an OSF presents the backup chooser before import.
 
 ## Tests
 

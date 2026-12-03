@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 app = os.path.abspath(sys.argv[1])
 with tempfile.TemporaryDirectory(prefix="activation-", dir=os.environ.get("OSMLIN_RUNTIME_PARENT")) as root:
@@ -18,6 +19,13 @@ with tempfile.TemporaryDirectory(prefix="activation-", dir=os.environ.get("OSMLI
     gpx.write_text('<?xml version="1.0"?><gpx version="1.1" creator="test" '
                    'xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Activation</name>'
                    '<trkseg><trkpt lat="48" lon="11"/></trkseg></trk></gpx>')
+    kml_text = ('<kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><name>Cabin</name>'
+                '<Point><coordinates>11,48</coordinates></Point></Placemark></kml>')
+    kml = root / "incoming-kml.kml"
+    kml.write_text(kml_text)
+    kmz = root / "incoming-kmz.kmz"
+    with zipfile.ZipFile(kmz, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("doc.kml", kml_text)
     log = (root / "app.log").open("w")
     owner = subprocess.Popen([app], env=env, stdout=log, stderr=log)
     try:
@@ -33,14 +41,19 @@ with tempfile.TemporaryDirectory(prefix="activation-", dir=os.environ.get("OSMLI
 
         for args in [(), ("geo:48.1,11.5",),
                      ("https://osmand.net/map/navigate?end=48.1,11.5",),
-                     ("--shortcut", "search"), (str(gpx),)]:
+                      ("--shortcut", "search"), (str(gpx), kml.as_uri(), kmz.as_uri())]:
             result = launch(*args)
             assert result.returncode == 0, (args, result.stderr.decode(errors="replace"))
             assert owner.poll() is None
         deadline = time.monotonic() + 10
-        while not list((root / "data").rglob("*.gpx")) and time.monotonic() < deadline:
+        expected = {"incoming.gpx", "incoming-kml.gpx", "incoming-kmz.gpx"}
+
+        def imported_names():
+            return {file.name for file in (root / "data").rglob("*.gpx")}
+
+        while not expected.issubset(imported_names()) and time.monotonic() < deadline:
             time.sleep(.1)
-        assert list((root / "data").rglob("*.gpx")), "GPX was not imported"
+        assert expected.issubset(imported_names()), f"Tracks not imported: {expected - imported_names()}"
         for args in [("geo:999,999",), ("--shortcut", "invalid"),
                      ("https://example.com/a.gpx",), ("file.gpx", "file.osf", "other.osf"),
                      ("--check-due-live-updates",)]:
@@ -69,7 +82,7 @@ with tempfile.TemporaryDirectory(prefix="activation-", dir=os.environ.get("OSMLI
         result = launch("--shortcut", "my_places")
         assert result.returncode == 0, result.stderr.decode(errors="replace")
         assert owner.poll() is None
-        print("warm focus request, geo, navigation, shortcut, GPX import, malformed/updater rejection, IPC disconnect and restart passed")
+        print("warm focus request, geo, navigation, shortcut, GPX/KML/KMZ import, malformed/updater rejection, IPC disconnect and restart passed")
     finally:
         owner.terminate()
         try:

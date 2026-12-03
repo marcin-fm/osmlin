@@ -255,6 +255,23 @@ bool PlaceBackup::importCloudHistory(const QByteArray &data)
     return finish({});
 }
 
+bool PlaceBackup::replaceCloudFavorites(const QByteArray &data, const QString &group)
+{
+    const QTemporaryDir directory;
+    if (!directory.isValid())
+        return finish(tr("Could not prepare the cloud download."));
+    const auto path = directory.filePath(QStringLiteral("favorites.gpx"));
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.flush())
+        return finish(tr("Could not stage the cloud download."));
+    file.close();
+    const auto document = Gpx::loadFrom(path);
+    emit cloudFavoritesStaged();
+    if (!m_favorites.replaceCloudGroup(document, group))
+        return finish(m_favorites.error());
+    return finish({});
+}
+
 PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const QString &key)
 {
     CloudItem item;

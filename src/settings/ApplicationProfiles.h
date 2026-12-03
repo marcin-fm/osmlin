@@ -70,6 +70,8 @@ public:
     Q_INVOKABLE bool updateProfileAppearance(const QString &id, const QString &icon, const QColor &color);
     Q_INVOKABLE bool removeProfile(const QString &id);
     QVariantList widgets() const;
+    Q_INVOKABLE QVariantList widgetsForLayout(const QString &layout) const;
+    Q_INVOKABLE bool moveWidgetInPanel(const QString &id, int offset, const QString &layout);
     Q_INVOKABLE bool setWidgetVisible(const QString &id, bool visible);
     Q_INVOKABLE void cycleMemoryWidgetMode();
     Q_INVOKABLE void cycleZoomWidgetMode();
@@ -105,6 +107,8 @@ public:
     Q_INVOKABLE void setNavigationQuickActionConfirmStop(bool confirm);
     Q_INVOKABLE QVariantMap gpxSimulationQuickAction() const;
     Q_INVOKABLE void setGpxSimulationQuickAction(const QVariantMap &options);
+    Q_INVOKABLE bool mapQuickActionShowsDialog(const QString &id) const;
+    Q_INVOKABLE void setMapQuickActionShowsDialog(const QString &id, bool show);
     Q_PROPERTY(int radiusRulerMode READ radiusRulerMode WRITE setRadiusRulerMode NOTIFY widgetsChanged FINAL)
     int radiusRulerMode() const;
     Q_INVOKABLE void setRadiusRulerMode(int mode);

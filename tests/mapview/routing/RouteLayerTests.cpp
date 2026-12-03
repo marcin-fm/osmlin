@@ -38,6 +38,9 @@ void MapViewTest::configuresRouteLayers()
     const auto slopes = QStringLiteral("showSkiSlopes");
     const auto yes = QStringLiteral("true");
     const auto no = QStringLiteral("false");
+    const auto classes = RouteLayers::classChoices(*regular);
+    QVERIFY(!classes.isEmpty());
+    const auto classId = classes.first().toMap().value(QStringLiteral("id")).toString();
 
     RouteLayers layers;
     QVERIFY(!layers.setEnabled(QStringLiteral("notAPreference"), true));
@@ -51,10 +54,13 @@ void MapViewTest::configuresRouteLayers()
     QVERIFY(layers.setEnabled(alpine, true));
     QVERIFY(layers.setOption(alpine, QStringLiteral("caiScale")));
     QVERIFY(layers.setEnabled(piste, true));
+    QVERIFY(!layers.setClassEnabled(QStringLiteral("unrelated"), false));
+    QVERIFY(layers.setClassEnabled(classId, false));
     QVERIFY(RouteLayers::fromSettings(layers.settings()) == layers);
 
     QHash<QString, QString> settings;
     layers.addTo(settings, *regular);
+    QCOMPARE(settings.value(classId), no);
     QCOMPARE(settings.value(cycle), yes);
     QCOMPARE(settings.value(nodes), yes);
     QCOMPARE(settings.value(mountain), yes);
@@ -107,8 +113,14 @@ void MapViewTest::configuresRouteLayers()
     {
         MapView map;
         MapSession session(map, stored, &profiles);
+        map.setShowPoiLabels(true);
+        map.setRenderOption(QStringLiteral("transportStops"), true);
+        map.setShowTransport(false);
+        QVERIFY(map.renderOptions().contains(QStringLiteral("transportStops")));
         QVERIFY(map.setRouteLayerEnabled(hiking, true));
         QVERIFY(map.setRouteLayerOption(hiking, hikingNodes));
+        QVERIFY(map.setRouteClassEnabled(classId, false));
+        QVERIFY(!map.setRouteClassEnabled(QStringLiteral(".route.invalid"), false));
         QVERIFY(!map.setRouteLayerEnabled(piste, true));
         profiles.setActive(QStringLiteral("pedestrian"));
         QVERIFY(map.routeLayerSettings().value(QStringLiteral("enabled")).toStringList().isEmpty());
@@ -120,10 +132,19 @@ void MapViewTest::configuresRouteLayers()
         QVERIFY(map.setRouteLayerEnabled(hiking, false));
     }
     MapView reopened;
+    {
+        MapSession session(reopened, stored, &profiles);
+        QVERIFY(reopened.showPoiLabels());
+        QVERIFY(!reopened.showTransport());
+        QVERIFY(reopened.renderOptions().contains(QStringLiteral("transportStops")));
+        reopened.setShowTransport(true);
+        QVERIFY(reopened.renderOptions().contains(QStringLiteral("transportStops")));
+    }
     MapSession session(reopened, stored, &profiles);
     QVERIFY(reopened.routeLayerSettings().value(QStringLiteral("enabled")).toStringList().isEmpty());
     QVERIFY(reopened.setRouteLayerEnabled(hiking, true));
     QCOMPARE(reopened.routeLayerSettings().value(QStringLiteral("options")).toMap().value(hiking).toString(), hikingNodes);
+    QCOMPARE(reopened.routeLayerSettings().value(QStringLiteral("classes")).toMap().value(classId).toBool(), false);
 }
 
 void MapViewTest::showsRouteLayersWithTouch()

@@ -24,10 +24,32 @@
 #include <QtTest>
 
 #include <zlib.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 
 using namespace MapViewTestSupport;
 
 namespace {
+bool compositorTap(const QPoint &position, qreal scale)
+{
+    const auto path = qgetenv("XDG_RUNTIME_DIR") + "/osmlin-touch.sock";
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    if (path.size() >= int(sizeof(address.sun_path)))
+        return false;
+    memcpy(address.sun_path, path.constData(), path.size() + 1);
+    const int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd < 0)
+        return false;
+    const auto message = QByteArray::number(qRound(position.x() * scale)) + ' '
+        + QByteArray::number(qRound(position.y() * scale));
+    const bool ok = sendto(fd, message.constData(), message.size(), 0,
+                           reinterpret_cast<sockaddr *>(&address), sizeof(address)) == message.size();
+    close(fd);
+    return ok;
+}
+
 class CloudServer : public QTcpServer
 {
 public:
@@ -361,8 +383,12 @@ void MapViewTest::opensCloudInventoryWithTouch()
         window->grabWindow();
         const auto position = sceneCenter(item(name));
         QVERIFY2(window->contentItem()->contains(position), name);
-        QTest::touchEvent(window, touch).press(0, position, window);
-        QTest::touchEvent(window, touch).release(0, position, window);
+        if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
+            QVERIFY(compositorTap(position, window->devicePixelRatio()));
+        else {
+            QTest::touchEvent(window, touch).press(0, position, window);
+            QTest::touchEvent(window, touch).release(0, position, window);
+        }
     };
     QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
     QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("dev@example.org")));
@@ -429,6 +455,201 @@ void MapViewTest::opensCloudInventoryWithTouch()
     tap("cloudSignOut");
     QTRY_VERIFY(item("cloudEmail")->isVisible());
     QCOMPARE(backup.state(), CloudBackup::SignedOut);
+}
+
+void MapViewTest::reviewsCloudConflictWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray current = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", current},
+        {"200 OK", current}, {"200 OK", current},
+        {"200 OK", R"({"status":"ok","updatetime":1237})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235},{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":110,"updatetimems":1237}]})"}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    backup.setLocalBackup(local);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>("cloudBackupAction");
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    backup.begin("sync@example.org", true);
+    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
+    backup.setSyncCategoryEnabled("FAVOURITES", true);
+    backup.setAutoSync(true);
+    backup.syncNow();
+    QTRY_VERIFY(!backup.busy() && !backup.conflict().isEmpty());
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    QTRY_VERIFY(item("cloudConflictLocal") && item("cloudConflictLocal")->isVisible());
+    QTRY_VERIFY(item("cloudConflictRemote") && item("cloudConflictRemote")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-cloud-conflict-review.png"));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        QTRY_VERIFY(item(name) && item(name)->isVisible() && item(name)->isEnabled());
+        const auto position = sceneCenter(item(name));
+        QVERIFY(window->contentItem()->contains(position));
+        if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
+            QVERIFY(compositorTap(position, window->devicePixelRatio()));
+        else {
+            QTest::touchEvent(window, touch).press(0, position, window);
+            QTest::touchEvent(window, touch).release(0, position, window);
+        }
+    };
+    tap("resolveCloudConflictLocal");
+    tap("confirmCloudConflictLocal");
+    QTRY_VERIFY(!backup.busy() && backup.conflict().isEmpty());
+    QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
+    QCOMPARE(backup.files().size(), 2);
+}
+
+void MapViewTest::reviewsCloudFavoriteChoiceWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Local home", "personal", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
+    const QByteArray remote = R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud home</name><type>personal</type></wpt></gpx>)";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
+        {"200 OK", inventory}, {"200 OK", inventory},
+        {"200 OK", CloudGpx::encodeGzip(remote)}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    backup.setLocalBackup(local);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>("cloudBackupAction");
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    backup.begin("personal@example.org", true);
+    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
+    backup.setSyncCategoryEnabled("FAVOURITES", true);
+    backup.setAutoSync(true);
+    backup.syncNow();
+    QTRY_VERIFY(!backup.busy() && !backup.conflict().isEmpty());
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    QTRY_VERIFY(item("resolveCloudConflictCloud") && item("resolveCloudConflictCloud")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-cloud-favorites-conflict.png"));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        QTRY_VERIFY(item(name) && item(name)->isVisible() && item(name)->isEnabled());
+        const auto position = sceneCenter(item(name));
+        QVERIFY(window->contentItem()->contains(position));
+        if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
+            QVERIFY(compositorTap(position, window->devicePixelRatio()));
+        else {
+            QTest::touchEvent(window, touch).press(0, position, window);
+            QTest::touchEvent(window, touch).release(0, position, window);
+        }
+    };
+    tap("resolveCloudConflictCloud");
+    auto *dialog = window->findChild<QObject *>("confirmCloudConflictCloudDialog");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    tap("confirmCloudConflictCloud");
+    QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(server.requests.size() >= 4, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!backup.busy(), 5000);
+    QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
+    QVERIFY(backup.conflict().isEmpty());
+    QCOMPARE(favorites.rowCount(), 2);
+}
+
+void MapViewTest::resolvesPersonalCloudConflict()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Local home", "personal", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
+    const QByteArray remote = R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud home</name><type>personal</type></wpt></gpx>)";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
+        {"200 OK", inventory}, {"200 OK", inventory}, {"500 Unavailable", "{}"},
+        {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)},
+        {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("personal@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(!cloud.conflict().isEmpty());
+    QCOMPARE(favorites.rowCount(), 1);
+    const auto path = directory.filePath("favorites.gpx");
+    const auto saved = directory.filePath("favorites-saved.gpx");
+    QFile original(path);
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    const auto originalBytes = original.readAll();
+    original.close();
+    bool sabotaged = false;
+    const auto connection = connect(&local, &PlaceBackup::cloudFavoritesStaged, &local, [&] {
+        sabotaged = QFile::rename(path, saved) && QDir().mkdir(path);
+    });
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(sabotaged);
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(!cloud.conflict().isEmpty());
+    QCOMPARE(favorites.rowCount(), 1);
+    QCOMPARE(favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local home"));
+    QCOMPARE(server.requests.size(), 7);
+    QFile retained(saved);
+    QVERIFY(retained.open(QIODevice::ReadOnly));
+    QCOMPARE(retained.readAll(), originalBytes);
+    retained.close();
+    disconnect(connection);
+    QVERIFY(QDir().rmdir(path));
+    QVERIFY(QFile::rename(saved, path));
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QVERIFY(cloud.conflict().isEmpty());
+    QCOMPARE(favorites.rowCount(), 2);
+    QVERIFY(favorites.groups().contains("personal"));
+    QVERIFY(favorites.groups().contains("personal (local copy 1)"));
+    QCOMPARE(favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local home"));
+    QCOMPARE(favorites.favoriteDetails(1).value("name").toString(), QStringLiteral("Cloud home"));
+    Favorites reopened(directory.filePath("favorites.gpx"));
+    QCOMPARE(reopened.rowCount(), 2);
 }
 
 void MapViewTest::restoresCloudGpxVersions()
@@ -807,7 +1028,12 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
             {"200 OK", R"({"status":"ok","updatetime":1234})"},
             {"200 OK", inventory},
             {"200 OK", inventory},
-            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"}
+            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
+            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
+            {"500 Unavailable", "{}"},
+            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"},
+            {"200 OK", R"({"status":"ok","updatetime":1237})"},
+            {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235},{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":110,"updatetimems":1237}]})"}
         };
         CloudBackup sync(prefs, fixture.endpoint());
         sync.setLocalBackup(syncLocal);
@@ -842,6 +1068,18 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
         QTRY_VERIFY(!sync.busy());
         QCOMPARE(fixture.requests.size(), 11);
         QVERIFY(sync.error().contains("conflict"));
+        QCOMPARE(sync.conflict().value("name").toString(), QStringLiteral("favorites-Trips.gpx"));
+        QCOMPARE(sync.conflict().value("remote").toLongLong(), qint64(1235));
+        sync.resolveConflictWithLocal();
+        QTRY_VERIFY(!sync.busy());
+        QVERIFY(!sync.error().isEmpty());
+        QVERIFY(!sync.conflict().isEmpty());
+        QVERIFY(syncFavorites.rowCount() > 0);
+        sync.resolveConflictWithLocal();
+        QTRY_VERIFY(!sync.busy());
+        QVERIFY2(sync.error().isEmpty(), qPrintable(sync.error()));
+        QVERIFY(sync.conflict().isEmpty());
+        QCOMPARE(sync.files().size(), 2);
         sync.signOut();
         QVERIFY(!sync.syncCategoryEnabled("GPX"));
     }

@@ -4,6 +4,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "map/OnlineRasterSources.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/CoordinateFormats.h"
 #include "search/MapSearch.h"
@@ -184,6 +185,188 @@ void MapViewTest::persistsQuickActions()
     androidReloaded.setActive(QStringLiteral("bicycle"));
     for (const auto &id : androidNavigation)
         QVERIFY(!androidReloaded.quickActions().contains(id));
+    const QStringList mapActions{"daynight.switch", "map.scroll.up", "map.scroll.down",
+                                 "map.scroll.left", "map.scroll.right", "mapoverlay.change", "mapunderlay.change"};
+    androidReloaded.setActive(QStringLiteral("default"));
+    for (const auto &id : mapActions)
+        QVERIFY(androidReloaded.addQuickAction(id));
+    ApplicationProfiles mapReloaded(settings);
+    for (const auto &id : mapActions)
+        QVERIFY(mapReloaded.quickActions().contains(id));
+    mapReloaded.setMapQuickActionChoices("mapoverlay.change", {"none", "online:Survey"});
+    mapReloaded.setMapQuickActionChoices("mapunderlay.change", {"online:Survey", "none"});
+    mapReloaded.setMapQuickActionShowsDialog("mapoverlay.change", true);
+    mapReloaded.setMapQuickActionShowsDialog("invalid", true);
+    ApplicationProfiles layerReloaded(settings);
+    QCOMPARE(layerReloaded.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none", "online:Survey"}));
+    QCOMPARE(layerReloaded.mapQuickActionChoices("mapunderlay.change"), (QStringList{"online:Survey", "none"}));
+    QVERIFY(layerReloaded.mapQuickActionShowsDialog("mapoverlay.change"));
+    QVERIFY(!layerReloaded.mapQuickActionShowsDialog("invalid"));
+    layerReloaded.setActive("bicycle");
+    QVERIFY(layerReloaded.mapQuickActionChoices("mapoverlay.change").isEmpty());
+    QVERIFY(!layerReloaded.mapQuickActionShowsDialog("mapoverlay.change"));
+    settings.setValue("quickActions/bicycle/list", QStringList{"change.map.orientation", "orientation", "map.zoom.in", "map.zoom.out"});
+    QCOMPARE(layerReloaded.quickActions(), (QStringList{"orientation", "zoomIn", "zoomOut"}));
+    QVERIFY(layerReloaded.addQuickAction("daynight.switch"));
+    ApplicationProfiles migrated(settings);
+    migrated.setActive("bicycle");
+    QCOMPARE(migrated.quickActions(), (QStringList{"orientation", "zoomIn", "zoomOut", "daynight.switch"}));
+}
+
+void MapViewTest::mapModeQuickActionWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("quick-mode.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction("daynight.switch"));
+    QVERIFY(profiles.addQuickAction("map.scroll.right"));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+QVERIFY(window && QTest::qWaitForWindowActive(window));
+window->showMaximized();
+QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    map->setPalette(MapView::Day);
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    const auto tap = [window, touch](QQuickItem *target) {
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("quickActionsButton") && item("quickActionsButton")->isVisible());
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-daynight.switch") && item("quickActionRun-daynight.switch")->isVisible());
+    tap(item("quickActionRun-daynight.switch"));
+    QTRY_COMPARE(map->palette(), MapView::Night);
+    saveScreenshot(window, QStringLiteral("phone-quick-map-night.png"));
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-daynight.switch") && item("quickActionRun-daynight.switch")->isVisible());
+    tap(item("quickActionRun-daynight.switch"));
+    QTRY_COMPARE(map->palette(), MapView::Day);
+    const auto center = map->center();
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-map.scroll.right") && item("quickActionRun-map.scroll.right")->isVisible());
+    tap(item("quickActionRun-map.scroll.right"));
+    QTRY_VERIFY(map->center() != center);
+}
+
+void MapViewTest::mapLayerQuickActionsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto xml = directory.filePath("catalog.xml");
+    QVERIFY(MapDownloadFixtures::writeFile(xml, "<tile_sources>"
+        "<tile_source name=\"Survey\" url_template=\"https://tiles.example/{z}/{x}/{y}.png\"/>"
+        "</tile_sources>"));
+    OnlineRasterSources sources(directory.filePath("installed.xml"), directory.filePath("tiles"), QUrl::fromLocalFile(xml));
+    sources.refresh();
+    QTRY_VERIFY(!sources.loading());
+    QVERIFY(sources.install("Survey"));
+    QSettings settings(directory.filePath("quick-layer.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction("mapoverlay.change"));
+    QVERIFY(profiles.addQuickAction("mapsource.change"));
+    QVERIFY(profiles.addQuickAction("mapstyle.change"));
+    profiles.setMapQuickActionChoices("mapoverlay.change", {"online:Survey", "none"});
+    profiles.setMapQuickActionChoices("mapsource.change", {QString::number(MapView::OfflineVector), "online:Survey"});
+    profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&sources)},
+                                 {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+QVERIFY(window && QTest::qWaitForWindowActive(window));
+window->showMaximized();
+QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    map->setRasterLayersEnabled(true);
+    MapSession session(*map, settings, &profiles, &sources);
+    session.restore();
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    const auto tap = [window, touch](QQuickItem *target) {
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("quickActionsButton") && item("quickActionsButton")->isVisible());
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-mapoverlay.change") && item("quickActionRun-mapoverlay.change")->isVisible());
+    tap(item("quickActionRun-mapoverlay.change"));
+    QTRY_VERIFY(map->rasterOverlay());
+    QCOMPARE(map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
+    QCOMPARE(settings.value(QStringLiteral("map/onlineOverlaySource")).toString(), QStringLiteral("Survey"));
+    saveScreenshot(window, QStringLiteral("phone-quick-map-overlay.png"));
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-mapoverlay.change") && item("quickActionRun-mapoverlay.change")->isVisible());
+    tap(item("quickActionRun-mapoverlay.change"));
+    QTRY_VERIFY(!map->rasterOverlay());
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-mapsource.change") && item("quickActionRun-mapsource.change")->isVisible());
+    tap(item("quickActionRun-mapsource.change"));
+    QTRY_COMPARE(map->mapSource(), MapView::OnlineRaster);
+    QCOMPARE(map->onlineRasterSource(MapView::BaseRaster), QStringLiteral("Survey"));
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
+    tap(item("quickActionRun-mapstyle.change"));
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
+    profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
+    tap(item("quickActionRun-mapstyle.change"));
+    QTRY_VERIFY(item("mapQuickActionChoose-default") && item("mapQuickActionChoose-default")->isVisible());
+    auto *chooser = window->findChild<QObject *>(QStringLiteral("mapQuickActionChooser"));
+    QVERIFY(chooser);
+    QTRY_VERIFY(chooser->property("opened").toBool());
+    auto *defaultChoice = item("mapQuickActionChoose-default");
+    auto *popupItem = qobject_cast<QQuickItem *>(chooser->property("contentItem").value<QObject *>());
+    QVERIFY(popupItem);
+    QTRY_VERIFY(QRect(QPoint(0, 0), window->size()).contains(sceneCenter(defaultChoice)));
+    QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(defaultChoice))));
+    tap(defaultChoice);
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+    QTRY_VERIFY2_WITH_TIMEOUT(map->mapStyle() == QStringLiteral("default"), qPrintable(map->mapStyleError()), 5000);
+    // A configured local file can disappear after configuration. Keep the
+    // current layer intact instead of replacing it with an invalid source.
+    profiles.setMapQuickActionChoices("mapoverlay.change", {"local:file:///does-not-exist/tiles.sqlitedb"});
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-mapoverlay.change") && item("quickActionRun-mapoverlay.change")->isVisible());
+    tap(item("quickActionRun-mapoverlay.change"));
+    QVERIFY(!map->rasterOverlay());
+    QCOMPARE(map->onlineRasterSource(MapView::OverlayRaster), QStringLiteral("Survey"));
+    profiles.setMapQuickActionChoices("mapoverlay.change", {"online:Survey", "none"});
+    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
+    QTRY_VERIFY(item("quickActionsPage") && item("quickActionsPage")->isVisible());
+    waitForLayers(window);
+    auto *choice = item("quickActionOption-mapoverlay.change-online:Survey");
+    QVERIFY(choice);
+    revealControl(choice);
+    tap(choice);
+    QTRY_VERIFY(!profiles.mapQuickActionChoices("mapoverlay.change").contains("online:Survey"));
+    ApplicationProfiles reloaded(settings);
+    QCOMPARE(reloaded.mapQuickActionChoices("mapoverlay.change"), (QStringList{"none"}));
+    QVERIFY(reloaded.mapQuickActionShowsDialog("mapstyle.change"));
 }
 
 void MapViewTest::overlayQuickActionsWithTouch()
@@ -1351,6 +1534,20 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     profiles.setActive(QStringLiteral("pedestrian"));
+    // Older versions have one feature-group order and no layout-specific order.
+    settings.setValue(QStringLiteral("widgets/pedestrian/order"),
+                      QStringList{QStringLiteral("battery"), QStringLiteral("future_widget"),
+                                  QStringLiteral("plain_time")});
+    const auto legacyOrder = profiles.widgetsForLayout(QStringLiteral("portrait"));
+    QCOMPARE(legacyOrder, profiles.widgetsForLayout(QStringLiteral("landscape")));
+    const auto legacyIndex = [&legacyOrder](const QString &id) {
+        for (int i = 0; i < legacyOrder.size(); ++i)
+            if (legacyOrder.at(i).toMap().value(QStringLiteral("id")).toString() == id)
+                return i;
+        return -1;
+    };
+    QVERIFY(legacyIndex(QStringLiteral("battery")) < legacyIndex(QStringLiteral("plain_time")));
+    settings.remove(QStringLiteral("widgets/pedestrian/order"));
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     const QPointF home(24.159547, 56.92607);
     QVERIFY(favorites.add(QStringLiteral("home"), QStringLiteral("personal"), home));
@@ -1395,6 +1592,60 @@ void MapViewTest::opensProfilesAndLauncherActions()
         QTest::touchEvent(window, touch).release(0, center, window);
     };
     tap("configureMapWidgets");
+    waitForLayers(window);
+    QTRY_VERIFY(item("editWidgetPanelOrder") && item("editWidgetPanelOrder")->isVisible());
+    auto *pageViewport = qobject_cast<QQuickItem *>(
+        item("widgetsPage")->property("flickable").value<QObject *>());
+    QVERIFY(pageViewport);
+    QVERIFY(pageViewport->contains(pageViewport->mapFromScene(sceneCenter(item("editWidgetPanelOrder")))));
+    tap("editWidgetPanelOrder");
+    QTRY_VERIFY(item("editWidgetPanelOrder")->property("checked").toBool());
+    QTRY_VERIFY(item("panelMoveUp-battery") && item("panelMoveUp-battery")->isVisible());
+    auto *widgetScroll = qobject_cast<QQuickItem *>(
+        item("widgetsPage")->property("flickable").value<QObject *>());
+    QVERIFY(widgetScroll);
+    auto *widgetContent = widgetScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(widgetContent);
+    const auto origin = widgetScroll->property("originY").toReal();
+    const auto overflow = qMax(0.0, widgetScroll->property("contentHeight").toReal() - widgetScroll->height());
+    const auto targetY = item("panelMoveUp-battery")->mapToItem(widgetContent,
+        QPointF(0, item("panelMoveUp-battery")->height() / 2)).y();
+    QVERIFY(widgetScroll->setProperty("contentY",
+        qBound(origin, targetY - widgetScroll->height() / 2, origin + overflow)));
+    tap("panelMoveUp-battery");
+    const auto panelIds = [](const ApplicationProfiles &source, const QString &layout) {
+        QStringList ids;
+        for (const auto &entry : source.widgetsForLayout(layout)) {
+            const auto widget = entry.toMap();
+            if (widget.value(QStringLiteral("placement")) == QLatin1String("right"))
+                ids.append(widget.value(QStringLiteral("id")).toString());
+        }
+        return ids;
+    };
+    const auto portrait = panelIds(profiles, QStringLiteral("portrait"));
+    QVERIFY(portrait.indexOf(QStringLiteral("battery")) < portrait.indexOf(QStringLiteral("plain_time")));
+    saveScreenshot(window, QStringLiteral("phone-widget-panel-order.png"));
+    const auto landscape = panelIds(profiles, QStringLiteral("landscape"));
+    QVERIFY(landscape.indexOf(QStringLiteral("battery")) > landscape.indexOf(QStringLiteral("plain_time")));
+    QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("bad")));
+    QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("missing"), -1, QStringLiteral("portrait")));
+    settings.sync();
+    QSettings reopenedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles orderedReopened(reopenedSettings);
+    orderedReopened.setActive(QStringLiteral("pedestrian"));
+    QCOMPARE(panelIds(orderedReopened, QStringLiteral("portrait")), portrait);
+    QCOMPARE(panelIds(orderedReopened, QStringLiteral("landscape")), landscape);
+    orderedReopened.setActive(QStringLiteral("car"));
+    QCOMPARE(panelIds(orderedReopened, QStringLiteral("portrait")), landscape);
+    orderedReopened.setActive(QStringLiteral("pedestrian"));
+    QVERIFY(profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("landscape")));
+    QCOMPARE(panelIds(profiles, QStringLiteral("portrait")), portrait);
+    QCOMPARE(panelIds(profiles, QStringLiteral("landscape")), portrait);
+    QVERIFY(profiles.setWidgetPlacement(QStringLiteral("battery"), QStringLiteral("left")));
+    QVERIFY(!profiles.moveWidgetInPanel(QStringLiteral("battery"), -1, QStringLiteral("portrait")));
+    QVERIFY(profiles.setWidgetPlacement(QStringLiteral("battery"), QStringLiteral("right")));
+    QVERIFY(widgetScroll->setProperty("contentY", origin));
+    tap("editWidgetPanelOrder");
     QTRY_VERIFY(item("showWidget-followingTurn") && item("showWidget-followingTurn")->isVisible());
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());

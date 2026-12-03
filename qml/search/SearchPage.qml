@@ -469,6 +469,9 @@ Kirigami.ScrollablePage {
                         list.currentIndex = 0
                         list.currentItem?.forceActiveFocus(Qt.TabFocusReason)
                         event.accepted = true
+                    } else if (list.footerItem?.searchMoreButton.visible && list.footerItem.searchMoreButton.enabled) {
+                        list.footerItem.searchMoreButton.forceActiveFocus(Qt.TabFocusReason)
+                        event.accepted = true
                     } else {
                         event.accepted = false
                     }
@@ -743,6 +746,10 @@ Kirigami.ScrollablePage {
                 if (next >= 0 && next < count) {
                     currentIndex = next
                     currentItem?.forceActiveFocus(Qt.TabFocusReason)
+                } else if (event.key === Qt.Key_Down && footerItem?.searchMoreButton.visible
+                           && footerItem.searchMoreButton.enabled) {
+                    positionViewAtEnd()
+                    footerItem.searchMoreButton.forceActiveFocus(Qt.TabFocusReason)
                 }
                 event.accepted = true
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -779,9 +786,11 @@ Kirigami.ScrollablePage {
         }
 
         footer: Column {
+            property alias searchMoreButton: morePlaces
             width: list.width
             visible: page.search.canSearchMore && !page.choosingCategory && !page.showingHistory
             QQC.Label {
+                id: searchMoreEmptyMessage
                 objectName: "searchMoreEmptyMessage"
                 width: parent.width
                 visible: list.count === 0 && page.matchingHistory.length === 0
@@ -791,9 +800,21 @@ Kirigami.ScrollablePage {
                 text: qsTr("No places found nearby. Search further or try a different name.")
             }
             QQC.Button {
+                id: morePlaces
                 objectName: "searchMorePlaces"
                 width: parent.width
                 text: qsTr("Search further")
+                Accessible.description: searchMoreEmptyMessage.visible ? searchMoreEmptyMessage.text : ""
+                Keys.onUpPressed: event => {
+                    if (list.count > 0) {
+                        list.currentIndex = list.count - 1
+                        list.positionViewAtIndex(list.currentIndex, ListView.Contain)
+                        list.currentItem?.forceActiveFocus(Qt.BacktabFocusReason)
+                    } else {
+                        query.forceActiveFocus(Qt.BacktabFocusReason)
+                    }
+                    event.accepted = true
+                }
                 onClicked: page.search.searchMore()
             }
         }

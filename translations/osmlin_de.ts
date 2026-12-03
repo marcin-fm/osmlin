@@ -4,6 +4,7 @@
 <context><name>Main</name>
 <message><source>Search</source><translation>Suchen</translation></message>
 <message><source>Configure map</source><translation>Karte konfigurieren</translation></message>
+<message><source>Open navigation view</source><translation>Navigationsansicht öffnen</translation></message>
 <message><source>My Places</source><translation>Meine Orte</translation></message>
 <message><source>Plan a route</source><translation>Route planen</translation></message>
 <message><source>Directions</source><translation>Wegbeschreibung</translation></message>
@@ -62,6 +63,7 @@
 <message><source>Copy name</source><translation>Namen kopieren</translation></message>
 <message><source>Copy address</source><translation>Adresse kopieren</translation></message>
 <message><source>Copy coordinates</source><translation>Koordinaten kopieren</translation></message>
+<message><source>Copy opening hours</source><translation>Öffnungszeiten kopieren</translation></message>
 <message><source>Copy geo link</source><translation>Geo-Link kopieren</translation></message>
 <message><source>Copy map link</source><translation>Kartenlink kopieren</translation></message>
 </context>
@@ -89,5 +91,21 @@
 <message><source>Tile cache: %1 / %2 KiB (memory only)</source><translation>Kachel-Zwischenspeicher: %1 / %2 KiB (nur Arbeitsspeicher)</translation></message>
 <message><source>A Mapillary access token is required. Set OSMLIN_MAPILLARY_ACCESS_TOKEN before starting osmlin.</source><translation>Mapillary benötigt ein Zugriffstoken. Setzen Sie OSMLIN_MAPILLARY_ACCESS_TOKEN vor dem Start von osmlin.</translation></message>
 <message><source>Enter valid dates with the start on or before the end.</source><translation>Gültige Daten eingeben. Das Startdatum darf nicht nach dem Enddatum liegen.</translation></message>
+</context>
+<context><name>RoutePanel</name>
+<message><source>Resume saved navigation?</source><translation>Gespeicherte Navigation fortsetzen?</translation></message>
+<message><source>You have arrived.</source><translation>Sie sind angekommen.</translation></message>
+<message><source>Next maneuver: %1, %2</source><translation>Nächstes Manöver: %1, %2</translation></message>
+<message><source>Next maneuver: %1</source><translation>Nächstes Manöver: %1</translation></message>
+<message><source>Following maneuver: %1, %2</source><translation>Darauffolgendes Manöver: %1, %2</translation></message>
+<message><source>Following maneuver: %1</source><translation>Darauffolgendes Manöver: %1</translation></message>
+</context>
+<context><name>TracksPage</name>
+<message><source>Import tracks…</source><translation>Tracks importieren…</translation></message>
+<message><source>Import track</source><translation>Track importieren</translation></message>
+<message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>Trackdateien (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>
+</context>
+<context><name>Tracks</name>
+<message><source>Could not import the KML or KMZ file.</source><translation>Die KML- oder KMZ-Datei konnte nicht importiert werden.</translation></message>
 </context>
 </TS>

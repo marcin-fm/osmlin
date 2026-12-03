@@ -4,6 +4,7 @@
 <context><name>Main</name>
 <message><source>Search</source><translation>بحث</translation></message>
 <message><source>Configure map</source><translation>ضبط الخريطة</translation></message>
+<message><source>Open navigation view</source><translation>فتح عرض الملاحة</translation></message>
 <message><source>My Places</source><translation>المعالم المفضلة</translation></message>
 <message><source>Plan a route</source><translation>تخطيط الطريق</translation></message>
 <message><source>Directions</source><translation>الاتجاهات</translation></message>
@@ -62,6 +63,7 @@
 <message><source>Copy name</source><translation>نسخ الاسم</translation></message>
 <message><source>Copy address</source><translation>نسخ العنوان</translation></message>
 <message><source>Copy coordinates</source><translation>نسخ الإحداثيات</translation></message>
+<message><source>Copy opening hours</source><translation>نسخ ساعات العمل</translation></message>
 <message><source>Copy geo link</source><translation>نسخ رابط الموقع الجغرافي</translation></message>
 <message><source>Copy map link</source><translation>نسخ رابط الخريطة</translation></message>
 </context>
@@ -89,5 +91,21 @@
 <message><source>Tile cache: %1 / %2 KiB (memory only)</source><translation>ذاكرة التخزين المؤقت للبلاطات: %1 / %2 كِبيبايت (في الذاكرة فقط)</translation></message>
 <message><source>A Mapillary access token is required. Set OSMLIN_MAPILLARY_ACCESS_TOKEN before starting osmlin.</source><translation>يلزم رمز وصول إلى Mapillary. اضبط OSMLIN_MAPILLARY_ACCESS_TOKEN قبل تشغيل osmlin.</translation></message>
 <message><source>Enter valid dates with the start on or before the end.</source><translation>أدخل تاريخين صالحين على ألا يتجاوز تاريخ البدء تاريخ الانتهاء.</translation></message>
+</context>
+<context><name>RoutePanel</name>
+<message><source>Resume saved navigation?</source><translation>هل تريد استئناف الملاحة المحفوظة؟</translation></message>
+<message><source>You have arrived.</source><translation>لقد وصلت.</translation></message>
+<message><source>Next maneuver: %1, %2</source><translation>المناورة التالية: %1، %2</translation></message>
+<message><source>Next maneuver: %1</source><translation>المناورة التالية: %1</translation></message>
+<message><source>Following maneuver: %1, %2</source><translation>المناورة التي تليها: %1، %2</translation></message>
+<message><source>Following maneuver: %1</source><translation>المناورة التي تليها: %1</translation></message>
+</context>
+<context><name>TracksPage</name>
+<message><source>Import tracks…</source><translation>استيراد مسارات…</translation></message>
+<message><source>Import track</source><translation>استيراد مسار</translation></message>
+<message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>ملفات المسارات (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>
+</context>
+<context><name>Tracks</name>
+<message><source>Could not import the KML or KMZ file.</source><translation>تعذّر استيراد ملف KML أو KMZ.</translation></message>
 </context>
 </TS>

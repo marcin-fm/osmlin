@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
     required property var article
     property bool wikipediaDownloadsAvailable: false
     property string language: article.languages[0]
+    property real restoredScrollY: -1
     readonly property var translation: article.translations[language]
     readonly property var sections: translation.sections || []
     readonly property int firstHeading: sections.length && !sections[0].heading ? 1 : 0
@@ -32,6 +33,10 @@ Kirigami.ScrollablePage {
     signal mapDownloadRequested(point location, string title)
 
     title: translation.title
+    Component.onCompleted: {
+        if (restoredScrollY >= 0)
+            Qt.callLater(() => page.flickable.contentY = restoredScrollY)
+    }
     actions: [
         Kirigami.Action {
             objectName: "closeTravelArticle"

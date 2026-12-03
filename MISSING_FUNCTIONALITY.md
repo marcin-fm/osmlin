@@ -76,11 +76,13 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show alternate names and related offline articles where supplied by the data.
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
+    - [x] Expand offline named address, city and postcode searches and reset the search radius when the query changes.
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [x] Copy a place’s contact details by holding the contact row.
     - [x] Copy a POI’s displayed opening hours by holding the opening-hours row.
+    - [x] Copy POI opening hours with a named, keyboard-accessible button.
     - [x] Copy a named place's name from the share dialog.
     - [x] Copy a saved favorite's address from the share dialog.
     - [x] Copy a full offline search address from the share dialog.
@@ -97,6 +99,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
   - [ ] Fill remaining route, POI, transport and map-detail layer controls.
+    - [x] Select POIs displayed by custom filters and toggle their rendered labels per profile.
+    - [x] Hide transport layers without discarding the selected stops and transport settings.
+    - [x] Save native route symbol class selections and retain raster layer composition across restarts.
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
     - [x] Account for both compressed download and expanded archive space.
@@ -118,9 +123,10 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
-  - [ ] Complete configurable quick-action buttons.
+    - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
+  - [x] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
-    - [ ] Add remaining map style, orientation and layer actions.
+    - [x] Add remaining map style, orientation and layer actions.
     - [x] Add remaining navigation destination, pause/resume and voice actions.
     - [x] Add the interface action to open the navigation view.
     - [x] Add remaining favorite, marker and track actions.
@@ -131,6 +137,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 - [x] **Extend travel guides** — Android [wikivoyage](../OsmAnd/OsmAnd/src/net/osmand/plus/wikivoyage/); osmlin [TravelGuide](src/articles/TravelGuide.cpp), [TravelArticlePage](qml/articles/TravelArticlePage.qml).
   - [x] Complete article navigation and linked content.
     - [x] Follow linked articles and GPX routes while retaining article context.
+      - [x] Restore the linked travel-reader stack, guide tab and search text after returning from the map.
     - [x] Handle article images and unavailable linked media.
   - [x] Finish saved destinations and regional downloads.
     - [x] Reopen a saved destination's route after restart without the originating book.
@@ -153,6 +160,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Recover linked marker history and ordering after interrupted writes across the marker store and source GPX files.
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [ ] Complete Android track appearance options and batch operations not already available.
+    - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
   - [x] Complete smart-folder filter support.
@@ -180,7 +188,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.
     - [x] Retain failed items for retry and recheck remote changes before uploading.
   - [ ] Support remote deletion, trash, historical versions and local/remote conflict resolution.
-    - [ ] Review local and remote changes by touch before resolving a conflict.
+    - [x] Review local and remote changes by touch before resolving a conflict.
     - [ ] Recover from interrupted deletion using a persistent quarantine.
   - [ ] Handle account entitlement and service limitations through a suitable Linux flow.
 - [ ] **Complete OSM contribution workflows** — Android [OSM editing](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/osmedit/); osmlin [OsmNotes](src/editing/OsmNotes.cpp), [OsmPoiEdits](src/editing/OsmPoiEdits.cpp), [OsmGpxUpload](src/editing/OsmGpxUpload.cpp).
@@ -222,6 +230,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Toggle between selecting and deselecting all media notes in selection mode.
     - [x] Browse previous and next media notes from the detail view.
     - [x] Switch between list and grid layouts and retain the choice after reopening.
+    - [x] Resize the media grid with a pinch and retain separate column counts for portrait and landscape.
     - [x] Sort the media library and retain the selected sort order after restart.
     - [x] Sort newest or oldest by recording date, with file modification time as a fallback.
     - [x] Sort by distance from the latest location or the map center.
@@ -246,12 +255,16 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [ ] Integrate physical vibration on Phosh where supported.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
     - [x] Name the search field for screen readers and let keyboard users move between the query and results and open a result.
+    - [x] Reach and activate Search further from the keyboard when the result list is empty, with the empty-state explanation available to screen readers.
     - [x] Name offline map actions by region and identify the active transfer and its cancellation control.
     - [x] Identify offline Wikipedia lookups and expose article section headings to screen readers.
     - [x] Expose lane order, recommendations and permitted directions to screen readers during guidance.
+    - [x] Distinguish the next and following maneuvers and their distances in the accessibility tree.
+    - [x] Expose arrival and saved-navigation prompts as headings, and arrival recalculation failures as alerts.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
+    - [x] Import KML and KMZ waypoints and tracks as GPX from the track library or desktop launcher.
     - [x] Forward launcher activation tokens and recover after an interrupted desktop activation.
     - [ ] Verify launcher activation and file associations on physical Phosh.
   - [ ] Handle missing location/compass services and suspend/resume during navigation and recording.

@@ -221,7 +221,7 @@ Kirigami.ScrollablePage {
         },
         Kirigami.Action {
             objectName: "importTrackAction"
-            text: qsTr("Import GPX…")
+            text: qsTr("Import tracks…")
             icon.name: "document-import"
             visible: !page.selecting && !page.filtering
             onTriggered: picker.open()
@@ -393,7 +393,7 @@ Kirigami.ScrollablePage {
         objectName: "importTrackPicker"
         title: qsTr("Import track")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("GPX files (*.gpx *.GPX)")]
+        nameFilters: [qsTr("Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)")]
         onAccepted: {
             const failed = []
             for (const file of selectedFiles) {
@@ -781,9 +781,27 @@ Kirigami.ScrollablePage {
             batchColor.currentIndex = 0
             batchWidth.currentIndex = 0
             batchColoring.currentIndex = 0
+            batchArrows.currentIndex = 0
+            batchLineStyle.currentIndex = 0
+            batchSplit.currentIndex = 0
+            batchSplitInterval.value = 1000
+            batchEndpoints.currentIndex = 0
+            batch3d.currentIndex = 0
+            batch3dLine.currentIndex = 0
+            batch3dWall.currentIndex = 0
+            batchHeightEnabled.checked = false
+            batchScaleEnabled.checked = false
+            batchHeight.value = 1000
+            batchScale.value = 10
             batchCustomWidth.value = 6
         }
-        contentItem: ColumnLayout {
+        contentItem: QQC.ScrollView {
+          objectName: "batchTrackAppearanceScroll"
+          implicitHeight: Math.min(page.height * 0.72, batchAppearanceContent.implicitHeight)
+          clip: true
+          ColumnLayout {
+            id: batchAppearanceContent
+            width: parent.width
             QQC.Label { text: qsTr("Coloring") }
             QQC.ComboBox {
                 id: batchColoring
@@ -796,6 +814,10 @@ Kirigami.ScrollablePage {
                     { name: qsTr("Speed"), value: "speed" },
                     { name: qsTr("Elevation"), value: "elevation" }
                 ]
+                onActivated: {
+                    if (currentValue === "speed" || currentValue === "elevation")
+                        batchLineStyle.currentIndex = 1
+                }
             }
             QQC.Label { text: qsTr("Color") }
             QQC.ComboBox {
@@ -850,6 +872,142 @@ Kirigami.ScrollablePage {
                 visible: batchWidth.currentValue === "custom"
                 from: 1; to: 24; editable: true
             }
+            QQC.ComboBox {
+                id: batchLineStyle
+                objectName: "batchTrackLineStyle"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Line: Unchanged"), value: "unchanged" },
+                    { name: qsTr("Line: Solid"), value: "solid" },
+                    { name: qsTr("Line: Dashed"), value: "dashed" },
+                    { name: qsTr("Line: Dotted"), value: "dotted" }
+                ]
+                onActivated: {
+                    if (currentValue === "dashed" || currentValue === "dotted")
+                        batchColoring.currentIndex = 1
+                }
+            }
+            QQC.Label { text: qsTr("Direction arrows") }
+            QQC.ComboBox {
+                id: batchArrows
+                objectName: "batchTrackArrows"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Unchanged"), value: "unchanged" },
+                    { name: qsTr("Show"), value: "show" },
+                    { name: qsTr("Hide"), value: "hide" }
+                ]
+            }
+            QQC.ComboBox {
+                id: batchEndpoints
+                objectName: "batchTrackEndpoints"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "batchTrackEndpoints-" + modelData.value
+                    width: batchEndpoints.width
+                    text: modelData.name
+                }
+                model: [
+                    { name: qsTr("Start/finish: Unchanged"), value: "unchanged" },
+                    { name: qsTr("Start/finish: Show"), value: "show" },
+                    { name: qsTr("Start/finish: Hide"), value: "hide" }
+                ]
+            }
+            QQC.ComboBox {
+                id: batch3d
+                objectName: "batchTrack3d"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "batchTrack3d-" + modelData.value
+                    width: batch3d.width
+                    text: modelData.name
+                }
+                model: [
+                    { name: qsTr("3D: Unchanged"), value: "unchanged" },
+                    { name: qsTr("3D: None"), value: "" },
+                    { name: qsTr("3D: Altitude"), value: "altitude" },
+                    { name: qsTr("3D: Speed"), value: "speed" },
+                    { name: qsTr("3D: Heart rate"), value: "heart_rate" },
+                    { name: qsTr("3D: Bicycle cadence"), value: "cadence" },
+                    { name: qsTr("3D: Bicycle power"), value: "power" },
+                    { name: qsTr("3D: Temperature"), value: "temperature" },
+                    { name: qsTr("3D: Sensor speed"), value: "sensor_speed" },
+                    { name: qsTr("3D: Fixed height"), value: "fixed_height" }
+                ]
+            }
+            QQC.ComboBox {
+                id: batch3dLine
+                objectName: "batchTrack3dLine"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Line: Unchanged"), value: "unchanged" },
+                    { name: qsTr("Line: Top"), value: "top" },
+                    { name: qsTr("Line: Bottom"), value: "bottom" },
+                    { name: qsTr("Line: Top and bottom"), value: "top_bottom" }
+                ]
+            }
+            QQC.ComboBox {
+                id: batch3dWall
+                objectName: "batchTrack3dWall"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Wall: Unchanged"), value: "unchanged" },
+                    { name: qsTr("Wall: None"), value: "none" },
+                    { name: qsTr("Wall: Solid"), value: "solid" },
+                    { name: qsTr("Wall: Upward gradient"), value: "upward_gradient" },
+                    { name: qsTr("Wall: Downward gradient"), value: "downward_gradient" },
+                    { name: qsTr("Wall: Altitude"), value: "altitude" },
+                    { name: qsTr("Wall: Speed"), value: "speed" },
+                    { name: qsTr("Wall: Slope"), value: "slope" }
+                ]
+            }
+            QQC.CheckBox {
+                id: batchHeightEnabled
+                text: qsTr("Change wall height (meters)")
+            }
+            QQC.SpinBox {
+                id: batchHeight
+                objectName: "batchTrack3dHeight"
+                enabled: batchHeightEnabled.checked
+                from: 1; to: 10000; editable: true
+            }
+            QQC.CheckBox {
+                id: batchScaleEnabled
+                text: qsTr("Change vertical exaggeration (tenths)")
+            }
+            QQC.SpinBox {
+                id: batchScale
+                objectName: "batchTrack3dScale"
+                enabled: batchScaleEnabled.checked
+                from: 1; to: 100; editable: true
+            }
+            QQC.ComboBox {
+                id: batchSplit
+                objectName: "batchTrackSplit"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Split: Unchanged"), value: "unchanged" },
+                    { name: qsTr("Split: None"), value: "no_split" },
+                    { name: qsTr("Split: Distance (meters)"), value: "distance" },
+                    { name: qsTr("Split: Time (seconds)"), value: "time" },
+                    { name: qsTr("Split: Uphill and downhill"), value: "uphill_downhill" }
+                ]
+            }
+            QQC.SpinBox {
+                id: batchSplitInterval
+                objectName: "batchTrackSplitInterval"
+                visible: batchSplit.currentValue === "distance" || batchSplit.currentValue === "time"
+                from: 1; to: 100000; editable: true
+            }
             Kirigami.InlineMessage {
                 Layout.fillWidth: true
                 visible: page.tracks.error.length > 0
@@ -866,6 +1024,24 @@ Kirigami.ScrollablePage {
                         changes.color = batchColor.currentValue
                     if (batchColoring.currentValue !== "unchanged")
                         changes.coloring = batchColoring.currentValue
+                    if (batchArrows.currentValue !== "unchanged")
+                        changes.showArrows = batchArrows.currentValue === "show"
+                    if (batchLineStyle.currentValue !== "unchanged")
+                        changes.lineStyle = batchLineStyle.currentValue
+                    if (batchEndpoints.currentValue !== "unchanged")
+                        changes.showStartFinish = batchEndpoints.currentValue === "show"
+                    if (batch3d.currentValue !== "unchanged")
+                        changes.visualization = batch3d.currentValue
+                    if (batch3dLine.currentValue !== "unchanged")
+                        changes.linePosition = batch3dLine.currentValue
+                    if (batch3dWall.currentValue !== "unchanged")
+                        changes.wallColor = batch3dWall.currentValue
+                    if (batchHeightEnabled.checked)
+                        changes.fixedHeight = batchHeight.value
+                    if (batchScaleEnabled.checked)
+                        changes.exaggeration = batchScale.value / 10
+                    if (batchSplit.currentValue !== "unchanged")
+                        changes.split = { type: batchSplit.currentValue, interval: batchSplitInterval.value }
                     if (batchWidth.currentValue !== "unchanged")
                         changes.width = batchWidth.currentValue === "custom"
                             ? String(batchCustomWidth.value) : batchWidth.currentValue
@@ -875,6 +1051,7 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+          }
         }
     }
 

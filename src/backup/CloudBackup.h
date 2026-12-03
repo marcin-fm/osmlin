@@ -30,6 +30,7 @@ class CloudBackup : public QObject
     Q_PROPERTY(QVariantList localItems READ localItems NOTIFY localItemsChanged FINAL)
     Q_PROPERTY(bool autoSync READ autoSync WRITE setAutoSync NOTIFY changed FINAL)
     Q_PROPERTY(qint64 lastSyncTime READ lastSyncTime NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantMap conflict READ conflict NOTIFY changed FINAL)
 
 public:
     enum State { SignedOut, CodeRequired, SignedIn };
@@ -55,10 +56,13 @@ public:
     bool autoSync() const;
     void setAutoSync(bool enabled);
     qint64 lastSyncTime() const;
+    QVariantMap conflict() const { return m_conflict; }
     Q_INVOKABLE bool syncCategoryEnabled(const QString &type) const;
     Q_INVOKABLE void setSyncCategoryEnabled(const QString &type, bool enabled);
     Q_INVOKABLE void syncNow();
     Q_INVOKABLE void retryPendingUpload();
+    Q_INVOKABLE void resolveConflictWithLocal();
+    Q_INVOKABLE void resolveConflictWithCloud();
     Q_INVOKABLE void upload(const QString &type, const QString &key);
     Q_INVOKABLE bool canRestore(const QVariantMap &version) const;
     Q_INVOKABLE void restore(const QVariantMap &version);
@@ -76,7 +80,8 @@ private:
     using Form = QList<QPair<QString, QString>>;
     enum Operation {
         Probe, RequestCode, VerifyCode, ListFiles, DownloadFile, DownloadInfo, UploadFile, UploadInfo,
-        DeleteVersion, RestoreTrash, TrashFile, TrashInfo, ListAfterChange, SyncList, SyncAfterUpload
+        DeleteVersion, RestoreTrash, TrashFile, TrashInfo, ListAfterChange, SyncList, SyncAfterUpload,
+        ConflictCloudList, ConflictCloudDownload
     };
 
     struct PendingUpload {
@@ -117,6 +122,9 @@ private:
     qint64 m_syncUploadedInfoVersion = 0;
     bool m_syncing = false;
     bool m_retryPending = false;
+    bool m_resolvingConflict = false;
+    bool m_resolvingCloud = false;
+    QVariantMap m_conflict;
     QUrl m_endpoint;
     QNetworkAccessManager m_network;
     QNetworkReply *m_reply = nullptr;

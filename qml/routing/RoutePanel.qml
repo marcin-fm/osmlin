@@ -36,8 +36,10 @@ QQC.Pane {
             visible: panel.planner.resumePending
             Layout.fillWidth: true
             QQC.Label {
+                objectName: "savedNavigationHeading"
                 text: qsTr("Resume saved navigation?")
                 Layout.fillWidth: true
+                Accessible.role: Accessible.Heading
             }
             QQC.Label {
                 text: panel.planner.resumeProblem
@@ -62,14 +64,18 @@ QQC.Pane {
             visible: panel.planner.arrivalPending
             Layout.fillWidth: true
             QQC.Label {
+                objectName: "arrivalHeading"
                 text: qsTr("You have arrived.")
                 Layout.fillWidth: true
+                Accessible.role: Accessible.Heading
             }
             QQC.Label {
+                objectName: "arrivalError"
                 text: panel.planner.arrivalError
                 visible: text.length > 0
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
+                Accessible.role: Accessible.AlertMessage
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -300,6 +306,8 @@ QQC.Pane {
                 code: panel.planner.navigation.turn ?? ""
                 instruction: panel.planner.navigation.instruction ?? panel.planner.guidance
                 distance: panel.planner.navigation.turnDistance ?? ""
+                accessibleName: distance.length ? qsTr("Next maneuver: %1, %2").arg(instruction).arg(distance)
+                                                : qsTr("Next maneuver: %1").arg(instruction)
             }
             NavigationTurn {
                 id: followingTurn
@@ -311,6 +319,8 @@ QQC.Pane {
                 code: panel.planner.navigation.followingTurn ?? ""
                 instruction: panel.planner.navigation.followingInstruction ?? ""
                 distance: panel.planner.navigation.followingDistance ?? ""
+                accessibleName: distance.length ? qsTr("Following maneuver: %1, %2").arg(instruction).arg(distance)
+                                                : qsTr("Following maneuver: %1").arg(instruction)
                 compact: true
             }
 

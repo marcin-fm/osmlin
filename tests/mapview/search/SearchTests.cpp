@@ -204,6 +204,20 @@ void MapViewTest::searchesNamedPointsOfInterest()
     QCOMPARE(search.searchRadius(), 20000);
     search.browseAddresses(MapSearch::Address);
     QCOMPARE(search.searchRadius(), 10000);
+    for (const auto mode : {MapSearch::Address, MapSearch::City, MapSearch::Postcode}) {
+        search.browseAddresses(mode);
+        search.setQuery(QStringLiteral("unlikely nonexistent address"));
+        QTRY_VERIFY(!search.busy());
+        QCOMPARE(search.rowCount(), 0);
+        QVERIFY(search.canSearchMore());
+        search.searchMore();
+        QCOMPARE(search.searchRadius(), 20000);
+        // A new query cancels the expansion and resets its radius.
+        search.setQuery(QStringLiteral("another nonexistent address"));
+        QCOMPARE(search.searchRadius(), 10000);
+        QTRY_VERIFY(!search.busy());
+        QCOMPARE(search.rowCount(), 0);
+    }
     search.browseAddresses(MapSearch::Everywhere);
     search.setQuery(QStringLiteral("51.5, -0.1"));
     QTRY_VERIFY(!search.busy());
@@ -813,6 +827,16 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QTest::touchEvent(window, touch).press(0, hoursPosition, window);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), hoursText);
     QTest::touchEvent(window, touch).release(0, hoursPosition, window);
+    auto *copyHours = item(QStringLiteral("copyPoiOpeningHours"));
+    QVERIFY(copyHours && copyHours->isVisible());
+    const auto *copyAccessible = QAccessible::queryAccessibleInterface(copyHours);
+    QVERIFY(copyAccessible);
+    QCOMPARE(copyAccessible->role(), QAccessible::Button);
+    QCOMPARE(copyAccessible->text(QAccessible::Name), QStringLiteral("Copy opening hours"));
+    QGuiApplication::clipboard()->clear();
+    copyHours->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), hoursText);
 
     auto *panel = item(QStringLiteral("placePanel"));
     QVERIFY(panel->setProperty("osmPoi", QVariantMap{{QStringLiteral("openingHours"), QStringLiteral("unknown")}}));
@@ -825,6 +849,7 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QTest::touchEvent(window, touch).release(0, unknownPosition, window);
     QVERIFY(panel->setProperty("osmPoi", QVariantMap{}));
     QTRY_VERIFY(!hours()->isVisible());
+    QVERIFY(!copyHours->isVisible());
 }
 
 void MapViewTest::storesCustomPoiFilters()
@@ -1517,6 +1542,22 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QTRY_VERIFY(item("searchMoreEmptyMessage") && item("searchMoreEmptyMessage")->isVisible());
     QVERIFY(item("searchMorePlaces")->isVisible());
     QVERIFY(!item("searchPlaceholder")->isVisible());
+
+    auto *query = item("placeQuery");
+    auto *searchMore = item("searchMorePlaces");
+    QVERIFY(query && searchMore);
+    const auto *accessibleMore = QAccessible::queryAccessibleInterface(searchMore);
+    QVERIFY(accessibleMore);
+    QCOMPARE(accessibleMore->text(QAccessible::Description),
+             item("searchMoreEmptyMessage")->property("text").toString());
+    query->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(searchMore->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(map->search()->searchRadius(), 20000);
 }
 
 void MapViewTest::browsesOfflineAddressesWithTouch()
@@ -1525,6 +1566,37 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QVERIFY(directory.isValid());
     const auto file = searchMap(QStringLiteral("100_bridge_street"), directory);
     QVERIFY(file.isLocalFile());
+    {
+        auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+        collection->addFile(QFileInfo(file.toLocalFile()));
+        MapSearch distant;
+        distant.setCenter(QPointF(-70.46783, 41.5));
+        distant.setCollection(collection);
+        distant.browseAddresses(MapSearch::City);
+        distant.setQuery(QStringLiteral("Westbrook"));
+        QTRY_VERIFY(!distant.busy());
+        QCOMPARE(distant.rowCount(), 0);
+        QVERIFY(distant.canSearchMore());
+        distant.searchMore();
+        QTRY_VERIFY(!distant.busy());
+        QVERIFY(distant.rowCount() > 0);
+        QCOMPARE(distant.data(distant.index(0), distant.roleNames().key("placeTitle")).toString(),
+                 QStringLiteral("Westbrook"));
+        // The last expansion must still include the fixture from a high
+        // latitude: a 32-bit tile-space diameter overflows well before it.
+        distant.setCenter(QPointF(-70.46783, 80));
+        distant.setQuery(QStringLiteral("Westbroo"));
+        distant.setQuery(QStringLiteral("Westbrook"));
+        QTRY_VERIFY(!distant.busy());
+        while (distant.canSearchMore()) {
+            distant.searchMore();
+            QTRY_VERIFY(!distant.busy());
+        }
+        QCOMPARE(distant.searchRadius(), 2160000);
+        QVERIFY(distant.rowCount() > 0);
+        QCOMPARE(distant.data(distant.index(0), distant.roleNames().key("placeTitle")).toString(),
+                 QStringLiteral("Westbrook"));
+    }
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -1565,9 +1637,23 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     QTRY_COMPARE(search->addressMode(), MapSearch::Postcode);
     QVERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
-    search->setQuery(QStringLiteral("Westbrook"));
+    auto *postcodeQuery = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(postcodeQuery && postcodeQuery->isVisible());
+    const auto queryPosition = sceneCenter(postcodeQuery);
+    QTest::touchEvent(window, touch).press(0, queryPosition, window);
+    QTest::touchEvent(window, touch).release(0, queryPosition, window);
+    QTRY_VERIFY(postcodeQuery->hasActiveFocus());
+    for (const auto character : QStringLiteral("WESTBROOK"))
+        QTest::keyClick(window, character.toLatin1());
     QTRY_VERIFY(!search->busy());
     QCOMPARE(search->rowCount(), 0);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"))
+                && sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"))->isVisible());
+    tap(QStringLiteral("searchMorePlaces"));
+    QCOMPARE(search->searchRadius(), 20000);
+    QTRY_VERIFY(!search->busy());
+    QCOMPARE(search->rowCount(), 0);
+    saveScreenshot(window, QStringLiteral("phone-search-postcode-further.png"));
     tap(QStringLiteral("backAddressScope"));
     QTRY_COMPARE(search->addressMode(), MapSearch::Address);
     tap(QStringLiteral("searchByCity"));
@@ -1575,6 +1661,21 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     search->setQuery(QStringLiteral("Westbrook"));
     QTRY_VERIFY(!search->busy());
     QCOMPARE(firstTitle(), QStringLiteral("Westbrook"));
+    auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    QVERIFY(results);
+    const int lastIndex = results->property("count").toInt() - 1;
+    QVERIFY(lastIndex >= 0);
+    QVERIFY(results->setProperty("currentIndex", lastIndex));
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, lastIndex), Q_ARG(int, 2)));
+    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>());
+    results->property("currentItem").value<QQuickItem *>()->forceActiveFocus();
+    auto *searchMore = sceneItem(window->contentItem(), QStringLiteral("searchMorePlaces"));
+    QVERIFY(searchMore && searchMore->isVisible());
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(searchMore->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(results->property("currentItem").value<QQuickItem *>()->hasActiveFocus());
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, 0), Q_ARG(int, 2)));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
     tap(QStringLiteral("searchResult"));
     QTRY_COMPARE(search->addressScope(), QStringLiteral("Westbrook"));
@@ -1724,6 +1825,8 @@ void MapViewTest::selectsMapPoiWithTouch()
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showMaximized();
     QVERIFY(window);
     QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
@@ -1754,7 +1857,74 @@ void MapViewTest::selectsMapPoiWithTouch()
     tap(sceneCenter(category));
     QTRY_COMPARE(map->poiCategories(), QStringList{QStringLiteral("sustenance")});
     QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
+    auto *configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(configList);
+    const auto entries = configList->property("model").toList();
+    int categoryIndex = 0;
+    while (categoryIndex < entries.size()
+           && !entries.at(categoryIndex).toMap().value(QStringLiteral("poiCategories")).toBool())
+        ++categoryIndex;
+    QVERIFY(categoryIndex < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex",
+        Q_ARG(int, categoryIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *more = sceneItem(window->contentItem(), QStringLiteral("openPoiCategories"));
+    QTRY_VERIFY(more && more->isVisible());
+    tap(sceneCenter(more));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("poiCategoriesDialog"));
+    QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+    auto *categoryList = sceneItem(window->contentItem(), QStringLiteral("poiCategoriesList"));
+    QVERIFY(categoryList);
+    const auto available = categoryList->property("model").toList();
+    QVERIFY(!available.isEmpty());
+    const auto key = available.first().toMap().value(QStringLiteral("key")).toString();
+    QVERIFY(!key.isEmpty());
+    const auto choiceName = QStringLiteral("poiCategoryChoice-") + key;
+    auto *choice = sceneItem(window->contentItem(), choiceName);
+    QTRY_VERIFY(choice && choice->isVisible());
+    const bool wasSelected = map->poiCategories().contains(key);
+    tap(sceneCenter(choice));
+    QTRY_COMPARE(map->poiCategories().contains(key), !wasSelected);
+    QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
+    tap(sceneCenter(choice));
+    QTRY_COMPARE(map->poiCategories().contains(key), wasSelected);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    map->setPoiCategories({});
+    const auto filterId = map->search()->saveCustomFilter({}, QStringLiteral("Beer garden overlay"), {},
+        {{QStringLiteral("sustenance"), QStringList{QStringLiteral("biergarten")}}});
+    QVERIFY(!filterId.isEmpty());
+    int filterIndex = 0;
+    while (filterIndex < entries.size()
+           && !entries.at(filterIndex).toMap().value(QStringLiteral("poiFilters")).toBool())
+        ++filterIndex;
+    QVERIFY(filterIndex < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex",
+        Q_ARG(int, filterIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *filtersButton = sceneItem(window->contentItem(), QStringLiteral("openPoiFilters"));
+    QTRY_VERIFY(filtersButton && filtersButton->isVisible());
+    tap(sceneCenter(filtersButton));
+    auto *filtersDialog = window->findChild<QObject *>(QStringLiteral("poiFiltersDialog"));
+    QTRY_VERIFY(filtersDialog && filtersDialog->property("opened").toBool());
+    auto *filtersList = sceneItem(window->contentItem(), QStringLiteral("poiFiltersList"));
+    QVERIFY(filtersList);
+    const auto filters = filtersList->property("model").toList();
+    int selectedIndex = 0;
+    while (selectedIndex < filters.size()
+           && filters.at(selectedIndex).toMap().value(QStringLiteral("key")).toString() != filterId)
+        ++selectedIndex;
+    QVERIFY(selectedIndex < filters.size());
+    QVERIFY(QMetaObject::invokeMethod(filtersList, "positionViewAtIndex",
+        Q_ARG(int, selectedIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *filterChoice = sceneItem(window->contentItem(), QStringLiteral("poiFilter-") + filterId);
+    QTRY_VERIFY(filterChoice && filterChoice->isVisible());
+    tap(sceneCenter(filterChoice));
+    QTRY_COMPARE(map->poiFilters(), QStringList{filterId});
+    QCOMPARE(settings.value(QStringLiteral("map/appearance/default/poiFilters")).toStringList(), map->poiFilters());
+    QVERIFY(QMetaObject::invokeMethod(filtersDialog, "close"));
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close);
     QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
@@ -1771,7 +1941,6 @@ void MapViewTest::selectsMapPoiWithTouch()
     QVERIFY2(name.contains(QStringLiteral("Biergarten"), Qt::CaseInsensitive), qPrintable(description));
     QVERIFY(QLineF(panel->property("location").toPointF(), location).length() < 0.00005);
     saveScreenshot(window, QStringLiteral("phone-map-poi.png"));
-
     OsmAnd::Amenity contact(nullptr);
     const auto phone = QStringLiteral("+1 234");
     contact.decodedValuesOverride.insert(QStringLiteral("phone"), phone);
@@ -1785,4 +1954,39 @@ void MapViewTest::selectsMapPoiWithTouch()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), phone);
     QTest::touchEvent(window, touch).release(0, position, window);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
+    waitForLayers(window);
+    close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close);
+    QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+    waitForLayers(window);
+    QTest::qWait(1500);
+    const auto withoutLabels = mapImage(window);
+    saveScreenshot(window, QStringLiteral("phone-map-poi-no-labels.png"));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
+    waitForLayers(window);
+    configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(configList);
+    const auto newEntries = configList->property("model").toList();
+    int labelIndex = 0;
+    while (labelIndex < newEntries.size() && !newEntries.at(labelIndex).toMap().value(QStringLiteral("poiLabels")).toBool())
+        ++labelIndex;
+    QVERIFY(labelIndex < newEntries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex", Q_ARG(int, labelIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *labels = sceneItem(window->contentItem(), QStringLiteral("showPoiLabels"));
+    QTRY_VERIFY(labels && labels->isVisible());
+    tap(sceneCenter(labels));
+    QTRY_VERIFY(map->showPoiLabels());
+    QCOMPARE(settings.value(QStringLiteral("map/appearance/default/showPoiLabels")).toBool(), true);
+    close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close);
+    QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+    waitForLayers(window);
+    QTest::qWait(1500);
+    const auto withLabels = mapImage(window);
+    QVERIFY(!withoutLabels.isNull());
+    QVERIFY(!withLabels.isNull());
+    QVERIFY(withLabels != withoutLabels);
+    saveScreenshot(window, QStringLiteral("phone-map-poi-labels.png"));
 }

@@ -94,6 +94,28 @@ void MapViewTest::switchesPrimaryMapSourceWithTouch()
                 QVERIFY(tile.save(QDir(column).filePath(QStringLiteral("%1.tile").arg(y + dy)), "PNG"));
         }
     }
+    const auto rasterDirectory = [&](const QString &name, QRgb fill) {
+        const auto root = directory.filePath(name);
+        QImage image(256, 256, QImage::Format_RGB32);
+        image.fill(fill);
+        for (int level = zoom - 3; level <= zoom + 1; ++level) {
+            const int x = point.x >> (31 - level);
+            const int y = point.y >> (31 - level);
+            for (int dx = -3; dx <= 3; ++dx) {
+                const auto column = QDir(root).filePath(QStringLiteral("%1/%2").arg(level).arg(x + dx));
+                if (!QDir().mkpath(column))
+                    return QString();
+                for (int dy = -3; dy <= 3; ++dy)
+                    if (!image.save(QDir(column).filePath(QStringLiteral("%1.png.tile").arg(y + dy)), "PNG"))
+                        return QString();
+            }
+        }
+        return root;
+    };
+    const auto basePath = rasterDirectory(QStringLiteral("base"), qRgb(20, 40, 220));
+    const auto underPath = rasterDirectory(QStringLiteral("under"), qRgb(20, 220, 40));
+    const auto overPath = rasterDirectory(QStringLiteral("over"), qRgb(220, 40, 20));
+    QVERIFY(!basePath.isEmpty() && !underPath.isEmpty() && !overPath.isEmpty());
 
     {
         QQmlApplicationEngine engine;
@@ -101,6 +123,8 @@ void MapViewTest::switchesPrimaryMapSourceWithTouch()
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
         QCOMPARE(engine.rootObjects().size(), 1);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+            window->showMaximized();
         QVERIFY(window && QTest::qWaitForWindowActive(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
@@ -183,6 +207,25 @@ void MapViewTest::switchesPrimaryMapSourceWithTouch()
         QVERIFY(map->mapAvailable());
         QVERIFY(showsTrack(mapImage(window), color));
         saveScreenshot(window, QStringLiteral("phone-online-map.png"));
+
+        QVERIFY(map->setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(basePath)));
+        QVERIFY(map->setLocalRasterSource(MapView::UnderlayRaster, QUrl::fromLocalFile(underPath)));
+        QVERIFY(map->setLocalRasterSource(MapView::OverlayRaster, QUrl::fromLocalFile(overPath)));
+        map->setMapSource(MapView::LocalRaster);
+        map->setVectorOpacity(255);
+        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(20, 40, 220)));
+        map->setVectorOpacity(0);
+        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(20, 220, 40)));
+        map->setOverlayOpacity(255);
+        map->setRasterOverlay(true);
+        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(220, 40, 20)));
+        saveScreenshot(window, QStringLiteral("phone-raster-layer-order.png"));
+        map->setOverlayOpacity(128);
+        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(120, 130, 30)));
+        map->setRasterOverlay(false);
+        map->setOverlayOpacity(255);
+        map->setMapSource(MapView::OsmAndHd);
+        map->setVectorOpacity(0);
     }
     QVERIFY(settings.value(QStringLiteral("map/files")).toStringList().isEmpty());
     {
@@ -190,6 +233,8 @@ void MapViewTest::switchesPrimaryMapSourceWithTouch()
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
         QCOMPARE(engine.rootObjects().size(), 1);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+            window->showMaximized();
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
@@ -203,7 +248,7 @@ void MapViewTest::switchesPrimaryMapSourceWithTouch()
         QTRY_COMPARE(map->zoom(), zoom);
         QVERIFY(QLineF(map->center(), location).length() < 0.00001);
         map->setMapSource(MapView::OfflineVector);
-        QTRY_VERIFY(showsTrack(mapImage(window), color));
+        QTRY_VERIFY(showsTrack(mapImage(window), qRgb(20, 220, 40)));
         map->setRasterUnderlay(false);
         QTRY_VERIFY(!map->mapAvailable());
     }
@@ -315,6 +360,8 @@ void MapViewTest::showsLocalRasterWithTouch()
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
         QCOMPARE(engine.rootObjects().size(), 1);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+            window->showMaximized();
         QVERIFY(window && QTest::qWaitForWindowActive(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
@@ -360,6 +407,8 @@ void MapViewTest::showsLocalRasterWithTouch()
         QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
         QCOMPARE(engine.rootObjects().size(), 1);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+            window->showMaximized();
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
@@ -371,8 +420,9 @@ void MapViewTest::showsLocalRasterWithTouch()
         QCOMPARE(map->localRasterSource(MapView::UnderlayRaster), file);
         QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
         map->setRasterUnderlay(true);
-        map->setMapSource(MapView::OfflineVector);
-        QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+map->setMapSource(MapView::OfflineVector);
+QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+        map->setMapSource(MapView::LocalRaster);
     }
     QVERIFY(QFile::remove(path));
     MapView missing;
@@ -380,6 +430,20 @@ void MapViewTest::showsLocalRasterWithTouch()
     missingSession.restore();
     QCOMPARE(missing.mapSource(), MapView::OfflineVector);
     QVERIFY(missing.localBaseTitle().isEmpty());
+    // An unavailable removable source must survive unrelated source changes.
+    const auto replacement = directory.filePath(QStringLiteral("replacement.sqlitedb"));
+    QVERIFY(writeRasterDatabase(replacement, png, 373, 2061, 12, true));
+    QVERIFY(missing.setLocalRasterSource(MapView::OverlayRaster, QUrl::fromLocalFile(replacement)));
+    QCOMPARE(settings.value(QStringLiteral("map/localBaseSource")).toString(), path);
+    QCOMPARE(settings.value(QStringLiteral("map/localUnderlaySource")).toString(), path);
+    QVERIFY(!missing.setLocalRasterSource(MapView::OverlayRaster, QUrl::fromLocalFile(path)));
+    QCOMPARE(missing.localRasterSource(MapView::OverlayRaster), QUrl::fromLocalFile(replacement));
+    QVERIFY(writeRasterDatabase(path, png, 373, 2061, 12, true));
+    MapView reconnected;
+    MapSession reconnectedSession(reconnected, settings);
+    QCOMPARE(reconnected.localRasterSource(MapView::BaseRaster), file);
+    QCOMPARE(reconnected.localRasterSource(MapView::UnderlayRaster), file);
+    QCOMPARE(reconnected.mapSource(), MapView::LocalRaster);
 }
 
 void MapViewTest::managesOnlineRasterCatalog()
@@ -411,6 +475,8 @@ void MapViewTest::managesOnlineRasterCatalog()
     QVERIFY(!sources.install(QStringLiteral("Invalid URL")));
     QVERIFY(sources.install(QStringLiteral("Survey")));
     QCOMPARE(sources.data(sources.index(0), installedRole).toBool(), true);
+    QCOMPARE(sources.installedSources().size(), 1);
+    QCOMPARE(sources.installedSources().first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("Survey"));
     auto provider = sources.provider(QStringLiteral("Survey"));
     QVERIFY(provider);
     QCOMPARE(sources.provider(QStringLiteral("Survey")), provider);
@@ -428,6 +494,7 @@ void MapViewTest::managesOnlineRasterCatalog()
 
     OnlineRasterSources restored(installed, cache, QUrl::fromLocalFile(xml));
     QCOMPARE(restored.rowCount(), 1);
+    QCOMPARE(restored.installedSources().size(), 1);
     QCOMPARE(restored.data(restored.index(0), installedRole).toBool(), true);
     QVERIFY(restored.provider(QStringLiteral("Survey")));
     QVERIFY(writeCatalog(valid));
@@ -524,6 +591,8 @@ void MapViewTest::rendersOnlineRasterWithTouch()
         engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
         QCOMPARE(engine.rootObjects().size(), 1);
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+            window->showMaximized();
         QVERIFY(window && QTest::qWaitForWindowActive(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);

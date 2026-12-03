@@ -28,6 +28,8 @@ void MapViewTest::browsesTransitStopWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showMaximized();
     QVERIFY(QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
@@ -58,6 +60,33 @@ void MapViewTest::browsesTransitStopWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     tap(sceneCenter(stopControl()));
     QTRY_VERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
+    const auto master = [&] { return item(QStringLiteral("showTransport")); };
+    QTRY_VERIFY(master() && master()->isVisible());
+    const auto masterPoint = list->mapFromScene(sceneCenter(master()));
+    if (!list->contains(masterPoint))
+        list->setProperty("contentY", list->property("contentY").toReal() + masterPoint.y() - list->height() / 2);
+    QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(master()))));
+    tap(sceneCenter(master()));
+    QTRY_VERIFY(!map->showTransport());
+    QVERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeConfigureMap")), "trigger"));
+    waitForLayers(window);
+    QTest::qWait(1000);
+    tap(sceneCenter(map));
+    QTest::qWait(500);
+    QCOMPARE(selected.size(), 0);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
+    waitForLayers(window);
+    list = item(QStringLiteral("mapConfigurationList"));
+    QVERIFY(list);
+    QTRY_VERIFY(master() && master()->isVisible());
+    const auto restoredPoint = list->mapFromScene(sceneCenter(master()));
+    if (!list->contains(restoredPoint))
+        list->setProperty("contentY", list->property("contentY").toReal() + restoredPoint.y() - list->height() / 2);
+    QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(master()))));
+    tap(sceneCenter(master()));
+    QTRY_VERIFY(map->showTransport());
+    QVERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeConfigureMap")), "trigger"));
     waitForLayers(window);
 

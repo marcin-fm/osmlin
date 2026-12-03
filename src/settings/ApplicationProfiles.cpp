@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <utility>
 
 int ApplicationProfiles::myPlacesTab() const
 {
@@ -992,6 +993,9 @@ QStringList ApplicationProfiles::quickActions() const
                                    QStringLiteral("tracks.showhide"),
                                   QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
                                   QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
+                                  QStringLiteral("daynight.switch"), QStringLiteral("map.scroll.up"),
+                                  QStringLiteral("map.scroll.down"), QStringLiteral("map.scroll.left"), QStringLiteral("map.scroll.right"),
+                                  QStringLiteral("mapoverlay.change"), QStringLiteral("mapunderlay.change"),
                                   QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
                                   QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
                                   QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
@@ -1000,7 +1004,10 @@ QStringList ApplicationProfiles::quickActions() const
                                   QStringLiteral("location.simulation"), QStringLiteral("navigation.view.showhide")};
     QStringList result;
     const auto saved = m_settings.value(QStringLiteral("quickActions/") + m_active + QStringLiteral("/list")).toStringList();
-    for (const auto &id : saved) {
+    for (const auto &savedId : saved) {
+        const auto id = savedId == QLatin1String("change.map.orientation") ? QStringLiteral("orientation")
+            : savedId == QLatin1String("map.zoom.in") ? QStringLiteral("zoomIn")
+            : savedId == QLatin1String("map.zoom.out") ? QStringLiteral("zoomOut") : savedId;
         if (supported.contains(id) && !result.contains(id))
             result.append(id);
     }
@@ -1021,6 +1028,9 @@ bool ApplicationProfiles::addQuickAction(const QString &id)
                                    QStringLiteral("tracks.showhide"),
                                   QStringLiteral("mapstyle.change"), QStringLiteral("mapsource.change"),
                                   QStringLiteral("mapoverlay.showhide"), QStringLiteral("mapunderlay.showhide"),
+                                  QStringLiteral("daynight.switch"), QStringLiteral("map.scroll.up"),
+                                  QStringLiteral("map.scroll.down"), QStringLiteral("map.scroll.left"), QStringLiteral("map.scroll.right"),
+                                  QStringLiteral("mapoverlay.change"), QStringLiteral("mapunderlay.change"),
                                   QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
                                   QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
                                   QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
@@ -1049,7 +1059,8 @@ bool ApplicationProfiles::removeQuickAction(const QString &id)
 QStringList ApplicationProfiles::mapQuickActionChoices(const QString &id) const
 {
     if (id != QLatin1String("orientation") && id != QLatin1String("mapstyle.change")
-        && id != QLatin1String("mapsource.change") && id != QLatin1String("tracks.showhide"))
+        && id != QLatin1String("mapsource.change") && id != QLatin1String("mapoverlay.change")
+        && id != QLatin1String("mapunderlay.change") && id != QLatin1String("tracks.showhide"))
         return {};
     return m_settings.value(QStringLiteral("quickActions/%1/options/%2").arg(m_active, id)).toStringList();
 }
@@ -1057,7 +1068,8 @@ QStringList ApplicationProfiles::mapQuickActionChoices(const QString &id) const
 void ApplicationProfiles::setMapQuickActionChoices(const QString &id, const QStringList &choices)
 {
     if (id != QLatin1String("orientation") && id != QLatin1String("mapstyle.change")
-        && id != QLatin1String("mapsource.change") && id != QLatin1String("tracks.showhide"))
+        && id != QLatin1String("mapsource.change") && id != QLatin1String("mapoverlay.change")
+        && id != QLatin1String("mapunderlay.change") && id != QLatin1String("tracks.showhide"))
         return;
     auto unique = choices;
     unique.removeDuplicates();
@@ -1177,6 +1189,23 @@ void ApplicationProfiles::setGpxSimulationQuickAction(const QVariantMap &options
     emit quickActionsChanged();
 }
 
+bool ApplicationProfiles::mapQuickActionShowsDialog(const QString &id) const
+{
+    if (id != QLatin1String("mapstyle.change") && id != QLatin1String("mapsource.change")
+        && id != QLatin1String("mapoverlay.change") && id != QLatin1String("mapunderlay.change"))
+        return false;
+    return m_settings.value(QStringLiteral("quickActions/%1/dialog/%2").arg(m_active, id), false).toBool();
+}
+
+void ApplicationProfiles::setMapQuickActionShowsDialog(const QString &id, bool show)
+{
+    if (id != QLatin1String("mapstyle.change") && id != QLatin1String("mapsource.change")
+        && id != QLatin1String("mapoverlay.change") && id != QLatin1String("mapunderlay.change"))
+        return;
+    m_settings.setValue(QStringLiteral("quickActions/%1/dialog/%2").arg(m_active, id), show);
+    emit quickActionsChanged();
+}
+
 bool ApplicationProfiles::moveQuickAction(const QString &id, int offset)
 {
     auto actions = quickActions();
@@ -1263,6 +1292,71 @@ QVariantList ApplicationProfiles::widgets() const
         result.append(entry);
     }
     return result;
+}
+
+QVariantList ApplicationProfiles::widgetsForLayout(const QString &layout) const
+{
+    auto result = widgets();
+    if (layout != QLatin1String("portrait") && layout != QLatin1String("landscape"))
+        return result;
+    const auto saved = m_settings.value(widgetKey(QStringLiteral("panelOrder/") + layout)).toStringList();
+    if (saved.isEmpty())
+        return result;
+    // Replace only movable entries, preserving the positions of other widget categories.
+    QVariantList movable;
+    for (const auto &id : saved) {
+        for (const auto &entry : std::as_const(result)) {
+            const auto map = entry.toMap();
+            if (map.value(QStringLiteral("id")).toString() == id
+                && map.contains(QStringLiteral("placement")) && !movable.contains(entry))
+                movable.append(entry);
+        }
+    }
+    for (const auto &entry : std::as_const(result))
+        if (entry.toMap().contains(QStringLiteral("placement")) && !movable.contains(entry))
+            movable.append(entry);
+    int index = 0;
+    for (auto &entry : result)
+        if (entry.toMap().contains(QStringLiteral("placement")))
+            entry = movable.at(index++);
+    return result;
+}
+
+bool ApplicationProfiles::moveWidgetInPanel(const QString &id, int offset, const QString &layout)
+{
+    if (!supportsPlacement(findWidget(id)) || (offset != -1 && offset != 1)
+        || (layout != QLatin1String("portrait") && layout != QLatin1String("landscape")))
+        return false;
+    const auto entries = widgetsForLayout(layout);
+    QStringList order;
+    QString panel;
+    for (const auto &entry : entries) {
+        const auto map = entry.toMap();
+        if (map.contains(QStringLiteral("placement"))) {
+            order.append(map.value(QStringLiteral("id")).toString());
+            if (order.last() == id)
+                panel = map.value(QStringLiteral("placement")).toString();
+        }
+    }
+    const int from = order.indexOf(id);
+    for (int to = from + offset; to >= 0 && to < order.size(); to += offset) {
+        const auto other = order.at(to);
+        const auto key = widgetKey(QStringLiteral("placement/") + other);
+        const auto stored = m_settings.value(key).toString();
+        const auto placement = validPlacement(stored) ? stored : QStringLiteral("right");
+        if (placement == panel) {
+            order.swapItemsAt(from, to);
+            const auto orderKey = widgetKey(QStringLiteral("panelOrder/") + layout);
+            const auto saved = m_settings.value(orderKey).toStringList();
+            for (const auto &unknown : saved)
+                if (!findWidget(unknown))
+                    order.append(unknown);
+            m_settings.setValue(orderKey, order);
+            emit widgetsChanged();
+            return true;
+        }
+    }
+    return false;
 }
 
 bool ApplicationProfiles::setWidgetVisible(const QString &id, bool visible)
@@ -1421,6 +1515,7 @@ void ApplicationProfiles::cycleZoomWidgetMode()
 void ApplicationProfiles::resetWidgets()
 {
     m_settings.remove(widgetKey(QStringLiteral("order")));
+    m_settings.remove(widgetKey(QStringLiteral("panelOrder")));
     m_settings.remove(widgetKey(QStringLiteral("hidden")));
     m_settings.remove(widgetKey(QStringLiteral("enabled")));
     m_settings.remove(widgetKey(QStringLiteral("placement")));

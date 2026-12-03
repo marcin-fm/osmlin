@@ -212,7 +212,8 @@ int main(int argc, char **argv)
             return false;
         }
         const QFileInfo file(localUrl.toLocalFile());
-        if (file.suffix().compare(QLatin1String("gpx"), Qt::CaseInsensitive) == 0)
+        const auto suffix = file.suffix().toLower();
+        if (suffix == u"gpx" || suffix == u"kml" || suffix == u"kmz")
             trackFiles.append(localUrl);
         else if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
             travelBooks.append(localUrl);

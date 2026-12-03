@@ -42,6 +42,56 @@ Kirigami.ScrollablePage {
     }
 
     QQC.Dialog {
+        id: poiFiltersDialog
+        objectName: "poiFiltersDialog"
+        title: qsTr("POI filters")
+        modal: true
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        height: Math.min(implicitHeight, page.height - 2 * Kirigami.Units.largeSpacing)
+        standardButtons: QQC.Dialog.Close
+        contentItem: ListView {
+            objectName: "poiFiltersList"
+            implicitHeight: contentHeight
+            clip: true
+            model: page.mapView.search.categories
+            delegate: QQC.CheckDelegate {
+                required property var modelData
+                width: ListView.view.width
+                objectName: "poiFilter-" + modelData.key
+                text: modelData.title
+                checked: page.mapView.poiFilters.includes(modelData.key)
+                onToggled: page.mapView.setPoiFilter(modelData.key, checked)
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: poiCategoriesDialog
+        objectName: "poiCategoriesDialog"
+        title: qsTr("POI categories")
+        modal: true
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        height: Math.min(implicitHeight, page.height - 2 * Kirigami.Units.largeSpacing)
+        standardButtons: QQC.Dialog.Close
+        contentItem: ListView {
+            objectName: "poiCategoriesList"
+            implicitHeight: contentHeight
+            clip: true
+            model: page.mapView.search.filterableCategories()
+            delegate: QQC.CheckDelegate {
+                required property var modelData
+                width: ListView.view.width
+                objectName: "poiCategoryChoice-" + modelData.key
+                text: modelData.title
+                checked: page.mapView.poiCategories.includes(modelData.key)
+                onToggled: page.mapView.setPoiCategory(modelData.key, checked)
+            }
+        }
+    }
+
+    QQC.Dialog {
         id: mapMode
         objectName: "mapModeDialog"
         title: qsTr("Map mode")
@@ -1022,6 +1072,10 @@ Kirigami.ScrollablePage {
             { section: qsTr("Show on map"), name: qsTr("Food and drink"), category: "sustenance" },
             { section: qsTr("Show on map"), name: qsTr("Shopping"), category: "shop" },
             { section: qsTr("Show on map"), name: qsTr("Tourism"), category: "tourism" },
+            { section: qsTr("Show on map"), poiCategories: true },
+            { section: qsTr("Show on map"), poiFilters: true },
+            { section: qsTr("Show on map"), poiLabels: true },
+            { section: qsTr("Show on map"), transportMaster: true },
             { section: qsTr("Show on map"), wikipedia: true },
             { section: qsTr("Show on map"), name: qsTr("Transport stops"), attribute: "transportStops" },
             { section: qsTr("Show on map"), name: qsTr("Transport lines"), attributeGroup: "transport" },
@@ -1089,6 +1143,14 @@ Kirigami.ScrollablePage {
                     return wikipediaEntry
                 if (modelData.attributeGroup === "depth")
                     return depthContoursEntry
+                if (modelData.poiCategories)
+                    return poiCategoriesEntry
+                if (modelData.poiFilters)
+                    return poiFiltersEntry
+                if (modelData.poiLabels)
+                    return poiLabelsEntry
+                if (modelData.transportMaster)
+                    return transportMasterEntry
                 if (modelData.attributeGroup)
                     return attributeGroupEntry
                 if (modelData.mapMode)
@@ -1366,6 +1428,44 @@ Kirigami.ScrollablePage {
                             : qsTr("Wikipedia languages: %1").arg(page.mapView.wikipediaLanguages.join(", "))
                         onClicked: wikipediaLanguages.open()
                     }
+                }
+            }
+
+            Component {
+                id: transportMasterEntry
+                QQC.CheckDelegate {
+                    objectName: "showTransport"
+                    text: qsTr("Transport")
+                    checked: page.mapView.showTransport
+                    onToggled: page.mapView.showTransport = checked
+                }
+            }
+
+            Component {
+                id: poiLabelsEntry
+                QQC.CheckDelegate {
+                    objectName: "showPoiLabels"
+                    text: qsTr("POI labels")
+                    checked: page.mapView.showPoiLabels
+                    onToggled: page.mapView.showPoiLabels = checked
+                }
+            }
+
+            Component {
+                id: poiFiltersEntry
+                QQC.ItemDelegate {
+                    objectName: "openPoiFilters"
+                    text: qsTr("POI filters")
+                    onClicked: poiFiltersDialog.open()
+                }
+            }
+
+            Component {
+                id: poiCategoriesEntry
+                QQC.ItemDelegate {
+                    objectName: "openPoiCategories"
+                    text: qsTr("More POI categories")
+                    onClicked: poiCategoriesDialog.open()
                 }
             }
 

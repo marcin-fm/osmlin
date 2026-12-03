@@ -4,6 +4,7 @@
 <context><name>Main</name>
 <message><source>Search</source><translation>Rechercher</translation></message>
 <message><source>Configure map</source><translation>Configurer la carte</translation></message>
+<message><source>Open navigation view</source><translation>Ouvrir la vue de navigation</translation></message>
 <message><source>My Places</source><translation>Mes lieux</translation></message>
 <message><source>Plan a route</source><translation>Planifier un itinéraire</translation></message>
 <message><source>Directions</source><translation>Itinéraire</translation></message>
@@ -62,6 +63,7 @@
 <message><source>Copy name</source><translation>Copier le nom</translation></message>
 <message><source>Copy address</source><translation>Copier l’adresse</translation></message>
 <message><source>Copy coordinates</source><translation>Copier les coordonnées</translation></message>
+<message><source>Copy opening hours</source><translation>Copier les horaires d’ouverture</translation></message>
 <message><source>Copy geo link</source><translation>Copier le lien géographique</translation></message>
 <message><source>Copy map link</source><translation>Copier le lien de la carte</translation></message>
 </context>
@@ -89,5 +91,21 @@
 <message><source>Tile cache: %1 / %2 KiB (memory only)</source><translation>Cache des tuiles : %1 / %2 Kio (en mémoire uniquement)</translation></message>
 <message><source>A Mapillary access token is required. Set OSMLIN_MAPILLARY_ACCESS_TOKEN before starting osmlin.</source><translation>Un jeton d’accès Mapillary est nécessaire. Définissez OSMLIN_MAPILLARY_ACCESS_TOKEN avant de lancer osmlin.</translation></message>
 <message><source>Enter valid dates with the start on or before the end.</source><translation>Saisissez des dates valides. La date de début ne doit pas être postérieure à la date de fin.</translation></message>
+</context>
+<context><name>RoutePanel</name>
+<message><source>Resume saved navigation?</source><translation>Reprendre le guidage enregistré ?</translation></message>
+<message><source>You have arrived.</source><translation>Vous êtes arrivé.</translation></message>
+<message><source>Next maneuver: %1, %2</source><translation>Prochaine manœuvre : %1, %2</translation></message>
+<message><source>Next maneuver: %1</source><translation>Prochaine manœuvre : %1</translation></message>
+<message><source>Following maneuver: %1, %2</source><translation>Manœuvre suivante : %1, %2</translation></message>
+<message><source>Following maneuver: %1</source><translation>Manœuvre suivante : %1</translation></message>
+</context>
+<context><name>TracksPage</name>
+<message><source>Import tracks…</source><translation>Importer des traces…</translation></message>
+<message><source>Import track</source><translation>Importer une trace</translation></message>
+<message><source>Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</source><translation>Fichiers de traces (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)</translation></message>
+</context>
+<context><name>Tracks</name>
+<message><source>Could not import the KML or KMZ file.</source><translation>Impossible d’importer le fichier KML ou KMZ.</translation></message>
 </context>
 </TS>
