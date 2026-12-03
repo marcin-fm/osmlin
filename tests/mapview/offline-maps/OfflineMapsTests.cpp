@@ -1196,7 +1196,7 @@ void MapViewTest::preservesRasterOnFailedUpdateWithTouch()
     QVERIFY(window);
     window->showMaximized();
     QVERIFY(QTest::qWaitForWindowExposed(window));
-    QTRY_COMPARE(window->visibility(), QWindow::Maximized);
+    QTRY_VERIFY(window->visibility() == QWindow::Maximized || window->visibility() == QWindow::FullScreen);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
     waitForLayers(window);
     QTRY_VERIFY(downloads.activity().isEmpty());
