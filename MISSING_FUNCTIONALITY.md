@@ -106,7 +106,7 @@ The source-port phase is complete when every item is checked and the final pass 
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [ ] Add remaining map style, orientation and layer actions.
     - [ ] Add remaining navigation destination, pause/resume and voice actions.
-    - [ ] Add remaining favorite, marker and track actions.
+    - [x] Add remaining favorite, marker and track actions.
   - [ ] Complete development-plugin FPS and zoom widgets where not yet integrated.
 
 ## Travel, Wikipedia and planning
