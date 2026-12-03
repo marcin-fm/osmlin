@@ -23,6 +23,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -1112,7 +1113,27 @@ void MapViewTest::activatesNewDownloadOnPhone()
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(archive));
     QVERIFY(downloads.installedMaps().isEmpty());
     QQmlApplicationEngine engine;
+    QQmlComponent notifications(&engine);
+    notifications.setData(R"(
+        import QtQml
+        QtObject {
+            property string resultTitle
+            property string resultText
+            signal available()
+            signal unavailable(string message)
+            signal action(string operation, string actionName)
+            function update(operation, title, text, actions, progress) {}
+            function remove(operation) {}
+            function showResult(title, text) {
+                resultTitle = title
+                resultText = text
+            }
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> notificationFixture(notifications.create());
+    QVERIFY2(notificationFixture, qPrintable(notifications.errorString()));
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("backgroundNotifications"), QVariant::fromValue(notificationFixture.get())},
                                  {QStringLiteral("startupMaps"), QVariantList{testMap()}},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -1153,9 +1174,16 @@ void MapViewTest::activatesNewDownloadOnPhone()
     tap(sceneItem(window->contentItem(), QStringLiteral("offlineMapType0")));
     QTRY_COMPARE(downloads.catalogType(), int(MapCatalog::Type::Standard));
     QTRY_VERIFY(row() && row()->isEnabled() && row()->isVisible());
+    connect(&downloads, &MapDownloads::stateChanged, window, [&] {
+        if (downloads.canCancel())
+            window->hide();
+    });
     tap(row());
     const auto installed = QUrl::fromLocalFile(directory.filePath(QStringLiteral("New_region.obf")));
     QTRY_COMPARE(downloads.installedMaps(), QList<QUrl>{installed});
+    QTRY_COMPARE(notificationFixture->property("resultTitle").toString(), QStringLiteral("Download complete"));
+    QVERIFY(notificationFixture->property("resultText").toString().isEmpty());
+    QTRY_VERIFY(QTest::qWaitForWindowExposed(window));
 
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction")), "trigger"));
     waitForLayers(window);
