@@ -971,33 +971,33 @@ void MapViewTest::speaksRouteWarnings()
     planner.setProfile(QStringLiteral("car"));
     planner.setVoiceMuted(false);
     planner.setSpokenWarning(RoutePlanner::TrafficWarnings, true);
-    planner.m_route.alarms = {{Stop, 1, 1}, {SpeedCamera, 2, 2}, {Tunnel, 3, 4}};
+    planner.m_route.alarms = {{AlarmType::Stop, 1, 1}, {AlarmType::SpeedCamera, 2, 2}, {AlarmType::Tunnel, 3, 4}};
     planner.resetRouteWarnings();
     planner.announceWarnings(progress, fix);
     QCOMPARE(speech.count(), 1);
     const auto combined = speech.takeFirst().first().toString();
-    QVERIFY(combined.contains(RouteProvider::alarmName(Stop)));
-    QVERIFY(combined.contains(RouteProvider::alarmName(SpeedCamera)));
-    QVERIFY(combined.contains(RouteProvider::alarmName(Tunnel)));
+    QVERIFY(combined.contains(RouteProvider::alarmName(AlarmType::Stop)));
+    QVERIFY(combined.contains(RouteProvider::alarmName(AlarmType::SpeedCamera)));
+    QVERIFY(combined.contains(RouteProvider::alarmName(AlarmType::Tunnel)));
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
 
     // Invalid native alarm boundaries must not prevent later valid warnings.
-    planner.m_route.alarms = {{Hazard, -1, 1}, {Hazard, 2, 99}, {Stop, 1, 1}};
+    planner.m_route.alarms = {{AlarmType::Hazard, -1, 1}, {AlarmType::Hazard, 2, 99}, {AlarmType::Stop, 1, 1}};
     planner.resetRouteWarnings();
     planner.announceWarnings(progress, fix);
     QCOMPARE(speech.count(), 1);
-    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(Stop)));
+    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(AlarmType::Stop)));
 
     // Close hazards of the same kind are deduplicated; a different kind is not.
-    planner.m_route.alarms = {{Hazard, 1, 1}, {Hazard, 2, 2}, {TrafficCalming, 2, 2}};
+    planner.m_route.alarms = {{AlarmType::Hazard, 1, 1}, {AlarmType::Hazard, 2, 2}, {AlarmType::TrafficCalming, 2, 2}};
     planner.resetRouteWarnings();
     fix.setAttribute(QGeoPositionInfo::GroundSpeed, 40);
     planner.announceWarnings(progress, fix);
     QCOMPARE(speech.count(), 1);
     const auto closeWarnings = speech.takeFirst().first().toString();
-    QCOMPARE(closeWarnings.count(RouteProvider::alarmName(Hazard)), 1);
-    QVERIFY(closeWarnings.contains(RouteProvider::alarmName(TrafficCalming)));
+    QCOMPARE(closeWarnings.count(RouteProvider::alarmName(AlarmType::Hazard)), 1);
+    QVERIFY(closeWarnings.contains(RouteProvider::alarmName(AlarmType::TrafficCalming)));
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
 }
