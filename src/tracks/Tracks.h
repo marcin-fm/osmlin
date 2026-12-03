@@ -46,6 +46,17 @@ public:
         QList<double> speeds;
         QList<quint32> colors;
         QList<double> elevations;
+        QMap<QString, QList<double>> sensorValues;
+        QList<quint32> wallColors;
+        bool showArrows = false;
+        bool start = false;
+        bool finish = false;
+        QString visualization;
+        QString lineStyle;
+        QString linePosition;
+        QString wallColor;
+        double exaggeration = 1;
+        double fixedHeight = 1000;
     };
 
     struct Waypoint {

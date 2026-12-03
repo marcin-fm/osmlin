@@ -1389,7 +1389,8 @@ private:
 
     void addLine(const std::shared_ptr<OsmAnd::VectorLinesCollection> &collection,
                  const QList<QPointF> &path, quint32 fill, quint32 outline, double width, int order,
-                 bool dashed = false, const QList<quint32> &colors = {})
+                 bool dashed = false, const QList<quint32> &colors = {}, bool arrows = false,
+                 const Tracks::Segment *track = nullptr)
     {
         QList<OsmAnd::PointI> points;
         points.reserve(path.size());
@@ -1406,13 +1407,58 @@ private:
             .setOutlineWidth(outline ? lineScale : 0)
             .setFillColor(OsmAnd::FColorARGB(fill))
             .setOutlineColor(OsmAnd::FColorARGB(outline));
-        if (dashed)
+        if (dashed || (track && track->lineStyle == QStringLiteral("dashed")))
             builder.setLineDash({4 * lineScale, 4 * lineScale});
+        else if (track && track->lineStyle == QStringLiteral("dotted"))
+            builder.setLineDash({lineScale, 3 * lineScale});
+        if (arrows) {
+            const int size = qMax(1, qRound(16 * m_scale));
+            QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(Qt::white, qMax(1.0, 2.0 * m_scale), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.drawPolyline(QPolygonF{QPointF(size * .25, size * .7), QPointF(size * .5, size * .35),
+                                           QPointF(size * .75, size * .7)});
+            painter.end();
+            builder.setPathIcon(symbolImage(image)).setPathIconStep(48 * m_scale).setShouldShowArrows(true);
+        }
         if (colors.size() == points.size()) {
             QList<OsmAnd::FColorARGB> mapping;
             for (const auto color : colors)
                 mapping.append(OsmAnd::FColorARGB(color));
             builder.setColorizationMapping(mapping).setColorizationScheme(1);
+        }
+        if (track && !track->visualization.isEmpty()) {
+            QList<float> heights;
+            const auto values = track->visualization == QStringLiteral("speed") ? track->speeds
+                : track->visualization == QStringLiteral("altitude") ? track->elevations
+                : track->sensorValues.value(track->visualization);
+            for (int i = 0; i < points.size(); ++i) {
+                double height = track->visualization == QStringLiteral("fixed_height") ? track->fixedHeight
+                    : i < values.size() && std::isfinite(values.at(i)) ? values.at(i) : 0;
+                if (track->visualization == QStringLiteral("speed"))
+                    height *= 10;
+                heights.append(float(height));
+            }
+            const QColor color = QColor::fromRgba(fill);
+            const float alpha = color.alphaF();
+            const auto wall = track->wallColor;
+            if (track->wallColors.size() == points.size()) {
+                QList<OsmAnd::FColorARGB> mapping;
+                for (const auto color : track->wallColors)
+                    mapping.append(OsmAnd::FColorARGB(color));
+                builder.setOutlineColorizationMapping(mapping).setColorizationScheme(1);
+            }
+            const float nearAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("upward_gradient") ? 0 : alpha;
+            const float farAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("downward_gradient") ? 0 : alpha;
+            builder.setHeights(heights)
+                .setElevationScaleFactor(track->exaggeration)
+                .setElevatedLineVisibility(track->linePosition != QStringLiteral("bottom"))
+                .setSurfaceLineVisibility(track->linePosition != QStringLiteral("top"))
+                .setOutlineWidth(width * lineScale / 2)
+                .setNearOutlineColor(OsmAnd::FColorARGB(nearAlpha, color.redF(), color.greenF(), color.blueF()))
+                .setFarOutlineColor(OsmAnd::FColorARGB(farAlpha, color.redF(), color.greenF(), color.blueF()));
         }
         builder.buildAndAddToCollection(collection);
     }
@@ -1533,9 +1579,19 @@ private:
             m_renderer->removeSymbolsProvider(m_trackLines);
             m_trackLines.reset();
         }
+        if (m_trackEndpoints) {
+            m_renderer->removeSymbolsProvider(m_trackEndpoints);
+            m_trackEndpoints.reset();
+        }
         if (m_tracks.isEmpty())
             return;
-        m_trackLines = std::make_shared<OsmAnd::VectorLinesCollection>();
+        const bool raised = std::any_of(m_tracks.cbegin(), m_tracks.cend(), [](const Tracks::Segment &segment) {
+            return !segment.visualization.isEmpty();
+        });
+        // Core adds and removes its flat elevation provider with volumetric
+        // collections, while retaining any provider backed by heightmap data.
+        m_trackLines = std::make_shared<OsmAnd::VectorLinesCollection>(raised);
+        m_trackEndpoints = std::make_shared<OsmAnd::MapMarkersCollection>();
         int order = -50000;
         QHash<QString, QPair<quint32, float>> styles;
         for (const auto &segment : std::as_const(m_tracks)) {
@@ -1544,9 +1600,23 @@ private:
                 style = styles.insert(segment.width, trackStyle(segment.width, zoom));
             const auto [color, width] = style.value();
             addLine(m_trackLines, segment.points, segment.color ? segment.color : color, 0, width, order++,
-                    false, segment.colors);
+                    false, segment.colors, segment.showArrows, &segment);
+            if (!segment.points.isEmpty()) {
+                for (const bool start : {true, false}) {
+                    if (!(start ? segment.start : segment.finish))
+                        continue;
+                    const auto point = start ? segment.points.first() : segment.points.last();
+                    OsmAnd::MapMarkerBuilder().setMarkerId(order++).setBaseOrder(-50001)
+                        .setPosition(OsmAnd::Utilities::convertLatLonTo31({point.y(), point.x()}))
+                        .setPinIcon(placePin(m_scale, start ? QColor("#2eaa54") : QColor("#d43535")))
+                        .setPinIconVerticalAlignment(OsmAnd::MapMarker::CenterVertical)
+                        .setPinIconHorisontalAlignment(OsmAnd::MapMarker::CenterHorizontal)
+                        .buildAndAddToCollection(m_trackEndpoints);
+                }
+            }
         }
         m_renderer->addSymbolsProvider(m_trackLines);
+        m_renderer->addSymbolsProvider(m_trackEndpoints);
     }
 
     QPair<quint32, float> transitStyle(const RouteProvider::TransitLeg &leg, int zoom) const
@@ -2663,6 +2733,7 @@ private:
     float m_viewportElevation = 90;
     QSize m_viewportSize;
     std::shared_ptr<OsmAnd::VectorLinesCollection> m_trackLines;
+    std::shared_ptr<OsmAnd::MapMarkersCollection> m_trackEndpoints;
     int m_trackZoom = -1;
     QList<Tracks::Segment> m_tracks;
     quint64 m_tracksRevision = 0;

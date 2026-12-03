@@ -184,6 +184,7 @@ private slots:
     void speedGradientPersistence();
     void colorsTracksBySpeedWithTouch();
     void elevationGradientPersistence();
+    void rendersRaisedTrackAndRestoresFlatLine();
     void colorsTracksByElevationWithTouch();
     void sortsSavedTracksWithTouch();
     void managesPhysicalTrackFolders();
