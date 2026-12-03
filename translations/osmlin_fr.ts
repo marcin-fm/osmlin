@@ -39,6 +39,16 @@
 <message><source>Translations are incomplete. Untranslated text appears in English.</source><translation>Les traductions sont incomplètes. Le texte non traduit s’affiche en anglais.</translation></message>
 <message><source>Restart osmlin to apply the display language.</source><translation>Redémarrez osmlin pour appliquer la langue d’affichage.</translation></message>
 </context>
+<context><name>ConfigureMapPage</name>
+<message><source>Depth contours</source><translation>Courbes de profondeur</translation></message>
+<message><source>Depth contour settings</source><translation>Paramètres des courbes de profondeur</translation></message>
+<message><source>Settings</source><translation>Paramètres</translation></message>
+</context>
+
+<context><name>MapRenderAttributesDialog</name>
+<message><source>Depth contours</source><translation>Courbes de profondeur</translation></message>
+</context>
+
 <context><name>RecordingDialog</name>
 <message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>%n point enregistré</numerusform><numerusform>%n points enregistrés</numerusform></translation></message>
 </context>

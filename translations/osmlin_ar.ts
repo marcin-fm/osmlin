@@ -39,6 +39,16 @@
 <message><source>Translations are incomplete. Untranslated text appears in English.</source><translation>الترجمات غير مكتملة. يظهر النص غير المترجم باللغة الإنجليزية.</translation></message>
 <message><source>Restart osmlin to apply the display language.</source><translation>أعِد تشغيل osmlin لتطبيق لغة العرض.</translation></message>
 </context>
+<context><name>ConfigureMapPage</name>
+<message><source>Depth contours</source><translation>خطوط العمق</translation></message>
+<message><source>Depth contour settings</source><translation>إعدادات خطوط العمق</translation></message>
+<message><source>Settings</source><translation>إعدادات</translation></message>
+</context>
+
+<context><name>MapRenderAttributesDialog</name>
+<message><source>Depth contours</source><translation>خطوط العمق</translation></message>
+</context>
+
 <context><name>RecordingDialog</name>
 <message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>لم تُسجّل أي نقطة</numerusform><numerusform>سُجّلت نقطة واحدة</numerusform><numerusform>سُجّلت نقطتان</numerusform><numerusform>سُجّلت %n نقاط</numerusform><numerusform>سُجّلت %n نقطة</numerusform><numerusform>سُجّلت %n نقطة</numerusform></translation></message>
 </context>
