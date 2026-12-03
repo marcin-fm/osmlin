@@ -65,21 +65,30 @@ QQC.Pane {
                 text: qsTr("You have arrived.")
                 Layout.fillWidth: true
             }
-            RowLayout {
+            QQC.Label {
+                text: panel.planner.arrivalError
+                visible: text.length > 0
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            ColumnLayout {
                 Layout.fillWidth: true
                 QQC.Button {
                     objectName: "finishArrival"
                     text: qsTr("Finish navigation")
+                    Layout.fillWidth: true
                     onClicked: panel.planner.finishArrival()
                 }
                 QQC.Button {
                     objectName: "continueAfterArrival"
                     text: qsTr("Continue")
+                    Layout.fillWidth: true
                     onClicked: panel.planner.continueAfterArrival()
                 }
                 QQC.Button {
                     objectName: "recalculateAfterArrival"
                     text: qsTr("Recalculate")
+                    Layout.fillWidth: true
                     onClicked: panel.planner.recalculateAfterArrival()
                 }
             }
@@ -92,6 +101,7 @@ QQC.Pane {
         }
         RowLayout {
             Layout.fillWidth: true
+            visible: !panel.planner.arrivalPending
 
             QQC.ComboBox {
                 id: routeProfile
@@ -411,7 +421,8 @@ QQC.Pane {
 
         Flow {
             Layout.fillWidth: true
-            visible: panel.planner.state === RoutePlanner.Ready || panel.planner.state === RoutePlanner.Failed
+            visible: !panel.planner.arrivalPending
+                     && (panel.planner.state === RoutePlanner.Ready || panel.planner.state === RoutePlanner.Failed)
             spacing: Kirigami.Units.smallSpacing
 
             QQC.Button {

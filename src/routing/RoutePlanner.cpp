@@ -112,6 +112,20 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent)
         if (m_discardCalculation)
             return;
 
+        if (m_arrivalRouteBeforeRecalculation) {
+            const auto result = m_worker.result();
+            if (!result.error.isEmpty()) {
+                m_route = std::move(*m_arrivalRouteBeforeRecalculation);
+                m_arrivalRouteBeforeRecalculation.reset();
+                m_resuming = false;
+                m_arrivalError = result.error;
+                setState(Ready);
+                emit routeChanged();
+                setArrivalPending(true);
+                return;
+            }
+            m_arrivalRouteBeforeRecalculation.reset();
+        }
         if (m_rerouting) {
             finishReroute(m_worker.result());
             return;
@@ -1681,6 +1695,8 @@ void RoutePlanner::pauseGuidance()
 
 void RoutePlanner::stopGuidance()
 {
+    m_arrivalRouteBeforeRecalculation.reset();
+    m_arrivalError.clear();
     setArrivalPending(false);
     m_resumePending = false;
     m_resumeRequested = false;
@@ -1735,6 +1751,7 @@ void RoutePlanner::finishArrival()
 
 void RoutePlanner::continueAfterArrival()
 {
+    m_arrivalError.clear();
     setArrivalPending(false);
 }
 
@@ -1742,6 +1759,8 @@ void RoutePlanner::recalculateAfterArrival()
 {
     if (!m_arrivalPending || (!m_destinationSet && !followingTrack()) || !m_latestFix.isValid())
         return;
+    m_arrivalError.clear();
+    m_arrivalRouteBeforeRecalculation = m_route;
     setArrivalPending(false);
     if (followingTrack())
         m_trackStart = m_latestFix;
@@ -1877,6 +1896,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     if (m_passedStops != previousPassedStops) {
         emit nextTargetChanged();
         emit stopsChanged();
+        emit intermediateArrived();
     }
     // Stops are stored as coordinates only, so there is no speakable point name.
     // Combine simultaneous arrivals: stopping speech for the destination or a
