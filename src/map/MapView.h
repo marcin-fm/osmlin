@@ -133,6 +133,8 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(bool hasDepthMaps READ hasDepthMaps NOTIFY openedMapsChanged FINAL)
     Q_PROPERTY(QStringList poiCategories READ poiCategories WRITE setPoiCategories NOTIFY poiCategoriesChanged FINAL)
     Q_PROPERTY(QStringList poiFilters READ poiFilters WRITE setPoiFilters NOTIFY poiFiltersChanged FINAL)
+    Q_PROPERTY(bool showPoiLabels READ showPoiLabels WRITE setShowPoiLabels NOTIFY showPoiLabelsChanged FINAL)
+    Q_PROPERTY(bool showTransport READ showTransport WRITE setShowTransport NOTIFY showTransportChanged FINAL)
     Q_PROPERTY(bool showWikipedia READ showWikipedia WRITE setShowWikipedia NOTIFY showWikipediaChanged FINAL)
     Q_PROPERTY(QStringList wikipediaLanguages READ wikipediaLanguages WRITE setWikipediaLanguages NOTIFY wikipediaLanguagesChanged FINAL)
     Q_PROPERTY(bool wikipediaEnabled READ wikipediaEnabled WRITE setWikipediaEnabled NOTIFY wikipediaEnabledChanged FINAL)
@@ -352,6 +354,10 @@ public:
     QStringList poiFilters() const { return m_poiFilters; }
     void setPoiFilters(const QStringList &filters);
     Q_INVOKABLE void setPoiFilter(const QString &filter, bool enabled);
+    bool showPoiLabels() const { return m_showPoiLabels; }
+    void setShowPoiLabels(bool show);
+    bool showTransport() const { return m_showTransport; }
+    void setShowTransport(bool show);
     bool showWikipedia() const;
     void setShowWikipedia(bool show);
     QStringList wikipediaLanguages() const;
@@ -492,6 +498,8 @@ signals:
     void topographyEnabledChanged();
     void poiCategoriesChanged();
     void poiFiltersChanged();
+    void showPoiLabelsChanged();
+    void showTransportChanged();
     void showWikipediaChanged();
     void wikipediaLanguagesChanged();
     void wikipediaEnabledChanged();
@@ -736,6 +744,8 @@ private:
     QStringList m_poiCategories;
     QStringList m_poiFilters;
     quint64 m_poiFilterRevision = 0;
+    bool m_showPoiLabels = false;
+    bool m_showTransport = true;
     bool m_showWikipedia = false;
     QStringList m_wikipediaLanguages;
     bool m_wikipediaEnabled = true;

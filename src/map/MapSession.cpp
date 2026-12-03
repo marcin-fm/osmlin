@@ -351,12 +351,20 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
     });
     const auto restorePoiFilters = [this, appearanceKey] {
         m_map.setPoiFilters(m_settings.value(appearanceKey() + QStringLiteral("poiFilters")).toStringList());
+        m_map.setShowPoiLabels(m_settings.value(appearanceKey() + QStringLiteral("showPoiLabels"), false).toBool());
+        m_map.setShowTransport(m_settings.value(appearanceKey() + QStringLiteral("showTransport"), true).toBool());
     };
     restorePoiFilters();
     if (profiles)
         connect(profiles, &ApplicationProfiles::activeChanged, this, restorePoiFilters);
     connect(&m_map, &MapView::poiFiltersChanged, this, [this, appearanceKey] {
         m_settings.setValue(appearanceKey() + QStringLiteral("poiFilters"), m_map.poiFilters());
+    });
+    connect(&m_map, &MapView::showPoiLabelsChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("showPoiLabels"), m_map.showPoiLabels());
+    });
+    connect(&m_map, &MapView::showTransportChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("showTransport"), m_map.showTransport());
     });
     const auto restoreWikipedia = [this, appearanceKey] {
         m_map.setShowWikipedia(m_settings.value(appearanceKey() + QStringLiteral("showWikipedia")).toBool());

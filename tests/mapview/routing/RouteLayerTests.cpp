@@ -113,6 +113,10 @@ void MapViewTest::configuresRouteLayers()
     {
         MapView map;
         MapSession session(map, stored, &profiles);
+        map.setShowPoiLabels(true);
+        map.setRenderOption(QStringLiteral("transportStops"), true);
+        map.setShowTransport(false);
+        QVERIFY(map.renderOptions().contains(QStringLiteral("transportStops")));
         QVERIFY(map.setRouteLayerEnabled(hiking, true));
         QVERIFY(map.setRouteLayerOption(hiking, hikingNodes));
         QVERIFY(map.setRouteClassEnabled(classId, false));
@@ -128,6 +132,14 @@ void MapViewTest::configuresRouteLayers()
         QVERIFY(map.setRouteLayerEnabled(hiking, false));
     }
     MapView reopened;
+    {
+        MapSession session(reopened, stored, &profiles);
+        QVERIFY(reopened.showPoiLabels());
+        QVERIFY(!reopened.showTransport());
+        QVERIFY(reopened.renderOptions().contains(QStringLiteral("transportStops")));
+        reopened.setShowTransport(true);
+        QVERIFY(reopened.renderOptions().contains(QStringLiteral("transportStops")));
+    }
     MapSession session(reopened, stored, &profiles);
     QVERIFY(reopened.routeLayerSettings().value(QStringLiteral("enabled")).toStringList().isEmpty());
     QVERIFY(reopened.setRouteLayerEnabled(hiking, true));

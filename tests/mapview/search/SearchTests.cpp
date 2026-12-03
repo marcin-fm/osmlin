@@ -1924,6 +1924,7 @@ void MapViewTest::selectsMapPoiWithTouch()
     QCOMPARE(settings.value(QStringLiteral("map/appearance/default/poiFilters")).toStringList(), map->poiFilters());
     QVERIFY(QMetaObject::invokeMethod(filtersDialog, "close"));
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close);
     QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
@@ -1940,7 +1941,6 @@ void MapViewTest::selectsMapPoiWithTouch()
     QVERIFY2(name.contains(QStringLiteral("Biergarten"), Qt::CaseInsensitive), qPrintable(description));
     QVERIFY(QLineF(panel->property("location").toPointF(), location).length() < 0.00005);
     saveScreenshot(window, QStringLiteral("phone-map-poi.png"));
-
     OsmAnd::Amenity contact(nullptr);
     const auto phone = QStringLiteral("+1 234");
     contact.decodedValuesOverride.insert(QStringLiteral("phone"), phone);
@@ -1954,4 +1954,39 @@ void MapViewTest::selectsMapPoiWithTouch()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), phone);
     QTest::touchEvent(window, touch).release(0, position, window);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
+    waitForLayers(window);
+    close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close);
+    QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+    waitForLayers(window);
+    QTest::qWait(1500);
+    const auto withoutLabels = mapImage(window);
+    saveScreenshot(window, QStringLiteral("phone-map-poi-no-labels.png"));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
+    waitForLayers(window);
+    configList = sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    QVERIFY(configList);
+    const auto newEntries = configList->property("model").toList();
+    int labelIndex = 0;
+    while (labelIndex < newEntries.size() && !newEntries.at(labelIndex).toMap().value(QStringLiteral("poiLabels")).toBool())
+        ++labelIndex;
+    QVERIFY(labelIndex < newEntries.size());
+    QVERIFY(QMetaObject::invokeMethod(configList, "positionViewAtIndex", Q_ARG(int, labelIndex), Q_ARG(int, 2)));
+    window->grabWindow();
+    auto *labels = sceneItem(window->contentItem(), QStringLiteral("showPoiLabels"));
+    QTRY_VERIFY(labels && labels->isVisible());
+    tap(sceneCenter(labels));
+    QTRY_VERIFY(map->showPoiLabels());
+    QCOMPARE(settings.value(QStringLiteral("map/appearance/default/showPoiLabels")).toBool(), true);
+    close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(close);
+    QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+    waitForLayers(window);
+    QTest::qWait(1500);
+    const auto withLabels = mapImage(window);
+    QVERIFY(!withoutLabels.isNull());
+    QVERIFY(!withLabels.isNull());
+    QVERIFY(withLabels != withoutLabels);
+    saveScreenshot(window, QStringLiteral("phone-map-poi-labels.png"));
 }

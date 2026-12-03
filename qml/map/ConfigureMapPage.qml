@@ -1050,6 +1050,8 @@ Kirigami.ScrollablePage {
             { section: qsTr("Show on map"), name: qsTr("Tourism"), category: "tourism" },
             { section: qsTr("Show on map"), poiCategories: true },
             { section: qsTr("Show on map"), poiFilters: true },
+            { section: qsTr("Show on map"), poiLabels: true },
+            { section: qsTr("Show on map"), transportMaster: true },
             { section: qsTr("Show on map"), wikipedia: true },
             { section: qsTr("Show on map"), name: qsTr("Transport stops"), attribute: "transportStops" },
             { section: qsTr("Show on map"), name: qsTr("Transport lines"), attributeGroup: "transport" },
@@ -1121,6 +1123,10 @@ Kirigami.ScrollablePage {
                     return poiCategoriesEntry
                 if (modelData.poiFilters)
                     return poiFiltersEntry
+                if (modelData.poiLabels)
+                    return poiLabelsEntry
+                if (modelData.transportMaster)
+                    return transportMasterEntry
                 if (modelData.attributeGroup)
                     return attributeGroupEntry
                 if (modelData.mapMode)
@@ -1398,6 +1404,26 @@ Kirigami.ScrollablePage {
                             : qsTr("Wikipedia languages: %1").arg(page.mapView.wikipediaLanguages.join(", "))
                         onClicked: wikipediaLanguages.open()
                     }
+                }
+            }
+
+            Component {
+                id: transportMasterEntry
+                QQC.CheckDelegate {
+                    objectName: "showTransport"
+                    text: qsTr("Transport")
+                    checked: page.mapView.showTransport
+                    onToggled: page.mapView.showTransport = checked
+                }
+            }
+
+            Component {
+                id: poiLabelsEntry
+                QQC.CheckDelegate {
+                    objectName: "showPoiLabels"
+                    text: qsTr("POI labels")
+                    checked: page.mapView.showPoiLabels
+                    onToggled: page.mapView.showPoiLabels = checked
                 }
             }
 

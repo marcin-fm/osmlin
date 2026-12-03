@@ -419,8 +419,8 @@ OsmAnd::SingleSkImage locationDot(qreal scale)
 class PoiIcons final : public OsmAnd::CoreResourcesAmenityIconProvider
 {
 public:
-    explicit PoiIcons(qreal scale)
-        : CoreResourcesAmenityIconProvider(OsmAnd::getCoreResourcesProvider(), scale)
+    explicit PoiIcons(qreal scale, bool labels)
+        : CoreResourcesAmenityIconProvider(OsmAnd::getCoreResourcesProvider(), scale), m_labels(labels)
     {
         QImage image(qRound(18 * scale), qRound(18 * scale), QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::transparent);
@@ -444,8 +444,15 @@ public:
         return icon ? icon : m_fallback;
     }
 
+    QString getCaption(const std::shared_ptr<const OsmAnd::Amenity> &poi,
+                       OsmAnd::ZoomLevel zoom) const override
+    {
+        return m_labels && poi ? poi->getName(QString(), false) : QString();
+    }
+
 private:
     sk_sp<SkImage> m_fallback;
+    bool m_labels;
 };
 
 class TransportStopIcons final : public OsmAnd::ITransportRouteIconProvider
@@ -574,18 +581,28 @@ public:
             m_styles = m_externalStyles ? m_externalStyles : MapStyles::bundled();
             m_stylePending = true;
         }
-        if (m_renderOptions != view->m_renderOptions) {
+        auto effectiveOptions = view->m_renderOptions;
+        auto effectiveAttributes = view->m_renderAttributes;
+        if (!view->m_showTransport) {
+            effectiveOptions.removeAll(transportStopsOption);
+            for (const auto &item : view->renderAttributeGroups().value(QStringLiteral("transport")).toList()) {
+                const auto id = item.toMap().value(QStringLiteral("id")).toString();
+                effectiveOptions.removeAll(id);
+                effectiveAttributes.insert(id, QStringLiteral("false"));
+            }
+        }
+        if (m_renderOptions != effectiveOptions) {
             m_stopOverlayPending |= m_renderOptions.contains(transportStopsOption)
-                != view->m_renderOptions.contains(transportStopsOption);
-            m_renderOptions = view->m_renderOptions;
+                != effectiveOptions.contains(transportStopsOption);
+            m_renderOptions = std::move(effectiveOptions);
             m_stylePending = true;
         }
         if (!(m_routeLayers == view->m_routeLayers)) {
             m_routeLayers = view->m_routeLayers;
             m_stylePending |= m_mapSource == MapView::OfflineVector;
         }
-        if (m_renderAttributes != view->m_renderAttributes) {
-            m_renderAttributes = view->m_renderAttributes;
+        if (m_renderAttributes != effectiveAttributes) {
+            m_renderAttributes = std::move(effectiveAttributes);
             m_stylePending |= m_mapSource == MapView::OfflineVector;
         }
         const int contourZoom = view->m_topographyEnabled ? view->m_contourZoom : 0;
@@ -630,10 +647,11 @@ public:
         else if (view->m_showWikipedia && !poiCategories.contains(wikipedia))
             poiCategories.append(wikipedia);
         if (m_poiCategories != poiCategories || m_wikipediaLanguages != view->m_wikipediaLanguages
-            || m_poiFilterRevision != view->m_poiFilterRevision) {
+            || m_poiFilterRevision != view->m_poiFilterRevision || m_showPoiLabels != view->m_showPoiLabels) {
             m_poiCategories = std::move(poiCategories);
             m_wikipediaLanguages = view->m_wikipediaLanguages;
             m_poiFilterRevision = view->m_poiFilterRevision;
+            m_showPoiLabels = view->m_showPoiLabels;
             m_poiQueries.clear();
             for (const auto &id : view->m_poiFilters) {
                 const auto query = view->m_search.poiQuery(id);
@@ -973,7 +991,7 @@ private:
             for (auto it = query.categories.cbegin(); it != query.categories.cend(); ++it)
                 categories.insert(it.key(), {});
         }
-        const auto icons = std::make_shared<PoiIcons>(m_scale);
+        const auto icons = std::make_shared<PoiIcons>(m_scale, m_showPoiLabels);
         const auto wikipedia = QStringLiteral("osmwiki");
         OsmAnd::ObfPoiSectionReader::VisitorFunction filter;
         {
@@ -2708,6 +2726,7 @@ private:
     QStringList m_poiCategories;
     QList<MapSearch::PoiQuery> m_poiQueries;
     quint64 m_poiFilterRevision = 0;
+    bool m_showPoiLabels = false;
     QStringList m_wikipediaLanguages;
     bool m_poiPending = false;
     bool m_stylePending = false;
@@ -3959,6 +3978,24 @@ void MapView::setPoiFilters(const QStringList &filters)
     update();
 }
 
+void MapView::setShowPoiLabels(bool show)
+{
+    if (m_showPoiLabels == show)
+        return;
+    m_showPoiLabels = show;
+    emit showPoiLabelsChanged();
+    update();
+}
+
+void MapView::setShowTransport(bool show)
+{
+    if (m_showTransport == show)
+        return;
+    m_showTransport = show;
+    emit showTransportChanged();
+    update();
+}
+
 void MapView::setPoiFilter(const QString &filter, bool enabled)
 {
     auto filters = m_poiFilters;
@@ -4029,7 +4066,7 @@ void MapView::selectPoi(const QPointF &pixel)
     const bool mayHaveTrackWaypoints = qRound(m_zoom) >= trackWaypointMinimumZoom && (m_tracks || m_recorder);
     const bool mayHaveAisTargets = m_aisReceiver && m_aisReceiver->enabled() && qRound(m_zoom) >= aisMinimumZoom;
     if (m_poiCategories.isEmpty() && m_poiFilters.isEmpty() && !(m_showWikipedia && m_wikipediaEnabled)
-        && !m_renderOptions.contains(transportStopsOption)
+        && !(m_showTransport && m_renderOptions.contains(transportStopsOption))
         && !mayHaveTrackWaypoints && !mayHaveAisTargets
         && (!m_osmNotes || m_osmNotes->pins().isEmpty())
         && (!m_mediaNotes || !m_mediaNotes->showOnMap() || qRound(m_zoom) < MediaNotes::MinimumZoom)
