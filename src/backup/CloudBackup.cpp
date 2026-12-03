@@ -190,6 +190,27 @@ void CloudBackup::retryPendingUpload()
     syncNow(); // Refresh remote metadata before allowing the retry.
 }
 
+void CloudBackup::resolveConflictWithLocal()
+{
+    if (busy() || m_syncing || !autoSync() || m_state != SignedIn || !m_backup
+        || !syncCategoryEnabled(m_conflict.value("type").toString())
+        || m_conflict.value("remoteRow").toMap().isEmpty()
+        || m_conflict.value("remoteRow").toMap().value("deleted").toBool())
+        return;
+    m_resolvingConflict = true;
+    syncNow();
+}
+
+void CloudBackup::resolveConflictWithCloud()
+{
+    const auto row = m_conflict.value("remoteRow").toMap();
+    if (busy() || m_syncing || !m_backup || m_state != SignedIn || row.isEmpty()
+        || row.value("deleted").toBool() || row.value("type").toString() != u"FAVOURITES")
+        return;
+    m_resolvingCloud = true;
+    listFiles(ConflictCloudList);
+}
+
 qint64 CloudBackup::currentVersion(const QString &type, const QString &name) const
 {
     for (const auto &file : m_files) {
@@ -204,6 +225,7 @@ qint64 CloudBackup::currentVersion(const QString &type, const QString &name) con
 void CloudBackup::stopSync(const QString &message)
 {
     m_syncing = false;
+    m_resolvingConflict = false;
     m_retryPending = false;
     m_syncItems.clear();
     m_error = message;
@@ -234,12 +256,33 @@ void CloudBackup::nextSyncItem()
         const auto sidecar = currentVersion(type, item.name + ".info");
         const auto known = m_settings.value(key + "/remote", 0).toLongLong();
         const auto knownInfo = m_settings.value(key + "/info", 0).toLongLong();
-        if (remote != known || sidecar != knownInfo) {
+        const bool resolving = m_resolvingConflict
+            && type == m_conflict.value("type").toString()
+            && item.name == m_conflict.value("name").toString();
+        if (resolving && (remote != m_conflict.value("remote").toLongLong()
+                          || sidecar != m_conflict.value("info").toLongLong()
+                          || hash != m_conflict.value("hash").toByteArray())) {
+            m_conflict.clear();
+            stopSync(tr("The local or cloud version changed. Run backup again to review the current versions."));
+            return;
+        }
+        if (!resolving && (remote != known || sidecar != knownInfo)) {
+            QVariantMap remoteRow;
+            for (const auto &file : std::as_const(m_files)) {
+                const auto version = file.toMap();
+                if (version.value("type").toString() == type && version.value("name").toString() == item.name
+                    && version.value("current").toBool())
+                    remoteRow = version;
+            }
+            m_conflict = {{"type", type}, {"name", item.name}, {"key", row.value("key")},
+                          {"label", row.value("label")}, {"modified", item.modified},
+                          {"size", item.data.size()}, {"remote", remote}, {"info", sidecar},
+                          {"remoteRow", remoteRow}, {"hash", hash}};
             stopSync(tr("Cloud sync conflict for %1. Review the cloud versions before backing up.").arg(item.name));
             return;
         }
         if (m_settings.value(key + "/pending", false).toBool()) {
-            if (!m_retryPending) {
+            if (!m_retryPending && !resolving) {
                 stopSync(tr("A previous upload of %1 may have succeeded. Review the cloud file before retrying.").arg(item.name));
                 return;
             }
@@ -251,7 +294,7 @@ void CloudBackup::nextSyncItem()
             stopSync(tr("Cloud appearance settings for %1 need manual review.").arg(item.name));
             return;
         }
-        if (m_settings.value(key + "/hash").toByteArray() == hash)
+        if (!resolving && m_settings.value(key + "/hash").toByteArray() == hash)
             continue;
         const auto gzip = CloudGpx::encodeGzip(item.data);
         const auto info = CloudGpx::encodeGzip(item.info);
@@ -282,6 +325,7 @@ void CloudBackup::nextSyncItem()
         return;
     }
     m_syncing = false;
+    m_resolvingConflict = false;
     m_retryPending = false;
     m_result = tr("Cloud backup is up to date.");
     scheduleSync(60 * 60 * 1000);
@@ -342,6 +386,9 @@ void CloudBackup::signOut()
     m_syncTimer.stop();
     m_syncing = false;
     m_syncItems.clear();
+    m_conflict.clear();
+    m_resolvingConflict = false;
+    m_resolvingCloud = false;
     if (auto *reply = std::exchange(m_reply, nullptr)) {
         reply->disconnect(this);
         reply->abort();
@@ -579,8 +626,8 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         encoded += QUrl::toPercentEncoding(name) + '=' + QUrl::toPercentEncoding(value);
     }
     auto url = m_endpoint.resolved(QUrl(path));
-    const bool download = operation == DownloadFile || operation == DownloadInfo;
-    const bool get = download || operation == ListFiles || operation == ListAfterChange || operation == SyncList || operation == SyncAfterUpload;
+    const bool download = operation == DownloadFile || operation == DownloadInfo || operation == ConflictCloudDownload;
+    const bool get = download || operation == ListFiles || operation == ListAfterChange || operation == SyncList || operation == SyncAfterUpload || operation == ConflictCloudList;
     if (get || !gzip.isEmpty())
         url.setQuery(QString::fromLatin1(encoded), QUrl::StrictMode);
     QNetworkRequest request(url);
@@ -613,7 +660,7 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
     }
     m_response.clear();
     m_reply->setReadBufferSize(64 * 1024);
-    const auto limit = operation == DownloadFile ? CloudGpx::downloadLimit
+    const auto limit = (operation == DownloadFile || operation == ConflictCloudDownload) ? CloudGpx::downloadLimit
         : operation == DownloadInfo ? CloudGpx::appearanceLimit : get ? inventoryLimit : accountLimit;
     connect(m_reply, &QNetworkReply::readyRead, this, [this, limit] {
         m_response += m_reply->readAll();
@@ -628,6 +675,25 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         auto response = std::exchange(m_response, {});
         reply->deleteLater();
         const bool downloaded = status == 200 && ok && response.size() <= limit;
+        if (operation == ConflictCloudDownload) {
+            m_resolvingCloud = false;
+            const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
+            if (!downloaded || local.data.isEmpty() || syncHash(local) != m_conflict.value("hash").toByteArray()) {
+                m_error = tr("Could not safely download the cloud version; the conflict remains.");
+            } else {
+                const auto data = CloudGpx::decodeGzip(response, CloudGpx::downloadLimit);
+                if (data.isEmpty() || !m_backup->replaceCloudFavorites(data, m_conflict.value("key").toString()))
+                    m_error = data.isEmpty() ? tr("The cloud download is invalid.") : m_backup->error();
+                else {
+                    m_syncTimer.stop();
+                    m_settings.setValue(syncKey() + "/enabled", false);
+                    m_conflict.clear();
+                    m_result = tr("Restored the cloud favorites and kept a local copy. Automatic backup is paused for review.");
+                }
+            }
+            emit changed();
+            return;
+        }
         if (operation == DownloadInfo) {
             completeDownload(std::exchange(m_downloadedGpx, {}), downloaded ? response : QByteArray{}, true);
             return;
@@ -655,6 +721,22 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
 {
     const auto error = body.value(QStringLiteral("error")).toObject();
     const auto code = stringField(error.value(QStringLiteral("errorCode"))).toInt();
+    if (operation == ConflictCloudList) {
+        const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
+        if (status != 200 || !error.isEmpty() || !readFiles(body) || local.data.isEmpty()
+            || syncHash(local) != m_conflict.value("hash").toByteArray()
+            || currentVersion(local.type, local.name) != m_conflict.value("remote").toLongLong()
+            || currentVersion(local.type, local.name + ".info") != m_conflict.value("info").toLongLong()
+            || knownVersion(m_conflict.value("remoteRow").toMap()).value("deleted").toBool()
+            || !knownVersion(m_conflict.value("remoteRow").toMap()).value("current").toBool()) {
+            m_resolvingCloud = false;
+            m_error = tr("The local or cloud version changed or could not be checked. The conflict remains.");
+            emit changed();
+            return;
+        }
+        sendDownload(ConflictCloudDownload, local.name, local.type, m_conflict.value("remote").toLongLong());
+        return;
+    }
     if (operation == SyncList || operation == SyncAfterUpload) {
         if (status != 200 || !error.isEmpty() || !readFiles(body)) {
             stopSync(tr("Could not refresh the cloud file list; sync will retry."));
@@ -683,8 +765,15 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
                 stopSync(tr("Could not save cloud sync state."));
                 return;
             }
+            if (m_resolvingConflict) {
+                m_conflict.clear();
+                m_resolvingConflict = false;
+            }
         } else {
-            m_syncItems = localItems();
+            if (m_resolvingConflict)
+                m_syncItems = {QVariantMap{{"type", m_conflict.value("type")}, {"key", m_conflict.value("key")}}};
+            else
+                m_syncItems = localItems();
         }
         nextSyncItem();
         return;
@@ -765,6 +854,8 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         case ListAfterChange:
         case SyncList:
         case SyncAfterUpload:
+        case ConflictCloudList:
+        case ConflictCloudDownload:
             break;
         }
     }

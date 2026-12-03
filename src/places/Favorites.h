@@ -57,6 +57,7 @@ public:
     bool ensureMarkerIds();
     bool setMarkerVisitedAtById(const QString &id, qint64 visitedAt);
     bool importBackup(const QList<std::shared_ptr<const OsmAnd::GpxDocument>> &documents);
+    bool replaceCloudGroup(const std::shared_ptr<const OsmAnd::GpxDocument> &incoming, const QString &group);
     bool exportGroupGpx(const QString &group, const QString &path);
     qint64 modifiedTime() const;
 

@@ -52,6 +52,7 @@ public:
     QVariantList cloudItems() const;
     CloudItem prepareCloudItem(const QString &type, const QString &key);
     bool importCloudHistory(const QByteArray &data);
+    bool replaceCloudFavorites(const QByteArray &data, const QString &group);
     Q_INVOKABLE bool exportArchive(const QUrl &destination);
     Q_INVOKABLE bool exportSelected(const QUrl &destination, bool favorites, bool tracks, bool smartFolders,
                                     bool profile = false, bool searchHistory = false, bool styles = false, bool maps = false);
@@ -63,6 +64,7 @@ public:
 signals:
     void resultChanged();
     void cloudItemsChanged();
+    void cloudFavoritesStaged();
 
 private:
     bool applyTrackAppearance(const QString &color, const QString &width);

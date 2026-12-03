@@ -661,6 +661,41 @@ bool Favorites::importBackup(const QList<std::shared_ptr<const Document>> &docum
     return save(std::move(document));
 }
 
+bool Favorites::replaceCloudGroup(const std::shared_ptr<const Document> &incoming, const QString &group)
+{
+    if (!incoming || (incoming->points.isEmpty() && incoming->pointsGroups.isEmpty()))
+        return fail(tr("The cloud file contains no valid favorites."));
+    for (const auto &point : incoming->points) {
+        if (point->type != group || point->name.isEmpty() || !validLocation(coordinates(*point)))
+            return fail(tr("The cloud file does not match the selected favorites group."));
+    }
+    for (auto it = incoming->pointsGroups.cbegin(); it != incoming->pointsGroups.cend(); ++it) {
+        if (it.key() != group)
+            return fail(tr("The cloud file does not match the selected favorites group."));
+    }
+    auto document = copyDocument(*m_document);
+    const auto occupied = groups();
+    QString copy;
+    for (int n = 1; copy.isEmpty() || occupied.contains(copy); ++n)
+        copy = tr("%1 (local copy %2)").arg(group.isEmpty() ? tr("Favorites") : group).arg(n);
+    for (auto &point : document->points) {
+        if (point->type == group) {
+            point = copyPoint(*point);
+            point->type = copy;
+        }
+    }
+    if (document->pointsGroups.contains(group)) {
+        auto metadata = std::make_shared<Document::PointsGroup>(*document->pointsGroups.take(group));
+        metadata->name = copy;
+        document->pointsGroups.insert(copy, std::move(metadata));
+    }
+    for (const auto &point : incoming->points)
+        document->points.append(copyPoint(*point));
+    if (incoming->pointsGroups.contains(group))
+        document->pointsGroups.insert(group, std::make_shared<Document::PointsGroup>(*incoming->pointsGroups.value(group)));
+    return save(std::move(document));
+}
+
 bool Favorites::move(int row, const QString &group)
 {
     if (row < 0 || row >= rowCount())

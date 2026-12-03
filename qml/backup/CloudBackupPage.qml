@@ -31,6 +31,52 @@ Kirigami.ScrollablePage {
     ]
 
     QQC.Dialog {
+        id: confirmConflictCloud
+        objectName: "confirmCloudConflictCloudDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Choose cloud version?")
+        onAccepted: page.backup.resolveConflictWithCloud()
+        QQC.Label {
+            width: parent.width
+            text: qsTr("Replace this favorites group with the cloud version and keep the local group as a copy?")
+            wrapMode: Text.Wrap
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            QQC.Button {
+                objectName: "confirmCloudConflictCloud"
+                text: qsTr("Choose cloud version")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: confirmConflictLocal
+        objectName: "confirmCloudConflictLocalDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Upload local version?")
+        onAccepted: page.backup.resolveConflictWithLocal()
+        QQC.Label {
+            width: parent.width
+            text: qsTr("Upload the local version as a new cloud version? Existing cloud versions are retained.")
+            wrapMode: Text.Wrap
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            QQC.Button {
+                objectName: "confirmCloudConflictLocal"
+                text: qsTr("Upload local version")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+            }
+        }
+    }
+
+    QQC.Dialog {
         id: confirmUpload
         property string itemType
         property string itemKey
@@ -149,6 +195,51 @@ Kirigami.ScrollablePage {
             visible: page.backup.error.length > 0
             type: Kirigami.MessageType.Error
             text: page.backup.error
+        }
+        ColumnLayout {
+            objectName: "cloudConflictReview"
+            Layout.fillWidth: true
+            visible: page.signedIn && !!page.backup.conflict.name
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Conflict: %1 (%2)").arg(page.backup.conflict.name || "").arg(page.backup.conflict.type || "")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
+                objectName: "cloudConflictLocal"
+                Layout.fillWidth: true
+                text: qsTr("Local: %1 · %2")
+                    .arg(Qt.formatDateTime(new Date(page.backup.conflict.modified || 0), Locale.ShortFormat))
+                    .arg(UnitFormatter.dataSize(page.backup.conflict.size || 0))
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
+                objectName: "cloudConflictRemote"
+                Layout.fillWidth: true
+                text: page.backup.conflict.remoteRow && page.backup.conflict.remoteRow.name
+                    ? qsTr("Cloud: %1 · %2").arg(Qt.formatDateTime(new Date(page.backup.conflict.remoteRow.updated), Locale.ShortFormat))
+                        .arg(page.backup.conflict.remoteRow.deleted ? qsTr("Deleted") : UnitFormatter.dataSize(page.backup.conflict.remoteRow.size))
+                    : qsTr("Cloud: no current version")
+                wrapMode: Text.Wrap
+            }
+            QQC.Button {
+                objectName: "resolveCloudConflictLocal"
+                text: qsTr("Upload local version…")
+                enabled: !page.backup.busy && page.backup.autoSync
+                    && page.backup.syncCategoryEnabled(page.backup.conflict.type || "")
+                    && !!page.backup.conflict.remoteRow && !!page.backup.conflict.remoteRow.name
+                    && !page.backup.conflict.remoteRow.deleted
+                onClicked: confirmConflictLocal.open()
+            }
+            QQC.Button {
+                objectName: "resolveCloudConflictCloud"
+                text: qsTr("Choose cloud version…")
+                visible: page.backup.conflict.type === "FAVOURITES"
+                enabled: !page.backup.busy && !!page.backup.conflict.remoteRow
+                    && !!page.backup.conflict.remoteRow.name && !page.backup.conflict.remoteRow.deleted
+                onClicked: confirmConflictCloud.open()
+            }
         }
         Kirigami.InlineMessage {
             Layout.fillWidth: true
