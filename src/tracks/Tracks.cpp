@@ -2277,12 +2277,17 @@ bool Tracks::importGpx(const QUrl &file, const QString &destination)
     const auto source = file.toLocalFile();
     const auto suffix = QFileInfo(source).suffix().toLower();
     const bool convert = suffix == u"kml" || suffix == u"kmz";
-    QTemporaryDir converted;
+    std::optional<QTemporaryDir> converted;
     auto input = source;
     if (convert) {
         const auto document = KmlImport::load(source);
-        input = converted.filePath(QFileInfo(source).completeBaseName() + QStringLiteral(".gpx"));
-        if (!converted.isValid() || !document || !document->saveTo(input, QStringLiteral("osmlin"))) {
+        converted.emplace();
+        if (!document || !converted->isValid()) {
+            setError(tr("Could not import the KML or KMZ file."));
+            return false;
+        }
+        input = converted->filePath(QFileInfo(source).completeBaseName() + QStringLiteral(".gpx"));
+        if (!document->saveTo(input, QStringLiteral("osmlin"))) {
             setError(tr("Could not import the KML or KMZ file."));
             return false;
         }
