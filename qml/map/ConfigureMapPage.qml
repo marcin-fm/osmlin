@@ -12,9 +12,25 @@ Kirigami.ScrollablePage {
     objectName: "configureMapPage"
 
     required property MapView mapView
+    property ApplicationProfiles profiles
     property OnlineRasterSources onlineRasterSources
     property bool nauticalEnabled: false
     signal closeRequested
+
+    Component.onDestruction: {
+        mapView.endMapModePreview()
+        mapView.endMapAppearancePreview()
+    }
+
+    Connections {
+        target: page.profiles
+        function onActiveChanged() {
+            if (mapMode.opened)
+                mapMode.reject()
+            if (appearance.opened)
+                appearance.reject()
+        }
+    }
 
     title: qsTr("Configure map")
     actions: Kirigami.Action {
@@ -52,6 +68,18 @@ Kirigami.ScrollablePage {
             }
         }
         contentItem: ColumnLayout {
+            Item {
+                id: modePreview
+                objectName: "mapModePreview"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                Binding {
+                    target: page.mapView
+                    property: "parent"
+                    value: modePreview
+                    when: mapMode.visible
+                }
+            }
             Repeater {
                 model: [
                     { name: qsTr("Day"), mode: MapView.Day },
@@ -59,8 +87,7 @@ Kirigami.ScrollablePage {
                     { name: qsTr("App theme"), mode: MapView.AppTheme },
                     { name: qsTr("Automatic (sunrise and sunset)"), mode: MapView.Automatic },
                     { name: qsTr("Light sensor"), mode: MapView.LightSensor }
-                ].filter(item => item.mode !== MapView.LightSensor || page.mapView.lightSensorAvailable
-                         || page.mapView.palette === MapView.LightSensor)
+                ]
                 QQC.RadioDelegate {
                     required property var modelData
                     Layout.fillWidth: true
@@ -149,8 +176,9 @@ Kirigami.ScrollablePage {
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         property string styleError: ""
         function preview() {
-            if (styleChoice.currentIndex >= 0 && magnifier.currentIndex >= 0 && textScale.currentIndex >= 0)
-                page.mapView.previewMapAppearance(styleChoice.currentValue, magnifier.currentValue, textScale.currentValue)
+            if (styleChoice.currentIndex >= 0 && magnifier.currentIndex >= 0 && textScale.currentIndex >= 0
+                    && !page.mapView.previewMapAppearance(styleChoice.currentValue, magnifier.currentValue, textScale.currentValue))
+                styleError = qsTr("Unable to preview this map appearance.")
         }
         onAboutToShow: {
             styleChoice.currentIndex = styleChoice.indexOfValue(page.mapView.mapStyle)
@@ -169,13 +197,27 @@ Kirigami.ScrollablePage {
                 QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ApplyRole
                 onClicked: {
                     if (page.mapView.setMapAppearance(styleChoice.currentValue, magnifier.currentValue,
-                                                       textScale.currentValue))
+                                                        textScale.currentValue))
                         appearance.accept()
+                    else
+                        appearance.styleError = qsTr("Unable to apply this map appearance.")
                 }
             }
         }
 
         contentItem: ColumnLayout {
+            Item {
+                id: appearancePreview
+                objectName: "mapAppearancePreview"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 5
+                Binding {
+                    target: page.mapView
+                    property: "parent"
+                    value: appearancePreview
+                    when: appearance.visible
+                }
+            }
             QQC.Label { text: qsTr("Map style") }
             QQC.ComboBox {
                 id: styleChoice
@@ -208,6 +250,7 @@ Kirigami.ScrollablePage {
                     text: qsTr("Remove")
                     icon.name: "edit-delete"
                     visible: styleChoice.currentIndex >= 0 && page.mapView.isExternalMapStyle(styleChoice.currentValue)
+                    enabled: styleChoice.currentValue !== page.mapView.mapStyle
                     onClicked: {
                         removeStyle.styleId = styleChoice.currentValue
                         removeStyle.styleName = styleChoice.currentText

@@ -34,6 +34,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
                             m_map.showDownloadedRegions());
     });
     const auto restorePalette = [this, appearanceKey, profiles] {
+        m_map.endMapModePreview();
         const auto profile = profiles ? profiles->active() : QStringLiteral("default");
         const auto defaultPalette = profile == QLatin1String("car") || profile == QLatin1String("bicycle")
             ? MapView::Automatic : MapView::Day;
@@ -50,6 +51,7 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_settings.setValue(appearanceKey() + QStringLiteral("palette"), int(m_map.palette()));
     });
     const auto restoreAppearance = [this, appearanceKey, profiles] {
+        m_map.endMapAppearancePreview();
         const auto key = appearanceKey();
         const auto profile = profiles ? profiles->active() : QStringLiteral("default");
         const auto defaultStyle = profile == QLatin1String("boat") ? QStringLiteral("nautical")

@@ -2681,6 +2681,7 @@ Kirigami.ApplicationWindow {
 
         ConfigureMapPage {
             mapView: map
+            profiles: root.profiles
             onlineRasterSources: root.onlineRasterSources
             nauticalEnabled: root.plugins
                 ? root.plugins.activeIds.includes("nauticalPlugin.plugin") : false
