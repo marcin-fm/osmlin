@@ -999,6 +999,36 @@ void MapDownloads::setWifiConnectionProvider(std::function<bool()> provider)
     m_wifiConnected = std::move(provider);
 }
 
+void MapDownloads::setMeteredConnectionProvider(std::function<bool()> provider)
+{
+    m_meteredConnection = std::move(provider);
+}
+
+bool MapDownloads::deferMeteredDownload(std::function<void()> resume)
+{
+    if (m_pendingMeteredDownload)
+        return true;
+    if (m_meteredDownloadConfirmed)
+        return false;
+    const bool metered = m_meteredConnection ? m_meteredConnection()
+        : (!m_endpoint.isLocalFile() && m_endpoint.host() != QLatin1String("127.0.0.1")
+           && NetworkConnection::meteredOrCellular());
+    if (!metered)
+        return false;
+    m_pendingMeteredDownload = std::move(resume);
+    emit meteredDownloadConfirmationRequested();
+    return true;
+}
+
+void MapDownloads::confirmMeteredDownload(bool accepted)
+{
+    auto resume = std::exchange(m_pendingMeteredDownload, {});
+    if (accepted && resume) {
+        m_meteredDownloadConfirmed = true;
+        resume();
+    }
+}
+
 LiveUpdateSchedule::Preferences MapDownloads::livePreferences(const QString &key) const
 {
     if (!m_settings || key.isEmpty())
@@ -1056,7 +1086,7 @@ void MapDownloads::checkDueLiveUpdates()
 {
     if (!m_liveOneShot)
         m_liveTimer.start(60000);
-    if (!m_activity.isEmpty())
+    if (!m_activity.isEmpty() || m_pendingMeteredDownload)
         return;
     const auto now = QDateTime::currentDateTime();
     const auto files = localFiles(QDir(m_directory));
@@ -1090,6 +1120,8 @@ void MapDownloads::updateLive(const QString &baseMap)
         return;
     const auto region = MapCatalog::liveRegion(baseMap);
     if (region.isEmpty())
+        return;
+    if (!m_liveScheduled && deferMeteredDownload([this, baseMap] { updateLive(baseMap); }))
         return;
     m_cancelled = false;
     m_liveCheck = liveSettingsKey(baseMap);
@@ -1186,6 +1218,8 @@ void MapDownloads::download(const QString &archiveName)
     });
     if (entry == m_entries.cend())
         return;
+    if (deferMeteredDownload([this, archiveName] { download(archiveName); }))
+        return;
     if (m_settings) {
         auto ids = recoverableDownloads();
         if (!ids.contains(archiveName))
@@ -1212,6 +1246,8 @@ void MapDownloads::updateAll()
             queue.append(entry);
     }
     if (queue.isEmpty())
+        return;
+    if (deferMeteredDownload([this] { updateAll(); }))
         return;
 
     // Files are installed serially. Account for the previous replacements

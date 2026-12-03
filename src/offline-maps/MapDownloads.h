@@ -98,6 +98,7 @@ public:
     // Returns available bytes at the install directory, or -1 when unavailable.
     void setAvailableSpaceProvider(std::function<qint64(const QString &)> provider);
     void setWifiConnectionProvider(std::function<bool()> provider);
+    void setMeteredConnectionProvider(std::function<bool()> provider);
     QStringList browsePath() const { return m_regionPath; }
     Q_INVOKABLE bool restoreBrowsePath(const QStringList &path);
     QString recoverableDownload() const;
@@ -118,6 +119,7 @@ public:
     Q_INVOKABLE void download(const QString &archiveName);
     Q_INVOKABLE void updateAll();
     Q_INVOKABLE void updateLive(const QString &baseMap);
+    Q_INVOKABLE void confirmMeteredDownload(bool accepted);
     Q_INVOKABLE QVariantMap liveUpdatePreferences(const QString &baseMap) const;
     Q_INVOKABLE void setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly);
     Q_INVOKABLE void cancel();
@@ -136,6 +138,7 @@ signals:
     void transferFinished(const QString &error);
     void mapRemoved(const QUrl &file);
     void dueLiveUpdatesFinished();
+    void meteredDownloadConfirmationRequested();
 
 private:
     QString m_regionBoundariesPath;
@@ -163,6 +166,7 @@ private:
     LiveUpdateSchedule::Check readLiveSchedule(const QString &key) const;
     void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);
     void checkDueLiveUpdates();
+    bool deferMeteredDownload(std::function<void()> resume);
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
     void startDownload(const MapCatalog::Entry &entry);
     void finishDownload(QString error = {});
@@ -181,6 +185,9 @@ private:
     QNetworkAccessManager m_network;
     std::function<qint64(const QString &)> m_availableSpace;
     std::function<bool()> m_wifiConnected;
+    std::function<bool()> m_meteredConnection;
+    std::function<void()> m_pendingMeteredDownload;
+    bool m_meteredDownloadConfirmed = false;
     QTimer m_liveTimer;
     QSettings *m_settings = nullptr;
     QNetworkReply *m_reply = nullptr;

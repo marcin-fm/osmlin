@@ -143,6 +143,7 @@ Kirigami.ApplicationWindow {
     }
     Connections {
         target: root.downloads
+        function onMeteredDownloadConfirmationRequested() { meteredDownloadDialog.open() }
         function onTransferFinished(error) {
             if (root.backgroundNotifications && !root.quitAfterCancellation && (!root.visible || !root.active))
                 root.backgroundNotifications.showResult(
@@ -160,6 +161,34 @@ Kirigami.ApplicationWindow {
                 } else {
                     Qt.quit()
                 }
+            }
+        }
+    }
+    QQC.Dialog {
+        id: meteredDownloadDialog
+        objectName: "meteredDownloadDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Download on a metered connection?")
+        onAccepted: root.downloads?.confirmMeteredDownload(true)
+        onClosed: root.downloads?.confirmMeteredDownload(false)
+
+        contentItem: QQC.Label {
+            text: qsTr("Map downloads may use a large amount of data.")
+            wrapMode: Text.Wrap
+        }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "cancelMeteredMapDownload"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+            QQC.Button {
+                objectName: "confirmMeteredMapDownload"
+                text: qsTr("Download")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
             }
         }
     }

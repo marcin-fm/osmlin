@@ -95,6 +95,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Confirm cancellation of an active download before stopping it.
     - [x] Cancel an in-progress update without changing the installed map.
     - [x] Reject a batch when aggregate archive and installation space is insufficient.
+    - [x] Confirm manual map downloads on metered or cellular connections.
   - [ ] Complete remaining live update scheduling and network-policy behavior — [LiveUpdateSchedule](src/offline-maps/LiveUpdateSchedule.cpp).
     - [x] Retry each region when scheduled Wi-Fi-only updates are blocked, and allow manual checks.
     - [x] Stop a scheduled download if Wi-Fi is lost after retrieving the update index.
