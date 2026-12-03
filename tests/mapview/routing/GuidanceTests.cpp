@@ -18,6 +18,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -1401,8 +1402,35 @@ void MapViewTest::savedNavigationTouch()
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
+    QQmlComponent notifications(&engine);
+    notifications.setData(R"(
+        import QtQml
+        QtObject {
+            property var navigationActions: []
+            property string navigationStatus
+            signal available()
+            signal unavailable(string message)
+            signal action(string operation, string actionName)
+            function update(operation, title, text, actions) {
+                if (operation === "navigation") {
+                    navigationActions = actions
+                    navigationStatus = text
+                    available()
+                }
+            }
+            function remove(operation) {
+                if (operation === "navigation") {
+                    navigationActions = []
+                    navigationStatus = ""
+                }
+            }
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> notificationFixture(notifications.create());
+    QVERIFY2(notificationFixture, qPrintable(notifications.errorString()));
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
-                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("backgroundNotifications"), QVariant::fromValue(notificationFixture.get())}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -1478,7 +1506,47 @@ void MapViewTest::savedNavigationTouch()
     QTRY_VERIFY(planner->guidancePaused());
     QVERIFY(planner->followingTrack());
     QCOMPARE(planner->m_track.segment, 1);
-    planner->stopGuidance();
+
+    const auto notificationAction = [&notificationFixture](const QString &actionName) {
+        QVERIFY(QMetaObject::invokeMethod(notificationFixture.get(), "action",
+                                         Q_ARG(QString, QStringLiteral("navigation")),
+                                         Q_ARG(QString, actionName)));
+    };
+    const auto actions = [&notificationFixture] {
+        return notificationFixture->property("navigationActions").value<QJSValue>().toVariant().toStringList();
+    };
+    QTRY_VERIFY(actions().contains(QStringLiteral("resume")));
+    QCOMPARE(notificationFixture->property("navigationStatus").toString(), QStringLiteral("Paused"));
+    window->close();
+    const auto keepRunning = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("keepRunningInBackground"));
+    };
+    QTRY_VERIFY(keepRunning() && keepRunning()->isVisible() && keepRunning()->isEnabled());
+    window->grabWindow();
+    tap(keepRunning());
+    QTRY_VERIFY(!window->isVisible());
+    notificationAction(QStringLiteral("resume"));
+    QTRY_VERIFY(planner->guiding());
+    QTRY_VERIFY(actions().contains(QStringLiteral("pause")));
+    QVERIFY(!window->isVisible());
+    notificationAction(QStringLiteral("pause"));
+    QTRY_VERIFY(planner->guidancePaused());
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+
+    QVERIFY(QMetaObject::invokeMethod(notificationFixture.get(), "unavailable",
+                                     Q_ARG(QString, QStringLiteral("No notification service"))));
+    QTRY_VERIFY(window->isVisible());
+    window->close();
+    QTRY_VERIFY(keepRunning() && keepRunning()->isVisible() && !keepRunning()->isEnabled());
+    QVERIFY(planner->guidancePaused());
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+    auto *closeDialog = window->findChild<QObject *>(QStringLiteral("backgroundCloseDialog"));
+    QVERIFY(closeDialog && QMetaObject::invokeMethod(closeDialog, "close"));
+
+    notificationAction(QStringLiteral("stop"));
+    QTRY_VERIFY(!planner->guiding() && !planner->guidancePaused());
+    QTRY_VERIFY(actions().isEmpty());
+    QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
 }
 
 void MapViewTest::arrivalParkingTouch()
