@@ -19,6 +19,13 @@ Kirigami.ScrollablePage {
     property var selectedIds: []
     property var collapsedGroups: []
     readonly property bool grouped: mediaNotes.grouped
+    readonly property var visibleNotes: grouped
+        ? ["Photo", "Audio", "Video"].flatMap(type => mediaNotes.notes.filter(
+            note => note.type === type && !collapsedGroups.includes(type)))
+        : mediaNotes.notes
+    readonly property var viewerNotes: visibleNotes.some(item => item.id === noteId)
+        ? visibleNotes : mediaNotes.notes
+    readonly property int viewerIndex: viewerNotes.findIndex(item => item.id === noteId)
     function toggleSelection(id) {
         selectedIds = selectedIds.includes(id) ? selectedIds.filter(item => item !== id)
                                                 : selectedIds.concat([id])
@@ -249,6 +256,28 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: page.note?.title ?? qsTr("Note unavailable")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: page.viewerNotes.length > 1 && page.viewerIndex >= 0
+
+                QQC.Button {
+                    objectName: "previousMediaNote"
+                    text: qsTr("Previous")
+                    enabled: page.viewerIndex > 0
+                    onClicked: page.noteId = page.viewerNotes[page.viewerIndex - 1].id
+                }
+                QQC.Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("%1 of %2").arg(page.viewerIndex + 1).arg(page.viewerNotes.length)
+                }
+                QQC.Button {
+                    objectName: "nextMediaNote"
+                    text: qsTr("Next")
+                    enabled: page.viewerIndex + 1 < page.viewerNotes.length
+                    onClicked: page.noteId = page.viewerNotes[page.viewerIndex + 1].id
+                }
             }
             QQC.Label {
                 Layout.fillWidth: true

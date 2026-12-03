@@ -616,6 +616,27 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(notes.notes().isEmpty());
     QTRY_VERIFY(item("showMediaNotes")->isVisible());
 
+    const auto secondName = QStringLiteral("Second.png");
+    const auto secondPhoto = directory.filePath(secondName);
+    QVERIFY(photo.save(secondPhoto));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(secondPhoto)));
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    window->grabWindow();
+    tap(sceneCenter(item("mediaNote-0")));
+    auto *page = item("mediaNotesPage");
+    QVERIFY(page);
+    QTRY_COMPARE(page->property("noteId").toString(), fileName);
+    QTRY_VERIFY(item("nextMediaNote") && item("nextMediaNote")->isEnabled());
+    window->grabWindow();
+    tap(sceneCenter(item("nextMediaNote")));
+    QTRY_COMPARE(page->property("noteId").toString(), secondName);
+    QVERIFY(!item("nextMediaNote")->isEnabled());
+    tap(sceneCenter(item("previousMediaNote")));
+    QTRY_COMPARE(page->property("noteId").toString(), fileName);
+    QVERIFY(!item("previousMediaNote")->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-media-gallery.png"));
+
     QVERIFY(plugins.setEnabled(id, false));
     QCOMPARE(map->mediaNotes(), nullptr);
     QVERIFY(notes.showOnMap());
