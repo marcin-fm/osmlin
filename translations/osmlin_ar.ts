@@ -18,6 +18,10 @@
 <message><source>Travel guides</source><translation>أدلة السفر</translation></message>
 <message><source>Plugins</source><translation>الملحقات</translation></message>
 <message><source>Help</source><translation>مساعدة</translation></message>
+<message><source>Display language</source><translation>لغة العرض</translation></message>
+<message><source>System default</source><translation>الإعداد الافتراضي للنظام</translation></message>
+<message><source>Translations are incomplete. Untranslated text appears in English.</source><translation>الترجمات غير مكتملة. يظهر النص غير المترجم باللغة الإنجليزية.</translation></message>
+<message><source>Restart osmlin to apply the display language.</source><translation>أعِد تشغيل osmlin لتطبيق لغة العرض.</translation></message>
 </context>
 <context><name>RecordingDialog</name>
 <message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>لم تُسجّل أي نقطة</numerusform><numerusform>سُجّلت نقطة واحدة</numerusform><numerusform>سُجّلت نقطتان</numerusform><numerusform>سُجّلت %n نقاط</numerusform><numerusform>سُجّلت %n نقطة</numerusform><numerusform>سُجّلت %n نقطة</numerusform></translation></message>

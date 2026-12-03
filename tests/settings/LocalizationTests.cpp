@@ -43,19 +43,21 @@ int main(int argc, char **argv)
     const auto twoDeleted = QCoreApplication::translate("OfflineMapsPage", "Permanently delete %n selected map(s)?", nullptr, 2);
     const bool batchMessages = !oneProcessed.contains(QStringLiteral("map(s)")) && oneProcessed != twoProcessed
         && !oneDeleted.contains(QStringLiteral("map(s)")) && oneDeleted != twoDeleted;
-    const bool mapActions = [&] {
-        for (const auto *action : {"Configure map", "My Places", "Plan a route", "Dashboard",
-                                   "Offline maps", "Trip recording", "Weather", "Travel guides",
-                                   "Plugins", "Help"}) {
-            if (QCoreApplication::translate("Main", action) == QString::fromLatin1(action)) {
-                std::fprintf(stderr, "Missing Main translation: %s\n", action);
+    const bool mainMessages = [] {
+        for (const auto *message : {"Configure map", "My Places", "Plan a route", "Dashboard",
+                                    "Offline maps", "Trip recording", "Weather", "Travel guides",
+                                    "Plugins", "Help", "Display language", "System default",
+                                    "Translations are incomplete. Untranslated text appears in English.",
+                                    "Restart osmlin to apply the display language."}) {
+            if (QCoreApplication::translate("Main", message) == QString::fromLatin1(message)) {
+                std::fprintf(stderr, "Missing Main translation: %s\n", message);
                 return false;
             }
         }
         return true;
     }();
     const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
-        && batchMessages && mapActions
+        && batchMessages && mainMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");

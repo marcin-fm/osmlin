@@ -18,6 +18,10 @@
 <message><source>Travel guides</source><translation>Guides de voyage</translation></message>
 <message><source>Plugins</source><translation>Extensions</translation></message>
 <message><source>Help</source><translation>Aide</translation></message>
+<message><source>Display language</source><translation>Langue d’affichage</translation></message>
+<message><source>System default</source><translation>Langue du système</translation></message>
+<message><source>Translations are incomplete. Untranslated text appears in English.</source><translation>Les traductions sont incomplètes. Le texte non traduit s’affiche en anglais.</translation></message>
+<message><source>Restart osmlin to apply the display language.</source><translation>Redémarrez osmlin pour appliquer la langue d’affichage.</translation></message>
 </context>
 <context><name>RecordingDialog</name>
 <message numerus="yes"><source>%n point(s) recorded</source><translation><numerusform>%n point enregistré</numerusform><numerusform>%n points enregistrés</numerusform></translation></message>
