@@ -153,9 +153,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete Android track appearance options and batch operations not already available.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
-  - [ ] Complete smart-folder filter support.
+  - [x] Complete smart-folder filter support.
     - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
-    - [ ] Implement the remaining Android filter types.
+    - [x] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
 - [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
