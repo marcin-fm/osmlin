@@ -395,10 +395,11 @@ if(BUILD_TESTING)
         "${PROJECT_SOURCE_DIR}/tests/offline-maps/live_update_cli_fixture.py" $<TARGET_FILE:osmlin>)
     add_test(NAME startup-backup-recovery COMMAND Python3::Interpreter
         "${PROJECT_SOURCE_DIR}/tests/backup/startup_backup_recovery.py" $<TARGET_FILE:osmlin>)
-    add_test(NAME desktop-activation COMMAND Python3::Interpreter
+    add_test(NAME desktop-activation COMMAND bash "${PROJECT_SOURCE_DIR}/scripts/test-headless.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}" --executable $<TARGET_FILE:Python3::Interpreter>
         "${PROJECT_SOURCE_DIR}/tests/desktop_activation.py" $<TARGET_FILE:osmlin>)
     set_tests_properties(live-update-cli startup-backup-recovery PROPERTIES TIMEOUT 150)
-    set_tests_properties(desktop-activation PROPERTIES TIMEOUT 150)
+    set_tests_properties(desktop-activation PROPERTIES TIMEOUT 150 LABELS "process;feature:desktop;wayland")
 
     add_executable(osmlin-coordinate-search-test
         tests/search/CoordinateSearchTest.cpp

@@ -47,6 +47,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Use the first intermediate as the origin if there is neither an explicit start nor a location fix.
     - [x] Defer recalculation until a start is available; keep the final destination fixed.
   - [ ] Complete Android route-provider choices and alternatives beyond the existing offline routing implementation — [Android online routing](../OsmAnd/OsmAnd/src/net/osmand/plus/onlinerouting/), [RouteProvider](src/routing/RouteProvider.cpp).
+    - [x] Configure and persist OSRM, GraphHopper, OpenRouteService, and GPX routing providers; select OSRM alternatives and fall back to offline routing.
+    - [ ] Verify online GPX road approximation against an offline map.
 - [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
   - [x] Complete arrival and continuation actions for intermediate and final destinations.
   - [x] Preview maneuvers from the directions list.
@@ -230,6 +232,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
+    - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
+    - [x] Forward launcher activation tokens and recover after an interrupted desktop activation.
+    - [ ] Verify launcher activation and file associations on physical Phosh.
   - [ ] Handle missing location/compass services and suspend/resume during navigation and recording.
     - [x] Resume requested positioning with a fresh fix after system sleep.
     - [x] Start a new recording segment after sleep and recover the unfinished track.
