@@ -28,6 +28,20 @@ void ApplicationProfiles::setMyPlacesTab(int tab)
     emit myPlacesTabChanged();
 }
 
+QString ApplicationProfiles::dashboardEntry() const
+{
+    const auto entry = m_settings.value(QStringLiteral("dashboard/entry")).toString();
+    return entry == QStringLiteral("dashboard") || entry == QStringLiteral("menu") ? entry : QString();
+}
+
+void ApplicationProfiles::setDashboardEntry(const QString &entry)
+{
+    if ((entry != QStringLiteral("dashboard") && entry != QStringLiteral("menu")) || entry == dashboardEntry())
+        return;
+    m_settings.setValue(QStringLiteral("dashboard/entry"), entry);
+    emit dashboardEntryChanged();
+}
+
 QVariantMap ApplicationProfiles::dashboardOptions() const
 {
     return {{QStringLiteral("route"), m_settings.value(QStringLiteral("dashboard/route"), true)},

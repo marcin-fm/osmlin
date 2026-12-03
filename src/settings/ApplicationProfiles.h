@@ -24,6 +24,7 @@ class ApplicationProfiles : public QObject
     Q_PROPERTY(bool rememberLast READ rememberLast WRITE setRememberLast NOTIFY startupChanged FINAL)
     Q_PROPERTY(int myPlacesTab READ myPlacesTab WRITE setMyPlacesTab NOTIFY myPlacesTabChanged FINAL)
     Q_PROPERTY(QVariantMap dashboardOptions READ dashboardOptions NOTIFY dashboardOptionsChanged FINAL)
+    Q_PROPERTY(QString dashboardEntry READ dashboardEntry WRITE setDashboardEntry NOTIFY dashboardEntryChanged FINAL)
     Q_PROPERTY(QVariantList widgets READ widgets NOTIFY widgetsChanged FINAL)
     Q_PROPERTY(bool quickActionsEnabled READ quickActionsEnabled WRITE setQuickActionsEnabled NOTIFY quickActionsChanged FINAL)
     Q_PROPERTY(QStringList quickActions READ quickActions NOTIFY quickActionsChanged FINAL)
@@ -57,6 +58,8 @@ public:
     void setMyPlacesTab(int tab);
     QVariantMap dashboardOptions() const;
     Q_INVOKABLE bool setDashboardOptions(const QVariantMap &options);
+    QString dashboardEntry() const;
+    void setDashboardEntry(const QString &entry);
     Q_INVOKABLE bool setAvailable(const QString &id, bool enabled);
     Q_INVOKABLE QString importProfiles(const QUrl &file);
     Q_INVOKABLE QString importProfilesSkippingConflicts(const QUrl &file);
@@ -130,6 +133,7 @@ signals:
     void availabilityChanged();
     void myPlacesTabChanged();
     void dashboardOptionsChanged();
+    void dashboardEntryChanged();
     void widgetsChanged();
     void quickActionsChanged();
     void showFavoritesChanged();

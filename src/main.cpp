@@ -428,6 +428,7 @@ int main(int argc, char **argv)
         engine.setInitialProperties({
             {QStringLiteral("helpContent"), QVariant::fromValue(&helpContent)},
             {QStringLiteral("startupMaps"), maps},
+            {QStringLiteral("openDashboardOnStartup"), parser.positionalArguments().isEmpty() && requested.isEmpty()},
             {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
             {QStringLiteral("firstRun"), !settings.value(QStringLiteral("firstRun/completed"), false).toBool()
                  && installed.isEmpty() && parser.positionalArguments().isEmpty() && requested.isEmpty()},

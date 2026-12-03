@@ -13,6 +13,7 @@ Kirigami.ApplicationWindow {
     id: root
 
     property var startupMaps: []
+    property bool openDashboardOnStartup: true
     property bool firstRun: false
     property bool restartForStorage: false
     property bool firstRunLocating: false
@@ -2044,6 +2045,11 @@ Kirigami.ApplicationWindow {
                     firstRunDialog.open()
                 }
             })
+        } else if (openDashboardOnStartup && profiles?.dashboardEntry === "dashboard") {
+            Qt.callLater(function() {
+                if (root.pageStack.layers.depth === 1)
+                    dashboardAction.trigger()
+            })
         }
     }
 
@@ -3754,7 +3760,9 @@ Kirigami.ApplicationWindow {
             : map.mapSource === MapView.OnlineRaster ? map.onlineBaseTitle
             : map.mapName.length ? map.mapName : "osmlin"
         padding: 0
-        actions: [searchAction, routeAction, myPlacesAction, configureMapAction]
+        actions: root.profiles?.dashboardEntry === "dashboard"
+            ? [dashboardAction, searchAction, routeAction, myPlacesAction, configureMapAction]
+            : [searchAction, routeAction, myPlacesAction, configureMapAction]
 
         PanoramaxPictureDialog {
             id: panoramaxPicture

@@ -1346,6 +1346,11 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QVERIFY(dashboard && QMetaObject::invokeMethod(dashboard, "trigger"));
     QTRY_VERIFY(item("dashboardHistoryEntry") && item("dashboardHistoryEntry")->isVisible());
     waitForLayers(window);
+    QTRY_VERIFY(item("useDashboard") && item("useDashboard")->isVisible());
+    tap(item("useDashboard"));
+    QTRY_COMPARE(profiles.dashboardEntry(), QStringLiteral("dashboard"));
+    QTRY_VERIFY(!item("useDashboard") || !item("useDashboard")->isVisible());
+    QCOMPARE(reopened.dashboardEntry(), QStringLiteral("dashboard"));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     auto *planner = map->routePlanner();
@@ -1455,4 +1460,38 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     tap(recording);
     QTRY_VERIFY(item("pluginsPage") && item("pluginsPage")->isVisible());
+
+    QQmlApplicationEngine restarted;
+    restarted.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                    {QStringLiteral("profiles"), QVariant::fromValue(&reopened)},
+                                    {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                    {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    restarted.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(restarted.rootObjects().size(), 1);
+    auto *restartedWindow = qobject_cast<QQuickWindow *>(restarted.rootObjects().constFirst());
+    QVERIFY(restartedWindow);
+    QTRY_VERIFY(sceneItem(restartedWindow->contentItem(), QStringLiteral("dashboardPage")));
+
+    QSettings menuSettings(directory.filePath(QStringLiteral("menu.ini")), QSettings::IniFormat);
+    ApplicationProfiles menuProfiles(menuSettings);
+    QQmlApplicationEngine menuEngine;
+    menuEngine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                     {QStringLiteral("profiles"), QVariant::fromValue(&menuProfiles)}});
+    menuEngine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(menuEngine.rootObjects().size(), 1);
+    auto *menuWindow = qobject_cast<QQuickWindow *>(menuEngine.rootObjects().constFirst());
+    QVERIFY(menuWindow && QTest::qWaitForWindowActive(menuWindow));
+    auto *menuDashboard = menuWindow->findChild<QObject *>(QStringLiteral("dashboardAction"));
+    QVERIFY(menuDashboard && QMetaObject::invokeMethod(menuDashboard, "trigger"));
+    waitForLayers(menuWindow);
+    QQuickItem *useMenu = nullptr;
+    QTRY_VERIFY((useMenu = sceneItem(menuWindow->contentItem(), QStringLiteral("useMainMenu")))
+                && useMenu->isVisible());
+    const auto position = sceneCenter(useMenu);
+    QTest::touchEvent(menuWindow, touch).press(0, position, menuWindow);
+    QTest::touchEvent(menuWindow, touch).release(0, position, menuWindow);
+    QTRY_COMPARE(menuProfiles.dashboardEntry(), QStringLiteral("menu"));
+    QTRY_VERIFY(!sceneItem(menuWindow->contentItem(), QStringLiteral("dashboardPage")));
+    ApplicationProfiles reopenedMenu(menuSettings);
+    QCOMPARE(reopenedMenu.dashboardEntry(), QStringLiteral("menu"));
 }

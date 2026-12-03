@@ -138,6 +138,32 @@ Kirigami.ScrollablePage {
     }
 
     ColumnLayout {
+        QQC.GroupBox {
+            Layout.fillWidth: true
+            visible: page.profiles !== null && page.profiles.dashboardEntry === ""
+            label: QQC.Label {
+                text: qsTr("Open the dashboard at startup?")
+                width: parent.width
+                wrapMode: Text.Wrap
+            }
+            contentItem: ColumnLayout {
+                QQC.Button {
+                    objectName: "useDashboard"
+                    Layout.fillWidth: true
+                    text: qsTr("Use dashboard")
+                    onClicked: page.profiles.dashboardEntry = "dashboard"
+                }
+                QQC.Button {
+                    objectName: "useMainMenu"
+                    Layout.fillWidth: true
+                    text: qsTr("Use main menu")
+                    onClicked: {
+                        page.profiles.dashboardEntry = "menu"
+                        page.closeRequested()
+                    }
+                }
+            }
+        }
         QQC.Button {
             objectName: "dashboardConfigure"
             text: qsTr("Configure dashboard")
