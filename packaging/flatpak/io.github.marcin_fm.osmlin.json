@@ -54,6 +54,7 @@
         "cmake -S . -B flatpak-build -G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DOSMAND_UPSTREAM=\"$PWD/upstream\" -DOSMLIN_USE_GLES=\"$OSMLIN_FLATPAK_GLES\"",
         "cmake --build flatpak-build --target osmlin --parallel 2",
         "cmake --install flatpak-build --component Runtime",
+        "install -Dm644 packaging/flatpak/io.github.marcin_fm.osmlin.metainfo.xml /app/share/metainfo/io.github.marcin_fm.osmlin.metainfo.xml",
         "install -Dm644 upstream/OsmAnd-core/LICENSE /app/share/licenses/osmlin/OsmAnd-core-LICENSE",
         "install -Dm644 third_party/astronomy-engine/LICENSE /app/share/licenses/osmlin/Astronomy-Engine-LICENSE"
       ],

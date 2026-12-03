@@ -39,7 +39,7 @@ jobs:
       - name: Install Flatpak tooling and configure Flathub
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends elfutils flatpak flatpak-builder
+          sudo apt-get install -y --no-install-recommends appstream-compose elfutils flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub "$FLATHUB"
           test "$(flatpak --default-arch)" = "${{ matrix.arch }}"
 
@@ -78,3 +78,43 @@ jobs:
           name: osmlin-flatpak-${{ matrix.arch }}
           path: dist/osmlin-${{ matrix.arch }}.flatpak
           if-no-files-found: error
+
+  publish:
+    name: Publish signed update repository
+    needs: bundle
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/phase2.5/flatpak' && vars.FLATPAK_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: osmlin-flatpak-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/bundles
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak gnupg ostree
+      - name: Sign repository and write installer links
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+          FLATPAK_GPG_FINGERPRINT: ${{ vars.FLATPAK_GPG_FINGERPRINT }}
+          FLATPAK_SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: bash packaging/flatpak/publish-repo.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/bundles"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+      - uses: actions/deploy-pages@v4
+        id: deployment
