@@ -31,8 +31,10 @@ Kirigami.ScrollablePage {
         function openPath() {
             const url = page.storage.folderUrl(pathField.text)
             invalidPath = !url.toString().length
-            if (!invalidPath)
+            if (!invalidPath) {
                 folderModel.folder = url
+                pathField.clear()
+            }
         }
         onOpened: {
             folderModel.folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
@@ -50,6 +52,7 @@ Kirigami.ScrollablePage {
             QQC.Button {
                 objectName: "storageFolderSelect"
                 text: qsTr("Select folder")
+                enabled: !pathField.text.length
                 QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
                 onClicked: chooser.accept()
             }
@@ -90,7 +93,10 @@ Kirigami.ScrollablePage {
                 objectName: "storageFolderUp"
                 text: qsTr("Parent folder")
                 enabled: folderModel.parentFolder.toString().length > 0
-                onClicked: folderModel.folder = folderModel.parentFolder
+                onClicked: {
+                    folderModel.folder = folderModel.parentFolder
+                    pathField.clear()
+                }
             }
             ListView {
                 objectName: "storageFolderList"
@@ -109,8 +115,8 @@ Kirigami.ScrollablePage {
                     width: ListView.view.width
                     text: fileName
                     onClicked: {
-                        chooser.invalidPath = false
                         folderModel.folder = fileUrl
+                        pathField.clear()
                     }
                 }
                 QQC.ScrollBar.vertical: QQC.ScrollBar {}

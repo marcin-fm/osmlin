@@ -429,12 +429,13 @@ void MapViewTest::storageSettingsRestartWithTouch()
     tap(openPath());
     const auto pathError = [window] { return sceneItem(window->contentItem(), "storageFolderPathError"); };
     QTRY_VERIFY(pathError() && pathError()->isVisible());
+    const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
+    QTRY_VERIFY(selectFolder() && !selectFolder()->isEnabled());
     QVERIFY(!storage.pending());
     QVERIFY(pathField()->setProperty("text", destination));
     tap(openPath());
     QTRY_VERIFY(!pathError()->isVisible());
-    const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
-    QTRY_VERIFY(selectFolder() && selectFolder()->isVisible());
+    QTRY_VERIFY(selectFolder()->isVisible() && selectFolder()->isEnabled());
     saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));
     tap(selectFolder());
     QTRY_VERIFY(storage.pending());
