@@ -1441,6 +1441,11 @@ void MapViewTest::appliesLiveMapUpdateWithTouch()
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     tap(QStringLiteral("updateLiveMapButton"));
     QTRY_VERIFY(lastCheck() && lastCheck()->property("text").toString().startsWith(QStringLiteral("Last successful check:")));
+    auto *dataThrough = sceneItem(window->contentItem(), QStringLiteral("liveUpdateDataThrough"));
+    QVERIFY(dataThrough);
+    QTRY_VERIFY(dataThrough->isVisible());
+    QCOMPARE(downloads.liveUpdatePreferences(QStringLiteral("Test_region.obf"))
+                 .value(QStringLiteral("dataThrough")).toDateTime().toMSecsSinceEpoch(), timestamp);
     tap(QStringLiteral("liveUpdatesFrequency"));
     tap(QStringLiteral("liveUpdatesFrequency2"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("liveUpdatesWifiOnly")));

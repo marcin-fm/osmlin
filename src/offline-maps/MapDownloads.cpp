@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QSettings>
 #include <QStorageInfo>
+#include <QTimeZone>
 #include <QtConcurrentRun>
 
 #include <OsmAndCore/WorldRegion.h>
@@ -1046,11 +1047,15 @@ QVariantMap MapDownloads::liveUpdatePreferences(const QString &baseMap) const
         ? m_settings->value(key + u"/lastSuccessful").toDateTime() : QDateTime();
     const auto nextCheck = preferences.frequency != LiveUpdateSchedule::Off
         ? LiveUpdateSchedule::nextAttempt(readLiveSchedule(key)) : QDateTime();
+    const auto region = MapCatalog::liveRegion(baseMap);
+    const auto timestamp = region.isEmpty() ? 0 : liveDataTimestamp(baseMap, region);
     return {{QStringLiteral("frequency"), int(preferences.frequency)},
         {QStringLiteral("timeOfDay"), int(preferences.timeOfDay)},
         {QStringLiteral("wifiOnly"), preferences.wifiOnly},
         {QStringLiteral("lastSuccessful"), lastSuccessful},
-        {QStringLiteral("nextCheck"), nextCheck}};
+        {QStringLiteral("nextCheck"), nextCheck},
+        {QStringLiteral("dataThrough"), timestamp > 0
+             ? QDateTime::fromMSecsSinceEpoch(timestamp, QTimeZone::UTC) : QDateTime()}};
 }
 
 void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly)
@@ -1121,6 +1126,19 @@ void MapDownloads::checkDueLiveUpdates()
     }
 }
 
+qint64 MapDownloads::liveDataTimestamp(const QString &baseMap, const QString &region) const
+{
+    auto timestamp = MapCatalog::installedTimestamp(QDir(m_directory).filePath(baseMap));
+    if (timestamp <= 0)
+        return timestamp;
+    for (auto it = m_liveMaps.cbegin(); it != m_liveMaps.cend(); ++it) {
+        const auto patch = MapCatalog::livePatchRegion(QFileInfo(it.key().toLocalFile()).fileName());
+        if (patch.compare(region, Qt::CaseInsensitive) == 0)
+            timestamp = std::max(timestamp, it.value());
+    }
+    return timestamp;
+}
+
 void MapDownloads::updateLive(const QString &baseMap)
 {
     if (!m_activity.isEmpty())
@@ -1132,15 +1150,10 @@ void MapDownloads::updateLive(const QString &baseMap)
         return;
     m_cancelled = false;
     m_liveCheck = liveSettingsKey(baseMap);
-    auto since = MapCatalog::installedTimestamp(QDir(m_directory).filePath(baseMap));
+    const auto since = liveDataTimestamp(baseMap, region);
     if (since <= 0) {
         finish(tr("Install the base map before checking for live updates."));
         return;
-    }
-    for (auto it = m_liveMaps.cbegin(); it != m_liveMaps.cend(); ++it) {
-        const auto patch = MapCatalog::livePatchRegion(QFileInfo(it.key().toLocalFile()).fileName());
-        if (patch.compare(region, Qt::CaseInsensitive) == 0)
-            since = std::max(since, it.value());
     }
     fetchIndex(MapCatalog::liveIndexUrl(m_liveIndex, region, since), tr("Checking for live updates…"), region, since);
 }

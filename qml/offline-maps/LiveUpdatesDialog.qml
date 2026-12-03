@@ -63,6 +63,15 @@ QQC.Dialog {
                                   : qsTr("No successful checks yet.")
         }
         QQC.Label {
+            objectName: "liveUpdateDataThrough"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            readonly property string dateText: dialog.scheduleStatus.dataThrough
+                ? Qt.formatDateTime(dialog.scheduleStatus.dataThrough, Locale.ShortFormat) : ""
+            visible: dateText.length > 0
+            text: qsTr("Includes map changes through %1").arg(dateText)
+        }
+        QQC.Label {
             objectName: "nextScheduledLiveUpdate"
             Layout.fillWidth: true
             wrapMode: Text.Wrap

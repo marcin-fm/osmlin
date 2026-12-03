@@ -159,6 +159,7 @@ private:
     void selectMapAt(const QPointF &location, const QString &search, MapCatalog::Type type);
     void checkInstalledMaps();
     void refreshLiveMaps();
+    qint64 liveDataTimestamp(const QString &baseMap, const QString &region) const;
     static bool validLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
     QString applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
     void publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation);
