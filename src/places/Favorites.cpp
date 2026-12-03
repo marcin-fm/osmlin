@@ -573,17 +573,19 @@ bool Favorites::exportGroupGpx(const QString &group, const QString &path)
 {
     if (m_loadFailed || !groups().contains(group))
         return fail(tr("Could not read the selected favorite group."));
-    auto document = copyDocument(*m_document);
+    // Use the persisted native reload representation on both sides of a
+    // restart, including the group defaults derived by the GPX reader.
+    auto document = Document::loadFrom(m_path);
+    if (!document)
+        return fail(tr("Could not read the saved favorites."));
     document->points.removeIf([&group](const auto &point) { return point->type != group; });
-    QList<OsmAnd::Ref<Document::PointsGroup>> groups;
-    if (const auto properties = document->pointsGroups.value(group)) {
-        auto copy = std::make_shared<Document::PointsGroup>(*properties);
-        copy->points.clear();
-        groups.append(std::move(copy));
+    const auto properties = document->pointsGroups.constFind(group);
+    if (properties == document->pointsGroups.cend()) {
+        document->pointsGroups.clear();
+    } else {
+        const auto value = properties.value();
+        document->pointsGroups = {{group, value}};
     }
-    // The GPX reader derives missing group defaults from the group's points.
-    // Use the same defaults before export so reopening does not change the bytes.
-    document->pointsGroups = Document::mergePointsGroups(groups, document->points);
     if (!writeGpx(*document, path))
         return fail(tr("Could not export the favorite group."));
     clearError();

@@ -6,6 +6,7 @@
 #include <QHttpMultiPart>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDataStream>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -17,6 +18,7 @@
 #include <QSysInfo>
 #include <QUrlQuery>
 #include <QUuid>
+#include <QXmlStreamReader>
 
 #include <algorithm>
 #include <utility>
@@ -24,6 +26,67 @@
 namespace {
 constexpr qsizetype inventoryLimit = 8 * 1024 * 1024;
 constexpr qsizetype accountLimit = 64 * 1024;
+
+// GPX writer attributes come from QHash and their order varies between
+// processes. Compare an XML token stream with sorted attributes, without
+// modifying the uploaded file or ignoring text, extension fields or ordering.
+QByteArray syncHash(const PlaceBackup::CloudItem &item)
+{
+    QByteArray data = item.data;
+    if (item.type == u"FAVOURITES") {
+        QXmlStreamReader xml(item.data);
+        QByteArray canonical;
+        QDataStream stream(&canonical, QIODevice::WriteOnly);
+        stream.setVersion(QDataStream::Qt_6_0);
+        while (!xml.atEnd()) {
+            const auto token = xml.readNext();
+            stream << quint32(token);
+            switch (token) {
+            case QXmlStreamReader::StartElement: {
+                stream << xml.qualifiedName().toString() << xml.namespaceUri().toString();
+                QStringList attributes;
+                for (const auto &attribute : xml.attributes()) {
+                    QByteArray encoded;
+                    QDataStream entry(&encoded, QIODevice::WriteOnly);
+                    entry.setVersion(QDataStream::Qt_6_0);
+                    entry << attribute.qualifiedName().toString() << attribute.namespaceUri().toString()
+                          << attribute.value().toString();
+                    attributes.append(QString::fromLatin1(encoded.toHex()));
+                }
+                for (const auto &declaration : xml.namespaceDeclarations()) {
+                    QByteArray encoded;
+                    QDataStream entry(&encoded, QIODevice::WriteOnly);
+                    entry.setVersion(QDataStream::Qt_6_0);
+                    entry << declaration.prefix().toString() << declaration.namespaceUri().toString();
+                    attributes.append(QStringLiteral("namespace:") + QString::fromLatin1(encoded.toHex()));
+                }
+                attributes.sort();
+                stream << attributes;
+                break;
+            }
+            case QXmlStreamReader::EndElement:
+                stream << xml.qualifiedName().toString() << xml.namespaceUri().toString();
+                break;
+            case QXmlStreamReader::Characters:
+                stream << xml.text().toString() << xml.isCDATA();
+                break;
+            case QXmlStreamReader::Comment:
+            case QXmlStreamReader::DTD:
+            case QXmlStreamReader::EntityReference:
+                stream << xml.name().toString() << xml.text().toString();
+                break;
+            case QXmlStreamReader::ProcessingInstruction:
+                stream << xml.processingInstructionTarget().toString() << xml.processingInstructionData().toString();
+                break;
+            default:
+                break;
+            }
+        }
+        if (!xml.hasError() && stream.status() == QDataStream::Ok)
+            data = canonical;
+    }
+    return QCryptographicHash::hash(data + '\0' + item.info, QCryptographicHash::Sha256).toHex();
+}
 
 QString stringField(const QJsonValue &value)
 {
@@ -78,6 +141,8 @@ bool CloudBackup::syncCategoryEnabled(const QString &type) const
 
 void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
 {
+    if (m_state != SignedIn)
+        return;
     if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY")
         return;
     m_settings.setValue(syncKey() + "/categories/" + type, enabled);
@@ -117,6 +182,14 @@ void CloudBackup::syncNow()
     listFiles(SyncList);
 }
 
+void CloudBackup::retryPendingUpload()
+{
+    if (busy() || m_syncing || m_state != SignedIn || !autoSync())
+        return;
+    m_retryPending = true;
+    syncNow(); // Refresh remote metadata before allowing the retry.
+}
+
 qint64 CloudBackup::currentVersion(const QString &type, const QString &name) const
 {
     for (const auto &file : m_files) {
@@ -131,6 +204,7 @@ qint64 CloudBackup::currentVersion(const QString &type, const QString &name) con
 void CloudBackup::stopSync(const QString &message)
 {
     m_syncing = false;
+    m_retryPending = false;
     m_syncItems.clear();
     m_error = message;
     scheduleSync(60 * 60 * 1000);
@@ -153,7 +227,7 @@ void CloudBackup::nextSyncItem()
             stopSync(m_backup->error());
             return;
         }
-        const auto hash = QCryptographicHash::hash(item.data + '\0' + item.info, QCryptographicHash::Sha256).toHex();
+        const auto hash = syncHash(item);
         const auto key = syncKey() + "/items/" + QString::fromLatin1(
             QCryptographicHash::hash((type + QChar(0) + item.name).toUtf8(), QCryptographicHash::Sha256).toHex());
         const auto remote = currentVersion(type, item.name);
@@ -163,6 +237,15 @@ void CloudBackup::nextSyncItem()
         if (remote != known || sidecar != knownInfo) {
             stopSync(tr("Cloud sync conflict for %1. Review the cloud versions before backing up.").arg(item.name));
             return;
+        }
+        if (m_settings.value(key + "/pending", false).toBool()) {
+            if (!m_retryPending) {
+                stopSync(tr("A previous upload of %1 may have succeeded. Review the cloud file before retrying.").arg(item.name));
+                return;
+            }
+            m_retryPending = false;
+            // Keep the journal until the replacement upload is confirmed.
+            // A crash between review and send must remain uncertain.
         }
         if (sidecar && item.info.isEmpty()) {
             stopSync(tr("Cloud appearance settings for %1 need manual review.").arg(item.name));
@@ -179,8 +262,15 @@ void CloudBackup::nextSyncItem()
         m_syncHash = hash;
         m_syncName = item.name;
         m_syncType = type;
+        m_syncLocalKey = row.value("key").toString();
         m_syncUploadedVersion = 0;
         m_syncUploadedInfoVersion = 0;
+        m_settings.setValue(key + "/pending", true);
+        m_settings.sync();
+        if (m_settings.status() != QSettings::NoError) {
+            stopSync(tr("Could not save the pending cloud upload."));
+            return;
+        }
         m_uploading = {item.type, item.name, item.modified, info};
         sendUpload(UploadFile, item.name, gzip);
         return;
@@ -192,6 +282,7 @@ void CloudBackup::nextSyncItem()
         return;
     }
     m_syncing = false;
+    m_retryPending = false;
     m_result = tr("Cloud backup is up to date.");
     scheduleSync(60 * 60 * 1000);
     emit changed();
@@ -578,6 +669,12 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
             }
             const auto key = syncKey() + "/items/" + QString::fromLatin1(
                 QCryptographicHash::hash((m_syncType + QChar(0) + m_syncName).toUtf8(), QCryptographicHash::Sha256).toHex());
+            const auto local = m_backup ? m_backup->prepareCloudItem(m_syncType, m_syncLocalKey) : PlaceBackup::CloudItem{};
+            if (local.data.isEmpty() || syncHash(local) != m_syncHash) {
+                stopSync(tr("The local item changed during upload. Review the cloud version."));
+                return;
+            }
+            m_settings.remove(key + "/pending");
             m_settings.setValue(key + "/hash", m_syncHash);
             m_settings.setValue(key + "/remote", version);
             m_settings.setValue(key + "/info", currentVersion(m_syncType, m_syncName + ".info"));
