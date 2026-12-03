@@ -214,8 +214,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete imagery sequence navigation, filtering and cache controls — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
     - [x] Follow paginated Mapillary sequences to pictures outside the current map tiles.
     - [x] Find a Panoramax contributor by name and retain the selected account across restarts.
-    - [ ] Offer Panoramax contributor suggestions as the user types.
-    - [ ] Provide date pickers for imagery filters.
+    - [x] Offer Panoramax contributor suggestions as the user types.
+    - [x] Provide date pickers for imagery filters.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
     - [x] Collapse and expand groups by media type.
