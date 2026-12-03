@@ -1,0 +1,38 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -392,9 +392,7 @@
+ 	set(Qt5Core_DIR "${OSMAND_OWN_SHIPPED_QT_STATIC}/lib/cmake/Qt5Core")
+ 	find_package(Qt5Core REQUIRED)
+ else()
+-	# If not using embedded QT, find packages it as usual
+-	find_package(Qt5Core REQUIRED)
+-	find_package(Qt5Network REQUIRED)
++	find_package(Qt6 REQUIRED COMPONENTS Core Core5Compat Network OpenGL)
+ endif()
+ 
+ if (CMAKE_SHARED_LIBS_ALLOWED_ON_TARGET)
+@@ -434,7 +432,9 @@
+ 		target_link_libraries(OsmAndCore_shared
+ 			LINK_PUBLIC
+-				Qt5::Network
+-				Qt5::Core
++				Qt6::Network
++				Qt6::Core
++				Qt6::Core5Compat
++				Qt6::OpenGL
+ 		)
+ 	endif()
+ 	target_link_libraries(OsmAndCore_shared
+@@ -479,7 +479,9 @@
+ 		target_link_libraries(OsmAndCore_static
+ 			LINK_PUBLIC
+-				Qt5::Network
+-				Qt5::Core
++				Qt6::Network
++				Qt6::Core
++				Qt6::Core5Compat
++				Qt6::OpenGL
+ 		)
+ 	endif()
+ 	target_link_libraries(OsmAndCore_static

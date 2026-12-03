@@ -1,0 +1,218 @@
+#pragma once
+
+#include "LiveUpdateSchedule.h"
+#include "MapCatalog.h"
+
+#include <QAbstractListModel>
+#include <QFutureWatcher>
+#include <QNetworkAccessManager>
+#include <QPoint>
+#include <QSet>
+#include <QTemporaryFile>
+#include <QTimer>
+#include <QVariantMap>
+#include <QtQmlIntegration>
+#include <functional>
+
+class QSettings;
+
+class MapDownloads : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by the application")
+    Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged FINAL)
+    Q_PROPERTY(QString error READ error NOTIFY stateChanged FINAL)
+    Q_PROPERTY(QString activity READ activity NOTIFY stateChanged FINAL)
+    Q_PROPERTY(qreal progress READ progress NOTIFY stateChanged FINAL)
+    Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged FINAL)
+    Q_PROPERTY(View view READ view WRITE setView NOTIFY viewChanged FINAL)
+    Q_PROPERTY(int catalogType READ catalogType WRITE setCatalogType NOTIFY catalogTypeChanged FINAL)
+    Q_PROPERTY(QStringList catalogTypes READ catalogTypes CONSTANT FINAL)
+    Q_PROPERTY(int updateCount READ updateCount NOTIFY updateCountChanged FINAL)
+    Q_PROPERTY(QString regionTitle READ regionTitle NOTIFY regionChanged FINAL)
+    Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY regionChanged FINAL)
+    Q_PROPERTY(bool regionBoundariesAvailable READ regionBoundariesAvailable CONSTANT FINAL)
+    Q_PROPERTY(QStringList browsePath READ browsePath NOTIFY regionChanged FINAL)
+    Q_PROPERTY(QString recoverableDownload READ recoverableDownload NOTIFY stateChanged FINAL)
+    Q_PROPERTY(QString regionBoundariesPath READ regionBoundariesPath CONSTANT FINAL)
+
+public:
+    enum View { AllMaps, LocalMaps, Updates };
+    Q_ENUM(View)
+    enum LocalOperation { Backup, Restore, Delete };
+    Q_ENUM(LocalOperation)
+
+    struct Region {
+        QString id;
+        QString parent;
+        QString title;
+        QString downloadName;
+        QList<QList<QPoint>> boundaries;
+    };
+
+    struct DownloadedRegion {
+        enum State { Installed, UpdateAvailable, BackedUp };
+        State state;
+        QList<QList<QPoint>> boundaries;
+    };
+
+    struct PluginCatalog {
+        QList<Region> regions;
+        QList<MapCatalog::Entry> entries;
+    };
+
+    explicit MapDownloads(QString directory,
+                          QUrl catalog = QUrl(QStringLiteral("https://download.osmand.net/get_indexes?gzip")),
+                          QUrl endpoint = QUrl(QStringLiteral("https://download.osmand.net/download")),
+                          QUrl liveIndex = QUrl(QStringLiteral("https://osmand.net/check_live")));
+    ~MapDownloads() override;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    QString filter() const;
+    void setFilter(const QString &filter);
+    QString error() const;
+    QString activity() const;
+    qreal progress() const;
+    bool canCancel() const;
+    View view() const;
+    void setView(View view);
+    int catalogType() const;
+    void setCatalogType(int type);
+    QStringList catalogTypes() const;
+    int updateCount() const;
+    QString regionTitle() const;
+    bool canGoBack() const;
+    bool regionBoundariesAvailable() const { return m_regionBoundariesAvailable; }
+    QString regionBoundariesPath() const { return m_regionBoundariesPath; }
+    void setRegions(const QList<Region> &regions);
+    void setPluginCatalog(const QString &owner, PluginCatalog catalog);
+    Q_INVOKABLE void enterRegion(const QString &id);
+    Q_INVOKABLE void backRegion();
+    void setSettings(QSettings &settings);
+    void runDueLiveUpdatesOnce();
+    // Returns available bytes at the install directory, or -1 when unavailable.
+    void setAvailableSpaceProvider(std::function<qint64(const QString &)> provider);
+    void setWifiConnectionProvider(std::function<bool()> provider);
+    QStringList browsePath() const { return m_regionPath; }
+    Q_INVOKABLE bool restoreBrowsePath(const QStringList &path);
+    QString recoverableDownload() const;
+    Q_INVOKABLE bool retryRecoverableDownload();
+    Q_INVOKABLE void discardRecoverableDownload();
+    Q_INVOKABLE QList<QUrl> installedMaps() const;
+    QList<DownloadedRegion> downloadedRegions() const;
+    Q_INVOKABLE void selectWikipedia();
+    Q_INVOKABLE void selectWikipediaAt(const QPointF &location, const QString &search);
+    Q_INVOKABLE void selectStandardMapAt(const QPointF &location, const QString &search);
+    Q_INVOKABLE void browseStandardMaps();
+    Q_INVOKABLE void openBrowser();
+    Q_INVOKABLE QVariantMap neededTravelMaps(const QVariantList &articles) const;
+    Q_INVOKABLE QVariantMap weatherRegionAt(const QPointF &location) const;
+    Q_INVOKABLE QVariantMap itemDetails(const QString &archiveName) const;
+
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void download(const QString &archiveName);
+    Q_INVOKABLE void updateAll();
+    Q_INVOKABLE void updateLive(const QString &baseMap);
+    Q_INVOKABLE QVariantMap liveUpdatePreferences(const QString &baseMap) const;
+    Q_INVOKABLE void setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly);
+    Q_INVOKABLE void cancel();
+    Q_INVOKABLE void changeLocalMap(const QString &name, bool backedUp, LocalOperation operation);
+    Q_INVOKABLE QVariantMap changeLocalMaps(const QVariantList &items, LocalOperation operation);
+
+signals:
+    void filterChanged();
+    void stateChanged();
+    void viewChanged();
+    void catalogTypeChanged();
+    void updateCountChanged();
+    void regionChanged();
+    void downloadedRegionsChanged();
+    void mapInstalled(const QUrl &file);
+    void mapRemoved(const QUrl &file);
+    void dueLiveUpdatesFinished();
+
+private:
+    QString m_regionBoundariesPath;
+    bool m_regionBoundariesAvailable = false;
+    enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,
+                LiveAvailable, IsRegion, RegionId };
+    struct Row {
+        MapCatalog::Entry entry;
+        bool backedUp = false;
+        QString regionId;
+    };
+
+    void updateRows();
+    bool isStandardBrowse() const;
+    void saveBrowsePath();
+    void restoreSavedBrowsePath();
+    QList<Row> regionRows(const QString &current) const;
+    void selectMapAt(const QPointF &location, const QString &search, MapCatalog::Type type);
+    void checkInstalledMaps();
+    void refreshLiveMaps();
+    static bool validLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
+    QString applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
+    void publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation);
+    LiveUpdateSchedule::Preferences livePreferences(const QString &key) const;
+    LiveUpdateSchedule::Check readLiveSchedule(const QString &key) const;
+    void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);
+    void checkDueLiveUpdates();
+    void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
+    void startDownload(const MapCatalog::Entry &entry);
+    void finishDownload(QString error = {});
+    void finish(QString error = {});
+    void consumeDownload();
+    QString localPath(const MapCatalog::Entry &entry) const;
+
+    void rebuildCatalog();
+
+    const QString m_directory;
+    const QUrl m_catalog;
+    const QUrl m_endpoint;
+    const QUrl m_liveIndex;
+    QNetworkAccessManager m_network;
+    std::function<qint64(const QString &)> m_availableSpace;
+    std::function<bool()> m_wifiConnected;
+    QTimer m_liveTimer;
+    QSettings *m_settings = nullptr;
+    QNetworkReply *m_reply = nullptr;
+    QFutureWatcher<QString> m_installer;
+    std::shared_ptr<MapCatalog::InstallControl> m_installControl;
+    std::unique_ptr<QTemporaryFile> m_archive;
+    QList<MapCatalog::Entry> m_entries;
+    QList<MapCatalog::Entry> m_officialEntries;
+    QList<Row> m_rows;
+    QList<Region> m_regions;
+    QList<Region> m_officialRegions;
+    QMap<QString, PluginCatalog> m_pluginCatalogs;
+    QHash<QString, QList<QList<QPoint>>> m_regionBoundaries;
+    QStringList m_regionPath;
+    bool m_rememberBrowsePath = false;
+    bool m_catalogLoaded = false;
+    QList<MapCatalog::Entry> m_updateQueue;
+    QHash<QUrl, qint64> m_liveMaps;
+    QSet<QString> m_updates;
+    MapCatalog::Entry m_installing;
+    QString m_filter;
+    QStringList m_wikipediaRegions;
+    QString m_wikipediaSearch;
+    bool m_wikipediaSelection = false;
+    MapCatalog::Type m_selectionType = MapCatalog::Type::Wikipedia;
+    QString m_error;
+    QString m_activity;
+    QString m_downloadError;
+    QString m_liveCheck;
+    QStringList m_updateErrors;
+    QByteArray m_indexBytes;
+    qreal m_progress = -1;
+    bool m_cancelled = false;
+    bool m_liveScheduled = false;
+    bool m_liveOneShot = false;
+    bool m_recoverableActive = false;
+    View m_view = AllMaps;
+    MapCatalog::Type m_catalogType = MapCatalog::Type::Standard;
+};

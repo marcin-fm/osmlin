@@ -1,0 +1,52 @@
+--- a/core.cmake
++++ b/core.cmake
+@@ -38,8 +38,8 @@
+ add_subdirectory("${OSMAND_ROOT}/core/externals/gdal" "core/externals/gdal")
+ 
+-if (CMAKE_TARGET_OS STREQUAL "linux" OR
++if ((CMAKE_TARGET_OS STREQUAL "linux" AND NOT OSMLIN_USE_GLES) OR
+ 	CMAKE_TARGET_OS STREQUAL "macosx" OR
+ 	CMAKE_TARGET_OS STREQUAL "windows")
+ 	# External : OpenGL GLEW
+ 	add_subdirectory("${OSMAND_ROOT}/core/externals/glew" "core/externals/glew")
+ endif()
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -113,7 +113,7 @@
+ 		-DOSMAND_OPENGL_RENDERERS_SUPPORTED
+ 	)
+ endif()
+-if (CMAKE_TARGET_OS STREQUAL "linux" OR
++if ((CMAKE_TARGET_OS STREQUAL "linux" AND NOT OSMLIN_USE_GLES) OR
+ 	CMAKE_TARGET_OS STREQUAL "macosx" OR
+ 	CMAKE_TARGET_OS STREQUAL "windows")
+ 	find_package(OpenGL REQUIRED)
+@@ -145,10 +145,15 @@
+ 		${sources_opengl2plus}
+ 	)
+ endif()
+-if (CMAKE_TARGET_OS STREQUAL "ios" OR
++if ((CMAKE_TARGET_OS STREQUAL "linux" AND OSMLIN_USE_GLES) OR
++	CMAKE_TARGET_OS STREQUAL "ios" OR
+ 	CMAKE_TARGET_OS STREQUAL "android")
+ 	set(target_specific_private_definitions ${target_specific_private_definitions}
+ 		-DOSMAND_OPENGLES2PLUS_RENDERER_SUPPORTED
+ 	)
++	if (CMAKE_TARGET_OS STREQUAL "linux")
++		list(APPEND target_specific_private_definitions -DOSMAND_OPENGL_ES)
++		list(APPEND target_specific_public_libraries PkgConfig::OSMLIN_GLES)
++	endif()
+ 	file(GLOB sources_opengles2plus "src/Map/OpenGL/OpenGLES2plus/*.c*")
+ 	file(GLOB headers_opengles2plus "src/Map/OpenGL/OpenGLES2plus/*.h*")
+ 	set(target_specific_sources ${target_specific_sources}
+--- a/tools/CMakeLists.txt
++++ b/tools/CMakeLists.txt
+@@ -38,7 +38,7 @@
+ 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
+ endif()
+
+-if (CMAKE_TARGET_OS STREQUAL "linux" OR
++if ((CMAKE_TARGET_OS STREQUAL "linux" AND NOT OSMLIN_USE_GLES) OR
+ 	CMAKE_TARGET_OS STREQUAL "macosx" OR
+ 	CMAKE_TARGET_OS STREQUAL "windows")
+ 	find_package(OpenGL REQUIRED)

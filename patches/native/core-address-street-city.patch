@@ -1,0 +1,23 @@
+diff --git a/src/Data/ObfAddressSectionReader_P.cpp b/src/Data/ObfAddressSectionReader_P.cpp
+--- a/src/Data/ObfAddressSectionReader_P.cpp
++++ b/src/Data/ObfAddressSectionReader_P.cpp
+@@ -1004,13 +1004,4 @@
+-                        for (const AddressReference & ref : constOf(list))
+-                        {
+-                            auto it = streetGroups.find(ref.cityIndexOffset);
+-                            if (it != streetGroups.end())
+-                            {
+-                                streetGroups.insert(ref.dataIndexOffset, *it);
+-                            }
+-                        }
+-                        
+                         std::sort(list.begin(), list.end(), ObfAddressSectionReader_P::dataDereferencedLessThan);
+                         for (int i = 0; i < list.size(); i++)
+                         {
+                             const AddressReference & data = list.at(i);
+@@ -1022,3 +1013,3 @@
+-                            auto it = streetGroups.find(data.dataIndexOffset);
++                            auto it = streetGroups.constFind(data.cityIndexOffset);
+-                            if (it == streetGroups.end())
++                            if (it == streetGroups.cend())
+                             {

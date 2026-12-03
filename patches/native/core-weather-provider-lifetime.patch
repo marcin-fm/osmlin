@@ -1,0 +1,26 @@
+diff --git a/src/Map/WeatherRasterLayerProvider.cpp b/src/Map/WeatherRasterLayerProvider.cpp
+--- a/src/Map/WeatherRasterLayerProvider.cpp
++++ b/src/Map/WeatherRasterLayerProvider.cpp
+@@ -139,7 +139,7 @@ void OsmAnd::WeatherRasterLayerProvider::obtainDataAsync(
+     _request.queryController = request.queryController;
+ 
+     WeatherTileResourcesManager::ObtainTileDataAsyncCallback _callback =
+-        [this, callback]
++        [self = shared_from_this(), callback]
+         (const bool requestSucceeded,
+             const std::shared_ptr<WeatherTileResourcesManager::Data>& data,
+             const std::shared_ptr<Metric>& metric)
+@@ -154,11 +154,11 @@ void OsmAnd::WeatherRasterLayerProvider::obtainDataAsync(
+                     data->densityFactor,
+                     data->images
+                 );
+-                callback(this, requestSucceeded, d, metric);
++                callback(self.get(), requestSucceeded, d, metric);
+             }
+             else
+             {
+-                callback(this, requestSucceeded, nullptr, nullptr);
++                callback(self.get(), requestSucceeded, nullptr, nullptr);
+             }
+         };
+         

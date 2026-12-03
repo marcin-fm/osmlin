@@ -1,0 +1,85 @@
+#include "marine/AisReceiver.h"
+#include <QSettings>
+#include <QTcpServer>
+#include <QTemporaryDir>
+#include <QtTest>
+
+namespace {
+QByteArray positionSentence()
+{
+    QByteArray sentence("!AIVDM,1,1,,A,15Muq?P0000G?t@E>4p@0?wT0<0u,0");
+    unsigned char checksum = 0;
+    for (qsizetype i = 1; i < sentence.size(); ++i)
+        checksum ^= sentence.at(i);
+    return sentence + '*' + QByteArray::number(checksum, 16).rightJustified(2, '0') + "\r\n";
+}
+}
+
+class AisReceiverTest : public QObject {
+    Q_OBJECT
+private slots:
+    void udpAndExpiry() {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        AisReceiver receiver(settings);
+        QVERIFY(!receiver.enabled());
+        QUdpSocket reservation;
+        QVERIFY(reservation.bind(QHostAddress::LocalHost, quint16(0)));
+        const auto port = reservation.localPort();
+        reservation.close();
+        receiver.setHost(QStringLiteral("127.0.0.1"));
+        receiver.setPort(port);
+        receiver.setEnabled(true);
+        QCOMPARE(receiver.status(), QStringLiteral("Listening"));
+        QUdpSocket sender;
+        const auto sentence = positionSentence();
+        QVERIFY(sender.writeDatagram(sentence, QHostAddress::LocalHost, port) > 0);
+        QTRY_COMPARE(receiver.targets().size(), 1);
+        receiver.ingest(sentence.trimmed(), 1000);
+        QCOMPARE(receiver.targets().size(), 1);
+        QCOMPARE(receiver.mapTargets().size(), 1);
+        const auto target = receiver.mapTargets().first();
+        QVERIFY(target.details.value(QStringLiteral("mmsi")).toUInt() > 0);
+        QVERIFY(target.location.x() >= -180 && target.location.x() <= 180);
+        QVERIFY(target.location.y() >= -90 && target.location.y() <= 90);
+        receiver.expire(1000 + 7 * 60 * 1000);
+        QCOMPARE(receiver.targets().size(), 0);
+        QVERIFY(receiver.mapTargets().isEmpty());
+        receiver.setEnabled(false);
+        AisReceiver reopened(settings);
+        QVERIFY(!reopened.enabled());
+        QCOMPARE(reopened.host(), QStringLiteral("127.0.0.1"));
+        QCOMPARE(reopened.port(), int(port));
+    }
+
+    void tcpFraming()
+    {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+
+        AisReceiver receiver(settings);
+        receiver.setProtocol(QStringLiteral("TCP"));
+        receiver.setHost(QStringLiteral("127.0.0.1"));
+        receiver.setPort(server.serverPort());
+        receiver.setEnabled(true);
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *client = server.nextPendingConnection();
+        const auto sentence = positionSentence();
+
+        QSignalSpy changes(&receiver, &AisReceiver::targetsChanged);
+        const QByteArray oversized(9000, 'x');
+        QCOMPARE(client->write(oversized), oversized.size());
+        // A genuine sentence following junk on the same line is still malformed.
+        QCOMPARE(client->write(sentence), sentence.size());
+        QCOMPARE(client->write(sentence.left(8)), 8);
+        QCOMPARE(client->write(sentence.mid(8)), sentence.size() - 8);
+        QTRY_COMPARE(changes.size(), 1);
+        QCOMPARE(receiver.targets().size(), 1);
+        receiver.setEnabled(false);
+        QVERIFY(receiver.targets().isEmpty());
+    }
+};
+QTEST_GUILESS_MAIN(AisReceiverTest)
+#include "AisReceiverTest.moc"

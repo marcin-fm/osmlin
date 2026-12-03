@@ -1,0 +1,160 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "TrackFilter.h"
+
+#include <OsmAndCore/GpxDocument.h>
+#include <OsmAndCore/Utilities.h>
+#include <GeographicLib/Geodesic.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+using Gpx = OsmAnd::GpxDocument;
+using TrackFilter::Range;
+
+struct Sample
+{
+    double distance;
+    double speed;
+    double altitude;
+    double hdop;
+};
+
+class Analysis
+{
+public:
+    Sample sample(const Gpx::WptPt &point, const Gpx::WptPt *previous)
+    {
+        double speed = point.speed;
+        m_hasMeasuredSpeed |= speed > 0;
+        double distance = 0;
+        if (previous) {
+            distance = OsmAnd::Utilities::distance(previous->position, point.position);
+            if (!std::isfinite(distance))
+                distance = 0;
+            const auto elapsed = previous->timestamp.msecsTo(point.timestamp);
+            if (!m_hasMeasuredSpeed && speed == 0 && elapsed > 0) {
+                double geodesicDistance = 0;
+                GeographicLib::Geodesic::WGS84().Inverse(previous->position.latitude,
+                    previous->position.longitude, point.position.latitude, point.position.longitude, geodesicDistance);
+                if (std::isfinite(geodesicDistance))
+                    speed = geodesicDistance * 1000 / elapsed;
+            }
+        }
+        return {distance, speed, point.elevation, point.horizontalDilutionOfPrecision};
+    }
+
+private:
+    bool m_hasMeasuredSpeed = false;
+};
+
+void extend(std::optional<Range> &range, double value)
+{
+    if (!std::isfinite(value))
+        return;
+    if (!range) {
+        range = Range{value, value};
+        return;
+    }
+    range->minimum = std::min(range->minimum, value);
+    range->maximum = std::max(range->maximum, value);
+}
+
+bool accepts(const std::optional<Range> &range, double value)
+{
+    return !range || (value >= range->minimum && value <= range->maximum);
+}
+
+void copyExtensions(const OsmAnd::GpxExtensions &source, OsmAnd::GpxExtensions &destination)
+{
+    destination.value = source.value;
+    destination.attributes = source.attributes;
+    destination.extensions = source.extensions;
+}
+}
+
+TrackFilter::Limits TrackFilter::limits(const Gpx &source)
+{
+    Limits result;
+    Analysis analysis;
+    for (const auto &track : source.tracks) {
+        for (const auto &segment : track->segments) {
+            const Gpx::WptPt *previous = nullptr;
+            for (const auto &point : segment->points) {
+                const auto sample = analysis.sample(*point, previous);
+                previous = point.operator->();
+                if (sample.speed > 0)
+                    extend(result.speed, sample.speed);
+                extend(result.altitude, sample.altitude);
+                if (sample.hdop > 0)
+                    extend(result.hdop, sample.hdop);
+            }
+        }
+    }
+    if (result.speed)
+        result.speed = Range{0, std::ceil(result.speed->maximum)};
+    if (result.altitude)
+        result.altitude = Range{std::floor(result.altitude->minimum), std::ceil(result.altitude->maximum)};
+    if (result.hdop)
+        result.hdop->maximum = std::ceil(result.hdop->maximum);
+    return result;
+}
+
+TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options)
+{
+    Result result;
+    auto &output = result.document;
+    output = std::make_shared<Gpx>();
+    output->version = source.version;
+    output->creator = source.creator;
+    output->metadata = source.metadata;
+    output->points = source.points;
+    output->routes = source.routes;
+    output->pointsGroups = source.pointsGroups;
+    output->networkRouteKeyTags = source.networkRouteKeyTags;
+    copyExtensions(source, *output);
+
+    Analysis analysis;
+    for (const auto &track : source.tracks) {
+        auto filteredTrack = std::make_shared<Gpx::Track>();
+        filteredTrack->name = track->name;
+        filteredTrack->description = track->description;
+        copyExtensions(*track, *filteredTrack);
+        for (const auto &segment : track->segments) {
+            auto filteredSegment = std::make_shared<Gpx::TrkSegment>();
+            filteredSegment->name = segment->name;
+            double distance = 0;
+            const Gpx::WptPt *previous = nullptr;
+            const auto count = segment->points.size();
+            result.inputPoints += count;
+            for (qsizetype i = 0; i < count; ++i) {
+                const auto &point = segment->points.at(i);
+                const auto sample = analysis.sample(*point, previous);
+                previous = point.operator->();
+                distance += sample.distance;
+                const bool endpoint = (i == 0 || i == count - 1);
+                if (!accepts(options.speed, sample.speed)
+                    || !accepts(options.altitude, sample.altitude)
+                    || (options.maximumHdop && !(sample.hdop <= *options.maximumHdop))
+                    || (!endpoint && options.smoothingMeters > 0 && distance <= options.smoothingMeters))
+                    continue;
+
+                filteredSegment->points.append(point);
+                ++result.retainedPoints;
+                distance = 0;
+            }
+            if (count > 0 && filteredSegment->points.size() == count) {
+                filteredTrack->segments.append(segment);
+            } else if (!filteredSegment->points.isEmpty()) {
+                copyExtensions(*segment, *filteredSegment);
+                // Route instructions contain indexes into the original segment.
+                filteredTrack->segments.append(filteredSegment);
+            }
+        }
+        if (!filteredTrack->segments.isEmpty())
+            output->tracks.append(filteredTrack);
+    }
+    return result;
+}

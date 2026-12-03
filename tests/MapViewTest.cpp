@@ -1,0 +1,112 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "settings/ApplicationProfiles.h"
+#include "widgets/AverageSpeed.h"
+#include "routing/RoutePlaces.h"
+#include "plugins/BundledPlugins.h"
+#include "imagery/StreetImageryLayer.h"
+#include "plugins/PluginPackages.h"
+#include "backup/CloudBackup.h"
+#include "offline-maps/MapDownloads.h"
+#include "map/MapView.h"
+#include "media/MediaCapture.h"
+#include "routing/NavigationInfo.h"
+#include "sensors/HeartRateSensor.h"
+#include "sensors/AntHeartRateSensor.h"
+#include "marine/AisReceiver.h"
+#include "sensors/CyclingSensor.h"
+#include "tracks/LiveMonitoring.h"
+#include "widgets/DeviceBattery.h"
+#include "location/SatelliteStatus.h"
+#include "sensors/Obd2Adapter.h"
+#include "map/OnlineRasterSources.h"
+#include "editing/OsmPoiEdits.h"
+#include "editing/OsmGpxUpload.h"
+#include "backup/PlaceBackup.h"
+#include "widgets/ProcessMemory.h"
+#include "search/SearchHistory.h"
+#include "help/HelpContent.h"
+#include "storage/StorageLocation.h"
+#include "astronomy/SolarWidgets.h"
+#include "astronomy/Astronomy.h"
+#include "tracks/TrackList.h"
+#include "articles/TravelGuide.h"
+
+#include <QGuiApplication>
+#include <QQmlEngine>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <OsmAndCore.h>
+#include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
+#include <cstdlib>
+
+int main(int argc, char **argv)
+{
+    MapView::configureGraphics();
+    QGuiApplication app(argc, argv);
+    QTemporaryDir settingsDirectory;
+    if (!settingsDirectory.isValid())
+        return EXIT_FAILURE;
+    app.setOrganizationName(QStringLiteral("osmlin-tests"));
+    app.setOrganizationDomain(QStringLiteral("osmlin-tests.invalid"));
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsDirectory.path());
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
+    qmlRegisterType<MapView>("Osmlin", 1, 0, "MapView");
+    qmlRegisterType<SolarWidgets>("Osmlin", 1, 0, "SolarWidgets");
+    qmlRegisterType<Astronomy>("Osmlin", 1, 0, "Astronomy");
+    qmlRegisterType<MeasureRoute>("Osmlin", 1, 0, "MeasureRoute");
+    qmlRegisterType<ProcessMemory>("Osmlin", 1, 0, "ProcessMemory");
+    qmlRegisterSingletonType<UnitFormatter>("Osmlin", 1, 0, "UnitFormatter",
+        [](QQmlEngine *, QJSEngine *) -> QObject * { return new UnitFormatter; });
+    qmlRegisterUncreatableType<ApplicationProfiles>("Osmlin", 1, 0, "ApplicationProfiles", "Provided by the application");
+    qmlRegisterUncreatableType<HelpContent>("Osmlin", 1, 0, "HelpContent", "Provided by the application");
+    qmlRegisterUncreatableType<StorageLocation>("Osmlin", 1, 0, "StorageLocation", "Provided by the application");
+    qmlRegisterUncreatableType<BundledPlugins>("Osmlin", 1, 0, "BundledPlugins", "Provided by the application");
+    qmlRegisterUncreatableType<StreetImageryLayer>("Osmlin", 1, 0, "StreetImageryLayer", "Provided by the application");
+    qmlRegisterUncreatableType<PluginPackages>("Osmlin", 1, 0, "PluginPackages", "Provided by the application");
+    qmlRegisterUncreatableType<MediaNotes>("Osmlin", 1, 0, "MediaNotes", "Provided by the application");
+    qmlRegisterUncreatableType<MediaCapture>("Osmlin", 1, 0, "MediaCapture", "Provided by the application");
+    qmlRegisterUncreatableType<NavigationInfo>("Osmlin", 1, 0, "NavigationInfo", "Provided by the application");
+    qmlRegisterUncreatableType<HeartRateSensor>("Osmlin", 1, 0, "HeartRateSensor", "Provided by the application");
+    qmlRegisterUncreatableType<AntHeartRateSensor>("Osmlin", 1, 0, "AntHeartRateSensor", "Provided by the application");
+    qmlRegisterUncreatableType<AisReceiver>("Osmlin", 1, 0, "AisReceiver", "Provided by the application");
+    qmlRegisterUncreatableType<CyclingSensor>("Osmlin", 1, 0, "CyclingSensor", "Provided by the application");
+    qmlRegisterUncreatableType<LiveMonitoring>("Osmlin", 1, 0, "LiveMonitoring", "Provided by the application");
+    qmlRegisterUncreatableType<DeviceBattery>("Osmlin", 1, 0, "DeviceBattery", "Provided by the application");
+    qmlRegisterUncreatableType<AverageSpeed>("Osmlin", 1, 0, "AverageSpeed", "Provided by the application");
+    qmlRegisterUncreatableType<SatelliteStatus>("Osmlin", 1, 0, "SatelliteStatus", "Provided by the application");
+    qmlRegisterUncreatableType<Obd2Adapter>("Osmlin", 1, 0, "Obd2Adapter", "Provided by the application");
+    qmlRegisterUncreatableType<Favorites>("Osmlin", 1, 0, "Favorites", "Provided by the application");
+    qmlRegisterUncreatableType<PlaceBackup>("Osmlin", 1, 0, "PlaceBackup", "Provided by the application");
+    qmlRegisterUncreatableType<OnlineRasterSources>("Osmlin", 1, 0, "OnlineRasterSources", "Provided by the application");
+    qmlRegisterUncreatableType<OsmAccount>("Osmlin", 1, 0, "OsmAccount", "Provided by the application");
+    qmlRegisterUncreatableType<OsmGpxUpload>("Osmlin", 1, 0, "OsmGpxUpload", "Provided by the application");
+    qmlRegisterUncreatableType<OsmNotes>("Osmlin", 1, 0, "OsmNotes", "Provided by the application");
+    qmlRegisterUncreatableType<OsmPoiEdits>("Osmlin", 1, 0, "OsmPoiEdits", "Provided by the application");
+    qmlRegisterUncreatableType<CloudBackup>("Osmlin", 1, 0, "CloudBackup", "Provided by the application");
+    qmlRegisterUncreatableType<MapDownloads>("Osmlin", 1, 0, "MapDownloads", "Provided by the application");
+    qmlRegisterUncreatableType<MapLocation>("Osmlin", 1, 0, "MapLocation", "Provided by the application");
+    qmlRegisterUncreatableType<MapMarkers>("Osmlin", 1, 0, "MapMarkers", "Provided by the application");
+    qmlRegisterUncreatableType<MapSearch>("Osmlin", 1, 0, "MapSearch", "Owned by the map view");
+    qmlRegisterUncreatableType<SearchHistory>("Osmlin", 1, 0, "SearchHistory", "Provided by the application");
+    qmlRegisterUncreatableType<RoutePlanner>("Osmlin", 1, 0, "RoutePlanner", "Owned by the map view");
+    qmlRegisterUncreatableType<RoutePlaces>("Osmlin", 1, 0, "RoutePlaces", "Provided by the application");
+    qmlRegisterUncreatableType<TrackRecorder>("Osmlin", 1, 0, "TrackRecorder", "Provided by the application");
+    qmlRegisterUncreatableType<Tracks>("Osmlin", 1, 0, "Tracks", "Provided by the application");
+    qmlRegisterUncreatableType<SmartTrackFolders>("Osmlin", 1, 0, "SmartTrackFolders", "Owned by Tracks");
+    qmlRegisterType<TrackList>("Osmlin", 1, 0, "TrackList");
+    qmlRegisterUncreatableType<TravelGuide>("Osmlin", 1, 0, "TravelGuide", "Provided by the application");
+    qmlRegisterUncreatableType<WeatherForecast>("Osmlin", 1, 0, "WeatherForecast", "Provided by the application");
+    const auto resources = OsmAnd::CoreResourcesEmbeddedBundle::loadFromLibrary(
+        QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
+    MapView::configureTerrainProjections();
+    if (!OsmAnd::InitializeCore(resources))
+        return EXIT_FAILURE;
+    MapViewTest test;
+    const auto result = QTest::qExec(&test, argc, argv);
+    OsmAnd::ReleaseCore();
+    return result;
+}

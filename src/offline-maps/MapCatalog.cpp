@@ -1,0 +1,420 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapCatalog.h"
+
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QMap>
+#include <QRegularExpression>
+#include <QSet>
+#include <QTemporaryFile>
+#include <QTimeZone>
+#include <QUrlQuery>
+#include <QXmlStreamReader>
+
+#include <OsmAndCore/Data/ObfFile.h>
+#include <OsmAndCore/Data/ObfInfo.h>
+#include <OsmAndCore/Data/ObfReader.h>
+
+#include <archive.h>
+#include <archive_entry.h>
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <memory>
+#include <system_error>
+
+namespace {
+using Archive = std::unique_ptr<archive, decltype(&archive_read_free)>;
+
+QString tr(const char *text)
+{
+    return QCoreApplication::translate("MapCatalog", text);
+}
+
+QString archiveError(archive *reader)
+{
+    return QString::fromUtf8(archive_error_string(reader));
+}
+
+const QRegularExpression &livePatchPattern()
+{
+    static const QRegularExpression pattern(QStringLiteral(R"(\A([^/\\]+)_(\d{2}_(?:0[1-9]|1[0-2])_(?:[0-2]\d|3[01]))\.obf\z)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    return pattern;
+}
+
+std::shared_ptr<const OsmAnd::ObfInfo> mapInfo(const QFileInfo &file)
+{
+    if (!file.isFile() || !file.isReadable())
+        return {};
+    const auto obf = std::make_shared<OsmAnd::ObfFile>(file.absoluteFilePath());
+    const auto info = OsmAnd::ObfReader(obf).obtainInfo();
+    return info && info->version == 2 ? info : nullptr;
+}
+
+QString extractMap(archive *reader, QTemporaryFile &output, qint64 limit, bool exact,
+                   const std::shared_ptr<MapCatalog::InstallControl> &control)
+{
+    if (!output.open())
+        return output.errorString();
+    char buffer[65536];
+    qint64 written = 0;
+    while (true) {
+        if (control && control->isCancelled())
+            return tr("Installation cancelled.");
+        const auto count = archive_read_data(reader, buffer, sizeof(buffer));
+        if (count < 0)
+            return archiveError(reader);
+        if (count == 0)
+            break;
+        if (count > limit - written)
+            return exact ? tr("The map is larger than advertised.") : tr("The live update is too large.");
+        if (output.write(buffer, count) != count)
+            return output.errorString();
+        written += count;
+    }
+    return written > 0 && (!exact || written == limit) ? QString() : tr("The map file is incomplete.");
+}
+}
+
+bool MapCatalog::InstallControl::cancel()
+{
+    const std::lock_guard lock(mutex);
+    if (committed)
+        return false;
+    cancelled = true;
+    return true;
+}
+
+bool MapCatalog::InstallControl::isCancelled()
+{
+    const std::lock_guard lock(mutex);
+    return cancelled;
+}
+
+MapCatalog::Type MapCatalog::fileType(const QString &name)
+{
+    if (name.endsWith(QLatin1String(".road.obf"), Qt::CaseInsensitive))
+        return Type::Roads;
+    if (name.endsWith(QLatin1String(".srtm.obf"), Qt::CaseInsensitive)
+        || name.endsWith(QLatin1String(".srtmf.obf"), Qt::CaseInsensitive))
+        return Type::Contours;
+    if (name.endsWith(QLatin1String(".wiki.obf"), Qt::CaseInsensitive))
+        return Type::Wikipedia;
+    if (name.endsWith(QLatin1String(".depth.obf"), Qt::CaseInsensitive))
+        return Type::Depth;
+    if (name.endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
+        return Type::Travel;
+    return Type::Standard;
+}
+
+bool MapCatalog::validMapFile(const QString &path)
+{
+    return bool(mapInfo(QFileInfo(path)));
+}
+
+QString MapCatalog::typeLabel(Type type)
+{
+    switch (type) {
+    case Type::Standard: return tr("Standard maps");
+    case Type::Roads: return tr("Roads only");
+    case Type::Contours: return tr("Contour lines");
+    case Type::Wikipedia: return tr("Wikipedia");
+    case Type::Depth: return tr("Depth maps");
+    case Type::Travel: return tr("Travel guides");
+    }
+    return {};
+}
+
+QString MapCatalog::fileTitle(const QString &name)
+{
+    auto title = QFileInfo(name).completeBaseName();
+    const auto type = fileType(name);
+    const bool feet = title.endsWith(QLatin1String(".srtmf"), Qt::CaseInsensitive);
+    if (type == Type::Roads || type == Type::Wikipedia)
+        title.chop(5);
+    if (type == Type::Depth)
+        title.chop(6);
+    if (type == Type::Travel)
+        title.chop(7);
+    if (type == Type::Contours)
+        title.chop(feet ? 6 : 5);
+    title.replace(QLatin1Char('_'), QLatin1Char(' '));
+    if (type == Type::Contours)
+        return feet ? tr("%1 (feet)").arg(title) : tr("%1 (meters)").arg(title);
+    return title;
+}
+
+MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
+{
+    Archive reader(archive_read_new(), &archive_read_free);
+    archive_read_support_filter_gzip(reader.get());
+    archive_read_support_format_raw(reader.get());
+    archive_entry *header = nullptr;
+    if (archive_read_open_memory(reader.get(), gzip.constData(), size_t(gzip.size())) != ARCHIVE_OK
+        || archive_read_next_header(reader.get(), &header) != ARCHIVE_OK
+        || archive_filter_code(reader.get(), 0) != ARCHIVE_FILTER_GZIP)
+        return {{}, tr("The map catalog is not a readable gzip file.")};
+
+    QByteArray data;
+    char buffer[32768];
+    la_ssize_t count;
+    while ((count = archive_read_data(reader.get(), buffer, sizeof(buffer))) > 0) {
+        data.append(buffer, count);
+        if (data.size() > 32 * 1024 * 1024)
+            return {{}, tr("The map catalog is too large.")};
+    }
+    if (count < 0)
+        return {{}, archiveError(reader.get())};
+
+    QXmlStreamReader xml(data);
+    if (!xml.readNextStartElement() || xml.name() != QLatin1String("osmand_regions"))
+        return {{}, tr("The server did not return an OsmAnd map catalog.")};
+
+    static const QRegularExpression obfName(
+        QStringLiteral(R"(^([A-Za-z0-9][A-Za-z0-9_.-]*)_2(\.(?:road|srtm|srtmf|wiki|depth|travel))?\.obf\.zip$)"));
+    const QHash<QString, Type> types{
+        {QStringLiteral("map"), Type::Standard},
+        {QStringLiteral("road_map"), Type::Roads},
+        {QStringLiteral("srtm_map"), Type::Contours},
+        {QStringLiteral("wikimap"), Type::Wikipedia},
+        {QStringLiteral("depthmap"), Type::Depth},
+        {QStringLiteral("travel"), Type::Travel},
+    };
+    Index index;
+    QSet<QString> seen;
+    while (xml.readNextStartElement()) {
+        const auto attributes = xml.attributes();
+        const auto type = types.constFind(attributes.value(QStringLiteral("type")).toString());
+        if (type != types.cend() && attributes.value(QStringLiteral("isHidden")) != QLatin1String("true")) {
+            const auto name = attributes.value(QStringLiteral("name")).toString();
+            const auto match = obfName.match(name);
+            const auto localName = match.captured(1) + match.captured(2) + QStringLiteral(".obf");
+            if (match.hasMatch() && fileType(localName) == *type && !seen.contains(name)) {
+                seen.insert(name);
+                index.entries.append({fileTitle(localName), name, localName,
+                    attributes.value(QStringLiteral("containerSize")).toLongLong(),
+                    attributes.value(QStringLiteral("contentSize")).toLongLong(),
+                    attributes.value(QStringLiteral("timestamp")).toLongLong(), *type, false,
+                    attributes.value(QStringLiteral("description")).toString()});
+            }
+        }
+        xml.skipCurrentElement();
+    }
+    while (!xml.atEnd())
+        xml.readNext();
+    if (xml.hasError())
+        return {{}, xml.errorString()};
+    std::sort(index.entries.begin(), index.entries.end(), [](const Entry &left, const Entry &right) {
+        return left.title.compare(right.title, Qt::CaseInsensitive) < 0;
+    });
+    return index;
+}
+
+QString MapCatalog::liveRegion(const QString &baseMap)
+{
+    const auto type = fileType(baseMap);
+    if (QFileInfo(baseMap).fileName() != baseMap || baseMap.contains(u'\\')
+        || !baseMap.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
+        || !livePatchRegion(baseMap).isEmpty()
+        || (type != Type::Standard && type != Type::Roads))
+        return {};
+    return baseMap.chopped(type == Type::Roads ? 9 : 4);
+}
+
+QString MapCatalog::livePatchRegion(const QString &name)
+{
+    if (!name.endsWith(QLatin1String(".live.obf"), Qt::CaseInsensitive))
+        return {};
+    return livePatchPattern().match(name.chopped(9) + QStringLiteral(".obf")).captured(1);
+}
+
+QUrl MapCatalog::liveIndexUrl(QUrl endpoint, const QString &region, qint64 since)
+{
+    QUrlQuery query(endpoint);
+    query.addQueryItem(QStringLiteral("aosmc"), QStringLiteral("true"));
+    query.addQueryItem(QStringLiteral("timestamp"), QString::number(since));
+    query.addQueryItem(QStringLiteral("file"), region);
+    endpoint.setQuery(query);
+    return endpoint;
+}
+
+MapCatalog::Index MapCatalog::readLiveIndex(const QByteArray &data, const QString &region, qint64 since)
+{
+    struct Month {
+        Entry monthly;
+        QList<Entry> daily;
+    };
+    QMap<QString, Month> months;
+    QSet<QString> seen;
+    QXmlStreamReader xml(data);
+    if (!xml.readNextStartElement() || xml.name() != u"updates")
+        return {{}, tr("The server did not return an OsmAnd live update list.")};
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (!xml.isStartElement() || xml.name() != u"update")
+            continue;
+        const auto attrs = xml.attributes();
+        const auto date = attrs.value(QStringLiteral("updateDate")).toString();
+        const auto archive = attrs.value(QStringLiteral("name")).toString();
+        const auto timestamp = attrs.value(QStringLiteral("timestamp")).toLongLong();
+        const auto expanded = attrs.value(QStringLiteral("contentSize")).toLongLong();
+        const auto compressed = attrs.value(QStringLiteral("containerSize")).toLongLong();
+        const auto match = livePatchPattern().match(archive.chopped(3));
+        if (!archive.endsWith(QLatin1String(".obf.gz")) || !match.hasMatch()
+            || match.captured(1).compare(region, Qt::CaseInsensitive) != 0
+            || match.captured(2) != date || timestamp <= 0 || expanded <= 0 || compressed <= 0
+            || seen.contains(date))
+            return {{}, tr("The live update list contains an invalid entry.")};
+        seen.insert(date);
+        if (timestamp <= since)
+            continue;
+        Entry entry{tr("%1 (%2)").arg(fileTitle(region + QStringLiteral(".obf")), date), archive,
+                    region + u'_' + date + QStringLiteral(".live.obf"), compressed, expanded,
+                    timestamp, Type::Standard, true};
+        auto &month = months[date.left(5)];
+        if (date.endsWith(QLatin1String("_00")))
+            month.monthly = std::move(entry);
+        else
+            month.daily.append(std::move(entry));
+    }
+    if (xml.hasError())
+        return {{}, xml.errorString()};
+
+    Index index;
+    for (auto month = months.begin(); month != months.end(); ++month) {
+        const bool current = std::next(month) == months.end();
+        const bool dailyOnly = current && !month->daily.isEmpty() && month->daily.size() <= 3;
+        if (!dailyOnly) {
+            if (month->monthly.archiveName.isEmpty())
+                return {{}, tr("A monthly live update is missing. Update the full map first.")};
+            index.entries.append(month->monthly);
+        }
+        std::sort(month->daily.begin(), month->daily.end(), [](const Entry &a, const Entry &b) {
+            return a.timestamp < b.timestamp;
+        });
+        for (const auto &day : std::as_const(month->daily)) {
+            if (day.timestamp > (index.entries.isEmpty() ? since : index.entries.constLast().timestamp))
+                index.entries.append(day);
+        }
+    }
+    return index;
+}
+
+QUrl MapCatalog::downloadUrl(QUrl endpoint, const Entry &entry)
+{
+    if (!entry.sourceUrl.isEmpty())
+        return entry.sourceUrl;
+    QUrlQuery query(endpoint);
+    query.addQueryItem(QStringLiteral("file"), entry.archiveName);
+    if (entry.incremental) {
+        query.addQueryItem(QStringLiteral("aosmc"), QStringLiteral("yes"));
+        endpoint.setQuery(query);
+        return endpoint;
+    }
+    query.addQueryItem(QStringLiteral("event"), QStringLiteral("2"));
+    if (entry.type == Type::Roads)
+        query.addQueryItem(QStringLiteral("road"), QStringLiteral("yes"));
+    if (entry.type == Type::Contours)
+        query.addQueryItem(QStringLiteral("srtmcountry"), QStringLiteral("yes"));
+    if (entry.type == Type::Wikipedia)
+        query.addQueryItem(QStringLiteral("wiki"), QStringLiteral("yes"));
+    if (entry.type == Type::Depth)
+        query.addQueryItem(QStringLiteral("depth"), QStringLiteral("yes"));
+    if (entry.type == Type::Travel)
+        query.addQueryItem(QStringLiteral("wikivoyage"), QStringLiteral("yes"));
+    endpoint.setQuery(query);
+    return endpoint;
+}
+
+qint64 MapCatalog::installedTimestamp(const QString &path)
+{
+    const QFileInfo file(path);
+    const auto info = mapInfo(file);
+    return info ? (info->creationTimestamp ? info->creationTimestamp : file.lastModified().toMSecsSinceEpoch()) : 0;
+}
+
+qint64 MapCatalog::liveTimestamp(const QString &path)
+{
+    const auto info = mapInfo(QFileInfo(path));
+    return info && info->isLiveUpdate ? info->creationTimestamp : 0;
+}
+
+QString MapCatalog::installArchive(const QString &archivePath, const Entry &entry, const QString &directory,
+                                   std::shared_ptr<InstallControl> control)
+{
+    if (entry.fileName.isEmpty() || QFileInfo(entry.fileName).fileName() != entry.fileName
+        || !entry.fileName.endsWith(QLatin1String(".obf")))
+        return tr("The map has an invalid file name.");
+
+    Archive reader(archive_read_new(), &archive_read_free);
+    if (entry.incremental) {
+        archive_read_support_format_raw(reader.get());
+        archive_read_support_filter_gzip(reader.get());
+    } else {
+        archive_read_support_format_zip(reader.get());
+    }
+    if (archive_read_open_filename(reader.get(), QFile::encodeName(archivePath).constData(), 64 * 1024)
+        != ARCHIVE_OK)
+        return archiveError(reader.get());
+
+    const auto memberName = entry.archiveName.chopped(4);
+    const QDir destination(directory);
+    QTemporaryFile output(destination.filePath(QStringLiteral(".extract-XXXXXX")));
+    archive_entry *header = nullptr;
+    int status;
+    while ((status = archive_read_next_header(reader.get(), &header)) == ARCHIVE_OK) {
+        const auto name = QString::fromUtf8(archive_entry_pathname(header));
+        if (!entry.incremental && name != memberName && name != entry.fileName)
+            continue;
+        if (output.isOpen() || archive_entry_filetype(header) != AE_IFREG
+            || archive_entry_hardlink(header) || archive_entry_symlink(header))
+            return tr("The archive contains an invalid map file.");
+        // The live feed estimates expanded size as twice the gzip size. Ordinary ZIP entries
+        // carry the actual expanded length in their headers.
+        constexpr qint64 liveExpansionLimit = 1024LL * 1024 * 1024;
+        const auto size = entry.incremental ? liveExpansionLimit : archive_entry_size(header);
+        if (entry.incremental && archive_filter_code(reader.get(), 0) != ARCHIVE_FILTER_GZIP)
+            return tr("The live update is not a gzip archive.");
+        if (size <= 0 || (!entry.incremental && entry.installedSize > 0 && size != entry.installedSize))
+            return tr("The map file size does not match the catalog.");
+        if (const auto error = extractMap(reader.get(), output, size, !entry.incremental, control); !error.isEmpty())
+            return error;
+    }
+    if (status != ARCHIVE_EOF)
+        return archiveError(reader.get());
+    if (!output.isOpen())
+        return tr("The archive does not contain the expected map.");
+    if (!output.flush())
+        return output.errorString();
+    if (entry.timestamp > 0
+        && !output.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.timestamp, QTimeZone::UTC),
+                               QFileDevice::FileModificationTime))
+        return output.errorString();
+    const auto stagedPath = output.fileName();
+    output.close();
+    if (entry.incremental && liveTimestamp(stagedPath) != entry.timestamp)
+        return tr("The archive does not contain the expected OsmAnd live update.");
+    if (!entry.incremental && installedTimestamp(stagedPath) <= 0)
+        return tr("The archive does not contain a readable OsmAnd map.");
+
+    // Both files live in the same directory. Linux rename replaces the target atomically.
+    const auto targetPath = destination.filePath(entry.fileName);
+    std::unique_lock<std::mutex> lock;
+    if (control) {
+        lock = std::unique_lock<std::mutex>(control->mutex);
+        if (control->cancelled)
+            return tr("Installation cancelled.");
+    }
+    if (std::rename(QFile::encodeName(stagedPath).constData(), QFile::encodeName(targetPath).constData()) != 0) {
+        const auto error = std::error_code(errno, std::generic_category());
+        return tr("Could not install %1: %2").arg(entry.fileName, QString::fromStdString(error.message()));
+    }
+    if (control)
+        control->committed = true;
+    return {};
+}

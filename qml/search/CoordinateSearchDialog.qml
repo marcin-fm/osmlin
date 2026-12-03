@@ -1,0 +1,122 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+QQC.Dialog {
+    id: dialog
+    objectName: "coordinateSearchDialog"
+
+    required property ApplicationProfiles profiles
+    required property MapSearch search
+    property string formatId: ""
+    readonly property bool projected: formatId.startsWith("epsg:")
+    property string message
+    signal chosen(point location)
+
+    title: qsTr("Search coordinates")
+    anchors.centerIn: QQC.Overlay.overlay
+    width: Math.min(QQC.Overlay.overlay?.width ?? 400, Kirigami.Units.gridUnit * 26)
+    modal: true
+
+    onOpened: {
+        formatId = profiles.coordinateFormatIds[0]
+        first.clear()
+        second.clear()
+        first.forceActiveFocus()
+    }
+
+    ProjectedFormatsDialog {
+        id: projectedFormats
+        findFormats: query => dialog.profiles.searchProjectedFormats(query, [])
+        onChosen: choice => dialog.formatId = choice
+    }
+
+    onFormatIdChanged: message = ""
+
+    contentItem: ColumnLayout {
+        QQC.Label {
+            Layout.fillWidth: true
+            visible: formats.currentIndex < 0
+            text: dialog.profiles.coordinateFormatTitle(dialog.formatId)
+            wrapMode: Text.Wrap
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            QQC.ComboBox {
+                id: formats
+                objectName: "coordinateSearchFormats"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Preferred coordinate formats")
+                textRole: "title"
+                valueRole: "id"
+                model: Array.from(dialog.profiles.coordinateFormatIds, id => ({
+                    id: id, title: dialog.profiles.coordinateFormatTitle(id)
+                }))
+                currentIndex: model.findIndex(option => option.id === dialog.formatId)
+                onActivated: dialog.formatId = currentValue
+            }
+            QQC.Button {
+                objectName: "chooseProjectedSearchFormat"
+                text: qsTr("EPSG…")
+                onClicked: projectedFormats.open()
+            }
+        }
+
+        QQC.TextField {
+            id: first
+            objectName: "coordinateSearchFirst"
+            Layout.fillWidth: true
+            placeholderText: dialog.projected ? qsTr("Easting") : qsTr("Coordinates")
+            onTextChanged: dialog.message = ""
+        }
+
+        QQC.TextField {
+            id: second
+            objectName: "coordinateSearchNorthing"
+            Layout.fillWidth: true
+            visible: dialog.projected
+            placeholderText: qsTr("Northing")
+            onTextChanged: dialog.message = ""
+        }
+
+        QQC.Label {
+            objectName: "coordinateSearchError"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: dialog.message
+            wrapMode: Text.Wrap
+        }
+    }
+
+    footer: QQC.DialogButtonBox {
+        QQC.Button {
+            text: qsTr("Cancel")
+            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            onClicked: dialog.close()
+        }
+        QQC.Button {
+            objectName: "showCoordinateSearch"
+            text: qsTr("Show on map")
+            enabled: first.text.trim().length > 0
+                && (!dialog.projected || second.text.trim().length > 0)
+            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
+            onClicked: {
+                const text = dialog.projected
+                    ? dialog.formatId + " " + first.text.trim() + "; " + second.text.trim()
+                    : first.text
+                const location = dialog.search.coordinateLocation(text)
+                if (location === undefined || location === null) {
+                    dialog.message = qsTr("Enter valid coordinates for this format.")
+                } else {
+                    dialog.close()
+                    dialog.chosen(location)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,370 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "routing/RouteProvider.h"
+
+#include <QDir>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QtTest>
+
+#include <algorithm>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::browsesTransitStopWithTouch()
+{
+    const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
+                                            .filePath(QStringLiteral("Routing_test_archive.obf")));
+    const auto route = RouteProvider::calculate({file}, {35.3072, 45.7406}, {35.3248, 45.7479},
+                                                RouteProvider::transitProfile);
+    QVERIFY2(!route.transit.isEmpty(), qPrintable(route.error));
+    const auto boarding = route.transit.first().legs.at(1).start;
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({file}, boarding, 17);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{file});
+    QTRY_VERIFY(QLineF(map->center(), boarding).length() < 0.00005);
+
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QSignalSpy selected(map, &MapView::transitStopSelected);
+    tap(sceneCenter(map));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    QCOMPARE(selected.size(), 0);
+    auto *list = item(QStringLiteral("mapConfigurationList"));
+    QVERIFY(list);
+    const auto stopControl = [&] { return item(QStringLiteral("transportStops")); };
+    QTRY_VERIFY(stopControl() && stopControl()->isVisible());
+    const auto listPoint = list->mapFromScene(sceneCenter(stopControl()));
+    if (listPoint.y() > list->height() - 40)
+        list->setProperty("contentY", list->property("contentY").toReal() + listPoint.y() - list->height() / 2);
+    QTRY_VERIFY(stopControl() && list->contains(list->mapFromScene(sceneCenter(stopControl()))));
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(stopControl()));
+    QTRY_VERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeConfigureMap")), "trigger"));
+    waitForLayers(window);
+
+    QSignalSpy loaded(map, &MapView::transitStopLoaded);
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        if (selected.isEmpty())
+            tap(sceneCenter(map));
+        return !selected.isEmpty();
+    }()), 6000);
+    QTRY_COMPARE(loaded.size(), 1);
+    const auto stop = loaded.first();
+    QCOMPARE(stop.at(0).toString(), QStringLiteral("S-Bahnhof Strehlen"));
+    const auto lines = stop.at(1).toList();
+    const auto line = std::find_if(lines.cbegin(), lines.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("reference")).toString() == QStringLiteral("63");
+    });
+    QVERIFY(line != lines.cend());
+    QVERIFY(!line->toMap().value(QStringLiteral("nearby")).toBool());
+    QVERIFY(line->toMap().contains(QStringLiteral("estimated")));
+    const auto stops = line->toMap().value(QStringLiteral("stops")).toList();
+    QVERIFY(stops.size() >= 3);
+    QVERIFY(std::any_of(stops.cbegin(), stops.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("S-Bahnhof Strehlen");
+    }));
+    waitForLayers(window);
+    QTRY_VERIFY(item(QStringLiteral("transportLine-63")) && item(QStringLiteral("transportLine-63"))->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-transport-stop.png"));
+    tap(sceneCenter(item(QStringLiteral("transportLine-63"))));
+    QTRY_VERIFY(item(QStringLiteral("transportLineStop-0")) && item(QStringLiteral("transportLineStop-0"))->isVisible());
+    QTRY_VERIFY(item(QStringLiteral("transportLineGeometryWarning")));
+    QCOMPARE(item(QStringLiteral("transportLineGeometryWarning"))->isVisible(),
+             line->toMap().value(QStringLiteral("estimated")).toBool());
+    saveScreenshot(window, QStringLiteral("phone-transport-line.png"));
+    auto *page = item(QStringLiteral("transportStopPage"));
+    QVERIFY(page);
+    const int initialStop = page->property("selectedStop").toInt();
+    QVERIFY(initialStop >= 0);
+    auto *previous = item(QStringLiteral("previousTransportStop"));
+    auto *next = item(QStringLiteral("nextTransportStop"));
+    QVERIFY(previous);
+    QVERIFY(next);
+    QCOMPARE(previous->isEnabled(), initialStop > 0);
+    QCOMPARE(next->isEnabled(), initialStop + 1 < stops.size());
+    const int delta = initialStop + 1 < stops.size() ? 1 : -1;
+    tap(sceneCenter(delta > 0 ? next : previous));
+    QTRY_COMPARE(page->property("selectedStop").toInt(), initialStop + delta);
+    const auto selectedLocation = stops.at(initialStop + delta).toMap()
+                                      .value(QStringLiteral("location")).toPointF();
+    QTRY_VERIFY(QLineF(map->center(), selectedLocation).length() < 0.00005);
+    QVERIFY(map->transitLineVisible());
+    tap(sceneCenter(delta > 0 ? previous : next));
+    QTRY_COMPARE(page->property("selectedStop").toInt(), initialStop);
+    QTRY_VERIFY(QLineF(map->center(), stops.at(initialStop).toMap()
+                                      .value(QStringLiteral("location")).toPointF()).length() < 0.00005);
+    auto *show = window->findChild<QObject *>(QStringLiteral("showTransportLine"));
+    QVERIFY(show);
+    QVERIFY(QMetaObject::invokeMethod(show, "trigger"));
+    QTRY_VERIFY(!item(QStringLiteral("transportStopPage")));
+    QTRY_VERIFY(QLineF(map->center(), stops.at(initialStop).toMap()
+                                      .value(QStringLiteral("location")).toPointF()).length() < 0.00005);
+    QTRY_VERIFY(map->transitLineVisible());
+    QTRY_VERIFY(showsRoute(mapImage(window)));
+    saveScreenshot(window, QStringLiteral("phone-transport-line-map.png"));
+    QTRY_VERIFY(item(QStringLiteral("clearTransitLine")) && item(QStringLiteral("clearTransitLine"))->isVisible());
+    tap(sceneCenter(item(QStringLiteral("clearTransitLine"))));
+    QTRY_VERIFY(!map->transitLineVisible());
+    QTRY_VERIFY(!showsTrack(window->grabWindow(), qRgb(78, 78, 255)));
+
+    map->lookupTransitStop({24.1, 56.95}, QStringLiteral("0"));
+    QTRY_COMPARE(loaded.size(), 2);
+    QVERIFY(loaded.last().at(1).toList().isEmpty());
+}
+
+void MapViewTest::routesPublicTransportOffline()
+{
+    const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
+                                            .filePath(QStringLiteral("Routing_test_archive.obf")));
+    const QPointF start(35.3072, 45.7406);
+    const QPointF end(35.3248, 45.7479);
+    const auto plan = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile);
+    QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
+    QCOMPARE(plan.transit.size(), 1);
+    QVERIFY(plan.points.isEmpty());
+    const auto &itinerary = plan.transit.first();
+    QCOMPARE(itinerary.transfers, 0);
+    QVERIFY(itinerary.duration > 0);
+    QVERIFY(itinerary.walkingDistance > 0);
+    QCOMPARE(itinerary.legs.size(), 3);
+    QCOMPARE(itinerary.legs.first().start, start);
+    QVERIFY(itinerary.legs.first().walking());
+    const auto &ride = itinerary.legs.at(1);
+    QCOMPARE(ride.type, QStringLiteral("bus"));
+    QCOMPARE(ride.line, QStringLiteral("63"));
+    QCOMPARE(ride.colorAttribute, QStringLiteral("subwayTextBlueColor"));
+    QCOMPARE(ride.from, QStringLiteral("S-Bahnhof Strehlen"));
+    QCOMPARE(ride.to, QStringLiteral("Karcherallee"));
+    QCOMPARE(ride.stops, 2);
+    QCOMPARE(ride.transferTime, 0);
+    QCOMPARE(ride.stopLocations.size(), 3);
+    QCOMPARE(ride.stopNames.size(), 3);
+    QCOMPARE(ride.stopNames.first(), ride.from);
+    QCOMPARE(ride.stopNames.last(), ride.to);
+    QCOMPARE(ride.stopLocations.first(), ride.start);
+    QCOMPARE(ride.stopLocations.last(), ride.end);
+    QVERIFY(ride.stopLocations.at(1) != ride.start);
+    QVERIFY(ride.stopLocations.at(1) != ride.end);
+    QCOMPARE(itinerary.legs.first().end, ride.start);
+    QVERIFY(ride.distance > 0);
+    QVERIFY(ride.duration > 0);
+    QVERIFY(!ride.paths.isEmpty());
+    QVERIFY(ride.paths.first().size() > 2);
+    QVERIFY(!ride.estimated);
+    QVERIFY(itinerary.legs.last().walking());
+    QCOMPARE(itinerary.legs.last().start, ride.end);
+    QCOMPARE(itinerary.legs.last().end, end);
+    const auto &access = itinerary.legs.first();
+    const auto &egress = itinerary.legs.last();
+    QVERIFY(!access.estimated || !egress.estimated);
+    for (const auto *walk : {&access, &egress}) {
+        QCOMPARE(walk->paths.size(), 1);
+        const auto &path = walk->paths.first();
+        QVERIFY(path.size() >= 2);
+        if (walk->estimated)
+            QCOMPARE(path, (QList<QPointF>{walk->start, walk->end}));
+        else
+            QVERIFY((path != QList<QPointF>{walk->start, walk->end}));
+    }
+    QVERIFY(qAbs(itinerary.walkingDistance - access.distance - egress.distance) < 0.01);
+    QVERIFY(qAbs(itinerary.duration - access.duration - ride.duration - egress.duration) < 0.01);
+
+    const auto noMaps = RouteProvider::calculate({}, start, end, RouteProvider::transitProfile);
+    QVERIFY(!noMaps.error.isEmpty());
+    QVERIFY(noMaps.transit.isEmpty());
+    const auto noCoverage = RouteProvider::calculate({file}, {24.10, 56.95}, {24.20, 56.95},
+                                                     RouteProvider::transitProfile);
+    QVERIFY(!noCoverage.error.isEmpty());
+    QVERIFY(noCoverage.transit.isEmpty());
+
+    RouteProvider::Options noBuses;
+    noBuses.switches.insert(QStringLiteral("avoid_bus"), true);
+    const auto withoutBus = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile, {}, noBuses);
+    for (const auto &alternative : withoutBus.transit) {
+        for (const auto &leg : alternative.legs)
+            QVERIFY(leg.type != QLatin1String("bus"));
+    }
+    RouteProvider::Options noTransfers;
+    noTransfers.numericChoices.insert(QStringLiteral("max_num_changes"), QStringLiteral("0.0"));
+    const auto direct = RouteProvider::calculate({file}, start, end, RouteProvider::transitProfile, {}, noTransfers);
+    QVERIFY2(!direct.transit.isEmpty(), qPrintable(direct.error));
+    for (const auto &alternative : direct.transit)
+        QCOMPARE(alternative.transfers, 0);
+}
+
+void MapViewTest::showsTransitItineraryWithTouch()
+{
+    const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
+                                            .filePath(QStringLiteral("Routing_test_archive.obf")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{file}},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{file});
+    auto *planner = map->routePlanner();
+    planner->beginFrom({35.3072, 45.7406});
+
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const QString &name) {
+        QTRY_VERIFY((item(name) && item(name)->isVisible()));
+        QVERIFY(!window->grabWindow().isNull());
+        const auto point = sceneCenter(item(name));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(QStringLiteral("routeProfile"));
+    tap(QStringLiteral("routeProfile-public_transport"));
+    QTRY_COMPARE(planner->profile(), RouteProvider::transitProfile);
+    planner->choosePoint({35.3248, 45.7479});
+    QTRY_VERIFY2(planner->state() == RoutePlanner::Ready, qPrintable(planner->error()));
+    QCOMPARE(planner->transitLegs().size(), 3);
+    QCOMPARE(planner->transitChoices().size(), 1);
+    const auto choice = planner->transitChoices().first().toMap();
+    QCOMPARE(choice.value(QStringLiteral("transfers")).toInt(), 0);
+    QVERIFY(choice.value(QStringLiteral("title")).toString().contains(QStringLiteral("0 transfer")));
+    QVERIFY(!planner->canSaveTrack());
+    planner->startGuidance();
+    QVERIFY(!planner->guiding());
+    QTRY_VERIFY(item(QStringLiteral("startGuidance")) && !item(QStringLiteral("startGuidance"))->isVisible());
+    tap(QStringLiteral("routeDirections"));
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
+    waitForLayers(window);
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionRow-1")));
+    QVERIFY(planner->summary().contains(QStringLiteral("0 transfer")));
+    const auto rideDetails = planner->transitLegs().at(1).toMap();
+    QVERIFY(rideDetails.value(QStringLiteral("description")).toString().contains(QStringLiteral("2 stop")));
+    QVERIFY(!rideDetails.value(QStringLiteral("description")).toString().contains(QStringLiteral("Change:")));
+    QCOMPARE(rideDetails.value(QStringLiteral("walking")).toBool(), false);
+    QCOMPARE(rideDetails.value(QStringLiteral("estimated")).toBool(), false);
+    QVERIFY(rideDetails.contains(QStringLiteral("interval")));
+    QVERIFY(rideDetails.value(QStringLiteral("description")).toString().contains(QStringLiteral("Departure times unavailable")));
+    const auto stops = rideDetails.value(QStringLiteral("stops")).toList();
+    QCOMPARE(stops.size(), 3);
+    QCOMPARE(stops.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("S-Bahnhof Strehlen"));
+    QCOMPARE(stops.last().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Karcherallee"));
+    const auto interval = rideDetails.value(QStringLiteral("interval")).toString();
+    if (interval.trimmed().isEmpty()) {
+        QVERIFY(!rideDetails.value(QStringLiteral("description")).toString().contains(QStringLiteral("Interval:")));
+        QVERIFY(!choice.value(QStringLiteral("title")).toString().contains(QStringLiteral("Interval:")));
+    } else {
+        QVERIFY(rideDetails.value(QStringLiteral("description")).toString().contains(interval));
+        QVERIFY(choice.value(QStringLiteral("title")).toString().contains(interval));
+    }
+    const auto walkDetails = planner->transitLegs().first().toMap();
+    QCOMPARE(walkDetails.value(QStringLiteral("walking")).toBool(), true);
+    QVERIFY(!walkDetails.value(QStringLiteral("description")).toString().isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-public-transport.png"));
+
+    tap(QStringLiteral("transitBoardingStop-1"));
+    QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
+    QTRY_VERIFY(QLineF(map->center(), stops.first().toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
+    tap(QStringLiteral("routeDirections"));
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
+    waitForLayers(window);
+    tap(QStringLiteral("transitExpandStops-1"));
+    QTRY_VERIFY(item(QStringLiteral("transitIntermediateStop-1-0")));
+    tap(QStringLiteral("transitIntermediateStop-1-0"));
+    QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
+    QTRY_VERIFY(QLineF(map->center(), stops.at(1).toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
+    tap(QStringLiteral("routeDirections"));
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
+    waitForLayers(window);
+    tap(QStringLiteral("transitAlightingStop-1"));
+    QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
+    QTRY_VERIFY(QLineF(map->center(), stops.last().toMap().value(QStringLiteral("location")).toPointF()).length() < 0.00005);
+    tap(QStringLiteral("routeDirections"));
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
+    waitForLayers(window);
+    tap(QStringLiteral("routeDirectionRow-0"));
+    QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
+    QTRY_VERIFY(map->transitLineVisible());
+    tap(QStringLiteral("routeDirections"));
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
+    waitForLayers(window);
+    QTRY_VERIFY(!map->transitLineVisible());
+    QCOMPARE(planner->transitIndex(), 0);
+    QCOMPARE(planner->transitLegs().at(1).toMap(), rideDetails);
+    tap(QStringLiteral("routeDirectionTitle-1"));
+    QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
+    QTRY_VERIFY(map->transitLineVisible());
+    map->showTransitLeg(-1);
+    map->showTransitLeg(planner->transitLegs().size());
+    QVERIFY(map->transitLineVisible());
+    saveScreenshot(window, QStringLiteral("phone-public-transport-map.png"));
+    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(78, 78, 255)));
+    map->showTransitRoute();
+    QTRY_VERIFY(!map->transitLineVisible());
+    QTRY_VERIFY(QLineF(map->center(), QPointF(35.316, 45.744)).length() < 0.008);
+    tap(QStringLiteral("routeDirections"));
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
+    QCOMPARE(planner->transitIndex(), 0);
+    QCOMPARE(planner->transitLegs().at(1).toMap(), rideDetails);
+    // Exercise interval-bearing and transfer alternatives even when the offline
+    // fixture contains only a single direct route without an interval tag.
+    auto alternative = planner->m_route.transit.first();
+    alternative.legs[1].interval = QStringLiteral("00:15");
+    auto secondRide = alternative.legs.at(1);
+    secondRide.line = QStringLiteral("12");
+    secondRide.interval = QStringLiteral("20");
+    secondRide.transferTime = 180;
+    alternative.legs.insert(2, secondRide);
+    alternative.transfers = 1;
+    planner->m_route.transit[0].legs[1].interval = QStringLiteral("00:15");
+    emit planner->routeChanged();
+    QTRY_VERIFY(item(QStringLiteral("transitSingleInterval"))->isVisible());
+    QVERIFY(item(QStringLiteral("transitSingleInterval"))->property("text").toString().contains(QStringLiteral("00:15")));
+    planner->m_route.transit.append(alternative);
+    emit planner->routeChanged();
+    QTRY_VERIFY(!item(QStringLiteral("transitSingleInterval"))->isVisible());
+    const auto choices = planner->transitChoices();
+    QCOMPARE(choices.at(1).toMap().value(QStringLiteral("transfers")).toInt(), 1);
+    QVERIFY(choices.at(1).toMap().value(QStringLiteral("title")).toString().contains(QStringLiteral("1 transfer")));
+    QVERIFY(choices.at(1).toMap().value(QStringLiteral("intervals")).toString().contains(QStringLiteral("00:15")));
+    QVERIFY(choices.at(1).toMap().value(QStringLiteral("intervals")).toString().contains(QStringLiteral("20")));
+    planner->setTransitIndex(1);
+    QCOMPARE(planner->transitLegs().at(2).toMap().value(QStringLiteral("transferTime")).toDouble(), 180.0);
+    QVERIFY(planner->transitLegs().at(2).toMap().value(QStringLiteral("description")).toString().contains(QStringLiteral("Change:")));
+    waitForLayers(window);
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionTitle-1")));
+    tap(QStringLiteral("routeDirectionTitle-1"));
+    QTRY_VERIFY(!item(QStringLiteral("routeDirectionsPage")));
+    QTRY_VERIFY(map->transitLineVisible());
+    tap(QStringLiteral("routeDirections"));
+    QTRY_VERIFY(item(QStringLiteral("routeDirectionsPage")));
+    QCOMPARE(planner->transitIndex(), 1);
+    QCOMPARE(planner->transitLegs().at(2).toMap().value(QStringLiteral("interval")).toString(), QStringLiteral("20"));
+    map->showTransitLeg(1);
+    QVERIFY(map->transitLineVisible());
+    planner->clear();
+    QVERIFY(!map->transitLineVisible());
+    QVERIFY(planner->transitLegs().isEmpty());
+    QVERIFY(!planner->transitItinerary());
+    map->showTransitLeg(1);
+    QVERIFY(!map->transitLineVisible());
+}

@@ -1,0 +1,193 @@
+#include <OsmAndCore/Map/MapPresentationEnvironment.h>
+#include <OsmAndCore/Map/MapStylesCollection.h>
+#include <OsmAndCore/Map/ResolvedMapStyle.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+
+#include "settings/ApplicationProfiles.h"
+#include "map/MapSession.h"
+#include "map/MapView.h"
+#include "routing/RouteLayers.h"
+
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::configuresRouteLayers()
+{
+    const auto collection = MapStyles::bundled();
+    const auto regular = collection->getResolvedStyleByName(QStringLiteral("default"));
+    const auto winter = collection->getResolvedStyleByName(QStringLiteral("skimap"));
+    QVERIFY(regular);
+    QVERIFY(winter);
+    const auto cycle = QStringLiteral("showCycleRoutes");
+    const auto nodes = QStringLiteral("showCycleNodeNetworkRoutes");
+    const auto mountain = QStringLiteral("showMtbRoutes");
+    const auto classic = QStringLiteral("showMtbScale");
+    const auto imba = QStringLiteral("showMtbScaleIMBATrails");
+    const auto hiking = QStringLiteral("hikingRoutesOSMC");
+    const auto hikingNodes = QStringLiteral("walkingRoutesOSMCNodes");
+    const auto alpine = QStringLiteral("alpineHiking");
+    const auto alpineScale = QStringLiteral("alpineHikingScaleScheme");
+    const auto piste = QStringLiteral("pisteRoutes");
+    const auto slopes = QStringLiteral("showSkiSlopes");
+    const auto yes = QStringLiteral("true");
+    const auto no = QStringLiteral("false");
+
+    RouteLayers layers;
+    QVERIFY(!layers.setEnabled(QStringLiteral("notAPreference"), true));
+    QVERIFY(!layers.setOption(cycle, QStringLiteral("sometimes")));
+    QVERIFY(layers.setEnabled(cycle, true));
+    QVERIFY(layers.setOption(cycle, yes));
+    QVERIFY(layers.setEnabled(mountain, true));
+    QVERIFY(layers.setOption(mountain, imba));
+    QVERIFY(layers.setEnabled(hiking, true));
+    QVERIFY(layers.setOption(hiking, hikingNodes));
+    QVERIFY(layers.setEnabled(alpine, true));
+    QVERIFY(layers.setOption(alpine, QStringLiteral("caiScale")));
+    QVERIFY(layers.setEnabled(piste, true));
+    QVERIFY(RouteLayers::fromSettings(layers.settings()) == layers);
+
+    QHash<QString, QString> settings;
+    layers.addTo(settings, *regular);
+    QCOMPARE(settings.value(cycle), yes);
+    QCOMPARE(settings.value(nodes), yes);
+    QCOMPARE(settings.value(mountain), yes);
+    QCOMPARE(settings.value(classic), no);
+    QCOMPARE(settings.value(imba), yes);
+    QCOMPARE(settings.value(hiking), hikingNodes);
+    QCOMPARE(settings.value(alpineScale), QStringLiteral("caiScale"));
+    QVERIFY(!settings.contains(piste));
+    QVERIFY(!settings.contains(slopes));
+    OsmAnd::MapPresentationEnvironment environment(regular);
+    environment.setSettings(settings);
+    const auto parsed = environment.getSettings();
+    const auto parsedHiking = parsed.constFind(regular->getValueDefinitionIdByName(hiking));
+    QVERIFY(parsedHiking != parsed.cend());
+    QCOMPARE(regular->getStringById(parsedHiking->asSimple.asUInt), hikingNodes);
+
+    OsmAnd::MapStylesCollection limitedCollection;
+    QVERIFY(limitedCollection.addStyleFromByteArray(R"(
+        <renderingStyle name="Limited hiking" version="1">
+            <renderingProperty attr="hikingRoutesOSMC" type="string" possibleValues="walkingRoutesScopeOSMC"/>
+            <renderingProperty attr="showCycleRoutes" type="boolean"/>
+        </renderingStyle>
+    )", QStringLiteral("limited-hiking.render.xml")));
+    const auto limited = limitedCollection.getResolvedStyleByName(QStringLiteral("limited-hiking"));
+    QVERIFY(limited);
+    settings.clear();
+    layers.addTo(settings, *limited);
+    QCOMPARE(settings.value(hiking), QStringLiteral("walkingRoutesScopeOSMC"));
+    QCOMPARE(settings.value(cycle), yes);
+    QVERIFY(!settings.contains(nodes));
+    QCOMPARE(layers.settings().value(QStringLiteral("options")).toMap().value(hiking).toString(), hikingNodes);
+
+    QVERIFY(layers.setEnabled(cycle, false));
+    QVERIFY(layers.setEnabled(mountain, false));
+    QVERIFY(layers.setEnabled(hiking, false));
+    settings.clear();
+    layers.addTo(settings, *winter);
+    QCOMPARE(settings.value(nodes), no);
+    QCOMPARE(settings.value(imba), no);
+    QVERIFY(!settings.contains(hiking));
+    QCOMPARE(settings.value(piste), yes);
+    QCOMPARE(settings.value(slopes), yes);
+    const auto remembered = layers.settings();
+    QCOMPARE(remembered.value(QStringLiteral("options")).toMap().value(hiking).toString(), hikingNodes);
+
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings stored(directory.filePath(QStringLiteral("layers.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(stored);
+    {
+        MapView map;
+        MapSession session(map, stored, &profiles);
+        QVERIFY(map.setRouteLayerEnabled(hiking, true));
+        QVERIFY(map.setRouteLayerOption(hiking, hikingNodes));
+        QVERIFY(!map.setRouteLayerEnabled(piste, true));
+        profiles.setActive(QStringLiteral("pedestrian"));
+        QVERIFY(map.routeLayerSettings().value(QStringLiteral("enabled")).toStringList().isEmpty());
+        QVERIFY(map.setRouteLayerEnabled(cycle, true));
+        QVERIFY(map.setRouteLayerOption(cycle, yes));
+        QCOMPARE(map.routeLayerSettings().value(QStringLiteral("enabled")).toStringList(), QStringList{cycle});
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.routeLayerSettings().value(QStringLiteral("enabled")).toStringList(), QStringList{hiking});
+        QVERIFY(map.setRouteLayerEnabled(hiking, false));
+    }
+    MapView reopened;
+    MapSession session(reopened, stored, &profiles);
+    QVERIFY(reopened.routeLayerSettings().value(QStringLiteral("enabled")).toStringList().isEmpty());
+    QVERIFY(reopened.setRouteLayerEnabled(hiking, true));
+    QCOMPARE(reopened.routeLayerSettings().value(QStringLiteral("options")).toMap().value(hiking).toString(), hikingNodes);
+}
+
+void MapViewTest::showsRouteLayersWithTouch()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
+        const auto point = sceneCenter(item(name));
+        QVERIFY2(QRect(QPoint(), window->size()).contains(point), name);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(item("mapConfigurationList"));
+    auto *list = item("mapConfigurationList");
+    const auto entries = list->property("model").toList();
+    int routeIndex = 0;
+    while (routeIndex < entries.size()
+        && !entries.at(routeIndex).toMap().value(QStringLiteral("routeLayers")).toBool())
+        ++routeIndex;
+    QVERIFY(routeIndex < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex",
+        Q_ARG(int, routeIndex), Q_ARG(int, 2))); // ListView.Center
+    window->grabWindow();
+    tap("routeLayers");
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("routeLayersDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    tap("routeLayer-showCycleRoutes");
+    QTRY_VERIFY(item("routeLayer-showCycleRoutes")->property("checked").toBool());
+    tap("routeLayerNodes");
+    QTRY_VERIFY(item("routeLayerNodes")->property("checked").toBool());
+    tap("routeLayer-showMtbRoutes");
+    tap("routeLayerOption-showMtbRoutes");
+    tap("routeLayerOption-showMtbRoutes-1");
+    QCOMPARE(map->routeLayerSettings().value(QStringLiteral("options")).toMap()
+                 .value(QStringLiteral("showMtbRoutes")).toString(), QStringLiteral("showMtbScaleIMBATrails"));
+    saveScreenshot(window, QStringLiteral("phone-route-layers.png"));
+    tap("routeLayer-showCycleRoutes");
+    QTRY_VERIFY(!item("routeLayerNodes")->isVisible());
+    tap("routeLayer-showCycleRoutes");
+    QTRY_VERIFY(item("routeLayerNodes")->isVisible());
+    QVERIFY(item("routeLayerNodes")->property("checked").toBool());
+    window->grabWindow();
+    tap("switchToWinterRouteStyle");
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("skimap"));
+    window->grabWindow();
+    tap("routeLayer-pisteRoutes");
+    QTRY_VERIFY(map->routeLayerSettings().value(QStringLiteral("enabled")).toStringList()
+                    .contains(QStringLiteral("pisteRoutes")));
+}

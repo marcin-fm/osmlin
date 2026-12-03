@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-osmand-obf">
+    <comment>OsmAnd offline map</comment>
+    <glob pattern="*.obf"/>
+  </mime-type>
+  <mime-type type="application/x-osmand-travel-obf">
+    <comment>OsmAnd offline travel guide</comment>
+    <sub-class-of type="application/x-osmand-obf"/>
+    <glob pattern="*.travel.obf"/>
+  </mime-type>
+  <mime-type type="application/x-osmand-backup">
+    <comment>OsmAnd settings backup</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.osf"/>
+    <glob pattern="*.osf.zip"/>
+  </mime-type>
+</mime-info>

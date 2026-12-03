@@ -1,0 +1,468 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "profilesPage"
+
+    required property ApplicationProfiles profiles
+    required property MapView mapView
+    required property var orientationModes
+    signal closeRequested
+    signal configureWidgetsRequested
+    signal configureQuickActionsRequested
+    signal coordinateFormatsRequested
+    signal importProfilesRequested
+    signal exportProfileRequested
+    signal routingOptionsRequested
+    readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
+
+    title: qsTr("App profiles")
+    actions: Kirigami.Action {
+        text: qsTr("Back to map")
+        icon.name: "go-previous"
+        onTriggered: page.closeRequested()
+    }
+
+    Kirigami.FormLayout {
+        RowLayout {
+            Kirigami.FormData.label: qsTr("Current profile:")
+            Kirigami.Icon {
+                objectName: "activeProfileIcon"
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredHeight: Layout.preferredWidth
+                source: page.activeProfile?.icon ?? ""
+                color: page.activeProfile?.color ?? Kirigami.Theme.textColor
+            }
+            QQC.ComboBox {
+                objectName: "activeApplicationProfile"
+                model: page.profiles.profiles.filter(profile => profile.available)
+                textRole: "label"
+                valueRole: "id"
+                currentValue: page.profiles.active
+                onActivated: page.profiles.active = currentValue
+            }
+        }
+        QQC.Button {
+            objectName: "createApplicationProfile"
+            text: qsTr("New profile")
+            icon.name: "list-add"
+            onClicked: editProfile.begin(false)
+        }
+        QQC.Button {
+            objectName: "renameApplicationProfile"
+            text: qsTr("Rename current profile")
+            visible: page.activeProfile?.custom ?? false
+            onClicked: editProfile.begin(true)
+        }
+        QQC.Button {
+            objectName: "editProfileAppearance"
+            text: qsTr("Profile appearance")
+            icon.name: "preferences-desktop-color"
+            onClicked: appearance.begin()
+        }
+        QQC.Button {
+            objectName: "removeApplicationProfile"
+            text: qsTr("Delete current profile")
+            visible: page.activeProfile?.custom ?? false
+            onClicked: {
+                deleteProfile.profileId = page.profiles.active
+                deleteProfile.profileName = page.activeProfile.label
+                deleteProfile.open()
+            }
+        }
+        QQC.Switch {
+            objectName: "rememberApplicationProfile"
+            Kirigami.FormData.label: qsTr("Startup:")
+            text: qsTr("Use last profile")
+            checked: page.profiles.rememberLast
+            onToggled: page.profiles.rememberLast = checked
+        }
+        QQC.ComboBox {
+            objectName: "startupApplicationProfile"
+            Kirigami.FormData.label: qsTr("Default profile:")
+            enabled: !page.profiles.rememberLast
+            model: page.profiles.profiles.filter(profile => profile.available)
+            textRole: "label"
+            valueRole: "id"
+            currentValue: page.profiles.startup
+            onActivated: page.profiles.startup = currentValue
+        }
+        QQC.Button {
+            objectName: "configureMapWidgets"
+            text: qsTr("Configure map widgets")
+            icon.name: "configure"
+            onClicked: page.configureWidgetsRequested()
+        }
+        QQC.Button {
+            objectName: "configureQuickActions"
+            text: qsTr("Quick actions")
+            icon.name: "configure"
+            onClicked: page.configureQuickActionsRequested()
+        }
+        QQC.Button {
+            objectName: "profileTransitRoutingOptions"
+            visible: page.profiles.routingProfile === "public_transport"
+            enabled: !page.mapView.routePlanner.guiding
+            text: qsTr("Public transport route options")
+            icon.name: "configure"
+            onClicked: page.routingOptionsRequested()
+        }
+        QQC.ComboBox {
+            objectName: "profileMapOrientation"
+            Kirigami.FormData.label: qsTr("Rotate map to:")
+            model: page.orientationModes
+            textRole: "name"
+            valueRole: "mode"
+            currentValue: page.mapView.orientation
+            onActivated: page.mapView.orientation = currentValue
+
+            delegate: QQC.ItemDelegate {
+                required property var modelData
+                objectName: "profileMapOrientation-" + modelData.mode
+                width: ListView.view.width
+                text: modelData.name
+            }
+        }
+        QQC.Switch {
+            objectName: "systemScreenTimeout"
+            text: qsTr("Use system screen timeout")
+            checked: page.profiles.systemScreenTimeout
+            onToggled: page.profiles.systemScreenTimeout = checked
+        }
+        QQC.ComboBox {
+            objectName: "screenWakeSeconds"
+            Kirigami.FormData.label: qsTr("Screen timeout after interaction:")
+            enabled: !page.profiles.systemScreenTimeout
+            textRole: "name"
+            valueRole: "seconds"
+            model: [
+                {name: qsTr("Keep screen on"), seconds: 0},
+                {name: qsTr("5 seconds"), seconds: 5}, {name: qsTr("10 seconds"), seconds: 10},
+                {name: qsTr("15 seconds"), seconds: 15}, {name: qsTr("20 seconds"), seconds: 20},
+                {name: qsTr("30 seconds"), seconds: 30}, {name: qsTr("45 seconds"), seconds: 45},
+                {name: qsTr("60 seconds"), seconds: 60}
+            ]
+            currentValue: page.profiles.screenWakeSeconds
+            onActivated: page.profiles.screenWakeSeconds = currentValue
+        }
+        QQC.Switch {
+            objectName: "screenWakeInstructions"
+            text: qsTr("Keep screen on for navigation instructions")
+            checked: page.profiles.screenWakeInstructions
+            onToggled: page.profiles.screenWakeInstructions = checked
+        }
+        QQC.Label {
+            text: qsTr("Display inhibition depends on the desktop. It cannot wake or unlock a sleeping screen.")
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+        QQC.ComboBox {
+            objectName: "profileDistanceUnit"
+            Kirigami.FormData.label: qsTr("Units of length:")
+            textRole: "name"
+            valueRole: "unit"
+            model: [
+                {name: qsTr("Kilometers and meters"), unit: UnitFormatter.KilometersMeters},
+                {name: qsTr("Miles and feet"), unit: UnitFormatter.MilesFeet},
+                {name: qsTr("Miles and meters"), unit: UnitFormatter.MilesMeters},
+                {name: qsTr("Miles and yards"), unit: UnitFormatter.MilesYards},
+                {name: qsTr("Nautical miles and meters"), unit: UnitFormatter.NauticalMeters},
+                {name: qsTr("Nautical miles and feet"), unit: UnitFormatter.NauticalFeet}
+            ]
+            currentValue: page.profiles.distanceUnit
+            onActivated: page.profiles.distanceUnit = currentValue
+        }
+        QQC.ComboBox {
+            objectName: "profileSpeedUnit"
+            Kirigami.FormData.label: qsTr("Speed units:")
+            textRole: "name"
+            valueRole: "unit"
+            model: [
+                {name: qsTr("Kilometers per hour"), unit: UnitFormatter.KilometersPerHour},
+                {name: qsTr("Miles per hour"), unit: UnitFormatter.MilesPerHour},
+                {name: qsTr("Meters per second"), unit: UnitFormatter.MetersPerSecond},
+                {name: qsTr("Minutes per mile"), unit: UnitFormatter.MinutesPerMile},
+                {name: qsTr("Minutes per kilometer"), unit: UnitFormatter.MinutesPerKilometer},
+                {name: qsTr("Knots"), unit: UnitFormatter.Knots}
+            ]
+            currentValue: page.profiles.speedUnit
+            onActivated: page.profiles.speedUnit = currentValue
+        }
+        QQC.ComboBox {
+            objectName: "profileAltitudeUnit"
+            Kirigami.FormData.label: qsTr("Units of altitude:")
+            textRole: "name"
+            valueRole: "unit"
+            model: [
+                {name: qsTr("Meters"), unit: UnitFormatter.Meters},
+                {name: qsTr("Feet"), unit: UnitFormatter.Feet}
+            ]
+            currentValue: page.profiles.altitudeUnit
+            onActivated: page.profiles.altitudeUnit = currentValue
+        }
+        QQC.ComboBox {
+            objectName: "profileAngleUnit"
+            Kirigami.FormData.label: qsTr("Angular units:")
+            textRole: "name"
+            valueRole: "unit"
+            model: [
+                {name: qsTr("Degrees"), unit: UnitFormatter.SignedDegrees},
+                {name: qsTr("Degrees (0–360°)"), unit: UnitFormatter.CompassDegrees},
+                {name: qsTr("Mils"), unit: UnitFormatter.Mils}
+            ]
+            currentValue: page.profiles.angleUnit
+            onActivated: page.profiles.angleUnit = currentValue
+        }
+        QQC.ComboBox {
+            objectName: "profileAccessibilitySpeechRate"
+            Accessible.name: qsTr("Accessibility speech rate")
+            Kirigami.FormData.label: qsTr("Accessibility speech rate:")
+            textRole: "name"
+            valueRole: "rate"
+            model: [
+                {name: qsTr("0.5×"), rate: 0.5},
+                {name: qsTr("0.75×"), rate: 0.75},
+                {name: qsTr("Normal (1×)"), rate: 1.0},
+                {name: qsTr("1.25×"), rate: 1.25},
+                {name: qsTr("1.5×"), rate: 1.5},
+                {name: qsTr("2×"), rate: 2.0}
+            ]
+            currentValue: page.profiles.accessibilitySpeechRate
+            onActivated: page.profiles.setAccessibilitySpeechRate(currentValue)
+        }
+        QQC.Button {
+            objectName: "coordinateFormatsAction"
+            Kirigami.FormData.label: qsTr("Coordinates:")
+            text: qsTr("Coordinate formats")
+            onClicked: page.coordinateFormatsRequested()
+        }
+        QQC.Button {
+            objectName: "importApplicationProfiles"
+            text: qsTr("Import app profiles")
+            icon.name: "document-open"
+            onClicked: page.importProfilesRequested()
+        }
+        QQC.Button {
+            objectName: "exportApplicationProfile"
+            text: qsTr("Export current profile")
+            icon.name: "document-save-as"
+            onClicked: page.exportProfileRequested()
+        }
+        ColumnLayout {
+            Kirigami.FormData.label: qsTr("Available profiles:")
+            Repeater {
+                model: page.profiles.profiles.filter(profile => profile.id !== "default")
+                RowLayout {
+                    required property var modelData
+                    id: profileRow
+                    Kirigami.Icon {
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                        Layout.preferredHeight: Layout.preferredWidth
+                        source: profileRow.modelData.icon
+                        color: profileRow.modelData.color
+                    }
+                    QQC.CheckBox {
+                        objectName: "enableProfile-" + profileRow.modelData.id
+                        text: profileRow.modelData.label
+                        checked: profileRow.modelData.available
+                        onToggled: page.profiles.setAvailable(profileRow.modelData.id, checked)
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: appearance
+        objectName: "profileAppearanceDialog"
+        property string profileId
+        property string iconId
+        property color tint
+        title: qsTr("Profile appearance")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min((QQC.Overlay.overlay?.width ?? Kirigami.Units.gridUnit * 22)
+                        - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+
+        function begin() {
+            profileId = page.profiles.active
+            iconId = page.activeProfile.iconId
+            tint = page.activeProfile.color
+            open()
+        }
+
+        onAccepted: page.profiles.updateProfileAppearance(profileId, iconId, tint)
+
+        contentItem: ColumnLayout {
+            QQC.Label { text: qsTr("Icon") }
+            RowLayout {
+                Kirigami.Icon {
+                    source: page.profiles.profileIcons.find(icon => icon.id === appearance.iconId)?.source ?? ""
+                    color: appearance.tint
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                    Layout.preferredHeight: Layout.preferredWidth
+                }
+                QQC.ComboBox {
+                    objectName: "profileAppearanceIcon"
+                    Accessible.name: qsTr("Profile icon")
+                    Layout.fillWidth: true
+                    model: page.profiles.profileIcons
+                    textRole: "label"
+                    valueRole: "id"
+                    currentValue: appearance.iconId
+                    onActivated: appearance.iconId = currentValue
+                }
+            }
+            QQC.Button {
+                text: qsTr("Choose color")
+                onClicked: {
+                    profileTint.selectedColor = appearance.tint
+                    profileTint.open()
+                }
+            }
+        }
+
+        ColorDialog {
+            id: profileTint
+            objectName: "profileAppearanceColorDialog"
+            title: qsTr("Profile color")
+            onAccepted: appearance.tint = selectedColor
+        }
+
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "saveProfileAppearance"
+                text: qsTr("Save")
+                onClicked: appearance.accept()
+            }
+            QQC.Button {
+                objectName: "cancelProfileAppearance"
+                text: qsTr("Cancel")
+                onClicked: appearance.reject()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: editProfile
+        objectName: "editApplicationProfileDialog"
+        property bool renaming: false
+        property string profileId
+        property bool invalidName: false
+        title: renaming ? qsTr("Rename profile") : qsTr("New profile")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min((QQC.Overlay.overlay?.width ?? Kirigami.Units.gridUnit * 22)
+                        - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+
+        function begin(rename) {
+            renaming = rename
+            profileId = page.profiles.active
+            nameField.text = rename ? page.activeProfile.label : ""
+            invalidName = false
+            open()
+        }
+
+        onOpened: {
+            nameField.forceActiveFocus()
+            nameField.selectAll()
+        }
+
+        contentItem: ColumnLayout {
+            spacing: Kirigami.Units.smallSpacing
+            QQC.Label {
+                visible: !editProfile.renaming
+                text: qsTr("Copy settings from")
+            }
+            QQC.ComboBox {
+                id: source
+                objectName: "newApplicationProfileSource"
+                Layout.fillWidth: true
+                visible: !editProfile.renaming
+                model: page.profiles.profiles.filter(profile => profile.available)
+                textRole: "label"
+                valueRole: "id"
+                currentValue: editProfile.profileId
+            }
+            QQC.TextField {
+                id: nameField
+                objectName: "applicationProfileName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Profile name")
+                Accessible.name: placeholderText
+                onAccepted: if (saveName.enabled) saveName.clicked()
+                onTextEdited: editProfile.invalidName = false
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                visible: editProfile.invalidName
+                text: qsTr("Choose a unique profile name.")
+            }
+        }
+
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                id: saveName
+                objectName: "saveApplicationProfile"
+                text: qsTr("Save")
+                enabled: nameField.text.trim().length > 0
+                onClicked: {
+                    if (editProfile.renaming) {
+                        if (!page.profiles.renameProfile(editProfile.profileId, nameField.text)) {
+                            editProfile.invalidName = true
+                            return
+                        }
+                    } else {
+                        const profile = page.profiles.createProfile(source.currentValue, nameField.text)
+                        if (!profile) {
+                            editProfile.invalidName = true
+                            return
+                        }
+                        page.profiles.active = profile
+                    }
+                    editProfile.close()
+                }
+            }
+            QQC.Button {
+                text: qsTr("Cancel")
+                onClicked: editProfile.close()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: deleteProfile
+        objectName: "confirmApplicationProfileRemoval"
+        property string profileId
+        property string profileName
+        title: qsTr("Delete profile?")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min((QQC.Overlay.overlay?.width ?? Kirigami.Units.gridUnit * 22)
+                        - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        contentItem: QQC.Label {
+            wrapMode: Text.Wrap
+            text: qsTr("Delete %1 and its settings?").arg(deleteProfile.profileName)
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.Dialog.Cancel
+            onRejected: deleteProfile.reject()
+            QQC.Button {
+                objectName: "deleteApplicationProfile"
+                text: qsTr("Delete")
+                onClicked: {
+                    page.profiles.removeProfile(deleteProfile.profileId)
+                    deleteProfile.close()
+                }
+            }
+        }
+    }
+}

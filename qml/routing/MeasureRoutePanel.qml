@@ -1,0 +1,456 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+QQC.Pane {
+    id: panel
+    objectName: "measureRoutePanel"
+
+    required property MeasureRoute editor
+    property ApplicationProfiles profiles
+    required property bool canSave
+    required property bool canNavigate
+    required property string suggestedName
+    property string inputMode: "append"
+
+    signal closeRequested
+    signal navigateRequested
+    signal saveRequested(string name)
+
+    function showSaveError(message: string) {
+        saveError.text = message
+    }
+
+    function finishSaving() {
+        saveDialog.close()
+        closeRequested()
+    }
+
+    contentItem: ColumnLayout {
+        RowLayout {
+            Layout.fillWidth: true
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 2
+                text: qsTr("Plan a route")
+            }
+            QQC.ToolButton {
+                objectName: "closeMeasureRoute"
+                icon.name: "window-close"
+                text: qsTr("Close")
+                onClicked: {
+                    if (panel.editor.points.length)
+                        discardDialog.open()
+                    else
+                        panel.closeRequested()
+                }
+            }
+        }
+
+        QQC.Label {
+            objectName: "measurementDistance"
+            Layout.fillWidth: true
+            text: qsTr("%1 · %n point(s)", "", panel.editor.points.length)
+                .arg(UnitFormatter.distance(panel.editor.distanceMeters,
+                    panel.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters))
+        }
+
+        QQC.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: {
+                switch (panel.inputMode) {
+                case "move": return qsTr("Tap the new position.")
+                case "before": return qsTr("Tap to insert a point before the selected point.")
+                case "after": return qsTr("Tap to insert a point after the selected point.")
+                default: return panel.editor.startingSegment ? qsTr("Tap the map to start the new segment.")
+                    : qsTr("Tap the map to add a point.")
+                }
+            }
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+
+            QQC.Button {
+                objectName: "undoMeasureRoute"
+                text: qsTr("Undo")
+                enabled: panel.editor.canUndo
+                onClicked: {
+                    panel.inputMode = "append"
+                    panel.editor.undo()
+                }
+            }
+            QQC.Button {
+                objectName: "redoMeasureRoute"
+                text: qsTr("Redo")
+                enabled: panel.editor.canRedo
+                onClicked: {
+                    panel.inputMode = "append"
+                    panel.editor.redo()
+                }
+            }
+            QQC.Button {
+                objectName: "measurementRouting"
+                text: panel.editor.routingProfile.length ? qsTr("Snap to roads") : qsTr("Straight line")
+                onClicked: {
+                    profile.currentIndex = profile.indexOfValue(panel.editor.routingProfile)
+                    scope.currentIndex = panel.editor.points.length > 1 ? 1 : 0
+                    routingDialog.open()
+                }
+            }
+            QQC.Button {
+                objectName: "approximateMeasurement"
+                text: qsTr("Approximate track")
+                enabled: panel.editor.points.length > 1 && !panel.editor.approximating
+                onClicked: {
+                    approximationProfile.currentIndex = 0
+                    approximationDialog.open()
+                }
+            }
+            QQC.Button {
+                objectName: "measurementEditPoints"
+                text: qsTr("Options")
+                enabled: panel.editor.points.length > 0
+                onClicked: optionsDialog.open()
+            }
+            QQC.Button {
+                objectName: "navigateMeasurement"
+                text: qsTr("Directions")
+                enabled: panel.canNavigate && panel.ready && panel.editor.points.length > 0
+                onClicked: panel.navigateRequested()
+            }
+            QQC.Button {
+                objectName: "saveMeasurement"
+                text: qsTr("Save")
+                enabled: panel.canSave && panel.ready && panel.editor.points.length > 0
+                onClicked: {
+                    trackName.text = panel.suggestedName
+                    saveError.text = ""
+                    saveDialog.open()
+                }
+            }
+        }
+
+        QQC.Label {
+            objectName: "measurementRoutingStatus"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            wrapMode: Text.Wrap
+            text: panel.editor.calculating ? qsTr("Calculating route…") : panel.editor.routingError
+        }
+        QQC.ProgressBar {
+            objectName: "measurementRoutingProgress"
+            Layout.fillWidth: true
+            visible: panel.editor.calculating
+            value: panel.editor.routingProgress
+        }
+        QQC.Button {
+            objectName: "cancelMeasurementRouting"
+            visible: panel.editor.calculating
+            text: qsTr("Cancel calculation")
+            onClicked: panel.editor.cancelRouting()
+        }
+        QQC.Button {
+            objectName: "retryMeasurementRouting"
+            visible: !panel.editor.calculating && panel.editor.routingError.length > 0
+            text: qsTr("Retry")
+            onClicked: panel.editor.retryRouting()
+        }
+    }
+
+    readonly property bool ready: !editor.calculating && !editor.routingError.length
+                                  && !editor.approximating && !editor.approximationPreview
+
+    QQC.Dialog {
+        id: approximationDialog
+        objectName: "measurementApproximationDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        title: qsTr("Approximate track")
+        modal: true
+        closePolicy: QQC.Popup.NoAutoClose
+
+        contentItem: ColumnLayout {
+            QQC.ComboBox {
+                id: approximationProfile
+                objectName: "approximationProfile"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Routing profile")
+                textRole: "name"
+                valueRole: "id"
+                model: panel.editor.routingProfiles.filter(profile => profile.offlineRouter)
+                enabled: !panel.editor.approximating
+                onActivated: panel.editor.cancelApproximation()
+            }
+            QQC.Label { text: qsTr("Distance from track (m)") }
+            QQC.SpinBox {
+                id: approximationDistance
+                objectName: "approximationDistance"
+                from: 1
+                to: 1000
+                value: 50
+                editable: true
+                enabled: !panel.editor.approximating
+                onValueModified: panel.editor.cancelApproximation()
+            }
+            QQC.ProgressBar {
+                objectName: "approximationProgress"
+                Layout.fillWidth: true
+                visible: panel.editor.approximating
+                value: panel.editor.approximationProgress
+            }
+            QQC.Label {
+                objectName: "approximationStatus"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: panel.editor.approximating ? qsTr("Calculating…") : panel.editor.approximationError
+            }
+            RowLayout {
+                QQC.Button {
+                    objectName: "cancelApproximation"
+                    text: qsTr("Cancel")
+                    onClicked: {
+                        panel.editor.cancelApproximation()
+                        approximationDialog.close()
+                    }
+                }
+                QQC.Button {
+                    objectName: "previewApproximation"
+                    text: qsTr("Preview")
+                    enabled: !panel.editor.approximating && approximationProfile.count > 0
+                    onClicked: panel.editor.previewApproximation(approximationProfile.currentValue, approximationDistance.value)
+                }
+                QQC.Button {
+                    objectName: "applyApproximation"
+                    text: qsTr("Apply")
+                    enabled: !panel.editor.approximating && panel.editor.approximationPreview
+                    onClicked: {
+                        if (panel.editor.applyApproximation())
+                            approximationDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: routingDialog
+        objectName: "measurementRoutingDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        title: qsTr("Route between points")
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+
+        contentItem: ColumnLayout {
+            QQC.ComboBox {
+                id: profile
+                objectName: "measurementRouteProfile"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Routing profile")
+                textRole: "name"
+                valueRole: "id"
+                model: [{ name: qsTr("Straight line"), id: "" }].concat(
+                    panel.editor.routingProfiles.filter(profile => profile.offlineRouter))
+            }
+            QQC.ComboBox {
+                id: scope
+                objectName: "measurementRouteScope"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Apply to")
+                textRole: "label"
+                valueRole: "value"
+                model: {
+                    const choices = [
+                        { label: qsTr("New points"), value: MeasureRoute.NewPoints }
+                    ]
+                    if (panel.editor.points.length > 1)
+                        choices.push({ label: qsTr("Entire route"), value: MeasureRoute.EntireRoute })
+                    if (panel.editor.selectedIndex > 0)
+                        choices.push({ label: qsTr("Before selected point"), value: MeasureRoute.BeforePoint })
+                    if (panel.editor.selectedIndex >= 0
+                        && panel.editor.selectedIndex < panel.editor.points.length - 1)
+                        choices.push({ label: qsTr("After selected point"), value: MeasureRoute.AfterPoint })
+                    if (panel.editor.hasLegAt(panel.editor.selectedIndex, true))
+                        choices.push({ label: qsTr("Previous leg only"), value: MeasureRoute.IncomingLeg })
+                    if (panel.editor.hasLegAt(panel.editor.selectedIndex, false))
+                        choices.push({ label: qsTr("Next leg only"), value: MeasureRoute.OutgoingLeg })
+                    return choices
+                }
+            }
+            QQC.Button {
+                objectName: "applyMeasurementRouting"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Apply")
+                onClicked: {
+                    panel.editor.setRoutingProfile(profile.currentValue, scope.currentValue)
+                    routingDialog.close()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: optionsDialog
+        objectName: "measurementOptions"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        title: qsTr("Edit points")
+        modal: true
+        standardButtons: QQC.Dialog.Close
+
+        contentItem: ColumnLayout {
+            QQC.ComboBox {
+                id: pointSelection
+                objectName: "measurementPointSelection"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Point")
+                model: panel.editor.points.map((point, index) =>
+                    qsTr("%1. %2, %3").arg(index + 1).arg(point.y.toFixed(5)).arg(point.x.toFixed(5)))
+                currentIndex: panel.editor.selectedIndex
+                onActivated: panel.editor.selectedIndex = currentIndex
+            }
+            Repeater {
+                model: [
+                    { mode: "move", label: qsTr("Move") },
+                    { mode: "before", label: qsTr("Add before") },
+                    { mode: "after", label: qsTr("Add after") }
+                ]
+                QQC.ItemDelegate {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    enabled: panel.editor.selectedIndex >= 0
+                    text: modelData.label
+                    onClicked: {
+                        panel.inputMode = modelData.mode
+                        optionsDialog.close()
+                    }
+                }
+            }
+            QQC.ItemDelegate {
+                objectName: "measurementSegmentOptions"
+                Layout.fillWidth: true
+                enabled: panel.editor.selectedIndex >= 0
+                text: qsTr("Edit segments")
+                onClicked: {
+                    optionsDialog.close()
+                    segmentDialog.open()
+                }
+            }
+            QQC.ItemDelegate {
+                objectName: "removeMeasurementPoint"
+                Layout.fillWidth: true
+                enabled: panel.editor.selectedIndex >= 0
+                text: qsTr("Delete point")
+                onClicked: {
+                    panel.editor.removePoint(panel.editor.selectedIndex)
+                    optionsDialog.close()
+                }
+            }
+            QQC.ItemDelegate {
+                Layout.fillWidth: true
+                enabled: panel.editor.points.length > 1
+                text: qsTr("Reverse points")
+                onClicked: {
+                    panel.editor.reverse()
+                    optionsDialog.close()
+                }
+            }
+            QQC.ItemDelegate {
+                Layout.fillWidth: true
+                text: qsTr("Clear all")
+                onClicked: {
+                    panel.inputMode = "append"
+                    panel.editor.clear()
+                    optionsDialog.close()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: segmentDialog
+        objectName: "measurementSegmentDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        title: qsTr("Edit segments")
+        modal: true
+        standardButtons: QQC.Dialog.Close
+
+        contentItem: ColumnLayout {
+            Repeater {
+                model: [
+                    { id: "TrimBefore", operation: MeasureRoute.TrimBefore, label: qsTr("Trim before") },
+                    { id: "TrimAfter", operation: MeasureRoute.TrimAfter, label: qsTr("Trim after") },
+                    { id: "SplitBefore", operation: MeasureRoute.SplitBefore, label: qsTr("Split before") },
+                    { id: "SplitAfter", operation: MeasureRoute.SplitAfter, label: qsTr("Split after") },
+                    { id: "JoinSegments", operation: MeasureRoute.JoinSegments, label: qsTr("Join segments") },
+                    { id: "NewSegment", operation: MeasureRoute.NewSegment, label: qsTr("Add new segment") }
+                ]
+                QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "measurement" + modelData.id
+                    Layout.fillWidth: true
+                    enabled: panel.editor.canEditPoint(panel.editor.selectedIndex, modelData.operation)
+                    text: modelData.label
+                    onClicked: {
+                        if (panel.editor.editPoint(panel.editor.selectedIndex, modelData.operation)) {
+                            panel.inputMode = "append"
+                            segmentDialog.close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: saveDialog
+        objectName: "saveMeasurementDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        title: qsTr("Save as new track")
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: trackName
+                objectName: "measurementTrackName"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Track name")
+                onAccepted: if (panel.ready && text.trim().length) panel.saveRequested(text)
+            }
+            Kirigami.InlineMessage {
+                id: saveError
+                Layout.fillWidth: true
+                visible: text.length > 0
+                type: Kirigami.MessageType.Error
+                text: ""
+            }
+            QQC.Button {
+                objectName: "confirmSaveMeasurement"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Save")
+                enabled: panel.ready && trackName.text.trim().length > 0
+                onClicked: panel.saveRequested(trackName.text)
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: discardDialog
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        title: qsTr("Discard changes?")
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: panel.closeRequested()
+    }
+}

@@ -1,0 +1,576 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "map/LocalRasterSource.h"
+#include "map/OnlineRasterSources.h"
+#include "fixtures/MapDownloadFixtures.h"
+#include "map/MapSession.h"
+#include "settings/ApplicationProfiles.h"
+
+#include <QBuffer>
+#include <QByteArray>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QScopeGuard>
+#include <QSettings>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QStandardPaths>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <OsmAndCore/Map/OnlineTileSources.h>
+#include <OsmAndCore/Map/OnlineRasterMapLayerProvider.h>
+#include <OsmAndCore/Utilities.h>
+
+using namespace MapViewTestSupport;
+
+namespace {
+bool writeRasterDatabase(const QString &path, const QByteArray &image, int x, int y, int zoom, bool bigPlanet)
+{
+    const auto connection = QStringLiteral("raster-fixture");
+    const auto remove = qScopeGuard([&] { QSqlDatabase::removeDatabase(connection); });
+    auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+    db.setDatabaseName(path);
+    if (!db.open())
+        return false;
+    QSqlQuery query(db);
+    if (!query.exec(QStringLiteral("CREATE TABLE info(title, tilenumbering, minzoom, maxzoom, inverted_y, tilesize)"))
+        || !query.exec(QStringLiteral("CREATE TABLE tiles(x, y, z, s, image, time, PRIMARY KEY(x,y,z,s))")))
+        return false;
+    const int storedZoom = bigPlanet ? 17 - zoom : zoom;
+    query.prepare(QStringLiteral("INSERT INTO info VALUES('Offline tiles', ?, ?, ?, 1, 256)"));
+    query.addBindValue(bigPlanet ? QStringLiteral("BigPlanet") : QStringLiteral("simple"));
+    query.addBindValue(bigPlanet ? storedZoom - 1 : storedZoom);
+    query.addBindValue(bigPlanet ? storedZoom : storedZoom + 1);
+    if (!query.exec())
+        return false;
+    query.prepare(QStringLiteral("INSERT INTO tiles VALUES(?, ?, ?, 0, ?, 0)"));
+    query.addBindValue(x);
+    query.addBindValue(y);
+    query.addBindValue(storedZoom);
+    query.addBindValue(image);
+    return query.exec();
+}
+}
+
+void MapViewTest::switchesPrimaryMapSourceWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto previousCache = qgetenv("XDG_CACHE_HOME");
+    const auto restoreCache = qScopeGuard([&previousCache] {
+        if (previousCache.isNull())
+            qunsetenv("XDG_CACHE_HOME");
+        else
+            qputenv("XDG_CACHE_HOME", previousCache);
+    });
+    QVERIFY(qputenv("XDG_CACHE_HOME", directory.path().toUtf8()));
+    QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
+    const QPointF location(24.159547, 56.92607);
+    const int zoom = 16;
+    const auto point = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
+    const auto color = qRgb(205, 42, 166);
+    QImage tile(512, 512, QImage::Format_RGB32);
+    tile.fill(color);
+    const auto tileCache = QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
+        .filePath(QStringLiteral("tiles/") + OsmAnd::OnlineTileSources::BuiltInOsmAndHD);
+    // Cover the viewport and nearby tiles the renderer may prefetch.
+    for (int level = zoom - 3; level <= zoom + 1; ++level) {
+        const int x = point.x >> (31 - level);
+        const int y = point.y >> (31 - level);
+        for (int dx = -3; dx <= 3; ++dx) {
+            const auto column = QDir(tileCache).filePath(QStringLiteral("%1/%2").arg(level).arg(x + dx));
+            QVERIFY(QDir().mkpath(column));
+            for (int dy = -3; dy <= 3; ++dy)
+                QVERIFY(tile.save(QDir(column).filePath(QStringLiteral("%1.tile").arg(y + dy)), "PNG"));
+        }
+    }
+
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, settings);
+        const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+        map->restoreMaps({fixture}, location, zoom);
+        QTRY_COMPARE(map->zoom(), zoom);
+        QTRY_VERIFY(map->mapAvailable());
+        QTRY_VERIFY(hasMapDetail(mapImage(window)));
+
+        auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+        const auto item = [window](const char *name) {
+            return sceneItem(window->contentItem(), QString::fromLatin1(name));
+        };
+        auto *touch = QTest::createTouchDevice();
+        const auto tap = [window, touch](QQuickItem *control) {
+            const auto center = sceneCenter(control);
+            QTest::touchEvent(window, touch).press(0, center, window);
+            QTest::touchEvent(window, touch).release(0, center, window);
+        };
+        const auto closeConfigureMap = [window] {
+            auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+            return close && QMetaObject::invokeMethod(close, "trigger");
+        };
+        QTRY_VERIFY(item("rasterOverlay") && item("rasterOverlay")->isVisible());
+        window->grabWindow();
+        tap(item("rasterOverlay"));
+        QTRY_VERIFY(map->rasterOverlay());
+        QCOMPARE(map->overlayOpacity(), 100);
+        QVERIFY(item("rasterOverlayOpacity")->isVisible());
+        map->setOverlayOpacity(999);
+        QCOMPARE(map->overlayOpacity(), 255);
+        QVERIFY(closeConfigureMap());
+        waitForLayers(window);
+        QTRY_VERIFY(showsTrack(mapImage(window), color));
+
+        map->setRasterLayersEnabled(false);
+        QTRY_VERIFY(hasMapDetail(mapImage(window)) && !showsTrack(mapImage(window), color));
+        QVERIFY(map->rasterOverlay());
+        QCOMPARE(map->overlayOpacity(), 255);
+        QCOMPARE(map->mapSource(), MapView::OfflineVector);
+        map->setRasterLayersEnabled(true);
+        QTRY_VERIFY(showsTrack(mapImage(window), color));
+
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+        QTRY_VERIFY(item("rasterUnderlay") && item("rasterUnderlay")->isVisible());
+        window->grabWindow();
+        tap(item("rasterOverlay"));
+        QTRY_VERIFY(!map->rasterOverlay());
+        tap(item("rasterUnderlay"));
+        QTRY_VERIFY(map->rasterUnderlay());
+        QVERIFY(item("underlayPolygons")->isVisible());
+        tap(item("underlayPolygons"));
+        QTRY_VERIFY(map->underlayPolygons());
+        map->setVectorOpacity(-1);
+        QCOMPARE(map->vectorOpacity(), 0);
+        QVERIFY(closeConfigureMap());
+        waitForLayers(window);
+        QTRY_VERIFY(showsTrack(mapImage(window), color));
+
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+        QTRY_VERIFY(item("mapSource1") && item("mapSource1")->isVisible());
+        window->grabWindow();
+        tap(item("mapSource1"));
+        QTRY_COMPARE(map->mapSource(), MapView::OsmAndHd);
+        QVERIFY(item("rasterOverlay")->isEnabled());
+        QVERIFY(item("rasterUnderlay")->isEnabled());
+        QVERIFY(closeConfigureMap());
+        waitForLayers(window);
+        QTRY_VERIFY(showsTrack(mapImage(window), color));
+        QCOMPARE(map->openedMaps(), QList<QUrl>{fixture});
+        QCOMPARE(map->zoom(), zoom);
+        QVERIFY(QLineF(map->center(), location).length() < 0.00001);
+        map->deactivateInstalledMap(fixture);
+        QTRY_VERIFY(map->openedMaps().isEmpty());
+        QVERIFY(map->mapAvailable());
+        QVERIFY(showsTrack(mapImage(window), color));
+        saveScreenshot(window, QStringLiteral("phone-online-map.png"));
+    }
+    QVERIFY(settings.value(QStringLiteral("map/files")).toStringList().isEmpty());
+    {
+        QQmlApplicationEngine engine;
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, settings);
+        session.restore({});
+        QCOMPARE(map->mapSource(), MapView::OsmAndHd);
+        QVERIFY(map->rasterUnderlay() && map->underlayPolygons());
+        QCOMPARE(map->overlayOpacity(), 255);
+        QCOMPARE(map->vectorOpacity(), 0);
+        QTRY_VERIFY(map->mapAvailable());
+        QTRY_COMPARE(map->zoom(), zoom);
+        QVERIFY(QLineF(map->center(), location).length() < 0.00001);
+        map->setMapSource(MapView::OfflineVector);
+        QTRY_VERIFY(showsTrack(mapImage(window), color));
+        map->setRasterUnderlay(false);
+        QTRY_VERIFY(!map->mapAvailable());
+    }
+    {
+        QSettings scoped(directory.filePath(QStringLiteral("raster-profiles.ini")), QSettings::IniFormat);
+        scoped.setValue(QStringLiteral("map/overlayOpacity"), 123);
+        scoped.setValue(QStringLiteral("map/vectorOpacity"), 210);
+        ApplicationProfiles profiles(scoped);
+        MapView map;
+        MapSession session(map, scoped, &profiles);
+        QCOMPARE(map.overlayOpacity(), 123);
+        QCOMPARE(map.vectorOpacity(), 210);
+        map.setOverlayOpacity(50);
+        map.setVectorOpacity(60);
+        profiles.setActive(QStringLiteral("bicycle"));
+        QCOMPARE(map.overlayOpacity(), 123);
+        QCOMPARE(map.vectorOpacity(), 210);
+        map.setOverlayOpacity(70);
+        map.setVectorOpacity(80);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.overlayOpacity(), 50);
+        QCOMPARE(map.vectorOpacity(), 60);
+        profiles.setActive(QStringLiteral("bicycle"));
+        QCOMPARE(map.overlayOpacity(), 70);
+        QCOMPARE(map.vectorOpacity(), 80);
+        QCOMPARE(scoped.value(QStringLiteral("map/overlayOpacity")).toInt(), 123);
+        QCOMPARE(scoped.value(QStringLiteral("map/vectorOpacity")).toInt(), 210);
+    }
+}
+
+void MapViewTest::opensLocalRasterSources()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QImage tile(256, 256, QImage::Format_RGB32);
+    tile.fill(Qt::cyan);
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly) && tile.save(&buffer, "PNG"));
+
+    constexpr int zoom = 12;
+    constexpr int x = 373, y = 2061;
+    const auto verify = [&](const std::shared_ptr<LocalRasterSource> &source, const QString &title) {
+        QVERIFY(source);
+        QCOMPARE(source->title(), title);
+        QCOMPARE(int(source->getMinZoom()), zoom);
+        QCOMPARE(int(source->getMaxZoom()), zoom + 1);
+        QCOMPARE(source->initialZoom(), zoom);
+        QCOMPARE(source->getTileSize(), 256u);
+        OsmAnd::IRasterMapLayerProvider::Request request;
+        request.zoom = OsmAnd::ZoomLevel(zoom);
+        request.tileId.x = x;
+        request.tileId.y = y;
+        std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
+        QVERIFY(source->obtainData(request, data));
+        QVERIFY(data);
+        const auto raster = std::dynamic_pointer_cast<OsmAnd::IRasterMapLayerProvider::Data>(data);
+        QVERIFY(raster && raster->images.value(0));
+        QCOMPARE(raster->images.value(0)->width(), 256);
+        ++request.tileId.y;
+        QVERIFY(source->obtainData(request, data));
+        QVERIFY(!data);
+        --request.tileId.y;
+        request.zoom = OsmAnd::ZoomLevel(zoom - 1);
+        QVERIFY(source->obtainData(request, data));
+        QVERIFY(!data);
+    };
+    for (const bool bigPlanet : {false, true}) {
+        const auto path = directory.filePath(bigPlanet ? QStringLiteral("BigPlanet.sqlitedb")
+                                                       : QStringLiteral("Simple.sqlitedb"));
+        QVERIFY(writeRasterDatabase(path, png, x, y, zoom, bigPlanet));
+        QFile database(path);
+        QVERIFY(database.open(QIODevice::ReadOnly));
+        const auto before = database.readAll();
+        verify(LocalRasterSource::open(path), QStringLiteral("Offline tiles"));
+        QVERIFY(database.seek(0));
+        QCOMPARE(database.readAll(), before);
+    }
+
+    const auto tileDirectory = directory.filePath(QStringLiteral("Survey"));
+    QVERIFY(QDir().mkpath(tileDirectory + QStringLiteral("/12/373")));
+    QVERIFY(MapDownloadFixtures::writeFile(tileDirectory + QStringLiteral("/.metainfo"),
+                                          "[ext]\n.png\n[min_zoom]\n12\n[max_zoom]\n13\n"));
+    QVERIFY(MapDownloadFixtures::writeFile(tileDirectory + QStringLiteral("/12/373/2061.png.tile"), png));
+    verify(LocalRasterSource::open(tileDirectory), QStringLiteral("Survey"));
+    const auto invalid = directory.filePath(QStringLiteral("Invalid.sqlitedb"));
+    QVERIFY(MapDownloadFixtures::writeFile(invalid, "not a database"));
+    QVERIFY(!LocalRasterSource::open(invalid));
+    QVERIFY(!LocalRasterSource::open(directory.path()));
+}
+
+void MapViewTest::showsLocalRasterWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    constexpr QRgb color = qRgb(153, 208, 112);
+    QImage tile(256, 256, QImage::Format_RGB32);
+    tile.fill(color);
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly) && tile.save(&buffer, "PNG"));
+    const auto path = directory.filePath(QStringLiteral("Survey tiles.sqlitedb"));
+    QVERIFY(writeRasterDatabase(path, png, 373, 2061, 12, true));
+    const auto file = QUrl::fromLocalFile(path);
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, settings);
+        auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+        QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+        waitForLayers(window);
+        auto *touch = QTest::createTouchDevice();
+        const auto item = [window](const char *name) {
+            return sceneItem(window->contentItem(), QString::fromLatin1(name));
+        };
+        const auto tap = [window, touch](QQuickItem *control) {
+            const auto center = sceneCenter(control);
+            QTest::touchEvent(window, touch).press(0, center, window);
+            QTest::touchEvent(window, touch).release(0, center, window);
+        };
+        QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
+        tap(item("localRasterSource"));
+        QTRY_VERIFY(item("chooseRasterDatabase") && item("chooseRasterDatabase")->isVisible());
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("rasterSourceDialog"));
+        QVERIFY(dialog);
+        // Supply the same URL passed by the platform file picker, independent of desktop portals.
+        QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, QUrl::fromLocalFile(
+            directory.filePath(QStringLiteral("missing.sqlitedb"))))));
+        QTRY_VERIFY(item("rasterSourceError") && item("rasterSourceError")->isVisible());
+        QCOMPARE(map->mapSource(), MapView::OfflineVector);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "useSource", Q_ARG(QVariant, file)));
+        QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
+        QTRY_COMPARE(map->localBaseTitle(), QStringLiteral("Offline tiles"));
+        auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+        QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+        waitForLayers(window);
+        QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+        QCOMPARE(map->openedMaps().size(), 0);
+        QCOMPARE(map->zoom(), 12);
+        saveScreenshot(window, QStringLiteral("phone-local-raster.png"));
+        QVERIFY(map->setLocalRasterSource(MapView::UnderlayRaster, file));
+        QVERIFY(map->setLocalRasterSource(MapView::OverlayRaster, file));
+        QVERIFY(!map->setLocalRasterSource(MapView::BaseRaster, QUrl(QStringLiteral("https://example.org/tiles"))));
+        QCOMPARE(map->localRasterSource(MapView::BaseRaster), file);
+    }
+    {
+        QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, settings);
+        session.restore();
+        QCOMPARE(map->mapSource(), MapView::LocalRaster);
+        QCOMPARE(map->localRasterSource(MapView::BaseRaster), file);
+        QCOMPARE(map->localRasterSource(MapView::OverlayRaster), file);
+        QCOMPARE(map->localRasterSource(MapView::UnderlayRaster), file);
+        QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+        map->setRasterUnderlay(true);
+        map->setMapSource(MapView::OfflineVector);
+        QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+    }
+    QVERIFY(QFile::remove(path));
+    MapView missing;
+    MapSession missingSession(missing, settings);
+    missingSession.restore();
+    QCOMPARE(missing.mapSource(), MapView::OfflineVector);
+    QVERIFY(missing.localBaseTitle().isEmpty());
+}
+
+void MapViewTest::managesOnlineRasterCatalog()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto xml = directory.filePath(QStringLiteral("catalog.xml"));
+    const auto installed = directory.filePath(QStringLiteral("settings/sources.xml"));
+    const auto cache = directory.filePath(QStringLiteral("tiles"));
+    const QByteArray valid =
+        "<tile_source name=\"Survey\" url_template=\"https://tiles.example/{z}/{x}/{y}.png\"/>";
+    auto writeCatalog = [&](const QByteArray &body) {
+        return MapDownloadFixtures::writeFile(xml, "<tile_sources>" + body + "</tile_sources>");
+    };
+    QVERIFY(writeCatalog(valid + valid +
+        "<tile_source name=\"Invalid rule\" rule=\"unsupported\" url_template=\"https://tiles.example/\"/>"
+        "<tile_source name=\"Invalid min zoom\" min_zoom=\"99\" url_template=\"https://tiles.example/\"/>"
+        "<tile_source name=\"Invalid URL\" url_template=\"file:///home/tiles/{x}.png\"/>"
+        "<tile_source name=\"Invalid randoms\" randoms=\"0000000000-9999999999\" "
+        "url_template=\"https://{rnd}.example/{z}\"/>"));
+    OnlineRasterSources sources(installed, cache, QUrl::fromLocalFile(xml));
+    sources.refresh();
+    QTRY_VERIFY(!sources.loading());
+    QVERIFY2(sources.error().isEmpty(), qPrintable(sources.error()));
+    QCOMPARE(sources.rowCount(), 1);
+    const auto installedRole = sources.roleNames().key("installed");
+    QCOMPARE(sources.data(sources.index(0), installedRole).toBool(), false);
+    QVERIFY(!sources.provider(QStringLiteral("Survey")));
+    QVERIFY(!sources.install(QStringLiteral("Invalid URL")));
+    QVERIFY(sources.install(QStringLiteral("Survey")));
+    QCOMPARE(sources.data(sources.index(0), installedRole).toBool(), true);
+    auto provider = sources.provider(QStringLiteral("Survey"));
+    QVERIFY(provider);
+    QCOMPARE(sources.provider(QStringLiteral("Survey")), provider);
+
+    for (const auto &invalid : {QByteArray("<tile_sources>") + valid,
+                                QByteArray(530000, 'x'),
+                                QByteArray("<!DOCTYPE tile_sources><tile_sources>") + valid + "</tile_sources>"}) {
+        QVERIFY(MapDownloadFixtures::writeFile(xml, invalid));
+        sources.refresh();
+        QTRY_VERIFY(!sources.loading());
+        QVERIFY(!sources.error().isEmpty());
+        QCOMPARE(sources.rowCount(), 1);
+        QCOMPARE(sources.provider(QStringLiteral("Survey")), provider);
+    }
+
+    OnlineRasterSources restored(installed, cache, QUrl::fromLocalFile(xml));
+    QCOMPARE(restored.rowCount(), 1);
+    QCOMPARE(restored.data(restored.index(0), installedRole).toBool(), true);
+    QVERIFY(restored.provider(QStringLiteral("Survey")));
+    QVERIFY(writeCatalog(valid));
+    OnlineRasterSources blocked(directory.path(), cache, QUrl::fromLocalFile(xml));
+    blocked.refresh();
+    QTRY_VERIFY(!blocked.loading());
+    QVERIFY(!blocked.install(QStringLiteral("Survey")));
+    QVERIFY(!blocked.error().isEmpty());
+    QVERIFY(!blocked.provider(QStringLiteral("Survey")));
+
+    // Android distinguishes zero (expire immediately) from a missing or
+    // negative expiration (never). Imported offline tiles remain independent.
+    QVERIFY(writeCatalog(
+        "<tile_source name=\"Immediate\" expiration_time_minutes=\"0\" url_template=\"https://tiles.example/{z}\"/>"
+        "<tile_source name=\"Timed\" expiration_time_minutes=\"2\" url_template=\"https://tiles.example/{z}\"/>"
+        "<tile_source name=\"Never\" expiration_time_minutes=\"-1\" url_template=\"https://tiles.example/{z}\"/>"
+        "<tile_source name=\"Default\" url_template=\"https://tiles.example/{z}\"/>"));
+    OnlineRasterSources expiry(directory.filePath(QStringLiteral("expiry.xml")), cache, QUrl::fromLocalFile(xml));
+    expiry.refresh();
+    QTRY_VERIFY(!expiry.loading());
+    for (const auto &name : {QStringLiteral("Immediate"), QStringLiteral("Timed"),
+                             QStringLiteral("Never"), QStringLiteral("Default")})
+        QVERIFY(expiry.install(name));
+    QCOMPARE(expiry.provider(QStringLiteral("Immediate"))->_tileSource->expirationTimeMillis, 0L);
+    QCOMPARE(expiry.provider(QStringLiteral("Timed"))->_tileSource->expirationTimeMillis, 120000L);
+    QCOMPARE(expiry.provider(QStringLiteral("Never"))->_tileSource->expirationTimeMillis, -1L);
+    QCOMPARE(expiry.provider(QStringLiteral("Default"))->_tileSource->expirationTimeMillis, -1L);
+    OnlineRasterSources expiryRestored(directory.filePath(QStringLiteral("expiry.xml")), cache);
+    QCOMPARE(expiryRestored.provider(QStringLiteral("Immediate"))->_tileSource->expirationTimeMillis, 0L);
+
+    QImage cachedTile(256, 256, QImage::Format_RGB32);
+    cachedTile.fill(Qt::cyan);
+    OsmAnd::IRasterMapLayerProvider::Request request;
+    request.zoom = OsmAnd::ZoomLevel(5);
+    request.tileId.x = 1;
+    request.tileId.y = 1;
+    request.cacheOnly = true;
+    for (const auto &name : {QStringLiteral("Immediate"), QStringLiteral("Never")}) {
+        const auto tileProvider = expiry.provider(name);
+        const auto tilePath = QDir(tileProvider->localCachePath).filePath(QStringLiteral("5/1/1.tile"));
+        QVERIFY(QDir().mkpath(QFileInfo(tilePath).absolutePath()));
+        QVERIFY(cachedTile.save(tilePath, "PNG"));
+        QFile tileFile(tilePath);
+        QVERIFY(tileFile.open(QIODevice::ReadWrite));
+        QVERIFY(tileFile.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-120), QFileDevice::FileModificationTime));
+        tileFile.close();
+        std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
+        QVERIFY(tileProvider->obtainData(request, data));
+        QCOMPARE(bool(data), name == QStringLiteral("Never"));
+        QVERIFY(QFile::exists(tilePath));
+    }
+}
+
+void MapViewTest::rendersOnlineRasterWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    constexpr QRgb color = qRgb(153, 208, 112);
+    QImage tile(256, 256, QImage::Format_RGB32);
+    tile.fill(color);
+    QByteArray png;
+    QBuffer buffer(&png);
+    QVERIFY(buffer.open(QIODevice::WriteOnly) && tile.save(&buffer, "PNG"));
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QList<QByteArray> requests;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        while (server.hasPendingConnections()) {
+            auto *socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket, header = QByteArray()]() mutable {
+                header += socket->readAll();
+                if (!header.contains("\r\n\r\n"))
+                    return;
+                requests.append(header);
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(png.size()) + "\r\n\r\n" + png);
+                socket->disconnectFromHost();
+            });
+        }
+    });
+    const auto xml = directory.filePath(QStringLiteral("catalog.xml"));
+    QVERIFY(MapDownloadFixtures::writeFile(xml,
+        "<tile_sources><tile_source name=\"Survey\" url_template=\"http://127.0.0.1:"
+        + QByteArray::number(server.serverPort()) + "/{z}/{x}/{y}.png\" min_zoom=\"2\" max_zoom=\"18\" "
+        "referer=\"https://tiles.example/\" user_agent=\"osmlin-test\"/></tile_sources>"));
+    OnlineRasterSources catalog(directory.filePath(QStringLiteral("installed.xml")),
+                                directory.filePath(QStringLiteral("cache")), QUrl::fromLocalFile(xml));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                     {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&catalog)}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, settings, nullptr, &catalog);
+        auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+        QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+        waitForLayers(window);
+        auto *touch = QTest::createTouchDevice();
+        const auto tap = [&](const QString &name) {
+            auto *item = sceneItem(window->contentItem(), name);
+            QVERIFY2(item && item->isVisible(), qPrintable(name));
+            const auto center = sceneCenter(item);
+            QTest::touchEvent(window, touch).press(0, center, window);
+            QTest::touchEvent(window, touch).release(0, center, window);
+        };
+        const auto baseRow = QStringLiteral("onlineRasterSource");
+        const auto sourceRow = QStringLiteral("onlineRasterSource-Survey");
+        const auto visible = [&](const QString &name) {
+            const auto *item = sceneItem(window->contentItem(), name);
+            return item && item->isVisible();
+        };
+        QTRY_VERIFY(visible(baseRow));
+        tap(baseRow);
+        QTRY_VERIFY(visible(sourceRow));
+        saveScreenshot(window, QStringLiteral("phone-online-raster-catalog.png"));
+        tap(sourceRow);
+        QTRY_COMPARE(map->mapSource(), MapView::OnlineRaster);
+        QCOMPARE(map->onlineBaseTitle(), QStringLiteral("Survey"));
+        auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+        QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+        waitForLayers(window);
+        QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), color));
+        QVERIFY(std::any_of(requests.cbegin(), requests.cend(), [](const QByteArray &request) {
+            const auto lower = request.toLower();
+            return lower.startsWith("get /2/") && lower.contains("\r\nreferer: https://tiles.example/\r\n")
+                && lower.contains("\r\nuser-agent: osmlin-test\r\n");
+        }));
+        saveScreenshot(window, QStringLiteral("phone-online-raster.png"));
+        QVERIFY(map->setOnlineRasterSource(MapView::UnderlayRaster, &catalog, QStringLiteral("Survey")));
+        QVERIFY(!map->setOnlineRasterSource(MapView::UnderlayRaster, &catalog, QStringLiteral("Unknown")));
+        QCOMPARE(map->onlineUnderlayTitle(), QStringLiteral("Survey"));
+    }
+    MapView restored;
+    MapSession session(restored, settings, nullptr, &catalog);
+    QCOMPARE(restored.mapSource(), MapView::OnlineRaster);
+    QCOMPARE(restored.onlineBaseTitle(), QStringLiteral("Survey"));
+    QCOMPARE(restored.onlineUnderlayTitle(), QStringLiteral("Survey"));
+    QVERIFY(restored.setOnlineRasterSource(MapView::BaseRaster, nullptr, {}));
+    QCOMPARE(restored.mapSource(), MapView::OfflineVector);
+}

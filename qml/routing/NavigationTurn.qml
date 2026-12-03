@@ -1,0 +1,53 @@
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+
+RowLayout {
+    id: turn
+
+    required property string code
+    required property string instruction
+    property string distance: ""
+    property bool compact: false
+    readonly property string exitNumber: code.startsWith("RND") || code.startsWith("RNL") ? code.slice(4) : ""
+
+    visible: code.length > 0
+    Accessible.role: Accessible.StaticText
+    Accessible.name: distance.length ? instruction + ", " + distance : instruction
+
+    Item {
+        Layout.preferredWidth: Kirigami.Units.gridUnit * (turn.compact ? 1.5 : 2.25)
+        Layout.preferredHeight: width
+
+        TurnArrow {
+            anchors.fill: parent
+            code: turn.code
+        }
+
+        QQC.Label {
+            anchors.centerIn: parent
+            visible: text.length > 0
+            text: turn.exitNumber
+            font.pixelSize: parent.height * 0.3
+            font.bold: true
+        }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        spacing: 0
+
+        QQC.Label {
+            Layout.fillWidth: true
+            text: turn.distance
+            visible: text.length > 0
+            font.bold: true
+        }
+        QQC.Label {
+            Layout.fillWidth: true
+            text: turn.instruction
+            wrapMode: Text.Wrap
+        }
+    }
+}

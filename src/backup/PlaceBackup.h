@@ -1,0 +1,82 @@
+#pragma once
+
+#include <QObject>
+#include <QByteArray>
+#include <QStringList>
+#include <QUrl>
+#include <QVariantList>
+#include <QtQmlIntegration>
+
+class ApplicationProfiles;
+class Favorites;
+class SearchHistory;
+class Tracks;
+
+class PlaceBackup : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by the application")
+    Q_PROPERTY(QString error READ error NOTIFY resultChanged FINAL)
+    Q_PROPERTY(QString result READ result NOTIFY resultChanged FINAL)
+    Q_PROPERTY(bool supportsProfiles READ supportsProfiles CONSTANT FINAL)
+
+public:
+    struct CloudItem {
+        QString type;
+        QString name;
+        qint64 modified = 0;
+        QByteArray data;
+        QByteArray info;
+    };
+
+    PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfiles *profiles = nullptr);
+    void setSearchHistory(SearchHistory *history);
+    void setStyleDirectory(const QString &directory) { m_styleDirectory = directory; }
+    Q_PROPERTY(bool supportsStyles READ supportsStyles CONSTANT FINAL)
+    bool supportsStyles() const { return !m_styleDirectory.isEmpty(); }
+    void setMapDirectory(const QString &directory) { m_mapDirectory = directory; }
+    void setMetadataFile(const QString &path) { m_metadataFile = path; }
+    static bool recoverResources(const QString &journal, const QString &mapDirectory, const QString &styleDirectory);
+    Q_PROPERTY(bool supportsMaps READ supportsMaps CONSTANT FINAL)
+    bool supportsMaps() const { return !m_mapDirectory.isEmpty(); }
+
+    static bool isImportFileName(const QString &name);
+    QString error() const { return m_error; }
+    QString result() const { return m_result; }
+    bool supportsProfiles() const { return m_profiles != nullptr; }
+    Q_PROPERTY(bool supportsSearchHistory READ supportsSearchHistory CONSTANT FINAL)
+    bool supportsSearchHistory() const { return m_searchHistory != nullptr; }
+    bool importCloudGpx(const QString &path, bool favorites, const QString &folder,
+                        const QString &color, const QString &width, bool &appearanceSaved);
+    QVariantList cloudItems() const;
+    CloudItem prepareCloudItem(const QString &type, const QString &key);
+    bool importCloudHistory(const QByteArray &data);
+    Q_INVOKABLE bool exportArchive(const QUrl &destination);
+    Q_INVOKABLE bool exportSelected(const QUrl &destination, bool favorites, bool tracks, bool smartFolders,
+                                    bool profile = false, bool searchHistory = false, bool styles = false, bool maps = false);
+    Q_INVOKABLE bool exportTracks(const QStringList &files, const QUrl &destination);
+    Q_INVOKABLE bool importArchive(const QUrl &source);
+    Q_INVOKABLE bool importSelected(const QUrl &source, bool favorites, bool tracks, bool smartFolders,
+                                    bool profiles = false, bool searchHistory = false, bool styles = false, bool maps = false);
+
+signals:
+    void resultChanged();
+    void cloudItemsChanged();
+
+private:
+    bool applyTrackAppearance(const QString &color, const QString &width);
+    bool writeArchive(const QStringList &files, bool favorites, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps,
+                      const QUrl &destination);
+    bool finish(const QString &error, const QString &result = {});
+
+    Favorites &m_favorites;
+    Tracks &m_tracks;
+    ApplicationProfiles *const m_profiles;
+    SearchHistory *m_searchHistory = nullptr;
+    QString m_styleDirectory;
+    QString m_mapDirectory;
+    QString m_metadataFile;
+    QString m_error;
+    QString m_result;
+};

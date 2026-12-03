@@ -1,0 +1,17 @@
+--- a/src/Map/OpenGL/OpenGLES2plus/GPUAPI_OpenGLES2plus.cpp
++++ b/src/Map/OpenGL/OpenGLES2plus/GPUAPI_OpenGLES2plus.cpp
+@@ -5,7 +5,8 @@
+
+ #include "QtExtensions.h"
+ #include "ignore_warnings_on_external_includes.h"
+ #include <QRegExp>
++#include <QRegularExpression>
+ #include <QStringList>
+ #include "restore_internal_warnings.h"
+
+@@ -224,4 +224,4 @@
+     const auto& extensionsString = QString::fromLatin1(reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS)));
+     GL_CHECK_RESULT;
+-    _extensions = extensionsString.split(QRegExp("\\s+"), Qt::SkipEmptyParts);
++    _extensions = extensionsString.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+     LogPrintf(LogSeverityLevel::Info, "OpenGLES extensions: %s", qPrintable(extensions.join(' ')));

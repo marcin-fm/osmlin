@@ -1,0 +1,750 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "settings/ApplicationProfiles.h"
+#include "search/CoordinateFormats.h"
+#include "map/MapSession.h"
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QStyleHints>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <cmath>
+#include <limits>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::followsLocationWithTouch()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->routePlanner()->setAutoZoomScale(RoutePlanner::ZoomOff);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF first(24.159547, 56.92607);
+    map->restoreMaps({fixture}, first, 13);
+    QTRY_COMPARE(map->zoom(), 13);
+
+    auto *button = sceneItem(window->contentItem(), QStringLiteral("myLocation"));
+    QVERIFY(button);
+    const auto buttonPoint = sceneCenter(button);
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, buttonPoint, window);
+    QTest::touchEvent(window, touch).release(0, buttonPoint, window);
+    QTRY_VERIFY(location.following());
+    QVERIFY(!location.message().isEmpty());
+    QCOMPARE(source->starts, 1);
+
+    const QPointF second(24.1612, 56.92632);
+    source->report(first, 1);
+    source->report(second, 2);
+    QTRY_VERIFY(QLineF(map->center(), second).length() < 0.00001);
+    QCOMPARE(map->zoom(), 15);
+    QVERIFY(location.message().isEmpty());
+    const auto size = map->size() / 2;
+    map->zoomAt(QPointF(size.width(), size.height()), 1);
+    QTRY_COMPARE(map->zoom(), 16);
+    QVERIFY(location.following());
+    QTRY_VERIFY(showsRoute(mapImage(window))); // Same blue as the route stroke, no route active.
+    saveScreenshot(window, QStringLiteral("phone-location.png"));
+
+    const auto center = sceneCenter(map);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTest::touchEvent(window, touch).move(0, center + QPoint(40, 35), window);
+    QTRY_VERIFY(!location.following());
+    QTest::touchEvent(window, touch).move(0, center + QPoint(80, 65), window);
+    QTRY_VERIFY(QLineF(map->center(), second).length() > 0.0001);
+    QTest::touchEvent(window, touch).release(0, center + QPoint(80, 65), window);
+    QTest::qWait(100);
+    const auto panned = map->center();
+    source->report(first, 3);
+    source->report(second, 2); // Ignore an out-of-order update.
+    QCOMPARE(location.fix().coordinate(), QGeoCoordinate(first.y(), first.x(), 35));
+    QCOMPARE(map->center(), panned);
+
+    QTest::touchEvent(window, touch).press(0, buttonPoint, window);
+    QTest::touchEvent(window, touch).release(0, buttonPoint, window);
+    QTRY_VERIFY(location.following());
+    QTRY_VERIFY(QLineF(map->center(), first).length() < 0.00001);
+    QCOMPARE(map->zoom(), 16);
+    QCOMPARE(source->starts, 1);
+    emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
+    QVERIFY(!location.following());
+    QVERIFY(!location.message().isEmpty());
+}
+
+void MapViewTest::filtersSpeedsForAutoZoom()
+{
+    NavigationZoom zoom;
+    QVERIFY(!zoom.lookAhead(0, NavigationZoom::far, {}));
+    QVERIFY(!zoom.lookAhead(20, NavigationZoom::far, {}));
+    QCOMPARE(zoom.lookAhead(22, NavigationZoom::far, {}), std::optional(20 * 45 / 1.4));
+    QVERIFY(!zoom.lookAhead(21, NavigationZoom::far, {})); // Noise reverses the trend.
+    QVERIFY(!zoom.lookAhead(qQNaN(), NavigationZoom::far, {}));
+    QCOMPARE(zoom.lookAhead(20, NavigationZoom::close, {{1, 25}}), std::optional(50.0));
+    QCOMPARE(zoom.lookAhead(19, NavigationZoom::farthest, {{1, 900}}), std::optional(900.0));
+    QCOMPARE(zoom.lookAhead(18, NavigationZoom::farthest, {{2, 1000}}), std::optional(19 * 45.0));
+    zoom.reset();
+    QVERIFY(!zoom.lookAhead(10, NavigationZoom::far, {}));
+}
+
+void MapViewTest::autoZoomsWhileFollowing()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->setSettings(settings);
+    QCOMPARE(planner->autoZoomScale(), RoutePlanner::ZoomFar);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF first(24.159547, 56.92607);
+    map->restoreMaps({fixture}, first, 13);
+    QTRY_COMPARE(map->zoom(), 13);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("myLocation") && item("myLocation")->isVisible());
+    tap(item("myLocation"));
+    QTRY_VERIFY(location.following());
+    source->report(first, 1, 5, 90, 0);
+    QTRY_COMPARE(map->zoom(), 15);
+    source->report(first, 2, 5, 90, 40);
+    source->report(first, 3, 5, 90, 42);
+    QTRY_VERIFY_WITH_TIMEOUT(map->zoom() < 14.85, 5000);
+    QVERIFY(QLineF(map->center(), first).length() < 0.00001);
+    saveScreenshot(window, QStringLiteral("phone-auto-zoom.png"));
+
+    const auto beforeManualZoom = map->zoom();
+    map->zoomAt(QPointF(map->width() / 2, map->height() / 2), 1);
+    QTRY_VERIFY2(map->zoom() > beforeManualZoom + 0.8,
+                 qPrintable(QStringLiteral("Zoom before input: %1; after: %2").arg(beforeManualZoom).arg(map->zoom())));
+    const auto manualZoom = map->zoom();
+    source->report(first, 4, 5, 90, 45);
+    source->report(first, 5, 5, 90, 48);
+    QTest::qWait(500);
+    QCOMPARE(map->zoom(), manualZoom);
+    QVERIFY(location.following());
+
+    planner->beginFrom(first);
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    tap(item("routeOptions"));
+    QTRY_VERIFY(item("autoZoomScale") && item("autoZoomScale")->isVisible());
+    waitForLayers(window);
+    QTRY_VERIFY(item("temporaryLimitationsOption") && item("temporaryLimitationsOption")->isVisible());
+    QVERIFY(item("temporaryLimitationsOption")->property("checked").toBool());
+    tap(item("temporaryLimitationsOption"));
+    QTRY_VERIFY(!planner->considerTemporaryLimitations());
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    saveScreenshot(window, QStringLiteral("phone-route-conditional-limits.png"));
+    QTRY_VERIFY(item("routeCalculationMethod") && item("routeCalculationMethod")->isVisible());
+    tap(item("routeCalculationMethod"));
+    auto *methodPopup = qvariant_cast<QObject *>(item("routeCalculationMethod")->property("popup"));
+    QVERIFY(methodPopup);
+    QTRY_VERIFY(methodPopup->property("opened").toBool());
+    auto *methods = qvariant_cast<QQuickItem *>(methodPopup->property("contentItem"));
+    QTRY_VERIFY(sceneItem(methods, QStringLiteral("routeCalculationMethod-1")));
+    tap(sceneItem(methods, QStringLiteral("routeCalculationMethod-1")));
+    QTRY_COMPARE(planner->calculationMethod(), RoutePlanner::StandardOnly);
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    saveScreenshot(window, QStringLiteral("phone-route-method-settings.png"));
+    auto *optionsList = item("routeOptionsPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(optionsList);
+    auto *zoomChoice = item("autoZoomScale");
+    const auto zoomPoint = zoomChoice->mapToItem(optionsList, QPointF(0, zoomChoice->height() / 2));
+    optionsList->setProperty("contentY",
+                             optionsList->property("contentY").toReal() + zoomPoint.y() - optionsList->height() / 2);
+    tap(zoomChoice);
+    auto *popup = qvariant_cast<QObject *>(item("autoZoomScale")->property("popup"));
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
+    QTRY_VERIFY(sceneItem(choices, QStringLiteral("autoZoomScale-1")));
+    tap(sceneItem(choices, QStringLiteral("autoZoomScale-1")));
+    QTRY_COMPARE(planner->autoZoomScale(), RoutePlanner::ZoomClose);
+    saveScreenshot(window, QStringLiteral("phone-auto-zoom-settings.png"));
+    planner->setAvailableVoiceEngines({QStringLiteral("test-engine")});
+    auto *voice = item("voiceProvider");
+    QVERIFY(voice);
+    const auto voicePoint = voice->mapToItem(optionsList, QPointF(0, voice->height() / 2));
+    optionsList->setProperty("contentY",
+                             optionsList->property("contentY").toReal() + voicePoint.y() - optionsList->height() / 2);
+    tap(voice);
+    auto *voicePopup = qvariant_cast<QObject *>(voice->property("popup"));
+    QVERIFY(voicePopup);
+    QTRY_VERIFY(voicePopup->property("opened").toBool());
+    auto *voiceChoices = qvariant_cast<QQuickItem *>(voicePopup->property("contentItem"));
+    QTRY_VERIFY(sceneItem(voiceChoices, QStringLiteral("voiceProvider-1")));
+    tap(sceneItem(voiceChoices, QStringLiteral("voiceProvider-1")));
+    QTRY_COMPARE(planner->voiceProvider(), QStringLiteral("disabled"));
+    QVERIFY(!planner->voiceMuted());
+    saveScreenshot(window, QStringLiteral("phone-voice-provider.png"));
+    tap(voice);
+    QTRY_VERIFY(voicePopup->property("opened").toBool());
+    QTRY_VERIFY(sceneItem(voiceChoices, QStringLiteral("voiceProvider-2")));
+    tap(sceneItem(voiceChoices, QStringLiteral("voiceProvider-2")));
+    QTRY_COMPARE(planner->voiceProvider(), QStringLiteral("test-engine"));
+    auto *streets = item("speakStreetNamesOption");
+    QVERIFY(streets);
+    const auto streetPoint = streets->mapToItem(optionsList, QPointF(0, streets->height() / 2));
+    optionsList->setProperty("contentY",
+                             optionsList->property("contentY").toReal() + streetPoint.y() - optionsList->height() / 2);
+    QVERIFY(streets->property("checked").toBool());
+    tap(streets);
+    QTRY_VERIFY(!planner->speakStreetNames());
+    saveScreenshot(window, QStringLiteral("phone-speak-street-names.png"));
+    auto *follow = item("autoFollowDelay");
+    QVERIFY(follow);
+    const auto followPoint = follow->mapToItem(optionsList, QPointF(0, follow->height() / 2));
+    optionsList->setProperty("contentY",
+                             optionsList->property("contentY").toReal() + followPoint.y() - optionsList->height() / 2);
+    tap(follow);
+    auto *followPopup = qvariant_cast<QObject *>(follow->property("popup"));
+    QVERIFY(followPopup);
+    QTRY_VERIFY(followPopup->property("opened").toBool());
+    auto *followChoices = qvariant_cast<QQuickItem *>(followPopup->property("contentItem"));
+    QTRY_VERIFY(sceneItem(followChoices, QStringLiteral("autoFollowDelay-1")));
+    tap(sceneItem(followChoices, QStringLiteral("autoFollowDelay-1")));
+    QTRY_COMPARE(planner->autoFollowDelay(), 5);
+    saveScreenshot(window, QStringLiteral("phone-auto-follow-settings.png"));
+    auto *snap = item("snapToRoadOption");
+    QVERIFY(snap);
+    const auto snapPoint = snap->mapToItem(optionsList, QPointF(0, snap->height() / 2));
+    optionsList->setProperty("contentY",
+                             optionsList->property("contentY").toReal() + snapPoint.y() - optionsList->height() / 2);
+    QVERIFY(planner->snapToRoad());
+    tap(snap);
+    QTRY_VERIFY(!planner->snapToRoad());
+    saveScreenshot(window, QStringLiteral("phone-snap-to-road.png"));
+    auto *arrival = item("arrivalDistance");
+    QVERIFY(arrival);
+    const auto arrivalPoint = arrival->mapToItem(optionsList, QPointF(0, arrival->height() / 2));
+    optionsList->setProperty("contentY",
+                             optionsList->property("contentY").toReal() + arrivalPoint.y() - optionsList->height() / 2);
+    tap(arrival);
+    auto *arrivalPopup = qvariant_cast<QObject *>(arrival->property("popup"));
+    QVERIFY(arrivalPopup);
+    QTRY_VERIFY(arrivalPopup->property("opened").toBool());
+    auto *arrivalChoices = qvariant_cast<QQuickItem *>(arrivalPopup->property("contentItem"));
+    QTRY_VERIFY(sceneItem(arrivalChoices, QStringLiteral("arrivalDistance-2")));
+    tap(sceneItem(arrivalChoices, QStringLiteral("arrivalDistance-2")));
+    QTRY_COMPARE(planner->arrivalDistance(), RoutePlanner::ArrivalLate);
+    saveScreenshot(window, QStringLiteral("phone-arrival-distance-settings.png"));
+    auto *recalc = item("offRouteRecalculation");
+    QVERIFY(recalc);
+    const auto recalcPoint = recalc->mapToItem(optionsList, QPointF(0, recalc->height() / 2));
+    optionsList->setProperty("contentY", optionsList->property("contentY").toReal() + recalcPoint.y() - optionsList->height() / 2);
+    QTRY_VERIFY(recalc->isVisible());
+    tap(recalc);
+    QTRY_VERIFY(!planner->offRouteRecalculation());
+    auto *reverse = item("wrongDirectionRecalculation");
+    QVERIFY(reverse);
+    const auto reversePoint = reverse->mapToItem(optionsList, QPointF(0, reverse->height() / 2));
+    optionsList->setProperty("contentY", optionsList->property("contentY").toReal() + reversePoint.y() - optionsList->height() / 2);
+    QTRY_VERIFY(reverse->isVisible());
+    tap(reverse);
+    QTRY_VERIFY(!planner->wrongDirectionRecalculation());
+    tap(reverse);
+    QTRY_VERIFY(planner->wrongDirectionRecalculation());
+    const auto recalcPointAgain = recalc->mapToItem(optionsList, QPointF(0, recalc->height() / 2));
+    optionsList->setProperty("contentY", optionsList->property("contentY").toReal() + recalcPointAgain.y() - optionsList->height() / 2);
+    tap(recalc);
+    QTRY_VERIFY(planner->offRouteRecalculation());
+    auto *distance = item("routeRecalculationDistance");
+    QVERIFY(distance);
+    tap(distance);
+    auto *distancePopup = qvariant_cast<QObject *>(distance->property("popup"));
+    QVERIFY(distancePopup);
+    QTRY_VERIFY(distancePopup->property("opened").toBool());
+    auto *distanceChoices = qvariant_cast<QQuickItem *>(distancePopup->property("contentItem"));
+    QTRY_VERIFY(sceneItem(distanceChoices, QStringLiteral("routeRecalculationDistance-4")));
+    tap(sceneItem(distanceChoices, QStringLiteral("routeRecalculationDistance-4")));
+    QTRY_COMPARE(planner->routeRecalculationDistance(), 50.0);
+    saveScreenshot(window, QStringLiteral("phone-route-recalculation.png"));
+    settings.setValue(QStringLiteral("navigation/autoZoom/bicycle"), QStringLiteral("invalid"));
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QCOMPARE(restored.voiceProvider(), QStringLiteral("test-engine"));
+    QVERIFY(!restored.voiceMuted());
+    QVERIFY(!restored.speakStreetNames());
+    QVERIFY(!restored.snapToRoad());
+    QCOMPARE(restored.arrivalDistance(), RoutePlanner::ArrivalLate);
+    QCOMPARE(restored.autoZoomScale(), RoutePlanner::ZoomClose);
+    QCOMPARE(restored.autoFollowDelay(), 5);
+    restored.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(restored.voiceProvider(), QStringLiteral("auto"));
+    QVERIFY(restored.speakStreetNames());
+    QVERIFY(restored.snapToRoad());
+    QCOMPARE(restored.autoZoomScale(), RoutePlanner::ZoomOff);
+    restored.setProfile(QStringLiteral("truck"));
+    QCOMPARE(restored.autoZoomScale(), RoutePlanner::ZoomFar);
+}
+
+void MapViewTest::autoFollowAfterManualMovement()
+{
+    QTemporaryDir directory;
+    QSettings settings(directory.filePath(QStringLiteral("follow.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    MapView map;
+    map.setLocation(&location);
+    auto *planner = map.routePlanner();
+    planner->setSettings(settings);
+    QCOMPARE(planner->autoFollowDelay(), 15);
+    planner->setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(planner->autoFollowDelay(), 15);
+    planner->setProfile(QStringLiteral("pedestrian"));
+    QCOMPARE(planner->autoFollowDelay(), 0);
+    planner->setProfile(QStringLiteral("truck"));
+    QCOMPARE(planner->autoFollowDelay(), 15);
+    planner->setProfile(QStringLiteral("car"));
+    planner->setAutoFollowProfile(QStringLiteral("custom-car"));
+    planner->setAutoFollowDelay(5);
+    planner->setAutoFollowDelay(7);
+    QCOMPARE(planner->autoFollowDelay(), 5);
+    planner->setAutoFollowProfile(QStringLiteral("other-car"));
+    QCOMPARE(planner->autoFollowDelay(), 15);
+    planner->setAutoFollowProfile(QStringLiteral("custom-car"));
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    restored.setAutoFollowProfile(QStringLiteral("custom-car"));
+    QCOMPARE(restored.autoFollowDelay(), 5);
+
+    auto *timer = map.findChild<QTimer *>(QStringLiteral("autoFollowTimer"));
+    QVERIFY(timer);
+    location.recenter();
+    map.beginGesture({100, 100});
+    map.endGesture();
+    QVERIFY(!timer->isActive()); // Browsing, not navigating.
+    const QUrl fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    planner->setMaps({fixture});
+    planner->begin();
+    planner->choosePoint({24.159547, 56.92607});
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    planner->startGuidance();
+    QVERIFY(location.following());
+    map.beginGesture({100, 100});
+    QVERIFY(timer->isActive());
+    QCOMPARE(timer->interval(), 5000);
+    map.moveGesture({110, 110});
+    map.endGesture();
+    QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
+    QVERIFY(location.following());
+    map.beginGesture({100, 100});
+    map.endGesture();
+    planner->stopGuidance();
+    QVERIFY(!timer->isActive());
+    QVERIFY(QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection));
+    QVERIFY(!location.following());
+}
+
+void MapViewTest::arrivalDistanceProfilesAndThresholds()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("arrival.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    QCOMPARE(planner.arrivalDistance(), RoutePlanner::ArrivalNormal);
+    const double normal = planner.arrivalRadius();
+    QCOMPARE(normal, std::round(std::max(12.0, RouteProvider::profileSpeed(QStringLiteral("car")) * 5)));
+    const QGeoCoordinate destination(56.9, 24.15);
+    const auto point = [](const QGeoCoordinate &c) { return QPointF(c.longitude(), c.latitude()); };
+    RouteProvider::Route route;
+    route.points = {point(destination.atDistanceAndAzimuth(500, 180)), point(destination)};
+    for (const auto choice : {RoutePlanner::ArrivalEarly, RoutePlanner::ArrivalNormal,
+                              RoutePlanner::ArrivalLate, RoutePlanner::ArrivalVeryLate}) {
+        planner.setArrivalDistance(choice);
+        const double radius = planner.arrivalRadius();
+        RouteProgress progress;
+        progress.reset(route);
+        QGeoPositionInfo outside(destination.atDistanceAndAzimuth(radius + 1, 180), QDateTime::currentDateTimeUtc());
+        QVERIFY(!progress.advance(outside, route, radius).arrived);
+        progress.reset(route);
+        QGeoPositionInfo inside(destination.atDistanceAndAzimuth(radius - 1, 180), QDateTime::currentDateTimeUtc());
+        QVERIFY(progress.advance(inside, route, radius).arrived);
+    }
+    QCOMPARE(planner.arrivalRadius(), double(int(normal * 0.25)));
+    planner.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(planner.arrivalDistance(), RoutePlanner::ArrivalNormal);
+    planner.setArrivalDistance(RoutePlanner::ArrivalEarly);
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QCOMPARE(restored.arrivalDistance(), RoutePlanner::ArrivalVeryLate);
+    restored.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(restored.arrivalDistance(), RoutePlanner::ArrivalEarly);
+    settings.setValue(QStringLiteral("navigation/arrivalDistance/bicycle"), 99);
+    restored.setSettings(settings);
+    QCOMPARE(restored.arrivalDistance(), RoutePlanner::ArrivalNormal);
+}
+
+void MapViewTest::orientsMapWithTouchAndBearing()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("map/orientation"), MapView::ManualRotation);
+    settings.setValue(QStringLiteral("map/manualAzimuth"), 22);
+    settings.setValue(QStringLiteral("map/orientationByProfile/pedestrian/mode"), 99);
+    ApplicationProfiles profiles(settings);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF first(24.159547, 56.92607);
+    float manualAzimuth;
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                     {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                     {QStringLiteral("location"), QVariant::fromValue(&location)}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, settings, &profiles);
+        map->restoreMaps({fixture}, first, 16);
+        QTRY_COMPARE(map->zoom(), 16);
+        QCOMPARE(map->orientation(), MapView::ManualRotation);
+        QTRY_COMPARE(map->azimuth(), 22);
+        const auto center = sceneCenter(map);
+        auto *touch = QTest::createTouchDevice();
+        const auto rotate = [&] {
+            QTest::touchEvent(window, touch).press(0, center - QPoint(70, 0), window)
+                .press(1, center + QPoint(70, 0), window);
+            QTest::touchEvent(window, touch).move(0, center - QPoint(64, 29), window)
+                .move(1, center + QPoint(64, 29), window);
+            QTest::qWait(35);
+            QTest::touchEvent(window, touch).move(0, center - QPoint(35, 61), window)
+                .move(1, center + QPoint(35, 61), window);
+            QTest::qWait(35);
+            QTest::touchEvent(window, touch).move(0, center - QPoint(0, 70), window)
+                .move(1, center + QPoint(0, 70), window);
+            QTest::qWait(35);
+            QTest::touchEvent(window, touch).release(0, center - QPoint(0, 70), window)
+                .release(1, center + QPoint(0, 70), window);
+        };
+        rotate();
+        QTRY_VERIFY(std::abs(map->manualAzimuth() - 22) > 10);
+        manualAzimuth = map->manualAzimuth();
+        QCOMPARE(map->orientation(), MapView::ManualRotation);
+        QCOMPARE(map->zoom(), 16);
+        QTRY_COMPARE(map->azimuth(), manualAzimuth);
+        saveScreenshot(window, QStringLiteral("phone-oriented.png"));
+
+        auto *compass = sceneItem(window->contentItem(), QStringLiteral("mapCompass"));
+        QVERIFY(compass);
+        const auto compassPoint = sceneCenter(compass);
+        QTest::touchEvent(window, touch).press(0, compassPoint, window);
+        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 100);
+        QTest::touchEvent(window, touch).release(0, compassPoint, window);
+        auto *north = sceneItem(window->contentItem(), QStringLiteral("orientation0"));
+        QVERIFY(north);
+        QTest::touchEvent(window, touch).press(0, sceneCenter(north), window);
+        QTest::touchEvent(window, touch).release(0, sceneCenter(north), window);
+        QTRY_COMPARE(map->orientation(), MapView::NorthUp);
+        QTRY_COMPARE(map->azimuth(), 0);
+        rotate();
+        QTest::qWait(100);
+        QCOMPARE(map->azimuth(), 0);
+
+        location.recenter();
+        map->setOrientation(MapView::MovementDirection);
+        source->report(first, 1, 10, 87);
+        QTRY_COMPARE(map->azimuth(), 87);
+        source->report(first, 2, 10, 0);
+        QTest::qWait(100);
+        QCOMPARE(map->azimuth(), 87);
+        map->setOrientation(MapView::ManualRotation);
+        QTRY_COMPARE(map->azimuth(), manualAzimuth);
+
+        profiles.setActive(QStringLiteral("car"));
+        QCOMPARE(map->orientation(), MapView::MovementDirection);
+        QTRY_COMPARE(map->azimuth(), 0);
+        source->report(first, 3, 10, 64);
+        QTRY_COMPARE(map->azimuth(), 64);
+        source->report(first, 4, 10, 66);
+        QTest::qWait(100);
+        QCOMPARE(map->azimuth(), 64);
+        profiles.setActive(QStringLiteral("bicycle"));
+        QCOMPARE(map->orientation(), MapView::MovementDirection);
+        QTRY_COMPARE(map->azimuth(), 0);
+        profiles.setActive(QStringLiteral("pedestrian"));
+        QCOMPARE(map->orientation(), MapView::NorthUp);
+
+        const auto item = [window](const char *name) {
+            return sceneItem(window->contentItem(), QString::fromLatin1(name));
+        };
+        const auto tap = [window, touch](QQuickItem *control) {
+            const auto point = sceneCenter(control);
+            QTest::touchEvent(window, touch).press(0, point, window);
+            QTest::touchEvent(window, touch).release(0, point, window);
+        };
+        auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        QTRY_VERIFY(item("profileMapOrientation") && item("profileMapOrientation")->isVisible());
+        waitForLayers(window);
+        tap(item("profileMapOrientation"));
+        auto *popup = item("profileMapOrientation")->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
+        QTRY_VERIFY(sceneItem(choices, QStringLiteral("profileMapOrientation-3")));
+        tap(sceneItem(choices, QStringLiteral("profileMapOrientation-3")));
+        QTRY_COMPARE(map->orientation(), MapView::ManualRotation);
+        QTRY_COMPARE(map->azimuth(), 0);
+        saveScreenshot(window, QStringLiteral("phone-profile-orientation.png"));
+        QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+        waitForLayers(window);
+        profiles.setActive(QStringLiteral("car"));
+        QCOMPARE(map->orientation(), MapView::MovementDirection);
+        QTRY_COMPARE(map->azimuth(), 64);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map->orientation(), MapView::ManualRotation);
+        QTRY_COMPARE(map->azimuth(), manualAzimuth);
+    }
+
+    QQuickWindow window;
+    window.resize(390, 720);
+    MapView map(window.contentItem());
+    map.setSize(window.size());
+    MapSession session(map, settings, &profiles);
+    session.restore();
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_COMPARE(map.openedMaps(), QList<QUrl>{fixture});
+    QTRY_COMPARE(map.azimuth(), manualAzimuth);
+    profiles.setActive(QStringLiteral("pedestrian"));
+    QCOMPARE(map.orientation(), MapView::ManualRotation);
+    QTRY_COMPARE(map.azimuth(), 0);
+    profiles.setActive(QStringLiteral("car"));
+    QCOMPARE(map.orientation(), MapView::MovementDirection);
+    QTRY_COMPARE(map.azimuth(), 64);
+}
+
+void MapViewTest::showsLiveLocationWidgets()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("widgets.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
+    profiles.setAltitudeUnit(UnitFormatter::Meters);
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")));
+    const QPointF origin(24.16, 56.93);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    const QSignalSpy speedChanges(&location, &MapLocation::displaySpeedChanged);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("markers"), QVariant::fromValue(&markers)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QList<QUrl> maps{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))};
+    map->restoreMaps(maps, origin, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        const auto center = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+    };
+    QTRY_VERIFY(item("configureMapWidgets"));
+    waitForLayers(window);
+    tap("configureMapWidgets");
+    QTRY_VERIFY(item("showWidget-altitude"));
+    waitForLayers(window);
+    QVERIFY(!item("showWidget-altitude")->property("checked").toBool());
+    tap("showWidget-altitude");
+    QTRY_VERIFY(item("showWidget-altitude")->property("checked").toBool());
+    tap("showWidget-trueBearing");
+    QTRY_VERIFY(item("showWidget-trueBearing")->property("checked").toBool());
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    waitForLayers(window);
+    tap("myLocation");
+    QTRY_COMPARE(source->starts, 1);
+    source->report(origin, 100);
+    QTRY_VERIFY(item("mapWidget-altitude") && item("mapWidget-altitude")->isVisible());
+    QCOMPARE(item("mapWidget-altitude")->property("text").toString(), QStringLiteral("35 m"));
+    QVERIFY(item("mapWidget-speed")->property("text").toString().startsWith(QStringLiteral("9")));
+    QCOMPARE(speedChanges.size(), 1);
+    source->report(origin, 101, 20, -1, 2.507);
+    QCOMPARE(speedChanges.size(), 1);
+    source->report(origin, 102, 20, -1, 2.52);
+    QCOMPARE(speedChanges.size(), 2);
+    QVERIFY(!item("mapWidget-trueBearing")->isVisible());
+    QVERIFY(markers.add(QStringLiteral("North"), origin + QPointF(0, 0.01)));
+    QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("0°"));
+    profiles.setAngleUnit(UnitFormatter::Mils);
+    const auto stop = origin + QPointF(0, -0.01);
+    QVERIFY(map->routePlanner()->beginThrough({origin, stop, origin + QPointF(0, 0.02)}));
+    QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("3200 mil"));
+    profiles.setAltitudeUnit(UnitFormatter::Feet);
+    QTRY_COMPARE(item("mapWidget-altitude")->property("text").toString(), QStringLiteral("115 ft"));
+    map->routePlanner()->clear();
+    saveScreenshot(window, QStringLiteral("phone-location-widgets.png"));
+    source->report(origin, 103, 20, -1, -1, std::numeric_limits<double>::quiet_NaN());
+    QTRY_VERIFY(!item("mapWidget-speed")->isVisible() && !item("mapWidget-altitude")->isVisible());
+    QVERIFY(markers.setPassed(0, true));
+    QTRY_VERIFY(!item("mapWidget-trueBearing")->isVisible());
+    profiles.setActive(QStringLiteral("car"));
+    QTRY_VERIFY(!item("mapWidget-altitude"));
+    QCOMPARE(profiles.angleUnit(), UnitFormatter::SignedDegrees);
+    profiles.setActive(QStringLiteral("default"));
+    QTRY_VERIFY(item("mapWidget-altitude"));
+    QCOMPARE(profiles.angleUnit(), UnitFormatter::Mils);
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.widgets(), profiles.widgets());
+    reopened.resetWidgets();
+    const auto widgets = reopened.widgets();
+    QVERIFY(std::none_of(widgets.cbegin(), widgets.cend(), [](const QVariant &entry) {
+        const auto widget = entry.toMap();
+        return widget.value(QStringLiteral("panel")) == QStringLiteral("location")
+            && widget.value(QStringLiteral("enabled")).toBool();
+    }));
+}
+
+void MapViewTest::showsCoordinateWidgetsWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("widgets.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    const QString centerId = QStringLiteral("coordinates_map_center");
+    const QString currentId = QStringLiteral("coordinates_current_location");
+    const QString ddd = QStringLiteral("builtin:ddd");
+    const QString dms = QStringLiteral("builtin:dms");
+    QVERIFY(!profiles.setWidgetCoordinateFormat(QStringLiteral("altitude"), dms));
+    QVERIFY(!profiles.setWidgetCoordinateFormat(centerId, QStringLiteral("epsg:0")));
+
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF focus(24.159547, 56.92607);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, focus, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible() && control->isEnabled());
+        const auto point = sceneCenter(control);
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    waitForLayers(window);
+    tap("configureMapWidgets");
+    waitForLayers(window);
+    QTRY_VERIFY(item("showWidget-coordinates_current_location"));
+    tap("showWidget-coordinates_map_center");
+    tap("showWidget-coordinates_current_location");
+    tap("widgetFormat-coordinates_map_center");
+    QTRY_VERIFY(item("widgetCoordinateFormatChoice"));
+    tap("widgetCoordinateFormatChoice");
+    QTRY_VERIFY(item("widgetCoordinateFormat-builtin:dms"));
+    tap("widgetCoordinateFormat-builtin:dms");
+    tap("applyWidgetCoordinateFormat");
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    waitForLayers(window);
+    QCOMPARE(source->starts, 1);
+
+    const auto centerText = CoordinateFormats::format(dms, map->center());
+    const auto widgetText = [&](const char *name) {
+        auto *button = item(name);
+        return button && button->isVisible() ? button->property("text").toString() : QString();
+    };
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_map_center"), centerText);
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_current_location"), QStringLiteral("Searching for GPS…"));
+    QVERIFY(!item("mapWidget-coordinates_current_location")->isEnabled());
+    const QPointF fix(24.171577, 56.92507);
+    source->report(fix, 120);
+    const auto currentText = CoordinateFormats::format(ddd, fix);
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_current_location"), currentText);
+    saveScreenshot(window, QStringLiteral("phone-coordinate-widgets.png"));
+    tap("mapWidget-coordinates_map_center");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), centerText);
+    tap("mapWidget-coordinates_current_location");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), currentText);
+
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.widgets(), profiles.widgets());
+    profiles.setActive(QStringLiteral("bicycle"));
+    QTRY_VERIFY(widgetText("mapWidget-coordinates_map_center").isEmpty());
+    profiles.setActive(QStringLiteral("default"));
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_map_center"), centerText);
+    profiles.resetWidgets();
+    QVERIFY(profiles.setWidgetVisible(centerId, true));
+    QVERIFY(profiles.setWidgetVisible(currentId, true));
+    QTRY_COMPARE(widgetText("mapWidget-coordinates_map_center"), CoordinateFormats::format(ddd, map->center()));
+    QCOMPARE(source->starts, 1);
+}

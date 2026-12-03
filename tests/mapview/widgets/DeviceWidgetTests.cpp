@@ -1,0 +1,279 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "settings/ApplicationProfiles.h"
+#include "widgets/DeviceBattery.h"
+#include "widgets/AverageSpeed.h"
+#include "plugins/BundledPlugins.h"
+#include "map/MapSession.h"
+#include "map/MapView.h"
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <limits>
+#include <cmath>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::decodesDeviceBattery()
+{
+    AverageSpeed speed;
+    QGeoPositionInfo fix(QGeoCoordinate(1, 2), QDateTime::currentDateTimeUtc());
+    QVERIFY(std::isnan(speed.average(100000, 15000, false, 0)));
+    speed.addFix(fix, 100000); // A fix without speed is not a sample.
+    QVERIFY(std::isnan(speed.average(100000, 15000, false, 0)));
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 0);
+    speed.addFix(fix, 100000);
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 4);
+    speed.addFix(fix, 110000);
+    QCOMPARE(speed.average(110000, 15000, false, 1), 2.0);
+    QCOMPARE(speed.average(110000, 15000, true, 1), 4.0);
+    QVERIFY(std::isnan(speed.average(126000, 15000, false, 1)));
+    QVERIFY(std::isnan(speed.average(110000, 15000, false, 1, 110001)));
+    QVariantMap status{{"IsPresent", true}, {"Percentage", 85.6}, {"State", 1}};
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, 86);
+    QVERIFY(DeviceBattery::readProperties(status).charging);
+    status["State"] = 4;
+    QVERIFY(DeviceBattery::readProperties(status).charging);
+    status["State"] = 2;
+    QVERIFY(!DeviceBattery::readProperties(status).charging);
+    status["Percentage"] = 0;
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, 0);
+    status["Percentage"] = std::numeric_limits<double>::quiet_NaN();
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, -1);
+    status["Percentage"] = 101;
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, -1);
+    status["Percentage"] = 68;
+    status["IsPresent"] = false;
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, -1);
+    auto reading = DeviceBattery::readProperties(status);
+    QVERIFY(!reading.charging);
+    status["IsPresent"] = true;
+    status.remove("Percentage");
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, -1);
+    status["Percentage"] = QStringLiteral("not-a-number");
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, -1);
+    status["Percentage"] = 0;
+    status.remove("State");
+    reading = DeviceBattery::readProperties(status);
+    QCOMPARE(reading.percentage, 0);
+    QVERIFY(!reading.charging);
+    status["State"] = 0;
+    QVERIFY(!DeviceBattery::readProperties(status).charging);
+    status["State"] = 3;
+    QVERIFY(!DeviceBattery::readProperties(status).charging);
+    status["State"] = 1;
+    QVERIFY(DeviceBattery::readProperties(status).charging);
+    status["State"] = 4;
+    QVERIFY(DeviceBattery::readProperties(status).charging);
+    status["Percentage"] = 99.5;
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, 100);
+    status["Percentage"] = 0.5;
+    QCOMPARE(DeviceBattery::readProperties(status).percentage, 1);
+    QCOMPARE(DeviceBattery::readProperties({}).percentage, -1);
+}
+
+void MapViewTest::showsDeviceWidgetsWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("device.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const QString &name) {
+        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), qPrintable(name));
+        const auto position = sceneCenter(item(name));
+        QVERIFY2(window->contentItem()->contains(position), qPrintable(name));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    tap(QStringLiteral("configureMapWidgets"));
+    waitForLayers(window);
+    QTRY_VERIFY(item(QStringLiteral("widgetsPage")));
+    const auto fpsSetting = [&] { return item(QStringLiteral("showWidget-fps")); };
+    QTRY_VERIFY(fpsSetting() && !fpsSetting()->isEnabled());
+    QVERIFY(!map->measureFrameRate());
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.development"), true));
+    QTRY_VERIFY(fpsSetting() && fpsSetting()->isEnabled());
+    auto *scroll = qobject_cast<QQuickItem *>(
+        item(QStringLiteral("widgetsPage"))->property("flickable").value<QObject *>());
+    QVERIFY(scroll);
+    const auto tapWidget = [&](const QString &name) {
+        QTRY_VERIFY(item(name));
+        window->grabWindow();
+        auto *content = scroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        const auto origin = scroll->property("originY").toReal();
+        const auto overflow = qMax(0.0, scroll->property("contentHeight").toReal() - scroll->height());
+        const auto y = item(name)->mapToItem(content, QPointF(0, item(name)->height() / 2)).y();
+        QVERIFY(scroll->setProperty("contentY", qBound(origin, y - scroll->height() / 2, origin + overflow)));
+        QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(item(name)))));
+        tap(name);
+    };
+    for (const auto &id : {QStringLiteral("plain_time"), QStringLiteral("battery"),
+                           QStringLiteral("average_speed")}) {
+        const auto name = QStringLiteral("showWidget-") + id;
+        tapWidget(name);
+        QTRY_VERIFY(item(name) && item(name)->property("checked").toBool());
+    }
+    tapWidget(QStringLiteral("widgetAverageSpeedSettings-average_speed"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("averageSpeedSettingsDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item(QStringLiteral("averageSpeedInterval"))
+                && item(QStringLiteral("averageSpeedInterval"))->isVisible());
+    window->grabWindow();
+    auto *slider = item(QStringLiteral("averageSpeedInterval"));
+    auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());
+    QVERIFY(handle);
+    const auto start = sceneCenter(handle);
+    const auto end = slider->mapToScene(QPointF(slider->width() * 0.75, slider->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    const auto interval = slider->property("seconds").toInt();
+    QVERIFY(interval > 1800);
+    QTRY_VERIFY(item(QStringLiteral("averageSpeedSkipStops")));
+    tap(QStringLiteral("averageSpeedSkipStops"));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+    auto averageWidget = [&profiles] {
+        for (const auto &value : profiles.widgets())
+            if (value.toMap().value(QStringLiteral("id")) == QLatin1String("average_speed"))
+                return value.toMap();
+        return QVariantMap{};
+    };
+    QCOMPARE(averageWidget().value(QStringLiteral("interval")).toInt(), interval);
+    QVERIFY(!averageWidget().value(QStringLiteral("skipStops")).toBool());
+    tapWidget(QStringLiteral("widgetPlacement-average_speed"));
+    auto *placementDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
+    QVERIFY(placementDialog);
+    QTRY_VERIFY(placementDialog->property("opened").toBool());
+    auto *placementChoice = item(QStringLiteral("widgetPlacementChoice"));
+    QVERIFY(placementChoice && placementChoice->setProperty("currentIndex", 0));
+    QVERIFY(QMetaObject::invokeMethod(placementDialog, "accept"));
+    QCOMPARE(averageWidget().value(QStringLiteral("placement")).toString(), QStringLiteral("left"));
+    QVERIFY(!profiles.setWidgetPlacement(QStringLiteral("average_speed"), QStringLiteral("invalid")));
+    QVERIFY(!profiles.setWidgetPlacement(QStringLiteral("missing"), QStringLiteral("left")));
+    for (const auto &id : {QStringLiteral("fps"), QStringLiteral("dev_zoom_level"),
+             QStringLiteral("dev_camera_tilt"), QStringLiteral("dev_camera_distance"),
+             QStringLiteral("dev_target_distance"), QStringLiteral("memory")}) {
+        const auto name = QStringLiteral("showWidget-") + id;
+        tapWidget(name);
+        QTRY_VERIFY(item(name) && item(name)->property("checked").toBool());
+    }
+    QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("widgetsPage")), "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("profilesPage")), "closeRequested"));
+    waitForLayers(window);
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-plain_time"))
+                && item(QStringLiteral("mapWidget-plain_time"))->isVisible());
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-plain_time"))->property("text").toString().contains(u':'));
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-battery")));
+    QCOMPARE(item(QStringLiteral("mapWidget-battery"))->property("text").toString(),
+                 QStringLiteral("Battery level · ?"));
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-fps")));
+    QTRY_VERIFY(map->measureFrameRate());
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-dev_zoom_level")));
+    const auto zoomLabel = [&] {
+        return item(QStringLiteral("mapWidget-dev_zoom_level"))->property("text").toString();
+    };
+    QCOMPARE(zoomLabel(), QStringLiteral("Zoom level · %1").arg(QLocale().toString(map->zoom(), 'f', 2)));
+    tap(QStringLiteral("mapWidget-dev_zoom_level"));
+    QTRY_VERIFY(zoomLabel().startsWith(QStringLiteral("Map scale · 1 : ")));
+    ApplicationProfiles reopened(settings);
+    auto zoomScale = [](const ApplicationProfiles &source) {
+        for (const auto &value : source.widgets())
+            if (value.toMap().value(QStringLiteral("id")) == QLatin1String("dev_zoom_level"))
+                return value.toMap().value(QStringLiteral("mapScale")).toBool();
+        return false;
+    };
+    QVERIFY(zoomScale(reopened));
+    for (const auto &value : reopened.widgets()) {
+        if (value.toMap().value(QStringLiteral("id")) == QLatin1String("average_speed"))
+            QCOMPARE(value.toMap().value(QStringLiteral("placement")).toString(), QStringLiteral("left"));
+    }
+    QTRY_VERIFY(map->cameraDistance() > 0);
+    QTRY_VERIFY(map->targetDistance() > 0);
+    for (const auto &id : {QStringLiteral("dev_camera_distance"), QStringLiteral("dev_target_distance"),
+             QStringLiteral("dev_camera_tilt")}) {
+        const auto name = QStringLiteral("mapWidget-") + id;
+        QTRY_VERIFY(item(name) && item(name)->isVisible());
+    }
+    const auto cameraDistance = map->cameraDistance();
+    map->zoomAt(QPointF(map->width() / 2, map->height() / 2), 1);
+    QTRY_VERIFY(map->cameraDistance() < cameraDistance);
+    QElapsedTimer motion;
+    motion.start();
+    while (motion.elapsed() < 1200) {
+        map->update();
+        QTest::qWait(30);
+    }
+    QTRY_VERIFY(map->framesPerSecond() > 0);
+    const auto memoryName = QStringLiteral("mapWidget-memory");
+    const auto memoryLabel = [&] {
+        const auto *widget = item(memoryName);
+        return widget ? widget->property("text").toString() : QString{};
+    };
+    QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Resident:"))
+                && memoryLabel().endsWith(QStringLiteral("MiB")));
+    tap(memoryName);
+    QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Virtual:")));
+    tap(memoryName);
+    QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Peak resident:")));
+    QVERIFY(map->measureFrameRate());
+    saveScreenshot(window, QStringLiteral("phone-device-widgets.png"));
+    const auto profile = profiles.active();
+    QVERIFY(profiles.setAvailable(QStringLiteral("car"), true));
+    profiles.setActive(QStringLiteral("car"));
+    QVERIFY(!zoomScale(profiles));
+    QCOMPARE(averageWidget().value(QStringLiteral("placement")).toString(), QStringLiteral("right"));
+    QVERIFY(averageWidget().value(QStringLiteral("skipStops")).toBool());
+    QTRY_VERIFY(!item(QStringLiteral("mapWidget-plain_time")));
+    QVERIFY(!item(QStringLiteral("mapWidget-battery")));
+    QVERIFY(!item(memoryName));
+    QTRY_VERIFY(!map->measureFrameRate());
+    QTRY_VERIFY(!map->measureCameraDistances());
+    QCOMPARE(map->cameraDistance(), 0.0);
+    QCOMPARE(map->targetDistance(), 0.0);
+    profiles.setActive(profile);
+    QVERIFY(zoomScale(profiles));
+    QCOMPARE(averageWidget().value(QStringLiteral("placement")).toString(), QStringLiteral("left"));
+    QVERIFY(!averageWidget().value(QStringLiteral("skipStops")).toBool());
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-plain_time")) && item(QStringLiteral("mapWidget-battery")));
+    QTRY_VERIFY(map->measureFrameRate());
+    QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Peak resident:")));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.development"), false));
+    QTRY_VERIFY(!item(QStringLiteral("mapWidget-fps")));
+    QVERIFY(zoomScale(profiles));
+    QVERIFY(!map->measureFrameRate());
+    QVERIFY(!map->measureCameraDistances());
+    profiles.resetWidgets();
+    QVERIFY(!zoomScale(profiles));
+    QCOMPARE(averageWidget().value(QStringLiteral("placement")).toString(), QStringLiteral("right"));
+}

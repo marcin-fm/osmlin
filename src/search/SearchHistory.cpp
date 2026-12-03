@@ -1,0 +1,334 @@
+#include "SearchHistory.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QGeoCoordinate>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QSettings>
+#include <QRegularExpression>
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+// Android HistoryEntry.DEF_INTERVALS_MIN and SearchHistoryHelper.HISTORY_LIMIT.
+constexpr std::array<int, 6> intervals{5, 60, 1440, 7200, 14400, 43200};
+constexpr int historyLimit = 1500;
+constexpr qint64 millisPerMinute = 60'000;
+const auto enabledKey = QStringLiteral("search/historyEnabled");
+}
+
+void SearchHistory::Entry::markAccessed(qint64 now)
+{
+    std::array<double, intervals.size()> updated;
+    for (size_t i = 0; i < intervals.size(); ++i) {
+        const qint64 overlap = lastAccessed - (now - intervals[i] * millisPerMinute);
+        double usage = 0;
+        if (overlap > 0) {
+            for (size_t j = 0; j < intervals.size(); ++j) {
+                const double fraction = std::min(1.0, double(overlap) / (intervals[j] * millisPerMinute));
+                usage = std::max(usage, frequency[j] * fraction);
+            }
+        }
+        updated[i] = usage + 1;
+    }
+    frequency = updated;
+    lastAccessed = now;
+}
+
+double SearchHistory::Entry::rank(qint64 now) const
+{
+    const double age = (now - lastAccessed) / 1000 + 1;
+    const auto weight = [](double usage, double elapsed) { return elapsed > 0 ? usage / elapsed : 0; };
+    double previousInterval = 0;
+    double usage = 1;
+    double result = weight(usage, age);
+    for (size_t i = 0; i < intervals.size(); ++i) {
+        if (frequency[i] <= usage)
+            continue;
+        const double interval = intervals[i] * millisPerMinute;
+        usage = frequency[i] - usage;
+        result += weight(usage, age + (interval + previousInterval) / 2);
+        previousInterval = interval;
+    }
+    return result;
+}
+
+void SearchHistory::sort(QList<Entry> &entries, qint64 now)
+{
+    std::stable_sort(entries.begin(), entries.end(), [now](const Entry &a, const Entry &b) {
+        return a.rank(now) > b.rank(now);
+    });
+}
+
+SearchHistory::SearchHistory(const QString &path, QSettings *settings, QObject *parent)
+    : QAbstractListModel(parent), m_path(path), m_settings(settings),
+      m_enabled(!settings || settings->value(enabledKey, true).toBool())
+{
+    QFile file(path);
+    if (!file.exists())
+        return;
+    const auto document = file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()) : QJsonDocument();
+    if (document.isArray()) {
+        const auto entries = document.array();
+        for (const auto &value : entries) {
+            const auto object = value.toObject();
+            const QGeoCoordinate coordinate(object.value(QStringLiteral("latitude")).toDouble(91),
+                                            object.value(QStringLiteral("longitude")).toDouble(181));
+            const auto lastAccessed = object.value(QStringLiteral("lastAccessed")).toInteger();
+            const auto frequency = object.value(QStringLiteral("frequency")).toArray();
+            const auto title = object.value(QStringLiteral("title")).toString();
+            if (!coordinate.isValid() || title.isEmpty() || lastAccessed <= 0 ||
+                frequency.size() != qsizetype(intervals.size()))
+                break;
+
+            Entry entry{title, object.value(QStringLiteral("detail")).toString(),
+                        {coordinate.longitude(), coordinate.latitude()}, lastAccessed};
+            for (size_t i = 0; i < intervals.size(); ++i)
+                entry.frequency[i] = frequency.at(i).toDouble();
+            m_entries.append(std::move(entry));
+        }
+        if (m_entries.size() == entries.size()) {
+            sort(m_entries, QDateTime::currentMSecsSinceEpoch());
+            return;
+        }
+    }
+    m_entries.clear();
+    m_loadFailed = true;
+    fail(tr("Could not read search history."));
+}
+
+int SearchHistory::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_entries.size();
+}
+
+QVariant SearchHistory::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
+        return {};
+    const auto &entry = m_entries.at(index.row());
+    switch (role) {
+    case Title: return entry.title;
+    case Detail: return entry.detail;
+    case Location: return entry.location;
+    case CanEnterAddress: return false;
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> SearchHistory::roleNames() const
+{
+    return {{Title, "placeTitle"}, {Detail, "placeDetail"}, {Location, "placeLocation"},
+            {CanEnterAddress, "canEnterAddress"}};
+}
+
+void SearchHistory::setEnabled(bool enabled)
+{
+    if (m_enabled == enabled)
+        return;
+    if (m_settings)
+        m_settings->setValue(enabledKey, enabled);
+    m_enabled = enabled;
+    emit enabledChanged();
+}
+
+bool SearchHistory::record(const QString &title, const QString &detail, const QPointF &location)
+{
+    if (!m_enabled)
+        return true;
+    if (title.isEmpty() || !QGeoCoordinate(location.y(), location.x()).isValid())
+        return false;
+    auto entries = m_entries;
+    const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &entry) {
+        return entry.title == title && entry.detail == detail && entry.location == location;
+    });
+    Entry entry{title, detail, location};
+    if (found != entries.end()) {
+        entry = *found;
+        entries.erase(found);
+    }
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    entry.markAccessed(now);
+    entries.prepend(std::move(entry));
+    sort(entries, now);
+    if (entries.size() > historyLimit)
+        entries.resize(historyLimit);
+    return save(std::move(entries));
+}
+
+QVariantList SearchHistory::matching(const QString &query) const
+{
+    QVariantList matches;
+    if (!m_enabled)
+        return matches;
+    const auto words = query.simplified().split(u' ', Qt::SkipEmptyParts);
+    if (words.isEmpty())
+        return matches;
+    // SearchHistoryAPI matches the first unknown word at a word boundary.
+    const QRegularExpression matcher(QStringLiteral("(?:^|[^\\p{L}\\p{N}])")
+        + QRegularExpression::escape(words.first()),
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+    auto entries = m_entries;
+    sort(entries, QDateTime::currentMSecsSinceEpoch());
+    for (const auto &entry : std::as_const(entries)) {
+        if (matcher.match(entry.title).hasMatch()) {
+            matches.append(QVariantMap{{QStringLiteral("title"), entry.title},
+                                       {QStringLiteral("detail"), entry.detail},
+                                       {QStringLiteral("location"), entry.location}});
+        }
+    }
+    return matches;
+}
+
+bool SearchHistory::remove(int row)
+{
+    if (row < 0 || row >= m_entries.size())
+        return false;
+    auto entries = m_entries;
+    entries.removeAt(row);
+    return save(std::move(entries));
+}
+
+bool SearchHistory::removeSelected(const QVariantList &rows)
+{
+    if (rows.isEmpty())
+        return false;
+    QList<int> indices;
+    for (const auto &value : rows) {
+        bool ok = false;
+        const int row = value.toInt(&ok);
+        if (!ok || row < 0 || row >= m_entries.size() || indices.contains(row))
+            return false;
+        indices.append(row);
+    }
+    std::sort(indices.begin(), indices.end(), std::greater<int>());
+    auto entries = m_entries;
+    for (int row : indices)
+        entries.removeAt(row);
+    return save(std::move(entries));
+}
+
+bool SearchHistory::clear()
+{
+    return !m_loadFailed && (m_entries.isEmpty() || save({}));
+}
+
+QJsonArray SearchHistory::backupEntries() const
+{
+    QJsonArray items;
+    for (const auto &entry : m_entries) {
+        QStringList values;
+        for (const auto value : entry.frequency)
+            values.append(QString::number(value, 'g', 17));
+        items.append(QJsonObject{{"latitude", entry.location.y()}, {"longitude", entry.location.x()},
+            {"pointDescription", QStringLiteral("location#") + entry.title},
+            {"displayName", entry.title}, {"address", entry.detail},
+            {"lastAccessedTime", entry.lastAccessed}, {"source", QStringLiteral("SEARCH")},
+            {"intervals", QStringLiteral("5,60,1440,7200,14400,43200")},
+            {"intervalValues", values.join(u',')}});
+    }
+    return items;
+}
+
+bool SearchHistory::importBackup(const QJsonArray &items, bool validateOnly)
+{
+    if (m_loadFailed || items.size() > historyLimit)
+        return false;
+    auto entries = m_entries;
+    for (const auto &value : items) {
+        if (!value.isObject())
+            return false;
+        const auto object = value.toObject();
+        const auto source = object.value("source").toString();
+        if (!source.isEmpty() && source.compare(QLatin1String("SEARCH"), Qt::CaseInsensitive) != 0)
+            return false;
+        const auto description = object.value("pointDescription").toString();
+        const auto parts = description.split(u'#');
+        const auto title = object.value("displayName").toString(parts.size() > 1 ? parts.at(1).trimmed() : QString());
+        const QGeoCoordinate coordinate(object.value("latitude").toDouble(91), object.value("longitude").toDouble(181));
+        const auto time = object.value("lastAccessedTime").toInteger();
+        if (!coordinate.isValid() || title.isEmpty() || time <= 0)
+            return false;
+        Entry entry{title, object.value("address").toString(), {coordinate.longitude(), coordinate.latitude()}, time};
+        const auto keys = object.value("intervals").toString().split(u',');
+        const auto values = object.value("intervalValues").toString().split(u',');
+        if (object.value("intervals").toString().isEmpty() && object.value("intervalValues").toString().isEmpty()) {
+            entry.frequency.fill(1);
+        } else {
+            if (keys.size() != qsizetype(intervals.size()) || values.size() != keys.size())
+                return false;
+            for (size_t i = 0; i < intervals.size(); ++i) {
+                bool okKey = false, okValue = false;
+                const int key = keys.at(i).toInt(&okKey);
+                const double amount = values.at(i).toDouble(&okValue);
+                if (!okKey || key != intervals[i] || !okValue || !std::isfinite(amount) || amount < 0)
+                    return false;
+                entry.frequency[i] = amount;
+            }
+        }
+        const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &old) {
+            return old.title == entry.title && old.detail == entry.detail && old.location == entry.location;
+        });
+        if (found == entries.end())
+            entries.append(entry);
+        else if (found->lastAccessed < entry.lastAccessed)
+            *found = entry;
+    }
+    sort(entries, QDateTime::currentMSecsSinceEpoch());
+    if (entries.size() > historyLimit)
+        entries.resize(historyLimit);
+    return validateOnly || save(std::move(entries));
+}
+
+bool SearchHistory::save(QList<Entry> entries)
+{
+    if (m_loadFailed)
+        return false;
+    if (!QDir().mkpath(QFileInfo(m_path).absolutePath()))
+        return fail(tr("Could not create the search history directory."));
+
+    QJsonArray array;
+    for (const auto &entry : std::as_const(entries)) {
+        QJsonArray frequency;
+        for (double usage : entry.frequency)
+            frequency.append(usage);
+        array.append(QJsonObject{
+            {QStringLiteral("title"), entry.title},
+            {QStringLiteral("detail"), entry.detail},
+            {QStringLiteral("latitude"), entry.location.y()},
+            {QStringLiteral("longitude"), entry.location.x()},
+            {QStringLiteral("lastAccessed"), entry.lastAccessed},
+            {QStringLiteral("frequency"), frequency}
+        });
+    }
+    QSaveFile file(m_path);
+    const auto data = QJsonDocument(array).toJson();
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+        return fail(tr("Could not save search history: %1").arg(file.errorString()));
+
+    const bool sizeChanged = m_entries.size() != entries.size();
+    beginResetModel();
+    m_entries = std::move(entries);
+    endResetModel();
+    if (sizeChanged)
+        emit countChanged();
+    if (!m_error.isEmpty()) {
+        m_error.clear();
+        emit errorChanged();
+    }
+    return true;
+}
+
+bool SearchHistory::fail(const QString &error)
+{
+    if (m_error != error) {
+        m_error = error;
+        emit errorChanged();
+    }
+    return false;
+}

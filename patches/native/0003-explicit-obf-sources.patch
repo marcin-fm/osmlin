@@ -1,0 +1,30 @@
+--- a/src/ObfsCollection_P.cpp
++++ b/src/ObfsCollection_P.cpp
+@@ -59,7 +59,9 @@
+ 
+     const Stopwatch collectSourcesStopwatch(true);
+ 
+-    std::shared_ptr<CachedOsmandIndexes> cachedOsmandIndexes = nullptr;
++    // File-only collections have no persistent index file, but still need a
++    // live index reader when collecting each explicit OBF source.
++    auto cachedOsmandIndexes = std::make_shared<CachedOsmandIndexes>();
+     QFile* indCache = NULL;
+     if (_sourcesOrigins.size() > 0)
+     {
+@@ -74,7 +76,6 @@
+     }
+     if (indCache)
+     {
+-        cachedOsmandIndexes = std::make_shared<CachedOsmandIndexes>();
+         if (indCache->exists())
+         {
+             cachedOsmandIndexes->readFromFile(indCache->fileName(), CachedOsmandIndexes::VERSION);
+@@ -246,7 +247,7 @@
+         }
+     }
+ 
+-    if (cachedOsmandIndexes && _collectedSources.size() > 0)
++    if (indCache && _collectedSources.size() > 0)
+         cachedOsmandIndexes->writeToFile(indCache->fileName());
+     if (indCache)
+         delete indCache;

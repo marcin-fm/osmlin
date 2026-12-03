@@ -1,0 +1,41 @@
+[Desktop Entry]
+Type=Application
+Name=osmlin
+Comment=Offline maps and navigation
+Exec=osmlin %U
+Icon=osmlin
+Terminal=false
+X-Purism-FormFactor=Workstation;Mobile;
+Categories=Education;Maps;Geography;
+MimeType=x-scheme-handler/geo;application/gpx+xml;application/x-osmand-obf;application/x-osmand-travel-obf;application/x-osmand-backup;
+Actions=search;my-places;navigate-to;navigate-to-home;navigate-to-work;start-recording;
+
+[Desktop Action search]
+Name=Search
+Exec=osmlin --shortcut=search
+Icon=edit-find
+
+[Desktop Action my-places]
+Name=My Places
+Exec=osmlin --shortcut=my_places
+Icon=folder-favorites
+
+[Desktop Action navigate-to]
+Name=Navigate to…
+Exec=osmlin --shortcut=navigate_to
+Icon=go-jump
+
+[Desktop Action navigate-to-home]
+Name=Navigate to Home
+Exec=osmlin --shortcut=navigate_to_home
+Icon=go-home
+
+[Desktop Action navigate-to-work]
+Name=Navigate to Work
+Exec=osmlin --shortcut=navigate_to_work
+Icon=emblem-work
+
+[Desktop Action start-recording]
+Name=Start trip recording
+Exec=osmlin --shortcut=start_recording
+Icon=media-record

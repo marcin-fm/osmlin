@@ -1,0 +1,1467 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "search/PoiConditions.h"
+#include "desktop/GeoLink.h"
+#include "search/SearchHistory.h"
+#include "map/MapSession.h"
+#include "routing/RoutePoiCorridor.h"
+#include "editing/OsmPoiEdits.h"
+#include "places/Favorites.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTimeZone>
+#include <QtTest>
+
+#include <OsmAndCore/Data/Amenity.h>
+#include <OsmAndCore/ObfsCollection.h>
+#include <OsmAndCore/SimpleQueryController.h>
+#include <algorithm>
+#include <zlib.h>
+
+using namespace MapViewTestSupport;
+
+namespace {
+QUrl searchMap(const QString &fixture, const QTemporaryDir &directory)
+{
+    QFile destination(directory.filePath(fixture + QStringLiteral(".obf")));
+    if (!destination.open(QIODevice::WriteOnly))
+        return {};
+    const auto source = QFile::encodeName(QDir(QStringLiteral(OSMLIN_SEARCH_FIXTURES))
+        .filePath(fixture + QStringLiteral(".obf.gz")));
+    auto gzip = gzopen(source.constData(), "rb");
+    if (!gzip)
+        return {};
+    char buffer[8192];
+    bool ok = true;
+    int bytes = 0;
+    while ((bytes = gzread(gzip, buffer, sizeof(buffer))) > 0) {
+        ok = destination.write(buffer, bytes) == bytes;
+        if (!ok)
+            break;
+    }
+    const int closeResult = gzclose(gzip);
+    if (!ok || bytes < 0 || closeResult != Z_OK || !destination.flush())
+        return {};
+    return QUrl::fromLocalFile(destination.fileName());
+}
+}
+
+void MapViewTest::searchesOfflineMapsOnPhone()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("a13"), directory);
+    QVERIFY(file.isLocalFile());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap(), file}},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QList<QUrl> maps{testMap(), file};
+    QTRY_COMPARE(map->openedMaps(), maps);
+    map->restoreMaps(maps, QPointF(77.18, 28.57), 14);
+    QTRY_VERIFY(QLineF(map->center(), QPointF(77.18, 28.57)).length() < 0.00001);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    const auto queryCenter = sceneCenter(query);
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, queryCenter, window);
+    QTest::touchEvent(window, touch).release(0, queryCenter, window);
+    QTRY_VERIFY(query->hasActiveFocus());
+    for (auto key : {Qt::Key_A, Qt::Key_Minus, Qt::Key_1, Qt::Key_3})
+        QTest::keyClick(window, key);
+    QCOMPARE(map->search()->query().toUpper(), QStringLiteral("A-13"));
+    QTRY_VERIFY(!map->search()->busy());
+    const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchResult")); };
+    QTRY_VERIFY(row() && row()->isVisible());
+    QCOMPARE(row()->property("placeTitle").toString(), QStringLiteral("A-13"));
+    QCOMPARE(row()->property("placeDetail").toString(), QStringLiteral("Ramakrishna Puram"));
+    const auto location = row()->property("placeLocation").toPointF();
+    saveScreenshot(window, QStringLiteral("phone-search.png"));
+    const auto position = sceneCenter(row());
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    waitForLayers(window);
+    QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(panel);
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(), QStringLiteral("A-13"));
+    QVERIFY(panel->property("shareGeoUrl").toString().startsWith(QStringLiteral("geo:")));
+    const auto shareLink = panel->property("shareMapUrl").toString();
+    QVERIFY(shareLink.startsWith(QStringLiteral("https://osmand.net/map?pin=")));
+    QVERIFY(shareLink.contains(QStringLiteral("#")));
+    QVERIFY(panel->property("shareMessage").toString().contains(QStringLiteral("A-13")));
+    saveScreenshot(window, QStringLiteral("phone-search-place.png"));
+}
+
+void MapViewTest::searchesNamedPointsOfInterest()
+{
+    MapSearch::Result address{QStringLiteral("Station"), {}, {13, 51}, 0, true};
+    address.source = MapSearch::Result::Source::Address;
+    QVERIFY(address.sameSourcePlace(MapSearch::Result::Source::Address, {13, 51}, QStringLiteral("station")));
+    QVERIFY(!address.sameSourcePlace(MapSearch::Result::Source::Poi, {13, 51}, QStringLiteral("station")));
+    QVERIFY(!address.sameSourcePlace(MapSearch::Result::Source::Address, {14, 51}, QStringLiteral("station")));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("poi_biergarten"), directory);
+    QVERIFY(file.isLocalFile());
+
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    collection->addFile(QFileInfo(file.toLocalFile()));
+    MapSearch search;
+    const auto parking = search.poiQuery(QStringLiteral("parking"));
+    QVERIFY(parking);
+    QVERIFY(std::any_of(parking->categories.cbegin(), parking->categories.cend(),
+                        [](const auto &types) { return types.contains(QStringLiteral("parking")); }));
+    search.setCenter(QPointF(13.73815, 51.04933));
+    search.setCollection(collection);
+    search.setQuery(QStringLiteral("unsupported previous query"));
+    search.setQuery(QStringLiteral("Biergarten"));
+    QTRY_VERIFY(!search.busy());
+    const auto role = search.roleNames().key("placeTitle");
+    QVERIFY(search.rowCount() > 0);
+    bool foundPoi = false;
+    for (int row = 0; row < search.rowCount(); ++row)
+        foundPoi |= search.data(search.index(row), role).toString().startsWith(QStringLiteral("Biergarten"))
+            && !search.data(search.index(row), search.roleNames().key("categorySuggestion")).toBool();
+    QVERIFY(foundPoi);
+    QVERIFY(search.canSearchMore());
+    const auto namedCount = search.rowCount();
+    search.searchMore();
+    QCOMPARE(search.searchRadius(), 20000);
+    QCOMPARE(search.rowCount(), namedCount);
+    // Replacing an in-flight expansion must never restore the old results.
+    search.setQuery(QStringLiteral("unsupported query"));
+    QCOMPARE(search.searchRadius(), 10000);
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.rowCount(), 0);
+    search.setQuery(QStringLiteral("unsupported query"));
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.rowCount(), 0);
+    QVERIFY(search.canSearchMore());
+    search.searchMore();
+    QCOMPARE(search.searchRadius(), 20000);
+    search.browseAddresses(MapSearch::Address);
+    QCOMPARE(search.searchRadius(), 10000);
+    search.browseAddresses(MapSearch::Everywhere);
+    search.setQuery(QStringLiteral("51.5, -0.1"));
+    QTRY_VERIFY(!search.busy());
+    QVERIFY(!search.canSearchMore());
+    search.searchMore();
+    QCOMPARE(search.searchRadius(), 10000);
+    search.setCollection({});
+    QVERIFY(!search.canSearchMore());
+    search.searchMore();
+    QCOMPARE(search.searchRadius(), 10000);
+    search.setCollection(collection);
+    search.setPluginFilters(QStringLiteral("search-test"), {
+        {QStringLiteral("test-coffee"), {QStringLiteral("Coffee fixture"), {},
+                                         {{QStringLiteral("sustenance"), {}}}, {}}}
+    });
+    search.setQuery(QStringLiteral("Coffee"));
+    const auto suggestionRole = search.roleNames().key("categorySuggestion");
+    int suggestion = -1;
+    for (int row = 0; row < search.rowCount(); ++row)
+        if (search.data(search.index(row), suggestionRole).toBool()
+            && search.data(search.index(row), role).toString() == QStringLiteral("Coffee fixture"))
+            suggestion = row;
+    QVERIFY(suggestion >= 0);
+    search.enterCategorySuggestion(-1);
+    QCOMPARE(search.query(), QStringLiteral("Coffee"));
+    search.enterCategorySuggestion(suggestion);
+    QCOMPARE(search.query(), QString());
+    QCOMPARE(search.category(), QStringLiteral("test-coffee"));
+    QTRY_VERIFY(!search.busy());
+    search.setCategory({});
+
+    search.setQuery({});
+    search.setCategory(QStringLiteral("sustenance"));
+    QTRY_VERIFY(!search.busy());
+    QVERIFY(search.rowCount() > 0);
+    const auto count = search.rowCount();
+    const auto first = search.data(search.index(0), role);
+    QVERIFY(search.canSearchMore());
+    search.searchMore();
+    QVERIFY(search.busy());
+    QCOMPARE(search.rowCount(), count);
+    QCOMPARE(search.data(search.index(0), role), first);
+    QTRY_VERIFY(!search.busy());
+    QVERIFY(search.rowCount() >= count);
+    for (const int radius : {60000, 120000, 360000, 720000, 2160000}) {
+        QVERIFY(search.canSearchMore());
+        search.searchMore();
+        QCOMPARE(search.searchRadius(), radius);
+        QTRY_VERIFY(!search.busy());
+    }
+    QVERIFY(!search.canSearchMore());
+    search.searchMore();
+    QCOMPARE(search.searchRadius(), 2160000);
+    search.setQuery(QStringLiteral("unsupported query"));
+    QCOMPARE(search.searchRadius(), 10000);
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.rowCount(), 0);
+}
+
+void MapViewTest::findsPoisAlongRoute()
+{
+    const RoutePoiCorridor dateline({{179.997, 0}, {-179.997, 0}}, 100);
+    QVERIFY(dateline.containsTile(0, 32768, 16));
+    QVERIFY(dateline.containsTile(65535, 32767, 16));
+    QVERIFY(dateline.containsTile(0, 16384, 15));
+    QVERIFY(dateline.containsTile(131071, 65536, 17));
+    QVERIFY(!dateline.containsTile(32768, 32768, 16));
+    QVERIFY(!dateline.containsTile(-1, 32768, 16));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("poi_biergarten"), directory);
+    QVERIFY(file.isLocalFile());
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    collection->addFile(QFileInfo(file.toLocalFile()));
+    MapSearch search;
+    search.setCenter(QPointF(13.73815, 51.04933));
+    search.setCollection(collection);
+    search.setQuery(QStringLiteral("Biergarten"));
+    QTRY_VERIFY(!search.busy());
+    QVERIFY(search.rowCount() > 0);
+    const auto locationRole = search.roleNames().key("placeLocation");
+    const auto location = search.data(search.index(0), locationRole).toPointF();
+    const QList<QPointF> route{location - QPointF(0.001, 0), location + QPointF(0.001, 0)};
+    const auto query = search.poiQuery(QStringLiteral("sustenance"));
+    QVERIFY(query);
+    const auto controller = std::make_shared<OsmAnd::SimpleQueryController>();
+    const auto matches = query->alongRoute(route, 100, controller);
+    QVERIFY(std::any_of(matches.cbegin(), matches.cend(), [&location](const auto &match) {
+        return match.place.location == location && match.deviation < 1;
+    }));
+    QVERIFY(query->alongRoute({{0, 0}, {0.01, 0}}, 100, controller).isEmpty());
+    controller->abort();
+    QVERIFY(query->alongRoute(route, 100, controller).isEmpty());
+}
+
+void MapViewTest::parsesGeoLinks()
+{
+    const auto direct = GeoLink::parse(QStringLiteral("geo:56.92607,24.159547?z=12"));
+    QVERIFY(direct);
+    QCOMPARE(direct->position, QGeoCoordinate(56.92607, 24.159547));
+    QCOMPARE(direct->zoom, 12);
+    QVERIFY(direct->label.isEmpty() && direct->query.isEmpty());
+
+    const auto named = GeoLink::parse(QStringLiteral("GEO:0,0?q=56.92607%2C24.159547%28River+walk%29"));
+    QVERIFY(named);
+    QCOMPARE(named->position, direct->position);
+    QCOMPARE(named->label, QStringLiteral("River walk"));
+    QVERIFY(named->query.isEmpty());
+
+    const auto address = GeoLink::parse(QStringLiteral("geo:0,0?q=12+A%2BB%20Street%2C+Riga"));
+    QVERIFY(address);
+    QCOMPARE(address->query, QStringLiteral("12 A+B Street, Riga"));
+    QVERIFY(!GeoLink::parse(QStringLiteral("geo:95,200")));
+    QVERIFY(!GeoLink::parse(QStringLiteral("geo:55,z")));
+    QVERIFY(!GeoLink::parse(QStringLiteral("https://example.net")));
+}
+
+void MapViewTest::opensGeoLinksOnPhone()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF location(24.159547, 56.92607);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    map->restoreMaps({fixture}, location + QPointF(0.01, 0), 16);
+    QVERIFY(map->mapsLoading());
+
+    QVariantMap link{{QStringLiteral("location"), location}, {QStringLiteral("label"), QStringLiteral("River walk")},
+                     {QStringLiteral("zoom"), 12}, {QStringLiteral("query"), QString()}};
+    QVERIFY(QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(link))));
+    QTRY_VERIFY(!map->mapsLoading());
+    QTRY_VERIFY(QLineF(map->center(), location).length() < 1e-5);
+    QTRY_COMPARE(map->zoom(), 12.0f);
+    auto *place = sceneItem(window->contentItem(), QStringLiteral("placeName"));
+    QVERIFY(place && place->isVisible());
+    QCOMPARE(place->property("text").toString(), QStringLiteral("River walk"));
+    saveScreenshot(window, QStringLiteral("phone-geo-link.png"));
+
+    link[QStringLiteral("query")] = QStringLiteral("Riga");
+    QVERIFY(QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(link))));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    QCOMPARE(map->search()->query(), QStringLiteral("Riga"));
+    QVERIFY(!place->isVisible());
+}
+
+void MapViewTest::parsesNavigationLinks()
+{
+    const auto link = NavigationLink::parse(QUrl(QStringLiteral(
+        "https://osmand.net/map/navigate?start=55.5%2C24.5&end=56%2C25&profile=bicycle"
+        "&via=55.6%2C24.6%3Bbad%2C24%3B55.8%2C24.8&params=short_way%2Cwidth%3D1.2%2Cheight_obstacles%3Afalse"
+        "#14/55.5/24.5")));
+    QVERIFY(link);
+    QCOMPARE(link->start, QGeoCoordinate(55.5, 24.5));
+    QCOMPARE(link->end, QGeoCoordinate(56, 25));
+    QCOMPARE(link->profile, QStringLiteral("bicycle"));
+    QCOMPARE(link->stops, QList<QGeoCoordinate>({{55.6, 24.6}, {55.8, 24.8}}));
+    QCOMPARE(link->parameters.size(), 3);
+    QCOMPARE(link->parameters[0], qMakePair(QStringLiteral("short_way"), QStringLiteral("true")));
+    QCOMPARE(link->parameters[1], qMakePair(QStringLiteral("width"), QStringLiteral("1.2")));
+    QCOMPARE(link->parameters[2], qMakePair(QStringLiteral("height_obstacles"), QStringLiteral("false")));
+
+    const auto noStart = NavigationLink::parse(QUrl(QStringLiteral(
+        "http://www.osmand.net/map?end=0,0&start=91,25&via=55,24,1")));
+    QVERIFY(noStart);
+    QCOMPARE(noStart->end, QGeoCoordinate(0, 0));
+    QVERIFY(!noStart->start.isValid() && noStart->stops.isEmpty());
+    QVERIFY(NavigationLink::matches(QUrl(QStringLiteral("https://osmand.net/map/navigate"))));
+    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net/map/navigate"))));
+    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net/map?end=nan,1"))));
+    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net/map?end=0,181"))));
+    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://fakeosmand.net/map?end=0,0"))));
+    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net.example.org/map?end=0,0"))));
+    QVERIFY(!NavigationLink::parse(QUrl(QStringLiteral("https://osmand.net/maps?end=0,0"))));
+}
+
+void MapViewTest::waitsForLinkedRouteStart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setRoutingSwitch(QStringLiteral("short_way"), true);
+    const auto car = NavigationLink::parse(QUrl(QStringLiteral(
+        "https://osmand.net/map/navigate?end=56.923128,24.169659&via=56.925,24.163"
+        "&profile=car&params=avoid_toll")));
+    QVERIFY(car);
+    planner.beginLinkedRoute(*car, {});
+    QCOMPARE(planner.state(), RoutePlanner::PickStart);
+    QCOMPARE(planner.nextTarget(), QGeoCoordinate(56.925, 24.163));
+    const auto options = planner.optionsForProfile(QStringLiteral("car"));
+    QVERIFY(!options.switches.contains(QStringLiteral("short_way")));
+    QVERIFY(options.switches.value(QStringLiteral("avoid_toll")));
+    QVERIFY(!settings.contains(QStringLiteral("routing/switches/car/short_way")));
+    QCOMPARE(settings.value(QStringLiteral("routing/switches/car/avoid_toll")), QVariant(true));
+
+    const QGeoPositionInfo fix(QGeoCoordinate(56.92607, 24.159547), QDateTime::currentDateTimeUtc());
+    planner.clear();
+    planner.updatePosition(fix);
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    planner.beginLinkedRoute(*car, {});
+    QCOMPARE(planner.state(), RoutePlanner::PickStart);
+    planner.setMaps({testMap()});
+    planner.updatePosition(fix);
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.stops(), QList<QPointF>({{24.163, 56.925}}));
+
+    const auto walk = NavigationLink::parse(QUrl(QStringLiteral(
+        "https://osmand.net/map?end=56.923128,24.169659&profile=pedestrian&params=height_obstacles:false")));
+    QVERIFY(walk);
+    planner.beginLinkedRoute(*walk, fix);
+    QVERIFY(planner.stops().isEmpty());
+    QCOMPARE(planner.profile(), QStringLiteral("pedestrian"));
+    QCOMPARE(planner.optionsForProfile(planner.profile()).switches.value(QStringLiteral("height_obstacles"), true), false);
+
+    const auto unknown = NavigationLink::parse(QUrl(QStringLiteral(
+        "https://osmand.net/map?end=56.923128,24.169659&profile=unknown&params=height_obstacles")));
+    QVERIFY(unknown);
+    planner.beginLinkedRoute(*unknown, {});
+    QCOMPARE(planner.profile(), QStringLiteral("pedestrian"));
+    QCOMPARE(planner.optionsForProfile(planner.profile()).switches.value(QStringLiteral("height_obstacles"), true), false);
+    planner.choosePoint({24.159547, 56.92607});
+    QVERIFY(planner.state() != RoutePlanner::PickStart);
+
+    const auto bike = NavigationLink::parse(QUrl(QStringLiteral(
+        "https://osmand.net/map?end=56.923128,24.169659&profile=bicycle"
+        "&params=driving_style_balance:false,driving_style_safety,width=1.5")));
+    QVERIFY(bike);
+    planner.beginLinkedRoute(*bike, {});
+    const auto bikeOptions = planner.optionsForProfile(planner.profile());
+    QCOMPARE(bikeOptions.switches.value(QStringLiteral("driving_style_balance"), true), false);
+    QVERIFY(bikeOptions.switches.value(QStringLiteral("driving_style_safety")));
+    QCOMPARE(bikeOptions.dimensions.value(QStringLiteral("width")), 1.5);
+    planner.setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("driving_style_balance"));
+    QVERIFY(planner.optionsForProfile(planner.profile()).switches.isEmpty());
+    QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/driving_style_balance")));
+    QVERIFY(!settings.contains(QStringLiteral("routing/switches/bicycle/driving_style_safety")));
+}
+
+void MapViewTest::opensNavigationLinkOnPhone()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
+    QVERIFY(map->mapsLoading());
+    const QUrl url(QStringLiteral("https://osmand.net/map/navigate?start=56.92607,24.159547"
+                                  "&end=56.923128,24.169659&via=56.925,24.163&profile=car"));
+    const QVariantMap target{{QStringLiteral("navigationUrl"), url}};
+    QVERIFY(QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(target))));
+    QTRY_VERIFY(!map->mapsLoading());
+    auto *planner = map->routePlanner();
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    QCOMPARE(planner->stops(), QList<QPointF>({{24.163, 56.925}}));
+    QVERIFY(!planner->points().isEmpty());
+    auto *directions = sceneItem(window->contentItem(), QStringLiteral("routeDirections"));
+    QTRY_VERIFY(directions && directions->isVisible());
+    waitForLayers(window);
+    QTRY_VERIFY_WITH_TIMEOUT(showsRoute(window->grabWindow()), 15000);
+    saveScreenshot(window, QStringLiteral("phone-navigation-link.png"));
+
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(directions);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeDirectionsPage")));
+}
+
+void MapViewTest::opensCoordinateResultWithTouch()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+
+    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    auto *touch = QTest::createTouchDevice();
+    const auto queryPosition = sceneCenter(query);
+    QTest::touchEvent(window, touch).press(0, queryPosition, window);
+    QTest::touchEvent(window, touch).release(0, queryPosition, window);
+    QTRY_VERIFY(query->hasActiveFocus());
+    for (const auto key : {Qt::Key_5, Qt::Key_6, Qt::Key_Period, Qt::Key_9, Qt::Key_5, Qt::Key_Comma,
+                           Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1})
+        QTest::keyClick(window, key);
+    const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchResult")); };
+    QTRY_VERIFY(row() && row()->isVisible());
+    QCOMPARE(row()->property("placeDetail").toString(), QStringLiteral("Coordinates"));
+    saveScreenshot(window, QStringLiteral("phone-coordinate-search.png"));
+    const auto rowPosition = sceneCenter(row());
+    QTest::touchEvent(window, touch).press(0, rowPosition, window);
+    QTest::touchEvent(window, touch).release(0, rowPosition, window);
+    const QPointF expected(24.1, 56.95);
+    QTRY_VERIFY(QLineF(map->center(), expected).length() < 0.00001);
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(panel);
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
+             QStringLiteral("56.950000, 24.100000"));
+}
+
+void MapViewTest::searchesFavoritesWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    const QPointF location(24.15, 56.93);
+    QVERIFY(favorites.add(QStringLiteral("River walk"), QStringLiteral("Travel"), location));
+    QVERIFY(favorites.add(QStringLiteral("Hidden river"), QStringLiteral("Hidden"), location));
+    QVERIFY(favorites.editGroup(QStringLiteral("Hidden"), QStringLiteral("Hidden"),
+                               QStringLiteral("#123abc"), false, false));
+    for (int index = 0; index < 5; ++index)
+        QVERIFY(favorites.add(QStringLiteral("Camp %1").arg(index), QStringLiteral("Outdoors"), location));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QVERIFY(map->openedMaps().isEmpty());
+    auto *search = map->search();
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action && action->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("placeQuery"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, item](const char *name) {
+        auto *target = item(name);
+        QVERIFY(target && target->isVisible());
+        const auto position = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    const auto type = [window, item, tap](const QString &text) {
+        tap("placeQuery");
+        QTRY_VERIFY(item("placeQuery")->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        for (const auto letter : text)
+            QTest::keyClick(window, letter.toLatin1());
+    };
+    const auto titleRole = search->roleNames().key("placeTitle");
+    const auto title = [search, titleRole] { return search->data(search->index(0), titleRole).toString(); };
+
+    type(QStringLiteral("river"));
+    QTRY_COMPARE(search->rowCount(), 1);
+    QCOMPARE(title(), QStringLiteral("River walk"));
+    type(QStringLiteral("travel"));
+    QTRY_COMPARE(search->query(), QStringLiteral("travel"));
+    QCOMPARE(search->rowCount(), 1);
+    QCOMPARE(title(), QStringLiteral("River walk"));
+    type(QStringLiteral("outdoors"));
+    QTRY_COMPARE(title(), QStringLiteral("Outdoors"));
+    QTRY_VERIFY(item("searchResult") && item("searchResult")->property("canEnterGroup").toBool());
+    tap("searchResult");
+    QTRY_COMPARE(search->favoriteScope(), QStringLiteral("Outdoors"));
+    QTRY_COMPARE(search->rowCount(), 5);
+    saveScreenshot(window, QStringLiteral("phone-favorite-search.png"));
+    tap("backFavoriteScope");
+    QTRY_VERIFY(search->favoriteScope().isEmpty());
+    QCOMPARE(search->query(), QStringLiteral("outdoors"));
+    type(QStringLiteral("travel"));
+    QTRY_VERIFY(item("searchResult") && item("searchResult")->property("placeTitle").toString() == u"River walk");
+    tap("searchResult");
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
+    QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("River walk"));
+}
+
+void MapViewTest::searchesPoiCategoriesWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto poiMap = searchMap(QStringLiteral("poi_biergarten"), directory);
+    QVERIFY(poiMap.isLocalFile());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF center(13.73815, 51.04933);
+    const QList<QUrl> maps{testMap(), poiMap};
+    map->restoreMaps(maps, center, 16);
+    QTRY_COMPARE(map->openedMaps(), maps);
+    QTRY_VERIFY(QLineF(map->center(), center).length() < 0.00001);
+    auto *search = map->search();
+    QVERIFY(search->categories().size() > 5);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
+    waitForLayers(window);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        auto *item = sceneItem(window->contentItem(), name);
+        QVERIFY(item && item->isVisible());
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("searchCategories"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategory-sustenance")));
+    saveScreenshot(window, QStringLiteral("phone-search-categories.png"));
+    tap(QStringLiteral("searchCategory-sustenance"));
+    QTRY_COMPARE(search->category(), QStringLiteral("sustenance"));
+    QTRY_VERIFY(!search->busy());
+    QVERIFY(search->rowCount() > 0);
+    const auto titleRole = search->roleNames().key("placeTitle");
+    const auto hasBeerGarden = [&] {
+        for (int row = 0; row < search->rowCount(); ++row) {
+            if (search->data(search->index(row), titleRole).toString().contains(QStringLiteral("Biergarten")))
+                return true;
+        }
+        return false;
+    };
+    QVERIFY(hasBeerGarden());
+    search->setCategory(QStringLiteral("shop"));
+    QTRY_VERIFY(!search->busy());
+    QVERIFY(!hasBeerGarden());
+    search->setCategory(QStringLiteral("sustenance"));
+    search->setQuery(QStringLiteral("Biergarten"));
+    QTRY_VERIFY(!search->busy());
+    QVERIFY(hasBeerGarden());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
+    saveScreenshot(window, QStringLiteral("phone-search-category-results.png"));
+    int hoursRow = -1;
+    QString schedule;
+    for (int row = 0; row < search->rowCount(); ++row) {
+        schedule = search->osmPoi(row).value(QStringLiteral("openingHours")).toString();
+        if (!schedule.isEmpty()) {
+            hoursRow = row;
+            break;
+        }
+    }
+    QVERIFY2(hoursRow >= 0, "The Biergarten results should include a POI with opening hours");
+    auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    QVERIFY(results);
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, hoursRow), Q_ARG(int, 2)));
+    QQuickItem *result = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, result),
+                                          Q_ARG(int, hoursRow)) && result && result->isVisible());
+    const auto position = sceneCenter(result);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    QTRY_VERIFY(item(QStringLiteral("placePanel")) && item(QStringLiteral("placePanel"))->isVisible());
+    const auto hours = [&] { return item(QStringLiteral("poiOpeningHours")); };
+    QTRY_VERIFY(hours() && hours()->isVisible());
+    const auto hoursText = hours()->property("text").toString();
+    QVERIFY(hoursText.endsWith(schedule));
+    QVERIFY(hoursText.startsWith(QStringLiteral("Open now\n"))
+            || hoursText.startsWith(QStringLiteral("Closed now\n")));
+    saveScreenshot(window, QStringLiteral("phone-search-poi-opening-hours.png"));
+}
+
+void MapViewTest::storesCustomPoiFilters()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
+    MapSearch search;
+    search.setSettings(settings);
+    const QString category = QStringLiteral("sustenance");
+    const QString type = QStringLiteral("biergarten");
+    const QString title = QStringLiteral("Beer gardens");
+    const QVariantMap all{{category, QVariant::fromValue(nullptr)}};
+    QVERIFY(search.saveCustomFilter({}, title, {}, {}).isEmpty());
+    QVERIFY(search.saveCustomFilter({}, title, {}, {{category, QStringList{}}}).isEmpty());
+    QVERIFY(search.saveCustomFilter({}, title, {}, {{category, QStringList{QStringLiteral("unknown")}}}).isEmpty());
+    QVERIFY(search.saveCustomFilter({}, QStringLiteral("  "), {}, all).isEmpty());
+    QVERIFY(search.saveCustomFilter(QStringLiteral("shop"), title, {}, all).isEmpty());
+    QVERIFY(!search.removeCustomFilter(QStringLiteral("shop")));
+    const auto id = search.saveCustomFilter({}, title, {}, all);
+    QCOMPARE(id, QStringLiteral("user_beer_gardens"));
+    QVERIFY(search.customFilter(id).value(QStringLiteral("categories")).toMap().value(category).isNull());
+    const QVariantMap subset{{category, QStringList{type, type, QStringLiteral("unknown")}}};
+    QVERIFY(search.saveCustomFilter({}, title, QStringLiteral("ignored"), subset).isEmpty());
+    QCOMPARE(search.customFilter(id).value(QStringLiteral("name")).toString(), QString());
+    QCOMPARE(search.saveCustomFilter(id, title, QStringLiteral("  Am   Ufer "), subset), id);
+    QCOMPARE(search.customFilter(id).value(QStringLiteral("name")).toString(), QStringLiteral("Am Ufer"));
+    QCOMPARE(search.customFilter(id).value(QStringLiteral("categories")).toMap().value(category).toStringList(),
+             QStringList{type});
+    const QVariantMap conditions{{QStringLiteral("openNow"), true},
+                                 {QStringLiteral("attributes"), QVariantMap{
+                                     {QStringLiteral("wheelchair_accessibility"),
+                                      QStringList{QStringLiteral("wheelchair_yes"), QStringLiteral("invalid")}},
+                                     {QStringLiteral("fee"), QStringList{QStringLiteral("fee_no")}},
+                                     {QStringLiteral("invalid"), QStringList{QStringLiteral("invalid")}}}}};
+    QCOMPARE(search.saveCustomFilter(id, QStringLiteral("Riverside"), QStringLiteral("Ufer"), subset, conditions), id);
+    const auto savedConditions = search.customFilter(id).value(QStringLiteral("conditions")).toMap();
+    QVERIFY(savedConditions.value(QStringLiteral("openNow")).toBool());
+    const QVariantMap expectedAttributes{{QStringLiteral("wheelchair_accessibility"),
+                                          QStringList{QStringLiteral("wheelchair_yes")}}};
+    QCOMPARE(savedConditions.value(QStringLiteral("attributes")).toMap(), expectedAttributes);
+
+    QSettings reloadedSettings(settings.fileName(), QSettings::IniFormat);
+    MapSearch reloaded;
+    reloaded.setSettings(reloadedSettings);
+    QCOMPARE(reloaded.customFilter(id), search.customFilter(id));
+    QCOMPARE(reloaded.customFilter(id).value(QStringLiteral("title")).toString(), QStringLiteral("Riverside"));
+    reloaded.setCategory(id);
+    QCOMPARE(reloaded.category(), id);
+    reloaded.selectCategory(QStringLiteral("sustenance"));
+    reloaded.selectCategory(id);
+    reloaded.selectCategory(QStringLiteral("sustenance"));
+    QCOMPARE(reloaded.recentCategories().size(), 2);
+    QCOMPARE(reloaded.recentCategories().at(0).toMap().value(QStringLiteral("key")).toString(),
+             QStringLiteral("sustenance"));
+    reloaded.selectCategory(QStringLiteral("not-a-filter"));
+    QCOMPARE(reloaded.recentCategories().size(), 2);
+    reloadedSettings.sync();
+    QSettings recentSettings(settings.fileName(), QSettings::IniFormat);
+    MapSearch recentReload;
+    recentReload.setSettings(recentSettings);
+    QCOMPARE(recentReload.recentCategories(), reloaded.recentCategories());
+    recentReload.removeRecentCategory(QStringLiteral("missing"));
+    QCOMPARE(recentReload.recentCategories().size(), 2);
+    recentReload.removeRecentCategory(id);
+    QCOMPARE(recentReload.recentCategories().size(), 1);
+    QVERIFY(!recentReload.customFilter(id).isEmpty());
+    recentSettings.sync();
+    QSettings removedSettings(settings.fileName(), QSettings::IniFormat);
+    MapSearch removedRecent;
+    removedRecent.setSettings(removedSettings);
+    QCOMPARE(removedRecent.recentCategories(), recentReload.recentCategories());
+    recentReload.selectCategory(id);
+    recentSettings.setValue(QStringLiteral("search/historyEnabled"), false);
+    recentReload.selectCategory(QStringLiteral("shop"));
+    QCOMPARE(recentReload.recentCategories().size(), 2);
+    recentReload.clearRecentCategories();
+    QVERIFY(recentReload.recentCategories().isEmpty());
+    recentSettings.sync();
+    QSettings clearedSettings(settings.fileName(), QSettings::IniFormat);
+    MapSearch cleared;
+    cleared.setSettings(clearedSettings);
+    QVERIFY(cleared.recentCategories().isEmpty());
+    QVERIFY(!cleared.customFilter(id).isEmpty());
+    recentSettings.setValue(QStringLiteral("search/historyEnabled"), true);
+    recentReload.selectCategory(QStringLiteral("shop"));
+    QCOMPARE(recentReload.recentCategories().size(), 1);
+    reloaded.selectCategory(QStringLiteral("sustenance"));
+    reloaded.selectCategory(id);
+    reloaded.setCategory(id);
+    QVERIFY(reloaded.removeCustomFilter(id));
+    QVERIFY(reloaded.category().isEmpty());
+    MapSearch afterRemoval;
+    afterRemoval.setSettings(reloadedSettings);
+    QVERIFY(afterRemoval.customFilter(id).isEmpty());
+    QCOMPARE(afterRemoval.recentCategories().size(), 1);
+
+    QSettings blocked(QStringLiteral("/dev/null/poi.ini"), QSettings::IniFormat);
+    MapSearch writeFailed;
+    writeFailed.setSettings(blocked);
+    QVERIFY(writeFailed.saveCustomFilter({}, title, {}, all).isEmpty());
+    QVERIFY(!writeFailed.filterError().isEmpty());
+    QVERIFY(writeFailed.customFilter(id).isEmpty());
+    writeFailed.selectCategory(QStringLiteral("sustenance"));
+    QCOMPARE(writeFailed.category(), QStringLiteral("sustenance"));
+    QVERIFY(writeFailed.recentCategories().isEmpty());
+    QVERIFY(!writeFailed.filterError().isEmpty());
+    QVERIFY(!blocked.contains(QStringLiteral("search/recentPoiFilters")));
+
+    // Both stores retain their data when either half of a coupled clear fails.
+    QSettings blockedClear(QStringLiteral("/dev/null/clear.ini"), QSettings::IniFormat);
+    blockedClear.setValue(QStringLiteral("search/recentPoiFilters"), QStringList{QStringLiteral("sustenance")});
+    MapSearch blockedSearch;
+    blockedSearch.setSettings(blockedClear);
+    SearchHistory validHistory(directory.filePath(QStringLiteral("clear-history.json")), nullptr);
+    QVERIFY(validHistory.record(QStringLiteral("Place"), {}, QPointF(1, 2)));
+    QVERIFY(!blockedSearch.clearSearchHistory(&validHistory));
+    QCOMPARE(validHistory.rowCount(), 1);
+    QCOMPARE(blockedSearch.recentCategories().size(), 1);
+
+    QSettings rollbackSettings(directory.filePath(QStringLiteral("clear-rollback.ini")), QSettings::IniFormat);
+    MapSearch rollbackSearch;
+    rollbackSearch.setSettings(rollbackSettings);
+    rollbackSearch.selectCategory(QStringLiteral("sustenance"));
+    QFile corrupt(directory.filePath(QStringLiteral("corrupt-history.json")));
+    QVERIFY(corrupt.open(QIODevice::WriteOnly));
+    QCOMPARE(corrupt.write("invalid"), qint64(7));
+    corrupt.close();
+    SearchHistory corruptHistory(corrupt.fileName(), nullptr);
+    QVERIFY(!rollbackSearch.clearSearchHistory(&corruptHistory));
+    QCOMPARE(rollbackSearch.recentCategories().size(), 1);
+    QSettings rollbackReload(rollbackSettings.fileName(), QSettings::IniFormat);
+    MapSearch restoredSearch;
+    restoredSearch.setSettings(rollbackReload);
+    QCOMPARE(restoredSearch.recentCategories().size(), 1);
+    QVERIFY(corrupt.open(QIODevice::ReadOnly));
+    QCOMPARE(corrupt.readAll(), QByteArray("invalid"));
+    QVERIFY(rollbackSearch.clearSearchHistory(&validHistory));
+    QCOMPARE(validHistory.rowCount(), 0);
+    QVERIFY(rollbackSearch.recentCategories().isEmpty());
+
+    QSettings pluginSettings(directory.filePath(QStringLiteral("plugin.ini")), QSettings::IniFormat);
+    const auto pluginKey = QStringLiteral("plugin:example/food");
+    pluginSettings.setValue(QStringLiteral("search/recentPoiFilters"),
+                            QStringList{QStringLiteral("deleted-filter"), pluginKey, pluginKey,
+                                        QStringLiteral("sustenance")});
+    MapSearch latePlugin;
+    latePlugin.setSettings(pluginSettings);
+    QCOMPARE(latePlugin.recentCategories().size(), 1);
+    latePlugin.setPluginFilters(QStringLiteral("example"), {{pluginKey, {QStringLiteral("Plugin food"), {},
+        {{QStringLiteral("sustenance"), {}}}, {}}}});
+    QCOMPARE(latePlugin.recentCategories().size(), 2);
+    QCOMPARE(latePlugin.recentCategories().first().toMap().value(QStringLiteral("key")).toString(), pluginKey);
+    latePlugin.setPluginFilters(QStringLiteral("example"), {});
+    QCOMPARE(latePlugin.recentCategories().size(), 1);
+    latePlugin.clearRecentCategories();
+    latePlugin.setPluginFilters(QStringLiteral("example"), {{pluginKey, {QStringLiteral("Plugin food"), {},
+        {{QStringLiteral("sustenance"), {}}}, {}}}});
+    QVERIFY(latePlugin.recentCategories().isEmpty());
+    latePlugin.setCategory(QStringLiteral("sustenance"));
+    QVERIFY(!latePlugin.canSearchMore());
+    latePlugin.searchMore();
+    QCOMPARE(latePlugin.searchRadius(), 10000);
+}
+
+void MapViewTest::matchesCustomPoiConditions()
+{
+    OsmAnd::Amenity place(nullptr);
+    place.nativeName = QStringLiteral("Local name");
+    place.localizedNames.insert(QStringLiteral("name:de"), QStringLiteral("Deutscher Name"));
+    place.decodedValuesOverride.insert(QStringLiteral("alt_name:fr"), QStringLiteral("Ancien; Autre"));
+    place.decodedValuesOverride.insert(QStringLiteral("alt_name"), QStringLiteral("Historic"));
+    const auto details = OsmPoiEdits::details(place);
+    QVERIFY(!details.contains(QStringLiteral("contacts")));
+    place.decodedValuesOverride.insert(QStringLiteral("phone"), QStringLiteral(" +1 234 ; , 555-123 "));
+    place.decodedValuesOverride.insert(QStringLiteral("email"), QStringLiteral("a@example.org; b@example.org"));
+    place.decodedValuesOverride.insert(QStringLiteral("website"), QStringLiteral("example.org; javascript:alert(1)"));
+    const auto contacts = OsmPoiEdits::details(place).value(QStringLiteral("contacts")).toList();
+    QCOMPARE(contacts.size(), 3);
+    const auto phones = contacts.at(0).toMap().value(QStringLiteral("choices")).toList();
+    QCOMPARE(phones.size(), 2);
+    QCOMPARE(phones.at(0).toMap().value(QStringLiteral("text")).toString(), QStringLiteral("+1 234"));
+    QCOMPARE(phones.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("tel:+1234"));
+    QCOMPARE(contacts.at(1).toMap().value(QStringLiteral("choices")).toList().size(), 2);
+    QCOMPARE(OsmPoiEdits::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org")).toString(),
+             QStringLiteral("mailto:a@example.org"));
+    const auto sites = contacts.at(2).toMap().value(QStringLiteral("choices")).toList();
+    QCOMPARE(sites.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.org"));
+    QVERIFY(sites.at(1).toMap().value(QStringLiteral("url")).toString().isEmpty());
+    QVERIFY(OsmPoiEdits::contactUrl(QStringLiteral("phone"), QStringLiteral("123?x=1")).isEmpty());
+    QVERIFY(OsmPoiEdits::contactUrl(QStringLiteral("email"), QStringLiteral("a@example.org?subject=x")).isEmpty());
+    QVERIFY(OsmPoiEdits::contactUrl(QStringLiteral("website"), QStringLiteral("https://user@example.org")).isEmpty());
+    QVERIFY(OsmPoiEdits::contactUrl(QStringLiteral("website"), QStringLiteral("file:///etc/passwd")).isEmpty());
+    QCOMPARE(details.value(QStringLiteral("names")).toMap().value(QStringLiteral("de")).toString(),
+             QStringLiteral("Deutscher Name"));
+    QCOMPARE(details.value(QStringLiteral("alternateNames")).toMap().value(QStringLiteral("fr")).toString(),
+             QStringLiteral("Ancien; Autre"));
+    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Autre")));
+    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Historic")));
+    QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Missing")));
+    const QDateTime midday(QDate(2026, 11, 30), QTime(12, 0), QTimeZone::UTC);
+    const auto hours = QStringLiteral("opening_hours");
+    QVERIFY(!details.contains(QStringLiteral("openingHours")));
+    const auto weekdayHours = QStringLiteral("Mo-Fr 10:00-14:00");
+    QCOMPARE(PoiConditions::openingStatus(weekdayHours, midday), std::optional<bool>(true));
+    QCOMPARE(PoiConditions::openingStatus(weekdayHours, midday.addSecs(3 * 3600)), std::optional<bool>(false));
+    QVERIFY(!PoiConditions::openingStatus(QStringLiteral("unknown"), midday));
+    QVERIFY(!PoiConditions::openingStatus(weekdayHours, QDateTime()));
+    place.decodedValuesOverride[hours] = QStringLiteral("unknown");
+    const auto unparsed = OsmPoiEdits::details(place);
+    QCOMPARE(unparsed.value(QStringLiteral("openingHours")).toString(), QStringLiteral("unknown"));
+    QVERIFY(!unparsed.contains(QStringLiteral("openNow")));
+    place.decodedValuesOverride[hours] = QStringLiteral("24/7");
+    const auto alwaysOpen = OsmPoiEdits::details(place);
+    QCOMPARE(alwaysOpen.value(QStringLiteral("openingHours")).toString(), QStringLiteral("24/7"));
+    QCOMPARE(alwaysOpen.value(QStringLiteral("openNow")), QVariant(true));
+    place.decodedValuesOverride.remove(hours);
+    const auto wheelchair = QStringLiteral("wheelchair");
+    const auto seating = QStringLiteral("outdoor_seating");
+    PoiConditions conditions;
+    QVERIFY(conditions.matches(place, midday));
+    conditions.openNow = true;
+    QVERIFY(!conditions.matches(place, midday));
+    place.decodedValuesOverride[hours] = QStringLiteral("Mo-Fr 10:00-14:00");
+    QVERIFY(conditions.matches(place, midday));
+    QVERIFY(!conditions.matches(place, midday.addSecs(3 * 3600)));
+    QVERIFY(!conditions.matches(place, midday.addDays(5)));
+    place.decodedValuesOverride[hours] = QStringLiteral("unknown");
+    QVERIFY(!conditions.matches(place, midday));
+    conditions.openAlways = true;
+    place.decodedValuesOverride[hours] = QStringLiteral("Mo-Fr 10:00-14:00");
+    QVERIFY(!conditions.matches(place, midday));
+    place.decodedValuesOverride[hours] = QStringLiteral("Mo-Su 00:00-24:00");
+    QVERIFY(conditions.matches(place, midday));
+    place.decodedValuesOverride[hours] = QStringLiteral("24/7");
+    conditions.groups.insert(wheelchair, {
+        {QStringLiteral("wheelchair_yes"), wheelchair, QStringLiteral("yes")},
+        {QStringLiteral("wheelchair_limited"), wheelchair, QStringLiteral("limited")}});
+    conditions.groups.insert(seating, {{QStringLiteral("outdoor_seating_yes"), seating, QStringLiteral("yes")}});
+    place.decodedValuesOverride[wheelchair] = QStringLiteral("no; Limited ");
+    QVERIFY(!conditions.matches(place, midday));
+    place.decodedValuesOverride[seating] = QStringLiteral("yes");
+    QVERIFY(conditions.matches(place, midday));
+    place.decodedValuesOverride[wheelchair] = QStringLiteral("no");
+    QVERIFY(!conditions.matches(place, midday));
+    place.decodedValuesOverride[QStringLiteral("wheelchair_yes")] = QStringLiteral("yes");
+    QVERIFY(conditions.matches(place, midday));
+}
+
+void MapViewTest::editsCustomPoiFiltersWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto poiMap = searchMap(QStringLiteral("poi_biergarten"), directory);
+    QVERIFY(poiMap.isLocalFile());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
+    map->search()->setSettings(settings);
+    const QList<QUrl> maps{testMap(), poiMap};
+    map->restoreMaps(maps, {13.73815, 51.04933}, 16);
+    QTRY_COMPARE(map->openedMaps(), maps);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    tap("searchCategories");
+    QTRY_VERIFY(item("newCustomPoiFilter") && item("newCustomPoiFilter")->isVisible());
+    tap("newCustomPoiFilter");
+    QTRY_VERIFY(item("customPoiFilterTitle") && item("customPoiFilterTitle")->isVisible());
+    tap("saveCustomPoiFilter");
+    QTRY_VERIFY(!map->search()->filterError().isEmpty());
+    QVERIFY(item("customPoiFilterTitle")->setProperty("text", QStringLiteral("Beer gardens")));
+    QVERIFY(item("customPoiCategoryQuery")->setProperty("text", QStringLiteral("Food")));
+    QTRY_VERIFY(item("customPoiCategory-sustenance") && item("customPoiCategory-sustenance")->isVisible());
+    tap("customPoiCategory-sustenance");
+    QTRY_VERIFY(item("customPoiTypeQuery") && item("customPoiTypeQuery")->isVisible());
+    QTRY_VERIFY(item("confirmCustomPoiTypes") && item("confirmCustomPoiTypes")->isVisible());
+    QVERIFY(item("customPoiTypeQuery")->setProperty("text", QStringLiteral("Biergarten")));
+    QTRY_VERIFY(item("customPoiType-biergarten") && item("customPoiType-biergarten")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    saveScreenshot(window, QStringLiteral("phone-custom-poi-types.png"));
+    tap("customPoiType-biergarten");
+    QTRY_VERIFY(item("customPoiType-biergarten")->property("checked").toBool());
+    tap("confirmCustomPoiTypes");
+    QTRY_VERIFY(!item("customPoiTypeQuery") || !item("customPoiTypeQuery")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-custom-poi-filter.png"));
+    tap("saveCustomPoiFilter");
+    const auto id = QStringLiteral("user_beer_gardens");
+    QTRY_COMPARE(map->search()->category(), id);
+    QTRY_VERIFY(!map->search()->busy());
+    QVERIFY(map->search()->rowCount() > 0);
+    const auto detailRole = map->search()->roleNames().key("placeDetail");
+    const auto titleRole = map->search()->roleNames().key("placeTitle");
+    for (int row = 0; row < map->search()->rowCount(); ++row) {
+        const auto index = map->search()->index(row);
+        const auto detail = map->search()->data(index, detailRole).toString();
+        const auto title = map->search()->data(index, titleRole).toString();
+        QVERIFY(detail == QStringLiteral("Biergarten") || title == QStringLiteral("Biergarten"));
+    }
+    tap("clearPoiCategory");
+    QTRY_VERIFY(item("removeRecentPoiCategory-user_beer_gardens") && item("removeRecentPoiCategory-user_beer_gardens")->isVisible());
+    tap("removeRecentPoiCategory-user_beer_gardens");
+    QTRY_VERIFY(!item("removeRecentPoiCategory-user_beer_gardens")
+                || !item("removeRecentPoiCategory-user_beer_gardens")->isVisible());
+    QVERIFY(!map->search()->customFilter(id).isEmpty());
+    QTRY_VERIFY(item("editCustomPoiFilter-user_beer_gardens") && item("editCustomPoiFilter-user_beer_gardens")->isVisible());
+    tap("editCustomPoiFilter-user_beer_gardens");
+    QTRY_VERIFY(item("customPoiNameConstraint") && item("customPoiNameConstraint")->isVisible());
+    tap("customPoiConditions");
+    QTRY_VERIFY(item("customPoiOpenAlways") && item("customPoiOpenAlways")->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    tap("customPoiOpenAlways");
+    QTRY_VERIFY(item("customPoiOpenAlways")->property("checked").toBool());
+    auto *group = item("customPoiConditionGroup");
+    QVERIFY(group && group->isVisible());
+    const auto groups = group->property("model").toList();
+    const auto wanted = std::find_if(groups.cbegin(), groups.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("key")).toString() == QStringLiteral("wheelchair_accessibility");
+    });
+    QVERIFY(wanted != groups.cend());
+    QVERIFY(group->setProperty("currentIndex", int(wanted - groups.cbegin())));
+    QTRY_VERIFY(item("customPoiCondition-wheelchair_yes") && item("customPoiCondition-wheelchair_yes")->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    tap("customPoiCondition-wheelchair_yes");
+    QTRY_VERIFY(item("customPoiCondition-wheelchair_yes")->property("checked").toBool());
+    saveScreenshot(window, QStringLiteral("phone-custom-poi-conditions.png"));
+    tap("confirmCustomPoiConditions");
+    QTRY_VERIFY(!item("customPoiOpenAlways") || !item("customPoiOpenAlways")->isVisible());
+    tap("saveCustomPoiFilter");
+    QTRY_COMPARE(map->search()->category(), id);
+    QTRY_VERIFY(!map->search()->busy());
+    const auto conditions = map->search()->customFilter(id).value(QStringLiteral("conditions")).toMap();
+    QVERIFY(conditions.value(QStringLiteral("openAlways")).toBool());
+    QCOMPARE(conditions.value(QStringLiteral("attributes")).toMap().value(QStringLiteral("wheelchair_accessibility")).toStringList(),
+             QStringList{QStringLiteral("wheelchair_yes")});
+    QCOMPARE(map->search()->rowCount(), 0);
+    tap("clearPoiCategory");
+    QTRY_VERIFY(item("editCustomPoiFilter-user_beer_gardens") && item("editCustomPoiFilter-user_beer_gardens")->isVisible());
+    tap("editCustomPoiFilter-user_beer_gardens");
+    QTRY_VERIFY(item("customPoiNameConstraint") && item("customPoiNameConstraint")->isVisible());
+    QVERIFY(item("customPoiNameConstraint")->setProperty("text", QStringLiteral("No such Biergarten")));
+    tap("saveCustomPoiFilter");
+    QTRY_COMPARE(map->search()->category(), id);
+    QTRY_VERIFY(!map->search()->busy());
+    QCOMPARE(map->search()->rowCount(), 0);
+    tap("clearPoiCategory");
+    QTRY_VERIFY(item("removeCustomPoiFilter-user_beer_gardens") && item("removeCustomPoiFilter-user_beer_gardens")->isVisible());
+    tap("removeCustomPoiFilter-user_beer_gardens");
+    QTRY_VERIFY(item("confirmRemoveCustomPoiFilter") && item("confirmRemoveCustomPoiFilter")->isVisible());
+    tap("confirmRemoveCustomPoiFilter");
+    QTRY_VERIFY(map->search()->customFilter(id).isEmpty());
+}
+
+void MapViewTest::storesSearchHistory()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("search-history.json"));
+    const QPointF first(24.1, 56.95);
+    const QPointF second(13.738, 51.049);
+    {
+        SearchHistory history(path);
+        QCOMPARE(history.rowCount(), 0);
+        QVERIFY(!history.record(QStringLiteral("Bad coordinate"), {}, {181, 0}));
+        QVERIFY(history.record(QStringLiteral("First"), QStringLiteral("Address"), first));
+        QVERIFY(history.record(QStringLiteral("Second"), QStringLiteral("Coordinates"), second));
+        QVERIFY(history.record(QStringLiteral("First"), QStringLiteral("Address"), first));
+        QCOMPARE(history.rowCount(), 2);
+        const auto titleRole = history.roleNames().key("placeTitle");
+        QCOMPARE(history.data(history.index(0), titleRole).toString(), QStringLiteral("First"));
+        QCOMPARE(history.matching(QStringLiteral("fir")).size(), 1);
+        QCOMPARE(history.matching(QStringLiteral("FIR")).constFirst().toMap().value(QStringLiteral("location")).toPointF(), first);
+        QVERIFY(history.matching(QStringLiteral("irs")).isEmpty());
+        QVERIFY(history.matching(QStringLiteral(" ")).isEmpty());
+        QVERIFY(history.record(QStringLiteral("First avenue"), {}, second));
+        QVERIFY(history.record(QStringLiteral("First"), QStringLiteral("Address"), first));
+        const auto matches = history.matching(QStringLiteral("first"));
+        QCOMPARE(matches.size(), 2);
+        QCOMPARE(matches.first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("First"));
+        int avenueRow = -1;
+        for (int row = 0; row < history.rowCount(); ++row)
+            if (history.data(history.index(row), titleRole).toString() == QStringLiteral("First avenue"))
+                avenueRow = row;
+        QVERIFY(history.remove(avenueRow));
+    }
+
+    SearchHistory restored(path);
+    QCOMPARE(restored.rowCount(), 2);
+    const auto locationRole = restored.roleNames().key("placeLocation");
+    QCOMPARE(restored.data(restored.index(0), locationRole).toPointF(), first);
+    QVERIFY(restored.remove(0));
+    SearchHistory afterRemoval(path);
+    QCOMPARE(afterRemoval.rowCount(), 1);
+    QCOMPARE(afterRemoval.data(afterRemoval.index(0), locationRole).toPointF(), second);
+
+    QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
+    SearchHistory withSettings(path, &settings);
+    QVERIFY(withSettings.enabled());
+    withSettings.setEnabled(false);
+    QVERIFY(withSettings.matching(QStringLiteral("second")).isEmpty());
+    QVERIFY(withSettings.record(QStringLiteral("Ignored"), {}, first));
+    QCOMPARE(withSettings.count(), 1);
+    SearchHistory disabled(path, &settings);
+    QVERIFY(!disabled.enabled());
+    QVERIFY(QFile::rename(path, path + QStringLiteral(".saved")));
+    QVERIFY(QDir().mkdir(path));
+    QVERIFY(!disabled.clear());
+    QCOMPARE(disabled.count(), 1);
+    QVERIFY(!disabled.error().isEmpty());
+    QVERIFY(QDir().rmdir(path));
+    QVERIFY(QFile::rename(path + QStringLiteral(".saved"), path));
+    QVERIFY(disabled.clear());
+    QCOMPARE(disabled.count(), 0);
+    QVERIFY(disabled.error().isEmpty());
+    SearchHistory afterClear(path, &settings);
+    QCOMPARE(afterClear.count(), 0);
+    QVERIFY(!afterClear.enabled());
+
+    SearchHistory batch(directory.filePath(QStringLiteral("batch.json")));
+    QVERIFY(batch.record(QStringLiteral("A"), {}, first));
+    QVERIFY(batch.record(QStringLiteral("B"), {}, second));
+    QVERIFY(batch.record(QStringLiteral("C"), {}, {10, 20}));
+    QVERIFY(!batch.removeSelected({}));
+    QVERIFY(!batch.removeSelected({0, 0}));
+    QVERIFY(!batch.removeSelected({0, 9}));
+    QCOMPARE(batch.count(), 3);
+    const auto batchPath = directory.filePath(QStringLiteral("batch.json"));
+    QVERIFY(QFile::rename(batchPath, batchPath + QStringLiteral(".saved")));
+    QVERIFY(QDir().mkdir(batchPath));
+    QVERIFY(!batch.removeSelected({0, 2}));
+    QCOMPARE(batch.count(), 3);
+    QVERIFY(!batch.error().isEmpty());
+    QVERIFY(QDir().rmdir(batchPath));
+    QVERIFY(QFile::rename(batchPath + QStringLiteral(".saved"), batchPath));
+    QVERIFY(batch.removeSelected({0, 2}));
+    QCOMPARE(batch.count(), 1);
+    SearchHistory batchRestored(directory.filePath(QStringLiteral("batch.json")));
+    QCOMPARE(batchRestored.count(), 1);
+    const auto titleRole = batch.roleNames().key("placeTitle");
+    QCOMPARE(batchRestored.data(batchRestored.index(0), titleRole).toString(),
+             batch.data(batch.index(0), titleRole).toString());
+}
+
+void MapViewTest::reopensSearchHistoryWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("search-history.json")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    map->search()->clearRecentCategories();
+
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        auto *item = sceneItem(window->contentItem(), name);
+        QVERIFY(item && item->isVisible());
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    const auto openSearch = [window] {
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryTab")));
+        waitForLayers(window);
+    };
+    openSearch();
+    map->search()->setQuery(QStringLiteral("56.95, 24.1"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
+    tap(QStringLiteral("searchResult"));
+    QTRY_COMPARE(history.rowCount(), 1);
+    waitForLayers(window);
+
+    openSearch();
+    tap(QStringLiteral("searchHistoryTab"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryEntry")));
+    saveScreenshot(window, QStringLiteral("phone-search-history.png"));
+    tap(QStringLiteral("searchHistoryEntry"));
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("searchHistoryEntry")));
+    QCOMPARE(history.rowCount(), 1);
+    auto *historyPanel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(historyPanel);
+    QVERIFY(historyPanel->property("historical").toBool());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("historyPlaceWarning")));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("historyPlaceWarning"))->isVisible());
+    QCOMPARE(historyPanel->property("detail").toString(), history.data(history.index(0),
+             history.roleNames().key("placeDetail")).toString());
+    waitForLayers(window);
+
+    openSearch();
+    map->search()->setQuery(QStringLiteral("56.95"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    tap(QStringLiteral("matchingSearchHistoryEntry"));
+    QTRY_COMPARE(history.rowCount(), 1);
+    QVERIFY(historyPanel->property("historical").toBool());
+    QCOMPARE(historyPanel->property("detail").toString(), history.data(history.index(0),
+             history.roleNames().key("placeDetail")).toString());
+    waitForLayers(window);
+
+    openSearch();
+    tap(QStringLiteral("searchHistoryTab"));
+    QVERIFY(history.record(QStringLiteral("A second place"), {}, {24.2, 56.9}));
+    QCOMPARE(history.rowCount(), 2);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("removeSearchHistoryEntry")));
+    tap(QStringLiteral("removeSearchHistoryEntry"));
+    QTRY_COMPARE(history.rowCount(), 1);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    tap(QStringLiteral("openSearchHistorySettings"));
+    QTRY_VERIFY(item("searchHistoryEnabled") && item("searchHistoryEnabled")->isVisible());
+    tap(QStringLiteral("searchHistoryEnabled"));
+    QTRY_VERIFY(!history.enabled());
+    tap(QStringLiteral("closeSearchHistorySettings"));
+    QTRY_VERIFY(item("searchPlaceholder") && item("searchPlaceholder")->isVisible());
+    QTRY_COMPARE(item("searchResults")->property("count").toInt(), 0);
+    QCOMPARE(item("searchPlaceholder")->property("text").toString(), QStringLiteral("Search history is disabled"));
+    QVERIFY(history.record(QStringLiteral("Ignored"), {}, {0, 0}));
+    QCOMPARE(history.count(), 1);
+    tap(QStringLiteral("openSearchHistorySettings"));
+    QTRY_VERIFY(item("searchHistoryEnabled") && item("searchHistoryEnabled")->isVisible());
+    tap(QStringLiteral("searchHistoryEnabled"));
+    QTRY_VERIFY(history.enabled());
+    map->search()->selectCategory(QStringLiteral("sustenance"));
+    QCOMPARE(map->search()->recentCategories().size(), 1);
+    tap(QStringLiteral("clearSearchHistory"));
+    QTRY_VERIFY(item("cancelClearSearchHistory") && item("cancelClearSearchHistory")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-clear-search-history.png"));
+    tap(QStringLiteral("cancelClearSearchHistory"));
+    QTRY_VERIFY(!item("cancelClearSearchHistory") || !item("cancelClearSearchHistory")->isVisible());
+    QCOMPARE(history.count(), 1);
+    QCOMPARE(map->search()->recentCategories().size(), 1);
+    tap(QStringLiteral("clearSearchHistory"));
+    QTRY_VERIFY(item("confirmClearSearchHistory") && item("confirmClearSearchHistory")->isVisible());
+    tap(QStringLiteral("confirmClearSearchHistory"));
+    QTRY_COMPARE(history.count(), 0);
+    QVERIFY(map->search()->recentCategories().isEmpty());
+    QTRY_VERIFY(item("searchPlaceholder") && item("searchPlaceholder")->isVisible());
+    map->search()->selectCategory(QStringLiteral("shop"));
+    QCOMPARE(map->search()->recentCategories().size(), 1);
+    tap(QStringLiteral("openSearchHistorySettings"));
+    QTRY_VERIFY(item("clearSearchHistory") && item("clearSearchHistory")->isEnabled());
+    tap(QStringLiteral("clearSearchHistory"));
+    QTRY_VERIFY(item("confirmClearSearchHistory") && item("confirmClearSearchHistory")->isVisible());
+    tap(QStringLiteral("confirmClearSearchHistory"));
+    QTRY_VERIFY(map->search()->recentCategories().isEmpty());
+    tap(QStringLiteral("searchCategories"));
+    map->search()->selectCategory(QStringLiteral("sustenance"));
+    QTRY_VERIFY(!map->search()->busy());
+    QTRY_VERIFY(item("searchMorePlaces") && item("searchMorePlaces")->isVisible());
+    QCOMPARE(map->search()->searchRadius(), 10000);
+    tap(QStringLiteral("searchMorePlaces"));
+    QCOMPARE(map->search()->searchRadius(), 20000);
+    QTRY_VERIFY(!map->search()->busy());
+    map->search()->setQuery(QStringLiteral("cafe"));
+    QCOMPARE(map->search()->searchRadius(), 10000);
+    map->search()->setQuery(QStringLiteral("unlikely nonexistent place name 12345"));
+    QTRY_VERIFY(!map->search()->busy());
+    QTRY_VERIFY(item("searchMoreEmptyMessage") && item("searchMoreEmptyMessage")->isVisible());
+    QVERIFY(item("searchMorePlaces")->isVisible());
+    QVERIFY(!item("searchPlaceholder")->isVisible());
+}
+
+void MapViewTest::browsesOfflineAddressesWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("100_bridge_street"), directory);
+    QVERIFY(file.isLocalFile());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QList<QUrl> maps{testMap(), file};
+    map->restoreMaps(maps, QPointF(-70.46783, 43.75258), 16);
+    QTRY_COMPARE(map->openedMaps(), maps);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchAddress")));
+    waitForLayers(window);
+
+    auto *search = map->search();
+    QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
+    search->setSettings(settings);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        auto *item = sceneItem(window->contentItem(), name);
+        QVERIFY(item && item->isVisible());
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    const auto titleRole = search->roleNames().key("placeTitle");
+    const auto firstTitle = [search, titleRole] { return search->data(search->index(0), titleRole).toString(); };
+    tap(QStringLiteral("searchAddress"));
+    QTRY_COMPARE(search->addressMode(), MapSearch::Address);
+    QTRY_VERIFY(!search->busy());
+    QVERIFY(search->rowCount() > 0);
+    QVERIFY(search->rowCount() <= 15);
+    saveScreenshot(window, QStringLiteral("phone-search-address.png"));
+
+    tap(QStringLiteral("searchByPostcode"));
+    QTRY_COMPARE(search->addressMode(), MapSearch::Postcode);
+    QVERIFY(!search->busy());
+    QCOMPARE(search->rowCount(), 0);
+    search->setQuery(QStringLiteral("Westbrook"));
+    QTRY_VERIFY(!search->busy());
+    QCOMPARE(search->rowCount(), 0);
+    tap(QStringLiteral("backAddressScope"));
+    QTRY_COMPARE(search->addressMode(), MapSearch::Address);
+    tap(QStringLiteral("searchByCity"));
+    QTRY_COMPARE(search->addressMode(), MapSearch::City);
+    search->setQuery(QStringLiteral("Westbrook"));
+    QTRY_VERIFY(!search->busy());
+    QCOMPARE(firstTitle(), QStringLiteral("Westbrook"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
+    tap(QStringLiteral("searchResult"));
+    QTRY_COMPARE(search->addressScope(), QStringLiteral("Westbrook"));
+    QCOMPARE(search->lastCityName(), QStringLiteral("Westbrook"));
+    MapSearch reopened;
+    reopened.setSettings(settings);
+    QCOMPARE(reopened.lastCityName(), QStringLiteral("Westbrook"));
+
+    tap(QStringLiteral("searchAddress"));
+    QTRY_COMPARE(search->addressMode(), MapSearch::Address);
+    tap(QStringLiteral("searchLastCity"));
+    QTRY_COMPARE(search->addressScope(), QStringLiteral("Westbrook"));
+    QTRY_VERIFY(!search->busy());
+    QVERIFY(search->rowCount() > 0);
+    search->setQuery(QStringLiteral("Bridge Street"));
+    QTRY_VERIFY(!search->busy());
+    QCOMPARE(firstTitle(), QStringLiteral("Bridge Street"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
+    tap(QStringLiteral("searchResult"));
+    QTRY_COMPARE(search->addressScope(), QStringLiteral("Bridge Street"));
+    search->setQuery(QStringLiteral("100"));
+    QTRY_VERIFY(!search->busy());
+    QCOMPARE(firstTitle(), QStringLiteral("100"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchResult")));
+    saveScreenshot(window, QStringLiteral("phone-search-house.png"));
+    tap(QStringLiteral("searchResult"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+}
+
+void MapViewTest::searchesFullOfflineAddressWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("100_bridge_street"), directory);
+    QVERIFY(file.isLocalFile());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QList<QUrl> maps{testMap(), file};
+    map->restoreMaps(maps, QPointF(-70.46783, 43.75258), 16);
+    QTRY_COMPARE(map->openedMaps(), maps);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+
+    auto *touch = QTest::createTouchDevice();
+    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    const auto queryCenter = sceneCenter(query);
+    QTest::touchEvent(window, touch).press(0, queryCenter, window);
+    QTest::touchEvent(window, touch).release(0, queryCenter, window);
+    QTRY_VERIFY(query->hasActiveFocus());
+    for (const auto character : QStringLiteral("100 BRIDGE STREET WESTBROOK"))
+        QTest::keyClick(window, character.toLatin1());
+    auto *search = map->search();
+    QCOMPARE(search->query().toLower(), QStringLiteral("100 bridge street westbrook"));
+    QTRY_VERIFY(!search->busy());
+    const auto titleRole = search->roleNames().key("placeTitle");
+    const auto detailRole = search->roleNames().key("placeDetail");
+    const auto first = [&] { return search->data(search->index(0), titleRole).toString(); };
+    QCOMPARE(first(), QStringLiteral("100"));
+    QCOMPARE(search->data(search->index(0), detailRole).toString(), QStringLiteral("Bridge Street, Westbrook"));
+
+    search->setQuery(QStringLiteral("Westbrook, Bridge Street 100"));
+    QTRY_VERIFY(!search->busy());
+    QCOMPARE(first(), QStringLiteral("100"));
+    QCOMPARE(search->data(search->index(0), detailRole).toString(), QStringLiteral("Bridge Street, Westbrook"));
+
+    search->setQuery(QStringLiteral("999999 Bridge Street Westbrook"));
+    QTRY_VERIFY(!search->busy());
+    QCOMPARE(first(), QStringLiteral("Bridge Street"));
+    QCOMPARE(search->data(search->index(0), detailRole).toString(), QStringLiteral("Westbrook"));
+
+    search->setQuery(QStringLiteral("100 Bridge Street Westbrook"));
+    QTRY_VERIFY(!search->busy());
+    const auto firstRow = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchResult")); };
+    QTRY_VERIFY(firstRow() && firstRow()->isVisible());
+    QTRY_COMPARE(firstRow()->property("placeTitle").toString(), QStringLiteral("100"));
+    saveScreenshot(window, QStringLiteral("phone-search-full-address.png"));
+    const auto position = sceneCenter(firstRow());
+    const auto location = firstRow()->property("placeLocation").toPointF();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+}
+
+void MapViewTest::searchesOfflinePostcodes()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("saintLys"), directory);
+    QVERIFY(file.isLocalFile());
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    QVERIFY(collection->addFile(file.toLocalFile()) >= 0);
+    MapSearch search;
+    search.setCenter(QPointF(1.1775204, 43.51404));
+    search.setCollection(collection);
+    search.browseAddresses(MapSearch::Postcode);
+    search.setQuery(QStringLiteral("31470"));
+    QTRY_VERIFY(!search.busy());
+    const auto title = search.roleNames().key("placeTitle");
+    const auto detail = search.roleNames().key("placeDetail");
+    QCOMPARE(search.data(search.index(0), title).toString(), QStringLiteral("31470"));
+    QCOMPARE(search.data(search.index(0), detail).toString(), QStringLiteral("Postcode"));
+    QVERIFY(search.enterAddress(0));
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.addressScope(), QStringLiteral("31470"));
+    QVERIFY(search.rowCount() > 0);
+}
+
+void MapViewTest::selectsMapPoiWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto poiMap = searchMap(QStringLiteral("poi_biergarten"), directory);
+    QVERIFY(poiMap.isLocalFile());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QList<QUrl> maps{testMap(), poiMap};
+    map->restoreMaps(maps, QPointF(13.73815, 51.04933), 17);
+    QTRY_COMPARE(map->openedMaps(), maps);
+    map->search()->setQuery(QStringLiteral("Biergarten"));
+    QTRY_VERIFY(!map->search()->busy());
+    QVERIFY(map->search()->rowCount() > 0);
+    const auto locationRole = map->search()->roleNames().key("placeLocation");
+    const auto location = map->search()->data(map->search()->index(0), locationRole).toPointF();
+    map->showPlace(location);
+    map->clearSelectedPlace();
+    QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
+
+    QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
+    MapSession session(*map, settings);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
+    waitForLayers(window);
+    auto *category = sceneItem(window->contentItem(), QStringLiteral("poiCategory-sustenance"));
+    QVERIFY(category && category->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(sceneCenter(category));
+    QTRY_COMPARE(map->poiCategories(), QStringList{QStringLiteral("sustenance")});
+    QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
+    auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+    waitForLayers(window);
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(panel);
+    QSignalSpy poiSelected(map, &MapView::poiSelected);
+    QTRY_VERIFY_WITH_TIMEOUT(([&] {
+        if (poiSelected.isEmpty())
+            tap(sceneCenter(map));
+        return !poiSelected.isEmpty();
+    }()), 5000);
+    QTRY_VERIFY(panel->isVisible());
+    const auto name = sceneItem(panel, QStringLiteral("placeName"))->property("text").toString();
+    const auto description = name + QStringLiteral(" / ") + panel->property("detail").toString();
+    QVERIFY2(name.contains(QStringLiteral("Biergarten"), Qt::CaseInsensitive), qPrintable(description));
+    QVERIFY(QLineF(panel->property("location").toPointF(), location).length() < 0.00005);
+    saveScreenshot(window, QStringLiteral("phone-map-poi.png"));
+}

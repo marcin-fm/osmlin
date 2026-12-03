@@ -1,0 +1,239 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "settings/ApplicationProfiles.h"
+#include "places/Favorites.h"
+#include "map/MapView.h"
+#include "MapViewTest.h"
+#include "routing/RouteAlarm.h"
+#include "routing/RoutePlaces.h"
+#include "routing/RoutePlanner.h"
+#include "routing/RouteProximity.h"
+#include "mapview/TestSupport.h"
+
+#include <QGeoCoordinate>
+#include <OsmAndCore/GpxDocument.h>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <limits>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::showsFollowedTrackWaypoints()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.01, 0.02}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    for (const auto &value : QList<QPair<QString, QPointF>>{
+             {QStringLiteral("Rest"), {0.005, 0.0001}},
+             {QStringLiteral("Far"), {0.005, 0.1}}}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->name = value.first;
+        point->position = {value.second.y(), value.second.x()};
+        document->points.append(point);
+    }
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Rest"));
+    QVERIFY(places.places().first().toMap().value(QStringLiteral("waypoint")).toBool());
+    places.dismiss(0);
+    QVERIFY(places.places().isEmpty());
+    places.setShowWaypoints(false);
+    RoutePlaces restored(settings, profiles, favorites);
+    restored.setPlanner(&planner);
+    QVERIFY(!restored.showWaypoints());
+    QVERIFY(restored.places().isEmpty());
+    restored.setShowWaypoints(true);
+    QCOMPARE(restored.places().size(), 1);
+    planner.clear();
+    QVERIFY(restored.places().isEmpty());
+}
+
+void MapViewTest::recognizesRouteAlarms()
+{
+    using RouteProvider::AlarmType;
+    using RouteProvider::pointAlarm;
+    QVERIFY(pointAlarm("highway", "speed_camera") == AlarmType::SpeedCamera);
+    QVERIFY(pointAlarm("highway", "stop") == AlarmType::Stop);
+    QVERIFY(pointAlarm("enforcement", "traffic_signals") == AlarmType::RedLightCamera);
+    QVERIFY(pointAlarm("barrier", "toll_booth") == AlarmType::TollBooth);
+    QVERIFY(pointAlarm("barrier", "border_control") == AlarmType::BorderControl);
+    QVERIFY(pointAlarm("traffic_calming", "hump") == AlarmType::TrafficCalming);
+    QVERIFY(pointAlarm("hazard", "animal_crossing") == AlarmType::Hazard);
+    QVERIFY(pointAlarm("railway", "level_crossing") == AlarmType::RailwayCrossing);
+    QVERIFY(pointAlarm("crossing", "uncontrolled") == AlarmType::PedestrianCrossing);
+    QVERIFY(!pointAlarm("railway", "crossing"));
+    QVERIFY(!pointAlarm("traffic_calming", "island"));
+    QVERIFY(!pointAlarm("traffic_calming", "choked_island"));
+    QVERIFY(!pointAlarm("traffic_calming", "painted_island"));
+    QVERIFY(!RouteProvider::alarmName(AlarmType::Tunnel).isEmpty());
+}
+
+void MapViewTest::findsFavoritesNearRoute()
+{
+    const QList<QPointF> route{{0, 0}, {0.01, 0}, {0.02, 0}};
+    const QList<RouteProximity::Place> places{
+        {QStringLiteral("Second"), {}, {0.015, 0.0001}},
+        {QStringLiteral("Far away"), {}, {0.005, 0.01}},
+        {QStringLiteral("First right"), {}, {0.005, -0.0002}},
+        {QStringLiteral("First left"), {}, {0.004, 0.0003}},
+        {QStringLiteral("Invalid"), {}, {0.005, 100}},
+    };
+    const auto matches = RouteProximity::find(route, places, 50);
+    QCOMPARE(matches.size(), 3);
+    QCOMPARE(matches.at(0).place.title, QStringLiteral("First right"));
+    QCOMPARE(matches.at(0).routeIndex, 1);
+    QVERIFY(matches.at(0).right);
+    QVERIFY(qAbs(matches.at(0).deviation - 22.2) < 0.5);
+    QCOMPARE(matches.at(1).place.title, QStringLiteral("First left"));
+    QVERIFY(!matches.at(1).right);
+    QCOMPARE(matches.at(2).routeIndex, 2);
+    QVERIFY(RouteProximity::find(route, places, -1).isEmpty());
+
+    const QList<QPointF> dateline{{179.99, 0}, {-179.99, 0}};
+    const auto crossing = RouteProximity::find(
+        dateline, {{QStringLiteral("Dateline"), {}, {179.999, -0.0002}}}, 50);
+    QCOMPARE(crossing.size(), 1);
+    QVERIFY(crossing.first().right);
+    QVERIFY(qAbs(crossing.first().deviation - 22.2) < 0.5);
+}
+
+void MapViewTest::handlesDegenerateRouteLegs()
+{
+    const QList<QPointF> route{{10, 20}, {10, 20}, {10, 20.005}};
+    const QList<RouteProximity::Place> places{
+        {QStringLiteral("Repeated vertex"), {}, {10, 20}},
+        {QStringLiteral("Later leg"), {}, {10, 20.0025}},
+    };
+
+    const auto matches = RouteProximity::find(route, places, 1);
+    QCOMPARE(matches.size(), 2);
+    QCOMPARE(matches.at(0).place.title, QStringLiteral("Repeated vertex"));
+    QCOMPARE(matches.at(0).routeIndex, 1);
+    QCOMPARE(matches.at(0).deviation, 0.0);
+    QVERIFY(!matches.at(0).right);
+    QCOMPARE(matches.at(1).place.title, QStringLiteral("Later leg"));
+    QCOMPARE(matches.at(1).routeIndex, 2);
+    QCOMPARE(matches.at(1).deviation, 0.0);
+    QVERIFY(!matches.at(1).right);
+
+    QVERIFY(RouteProximity::find({{10, 20}}, places, 1).isEmpty());
+    QVERIFY(RouteProximity::find(route, places, std::numeric_limits<double>::quiet_NaN()).isEmpty());
+}
+
+void MapViewTest::showsFavoritesAlongRouteWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390},
+                                 {QStringLiteral("height"), 720},
+                                 {QStringLiteral("routePlaces"), QVariant::fromValue(&places)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF start(24.159547, 56.92607);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    map->restoreMaps({fixture}, start, 17);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    auto *planner = map->routePlanner();
+    places.setPlanner(planner);
+    places.setSearch(map->search());
+    planner->begin();
+    planner->choosePoint(start);
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    QVERIFY(planner->points().size() > 2);
+    const auto location = planner->points().at(planner->points().size() / 2);
+    QVERIFY(favorites.add(QStringLiteral("Rest stop"), {}, location));
+    QVERIFY(favorites.add(QStringLiteral("Outside radius"), {}, {24.28, 57.1}));
+    QCOMPARE(places.radius(), 500);
+    places.setRadius(10);
+    QCOMPARE(places.radius(), 500);
+    QVERIFY(places.showAlarms());
+    places.setShowAlarms(false);
+    QVERIFY(places.places().isEmpty());
+
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QVERIFY(!window->grabWindow().isNull());
+    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    tap(item("routeOptions"));
+    QTRY_VERIFY(item("showAlongRoute") && item("showAlongRoute")->isVisible());
+    waitForLayers(window);
+    tap(item("showAlongRoute"));
+    QTRY_VERIFY(item("showFavoritesAlongRoute") && item("showFavoritesAlongRoute")->isVisible());
+    waitForLayers(window);
+    QTRY_VERIFY(item("showAlarmsAlongRoute") && item("showAlarmsAlongRoute")->isVisible());
+    tap(item("showAlarmsAlongRoute"));
+    QTRY_VERIFY(places.showAlarms());
+    tap(item("showAlarmsAlongRoute"));
+    QTRY_VERIFY(!places.showAlarms());
+    tap(item("showFavoritesAlongRoute"));
+    QTRY_VERIFY(places.showFavorites());
+    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Rest stop"));
+    QTRY_VERIFY(item("routeFavorite-0") && item("routeFavorite-0")->isVisible());
+    if (const auto output = qEnvironmentVariable("OSMLIN_TEST_SCREENSHOTS"); !output.isEmpty())
+        QVERIFY(window->grabWindow().save(output + QStringLiteral("/phone-favorites-along-route.png")));
+    QTRY_VERIFY(item("dismissRouteFavorite-0") && item("dismissRouteFavorite-0")->isVisible());
+    QTRY_VERIFY(item("dismissRouteFavorite-0")->width() > 0
+                && item("dismissRouteFavorite-0")->height() > 0);
+    tap(item("dismissRouteFavorite-0"));
+    QTRY_VERIFY(places.places().isEmpty());
+    RoutePlaces restored(settings, profiles, favorites);
+    restored.setPlanner(planner);
+    QVERIFY(restored.showFavorites());
+    QVERIFY(!restored.showAlarms());
+    QCOMPARE(restored.places().size(), 1);
+
+    QTRY_VERIFY(item("routePoiFilter") && item("routePoiFilter")->isVisible());
+    tap(item("routePoiFilter"));
+    QTRY_VERIFY(item("routePoiFilter-sustenance") && item("routePoiFilter-sustenance")->isVisible());
+    tap(item("routePoiFilter-sustenance"));
+    QTRY_COMPARE(places.poiFilter(), QStringLiteral("sustenance"));
+    QTRY_VERIFY(!places.poiBusy());
+    QCOMPARE(places.poiRadius(), 100);
+    QTRY_VERIFY(item("routePoiRadius") && item("routePoiRadius")->isVisible());
+    restored.setSearch(map->search());
+    QCOMPARE(restored.poiFilter(), QStringLiteral("sustenance"));
+    if (const auto output = qEnvironmentVariable("OSMLIN_TEST_SCREENSHOTS"); !output.isEmpty())
+        QVERIFY(window->grabWindow().save(output + QStringLiteral("/phone-pois-along-route.png")));
+}

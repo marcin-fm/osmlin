@@ -1,0 +1,2704 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "Tracks.h"
+#include "TrackWaypoints.h"
+#include "TrackSegments.h"
+#include "TrackFilter.h"
+#include "TrackActivity.h"
+#include "TrackOrganization.h"
+
+#include <OsmAndCore/GpxDocument.h>
+#include <OsmAndCore/SimpleQueryController.h>
+#include <OsmAndCore/Utilities.h>
+#include <GeographicLib/Geodesic.hpp>
+
+#include <QBuffer>
+#include <QColor>
+#include <QCryptographicHash>
+#include <QtConcurrentRun>
+#include <QDate>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLocale>
+#include <QMetaEnum>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QSettings>
+#include <QSet>
+#include <QTemporaryDir>
+#include <QTemporaryFile>
+#include <QTimeZone>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <limits>
+#include <optional>
+#include <utility>
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+namespace {
+// Unlike QDir::rename on Unix, RENAME_NOREPLACE cannot replace an empty
+// directory created by another process between a check and the rename.
+bool renameFolderWithoutReplacement(const QString &source, const QString &destination)
+{
+    const auto from = QFile::encodeName(source);
+    const auto to = QFile::encodeName(destination);
+    return syscall(SYS_renameat2, AT_FDCWD, from.constData(), AT_FDCWD, to.constData(),
+                   RENAME_NOREPLACE) == 0;
+}
+
+bool copyGpx(const QString &sourcePath, const QString &destinationPath)
+{
+    QFile source(sourcePath);
+    QSaveFile destination(destinationPath);
+    if (!source.open(QIODevice::ReadOnly) || !destination.open(QIODevice::WriteOnly))
+        return false;
+    while (!source.atEnd()) {
+        const auto bytes = source.read(64 * 1024);
+        if (bytes.isEmpty() || destination.write(bytes) != bytes.size())
+            return false;
+    }
+    return destination.commit();
+}
+
+bool validPathName(const QString &name)
+{
+    static const QRegularExpression illegal(QStringLiteral(R"([/\\:*?"<>|\p{Cc}])"));
+    return !name.isEmpty() && !name.startsWith(u'.') && !name.endsWith(u' ') && !illegal.match(name).hasMatch();
+}
+
+QString trackStem(const QString &name)
+{
+    auto stem = name.trimmed();
+    if (stem.endsWith(QStringLiteral(".gpx"), Qt::CaseInsensitive))
+        stem.chop(4);
+    return validPathName(stem) ? stem : QString();
+}
+
+QString parentFolder(const QString &path)
+{
+    const auto separator = path.lastIndexOf(u'/');
+    return separator < 0 ? QString() : path.left(separator);
+}
+
+QString childPath(const QString &folder, const QString &name)
+{
+    return folder.isEmpty() ? name : folder + u'/' + name;
+}
+
+quint32 gpxColor(const OsmAnd::GpxExtensions &extensions, quint32 fallback)
+{
+    const auto value = extensions.getValues().value(QStringLiteral("color")).toString();
+    return OsmAnd::Utilities::parseColor(value, OsmAnd::ColorARGB(fallback)).argb;
+}
+
+using Gpx = OsmAnd::GpxDocument;
+const auto creationDate = QStringLiteral("creation_date");
+const auto visitedDate = QStringLiteral("visited_date");
+const auto splitTypeKey = QStringLiteral("type");
+const auto splitIntervalKey = QStringLiteral("interval");
+const auto distanceSplit = QStringLiteral("distance");
+const auto timeSplit = QStringLiteral("time");
+const auto slopeSplit = QStringLiteral("uphill_downhill");
+const auto noSplit = QStringLiteral("no_split");
+const auto sortModeKey = QStringLiteral("sortMode");
+
+std::optional<TrackFilter::Options> gpsFilterOptions(const QVariantMap &input)
+{
+    TrackFilter::Options options;
+    bool valid = false;
+    const auto smoothing = input.value(QStringLiteral("smoothing"), 0).toDouble(&valid);
+    if (!valid || !std::isfinite(smoothing) || smoothing < 0 || smoothing > 100 || std::floor(smoothing) != smoothing)
+        return {};
+    options.smoothingMeters = int(smoothing);
+
+    const auto getRange = [&input](const QString &key, std::optional<TrackFilter::Range> &range) {
+        if (!input.contains(key))
+            return true;
+        const auto bounds = input.value(key).toList();
+        if (bounds.size() != 2)
+            return false;
+        bool minimumOk = false;
+        bool maximumOk = false;
+        const double minimum = bounds.at(0).toDouble(&minimumOk);
+        const double maximum = bounds.at(1).toDouble(&maximumOk);
+        if (!minimumOk || !maximumOk || !std::isfinite(minimum) || !std::isfinite(maximum) || maximum < minimum)
+            return false;
+        range = TrackFilter::Range{minimum, maximum};
+        return true;
+    };
+    if (!getRange(QStringLiteral("speed"), options.speed)
+        || !getRange(QStringLiteral("altitude"), options.altitude)
+        || (options.speed && options.speed->minimum < 0))
+        return {};
+
+    if (input.contains(QStringLiteral("hdop"))) {
+        const double hdop = input.value(QStringLiteral("hdop")).toDouble(&valid);
+        if (!valid || !std::isfinite(hdop) || hdop < 0)
+            return {};
+        options.maximumHdop = hdop;
+    }
+    return options;
+}
+
+QString smartSortKey(Tracks::SortScope scope, const QString &organization, const QString &group)
+{
+    const auto scopeKey = QString::fromLatin1(QMetaEnum::fromType<Tracks::SortScope>().valueToKey(int(scope)));
+    if (group.isEmpty())
+        return scopeKey;
+    // Include the organizer type; the same key can identify unrelated groups.
+    return QString::fromUtf8(QJsonDocument(QJsonArray{scopeKey, organization, group}).toJson(QJsonDocument::Compact));
+}
+
+qint64 lastPointTime(const QList<OsmAnd::Ref<Gpx::WptPt>> &points)
+{
+    for (auto point = points.crbegin(); point != points.crend(); ++point) {
+        if ((*point)->timestamp.isValid() && (*point)->timestamp.toMSecsSinceEpoch() > 0)
+            return (*point)->timestamp.toMSecsSinceEpoch();
+    }
+    return 0;
+}
+
+qint64 creationTime(const Gpx &document)
+{
+    if (document.metadata && document.metadata->timestamp.isValid()
+        && document.metadata->timestamp.toMSecsSinceEpoch() > 0) {
+        return document.metadata->timestamp.toMSecsSinceEpoch();
+    }
+    for (auto track = document.tracks.crbegin(); track != document.tracks.crend(); ++track) {
+        const auto &segments = (*track)->segments;
+        for (auto segment = segments.crbegin(); segment != segments.crend(); ++segment) {
+            if (const auto time = lastPointTime((*segment)->points); time > 0)
+                return time;
+        }
+    }
+    for (auto route = document.routes.crbegin(); route != document.routes.crend(); ++route) {
+        if (const auto time = lastPointTime((*route)->points); time > 0)
+            return time;
+    }
+    return lastPointTime(document.points);
+}
+
+QVariantMap validatedSplitOptions(const QString &type, double interval)
+{
+    if (type == noSplit || type == slopeSplit)
+        return {{splitTypeKey, type}, {splitIntervalKey, 0}};
+    if (!std::isfinite(interval) || interval < 1
+        || (type != distanceSplit && (type != timeSplit || std::floor(interval) != interval)))
+        return {};
+    return {{splitTypeKey, type}, {splitIntervalKey, interval}};
+}
+
+struct TrackAnalysis {
+    struct Sample {
+        QPointF location;
+        double distance;
+        double elapsed;
+        double elevation;
+        double speed;
+        qint64 edgeSeconds = 0;
+    };
+
+    struct Statistics {
+        double sum = 0;
+        double maximum = 0;
+        qsizetype count = 0;
+
+        void add(double value)
+        {
+            sum += value;
+            maximum = count ? std::max(maximum, value) : value;
+            ++count;
+        }
+
+        double mean(double fallback = -1) const { return count ? sum / count : fallback; }
+    };
+
+    static constexpr qsizetype intervalRowLimit = 5000;
+
+    QList<QGeoCoordinate> coordinates;
+    QList<QList<Sample>> sections;
+    QList<Sample> elevationSection;
+    double distance = 0;
+    double elapsed = 0;
+    qint64 completedSectionMillis = 0;
+    double expectedSeconds = 0;
+    double minElevation = std::numeric_limits<double>::infinity();
+    double maxElevation = -std::numeric_limits<double>::infinity();
+    double movingDistance = 0;
+    qint64 movingMillis = 0;
+    double elevationGain = 0;
+    double elevationLoss = 0;
+    Statistics elevation, trackSpeed, sensorSpeed, heartRate, cadence, power, temperature;
+    QDateTime firstTime;
+    QDateTime lastTime;
+    QDateTime firstSectionTime;
+    QDateTime lastSectionTime;
+    QDateTime previousTime;
+    bool collectSamples = false;
+    bool hasRecordedSpeed = false;
+    bool hasSpeed = false;
+    bool hasVehicleMetrics = false;
+
+    void finishElevationSection()
+    {
+        const auto extrema = elevationExtrema(elevationSection);
+        for (qsizetype i = 1; i < extrema.size(); ++i) {
+            const double change = elevationSection.at(extrema.at(i)).elevation
+                - elevationSection.at(extrema.at(i - 1)).elevation;
+            elevationGain += std::max(change, 0.0);
+            elevationLoss += std::max(-change, 0.0);
+        }
+        elevationSection.clear();
+    }
+
+    void startSection()
+    {
+        finishElevationSection();
+        completedSectionMillis += firstSectionTime.msecsTo(lastSectionTime);
+        firstSectionTime = {};
+        lastSectionTime = {};
+        previousTime = {};
+        if (collectSamples && (sections.isEmpty() || !sections.last().isEmpty()))
+            sections.append(QList<Sample>{});
+    }
+
+    void addSensors(const Gpx::WptPt &point)
+    {
+        if (point.extensions.isEmpty())
+            return;
+        const auto values = point.getValues();
+        const auto read = [&values](const QStringList &names) {
+            for (const auto &name : names) {
+                for (const auto &key : {name, QStringLiteral("TrackPointExtension:") + name}) {
+                    bool ok = false;
+                    const double value = values.value(key).toDouble(&ok);
+                    if (ok && std::isfinite(value))
+                        return value;
+                }
+            }
+            return std::numeric_limits<double>::quiet_NaN();
+        };
+        const auto addPositive = [](Statistics &statistics, double value) {
+            if (value > 0)
+                statistics.add(value);
+        };
+        addPositive(sensorSpeed, read({QStringLiteral("speed_sensor")}));
+        addPositive(heartRate, read({QStringLiteral("hr"), QStringLiteral("heartrate")}));
+        addPositive(cadence, read({QStringLiteral("cad"), QStringLiteral("cadence")}));
+        addPositive(power, read({QStringLiteral("power")}));
+        for (const auto *key : {"vm_eload", "vm_tpos", "vm_eotemp", "vm_fpress", "vm_bvol",
+                                "vm_atemp", "vm_espeed", "vm_runtime", "vm_vspeed", "vm_itemp",
+                                "vm_ctemp", "vm_fcons", "vm_fuel"}) {
+            if (read({QString::fromLatin1(key)}) > 0) {
+                hasVehicleMetrics = true;
+                break;
+            }
+        }
+        const auto air = read({QStringLiteral("atemp")});
+        const auto water = read({QStringLiteral("wtemp"), QStringLiteral("temp")});
+        if (std::isfinite(air))
+            temperature.add(std::isfinite(water) ? std::max(air, water) : air);
+        else if (std::isfinite(water))
+            temperature.add(water);
+    }
+
+    void add(const Gpx::WptPt &point, const QPointF &previous)
+    {
+        const auto &position = point.position;
+        coordinates.append({position.latitude, position.longitude});
+        double length = 0;
+        if (std::isfinite(previous.x())) {
+            GeographicLib::Geodesic::WGS84().Inverse(previous.y(), previous.x(),
+                                                      position.latitude, position.longitude, length);
+            distance += length;
+        }
+        if (std::isfinite(point.elevation)) {
+            minElevation = std::min(minElevation, point.elevation);
+            maxElevation = std::max(maxElevation, point.elevation);
+            elevation.add(point.elevation);
+        }
+        if (point.timestamp.isValid()) {
+            if (!firstTime.isValid() || point.timestamp < firstTime)
+                firstTime = point.timestamp;
+            if (!lastTime.isValid() || point.timestamp > lastTime)
+                lastTime = point.timestamp;
+            if (!firstSectionTime.isValid() || point.timestamp < firstSectionTime)
+                firstSectionTime = point.timestamp;
+            if (!lastSectionTime.isValid() || point.timestamp > lastSectionTime)
+                lastSectionTime = point.timestamp;
+        }
+        const bool timeSpecified = previousTime.isValid() && point.timestamp.isValid();
+        const qint64 intervalMillis = timeSpecified ? std::max(qint64(0), previousTime.msecsTo(point.timestamp)) : 0;
+        const double interval = intervalMillis / 1000.0;
+        elapsed += interval;
+        double speed = qQNaN();
+        if (std::isfinite(point.speed) && point.speed > 0) {
+            speed = point.speed;
+            hasRecordedSpeed = true;
+        } else if (!hasRecordedSpeed && interval > 0) {
+            speed = length / interval;
+        }
+        if (std::isfinite(speed) && speed > 0) {
+            hasSpeed = true;
+            trackSpeed.add(speed);
+            if (timeSpecified && length > intervalMillis / 10000.0) {
+                movingDistance += length;
+                movingMillis += intervalMillis;
+            }
+        }
+        addSensors(point);
+        const Sample sample{{position.longitude, position.latitude}, distance, elapsed,
+                            point.elevation, speed,
+                            timeSpecified ? std::abs(previousTime.msecsTo(point.timestamp) / 1000) : 0};
+        elevationSection.append(sample);
+        if (collectSamples)
+            sections.last().append(sample);
+        previousTime = point.timestamp;
+    }
+
+    double duration(bool withoutGaps) const
+    {
+        const auto milliseconds = withoutGaps
+            ? completedSectionMillis + firstSectionTime.msecsTo(lastSectionTime)
+            : firstTime.msecsTo(lastTime);
+        return milliseconds > 0 ? milliseconds / 1000.0 : expectedSeconds;
+    }
+
+    QVariantMap chart() const
+    {
+        QVariantList elevationSections;
+        QVariantList slopeSections;
+        QVariantList speedSections;
+        for (const auto &section : sections) {
+            QVariantList elevations;
+            QVariantList speeds;
+            QList<Sample> slopeInput;
+            const auto finishElevation = [&] {
+                if (!elevations.isEmpty()) {
+                    elevationSections.append(QVariant(elevations));
+                    elevations.clear();
+                }
+                const auto slopes = slopeChart(slopeInput);
+                if (!slopes.isEmpty())
+                    slopeSections.append(QVariant(slopes));
+                slopeInput.clear();
+            };
+            const auto finishSpeed = [&] {
+                if (!speeds.isEmpty()) {
+                    speedSections.append(QVariant(speeds));
+                    speeds.clear();
+                }
+            };
+            for (const auto &sample : section) {
+                QVariantMap value{
+                    {QStringLiteral("location"), sample.location},
+                    {QStringLiteral("distance"), sample.distance},
+                    {QStringLiteral("elapsed"), sample.elapsed}};
+                if (std::isfinite(sample.elevation)) {
+                    value.insert(QStringLiteral("value"), sample.elevation);
+                    elevations.append(value);
+                    if (slopeInput.isEmpty() || slopeInput.last().distance != sample.distance)
+                        slopeInput.append(sample);
+                } else {
+                    finishElevation();
+                }
+                if (std::isfinite(sample.speed)) {
+                    value.insert(QStringLiteral("value"), sample.speed);
+                    speeds.append(value);
+                } else {
+                    finishSpeed();
+                }
+            }
+            finishElevation();
+            finishSpeed();
+        }
+        return {
+            {QStringLiteral("distance"), distance},
+            {QStringLiteral("elapsed"), elapsed},
+            {QStringLiteral("elevation"), elevationSections},
+            {QStringLiteral("slope"), slopeSections},
+            {QStringLiteral("speed"), hasSpeed ? speedSections : QVariantList{}}};
+    }
+
+    QVariantMap intervals(double interval, bool byDistance) const
+    {
+        QVariantList rows;
+        bool truncated = false;
+        for (const auto &section : sections) {
+            if (section.size() < 2)
+                continue;
+            const auto &first = section.first();
+            QPointF start = first.location;
+            double distance = 0;
+            double elapsed = 0;
+            double startDistance = 0;
+            double startTime = 0;
+            double boundary = interval;
+            const auto append = [&](const QPointF &end, double endDistance, double endTime) {
+                if (rows.size() == intervalRowLimit) {
+                    truncated = true;
+                    return;
+                }
+                rows.append(QVariantMap{
+                    {QStringLiteral("start"), start},
+                    {QStringLiteral("end"), end},
+                    {QStringLiteral("distance"), endDistance - startDistance},
+                    {QStringLiteral("time"), endTime - startTime}});
+                start = end;
+                startDistance = endDistance;
+                startTime = endTime;
+            };
+
+            for (qsizetype i = 1; i < section.size() && !truncated; ++i) {
+                const auto &a = section.at(i - 1);
+                const auto &b = section.at(i);
+                const double edgeDistance = b.distance - a.distance;
+                const double metric = byDistance ? distance : elapsed;
+                const double edgeMetric = byDistance ? edgeDistance : b.edgeSeconds;
+                // SplitMetric carries fractions forward, including multiple boundaries on a single edge.
+                while (metric + edgeMetric > boundary && !truncated) {
+                    const double fraction = (boundary - metric) / edgeMetric;
+                    const double longitude = std::remainder(b.location.x() - a.location.x(), 360);
+                    const QPointF location(std::remainder(a.location.x() + fraction * longitude, 360),
+                                           a.location.y() + fraction * (b.location.y() - a.location.y()));
+                    append(location, distance + fraction * edgeDistance, elapsed + fraction * b.edgeSeconds);
+                    boundary += interval;
+                }
+                distance += edgeDistance;
+                elapsed += b.edgeSeconds;
+            }
+            if (!truncated)
+                append(section.last().location, distance, elapsed);
+            if (truncated)
+                break;
+        }
+        return {{QStringLiteral("rows"), rows}, {QStringLiteral("truncated"), truncated}};
+    }
+
+    static QList<qsizetype> elevationExtrema(const QList<Sample> &section)
+    {
+        if (section.size() < 4)
+            return {};
+
+        // ElevationApproximator first drops reversals, then rejects grades above 70%.
+        QList<qsizetype> candidates;
+        qsizetype previous = 0;
+        for (qsizetype i = 1; i < section.size() - 1; ++i) {
+            const double elevation = section.at(i).elevation;
+            if ((elevation - section.at(previous).elevation) * (section.at(i + 1).elevation - elevation) > 0) {
+                candidates.append(i);
+                previous = i;
+            }
+        }
+
+        const auto directDistance = [&section](qsizetype first, qsizetype last) {
+            const auto &a = section.at(first).location;
+            const auto &b = section.at(last).location;
+            return OsmAnd::Utilities::distance(a.x(), a.y(), b.x(), b.y());
+        };
+        QList<qsizetype> survivors;
+        previous = 0;
+        for (const auto i : candidates) {
+            const double change = section.at(i).elevation - section.at(previous).elevation;
+            // Match ElevationApproximator's percentage calculation, including
+            // its strict threshold and IEEE handling of coincident points.
+            const double slope = change * 100 / directDistance(previous, i);
+            if (std::abs(slope) > 70.0)
+                continue;
+            survivors.append(i);
+            previous = i;
+        }
+        if (survivors.size() < 2)
+            return {};
+        if (std::isfinite(section.first().elevation))
+            survivors.prepend(0);
+        if (std::isfinite(section.last().elevation))
+            survivors.append(section.size() - 1);
+
+        // ElevationDiffsCalculator works in (distance from previous survivor, elevation)
+        // space. Keep the point furthest from each chord when its deviation exceeds 7 m.
+        QList<QPointF> profile;
+        profile.reserve(survivors.size());
+        previous = 0;
+        for (const auto i : survivors) {
+            profile.append({previous == 0 ? 0.0 : directDistance(previous, i), section.at(i).elevation});
+            previous = i;
+        }
+        const auto last = profile.size() - 1;
+        QList<bool> extrema(profile.size(), false);
+        extrema[0] = extrema[last] = true;
+        QList<QPair<qsizetype, qsizetype>> pending{{0, last}};
+        while (!pending.isEmpty()) {
+            const auto [start, end] = pending.takeLast();
+            const auto chord = profile.at(end) - profile.at(start);
+            const double chordSquared = QPointF::dotProduct(chord, chord);
+            double maximum = 7 * 7;
+            qsizetype farthest = start;
+            for (qsizetype i = start + 1; i < end; ++i) {
+                const auto relative = profile.at(i) - profile.at(start);
+                const double factor = chordSquared == 0 ? 0
+                    : std::clamp(QPointF::dotProduct(relative, chord) / chordSquared, 0.0, 1.0);
+                const auto offset = relative - factor * chord;
+                const double squared = QPointF::dotProduct(offset, offset);
+                if (squared > maximum) {
+                    maximum = squared;
+                    farthest = i;
+                }
+            }
+            if (farthest != start) {
+                extrema[farthest] = true;
+                pending.append({start, farthest});
+                pending.append({farthest, end});
+            }
+        }
+        QList<qsizetype> result;
+        for (qsizetype i = 0; i < survivors.size(); ++i) {
+            if (extrema.at(i))
+                result.append(survivors.at(i));
+        }
+        return result;
+    }
+
+    QVariantMap slopeIntervals() const
+    {
+        enum Slope { Downhill, Flat, Uphill };
+        static const QString labels[]{Tracks::tr("Downhill"), Tracks::tr("Flat"), Tracks::tr("Uphill")};
+        QVariantList rows;
+        bool truncated = false;
+        for (const auto &section : sections) {
+            const auto extrema = elevationExtrema(section);
+            if (extrema.size() < 2)
+                continue;
+            const auto classify = [&section](qsizetype first, qsizetype last) {
+                const double change = section.at(last).elevation - section.at(first).elevation;
+                return std::abs(change) < 1 ? Flat : change > 0 ? Uphill : Downhill;
+            };
+            const auto append = [&](qsizetype first, qsizetype last, Slope slope, int number) {
+                const auto &start = section.at(first);
+                const auto &end = section.at(last);
+                const double length = end.distance - start.distance;
+                rows.append(QVariantMap{
+                    {QStringLiteral("title"), Tracks::tr("%1 %2").arg(labels[slope]).arg(number)},
+                    {QStringLiteral("start"), start.location},
+                    {QStringLiteral("end"), end.location},
+                    {QStringLiteral("distance"), length},
+                    {QStringLiteral("time"), end.elapsed - start.elapsed},
+                    {QStringLiteral("grade"), length > 0 ? 100 * (end.elevation - start.elevation) / length : 0}});
+            };
+            int counts[3]{};
+            auto first = extrema.first();
+            auto last = extrema.at(1);
+            auto slope = classify(first, last);
+            for (qsizetype i = 2; i < extrema.size(); ++i) {
+                const auto next = extrema.at(i);
+                const auto nextSlope = classify(last, next);
+                if (slope != nextSlope) {
+                    if (rows.size() == intervalRowLimit)
+                        break;
+                    append(first, last, slope, ++counts[slope]);
+                    first = last;
+                    slope = nextSlope;
+                }
+                last = next;
+            }
+            if (rows.size() == intervalRowLimit) {
+                truncated = true;
+                break;
+            }
+            append(first, last, slope, ++counts[slope]);
+        }
+        return {{QStringLiteral("rows"), rows}, {QStringLiteral("truncated"), truncated}};
+    }
+
+    static QVariantList slopeChart(const QList<Sample> &input)
+    {
+        if (input.size() < 2)
+            return {};
+        const double start = input.first().distance;
+        const double extent = input.last().distance - start;
+        // ChartUtils interpolates every five meters and differentiates using a 20 m window.
+        // Bound the number of interpolated samples on long GPX files.
+        const double step = std::max(5.0, extent / 10000);
+        const int count = int(extent / step) + 1;
+        if (count < 5)
+            return {};
+
+        QList<double> elevations;
+        QList<double> times;
+        QList<const Sample *> nearest;
+        elevations.reserve(count);
+        times.reserve(count);
+        nearest.reserve(count);
+        qsizetype right = 1;
+        for (int index = 0; index < count; ++index) {
+            const double distance = start + step * index;
+            while (right + 1 < input.size() && input.at(right).distance < distance)
+                ++right;
+            const auto &a = input.at(right - 1);
+            const auto &b = input.at(right);
+            const double fraction = (distance - a.distance) / (b.distance - a.distance);
+            elevations.append(a.elevation + (b.elevation - a.elevation) * fraction);
+            times.append(a.elapsed + (b.elapsed - a.elapsed) * fraction);
+            nearest.append(fraction < 0.5 ? &a : &b);
+        }
+
+        QVariantList result;
+        result.reserve(count);
+        for (int index = 0; index < count; ++index) {
+            const double h = elevations.at(index);
+            double rise = 0;
+            if (index < 2)
+                rise = -1.5 * h + 2 * elevations.at(index + 1) - 0.5 * elevations.at(index + 2);
+            else if (index >= count - 2)
+                rise = 0.5 * elevations.at(index - 2) - 2 * elevations.at(index - 1) + 1.5 * h;
+            else
+                rise = (elevations.at(index + 2) - elevations.at(index - 2)) / 4;
+            result.append(QVariantMap{
+                {QStringLiteral("location"), nearest.at(index)->location},
+                {QStringLiteral("distance"), start + step * index},
+                {QStringLiteral("elapsed"), times.at(index)},
+                {QStringLiteral("value"), 100 * rise / step}});
+        }
+        return result;
+    }
+};
+
+void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
+                    const QList<OsmAnd::Ref<Gpx::WptPt>> &points, quint32 color, const QString &width)
+{
+    QList<QPointF> path;
+    QList<double> speeds;
+    QList<double> elevations;
+    analysis.startSection();
+    for (const auto &point : points) {
+        const auto &position = point->position;
+        if (!(std::abs(position.longitude) <= 180 && std::abs(position.latitude) <= 90)) {
+            if (path.size() > 1)
+                segments.append({path, color, width, speeds, {}, elevations});
+            path.clear();
+            speeds.clear();
+            elevations.clear();
+            analysis.startSection();
+            continue;
+        }
+        const QPointF coordinate(position.longitude, position.latitude);
+        const auto previous = path.isEmpty() ? QPointF(qQNaN(), qQNaN()) : path.last();
+        analysis.add(*point, previous);
+        if (path.isEmpty() || path.last() != coordinate) {
+            path.append(coordinate);
+            speeds.append(analysis.elevationSection.last().speed);
+            elevations.append(point->elevation);
+        }
+    }
+    if (path.size() > 1)
+        segments.append({path, color, width, speeds, {}, elevations});
+}
+}
+
+Tracks::Tracks(const QString &directory, QObject *parent)
+    : QAbstractListModel(parent), m_directory(directory),
+      m_smartFolders(QDir(directory).filePath(QStringLiteral("smart-folders.json")))
+{
+    const QDir folder(directory);
+    connect(this, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
+        QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+        auto backup = selection.value(QStringLiteral("quickActionBackup")).toStringList();
+        for (auto &file : backup)
+            file = paths.value(file, file);
+        if (selection.contains(QStringLiteral("quickActionBackup")))
+            selection.setValue(QStringLiteral("quickActionBackup"), backup);
+    });
+    connect(this, &Tracks::trackRemoved, this, [this](const QString &file) {
+        QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+        auto backup = selection.value(QStringLiteral("quickActionBackup")).toStringList();
+        if (backup.removeAll(file))
+            selection.setValue(QStringLiteral("quickActionBackup"), backup);
+    });
+    const QSettings selection(folder.filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    bool validMode = false;
+    const auto sortKey = selection.value(sortModeKey).toByteArray();
+    const int mode = QMetaEnum::fromType<SortMode>().keyToValue(sortKey.constData(), &validMode);
+    if (validMode && isSortModeAllowed(SortMode(mode), SortScope::Tracks))
+        m_sortMode = SortMode(mode);
+    const auto folderModes = selection.value(QStringLiteral("folderSortModes")).toMap();
+    for (auto it = folderModes.cbegin(); it != folderModes.cend(); ++it) {
+        const auto key = it.value().toByteArray();
+        const int value = QMetaEnum::fromType<SortMode>().keyToValue(key.constData(), &validMode);
+        if (validMode && isSortModeAllowed(SortMode(value), SortScope::Tracks))
+            m_folderSortModes.insert(it.key(), SortMode(value));
+    }
+    const auto hidden = selection.value(QStringLiteral("hidden")).toStringList();
+    const auto appearance = selection.value(QStringLiteral("appearance")).toMap();
+    const auto splits = selection.value(QStringLiteral("splits")).toMap();
+    const auto joined = selection.value(QStringLiteral("joinedSegments")).toStringList();
+    QStringList directories{QString()};
+    if (!QFileInfo(folder.absolutePath()).isSymLink()) {
+        for (qsizetype index = 0; index < directories.size(); ++index) {
+            const auto relative = directories.at(index);
+            const QDir current(folder.filePath(relative));
+            for (const auto &name : current.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+                if (validPathName(name))
+                    directories.append(childPath(relative, name));
+            }
+            for (const auto &name : current.entryList({QStringLiteral("*.gpx")}, QDir::Files | QDir::NoSymLinks,
+                                                       QDir::Name)) {
+                const auto file = childPath(relative, name);
+                auto track = load(folder.filePath(file), nullptr, nullptr, nullptr, joined.contains(file));
+                if (!hasContent(track))
+                    continue;
+                track.file = file;
+                track.shown = !hidden.contains(file);
+                track.appearance = appearance.value(file).toMap();
+                const auto options = splits.value(file).toMap();
+                track.splitOverride = validatedSplitOptions(options.value(splitTypeKey).toString(),
+                                                           options.value(splitIntervalKey).toDouble());
+                m_tracks.append(std::move(track));
+            }
+        }
+    }
+    m_folders = directories.mid(1);
+    connect(&m_cityWorker, &QFutureWatcherBase::finished, this, [this] {
+        const bool current = !m_cityQuery->isAborted();
+        m_cityQuery.reset();
+        if (current) {
+            m_nearestCities.insert(m_cityWorker.result());
+            emit nearestCitiesChanged();
+        }
+        resolveNearestCities();
+    });
+    connect(this, &Tracks::rowsInserted, this, &Tracks::resolveNearestCities);
+    connect(this, &Tracks::modelReset, this, &Tracks::resolveNearestCities);
+    connect(this, &Tracks::dataChanged, this, &Tracks::resolveNearestCities);
+}
+
+QVariantMap Tracks::routeChart(const OsmAnd::GpxDocument *document)
+{
+    if (!document)
+        return {};
+    TrackAnalysis analysis;
+    analysis.collectSamples = true;
+    QList<Segment> segments;
+    for (const auto &track : document->tracks) {
+        for (const auto &segment : track->segments)
+            appendSegments(segments, analysis, segment->points, 0, {});
+    }
+    auto chart = analysis.chart();
+    if (chart.value(QStringLiteral("elevation")).toList().isEmpty())
+        return {};
+    chart.insert(QStringLiteral("speed"), QVariantList{});
+    chart.insert(QStringLiteral("elapsed"), 0);
+    return chart;
+}
+
+Tracks::~Tracks()
+{
+    if (m_cityQuery)
+        m_cityQuery->abort();
+    m_cityWorker.waitForFinished();
+}
+
+void Tracks::setMapCollection(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection)
+{
+    if (m_mapCollection == collection)
+        return;
+    if (m_cityQuery)
+        m_cityQuery->abort();
+    m_mapCollection = collection;
+    if (!m_nearestCities.isEmpty()) {
+        m_nearestCities.clear();
+        emit nearestCitiesChanged();
+    }
+    resolveNearestCities();
+}
+
+void Tracks::requestNearestCities()
+{
+    m_nearestCitiesRequested = true;
+    resolveNearestCities();
+}
+
+void Tracks::resolveNearestCities()
+{
+    if (!m_nearestCitiesRequested || !m_mapCollection || m_cityQuery)
+        return;
+    QSet<QGeoCoordinate> missing;
+    for (const auto &track : m_tracks) {
+        if (track.analysisStart.isValid() && !m_nearestCities.contains(track.analysisStart))
+            missing.insert(track.analysisStart);
+    }
+    if (missing.isEmpty())
+        return;
+    m_cityQuery = std::make_shared<OsmAnd::SimpleQueryController>();
+    m_cityWorker.setFuture(QtConcurrent::run(TrackOrganization::nearestCities, m_mapCollection,
+                                              std::move(missing), m_cityQuery));
+}
+
+int Tracks::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_tracks.size();
+}
+
+QVariant Tracks::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::DoNotUseParent))
+        return {};
+    const auto &track = m_tracks.at(index.row());
+    switch (role) {
+    case Name: return track.name;
+    case Shown: return track.shown;
+    case Start: return track.start;
+    case FileName: return track.file;
+    case Modified: return track.modified;
+    case Created: return track.created > 0 ? track.created : track.modified;
+    case Distance: return track.overview.value(QStringLiteral("distance"));
+    case Duration: return track.overview.value(QStringLiteral("duration"));
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> Tracks::roleNames() const
+{
+    return {{Name, "name"}, {Shown, "shown"}, {Start, "start"}, {FileName, "fileName"}};
+}
+
+QString Tracks::error() const
+{
+    return m_error;
+}
+
+bool Tracks::setSortMode(SortMode mode)
+{
+    if (!isSortModeAllowed(mode, SortScope::Tracks))
+        return false;
+    if (mode == m_sortMode) {
+        setError({});
+        return true;
+    }
+    if (!QDir().mkpath(m_directory)) {
+        setError(tr("Could not save track settings."));
+        return false;
+    }
+    QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    const auto key = QMetaEnum::fromType<SortMode>().valueToKey(mode);
+    selection.setValue(sortModeKey, QString::fromLatin1(key));
+    selection.sync();
+    if (selection.status() != QSettings::NoError) {
+        setError(tr("Could not save track settings."));
+        return false;
+    }
+    m_sortMode = mode;
+    setError({});
+    emit sortModeChanged();
+    return true;
+}
+
+Tracks::SortMode Tracks::folderSortMode(const QString &folder) const
+{
+    return folder.isEmpty() ? sortMode() : m_folderSortModes.value(folder, defaultSortMode(folder, SortScope::Tracks));
+}
+
+bool Tracks::setFolderSortMode(const QString &folder, SortMode mode)
+{
+    if (folder.isEmpty())
+        return setSortMode(mode);
+    if (folderPath(folder).isEmpty() || !isSortModeAllowed(mode, SortScope::Tracks)) {
+        setError(tr("Choose an existing track folder and sort order."));
+        return false;
+    }
+    const auto saved = m_folderSortModes;
+    m_folderSortModes.insert(folder, mode);
+    saveSettings();
+    if (!m_error.isEmpty()) {
+        m_folderSortModes = saved;
+        return false;
+    }
+    emit sortModeChanged();
+    return true;
+}
+
+bool Tracks::setSubfolderSortMode(const QString &folder, SortMode mode)
+{
+    if (!isSortModeAllowed(mode, SortScope::Tracks) || (!folder.isEmpty() && folderPath(folder).isEmpty())) {
+        setError(tr("Choose an existing track folder and sort order."));
+        return false;
+    }
+    const auto saved = m_folderSortModes;
+    for (const auto &child : std::as_const(m_folders)) {
+        if (folder.isEmpty() || child.startsWith(folder + u'/'))
+            m_folderSortModes.insert(child, mode);
+    }
+    saveSettings();
+    if (!m_error.isEmpty()) {
+        m_folderSortModes = saved;
+        return false;
+    }
+    emit sortModeChanged();
+    return true;
+}
+
+bool Tracks::isSortModeAllowed(SortMode mode, SortScope scope)
+{
+    switch (scope) {
+    case SortScope::Tracks:
+        return mode >= Nearest && mode <= DurationAscending;
+    case SortScope::OrganizedByName:
+        return mode == NameAscending || mode == NameDescending;
+    case SortScope::OrganizedByValue:
+        return mode == ValueAscending || mode == ValueDescending;
+    }
+    return false;
+}
+
+Tracks::SortMode Tracks::defaultSortMode(const QString &folder, SortScope scope)
+{
+    if (scope == SortScope::OrganizedByValue)
+        return ValueAscending;
+    if (scope == SortScope::Tracks && (folder.isEmpty() || folder == u"rec" || folder == u"import"))
+        return LastModified;
+    return NameAscending;
+}
+
+Tracks::SortMode Tracks::smartSortMode(const QString &folder, SortScope scope, const QString &organization,
+                                      const QString &group) const
+{
+    const auto key = smartSortKey(scope, organization, group);
+    const auto saved = m_smartFolders.sortMode(folder, key).toLatin1();
+    bool valid = false;
+    const int mode = QMetaEnum::fromType<SortMode>().keyToValue(saved.constData(), &valid);
+    return valid && isSortModeAllowed(SortMode(mode), scope) ? SortMode(mode) : defaultSortMode(folder, scope);
+}
+
+bool Tracks::setSmartSortMode(const QString &folder, SortScope scope, const QString &organization,
+                             const QString &group, SortMode mode)
+{
+    if (!isSortModeAllowed(mode, scope)) {
+        setError(tr("Choose a sort order available for this folder."));
+        return false;
+    }
+    const auto key = smartSortKey(scope, organization, group);
+    const auto modeKey = QString::fromLatin1(QMetaEnum::fromType<SortMode>().valueToKey(mode));
+    if (!m_smartFolders.setSortMode(folder, key, modeKey)) {
+        setError(m_smartFolders.error());
+        return false;
+    }
+    setError({});
+    emit sortModeChanged();
+    return true;
+}
+
+QStringList Tracks::folders() const
+{
+    auto sorted = m_folders;
+    sorted.sort(Qt::CaseInsensitive);
+    return sorted;
+}
+
+int Tracks::countInFolder(const QString &folder) const
+{
+    const auto prefix = folder + u'/';
+    return folder.isEmpty() ? rowCount() : std::count_if(m_tracks.cbegin(), m_tracks.cend(), [&prefix](const Track &track) {
+        return track.file.startsWith(prefix);
+    });
+}
+
+QStringList Tracks::filesInFolders(const QStringList &folders) const
+{
+    QStringList prefixes;
+    for (const auto &folder : folders)
+        prefixes.append(folder.isEmpty() ? QString() : folder + u'/');
+
+    QStringList files;
+    for (const auto &track : m_tracks) {
+        const auto includesTrack = [&track](const QString &prefix) {
+            return prefix.isEmpty() || track.file.startsWith(prefix);
+        };
+        if (std::any_of(prefixes.cbegin(), prefixes.cend(), includesTrack))
+            files.append(track.file);
+    }
+    return files;
+}
+
+QString Tracks::folderPath(const QString &folder) const
+{
+    QDir current(m_directory);
+    if (QFileInfo(current.absolutePath()).isSymLink())
+        return {};
+    if (!folder.isEmpty()) {
+        for (const auto &name : folder.split(u'/')) {
+            const QFileInfo child(current.filePath(name));
+            if (!validPathName(name) || child.isSymLink() || !child.isDir() || !current.cd(name))
+                return {};
+        }
+    }
+    return current.absolutePath();
+}
+
+QString Tracks::managedFilePath(const QString &fileName) const
+{
+    const auto parent = folderPath(parentFolder(fileName));
+    if (parent.isEmpty() || fileName.isEmpty())
+        return {};
+    const QFileInfo file(QDir(parent).filePath(QFileInfo(fileName).fileName()));
+    return file.isFile() && !file.isSymLink() ? file.absoluteFilePath() : QString();
+}
+
+bool Tracks::createFolder(const QString &parent, const QString &name)
+{
+    const auto path = folderPath(parent);
+    const auto trimmed = name.trimmed();
+    if (path.isEmpty() || !validPathName(trimmed)) {
+        setError(tr("Enter a valid track folder name."));
+        return false;
+    }
+    if (!QDir().mkpath(path) || !QDir(path).mkdir(trimmed)) {
+        setError(tr("Could not create the folder. The name may already be in use."));
+        return false;
+    }
+    m_folders.append(childPath(parent, trimmed));
+    setError({});
+    emit foldersChanged();
+    return true;
+}
+
+bool Tracks::ensureFolder(const QString &folder, QStringList &created)
+{
+    if (folder.isEmpty())
+        return true;
+    const auto parts = folder.split(u'/');
+    if (std::any_of(parts.cbegin(), parts.cend(), [](const QString &name) { return !validPathName(name); })) {
+        setError(tr("The backup contains an invalid track folder name."));
+        return false;
+    }
+    QString parent;
+    for (const auto &name : parts) {
+        const auto child = childPath(parent, name);
+        if (folderPath(child).isEmpty()) {
+            const auto path = folderPath(parent);
+            if (path.isEmpty() || !QDir().mkpath(path) || !QDir(path).mkdir(name)) {
+                setError(tr("Could not create the backup's track folder."));
+                return false;
+            }
+            m_folders.append(child);
+            created.append(child);
+            emit foldersChanged();
+        }
+        parent = child;
+    }
+    return true;
+}
+
+bool Tracks::removeEmptyFolder(const QString &folder)
+{
+    if (folder.isEmpty() || folderPath(folder).isEmpty() || !QDir(m_directory).rmdir(folder))
+        return false;
+    m_folders.removeAll(folder);
+    emit foldersChanged();
+    return true;
+}
+
+bool Tracks::renameFolder(const QString &folder, const QString &name)
+{
+    return relocateFolder(folder, parentFolder(folder), name.trimmed());
+}
+
+bool Tracks::moveFolder(const QString &folder, const QString &destination)
+{
+    return relocateFolder(folder, destination, folder.section(u'/', -1));
+}
+
+bool Tracks::relocateFolder(const QString &folder, const QString &parent, const QString &name)
+{
+    const auto path = folderPath(folder);
+    const auto parentPath = folderPath(parent);
+    const auto oldPrefix = folder + u'/';
+    if (folder.isEmpty() || path.isEmpty() || parentPath.isEmpty() || !validPathName(name)
+        || parent == folder || parent.startsWith(oldPrefix)) {
+        setError(tr("Choose a valid name and a destination outside this folder."));
+        return false;
+    }
+    const auto replacement = childPath(parent, name);
+    if (replacement == folder) {
+        setError({});
+        return true;
+    }
+    const auto targetPath = QDir(parentPath).filePath(name);
+    if (!renameFolderWithoutReplacement(path, targetPath)) {
+        setError(tr("Could not move the folder. The destination name may already be in use."));
+        return false;
+    }
+
+    const auto previousModes = m_folderSortModes;
+    const auto newPrefix = replacement + u'/';
+    const auto relocate = [&](const QString &entry) {
+        return entry == folder ? replacement : newPrefix + entry.mid(oldPrefix.size());
+    };
+    for (auto &entry : m_folders) {
+        if (entry == folder || entry.startsWith(oldPrefix))
+            entry = relocate(entry);
+    }
+    for (const auto &entry : m_folderSortModes.keys()) {
+        if (entry == folder || entry.startsWith(oldPrefix))
+            m_folderSortModes.insert(relocate(entry), m_folderSortModes.take(entry));
+    }
+    QMap<QString, QString> renamed;
+    for (auto &track : m_tracks) {
+        if (track.file.startsWith(oldPrefix)) {
+            const auto oldFile = std::exchange(track.file, relocate(track.file));
+            renamed.insert(oldFile, track.file);
+        }
+    }
+    saveSettings();
+    if (!m_error.isEmpty() && renameFolderWithoutReplacement(targetPath, path)) {
+        for (auto &entry : m_folders) {
+            if (entry == replacement || entry.startsWith(newPrefix))
+                entry = folder + entry.mid(replacement.size());
+        }
+        m_folderSortModes = previousModes;
+        for (auto &track : m_tracks) {
+            if (track.file.startsWith(newPrefix))
+                track.file = oldPrefix + track.file.mid(newPrefix.size());
+        }
+        return false;
+    }
+    if (!m_error.isEmpty()) {
+        // The folder is already at its new location; report the partial failure
+        // while notifying observers of the actual filesystem state below.
+        if (!renamed.isEmpty()) {
+            emit tracksRelocated(renamed);
+            emit dataChanged(index(0), index(rowCount() - 1), {FileName});
+        }
+        emit foldersChanged();
+        emit sortModeChanged();
+        return false;
+    }
+    if (!renamed.isEmpty()) {
+        emit tracksRelocated(renamed);
+        emit dataChanged(index(0), index(rowCount() - 1), {FileName});
+    }
+    emit foldersChanged();
+    emit sortModeChanged();
+    return true;
+}
+
+bool Tracks::removeFolder(const QString &folder)
+{
+    const auto path = folderPath(folder);
+    if (folder.isEmpty() || path.isEmpty()) {
+        setError(tr("Choose an existing track folder."));
+        return false;
+    }
+    const bool removed = QDir(path).removeRecursively();
+    const auto prefix = folder + u'/';
+    bool tracksRemoved = false;
+    for (int row = rowCount() - 1; row >= 0; --row) {
+        const auto &file = m_tracks.at(row).file;
+        if (file.startsWith(prefix) && managedFilePath(file).isEmpty()) {
+            removeEntry(row);
+            tracksRemoved = true;
+        }
+    }
+    m_folders.removeIf([&](const QString &entry) {
+        if ((entry == folder || entry.startsWith(prefix)) && folderPath(entry).isEmpty()) {
+            m_folderSortModes.remove(entry);
+            return true;
+        }
+        return false;
+    });
+    saveSettings();
+    const bool settingsSaved = m_error.isEmpty();
+    if (!removed)
+        setError(tr("Some files could not be deleted from the track folder."));
+    if (tracksRemoved)
+        emit visibilityChanged();
+    emit foldersChanged();
+    return removed && settingsSaved;
+}
+
+QList<Tracks::Segment> Tracks::visibleSegments() const
+{
+    QList<Segment> segments;
+    for (const auto &track : m_tracks) {
+        if (!track.shown)
+            continue;
+        const auto color = QColor::fromString(track.appearance.value(QStringLiteral("color")).toString());
+        const auto width = track.appearance.value(QStringLiteral("width")).toString();
+        const bool speedColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("speed");
+        const bool elevationColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("elevation");
+        double maximum = 0;
+        double minimum = std::numeric_limits<double>::infinity();
+        if (speedColoring)
+            for (const auto &segment : track.segments)
+                for (double speed : segment.speeds)
+                    if (std::isfinite(speed) && speed > maximum)
+                        maximum = speed;
+        if (elevationColoring) {
+            double highest = -std::numeric_limits<double>::infinity();
+            for (const auto &segment : track.segments)
+                for (double elevation : segment.elevations)
+                    if (std::isfinite(elevation)) {
+                        minimum = std::min(minimum, elevation);
+                        highest = std::max(highest, elevation);
+                    }
+            if (std::isfinite(minimum))
+                maximum = std::max(highest, minimum + 50.0);
+        }
+        for (auto segment : track.segments) {
+            if (color.isValid())
+                segment.color = color.rgba();
+            if (!width.isEmpty())
+                segment.width = width;
+            if (speedColoring || elevationColoring) {
+                const auto &values = speedColoring ? segment.speeds : segment.elevations;
+                for (double value : values) {
+                    if (!std::isfinite(value) || (speedColoring && (value < 0 || maximum <= 0))
+                        || (elevationColoring && !std::isfinite(minimum))) {
+                        segment.colors.append(0xffc8c8c8);
+                        continue;
+                    }
+                    const double ratio = speedColoring ? std::min(1.0, value / maximum)
+                                                       : std::clamp((value - minimum) / (maximum - minimum), 0.0, 1.0);
+                    const QColor from = ratio <= 0.5 ? QColor(90, 220, 95) : QColor(212, 239, 50);
+                    const QColor to = ratio <= 0.5 ? QColor(212, 239, 50) : QColor(243, 55, 77);
+                    const double t = ratio <= 0.5 ? ratio * 2 : (ratio - 0.5) * 2;
+                    segment.colors.append(QColor(int(from.red() + t * (to.red() - from.red())),
+                                                 int(from.green() + t * (to.green() - from.green())),
+                                                 int(from.blue() + t * (to.blue() - from.blue()))).rgba());
+                }
+            }
+            segments.append(std::move(segment));
+        }
+    }
+    return segments;
+}
+
+QList<Tracks::WaypointPin> Tracks::visibleWaypointPins() const
+{
+    QList<WaypointPin> pins;
+    for (const auto &track : m_tracks) {
+        if (!track.shown)
+            continue;
+        const auto waypoints = track.overview.value(QStringLiteral("waypoints")).toList();
+        for (const auto &entry : waypoints) {
+            const auto waypoint = entry.toMap();
+            if (track.hiddenWaypointGroups.contains(waypoint.value(QStringLiteral("category")).toString()))
+                continue;
+            pins.append({waypoint.value(QStringLiteral("location")).toPointF(), track.file, waypoint});
+        }
+    }
+    return pins;
+}
+
+QGeoRectangle Tracks::bounds(int row) const
+{
+    return row >= 0 && row < rowCount() ? m_tracks.at(row).bounds : QGeoRectangle();
+}
+
+std::shared_ptr<const OsmAnd::GpxDocument> Tracks::document(int row) const
+{
+    const auto path = managedFilePath(fileName(row));
+    return path.isEmpty() ? nullptr : Gpx::loadFrom(path);
+}
+
+QVariantMap Tracks::gpsFilterLimits(const QString &fileName) const
+{
+    const auto source = document(rowForFile(fileName));
+    if (!source)
+        return {};
+    const auto limits = TrackFilter::limits(*source);
+    QVariantMap result;
+    const auto insert = [&result](const QString &name, const std::optional<TrackFilter::Range> &range) {
+        if (range)
+            result.insert(name, QVariantList{range->minimum, range->maximum});
+    };
+    insert(QStringLiteral("speed"), limits.speed);
+    insert(QStringLiteral("altitude"), limits.altitude);
+    insert(QStringLiteral("hdop"), limits.hdop);
+    return result;
+}
+
+QVariantMap Tracks::previewGpsFilter(const QString &fileName, const QVariantMap &options) const
+{
+    const auto parsed = gpsFilterOptions(options);
+    if (!parsed)
+        return {};
+    const auto source = document(rowForFile(fileName));
+    if (!source)
+        return {};
+    const auto result = TrackFilter::apply(*source, *parsed);
+    return {{QStringLiteral("input"), result.inputPoints}, {QStringLiteral("retained"), result.retainedPoints}};
+}
+
+bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, const QVariantMap &options)
+{
+    const auto parsed = gpsFilterOptions(options);
+    if (!parsed) {
+        setError(tr("Check the GPS filter limits."));
+        return false;
+    }
+    const auto source = document(rowForFile(fileName));
+    if (!source) {
+        setError(tr("Could not read the original GPX track."));
+        return false;
+    }
+    const auto stem = trackStem(name);
+    if (stem.isEmpty()) {
+        setError(tr("Enter a valid track name."));
+        return false;
+    }
+
+    const auto result = TrackFilter::apply(*source, *parsed);
+    if (result.retainedPoints == 0) {
+        setError(tr("No track points match the filter."));
+        return false;
+    }
+    const auto relative = childPath(parentFolder(fileName), stem + QStringLiteral(".gpx"));
+    const auto path = QDir(m_directory).filePath(relative);
+    const QFileInfo target(path);
+    if (target.exists() || target.isSymLink()) {
+        setError(tr("A track with that name already exists."));
+        return false;
+    }
+    if (!writeGpx(*result.document, path))
+        return false;
+
+    auto track = load(path);
+    if (!hasContent(track)) {
+        QFile::remove(path);
+        setError(tr("Too few track points remain to save a GPX track."));
+        return false;
+    }
+    track.file = relative;
+    track.shown = false;
+    addTrack(std::move(track));
+    saveSettings();
+    return true;
+}
+
+int Tracks::rowForFile(const QString &fileName) const
+{
+    const auto it = std::find_if(m_tracks.cbegin(), m_tracks.cend(), [&fileName](const Track &track) {
+        return track.file == fileName;
+    });
+    return it == m_tracks.cend() ? -1 : std::distance(m_tracks.cbegin(), it);
+}
+
+QString Tracks::fileName(int row) const
+{
+    return row >= 0 && row < rowCount() ? m_tracks.at(row).file : QString();
+}
+
+QList<Tracks::Waypoint> Tracks::waypoints(int row) const
+{
+    return row >= 0 && row < rowCount() ? m_tracks.at(row).waypoints : QList<Waypoint>{};
+}
+
+bool Tracks::isShown(int row) const
+{
+    return row >= 0 && row < rowCount() && m_tracks.at(row).shown;
+}
+
+QStringList Tracks::shownFiles() const
+{
+    QStringList files;
+    for (const auto &track : m_tracks) {
+        if (track.shown)
+            files.append(track.file);
+    }
+    return files;
+}
+
+bool Tracks::setWaypointVisitedAt(int row, int waypoint, qint64 visitedAt)
+{
+    if (row < 0 || row >= rowCount())
+        return false;
+    auto &track = m_tracks[row];
+    auto match = std::find_if(track.waypoints.begin(), track.waypoints.end(), [waypoint](const Waypoint &point) {
+        return point.index == waypoint;
+    });
+    if (match == track.waypoints.end())
+        return false;
+    const auto path = managedFilePath(track.file);
+    const auto gpx = path.isEmpty() ? nullptr : Gpx::loadFrom(path);
+    if (!gpx || waypoint >= gpx->points.size()) {
+        setError(tr("The GPX waypoint no longer exists."));
+        return false;
+    }
+    auto &point = gpx->points[waypoint];
+    // The native GPX writer rounds coordinates to seven decimal places.
+    constexpr double coordinateTolerance = 0.00000005 + 1e-12;
+    if (point->name != match->name || point->type != match->category
+        || std::abs(point->position.longitude - match->location.x()) > coordinateTolerance
+        || std::abs(point->position.latitude - match->location.y()) > coordinateTolerance) {
+        setError(tr("The GPX waypoint has changed."));
+        return false;
+    }
+    point->removeExtension(visitedDate);
+    if (visitedAt) {
+        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+        extension->name = visitedDate;
+        extension->value = QDateTime::fromMSecsSinceEpoch(visitedAt, QTimeZone::UTC).toString(Qt::ISODateWithMs);
+        point->addExtension(extension);
+    }
+    if (!writeGpx(*gpx, path))
+        return false;
+    match->passed = visitedAt != 0;
+    match->visitedAt = visitedAt;
+    const QFileInfo info(path);
+    track.modified = info.lastModified().toMSecsSinceEpoch();
+    track.fileSize = info.size();
+    track.created = creationTime(*gpx);
+    setError({});
+    emit dataChanged(index(row), index(row));
+    emit waypointsChanged();
+    return true;
+}
+
+bool Tracks::addWaypoint(const QString &fileName, const QPointF &location,
+                         const QString &name, const QString &category, const QString &description,
+                         const QVariantMap &appearance)
+{
+    QVariantMap point{{QStringLiteral("location"), location},
+        {QStringLiteral("name"), name}, {QStringLiteral("category"), category},
+        {QStringLiteral("description"), description}};
+    for (auto it = appearance.cbegin(); it != appearance.cend(); ++it)
+        point.insert(it.key(), it.value());
+    return editWaypoint(fileName, {}, point);
+}
+
+bool Tracks::updateWaypoint(const QString &fileName, const QVariantMap &original,
+                            const QString &name, const QString &category, const QString &description,
+                            const QVariantMap &appearance)
+{
+    if (original.isEmpty())
+        return false;
+    QVariantMap point{{QStringLiteral("location"), original.value(QStringLiteral("location"))},
+        {QStringLiteral("name"), name}, {QStringLiteral("category"), category},
+        {QStringLiteral("description"), description}};
+    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")})
+        point.insert(key, appearance.value(key, original.value(key)));
+    return editWaypoint(fileName, original, point);
+}
+
+bool Tracks::removeWaypoint(const QString &fileName, const QVariantMap &original)
+{
+    return !original.isEmpty() && editWaypoint(fileName, original, {});
+}
+
+QVariantList Tracks::waypointGroups(int row) const
+{
+    QVariantList result;
+    if (row < 0 || row >= rowCount()) return result;
+    QMap<QString, int> counts;
+    const auto &track = m_tracks.at(row);
+    for (const auto &point : track.waypoints) ++counts[point.category];
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it)
+        result.append(QVariantMap{{QStringLiteral("name"), it.key()},
+            {QStringLiteral("count"), it.value()},
+            {QStringLiteral("visible"), !track.hiddenWaypointGroups.contains(it.key())}});
+    return result;
+}
+
+bool Tracks::setWaypointGroupVisible(const QString &fileName, const QString &group, bool visible)
+{
+    const int row = rowForFile(fileName);
+    const auto path = managedFilePath(fileName);
+    if (row < 0 || path.isEmpty()) return false;
+    const auto &track = m_tracks.at(row);
+    if (std::none_of(track.waypoints.cbegin(), track.waypoints.cend(),
+                     [&](const Waypoint &point) { return point.category == group; })) {
+        setError(tr("The waypoint group no longer exists."));
+        return false;
+    }
+    if (TrackWaypoints::setGroupHidden(path, group, !visible) != TrackWaypoints::Result::Saved) {
+        setError(tr("Could not save the GPX track."));
+        return false;
+    }
+    auto updated = load(path, nullptr, nullptr, nullptr, track.joinSegments);
+    updated.file = fileName;
+    updated.shown = track.shown;
+    updated.appearance = track.appearance;
+    updated.splitOverride = track.splitOverride;
+    m_tracks[row] = std::move(updated);
+    setError({});
+    emit dataChanged(index(row), index(row));
+    emit waypointsChanged();
+    emit visibilityChanged();
+    return true;
+}
+
+bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, const QVariantMap &changes)
+{
+    const int row = rowForFile(fileName);
+    const auto path = managedFilePath(fileName);
+    if (row < 0 || path.isEmpty() || changes.isEmpty()) return false;
+    const auto &track = m_tracks.at(row);
+    const auto items = track.overview.value(QStringLiteral("waypoints")).toList();
+    const auto newGroup = changes.contains(QStringLiteral("category"))
+        ? changes.value(QStringLiteral("category")).toString().trimmed() : group;
+    const bool renameGroup = newGroup != group;
+    if (renameGroup && std::any_of(track.waypoints.cbegin(), track.waypoints.cend(),
+                                  [&](const Waypoint &point) { return point.category == newGroup; })) {
+        setError(tr("A waypoint group with this name already exists."));
+        return false;
+    }
+    QMap<int, TrackWaypoints::Point> originals, replacements;
+    for (const auto &item : items) {
+        const auto data = item.toMap();
+        if (data.value(QStringLiteral("category")).toString() != group) continue;
+        const int pointIndex = data.value(QStringLiteral("index")).toInt();
+        TrackWaypoints::Point point{data.value(QStringLiteral("location")).toPointF(),
+            data.value(QStringLiteral("name")).toString(), group,
+            data.value(QStringLiteral("description")).toString(), data.value(QStringLiteral("color")).toString(),
+            data.value(QStringLiteral("icon")).toString(), data.value(QStringLiteral("background")).toString()};
+        originals.insert(pointIndex, point);
+        if (changes.contains(QStringLiteral("category"))) point.category = changes.value(QStringLiteral("category")).toString().trimmed();
+        if (changes.contains(QStringLiteral("color"))) point.color = changes.value(QStringLiteral("color")).toString();
+        if (changes.contains(QStringLiteral("icon"))) point.icon = changes.value(QStringLiteral("icon")).toString();
+        if (changes.contains(QStringLiteral("background"))) point.background = changes.value(QStringLiteral("background")).toString();
+        if (!point.color.isEmpty() && !QColor::fromString(point.color).isValid()) {
+            setError(tr("Enter a color such as #e6a530."));
+            return false;
+        }
+        replacements.insert(pointIndex, point);
+    }
+    QVariantMap groupAppearance;
+    for (const auto &key : {QStringLiteral("color"), QStringLiteral("icon"), QStringLiteral("background")})
+        if (changes.contains(key))
+            groupAppearance.insert(key, changes.value(key));
+    const auto result = TrackWaypoints::writeBatch(path, originals, replacements, group, newGroup, renameGroup,
+                                                   groupAppearance);
+    if (result != TrackWaypoints::Result::Saved) {
+        setError(result == TrackWaypoints::Result::Changed ? tr("The GPX waypoint has changed.")
+                                                            : tr("Could not save the GPX track."));
+        return false;
+    }
+    auto updated = load(path, nullptr, nullptr, nullptr, track.joinSegments);
+    updated.file = fileName;
+    updated.shown = track.shown;
+    updated.appearance = track.appearance;
+    updated.splitOverride = track.splitOverride;
+    m_tracks[row] = std::move(updated);
+    setError({});
+    emit dataChanged(index(row), index(row));
+    emit waypointsChanged();
+    emit visibilityChanged();
+    return true;
+}
+
+bool Tracks::removeSegment(const QString &fileName, const QVariantMap &choice)
+{
+    const int row = rowForFile(fileName);
+    const auto path = managedFilePath(fileName);
+    bool indexValid = false;
+    bool countValid = false;
+    const int selected = choice.value(QStringLiteral("segment")).toInt(&indexValid);
+    const int count = choice.value(QStringLiteral("segmentCount")).toInt(&countValid);
+    const auto expected = choice.value(QStringLiteral("revision")).toByteArray();
+    QFile input(path);
+    if (row < 0 || path.isEmpty() || !indexValid || !countValid || expected.isEmpty()
+        || !input.open(QIODevice::ReadOnly)) {
+        setError(tr("The GPX segment is no longer available."));
+        return false;
+    }
+    const auto source = input.readAll();
+    if (input.error() != QFileDevice::NoError
+        || QCryptographicHash::hash(source, QCryptographicHash::Sha256).toHex() != expected) {
+        setError(tr("The GPX track has changed."));
+        return false;
+    }
+    QByteArray output;
+    if (!TrackSegments::remove(source, output, selected, count)) {
+        setError(tr("Could not read the GPX segments."));
+        return false;
+    }
+    QTemporaryFile preview;
+    if (!preview.open() || preview.write(output) != output.size() || !preview.flush()) {
+        setError(tr("Could not save the GPX track."));
+        return false;
+    }
+    if (!hasContent(load(preview.fileName()))) {
+        setError(tr("Delete the track to remove its last geometry."));
+        return false;
+    }
+    // Recheck immediately before replacement; QSaveFile keeps the old file on failure.
+    input.close();
+    if (!input.open(QIODevice::ReadOnly) || input.readAll() != source || input.error() != QFileDevice::NoError) {
+        setError(tr("The GPX track has changed."));
+        return false;
+    }
+    input.close();
+    QSaveFile destination(path);
+    if (!destination.open(QIODevice::WriteOnly) || destination.write(output) != output.size()
+        || !destination.commit()) {
+        setError(tr("Could not save the GPX track."));
+        return false;
+    }
+    const auto &track = m_tracks.at(row);
+    auto updated = load(path, nullptr, nullptr, nullptr, track.joinSegments);
+    updated.file = fileName;
+    updated.shown = track.shown;
+    updated.appearance = track.appearance;
+    updated.splitOverride = track.splitOverride;
+    m_tracks[row] = std::move(updated);
+    setError({});
+    emit dataChanged(index(row), index(row));
+    emit visibilityChanged();
+    emit waypointsChanged();
+    return true;
+}
+
+bool Tracks::editWaypoint(const QString &fileName, const QVariantMap &original, const QVariantMap &replacement)
+{
+    const int row = rowForFile(fileName);
+    const auto path = managedFilePath(fileName);
+    if (row < 0 || path.isEmpty()) {
+        setError(tr("The saved GPX track is no longer available."));
+        return false;
+    }
+
+    const auto toPoint = [](const QVariantMap &data) {
+        return TrackWaypoints::Point{data.value(QStringLiteral("location")).toPointF(),
+            data.value(QStringLiteral("name")).toString(), data.value(QStringLiteral("category")).toString(),
+            data.value(QStringLiteral("description")).toString(),
+            data.value(QStringLiteral("color")).toString(), data.value(QStringLiteral("icon")).toString(),
+            data.value(QStringLiteral("background")).toString()};
+    };
+    const auto previous = toPoint(original);
+    auto next = toPoint(replacement);
+    const auto &track = m_tracks.at(row);
+    bool indexValid = false;
+    const int waypoint = original.value(QStringLiteral("index")).toInt(&indexValid);
+    if (!original.isEmpty() && (!indexValid || waypoint < 0
+        || !original.value(QStringLiteral("location")).canConvert<QPointF>())) {
+        setError(tr("The GPX waypoint has changed."));
+        return false;
+    }
+    if (replacement.isEmpty() && track.waypoints.size() == 1
+        && track.segments.isEmpty() && !track.canJoinSegments) {
+        setError(tr("Delete the track to remove its only waypoint."));
+        return false;
+    }
+    if (!replacement.isEmpty()) {
+        next.name = next.name.trimmed();
+        next.category = next.category.trimmed();
+        if (!next.color.isEmpty() && !QColor::fromString(next.color).isValid()) {
+            setError(tr("Enter a color such as #e6a530."));
+            return false;
+        }
+        if (!replacement.value(QStringLiteral("location")).canConvert<QPointF>()
+            || !QGeoCoordinate(next.location.y(), next.location.x()).isValid()) {
+            setError(tr("The waypoint location is invalid."));
+            return false;
+        }
+    }
+
+    const auto result = TrackWaypoints::write(path, waypoint, original.isEmpty() ? nullptr : &previous,
+                                              replacement.isEmpty() ? nullptr : &next);
+    if (result != TrackWaypoints::Result::Saved) {
+        setError(result == TrackWaypoints::Result::Changed ? tr("The GPX waypoint has changed.")
+                                                               : tr("Could not save the GPX track."));
+        return false;
+    }
+
+    auto updated = load(path, nullptr, nullptr, nullptr, track.joinSegments);
+    updated.file = fileName;
+    updated.shown = track.shown;
+    updated.appearance = track.appearance;
+    updated.splitOverride = track.splitOverride;
+    m_tracks[row] = std::move(updated);
+    setError({});
+    emit dataChanged(index(row), index(row));
+    emit waypointsChanged();
+    return true;
+}
+
+QVariantMap Tracks::overview(int row) const
+{
+    return row >= 0 && row < rowCount() ? m_tracks.at(row).overview : QVariantMap();
+}
+
+QVariantList Tracks::activityOptions() const
+{
+    return TrackActivity::options();
+}
+
+QString Tracks::activity(int row) const
+{
+    return row >= 0 && row < rowCount() ? m_tracks.at(row).activity : QString();
+}
+
+bool Tracks::setActivity(const QString &fileName, const QString &activity)
+{
+    const int row = rowForFile(fileName);
+    const auto path = managedFilePath(fileName);
+    if (row < 0 || path.isEmpty()) {
+        setError(tr("The track no longer exists."));
+        return false;
+    }
+    if (!activity.isEmpty() && TrackActivity::label(activity).isEmpty()) {
+        setError(tr("Unknown track activity."));
+        return false;
+    }
+    if (!TrackActivity::write(path, activity)) {
+        setError(tr("Could not save the track activity."));
+        return false;
+    }
+
+    auto &track = m_tracks[row];
+    const QFileInfo info(path);
+    track.activity = activity;
+    track.modified = info.lastModified().toMSecsSinceEpoch();
+    track.fileSize = info.size();
+    track.overview.insert(QStringLiteral("activity"), TrackActivity::label(activity));
+    setError({});
+    emit dataChanged(index(row), index(row));
+    return true;
+}
+
+QVariantMap Tracks::chart(int row) const
+{
+    QVariantMap chart;
+    const auto path = managedFilePath(fileName(row));
+    if (!path.isEmpty())
+        load(path, &chart, nullptr, nullptr, m_tracks.at(row).joinSegments);
+    return chart;
+}
+
+QVariantMap Tracks::splitOptions(int row) const
+{
+    if (row < 0 || row >= rowCount())
+        return {};
+    const auto &track = m_tracks.at(row);
+    return track.splitOverride.isEmpty() ? track.importedSplit : track.splitOverride;
+}
+
+QVariantMap Tracks::intervals(int row) const
+{
+    QVariantMap result;
+    const auto options = splitOptions(row);
+    const auto type = options.value(splitTypeKey).toString();
+    const auto path = managedFilePath(fileName(row));
+    if (!path.isEmpty() && !type.isEmpty() && type != noSplit)
+        load(path, nullptr, &options, &result, m_tracks.at(row).joinSegments);
+    return result;
+}
+
+bool Tracks::setSplitOptions(int row, const QString &type, double interval)
+{
+    if (row < 0 || row >= rowCount())
+        return false;
+    const auto options = validatedSplitOptions(type, interval);
+    if (options.isEmpty()) {
+        setError(tr("Choose a valid track interval."));
+        return false;
+    }
+    auto &override = m_tracks[row].splitOverride;
+    const auto previous = std::exchange(override, options);
+    saveSettings();
+    if (m_error.isEmpty())
+        return true;
+    override = previous;
+    return false;
+}
+
+bool Tracks::setJoinSegments(int row, bool joined)
+{
+    if (row < 0 || row >= rowCount())
+        return false;
+    auto &track = m_tracks[row];
+    if (track.joinSegments == joined) {
+        setError({});
+        return true;
+    }
+    if (!track.canJoinSegments) {
+        setError(tr("This track does not have multiple segments."));
+        return false;
+    }
+    const auto path = managedFilePath(track.file);
+    auto updated = path.isEmpty() ? Track{} : load(path, nullptr, nullptr, nullptr, joined);
+    if (!updated.canJoinSegments) {
+        setError(tr("Could not read the track segments."));
+        return false;
+    }
+    track.joinSegments = joined;
+    saveSettings();
+    if (!m_error.isEmpty()) {
+        track.joinSegments = !joined;
+        return false;
+    }
+    updated.shown = track.shown;
+    updated.file = track.file;
+    updated.appearance = track.appearance;
+    updated.splitOverride = track.splitOverride;
+    track = std::move(updated);
+    emit dataChanged(index(row), index(row));
+    if (track.shown)
+        emit visibilityChanged();
+    return true;
+}
+
+QVariantMap Tracks::appearance(int row) const
+{
+    return row >= 0 && row < rowCount() ? m_tracks.at(row).appearance : QVariantMap();
+}
+
+bool Tracks::isValidWidth(const QString &width)
+{
+    bool numeric = false;
+    const int pixels = width.toInt(&numeric);
+    return width.isEmpty() || width == QStringLiteral("thin") || width == QStringLiteral("medium")
+        || width == QStringLiteral("bold") || (numeric && pixels >= 1 && pixels <= 24);
+}
+
+bool Tracks::setAppearance(int row, const QString &color, const QString &width)
+{
+    return setGradientAppearance(row, color, width, {});
+}
+
+bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &changes)
+{
+    const auto color = changes.value(QStringLiteral("color")).toString();
+    const auto width = changes.value(QStringLiteral("width")).toString();
+    const auto coloring = changes.value(QStringLiteral("coloring")).toString();
+    if ((!color.isEmpty() && !QColor::isValidColorName(color))
+        || !isValidWidth(width) || (!coloring.isEmpty() && coloring != QStringLiteral("speed")
+                                    && coloring != QStringLiteral("elevation"))) {
+        setError(tr("Choose a supported track appearance."));
+        return false;
+    }
+    for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
+        if (it.key() != QStringLiteral("color") && it.key() != QStringLiteral("width")
+            && it.key() != QStringLiteral("coloring")) {
+            setError(tr("Choose a supported track appearance."));
+            return false;
+        }
+    }
+    QSet<int> rows;
+    for (const auto &file : files) {
+        const int row = rowForFile(file);
+        if (row < 0) {
+            setError(tr("A selected track no longer exists."));
+            return false;
+        }
+        rows.insert(row);
+    }
+    QMap<int, QVariantMap> previous;
+    bool visible = false;
+    for (const int row : rows) {
+        auto &track = m_tracks[row];
+        previous.insert(row, track.appearance);
+        for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
+            if (it.value().toString().isEmpty())
+                track.appearance.remove(it.key());
+            else
+                track.appearance.insert(it.key(), it.value());
+        }
+        visible |= track.shown && track.appearance != previous.value(row);
+    }
+    saveSettings();
+    if (!m_error.isEmpty()) {
+        for (auto it = previous.cbegin(); it != previous.cend(); ++it)
+            m_tracks[it.key()].appearance = it.value();
+        return false;
+    }
+    if (visible)
+        emit visibilityChanged();
+    return true;
+}
+
+bool Tracks::setGradientAppearance(int row, const QString &color, const QString &width, const QString &coloring)
+{
+    if (row < 0 || row >= rowCount())
+        return false;
+    if (!color.isEmpty() && !QColor::isValidColorName(color)) {
+        setError(tr("Choose a supported track color."));
+        return false;
+    }
+    if (!isValidWidth(width)) {
+        setError(tr("Choose a supported track width."));
+        return false;
+    }
+    if (!coloring.isEmpty() && coloring != QStringLiteral("speed") && coloring != QStringLiteral("elevation")) {
+        setError(tr("Choose a supported track coloring."));
+        return false;
+    }
+
+    auto &track = m_tracks[row];
+    const auto previous = track.appearance;
+    track.appearance.clear();
+    if (!color.isEmpty())
+        track.appearance.insert(QStringLiteral("color"), color);
+    if (!width.isEmpty())
+        track.appearance.insert(QStringLiteral("width"), width);
+    if (!coloring.isEmpty())
+        track.appearance.insert(QStringLiteral("coloring"), coloring);
+    saveSettings();
+    if (!m_error.isEmpty()) {
+        track.appearance = previous;
+        return false;
+    }
+    if (track.shown)
+        emit visibilityChanged();
+    return true;
+}
+
+Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
+                          const QVariantMap *split, QVariantMap *intervals, bool joinSegments)
+{
+    Track result;
+    QFile input(file);
+    if (!input.open(QIODevice::ReadOnly))
+        return result;
+
+    // The edit token and segment indexes must describe the same file contents.
+    const bool includeSegmentChoices = !chart && !intervals;
+    QBuffer snapshot;
+    if (includeSegmentChoices) {
+        const auto contents = input.readAll();
+        if (input.error() != QFileDevice::NoError)
+            return result;
+        snapshot.setData(contents);
+        snapshot.open(QIODevice::ReadOnly);
+    }
+    const auto document = OsmAnd::GpxDocument::loadFrom(includeSegmentChoices
+        ? static_cast<QIODevice &>(snapshot) : static_cast<QIODevice &>(input));
+    if (!document)
+        return result;
+
+    const QFileInfo info(file);
+    result.file = info.fileName();
+    result.name = info.completeBaseName();
+    result.modified = info.lastModified().toMSecsSinceEpoch();
+    result.fileSize = info.size();
+    result.created = creationTime(*document);
+    const auto color = gpxColor(*document, 0);
+    const auto extensions = document->getValues();
+    const auto width = extensions.value(QStringLiteral("width")).toString();
+    result.importedSplit = validatedSplitOptions(extensions.value(QStringLiteral("split_type")).toString().toLower(),
+                                                 extensions.value(QStringLiteral("split_interval")).toDouble());
+    TrackAnalysis analysis;
+    analysis.collectSamples = chart || intervals;
+    QVariantList choices;
+    QVariantList segmentChoices;
+    int segmentIndex = 0;
+    int nonemptySegments = 0;
+    QList<OsmAnd::Ref<Gpx::WptPt>> generalPoints;
+    // SelectedGpxFile uses track segments first and falls back to routes.
+    for (const auto &track : document->tracks) {
+        const auto trackColor = gpxColor(*track, color);
+        for (const auto &segment : track->segments) {
+            const auto previousCount = result.segments.size();
+            const auto previousPoints = analysis.coordinates.size();
+            appendSegments(result.segments, analysis, segment->points, gpxColor(*segment, trackColor), width);
+            if (analysis.coordinates.size() > previousPoints) {
+                ++nonemptySegments;
+                if (joinSegments)
+                    generalPoints.append(segment->points);
+                if (includeSegmentChoices) {
+                    segmentChoices.append(QVariantMap{
+                        {QStringLiteral("label"), segment->name.isEmpty()
+                            ? tr("Segment %1").arg(segmentIndex + 1) : segment->name},
+                        {QStringLiteral("segment"), segmentIndex}});
+                }
+            }
+            if (result.segments.size() > previousCount) {
+                choices.append(QVariantMap{
+                    {QStringLiteral("label"), segment->name.isEmpty()
+                        ? tr("Segment %1").arg(choices.size() + 1) : segment->name},
+                    {QStringLiteral("segment"), segmentIndex},
+                    {QStringLiteral("route"), -1}});
+            }
+            ++segmentIndex;
+            for (const auto &bundle : segment->routeSegments) {
+                const double seconds = bundle->segmentTime.toDouble();
+                if (std::isfinite(seconds) && seconds > 0)
+                    analysis.expectedSeconds += seconds;
+            }
+        }
+    }
+    const auto navigableSegments = choices.size();
+    if (!segmentChoices.isEmpty()) {
+        const auto revision = QCryptographicHash::hash(snapshot.data(), QCryptographicHash::Sha256).toHex();
+        for (auto &entry : segmentChoices) {
+            auto choice = entry.toMap();
+            choice.insert(QStringLiteral("segmentCount"), segmentIndex);
+            choice.insert(QStringLiteral("revision"), revision);
+            entry = choice;
+        }
+    }
+    if (!analysis.coordinates.isEmpty())
+        result.analysisStart = analysis.coordinates.constFirst();
+    result.canJoinSegments = nonemptySegments > 1;
+    result.joinSegments = result.canJoinSegments && joinSegments;
+    const bool useRoutes = nonemptySegments == 0;
+    if (result.joinSegments) {
+        const auto expectedSeconds = analysis.expectedSeconds;
+        analysis = {};
+        analysis.expectedSeconds = expectedSeconds;
+        analysis.collectSamples = chart || intervals;
+        result.segments.clear();
+        appendSegments(result.segments, analysis, generalPoints, color, width);
+    }
+    if (useRoutes) {
+        analysis = {};
+        analysis.collectSamples = chart || intervals;
+    }
+    int routeIndex = 0;
+    for (const auto &route : document->routes) {
+        if (useRoutes)
+            appendSegments(result.segments, analysis, route->points, gpxColor(*route, color), width);
+        if (route->points.size() > 1) {
+            choices.append(QVariantMap{
+                {QStringLiteral("label"), route->name.isEmpty() ? tr("Route %1").arg(routeIndex + 1) : route->name},
+                {QStringLiteral("segment"), -1},
+                {QStringLiteral("route"), routeIndex}});
+        }
+        ++routeIndex;
+    }
+    QVariantList waypoints;
+    QList<QGeoCoordinate> waypointCoordinates;
+    for (auto group = document->pointsGroups.cbegin(); group != document->pointsGroups.cend(); ++group) {
+        if (group.value() && group.value()->hidden)
+            result.hiddenWaypointGroups.insert(group.key());
+    }
+    for (int index = 0; index < document->points.size(); ++index) {
+        const auto &point = document->points.at(index);
+        const auto &position = point->position;
+        const QGeoCoordinate coordinate(position.latitude, position.longitude);
+        if (coordinate.isValid()) {
+            const QPointF location(position.longitude, position.latitude);
+            const auto values = point->getValues();
+            const auto created = QDateTime::fromString(values.value(creationDate).toString(), Qt::ISODate);
+            const auto visited = QDateTime::fromString(values.value(visitedDate).toString(), Qt::ISODate);
+            result.waypoints.append({index, point->name, point->type, location, visited.isValid(),
+                                     created.isValid() ? created.toMSecsSinceEpoch() : 0,
+                                     visited.isValid() ? visited.toMSecsSinceEpoch() : 0});
+            waypointCoordinates.append(coordinate);
+            waypoints.append(QVariantMap{
+                {QStringLiteral("index"), index},
+                {QStringLiteral("name"), point->name},
+                {QStringLiteral("category"), point->type},
+                {QStringLiteral("description"), point->description},
+                {QStringLiteral("color"), values.value(QStringLiteral("color")).toString()},
+                {QStringLiteral("icon"), values.value(QStringLiteral("icon")).toString()},
+                {QStringLiteral("background"), values.value(QStringLiteral("background")).toString()},
+                {QStringLiteral("location"), location}});
+        }
+    }
+    result.bounds = QGeoRectangle(analysis.coordinates.isEmpty() ? waypointCoordinates : analysis.coordinates);
+    if (!result.segments.isEmpty()) {
+        result.start = result.segments.first().points.first();
+    } else if (!analysis.coordinates.isEmpty()) {
+        const auto &start = analysis.coordinates.first();
+        result.start = {start.longitude(), start.latitude()};
+    } else if (!result.waypoints.isEmpty()) {
+        result.start = result.waypoints.first().location;
+    }
+    result.activity = TrackActivity::read(file);
+    analysis.finishElevationSection();
+    result.overview = {
+        {QStringLiteral("description"), document->metadata ? document->metadata->description : QString()},
+        {QStringLiteral("activity"), TrackActivity::label(result.activity)},
+        {QStringLiteral("distance"), analysis.distance},
+        {QStringLiteral("duration"), analysis.duration(result.canJoinSegments && !result.joinSegments)},
+        {QStringLiteral("points"), analysis.coordinates.size()},
+        {QStringLiteral("hasGpsTrack"), std::any_of(document->tracks.cbegin(), document->tracks.cend(),
+             [](const auto &track) {
+                 return std::any_of(track->segments.cbegin(), track->segments.cend(),
+                     [](const auto &segment) { return !segment->points.isEmpty(); });
+             })},
+        {QStringLiteral("hasElevation"), std::isfinite(analysis.minElevation)},
+        {QStringLiteral("hasSpeed"), analysis.hasSpeed},
+        {QStringLiteral("hasCharts"), std::isfinite(analysis.minElevation) || analysis.hasSpeed},
+        {QStringLiteral("minElevation"), analysis.minElevation},
+        {QStringLiteral("maxElevation"), analysis.maxElevation},
+        {QStringLiteral("avgElevation"), analysis.elevation.mean(0)},
+        {QStringLiteral("elevationGain"), analysis.elevationGain},
+        {QStringLiteral("elevationLoss"), analysis.elevationLoss},
+        {QStringLiteral("movingMillis"), analysis.movingMillis},
+        {QStringLiteral("maxSpeed"), analysis.trackSpeed.maximum},
+        {QStringLiteral("avgSpeed"), analysis.movingMillis > 0
+            ? 1000 * analysis.movingDistance / analysis.movingMillis : analysis.trackSpeed.mean()},
+        {QStringLiteral("maxSensorSpeed"), analysis.sensorSpeed.maximum},
+        {QStringLiteral("avgSensorSpeed"), analysis.sensorSpeed.mean()},
+        {QStringLiteral("maxHeartRate"), std::trunc(analysis.heartRate.maximum)},
+        {QStringLiteral("avgHeartRate"), analysis.heartRate.mean()},
+        {QStringLiteral("maxCadence"), analysis.cadence.maximum},
+        {QStringLiteral("avgCadence"), analysis.cadence.mean()},
+        {QStringLiteral("maxPower"), std::trunc(analysis.power.maximum)},
+        {QStringLiteral("avgPower"), analysis.power.mean()},
+        {QStringLiteral("maxTemperature"), std::trunc(analysis.temperature.maximum)},
+        {QStringLiteral("avgTemperature"), analysis.temperature.mean()},
+        {QStringLiteral("hasTemperature"), analysis.temperature.count > 0},
+        {QStringLiteral("hasVehicleMetrics"), analysis.hasVehicleMetrics},
+        {QStringLiteral("filterColor"), color
+             ? (QColor::fromRgba(color).alpha() == 255
+                 ? QColor::fromRgba(color).name(QColor::HexRgb).toUpper()
+                 : QColor::fromRgba(color).name(QColor::HexArgb).toUpper()) : QString()},
+        {QStringLiteral("filterWidth"), width},
+        {QStringLiteral("waypoints"), waypoints},
+        {QStringLiteral("segmentChoices"), segmentChoices},
+        {QStringLiteral("canJoinSegments"), result.canJoinSegments},
+        {QStringLiteral("joinSegments"), result.joinSegments},
+        {QStringLiteral("hasMultiplePaths"), choices.size() > 1
+            && (navigableSegments > 1 || document->routes.size() > 1)},
+        {QStringLiteral("navigationChoices"), choices}};
+    if (chart)
+        *chart = analysis.chart();
+    if (intervals) {
+        const auto type = split->value(splitTypeKey).toString();
+        *intervals = type == slopeSplit ? analysis.slopeIntervals()
+            : analysis.intervals(split->value(splitIntervalKey).toDouble(), type == distanceSplit);
+    }
+    return result;
+}
+
+bool Tracks::canImportGpx(const QString &path)
+{
+    return hasContent(load(path));
+}
+
+bool Tracks::hasContent(const Track &track)
+{
+    return track.overview.value(QStringLiteral("hasGpsTrack")).toBool()
+        || track.canJoinSegments || !track.segments.isEmpty() || !track.waypoints.isEmpty();
+}
+
+bool Tracks::importGpx(const QUrl &file, const QString &destination)
+{
+    auto track = load(file.toLocalFile());
+    if (!hasContent(track)) {
+        setError(tr("The GPX file contains no valid waypoints or track geometry."));
+        return false;
+    }
+    const auto path = folderPath(destination);
+    if (path.isEmpty() || !QDir().mkpath(path)) {
+        setError(tr("Could not create the tracks directory."));
+        return false;
+    }
+    const QDir folder(path);
+    const auto base = QFileInfo(track.file).completeBaseName();
+    track.file = base + QStringLiteral(".gpx");
+    for (int copy = 2; folder.exists(track.file) || QFileInfo(folder.filePath(track.file)).isSymLink(); ++copy)
+        track.file = QStringLiteral("%1 (%2).gpx").arg(base).arg(copy);
+
+    if (!copyGpx(file.toLocalFile(), folder.filePath(track.file))) {
+        setError(tr("Could not copy the GPX file into the tracks directory."));
+        return false;
+    }
+
+    track.name = QFileInfo(track.file).completeBaseName();
+    track.modified = QFileInfo(folder.filePath(track.file)).lastModified().toMSecsSinceEpoch();
+    track.file = childPath(destination, track.file);
+    addTrack(std::move(track));
+    return true;
+}
+
+bool Tracks::exportGpx(const QString &fileName, const QUrl &destination)
+{
+    const auto track = std::find_if(m_tracks.cbegin(), m_tracks.cend(), [&fileName](const Track &entry) {
+        return entry.file == fileName;
+    });
+    if (track == m_tracks.cend() || !destination.isLocalFile()) {
+        setError(tr("Choose a saved track and a local file."));
+        return false;
+    }
+    const auto source = managedFilePath(track->file);
+    const auto target = destination.toLocalFile();
+    const auto canonicalTarget = QFileInfo(target).canonicalFilePath();
+    if (!canonicalTarget.isEmpty() && canonicalTarget == QFileInfo(source).canonicalFilePath()) {
+        setError(tr("Choose a different file for the exported track."));
+        return false;
+    }
+    if (source.isEmpty() || !copyGpx(source, target)) {
+        setError(tr("Could not export the GPX track."));
+        return false;
+    }
+    setError({});
+    return true;
+}
+
+QString Tracks::renameTrack(int row, const QString &name)
+{
+    if (row < 0 || row >= rowCount())
+        return {};
+    const auto stem = trackStem(name);
+    if (stem.isEmpty()) {
+        setError(tr("Enter a valid track name."));
+        return {};
+    }
+
+    const auto file = childPath(parentFolder(m_tracks.at(row).file), stem + QStringLiteral(".gpx"));
+    return relocateTrack(row, file) ? stem : QString();
+}
+
+bool Tracks::hasMoveConflict(const QString &fileName, const QString &destination) const
+{
+    const auto candidate = childPath(destination, QFileInfo(fileName).fileName());
+    if (candidate == fileName || folderPath(destination).isEmpty())
+        return false;
+    const QFileInfo target(QDir(m_directory).filePath(candidate));
+    return target.exists() || target.isSymLink();
+}
+
+bool Tracks::moveTrack(const QString &fileName, const QString &destination, MoveConflict conflict)
+{
+    const int row = rowForFile(fileName);
+    if (row < 0 || folderPath(destination).isEmpty()) {
+        setError(tr("Choose an existing track and destination folder."));
+        return false;
+    }
+    const QFileInfo source(fileName);
+    auto candidate = childPath(destination, source.fileName());
+    if (conflict == DuplicateTrack && hasMoveConflict(fileName, destination)) {
+        static const QRegularExpression copySuffix(QStringLiteral(R"( \((\d+)\)$)"));
+        auto stem = source.completeBaseName();
+        const auto suffix = copySuffix.match(stem);
+        unsigned long long copyNumber = 1;
+        if (suffix.hasMatch()) {
+            bool parsed = false;
+            const auto number = suffix.capturedView(1).toULongLong(&parsed);
+            if (parsed && number < std::numeric_limits<unsigned long long>::max()) {
+                copyNumber = number;
+                stem.truncate(suffix.capturedStart());
+            }
+        }
+        const QDir root(m_directory);
+        do {
+            if (copyNumber == std::numeric_limits<unsigned long long>::max()) {
+                setError(tr("Could not find an unused track name."));
+                return false;
+            }
+            const auto duplicate = QStringLiteral("%1 (%2).%3").arg(stem).arg(++copyNumber).arg(source.suffix());
+            candidate = childPath(destination, duplicate);
+        } while (QFileInfo::exists(root.filePath(candidate)) || QFileInfo(root.filePath(candidate)).isSymLink());
+    }
+    return relocateTrack(row, candidate, conflict == ReplaceTrack);
+}
+
+bool Tracks::relocateTrack(int row, const QString &file, bool replace)
+{
+    auto &track = m_tracks[row];
+    if (track.file == file) {
+        setError({});
+        return true;
+    }
+    const QDir folder(m_directory);
+    const auto source = managedFilePath(track.file);
+    if (source.isEmpty() || folderPath(parentFolder(file)).isEmpty()) {
+        setError(tr("The saved GPX track is no longer available."));
+        return false;
+    }
+    const QFileInfo target(folder.filePath(file));
+    const bool replacing = target.exists() && replace && target.isFile() && !target.isSymLink();
+    if (!replacing && (target.exists() || target.isSymLink())) {
+        setError(tr("A track with that name already exists."));
+        return false;
+    }
+
+    std::optional<QTemporaryDir> replacementBackup;
+    QString backup;
+    const int replacedRow = replacing ? rowForFile(file) : -1;
+    if (replacing) {
+        replacementBackup.emplace(target.dir().filePath(QStringLiteral(".osmlin-replace-XXXXXX")));
+        backup = replacementBackup->filePath(target.fileName());
+        std::error_code error;
+        if (replacementBackup->isValid())
+            std::filesystem::create_hard_link(QFile::encodeName(target.absoluteFilePath()).constData(),
+                                              QFile::encodeName(backup).constData(), error);
+        if (!replacementBackup->isValid() || (error && !copyGpx(target.absoluteFilePath(), backup))) {
+            setError(tr("Could not preserve the track being replaced."));
+            return false;
+        }
+    }
+    const auto targetPath = target.absoluteFilePath();
+    const bool moved = replacing
+        ? std::rename(QFile::encodeName(source).constData(), QFile::encodeName(targetPath).constData()) == 0
+        : QFile::rename(source, targetPath);
+    if (!moved) {
+        setError(tr("Could not move the GPX track."));
+        return false;
+    }
+
+    const auto oldFile = std::exchange(track.file, file);
+    track.name = target.completeBaseName();
+    if (!replacing && track.shown && track.appearance.isEmpty() && track.splitOverride.isEmpty() && !track.joinSegments)
+        setError({});
+    else {
+        saveSettings(replacedRow);
+        if (!m_error.isEmpty()) {
+            const bool restoredSource = QFile::rename(targetPath, source);
+            if (restoredSource) {
+                track.file = oldFile;
+                track.name = QFileInfo(source).completeBaseName();
+                if (!replacing || QFile::rename(backup, targetPath))
+                    return false;
+            }
+            if (replacing) {
+                replacementBackup->setAutoRemove(false);
+                setError(tr("Could not save track settings. The previous track is preserved at %1.").arg(backup));
+                if (restoredSource) {
+                    if (replacedRow >= 0)
+                        removeEntry(replacedRow);
+                    emit visibilityChanged();
+                    return false;
+                }
+            }
+        }
+    }
+    if (replacedRow >= 0)
+        removeEntry(replacedRow);
+    const auto movedIndex = index(rowForFile(file));
+    if (movedIndex.isValid())
+        emit dataChanged(movedIndex, movedIndex);
+    emit tracksRelocated({{oldFile, file}});
+    if (replacing)
+        emit visibilityChanged();
+    return true;
+}
+
+bool Tracks::removeTrack(int row)
+{
+    if (row < 0 || row >= rowCount())
+        return false;
+    const auto &track = m_tracks.at(row);
+    const auto path = managedFilePath(track.file);
+    if (path.isEmpty() || !QFile::remove(path)) {
+        setError(tr("Could not delete the GPX track."));
+        return false;
+    }
+
+    const bool shown = track.shown;
+    const bool hasSettings = !shown || !track.appearance.isEmpty() || !track.splitOverride.isEmpty()
+        || track.joinSegments;
+    removeEntry(row);
+    if (hasSettings)
+        saveSettings();
+    else
+        setError({});
+    if (shown)
+        emit visibilityChanged();
+    return true;
+}
+
+bool Tracks::removeTrackFile(const QString &fileName)
+{
+    const int row = rowForFile(fileName);
+    if (row < 0) {
+        setError(tr("The saved GPX track is no longer available."));
+        return false;
+    }
+    return removeTrack(row);
+}
+
+void Tracks::removeEntry(int row)
+{
+    const auto fileName = m_tracks.at(row).file;
+    beginRemoveRows({}, row, row);
+    m_tracks.removeAt(row);
+    endRemoveRows();
+    emit countChanged();
+    emit trackRemoved(fileName);
+}
+
+bool Tracks::saveRecording(const OsmAnd::GpxDocument &document, const QString &fileName)
+{
+    const auto path = QDir(m_directory).filePath(fileName);
+    if (!writeGpx(document, path))
+        return false;
+    const int existing = rowForFile(fileName);
+    const bool joined = existing >= 0 && m_tracks.at(existing).joinSegments;
+    auto track = load(path, nullptr, nullptr, nullptr, joined);
+    if (!hasContent(track)) {
+        setError(tr("Could not read the recorded GPX track."));
+        return false;
+    }
+    // A restart after publishing the GPX can leave the SQLite draft pending.
+    if (existing >= 0) {
+        const int row = existing;
+        track.shown = m_tracks.at(row).shown;
+        track.appearance = m_tracks.at(row).appearance;
+        track.splitOverride = m_tracks.at(row).splitOverride;
+        m_tracks[row] = std::move(track);
+        emit dataChanged(index(row), index(row));
+        emit visibilityChanged();
+        emit waypointsChanged();
+        setError({});
+        return true;
+    }
+    addTrack(std::move(track));
+    return true;
+}
+
+QString Tracks::suggestedRouteName() const
+{
+    const QDir folder(m_directory);
+    const auto base = QLocale::c().toString(QDate::currentDate(), QStringLiteral("ddd dd MMM yyyy"));
+    QString name = base;
+    for (int copy = 1; folder.exists(name + QStringLiteral(".gpx")); ++copy)
+        name = QStringLiteral("%1_%2").arg(base).arg(copy);
+    return name;
+}
+
+QString Tracks::name(int row) const
+{
+    return row >= 0 && row < rowCount() ? m_tracks.at(row).name : QString();
+}
+
+bool Tracks::saveRoute(const OsmAnd::GpxDocument &route, const QString &name, bool shown)
+{
+    const auto stem = trackStem(name);
+    if (stem.isEmpty()) {
+        setError(tr("Enter a valid track name."));
+        return false;
+    }
+
+    const auto path = QDir(m_directory).filePath(stem + QStringLiteral(".gpx"));
+    const QFileInfo target(path);
+    if (target.exists() || target.isSymLink()) {
+        setError(tr("A track with that name already exists."));
+        return false;
+    }
+
+    Gpx document;
+    document.version = route.version;
+    document.creator = route.creator;
+    document.attributes = route.attributes;
+    document.extensions = route.extensions;
+    document.networkRouteKeyTags = route.networkRouteKeyTags;
+    document.metadata = route.metadata;
+    if (!document.metadata)
+        document.metadata = std::make_shared<Gpx::Metadata>();
+    document.points = route.points;
+    document.pointsGroups = route.pointsGroups;
+    document.routes = route.routes;
+    for (const auto &source : route.tracks) {
+        auto track = std::make_shared<Gpx::Track>();
+        track->name = stem;
+        track->description = source->description;
+        track->attributes = source->attributes;
+        track->extensions = source->extensions;
+        track->segments = source->segments;
+        document.tracks.append(track);
+    }
+    if (!writeGpx(document, path))
+        return false;
+
+    auto track = load(path);
+    if (track.segments.isEmpty()) {
+        setError(tr("Could not read the saved GPX route."));
+        return false;
+    }
+    track.shown = shown;
+    addTrack(std::move(track));
+    if (!shown)
+        saveSettings();
+    return true;
+}
+
+int Tracks::saveWaypoints(OsmAnd::GpxDocument &document, const QString &name)
+{
+    if (document.points.isEmpty()) {
+        setError(tr("There are no waypoints to save."));
+        return -1;
+    }
+    return saveGeneratedTrack(document, name);
+}
+
+int Tracks::saveGeneratedTrack(OsmAnd::GpxDocument &document, const QString &name)
+{
+    const auto stem = trackStem(name);
+    if (stem.isEmpty()) {
+        setError(tr("Enter a valid track name."));
+        return -1;
+    }
+    if (document.points.isEmpty() && document.tracks.isEmpty()) {
+        setError(tr("There is no GPX content to save."));
+        return -1;
+    }
+
+    const QDir folder(m_directory);
+    auto fileName = stem + QStringLiteral(".gpx");
+    for (int copy = 2; QFileInfo::exists(folder.filePath(fileName))
+         || QFileInfo(folder.filePath(fileName)).isSymLink(); ++copy) {
+        fileName = QStringLiteral("%1 (%2).gpx").arg(stem).arg(copy);
+    }
+    document.metadata = std::make_shared<Gpx::Metadata>();
+    document.metadata->name = QFileInfo(fileName).completeBaseName();
+    const auto path = folder.filePath(fileName);
+    if (!writeGpx(document, path))
+        return -1;
+
+    auto track = load(path);
+    if (!hasContent(track)) {
+        setError(tr("Could not read the saved GPX track."));
+        return -1;
+    }
+    const int row = rowCount();
+    addTrack(std::move(track));
+    return row;
+}
+
+bool Tracks::writeGpx(const OsmAnd::GpxDocument &document, const QString &path)
+{
+    if (!QDir().mkpath(m_directory)) {
+        setError(tr("Could not create the tracks directory."));
+        return false;
+    }
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || !document.saveTo(file, path, QStringLiteral("osmlin"))
+        || !file.commit()) {
+        setError(tr("Could not save the GPX track."));
+        return false;
+    }
+    return true;
+}
+
+void Tracks::addTrack(Track track)
+{
+    beginInsertRows({}, rowCount(), rowCount());
+    m_tracks.append(std::move(track));
+    endInsertRows();
+    emit countChanged();
+    setError({});
+    emit visibilityChanged();
+}
+
+bool Tracks::setShown(int row, bool shown)
+{
+    if (row < 0 || row >= rowCount())
+        return false;
+    auto files = shownFiles();
+    const auto &file = m_tracks.at(row).file;
+    if (shown && !m_tracks.at(row).shown)
+        files.append(file);
+    if (!shown)
+        files.removeOne(file);
+    return setShownFiles(files);
+}
+
+bool Tracks::showFiles(const QStringList &files)
+{
+    return setShownFiles(shownFiles() + files);
+}
+
+bool Tracks::toggleAllShown()
+{
+    QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    const auto shown = shownFiles();
+    if (!shown.isEmpty()) {
+        const auto previous = selection.value(QStringLiteral("quickActionBackup"));
+        selection.setValue(QStringLiteral("quickActionBackup"), shown);
+        selection.sync();
+        if (selection.status() != QSettings::NoError) {
+            setError(tr("Could not save track settings."));
+            return false;
+        }
+        if (setShownFiles({}))
+            return true;
+        if (previous.isValid())
+            selection.setValue(QStringLiteral("quickActionBackup"), previous);
+        else
+            selection.remove(QStringLiteral("quickActionBackup"));
+        selection.sync();
+        return false;
+    }
+    QStringList restored;
+    for (const auto &file : selection.value(QStringLiteral("quickActionBackup")).toStringList()) {
+        if (rowForFile(file) >= 0 && QFileInfo(QDir(m_directory).filePath(file)).isFile())
+            restored.append(file);
+    }
+    if (!setShownFiles(restored))
+        return false;
+    selection.remove(QStringLiteral("quickActionBackup"));
+    selection.sync();
+    return selection.status() == QSettings::NoError;
+}
+
+bool Tracks::setShownFiles(const QStringList &files)
+{
+    auto requested = QSet<QString>(files.cbegin(), files.cend());
+    QStringList hidden;
+    QList<int> changedRows;
+    for (int row = 0; row < rowCount(); ++row) {
+        const auto &track = m_tracks.at(row);
+        const bool shown = requested.remove(track.file);
+        if (!shown)
+            hidden.append(track.file);
+        if (track.shown != shown)
+            changedRows.append(row);
+    }
+    if (!requested.isEmpty()) {
+        setError(tr("Some of the selected tracks are no longer available."));
+        return false;
+    }
+    if (changedRows.isEmpty()) {
+        setError({});
+        return true;
+    }
+    QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    selection.setValue(QStringLiteral("hidden"), hidden);
+    selection.sync();
+    if (selection.status() != QSettings::NoError) {
+        setError(tr("Could not save track settings."));
+        return false;
+    }
+    for (const auto row : changedRows)
+        m_tracks[row].shown = !m_tracks.at(row).shown;
+    emit dataChanged(index(changedRows.first()), index(changedRows.last()), {Shown});
+    emit visibilityChanged();
+    setError({});
+    return true;
+}
+
+void Tracks::saveSettings(int excludedRow)
+{
+    QStringList hidden;
+    QStringList joined;
+    QVariantMap appearance;
+    QVariantMap splits;
+    for (int row = 0; row < rowCount(); ++row) {
+        if (row == excludedRow)
+            continue;
+        const auto &track = m_tracks.at(row);
+        if (!track.shown)
+            hidden.append(track.file);
+        if (track.joinSegments)
+            joined.append(track.file);
+        if (!track.appearance.isEmpty())
+            appearance.insert(track.file, track.appearance);
+        if (!track.splitOverride.isEmpty())
+            splits.insert(track.file, track.splitOverride);
+    }
+    const QDir folder(m_directory);
+    QSettings selection(folder.filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    selection.setValue(QStringLiteral("hidden"), hidden);
+    selection.setValue(QStringLiteral("appearance"), appearance);
+    selection.setValue(QStringLiteral("splits"), splits);
+    selection.setValue(QStringLiteral("joinedSegments"), joined);
+    QVariantMap folderSortModes;
+    const auto sortEnum = QMetaEnum::fromType<SortMode>();
+    for (auto it = m_folderSortModes.cbegin(); it != m_folderSortModes.cend(); ++it)
+        folderSortModes.insert(it.key(), QString::fromLatin1(sortEnum.valueToKey(it.value())));
+    selection.setValue(QStringLiteral("folderSortModes"), folderSortModes);
+    selection.sync();
+    setError(selection.status() == QSettings::NoError ? QString() : tr("Could not save track settings."));
+}
+
+void Tracks::setError(const QString &error)
+{
+    if (m_error == error)
+        return;
+    m_error = error;
+    emit errorChanged();
+}

@@ -1,0 +1,627 @@
+cmake_minimum_required(VERSION 3.24)
+project(osmlin VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Bluetooth Concurrent Core5Compat DBus LinguistTools Multimedia Network Quick QuickControls2 OpenGL Positioning Sensors Sql TextToSpeech)
+find_package(Qt6NetworkAuth 6.9 QUIET)
+find_package(LibArchive REQUIRED)
+find_package(ZLIB REQUIRED)
+qt_standard_project_setup(REQUIRES 6.5)
+
+option(OSMLIN_USE_GLES "Use the OsmAnd OpenGL ES 3 renderer" OFF)
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(OSMLIN_ANT_USB QUIET IMPORTED_TARGET libusb-1.0)
+endif()
+if(OSMLIN_USE_GLES)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(OSMLIN_GLES REQUIRED IMPORTED_TARGET egl glesv2)
+endif()
+
+include(cmake/OsmAnd.cmake)
+include(cmake/ProjData.cmake)
+
+# Keep the build runnable when the build directory is mounted at another path.
+set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
+
+add_library(osmlin-astronomy-engine STATIC third_party/astronomy-engine/astronomy.c)
+target_include_directories(osmlin-astronomy-engine PUBLIC third_party/astronomy-engine)
+
+set(osmlin_shared_sources
+    src/help/HelpContent.cpp src/help/HelpContent.h
+    src/storage/StorageLocation.cpp src/storage/StorageLocation.h
+    src/storage/StorageCopy.cpp src/storage/StorageCopy.h
+    src/astronomy/Astronomy.cpp src/astronomy/Astronomy.h
+    src/settings/ApplicationProfiles.cpp
+    src/settings/ApplicationProfiles.h
+    src/desktop/ScreenWake.cpp src/desktop/ScreenWake.h
+    src/widgets/AverageSpeed.cpp
+    src/widgets/AverageSpeed.h
+    src/backup/ProfileArchive.cpp
+    src/backup/ProfileArchive.h
+    src/settings/UnitFormatter.cpp
+    src/settings/UnitFormatter.h
+    src/desktop/GeoLink.cpp
+    src/desktop/GeoLink.h
+    src/map/MapView.cpp
+    src/map/MapView.h
+    src/map/MapLabelPreferences.cpp
+    src/map/MapLabelPreferences.h
+    src/routing/RouteLayers.cpp
+    src/routing/RouteLayers.h
+    src/map/MapRenderAttributes.cpp
+    src/map/MapRenderAttributes.h
+    src/map/MapStyles.cpp
+    src/map/MapStyles.h
+    src/map/LocalRasterSource.cpp
+    src/map/LocalRasterSource.h
+    src/map/OnlineRasterSources.cpp
+    src/map/OnlineRasterSources.h
+    src/editing/OsmAccount.cpp
+    src/editing/OsmAccount.h
+    src/editing/OsmGpxUpload.cpp
+    src/editing/OsmGpxUpload.h
+    src/editing/OsmNotes.cpp
+    src/editing/OsmNotes.h
+    src/editing/OsmPoiEdits.cpp
+    src/editing/OsmPoiEdits.h
+    src/backup/CloudBackup.cpp
+    src/backup/CloudBackup.h
+    src/backup/CloudGpx.cpp
+    src/backup/CloudGpx.h
+    src/routing/MeasureRoute.cpp
+    src/routing/MeasureRoute.h
+    src/map/MapSession.cpp
+    src/map/MapSession.h
+    src/plugins/BundledPlugins.cpp
+    src/plugins/BundledPlugins.h
+    src/backup/OsfArchive.cpp
+    src/backup/OsfArchive.h
+    src/plugins/PluginPackages.cpp
+    src/plugins/PluginPackages.h
+    src/media/MediaNotes.cpp
+    src/media/MediaNotes.h
+    src/imagery/StreetImageryLayer.cpp
+    src/imagery/StreetImageryLayer.h
+    src/imagery/MapillaryTile.h
+    src/imagery/PanoramaxTile.h
+    src/imagery/StreetImageryTile.cpp
+    src/imagery/StreetImageryTile.h
+    src/media/MediaCapture.cpp
+    src/media/MediaCapture.h
+    src/routing/NavigationInfo.cpp
+    src/routing/NavigationInfo.h
+    src/sensors/HeartRateSensor.cpp
+    src/sensors/HeartRateSensor.h
+    src/sensors/AntHeartRateSensor.cpp src/sensors/AntHeartRateSensor.h
+    src/marine/AisReceiver.cpp src/marine/AisReceiver.h src/marine/AisDecoder.cpp src/marine/AisDecoder.h
+    src/sensors/CyclingSensor.cpp src/sensors/CyclingSensor.h
+    src/sensors/CyclingMeasurement.cpp src/sensors/CyclingMeasurement.h
+    src/sensors/Obd2Adapter.cpp
+    src/sensors/Obd2Adapter.h
+    src/sensors/Obd2GattTransport.cpp
+    src/sensors/Obd2GattTransport.h
+    src/sensors/Obd2Session.cpp
+    src/sensors/Obd2Session.h
+    src/astronomy/SunriseSunset.cpp
+    src/astronomy/SunriseSunset.h
+    src/astronomy/SolarWidgets.cpp
+    src/astronomy/SolarWidgets.h
+    src/location/MapLocation.cpp
+    src/location/MapLocation.h
+    src/offline-maps/MapCatalog.cpp
+    src/offline-maps/MapCatalog.h
+    src/offline-maps/MapDownloads.cpp
+    src/offline-maps/MapDownloads.h
+    src/offline-maps/LiveUpdateSchedule.cpp
+    src/offline-maps/LiveUpdateSchedule.h
+    src/search/MapSearch.cpp
+    src/search/MapSearch.h
+    src/search/CoordinateFormats.cpp
+    src/search/CoordinateFormats.h
+    src/search/ProjectedCoordinates.cpp
+    src/search/ProjectedCoordinates.h
+    src/search/PoiConditions.cpp
+    src/search/PoiConditions.h
+    src/articles/OfflineArticleText.cpp
+    src/articles/OfflineArticleText.h
+    src/articles/WikiArticle.cpp
+    src/articles/WikiArticle.h
+    src/articles/TravelGuide.cpp
+    src/articles/TravelGuide.h
+    src/weather/WeatherForecast.cpp
+    src/weather/WeatherForecast.h
+    src/transport/TransportStops.cpp
+    src/transport/TransportStops.h
+    src/search/SearchHistory.cpp
+    src/search/SearchHistory.h
+    src/routing/RouteProvider.cpp
+    src/routing/RouteProvider.h
+    src/routing/RouteAlarm.cpp
+    src/routing/RouteAlarm.h
+    src/routing/RoutePlanner.cpp
+    src/routing/RoutePlanner.h
+    src/routing/RoutePlaces.cpp
+    src/routing/RoutePlaces.h
+    src/routing/RoutePoiCorridor.cpp
+    src/routing/RoutePoiCorridor.h
+    src/routing/RouteProjection.h
+    src/routing/RouteProximity.cpp
+    src/routing/RouteProximity.h
+    src/routing/RouteProgress.cpp
+    src/routing/NavigationZoom.cpp
+    src/routing/RouteProgress.h
+    src/tracks/TrackStartPointFinder.cpp
+    src/tracks/TrackStartPointFinder.h
+    src/routing/RouteSimulation.cpp
+    src/routing/RouteSimulation.h
+    src/routing/RouteAnnouncements.cpp
+    src/routing/RouteAnnouncements.h
+    src/places/Favorites.cpp
+    src/places/Favorites.h
+    src/backup/PlaceBackup.cpp
+    src/backup/PlaceBackup.h
+    src/places/MapMarkers.cpp
+    src/places/MapMarkers.h
+    src/tracks/Tracks.cpp
+    src/tracks/Tracks.h
+    src/tracks/TrackActivity.cpp
+    src/tracks/TrackActivity.h
+    src/tracks/TrackWaypoints.cpp
+    src/tracks/TrackWaypoints.h
+    src/tracks/TrackSegments.cpp
+    src/tracks/TrackSegments.h
+    src/tracks/TrackFilter.cpp
+    src/tracks/TrackFilter.h
+    src/tracks/TrackList.cpp
+    src/tracks/TrackList.h
+    src/tracks/TrackOrganization.cpp
+    src/tracks/TrackOrganization.h
+    src/tracks/TrackFilters.cpp
+    src/tracks/TrackFilters.h
+    src/tracks/SmartTrackFolders.cpp
+    src/tracks/SmartTrackFolders.h
+    src/tracks/AndroidTrackFilters.cpp
+    src/tracks/AndroidTrackFilters.h
+    src/tracks/TrackRecorder.cpp
+    src/tracks/TrackRecorder.h
+    src/tracks/LiveMonitoring.cpp
+    src/tracks/LiveMonitoring.h
+    src/widgets/DeviceBattery.cpp
+    src/widgets/DeviceBattery.h
+    src/widgets/ProcessMemory.cpp
+    src/widgets/ProcessMemory.h
+    src/location/SatelliteStatus.cpp
+    src/location/SatelliteStatus.h
+)
+set(osmlin_qml_files
+    qml/Main.qml
+    qml/articles/TravelArticlePage.qml
+    qml/articles/TravelGuidePage.qml
+    qml/articles/WikiArticlePage.qml
+    qml/astronomy/AstronomyPage.qml
+    qml/astronomy/SolarWidgetPanel.qml
+    qml/backup/CloudBackupPage.qml
+    qml/backup/PlaceBackupDialog.qml
+    qml/editing/OsmGpxUploadDialog.qml
+    qml/editing/OsmNotesPage.qml
+    qml/editing/OsmPoiEditor.qml
+    qml/editing/OsmPoiEditsPage.qml
+    qml/help/HelpPage.qml
+    qml/imagery/MapillarySettingsDialog.qml
+    qml/imagery/PanoramaxPictureDialog.qml
+    qml/map/ConfigureMapPage.qml
+    qml/map/MapLanguageDialog.qml
+    qml/map/MapRenderAttributesDialog.qml
+    qml/map/PlacePanel.qml
+    qml/map/RadiusRuler.qml
+    qml/marine/AisReceiverPage.qml
+    qml/media/MediaCaptureDialog.qml
+    qml/media/MediaNotesPage.qml
+    qml/offline-maps/LiveUpdatesDialog.qml
+    qml/offline-maps/OfflineMapsPage.qml
+    qml/places/FavoritesPage.qml
+    qml/places/MapMarkersPage.qml
+    qml/places/MyPlacesPage.qml
+    qml/plugins/PluginsPage.qml
+    qml/routing/MeasureRoutePanel.qml
+    qml/routing/NavigationInfoDialog.qml
+    qml/routing/NavigationTurn.qml
+    qml/routing/RouteLayersDialog.qml
+    qml/routing/RoutePanel.qml
+    qml/routing/RoutePlacesPage.qml
+    qml/routing/TurnArrow.qml
+    qml/search/CoordinateFormatsPage.qml
+    qml/search/CoordinateSearchDialog.qml
+    qml/search/ProjectedFormatsDialog.qml
+    qml/search/SearchPage.qml
+    qml/sensors/HeartRateSensorPage.qml
+    qml/sensors/Obd2AdapterPage.qml
+    qml/settings/DisplayLanguageDialog.qml
+    qml/settings/ProfilesPage.qml
+    qml/storage/StorageLocationPage.qml
+    qml/tracks/LiveMonitoringDialog.qml
+    qml/tracks/RecordingDialog.qml
+    qml/tracks/TrackActivityDialog.qml
+    qml/tracks/TrackAnalysisPage.qml
+    qml/tracks/TrackFilterDialog.qml
+    qml/tracks/TrackGpsFilterDialog.qml
+    qml/tracks/TrackOverviewPage.qml
+    qml/tracks/TrackVisibilityDialog.qml
+    qml/tracks/TrackWaypointDialog.qml
+    qml/tracks/TracksPage.qml
+    qml/transport/TransportStopPage.qml
+    qml/weather/WeatherForecastDialog.qml
+    qml/widgets/DashboardPage.qml
+    qml/widgets/DeviceWidgetPanel.qml
+    qml/widgets/WidgetsPage.qml
+)
+set(osmlin_qml_resources qml/help/HelpCatalog.js)
+# Keep the Osmlin module flat in both resource bundles while organizing source by feature.
+foreach(source IN LISTS osmlin_qml_files osmlin_qml_resources)
+    get_filename_component(resource_name "${source}" NAME)
+    set_source_files_properties("${source}" PROPERTIES QT_RESOURCE_ALIAS "${resource_name}")
+endforeach()
+
+qt_add_executable(osmlin
+    src/main.cpp
+    src/desktop/LaunchFile.h
+    src/desktop/BackgroundNotifications.cpp src/desktop/BackgroundNotifications.h
+    ${osmlin_shared_sources}
+)
+qt_add_qml_module(osmlin
+    URI Osmlin
+    NO_IMPORT_SCAN
+    QML_FILES ${osmlin_qml_files}
+    RESOURCES ${osmlin_qml_resources}
+)
+# Qt's type registrar includes headers by basename even when moc saw their full paths.
+# Keep that lookup local to the generated source; application includes use paths from src.
+set(osmlin_qml_registration_includes)
+foreach(source IN LISTS osmlin_shared_sources)
+    if(source MATCHES "\\.h$")
+        get_filename_component(header_dir "${source}" DIRECTORY)
+        list(APPEND osmlin_qml_registration_includes "${CMAKE_CURRENT_SOURCE_DIR}/${header_dir}")
+    endif()
+endforeach()
+list(REMOVE_DUPLICATES osmlin_qml_registration_includes)
+set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/osmlin_qmltyperegistrations.cpp"
+    APPEND PROPERTY INCLUDE_DIRECTORIES ${osmlin_qml_registration_includes})
+
+qt_add_translations(osmlin
+    TS_FILES translations/osmlin_fr.ts translations/osmlin_de.ts translations/osmlin_ar.ts
+    RESOURCE_PREFIX "/i18n"
+)
+target_include_directories(osmlin PRIVATE src)
+set(map_styles_dir "${OSMAND_ROOT}/resources/rendering_styles")
+set(map_styles
+    contourlines.addon.render.xml
+    depthcontourlines.addon.render.xml
+    weather.addon.render.xml
+    routes.addon.render.xml
+    "Touring-view_(more-contrast-and-details).render.xml"
+    topo.render.xml osm-carto.render.xml LightRS.render.xml UniRS.render.xml
+    nautical.render.xml marine.render.xml skimap.render.xml offroad.render.xml
+    desert.render.xml snowmobile.render.xml
+)
+list(TRANSFORM map_styles PREPEND "${map_styles_dir}/")
+qt_add_resources(osmlin map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
+set(direction_sounds_dir "${CMAKE_CURRENT_SOURCE_DIR}/direction-sounds")
+set(direction_sounds
+    "${direction_sounds_dir}/direction_notification.ogg"
+    "${direction_sounds_dir}/inclination_left.ogg"
+    "${direction_sounds_dir}/inclination_right.ogg")
+qt_add_resources(osmlin direction_sounds PREFIX "/direction-sounds"
+    BASE "${direction_sounds_dir}" FILES ${direction_sounds})
+file(GLOB profile_icons CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons/*.svg")
+qt_add_resources(osmlin profile_icons PREFIX "/profile-icons"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons" FILES ${profile_icons})
+set(activities_dir "${OSMAND_ROOT}/resources/poi")
+qt_add_resources(osmlin track_activities PREFIX "/tracks" BASE "${activities_dir}"
+    FILES "${activities_dir}/activities.json")
+set(terrain_palettes
+    "${OSMAND_ROOT}/resources/color-palette/hillshade_main_default.txt"
+    "${OSMAND_ROOT}/resources/color-palette/hillshade_color_default.txt"
+    "${OSMAND_ROOT}/resources/color-palette/slope_default.txt"
+    "${OSMAND_ROOT}/resources/color-palette/height_altitude_default.txt"
+)
+qt_add_resources(osmlin terrain_palettes PREFIX "/terrain" BASE "${OSMAND_ROOT}/resources/color-palette"
+    FILES ${terrain_palettes})
+set(weather_palettes weather_cloud.txt weather_temperature.txt weather_pressure.txt weather_wind.txt weather_precip.txt)
+list(TRANSFORM weather_palettes PREPEND "${OSMAND_ROOT}/resources/color-palette/")
+qt_add_resources(osmlin weather_palettes PREFIX "/weather" BASE "${OSMAND_ROOT}/resources/color-palette"
+    FILES ${weather_palettes})
+target_link_libraries(osmlin PRIVATE
+    osmlin-astronomy-engine
+    Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sensors Qt6::Sql LibArchive::LibArchive
+    Qt6::Bluetooth Qt6::DBus Qt6::Multimedia Qt6::TextToSpeech OsmAndCore_shared ZLIB::ZLIB
+)
+add_dependencies(osmlin OsmAndCore_ResourcesBundle_shared)
+add_dependencies(osmlin osmlin-proj-data)
+include(GNUInstallDirs)
+install(TARGETS osmlin RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime)
+install(FILES osmlin.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications COMPONENT Runtime)
+install(FILES osmlin.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps COMPONENT Runtime)
+install(FILES osmlin-mime.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/mime/packages COMPONENT Runtime)
+install(FILES osmlin-live-updates.service osmlin-live-updates.timer
+    DESTINATION lib/systemd/user COMPONENT Runtime)
+install(FILES $<TARGET_FILE:OsmAndCore_shared> DESTINATION ${CMAKE_INSTALL_BINDIR}/core COMPONENT Runtime)
+install(FILES $<TARGET_FILE:OsmAndCore_ResourcesBundle_shared> DESTINATION ${CMAKE_INSTALL_BINDIR}/resources COMPONENT Runtime)
+install(FILES "${osmlin_proj_db}" DESTINATION ${CMAKE_INSTALL_BINDIR}/resources/proj COMPONENT Runtime)
+set_target_properties(osmlin PROPERTIES INSTALL_RPATH "$ORIGIN/core")
+target_compile_definitions(osmlin PRIVATE
+    $<$<BOOL:${OSMLIN_USE_GLES}>:OSMLIN_USE_GLES>
+    OSMLIN_RESOURCES_BUNDLE="/resources/$<TARGET_FILE_NAME:OsmAndCore_ResourcesBundle_shared>"
+)
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(osmlin-launch-file-test tests/desktop/LaunchFileTest.cpp src/desktop/LaunchFile.h)
+    target_include_directories(osmlin-launch-file-test PRIVATE src)
+    target_link_libraries(osmlin-launch-file-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME launch-file COMMAND osmlin-launch-file-test)
+
+    add_executable(osmlin-help-test tests/help/HelpContentTest.cpp src/help/HelpContent.cpp src/help/HelpContent.h)
+    target_include_directories(osmlin-help-test PRIVATE src)
+    target_link_libraries(osmlin-help-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
+    add_test(NAME help-content COMMAND osmlin-help-test)
+
+    find_program(OSMLIN_NODE_EXECUTABLE node REQUIRED)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME help-catalog COMMAND "${OSMLIN_NODE_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/help/HelpCatalogTest.js")
+    add_test(NAME live-update-cli COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/tests/offline-maps/live_update_cli_fixture.py" $<TARGET_FILE:osmlin>)
+    add_test(NAME startup-backup-recovery COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/tests/backup/startup_backup_recovery.py" $<TARGET_FILE:osmlin>)
+    set_tests_properties(live-update-cli startup-backup-recovery PROPERTIES TIMEOUT 150)
+
+    add_executable(osmlin-coordinate-search-test
+        tests/search/CoordinateSearchTest.cpp
+        src/search/MapSearch.cpp src/places/Favorites.cpp src/editing/OsmPoiEdits.cpp src/editing/OsmAccount.cpp
+        src/search/CoordinateFormats.cpp src/search/ProjectedCoordinates.cpp src/routing/RoutePoiCorridor.cpp
+        src/routing/RouteProximity.cpp src/search/SearchHistory.cpp src/search/PoiConditions.cpp
+    )
+    target_include_directories(osmlin-coordinate-search-test PRIVATE src)
+    target_link_libraries(osmlin-coordinate-search-test PRIVATE
+        Qt6::Qml Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sql Qt6::Test OsmAndCore_shared)
+    add_test(NAME coordinate-search COMMAND osmlin-coordinate-search-test)
+
+    add_executable(osmlin-storage-copy-test tests/storage/StorageCopyTest.cpp src/storage/StorageCopy.cpp)
+    target_include_directories(osmlin-storage-copy-test PRIVATE src)
+    target_link_libraries(osmlin-storage-copy-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME storage-copy COMMAND osmlin-storage-copy-test)
+
+    add_executable(osmlin-storage-location-test tests/storage/StorageLocationTest.cpp
+        src/storage/StorageLocation.cpp src/storage/StorageLocation.h src/storage/StorageCopy.cpp)
+    target_include_directories(osmlin-storage-location-test PRIVATE src)
+    target_link_libraries(osmlin-storage-location-test PRIVATE Qt6::Core Qt6::Concurrent Qt6::Qml Qt6::Test)
+    add_test(NAME storage-location COMMAND osmlin-storage-location-test)
+
+    qt_add_executable(osmlin-localization-test tests/settings/LocalizationTests.cpp)
+    target_include_directories(osmlin-localization-test PRIVATE src)
+    target_link_libraries(osmlin-localization-test PRIVATE Qt6::Core Qt6::Gui Qt6::Qml)
+    add_dependencies(osmlin-localization-test osmlin_lrelease)
+    foreach(locale fr_FR de_DE ar_EG)
+        add_test(NAME localization-${locale} COMMAND osmlin-localization-test ${locale} ${CMAKE_CURRENT_BINARY_DIR})
+        set_tests_properties(localization-${locale} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endforeach()
+    add_executable(osmlin-background-notifications-test tests/desktop/BackgroundNotificationsTest.cpp
+        src/desktop/BackgroundNotifications.cpp src/desktop/BackgroundNotifications.h)
+    target_include_directories(osmlin-background-notifications-test PRIVATE src)
+    target_link_libraries(osmlin-background-notifications-test PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+    add_test(NAME background-notifications COMMAND dbus-run-session -- $<TARGET_FILE:osmlin-background-notifications-test>)
+    add_executable(osmlin-ais-test tests/marine/AisDecoderTest.cpp src/marine/AisDecoder.cpp)
+    target_include_directories(osmlin-ais-test PRIVATE src)
+    target_link_libraries(osmlin-ais-test PRIVATE Qt6::Test)
+    add_test(NAME ais-decoder COMMAND osmlin-ais-test)
+    add_executable(osmlin-route-alarm-test tests/routing/RouteAlarmTest.cpp src/routing/RouteAlarm.cpp)
+    target_include_directories(osmlin-route-alarm-test PRIVATE src)
+    target_link_libraries(osmlin-route-alarm-test PRIVATE Qt6::Core Qt6::Positioning Qt6::Test)
+    add_test(NAME route-alarm COMMAND osmlin-route-alarm-test)
+    add_executable(osmlin-ais-receiver-test
+        tests/marine/AisReceiverTest.cpp
+        src/marine/AisReceiver.cpp src/marine/AisReceiver.h
+        src/marine/AisDecoder.cpp src/marine/AisDecoder.h
+    )
+    target_include_directories(osmlin-ais-receiver-test PRIVATE src)
+    target_link_libraries(osmlin-ais-receiver-test PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
+    add_test(NAME ais-receiver COMMAND osmlin-ais-receiver-test)
+    add_executable(osmlin-map-test
+        tests/MapViewTest.cpp
+        tests/MapViewTest.h
+        tests/mapview/TestSupport.cpp
+        tests/mapview/TestSupport.h
+        tests/mapview/backup/CloudBackupTests.cpp
+        tests/mapview/places/FavoritesTests.cpp
+        tests/mapview/routing/GuidanceTests.cpp
+        tests/mapview/help/HelpTests.cpp
+        tests/mapview/routing/RoutePlacesTests.cpp
+        tests/mapview/location/LocationTests.cpp
+        tests/mapview/map/MapAppearanceTests.cpp
+        tests/mapview/map/MapLanguageTests.cpp
+        tests/mapview/routing/RouteLayerTests.cpp
+        tests/mapview/map/MapRenderAttributeTests.cpp
+        tests/mapview/map/MapBasicsTests.cpp
+        tests/mapview/places/MapMarkerTests.cpp
+        tests/mapview/routing/MeasureRouteTests.cpp
+        tests/mapview/media/MediaNotesTests.cpp
+        tests/mapview/imagery/PanoramaxTests.cpp
+        tests/mapview/imagery/MapillaryTests.cpp
+        tests/mapview/routing/NavigationInfoTests.cpp
+        tests/mapview/sensors/HeartRateSensorTests.cpp
+        tests/mapview/sensors/Obd2Tests.cpp
+        tests/mapview/astronomy/SunriseSunsetTests.cpp
+        tests/mapview/articles/OfflineArticleTests.cpp
+        tests/mapview/offline-maps/OfflineMapsTests.cpp
+        tests/mapview/editing/OsmNotesTests.cpp
+        tests/mapview/editing/OsmPoiTests.cpp
+        tests/mapview/backup/PlaceBackupTests.cpp
+        tests/mapview/plugins/PluginTests.cpp
+        tests/mapview/astronomy/AstronomyTests.cpp
+        tests/mapview/settings/ProfilesTests.cpp
+        tests/mapview/desktop/ScreenWakeTests.cpp
+        tests/mapview/backup/ProfileArchiveTests.cpp
+        tests/mapview/transport/PublicTransportTests.cpp
+        tests/mapview/map/RasterMapTests.cpp
+        tests/mapview/routing/RoutingOptionsTests.cpp
+        tests/mapview/routing/RoutingTests.cpp
+        tests/mapview/search/SearchTests.cpp
+        tests/mapview/tracks/SmartTrackFolderTests.cpp
+        tests/mapview/tracks/TrackAnalysisTests.cpp
+        tests/mapview/tracks/TrackFilterTests.cpp
+        tests/mapview/tracks/TrackLibraryTests.cpp
+        tests/mapview/tracks/TrackRecordingTests.cpp
+        tests/mapview/tracks/TrackWaypointTests.cpp
+        tests/mapview/tracks/TrackSegmentTests.cpp
+        tests/mapview/tracks/LiveMonitoringTests.cpp
+        tests/mapview/widgets/DeviceWidgetTests.cpp
+        tests/mapview/location/SatelliteStatusTests.cpp
+        tests/mapview/weather/WeatherTests.cpp
+        ${osmlin_shared_sources}
+    )
+    qt_add_resources(osmlin-map-test test_ui PREFIX "/qt/qml/Osmlin"
+        FILES ${osmlin_qml_files} ${osmlin_qml_resources})
+    target_include_directories(osmlin-map-test PRIVATE src tests)
+    qt_add_resources(osmlin-map-test map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
+    qt_add_resources(osmlin-map-test direction_sounds PREFIX "/direction-sounds"
+        BASE "${direction_sounds_dir}" FILES ${direction_sounds})
+    qt_add_resources(osmlin-map-test profile_icons PREFIX "/profile-icons"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons" FILES ${profile_icons})
+    qt_add_resources(osmlin-map-test track_activities PREFIX "/tracks" BASE "${activities_dir}"
+        FILES "${activities_dir}/activities.json")
+    qt_add_resources(osmlin-map-test terrain_palettes PREFIX "/terrain"
+        BASE "${OSMAND_ROOT}/resources/color-palette" FILES ${terrain_palettes})
+    qt_add_resources(osmlin-map-test weather_palettes PREFIX "/weather"
+        BASE "${OSMAND_ROOT}/resources/color-palette" FILES ${weather_palettes})
+    target_link_libraries(osmlin-map-test PRIVATE
+        osmlin-astronomy-engine
+        Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sensors Qt6::Sql LibArchive::LibArchive
+        Qt6::Bluetooth Qt6::DBus Qt6::Multimedia OsmAndCore_shared ZLIB::ZLIB
+    )
+    add_dependencies(osmlin-map-test OsmAndCore_ResourcesBundle_shared)
+    add_dependencies(osmlin-map-test osmlin-proj-data)
+    target_compile_definitions(osmlin-map-test PRIVATE
+        $<$<BOOL:${OSMLIN_USE_GLES}>:OSMLIN_USE_GLES>
+        OSMLIN_RESOURCES_BUNDLE="/resources/$<TARGET_FILE_NAME:OsmAndCore_ResourcesBundle_shared>"
+        OSMLIN_TEST_MAP="${OSMAND_ROOT}/resources/test-resources/routing/Routing_test_114_riga_urban_trunk_link.obf"
+        OSMLIN_ROUTING_FIXTURES="${OSMAND_ROOT}/resources/test-resources/routing"
+        OSMLIN_LANE_FIXTURES="${OSMAND_ROOT}/resources/test-resources/turn_lanes"
+        OSMLIN_SEARCH_FIXTURES="${OSMAND_ROOT}/resources/test-resources/search"
+        OSMLIN_TRAVEL_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/docks.travel.obf"
+        OSMLIN_WEATHER_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/weather.tifsqlite"
+    )
+    add_test(NAME map-view COMMAND osmlin-map-test)
+    set_tests_properties(map-view PROPERTIES TIMEOUT 600)
+
+    add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
+        src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
+    target_include_directories(osmlin-download-test PRIVATE src tests)
+    target_link_libraries(osmlin-download-test PRIVATE
+        Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network LibArchive::LibArchive OsmAndCore_shared
+    )
+    add_test(NAME map-downloads COMMAND osmlin-download-test)
+    add_executable(osmlin-live-schedule-test tests/offline-maps/LiveUpdateScheduleTest.cpp src/offline-maps/LiveUpdateSchedule.cpp)
+    target_include_directories(osmlin-live-schedule-test PRIVATE src)
+    target_link_libraries(osmlin-live-schedule-test PRIVATE Qt6::Test)
+    add_test(NAME live-update-schedule COMMAND osmlin-live-schedule-test)
+    set_tests_properties(map-downloads PROPERTIES TIMEOUT 30)
+
+    add_executable(osmlin-offline-article-text-test
+        tests/articles/OfflineArticleTextTest.cpp
+        src/desktop/GeoLink.cpp
+        src/articles/OfflineArticleText.cpp
+        src/articles/OfflineArticleText.h
+    )
+    target_include_directories(osmlin-offline-article-text-test PRIVATE src)
+    target_link_libraries(osmlin-offline-article-text-test PRIVATE Qt6::Gui Qt6::Positioning Qt6::Test)
+    add_test(NAME offline-article-text COMMAND osmlin-offline-article-text-test)
+
+    add_executable(osmlin-geo-link-test tests/desktop/GeoLinkTest.cpp src/desktop/GeoLink.cpp)
+    target_include_directories(osmlin-geo-link-test PRIVATE src)
+    target_link_libraries(osmlin-geo-link-test PRIVATE Qt6::Positioning Qt6::Test)
+    add_test(NAME geo-link COMMAND osmlin-geo-link-test)
+
+    add_executable(osmlin-navigation-zoom-test tests/routing/NavigationZoomTest.cpp src/routing/NavigationZoom.cpp)
+    target_include_directories(osmlin-navigation-zoom-test PRIVATE src)
+    target_link_libraries(osmlin-navigation-zoom-test PRIVATE Qt6::Test)
+    add_test(NAME navigation-zoom COMMAND osmlin-navigation-zoom-test)
+
+    set_tests_properties(launch-file geo-link PROPERTIES LABELS "unit;feature:desktop;qt-test")
+    set_tests_properties(help-content PROPERTIES LABELS "unit;feature:help;qt-test")
+    set_tests_properties(help-catalog PROPERTIES LABELS "unit;feature:help")
+    set_tests_properties(storage-copy storage-location PROPERTIES LABELS "unit;feature:storage;qt-test")
+    set_tests_properties(localization-fr_FR localization-de_DE localization-ar_EG
+        PROPERTIES LABELS "integration;feature:localization")
+    set_tests_properties(background-notifications PROPERTIES LABELS "integration;feature:desktop;dbus;qt-test")
+    set_tests_properties(ais-decoder PROPERTIES LABELS "unit;feature:navigation")
+    set_tests_properties(route-alarm navigation-zoom PROPERTIES LABELS "unit;feature:navigation;qt-test")
+    set_tests_properties(ais-receiver PROPERTIES LABELS "integration;feature:navigation;loopback;qt-test")
+    set_tests_properties(map-view PROPERTIES LABELS "gui;wayland;qt-test")
+    set_tests_properties(map-downloads PROPERTIES LABELS "integration;feature:offline-maps;loopback;qt-test")
+    set_tests_properties(live-update-schedule PROPERTIES LABELS "unit;feature:offline-maps;qt-test")
+    set_tests_properties(live-update-cli PROPERTIES LABELS "process;feature:offline-maps;loopback")
+    set_tests_properties(startup-backup-recovery PROPERTIES LABELS "process;feature:backup")
+    set_tests_properties(offline-article-text PROPERTIES LABELS "unit;feature:articles;qt-test")
+    set_tests_properties(coordinate-search PROPERTIES LABELS "unit;feature:search;qt-test")
+
+    qt_add_executable(osmlin-profile-archive-test
+        tests/backup/profile_archive_isolated.cpp
+        src/backup/ProfileArchive.cpp src/backup/OsfArchive.cpp)
+    target_include_directories(osmlin-profile-archive-test PRIVATE src)
+    target_link_libraries(osmlin-profile-archive-test PRIVATE Qt6::Core LibArchive::LibArchive)
+    add_test(NAME profile-archive COMMAND osmlin-profile-archive-test)
+    set_tests_properties(profile-archive PROPERTIES LABELS "unit;feature:backup")
+
+    qt_add_executable(osmlin-parking-gpx-test tests/places/ParkingGpxCodecTest.cpp)
+    target_include_directories(osmlin-parking-gpx-test PRIVATE src)
+    target_link_libraries(osmlin-parking-gpx-test PRIVATE Qt6::Core)
+    add_test(NAME parking-gpx COMMAND osmlin-parking-gpx-test)
+    set_tests_properties(parking-gpx PROPERTIES LABELS "unit;feature:places")
+
+    qt_add_executable(osmlin-gpx-legacy-extensions-test tests/tracks/GpxLegacyExtensionsTest.cpp)
+    target_link_libraries(osmlin-gpx-legacy-extensions-test PRIVATE Qt6::Test OsmAndCore_shared)
+    add_test(NAME gpx-legacy-extensions COMMAND osmlin-gpx-legacy-extensions-test)
+    set_tests_properties(gpx-legacy-extensions PROPERTIES LABELS "unit;feature:tracks;qt-test")
+
+    qt_add_executable(osmlin-track-waypoint-group-test
+        tests/tracks/TrackWaypointGroupProbe.cpp src/tracks/TrackWaypoints.cpp)
+    target_include_directories(osmlin-track-waypoint-group-test PRIVATE src)
+    target_link_libraries(osmlin-track-waypoint-group-test PRIVATE Qt6::Gui)
+    add_test(NAME track-waypoint-group COMMAND osmlin-track-waypoint-group-test)
+    set_tests_properties(track-waypoint-group PROPERTIES LABELS "unit;feature:tracks")
+endif()
+
+if(TARGET PkgConfig::OSMLIN_ANT_USB)
+    target_link_libraries(osmlin PRIVATE PkgConfig::OSMLIN_ANT_USB)
+    target_compile_definitions(osmlin PRIVATE OSMLIN_HAS_ANT_USB)
+    if(BUILD_TESTING)
+        target_link_libraries(osmlin-map-test PRIVATE PkgConfig::OSMLIN_ANT_USB)
+        target_compile_definitions(osmlin-map-test PRIVATE OSMLIN_HAS_ANT_USB)
+    endif()
+endif()
+
+if(TARGET Qt6::NetworkAuth)
+    target_link_libraries(osmlin PRIVATE Qt6::NetworkAuth)
+    target_compile_definitions(osmlin PRIVATE OSMLIN_OSM_OAUTH)
+    if(BUILD_TESTING)
+        target_link_libraries(osmlin-map-test PRIVATE Qt6::NetworkAuth)
+        target_compile_definitions(osmlin-map-test PRIVATE OSMLIN_OSM_OAUTH)
+    endif()
+endif()
+
+# RPM dependency generation covers ELF dependencies, not runtime QML imports or
+# platform plugins. Keep native artifacts private and install no user data.
+set(CPACK_GENERATOR RPM)
+set(CPACK_PACKAGE_NAME osmlin)
+set(CPACK_PACKAGE_VENDOR osmlin)
+set(CPACK_PACKAGE_CONTACT "osmlin")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Offline maps and navigation")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_RPM_COMPONENT_INSTALL ON)
+set(CPACK_COMPONENTS_ALL Runtime)
+set(CPACK_RPM_PACKAGE_AUTOREQPROV ON)
+set(CPACK_RPM_PACKAGE_REQUIRES "kf6-kirigami, qt6-qtdeclarative, qt6-qtwayland, qt6-qtbase-gui, qt6-qt5compat, qt6-qtsvg, shared-mime-info, hicolor-icon-theme")
+include(CPack)

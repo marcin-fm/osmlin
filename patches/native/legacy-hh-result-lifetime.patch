@@ -1,0 +1,84 @@
+--- a/native/src/routePlannerFrontEnd.cpp
++++ b/native/src/routePlannerFrontEnd.cpp
+@@ -364,7 +364,7 @@
+ 	}
+ 	if (HH_ROUTING_CONFIG != nullptr && ctx->calculationMode != RouteCalculationMode::BASE) {
+ 		HHRoutePlanner routePlanner(ctx.get());
+-		HHNetworkRouteRes * r = nullptr;
++		std::unique_ptr<HHNetworkRouteRes> r;
+ 		double dir = ctx->config->initialDirection ;
+ 		for (int i = 0; i < targetsX.size(); i++) {
+ 			double initialPenalty = ctx->config->penaltyForReverseDirection;
+@@ -376,16 +376,16 @@
+ 			int sy = i == 0 ? startY : targetsY.at(i - 1);
+ 			int ex = targetsX.at(i);
+ 			int ey = targetsY.at(i);
+-			HHNetworkRouteRes* res = calculateHHRoute(routePlanner, ctx.get(), sx, sy, ex, ey, dir);
++			std::unique_ptr<HHNetworkRouteRes> res(calculateHHRoute(routePlanner, ctx.get(), sx, sy, ex, ey, dir));
+ 			ctx->config->penaltyForReverseDirection = initialPenalty;
+ 			if (res) {
+ 				prepareResult(ctx.get(), res->detailed);
+ 				makeStartEndPointsPrecise(ctx.get(), res->detailed, sx, sy, ex, ey);
+ 			}
+ 			if (!r) {
+-				r = res;
++				r = std::move(res);
+ 			} else {
+-				r->append(res);
++				r->append(res.get());
+ 			}
+ 			if (!r || !r->isCorrect()) {
+ 				break;
+@@ -561,18 +561,18 @@
+ 	try {
+ 		auto cfg = routePlanner.prepareDefaultRoutingConfig(HH_ROUTING_CONFIG);
+ 		cfg->INITIAL_DIRECTION = dir;
+-		HHNetworkRouteRes * res = routePlanner.runRouting(startX, startY, endX, endY, cfg); // HH-cpp
+-		if (res != nullptr && res->error == "") {
+-			if (res->error == "") {
++		std::unique_ptr<HHNetworkRouteRes> res(routePlanner.runRouting(startX, startY, endX, endY, cfg));
++		if (res) {
++			if (res->error.empty()) {
+ 				ctx->progress->hhIteration(RouteCalculationProgress::HHIteration::DONE);
+ 				// makeStartEndPointsPrecise(ctx, res->detailed, startX, startY, endX, endY); // called by parent
+-				return res;
++				return res.release();
+ 			} else {
+ 				OsmAnd::LogPrintf(OsmAnd::LogSeverityLevel::Error, "%s", res->error.c_str());
+ 			}
+ 		}
+ 		ctx->progress->hhIteration(RouteCalculationProgress::HHIteration::HH_NOT_STARTED);
+-	} catch (const std::exception e) {
++	} catch (const std::exception& e) {
+ 		bool hasAnyMissingMaps = ctx->progress->hasAnyMissingMaps();
+ 		OsmAnd::LogPrintf(OsmAnd::LogSeverityLevel::Error, "%s", e.what());
+ 		if (hasAnyMissingMaps || USE_ONLY_HH_ROUTING) {
+@@ -613,7 +613,7 @@
+ 		targetsX.push_back(ctx->targetX);
+ 		targetsY.push_back(ctx->targetY);
+ 		HHRoutePlanner routePlanner(ctx);
+-		HHNetworkRouteRes * r = nullptr;
++		std::unique_ptr<HHNetworkRouteRes> r;
+ 		double dir = ctx->config->initialDirection ;
+ 		for (int i = 0; i < targetsX.size(); i++) {
+ 			double initialPenalty = ctx->config->penaltyForReverseDirection;
+@@ -625,16 +625,16 @@
+ 			int sy = i == 0 ? ctx->startY : targetsY.at(i - 1);
+ 			int ex = targetsX.at(i);
+ 			int ey = targetsY.at(i);
+-			HHNetworkRouteRes* res = calculateHHRoute(routePlanner, ctx, sx, sy, ex, ey, dir);
++			std::unique_ptr<HHNetworkRouteRes> res(calculateHHRoute(routePlanner, ctx, sx, sy, ex, ey, dir));
+ 			ctx->config->penaltyForReverseDirection = initialPenalty;
+ 			if (res && !intermediatesEmpty) {
+ 				// makePrecise must be called inside native interpoints cycle
+ 				makeStartEndPointsPrecise(ctx, res->detailed, sx, sy, ex, ey);
+ 			}
+ 			if (!r) {
+-				r = res;
++				r = std::move(res);
+ 			} else {
+-				r->append(res);
++				r->append(res.get());
+ 			}
+ 			if (!r || !r->isCorrect()) {
+ 				break;

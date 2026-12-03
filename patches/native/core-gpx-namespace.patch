@@ -1,0 +1,98 @@
+--- a/include/OsmAndCore/GpxDocument.h
++++ b/include/OsmAndCore/GpxDocument.h
+@@ -38,6 +38,7 @@
+             QString value;
+             QHash<QString, QString> attributes;
+             QList< Ref<GpxExtension> > subextensions;
++            QString namespaceUri;
+ 
+             QHash<QString, QVariant> getValues(const bool recursive = true) const;
+         };
+@@ -222,7 +223,8 @@
+         static std::shared_ptr<RouteSegment> parseRouteSegmentAttributes(QXmlStreamReader& parser);
+         static std::shared_ptr<RouteType> parseRouteTypeAttributes(QXmlStreamReader& parser);
+         static std::shared_ptr<PointsGroup> parsePointsGroupAttributes(QXmlStreamReader& parser);
+-        static QMap<QString, QString> readTextMap(QXmlStreamReader &xmlReader, QString key);
++        static QMap<QString, QString> readTextMap(QXmlStreamReader &xmlReader, const QString& key,
++            QMap<QString, QString>& namespaces);
+         static QString readText(QXmlStreamReader& xmlReader, QString key);
+     protected:
+         static void writeLinks(const QList< Ref<Link> >& links, QXmlStreamWriter& xmlWriter);
+--- a/src/GpxDocument.cpp
++++ b/src/GpxDocument.cpp
+@@ -497,6 +497,8 @@
+     // <*>
+     QString extKey(extension->name);
+     xmlWriter.writeStartElement(namesp + extKey.replace(QStringLiteral(":"), QStringLiteral("_-_")));
++    if (!extension->namespaceUri.isEmpty())
++        xmlWriter.writeNamespace(extension->namespaceUri, extension->prefix);
+     writeSortedAttributes(extension->attributes, xmlWriter);
+ 
+     if (!extension->value.isEmpty())
+@@ -714,11 +716,11 @@
+     return pointsGroups;
+ }
+ 
+-QMap<QString, QString> OsmAnd::GpxDocument::readTextMap(QXmlStreamReader& xmlReader, QString key)
++QMap<QString, QString> OsmAnd::GpxDocument::readTextMap(QXmlStreamReader& xmlReader, const QString& key,
++    QMap<QString, QString>& namespaces)
+ {
+     QXmlStreamReader::TokenType tok;
+     QString text;
+-    QString prefix;
+     QMap<QString, QString> result;
+     while (!xmlReader.atEnd())
+     {
+@@ -727,15 +729,18 @@
+         {
+             QString tag = xmlReader.name().toString();
+             if (!text.isNull() && !text.trimmed().isEmpty())
+-                result.insert((!prefix.isEmpty() ? prefix : QStringLiteral("osmand")) + QStringLiteral(":") + tag, text);
++            {
++                const auto prefix = xmlReader.prefix().toString();
++                const auto name = (prefix.isEmpty() ? QStringLiteral("osmand") : prefix) + QStringLiteral(":") + tag;
++                result.insert(name, text);
++                namespaces.insert(name, prefix.isEmpty() ? QString() : xmlReader.namespaceUri().toString());
++            }
+             if (tag == key)
+                 break;
+             text = QStringLiteral("");
+-            prefix = QStringLiteral("");
+         }
+         else if (tok == QXmlStreamReader::TokenType::StartElement)
+         {
+-            prefix = xmlReader.prefix().toString();
+             text = QStringLiteral("");
+         }
+         else if (tok == QXmlStreamReader::TokenType::Characters)
+@@ -839,7 +844,8 @@
+                 }
+                 else
+                 {
+-                    QMap<QString, QString> values = GpxDocument::readTextMap(parser, tag);
++                    QMap<QString, QString> namespaces;
++                    QMap<QString, QString> values = GpxDocument::readTextMap(parser, tag, namespaces);
+                     if (values.size() > 0)
+                     {
+                         QList<QString> keys = values.keys();
+@@ -849,7 +855,7 @@
+                             if (key.contains(QStringLiteral(":")))
+                             {
+                                 QStringList prefixTag = key.split(QStringLiteral(":"));
+-                                p = prefixTag.first().toLower();
++                                p = prefixTag.first();
+                                 t = prefixTag.last().toLower();
+                             }
+                             else
+@@ -871,6 +877,11 @@
+                             extension->prefix = p;
+                             extension->name = t;
+                             extension->value = value;
++                            const auto uri = namespaces.value(key);
++                            if ((p != QStringLiteral("osmand") || uri != QStringLiteral("https://osmand.net"))
++                                && (p != QStringLiteral("gpxtpx")
++                                    || uri != QStringLiteral("http://www.garmin.com/xmlschemas/TrackPointExtension/v1")))
++                                extension->namespaceUri = uri;
+ 
+                             if (tagName == QStringLiteral("TrackPointExtension").toLower())
+                             {

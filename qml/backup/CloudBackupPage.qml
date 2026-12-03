@@ -1,0 +1,424 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "cloudBackupPage"
+    required property CloudBackup backup
+    signal closeRequested
+    readonly property bool signedIn: backup.state === CloudBackup.SignedIn
+    readonly property bool awaitingCode: backup.state === CloudBackup.CodeRequired
+
+    title: qsTr("OsmAnd Cloud")
+    actions: [
+        Kirigami.Action {
+            text: qsTr("Refresh")
+            icon.name: "view-refresh"
+            visible: page.signedIn
+            enabled: !page.backup.busy
+            onTriggered: page.backup.refresh()
+        },
+        Kirigami.Action {
+            text: qsTr("Back")
+            icon.name: "go-previous"
+            onTriggered: page.closeRequested()
+        }
+    ]
+
+    QQC.Dialog {
+        id: confirmUpload
+        property string itemType
+        property string itemKey
+        property string itemLabel
+
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Back up to OsmAnd Cloud?")
+        onAccepted: page.backup.upload(itemType, itemKey)
+
+        QQC.Label {
+            width: parent.width
+            text: qsTr("%1 will be uploaded to your account as a new cloud version.").arg(confirmUpload.itemLabel)
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            QQC.Button {
+                objectName: "confirmCloudUpload"
+                text: qsTr("Back up")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+                enabled: page.signedIn && !page.backup.busy
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: confirmDelete
+        objectName: "confirmCloudVersionDeleteDialog"
+        property var version: ({})
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Delete this cloud version?")
+        onAccepted: page.backup.deleteVersion(version)
+
+        QQC.Label {
+            width: parent.width
+            text: qsTr("Permanently delete the cloud version of %1 from %2?")
+                .arg(confirmDelete.version.name || "")
+                .arg(Qt.formatDateTime(new Date(confirmDelete.version.updated || 0), Locale.ShortFormat))
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "cancelCloudVersionDelete"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+            QQC.Button {
+                objectName: "confirmCloudVersionDelete"
+                text: qsTr("Delete version")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.DestructiveRole
+                onClicked: confirmDelete.accept()
+                enabled: page.signedIn && !page.backup.busy
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: confirmRestoreTrash
+        property var version: ({})
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Restore cloud file from trash?")
+        onAccepted: page.backup.restoreFromTrash(version)
+        QQC.Label {
+            width: parent.width
+            text: qsTr("Restore %1 in the cloud? This does not change local data.").arg(confirmRestoreTrash.version.name || "")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            QQC.Button {
+                text: qsTr("Restore from trash")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+                enabled: page.signedIn && !page.backup.busy
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: confirmTrash
+        property var version: ({})
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Move cloud file to trash?")
+        onAccepted: page.backup.moveToTrash(version)
+        QQC.Label {
+            width: parent.width
+            text: qsTr("Move %1 and its current appearance settings to cloud trash? Local data will not be deleted.").arg(confirmTrash.version.name || "")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            QQC.Button {
+                text: qsTr("Move to trash")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+                enabled: page.signedIn && !page.backup.busy
+            }
+        }
+    }
+
+    ColumnLayout {
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: page.backup.error.length > 0
+            type: Kirigami.MessageType.Error
+            text: page.backup.error
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: page.backup.result.length > 0
+            type: Kirigami.MessageType.Positive
+            text: page.backup.result
+        }
+
+        QQC.BusyIndicator {
+            Layout.alignment: Qt.AlignHCenter
+            running: page.backup.busy
+            visible: running
+            Accessible.name: qsTr("Contacting OsmAnd Cloud")
+        }
+
+        ColumnLayout {
+            visible: !page.signedIn && !page.awaitingCode
+            enabled: !page.backup.busy
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Sign in to see the file versions stored in your OsmAnd Cloud account.")
+                wrapMode: Text.Wrap
+            }
+            QQC.TextField {
+                id: email
+                objectName: "cloudEmail"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Email address")
+                Accessible.name: placeholderText
+                inputMethodHints: Qt.ImhEmailCharactersOnly
+                maximumLength: 254
+                onAccepted: page.backup.begin(text, true)
+            }
+            QQC.Button {
+                objectName: "cloudSignIn"
+                text: qsTr("Sign in")
+                onClicked: page.backup.begin(email.text, true)
+            }
+            QQC.Button {
+                text: qsTr("Create an account")
+                onClicked: page.backup.begin(email.text, false)
+            }
+        }
+
+        ColumnLayout {
+            visible: page.awaitingCode
+            enabled: !page.backup.busy
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Enter the code sent to %1.").arg(page.backup.email)
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            QQC.TextField {
+                id: code
+                objectName: "cloudCode"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Verification code")
+                Accessible.name: placeholderText
+                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                maximumLength: 128
+                onAccepted: page.backup.verify(text)
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                QQC.Button {
+                    objectName: "cloudVerify"
+                    text: qsTr("Verify")
+                    onClicked: page.backup.verify(code.text)
+                }
+                QQC.Button {
+                    text: qsTr("Send another code")
+                    onClicked: page.backup.resend()
+                }
+                QQC.Button {
+                    text: qsTr("Change email")
+                    onClicked: {
+                        code.clear()
+                        page.backup.signOut()
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            visible: page.signedIn
+            QQC.Label {
+                Layout.fillWidth: true
+                text: page.backup.email
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
+                objectName: "cloudLastBackupTime"
+                Layout.fillWidth: true
+                visible: page.backup.lastBackupTime > 0
+                text: qsTr("Last successful cloud backup: %1")
+                    .arg(Qt.formatDateTime(new Date(page.backup.lastBackupTime), Locale.ShortFormat))
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            QQC.Switch {
+                objectName: "cloudAutoSync"
+                text: qsTr("Automatically back up selected categories")
+                checked: page.backup.autoSync
+                onClicked: page.backup.autoSync = checked
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Automatic backup runs while signed in. Existing cloud changes require review; local deletions are not synchronized.")
+                wrapMode: Text.Wrap
+            }
+            Repeater {
+                model: [
+                    {type: "GPX", label: qsTr("Tracks")},
+                    {type: "FAVOURITES", label: qsTr("Favorites")},
+                    {type: "SEARCH_HISTORY", label: qsTr("Search history")}
+                ]
+                delegate: QQC.CheckBox {
+                    required property var modelData
+                    text: modelData.label
+                    checked: page.signedIn && page.backup.syncCategoryEnabled(modelData.type)
+                    onClicked: page.backup.setSyncCategoryEnabled(modelData.type, checked)
+                }
+            }
+            QQC.Button {
+                text: qsTr("Back up selected categories now")
+                enabled: page.backup.autoSync && !page.backup.busy
+                onClicked: page.backup.syncNow()
+            }
+            QQC.Label {
+                visible: page.backup.lastSyncTime > 0
+                text: qsTr("Last completed automatic backup: %1")
+                    .arg(Qt.formatDateTime(new Date(page.backup.lastSyncTime), Locale.ShortFormat))
+                wrapMode: Text.Wrap
+            }
+            QQC.Button {
+                objectName: "cloudSignOut"
+                text: qsTr("Sign out")
+                onClicked: {
+                    email.clear()
+                    code.clear()
+                    page.backup.signOut()
+                }
+            }
+            QQC.ComboBox {
+                id: localItem
+                objectName: "cloudLocalItem"
+                Layout.fillWidth: true
+                visible: count > 0
+                model: page.signedIn ? page.backup.localItems : []
+                textRole: "label"
+                Accessible.name: qsTr("Item to back up")
+                enabled: !page.backup.busy
+            }
+            QQC.Button {
+                objectName: "uploadCloudGpx"
+                visible: localItem.count > 0
+                enabled: !page.backup.busy && localItem.currentIndex >= 0
+                text: qsTr("Back up local item")
+                onClicked: {
+                    const item = localItem.model[localItem.currentIndex]
+                    confirmUpload.itemType = item.type
+                    confirmUpload.itemKey = item.key
+                    confirmUpload.itemLabel = item.label
+                    confirmUpload.open()
+                }
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Browse cloud files")
+            }
+            QQC.ComboBox {
+                id: versionFilter
+                objectName: "cloudVersionFilter"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Cloud file view")
+                model: [qsTr("All versions"), qsTr("Current files"), qsTr("History"), qsTr("Trash")]
+            }
+            QQC.ComboBox {
+                id: categoryFilter
+                objectName: "cloudCategoryFilter"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Cloud file category")
+                model: {
+                    const types = []
+                    for (const file of page.backup.files) {
+                        if (!types.includes(file.type))
+                            types.push(file.type)
+                    }
+                    return [qsTr("All categories")].concat(types.sort())
+                }
+            }
+            Kirigami.PlaceholderMessage {
+                Layout.fillWidth: true
+                visible: !page.backup.busy && !page.backup.error.length && page.backup.files.length === 0
+                text: qsTr("No cloud files")
+            }
+            Repeater {
+                model: page.signedIn ? page.backup.files : []
+                delegate: ColumnLayout {
+                    id: entry
+                    required property var modelData
+                    Layout.fillWidth: true
+                    visible: (categoryFilter.currentIndex <= 0 || categoryFilter.currentText === modelData.type)
+                        && (versionFilter.currentIndex === 0
+                            || (versionFilter.currentIndex === 1 && modelData.current && !modelData.deleted)
+                            || (versionFilter.currentIndex === 2 && !modelData.current && !modelData.deleted)
+                            || (versionFilter.currentIndex === 3 && modelData.current && modelData.deleted))
+                    Kirigami.Separator { Layout.fillWidth: true }
+                    QQC.Label {
+                        objectName: "cloudFileName"
+                        Layout.fillWidth: true
+                        text: entry.modelData.name
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: qsTr("%1 · %2 · %3 · %4")
+                            .arg(entry.modelData.type)
+                            .arg(Qt.formatDateTime(new Date(entry.modelData.updated), Locale.ShortFormat))
+                            .arg(entry.modelData.deleted ? qsTr("Deleted")
+                                 : entry.modelData.metadata ? qsTr("Metadata")
+                                 : UnitFormatter.dataSize(entry.modelData.size))
+                            .arg(entry.modelData.current ? (entry.modelData.deleted ? qsTr("In trash") : qsTr("Current"))
+                                                       : qsTr("Historical version"))
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    QQC.Button {
+                        objectName: "restoreCloudGpx"
+                        visible: page.backup.canRestore(entry.modelData)
+                        enabled: !page.backup.busy
+                        text: qsTr("Restore copy")
+                        onClicked: page.backup.restore(entry.modelData)
+                    }
+                    QQC.Button {
+                        objectName: "trashCloudFile"
+                        visible: page.backup.canMoveToTrash(entry.modelData)
+                        enabled: !page.backup.busy
+                        text: qsTr("Move to trash…")
+                        onClicked: {
+                            confirmTrash.version = entry.modelData
+                            confirmTrash.open()
+                        }
+                    }
+                    QQC.Button {
+                        objectName: "restoreCloudTrash"
+                        visible: page.backup.canRestoreFromTrash(entry.modelData)
+                        enabled: !page.backup.busy
+                        text: qsTr("Restore from trash…")
+                        onClicked: {
+                            confirmRestoreTrash.version = entry.modelData
+                            confirmRestoreTrash.open()
+                        }
+                    }
+                    QQC.Button {
+                        objectName: "deleteCloudVersion"
+                        visible: !entry.modelData.deleted
+                        enabled: !page.backup.busy
+                        text: qsTr("Delete version…")
+                        onClicked: {
+                            confirmDelete.version = entry.modelData
+                            confirmDelete.open()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

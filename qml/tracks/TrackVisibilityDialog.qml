@@ -1,0 +1,168 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+QQC.Dialog {
+    id: dialog
+    objectName: "trackVisibilityDialog"
+
+    required property Tracks tracks
+    property string scopeTitle
+    property var scopeCriteria: ({})
+    property var scopeOrganization: ({})
+    property string scopeGroup
+    property var original: []
+    property var draft: []
+    property string error
+    property var tabFiles: []
+    readonly property bool dirty: original.length !== draft.length
+        || original.some(file => !draft.includes(file))
+    readonly property bool allSelected: tabFiles.length > 0 && tabFiles.every(file => draft.includes(file))
+
+    function stage(files: var, selected: bool) {
+        if (selected)
+            draft = draft.concat(files.filter(file => !draft.includes(file)))
+        else
+            draft = draft.filter(file => !files.includes(file))
+    }
+
+    function start(title: string, criteria: var, organization: var, group: var) {
+        scopeTitle = title
+        scopeCriteria = criteria
+        scopeOrganization = organization ?? {}
+        scopeGroup = group ?? ""
+        original = tracks.shownFiles
+        draft = original.slice()
+        tabs.currentIndex = title ? 2 : 0
+        updateTab()
+        if (title)
+            stage(tabFiles, true)
+        error = ""
+        open()
+    }
+
+    title: qsTr("Tracks on map")
+    modal: true
+
+    function updateTab() {
+        if (!tabs || !tracksList || !area)
+            return
+        area.criteria = tabs.currentIndex === 0 ? { visible: true }
+            : tabs.currentIndex === 2 ? scopeCriteria : {}
+        area.organization = tabs.currentIndex === 2 ? scopeOrganization : {}
+        area.group = tabs.currentIndex === 2 ? scopeGroup : ""
+        tabFiles = area.fileNames()
+        tracksList.positionViewAtBeginning()
+    }
+
+    Connections {
+        target: dialog.tracks
+        function onTracksRelocated() { dialog.close() }
+        function onRowsInserted() { dialog.close() }
+        function onRowsRemoved() { dialog.close() }
+    }
+
+    contentItem: ColumnLayout {
+        QQC.TabBar {
+            id: tabs
+            Layout.fillWidth: true
+            onCurrentIndexChanged: dialog.updateTab()
+
+            QQC.TabButton {
+                objectName: "visibleTracksTab"
+                text: qsTr("On map")
+            }
+            QQC.TabButton {
+                objectName: "allVisibilityTracksTab"
+                text: qsTr("All tracks")
+            }
+            QQC.TabButton {
+                objectName: "folderVisibilityTracksTab"
+                width: visible ? implicitWidth : 0
+                visible: dialog.scopeTitle.length > 0
+                text: qsTr("Folder")
+                Accessible.name: dialog.scopeTitle
+            }
+        }
+
+        QQC.Label {
+            Layout.fillWidth: true
+            visible: tabs.currentIndex === 2
+            text: dialog.scopeTitle
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+        }
+
+        ListView {
+            id: tracksList
+            objectName: "visibilityTrackList"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(Kirigami.Units.gridUnit * 16,
+                Math.max(Kirigami.Units.gridUnit * 5, dialog.parent.height - Kirigami.Units.gridUnit * 12))
+            clip: true
+            model: TrackList {
+                id: area
+                tracks: dialog.tracks
+                searching: true
+            }
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+            delegate: QQC.CheckDelegate {
+                required property string name
+                required property string fileName
+                objectName: "stageTrackVisibility-" + fileName
+                width: tracksList.width
+                text: fileName.includes("/") ? fileName : name
+                checked: dialog.draft.includes(fileName)
+                onToggled: dialog.stage([fileName], checked)
+            }
+            Kirigami.PlaceholderMessage {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
+                visible: tracksList.count === 0
+                text: tabs.currentIndex === 0 ? qsTr("No tracks on the map") : qsTr("No tracks")
+                explanation: tabs.currentIndex === 0 ? qsTr("Select tracks from All tracks to show them.")
+                    : ""
+            }
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Error
+            text: dialog.error
+            visible: text.length > 0
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            QQC.Button {
+                objectName: "stageAllTrackVisibility"
+                text: dialog.allSelected
+                    ? (tabs.currentIndex === 0 ? qsTr("Hide all") : qsTr("Deselect all"))
+                    : qsTr("Select all")
+                enabled: dialog.tabFiles.length > 0
+                onClicked: dialog.stage(dialog.tabFiles, !dialog.allSelected)
+            }
+            Item { Layout.fillWidth: true }
+            QQC.Button {
+                objectName: "cancelTrackVisibility"
+                text: qsTr("Cancel")
+                onClicked: dialog.reject()
+            }
+            QQC.Button {
+                objectName: "applyTrackVisibility"
+                text: qsTr("Apply")
+                enabled: dialog.dirty
+                onClicked: {
+                    if (dialog.tracks.setShownFiles(dialog.draft))
+                        dialog.accept()
+                    else
+                        dialog.error = dialog.tracks.error
+                }
+            }
+        }
+    }
+}

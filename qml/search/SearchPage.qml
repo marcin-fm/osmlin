@@ -1,0 +1,902 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import QtQml.Models
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+
+    required property MapSearch search
+    property ApplicationProfiles profiles
+    property SearchHistory history
+    readonly property bool choosingCategory: tabs.currentIndex === 1
+        && !search.category.length && !search.favoriteScope.length && !search.query.trim().length
+    readonly property bool showingHistory: history !== null && tabs.currentIndex === 2
+        && !search.favoriteScope.length && !search.query.trim().length
+    property int historyRevision: 0
+    property bool selectingHistory: false
+    property var selectedHistoryRows: []
+    onShowingHistoryChanged: {
+        if (!showingHistory) {
+            selectingHistory = false
+            selectedHistoryRows = []
+        }
+    }
+    readonly property var matchingHistory: {
+        const revision = historyRevision
+        return history && tabs.currentIndex !== 1 && search.addressMode === MapSearch.Everywhere
+            && !search.favoriteScope.length && search.query.trim().length ? history.matching(search.query) : []
+    }
+    signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical)
+    signal closeRequested
+
+    Connections {
+        target: page.history
+        function onModelReset() {
+            page.historyRevision++
+            page.selectingHistory = false
+            page.selectedHistoryRows = []
+        }
+        function onEnabledChanged() { page.historyRevision++ }
+    }
+
+    title: qsTr("Search offline maps")
+    actions: Kirigami.Action {
+        text: qsTr("Back to map")
+        icon.name: "go-previous"
+        onTriggered: page.closeRequested()
+    }
+
+    Loader {
+        id: coordinateSearch
+        active: page.profiles !== null
+        sourceComponent: CoordinateSearchDialog {
+            profiles: page.profiles
+            search: page.search
+        onChosen: location => page.placeChosen(location, qsTr("Coordinates"), "", false, ({}), false)
+        }
+    }
+
+    QQC.Dialog {
+        id: filterEditor
+        objectName: "customPoiFilterEditor"
+        title: filterId.length ? qsTr("Edit POI filter") : qsTr("New POI filter")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        property string filterId: ""
+        property var selection: ({})
+        property var conditions: ({})
+        property var catalog: []
+        property string error: ""
+        readonly property var shownCategories: catalog.filter(entry =>
+            entry.title.toLocaleLowerCase().includes(categoryQuery.text.trim().toLocaleLowerCase()))
+
+        function includesCategory(key: string): bool {
+            return Object.prototype.hasOwnProperty.call(selection, key)
+        }
+
+        function edit(id: string) {
+            filterId = id
+            const filter = page.search.customFilter(id)
+            selection = filter.categories ?? ({})
+            conditions = filter.conditions ?? ({})
+            catalog = page.search.filterableCategories()
+            categoryQuery.text = ""
+            filterTitle.text = filter.title ?? ""
+            filterName.text = filter.name ?? ""
+            error = ""
+            open()
+        }
+
+        function selectTypes(key: string, value: var) {
+            const next = Object.assign({}, selection)
+            if (value !== null && !value.length)
+                delete next[key]
+            else
+                next[key] = value
+            selection = next
+        }
+
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: filterTitle
+                objectName: "customPoiFilterTitle"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Filter name")
+                Accessible.name: placeholderText
+            }
+            QQC.TextField {
+                id: filterName
+                objectName: "customPoiNameConstraint"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Filter by place name (optional)")
+                Accessible.name: placeholderText
+            }
+            QQC.Label { text: qsTr("Categories and types") }
+            QQC.TextField {
+                id: categoryQuery
+                objectName: "customPoiCategoryQuery"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Find a category")
+                Accessible.name: placeholderText
+            }
+            ListView {
+                id: filterCategories
+                objectName: "customPoiFilterCategories"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(Kirigami.Units.gridUnit * 3, Math.min(contentHeight, page.height * 0.29))
+                clip: true
+                model: filterEditor.shownCategories
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    readonly property var selected: filterEditor.selection[modelData.key]
+                    width: filterCategories.width
+                    objectName: "customPoiCategory-" + modelData.key
+                    text: !filterEditor.includesCategory(modelData.key) ? modelData.title
+                        : selected == null ? qsTr("%1 · All types").arg(modelData.title)
+                        : qsTr("%1 · %2 types").arg(modelData.title).arg(selected.length)
+                    onClicked: typePicker.edit(modelData)
+                }
+                Kirigami.PlaceholderMessage {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, implicitWidth)
+                    visible: !filterCategories.count
+                    text: qsTr("No matching categories")
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            }
+            QQC.Button {
+                objectName: "customPoiConditions"
+                Layout.fillWidth: true
+                enabled: Object.keys(filterEditor.selection).length > 0
+                text: qsTr("Opening hours and attributes")
+                onClicked: conditionPicker.edit()
+            }
+            Kirigami.InlineMessage {
+                objectName: "customPoiFilterError"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                type: Kirigami.MessageType.Error
+                text: filterEditor.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+            QQC.Button {
+                objectName: "saveCustomPoiFilter"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Save")
+                onClicked: {
+                    const id = page.search.saveCustomFilter(filterEditor.filterId, filterTitle.text,
+                        filterName.text, filterEditor.selection, filterEditor.conditions)
+                    if (!id.length) {
+                        filterEditor.error = page.search.filterError
+                        return
+                    }
+                    filterEditor.close()
+                    page.search.query = ""
+                    page.search.selectCategory(id)
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: conditionPicker
+        objectName: "customPoiConditionDialog"
+        title: qsTr("Opening hours and attributes")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: filterEditor.width
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        property var groups: []
+        property var selected: ({})
+        onOpened: standardButton(QQC.Dialog.Ok).objectName = "confirmCustomPoiConditions"
+        onAccepted: filterEditor.conditions = ({
+            openNow: openNow.checked,
+            openAlways: openAlways.checked,
+            attributes: selected
+        })
+
+        function edit() {
+            groups = page.search.filterableConditions(filterEditor.selection)
+            const previous = filterEditor.conditions
+            selected = previous.attributes ?? ({})
+            openNow.checked = previous.openNow ?? false
+            openAlways.checked = previous.openAlways ?? false
+            open()
+        }
+
+        function choose(group: string, key: string, enabled: bool) {
+            let values = Array.from(selected[group] ?? [])
+            if (enabled)
+                values.push(key)
+            else
+                values = values.filter(value => value !== key)
+            const next = Object.assign({}, selected)
+            next[group] = values
+            selected = next
+        }
+
+        contentItem: ColumnLayout {
+            QQC.CheckBox {
+                id: openNow
+                objectName: "customPoiOpenNow"
+                text: qsTr("Open now")
+            }
+            QQC.CheckBox {
+                id: openAlways
+                objectName: "customPoiOpenAlways"
+                text: qsTr("Open 24/7")
+            }
+            QQC.ComboBox {
+                id: conditionGroup
+                objectName: "customPoiConditionGroup"
+                Layout.fillWidth: true
+                visible: count > 0
+                model: conditionPicker.groups
+                textRole: "title"
+                valueRole: "key"
+                Accessible.name: qsTr("Attribute group")
+            }
+            ListView {
+                id: conditionList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, page.height * 0.38)
+                clip: true
+                readonly property var group: conditionPicker.groups[conditionGroup.currentIndex]
+                model: group?.values ?? []
+                delegate: QQC.CheckDelegate {
+                    required property var modelData
+                    objectName: "customPoiCondition-" + modelData.key
+                    width: conditionList.width
+                    text: modelData.title
+                    checked: (conditionPicker.selected[conditionList.group.key] ?? []).includes(modelData.key)
+                    onToggled: conditionPicker.choose(conditionList.group.key, modelData.key, checked)
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Any selected value may match within a group. All selected groups must match.")
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: typePicker
+        objectName: "customPoiTypesDialog"
+        readonly property var shownTypes: types.filter(entry =>
+            entry.title.toLocaleLowerCase().includes(typeQuery.text.trim().toLocaleLowerCase()))
+        anchors.centerIn: QQC.Overlay.overlay
+        width: filterEditor.width
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        property string category: ""
+        property var types: []
+        property var selected: []
+        onOpened: standardButton(QQC.Dialog.Ok).objectName = "confirmCustomPoiTypes"
+
+        function edit(entry: var) {
+            category = entry.key
+            title = entry.title
+            types = entry.types
+            typeQuery.text = ""
+            const saved = filterEditor.selection[category]
+            selected = !filterEditor.includesCategory(category) ? []
+                : saved == null ? types.map(type => type.key) : Array.from(saved)
+            open()
+        }
+
+        onAccepted: filterEditor.selectTypes(category, selected.length === types.length ? null : selected)
+
+        contentItem: ColumnLayout {
+            QQC.CheckBox {
+                objectName: "customPoiAllTypes"
+                Layout.fillWidth: true
+                text: qsTr("All types")
+                tristate: true
+                checkState: !typePicker.selected.length ? Qt.Unchecked
+                    : typePicker.selected.length === typePicker.types.length ? Qt.Checked : Qt.PartiallyChecked
+                nextCheckState: function() {
+                    if (checkState === Qt.Checked) {
+                        typePicker.selected = []
+                        return Qt.Unchecked
+                    }
+                    typePicker.selected = typePicker.types.map(type => type.key)
+                    return Qt.Checked
+                }
+            }
+            QQC.TextField {
+                id: typeQuery
+                objectName: "customPoiTypeQuery"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Find a type")
+                Accessible.name: placeholderText
+            }
+            ListView {
+                id: typeList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.max(Kirigami.Units.gridUnit * 3, Math.min(contentHeight, page.height * 0.39))
+                clip: true
+                model: typePicker.shownTypes
+                delegate: QQC.CheckDelegate {
+                    required property var modelData
+                    objectName: "customPoiType-" + modelData.key
+                    width: typeList.width
+                    text: modelData.title
+                    checked: typePicker.selected.includes(modelData.key)
+                    onToggled: {
+                        if (checked && !typePicker.selected.includes(modelData.key))
+                            typePicker.selected = [...typePicker.selected, modelData.key]
+                        else if (!checked)
+                            typePicker.selected = typePicker.selected.filter(key => key !== modelData.key)
+                    }
+                }
+                Kirigami.PlaceholderMessage {
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width, implicitWidth)
+                    visible: !typeList.count
+                    text: qsTr("No matching types")
+                }
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: removeFilter
+        objectName: "removeCustomPoiFilterDialog"
+        title: qsTr("Remove POI filter?")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: filterEditor.width
+        modal: true
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
+        property string filterId: ""
+        onOpened: standardButton(QQC.Dialog.Yes).objectName = "confirmRemoveCustomPoiFilter"
+        onAccepted: page.search.removeCustomFilter(filterId)
+    }
+
+    QQC.Dialog {
+        id: historySettings
+        title: qsTr("Search history")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: filterEditor.width
+        modal: true
+        standardButtons: QQC.Dialog.Close
+        onOpened: standardButton(QQC.Dialog.Close).objectName = "closeSearchHistorySettings"
+
+        ColumnLayout {
+            QQC.Switch {
+                objectName: "searchHistoryEnabled"
+                text: qsTr("Record search history")
+                checked: page.history?.enabled ?? false
+                onToggled: page.history.enabled = checked
+            }
+            QQC.Button {
+                objectName: "clearSearchHistory"
+                enabled: (page.history?.count ?? 0) > 0 || page.search.recentCategories.length > 0
+                text: qsTr("Clear history")
+                icon.name: "edit-delete"
+                onClicked: clearHistory.open()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: clearHistory
+        title: qsTr("Clear search history?")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: filterEditor.width
+        modal: true
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
+        onOpened: {
+            standardButton(QQC.Dialog.Yes).objectName = "confirmClearSearchHistory"
+            standardButton(QQC.Dialog.Cancel).objectName = "cancelClearSearchHistory"
+        }
+        onAccepted: {
+            if (page.search.clearSearchHistory(page.history)) {
+                historySettings.close()
+            }
+        }
+        QQC.Label {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: qsTr("This removes all places and POI filters from your search history.")
+        }
+    }
+
+    header: ColumnLayout {
+        RowLayout {
+            Layout.fillWidth: true
+
+            QQC.TextField {
+                id: query
+                objectName: "placeQuery"
+
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.smallSpacing
+                placeholderText: {
+                    if (page.search.favoriteScope.length)
+                        return qsTr("Search in %1").arg(page.search.favoriteScope)
+                    if (page.search.category.length)
+                        return qsTr("Filter by name")
+                    if (page.search.addressScope.length)
+                        return qsTr("Search in %1").arg(page.search.addressScope)
+                    if (page.search.addressMode === MapSearch.City)
+                        return qsTr("Enter a city or town")
+                    if (page.search.addressMode === MapSearch.Postcode)
+                        return qsTr("Enter a postcode")
+                    return qsTr("Find a place or enter coordinates")
+                }
+                text: page.search.query
+                onTextEdited: page.search.query = text
+                onAccepted: focus = false
+            }
+
+            QQC.BusyIndicator {
+                Layout.preferredHeight: query.height
+                Layout.preferredWidth: query.height
+                Layout.rightMargin: Kirigami.Units.smallSpacing
+                running: page.search.busy
+                visible: running
+                Accessible.name: qsTr("Searching")
+            }
+
+            QQC.Button {
+                objectName: "advancedCoordinateSearch"
+                visible: coordinateSearch.active && tabs.currentIndex === 0 && !page.search.favoriteScope.length
+                text: qsTr("Coordinates")
+                Layout.rightMargin: Kirigami.Units.smallSpacing
+                onClicked: coordinateSearch.item.open()
+            }
+        }
+
+        QQC.TabBar {
+            id: tabs
+
+            Component.onCompleted: {
+                if (page.search.category.length)
+                    currentIndex = 1
+                else if (page.search.addressMode !== MapSearch.Everywhere)
+                    currentIndex = 3
+                else if (page.history && !page.search.query.trim().length)
+                    currentIndex = 2
+            }
+            Layout.fillWidth: true
+            QQC.TabButton {
+                text: qsTr("Search")
+                onClicked: page.search.browseAddresses(MapSearch.Everywhere)
+            }
+            QQC.TabButton {
+                objectName: "searchCategories"
+                text: qsTr("Categories")
+                onClicked: {
+                    query.focus = false
+                    if (page.search.addressMode !== MapSearch.Everywhere || page.search.favoriteScope.length) {
+                        page.search.query = ""
+                        page.search.browseAddresses(MapSearch.Everywhere)
+                    }
+                }
+            }
+            QQC.TabButton {
+                objectName: "searchHistoryTab"
+                visible: page.history !== null
+                text: qsTr("History")
+                onClicked: {
+                    query.focus = false
+                    page.search.query = ""
+                    page.search.browseAddresses(MapSearch.Everywhere)
+                }
+            }
+            QQC.TabButton {
+                objectName: "searchAddress"
+                text: qsTr("Address")
+                onClicked: page.search.browseAddresses(MapSearch.Address)
+            }
+        }
+
+        QQC.Button {
+            objectName: "backFavoriteScope"
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: page.search.favoriteScope.length > 0
+            icon.name: "go-previous"
+            text: page.search.favoriteScope
+            onClicked: page.search.leaveFavoriteGroup()
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: page.search.addressMode !== MapSearch.Everywhere
+
+            QQC.Button {
+                objectName: "backAddressScope"
+                Layout.fillWidth: true
+                visible: page.search.addressScope.length > 0 || page.search.addressMode !== MapSearch.Address
+                icon.name: "go-previous"
+                text: page.search.addressScope.length ? page.search.addressScope : qsTr("Back to addresses")
+                onClicked: page.search.leaveAddress()
+            }
+            QQC.Button {
+                objectName: "searchByCity"
+                Layout.fillWidth: true
+                visible: !page.search.addressScope.length && page.search.addressMode === MapSearch.Address
+                text: qsTr("City or town")
+                onClicked: {
+                    page.search.browseAddresses(MapSearch.City)
+                    query.forceActiveFocus()
+                }
+            }
+            QQC.Button {
+                objectName: "searchByPostcode"
+                Layout.fillWidth: true
+                visible: !page.search.addressScope.length && page.search.addressMode === MapSearch.Address
+                text: qsTr("Postcode")
+                onClicked: {
+                    page.search.browseAddresses(MapSearch.Postcode)
+                    query.forceActiveFocus()
+                }
+            }
+        }
+
+        QQC.Button {
+            objectName: "searchLastCity"
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: page.search.addressMode === MapSearch.Address && !page.search.addressScope.length
+                && !page.search.query.trim().length && page.search.lastCityName.length > 0
+            text: qsTr("Select streets in %1").arg(page.search.lastCityName)
+            onClicked: {
+                page.search.enterLastCity()
+                query.forceActiveFocus()
+            }
+        }
+
+        QQC.Button {
+            objectName: "clearPoiCategory"
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+            visible: page.search.category.length > 0
+            text: {
+                const category = page.search.categories.find(entry => entry.key === page.search.category)
+                return category ? qsTr("%1  ×").arg(category.title) : ""
+            }
+            Accessible.name: qsTr("Clear category filter")
+            onClicked: {
+                page.search.query = ""
+                page.search.category = ""
+            }
+        }
+
+        QQC.Button {
+            objectName: "newCustomPoiFilter"
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+            visible: page.choosingCategory
+            text: qsTr("New POI filter")
+            icon.name: "list-add"
+            onClicked: filterEditor.edit("")
+        }
+
+        QQC.Label {
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            visible: page.choosingCategory && page.search.recentCategories.length > 0
+            text: qsTr("Recent")
+        }
+
+        Flickable {
+            Layout.fillWidth: true
+            Layout.preferredHeight: recentRow.implicitHeight
+            visible: page.choosingCategory && page.search.recentCategories.length > 0
+            contentWidth: recentRow.implicitWidth
+            contentHeight: height
+            clip: true
+            Row {
+                id: recentRow
+                spacing: Kirigami.Units.smallSpacing
+                Repeater {
+                    model: page.search.recentCategories
+                    Row {
+                        required property var modelData
+                        QQC.Button {
+                            objectName: "recentPoiCategory-" + parent.modelData.key
+                            text: parent.modelData.title
+                            onClicked: page.search.selectCategory(parent.modelData.key)
+                        }
+                        QQC.ToolButton {
+                            objectName: "removeRecentPoiCategory-" + parent.modelData.key
+                            icon.name: "list-remove"
+                            Accessible.name: qsTr("Remove %1 from recent filters").arg(parent.modelData.title)
+                            onClicked: page.search.removeRecentCategory(parent.modelData.key)
+                        }
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            visible: page.showingHistory && page.history.enabled && page.history.count > 0
+            QQC.Button {
+                objectName: "selectSearchHistory"
+                text: page.selectingHistory ? qsTr("Cancel") : qsTr("Select")
+                onClicked: {
+                    page.selectingHistory = !page.selectingHistory
+                    page.selectedHistoryRows = []
+                }
+            }
+            QQC.Button {
+                objectName: "selectAllSearchHistory"
+                visible: page.selectingHistory
+                text: qsTr("Select all")
+                onClicked: page.selectedHistoryRows = Array.from({length: page.history.count}, (_, i) => i)
+            }
+            QQC.Button {
+                objectName: "deleteSelectedSearchHistory"
+                visible: page.selectingHistory
+                enabled: page.selectedHistoryRows.length > 0
+                text: qsTr("Delete selected")
+                onClicked: deleteSelectedHistory.open()
+            }
+        }
+        QQC.Button {
+            objectName: "openSearchHistorySettings"
+            Layout.alignment: Qt.AlignRight
+            Layout.margins: Kirigami.Units.smallSpacing
+            visible: page.showingHistory
+            text: qsTr("History settings")
+            icon.name: "settings-configure"
+            onClicked: historySettings.open()
+        }
+
+        Kirigami.InlineMessage {
+            objectName: "searchFilterError"
+            Layout.fillWidth: true
+            visible: (page.choosingCategory || page.showingHistory) && !filterEditor.visible && text.length > 0
+            type: Kirigami.MessageType.Error
+            text: page.search.filterError
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+
+        Kirigami.InlineMessage {
+            objectName: "searchHistoryError"
+            Layout.fillWidth: true
+            visible: page.showingHistory && text.length > 0
+            type: Kirigami.MessageType.Error
+            text: page.history?.error ?? ""
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+    }
+
+    QQC.Dialog {
+        id: deleteSelectedHistory
+        title: qsTr("Delete selected history?")
+        modal: true
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
+        onAccepted: page.history.removeSelected(page.selectedHistoryRows)
+        QQC.Label { text: qsTr("Remove the selected places from search history?") }
+    }
+
+    ListView {
+        id: list
+        objectName: "searchResults"
+
+        model: page.choosingCategory ? categoryRows : placeRows
+        reuseItems: true
+
+        header: Column {
+            width: list.width
+            visible: page.matchingHistory.length > 0
+            QQC.Label {
+                text: qsTr("Recent")
+                Accessible.role: Accessible.Heading
+                leftPadding: Kirigami.Units.smallSpacing
+            }
+            Repeater {
+                model: page.matchingHistory
+                QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "matchingSearchHistoryEntry"
+                    width: list.width
+                    text: modelData.title
+                    Accessible.description: modelData.detail
+                    onClicked: page.placeChosen(modelData.location, modelData.title,
+                                                modelData.detail, false, ({}), true)
+                }
+            }
+        }
+
+        footer: Column {
+            width: list.width
+            visible: page.search.canSearchMore && !page.choosingCategory && !page.showingHistory
+            QQC.Label {
+                objectName: "searchMoreEmptyMessage"
+                width: parent.width
+                visible: list.count === 0 && page.matchingHistory.length === 0
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                padding: Kirigami.Units.largeSpacing
+                text: qsTr("No places found nearby. Search further or try a different name.")
+            }
+            QQC.Button {
+                objectName: "searchMorePlaces"
+                width: parent.width
+                text: qsTr("Search further")
+                onClicked: page.search.searchMore()
+            }
+        }
+
+        Kirigami.PlaceholderMessage {
+            objectName: "searchPlaceholder"
+            anchors.centerIn: parent
+            width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, implicitWidth)
+            visible: list.count === 0 && page.matchingHistory.length === 0 && !page.search.busy
+                && !(page.search.canSearchMore && !page.choosingCategory && !page.showingHistory)
+            icon.name: page.showingHistory ? "document-open-recent" : "edit-find"
+            text: page.showingHistory
+                ? (page.history.enabled ? qsTr("No search history") : qsTr("Search history is disabled"))
+                : page.search.category.length ? qsTr("No places in this category nearby")
+                : page.search.addressScope.length ? qsTr("No matching addresses")
+                : page.search.addressMode === MapSearch.Postcode && !page.search.query.trim().length
+                    ? qsTr("Enter a postcode")
+                : page.search.addressMode !== MapSearch.Everywhere && !page.search.query.trim().length
+                    ? qsTr("No nearby cities or towns")
+                : page.search.query.trim().length < 2 ? qsTr("Search by name or coordinates") : qsTr("No matching places")
+            explanation: page.showingHistory
+                ? (page.history.enabled ? qsTr("Places you open from search will appear here.")
+                                        : qsTr("Turn on recording in History settings to see past places."))
+                : page.search.category.length ? qsTr("Move the map closer to where you want to search.")
+                : page.search.addressMode === MapSearch.Postcode && !page.search.query.trim().length ? ""
+                : page.search.query.trim().length < 2 && page.search.addressMode === MapSearch.Everywhere
+                    ? qsTr("Enter a name or a latitude and longitude.")
+                                                     : qsTr("Try a different name or open another region.")
+        }
+    }
+
+    DelegateModel {
+        id: placeRows
+        model: page.showingHistory ? (page.history.enabled ? page.history : null) : page.search
+        delegate: resultDelegate
+    }
+
+    DelegateModel {
+        id: categoryRows
+        model: page.search.categories
+        delegate: categoryDelegate
+    }
+
+    Component {
+        id: resultDelegate
+
+        QQC.ItemDelegate {
+            id: row
+            objectName: page.showingHistory ? "searchHistoryEntry" : "searchResult"
+
+            required property int index
+            required property string placeTitle
+            required property string placeDetail
+            required property point placeLocation
+            required property bool canEnterAddress
+            readonly property bool canEnterGroup: !page.showingHistory && (model.favoriteGroupResult ?? false)
+            readonly property bool canEnterCategory: !page.showingHistory && (model.categorySuggestion ?? false)
+            required property var model
+
+            width: ListView.view.width
+            text: placeTitle
+            Accessible.description: placeDetail
+            onClicked: {
+                if (page.showingHistory && page.selectingHistory) {
+                    const rows = page.selectedHistoryRows.slice()
+                    const position = rows.indexOf(index)
+                    if (position < 0) rows.push(index)
+                    else rows.splice(position, 1)
+                    page.selectedHistoryRows = rows
+                } else if (canEnterCategory) {
+                    query.focus = false
+                    page.search.enterCategorySuggestion(index)
+                } else if (canEnterGroup) {
+                    query.focus = false
+                    page.search.enterFavoriteGroup(index)
+                } else if (canEnterAddress) {
+                    query.focus = false
+                    page.search.enterAddress(index)
+                } else {
+                    page.placeChosen(placeLocation, placeTitle, placeDetail,
+                                     !page.showingHistory && page.search.hasWikipedia(index),
+                                     page.showingHistory ? ({}) : page.search.osmPoi(index), page.showingHistory)
+                }
+            }
+
+            contentItem: RowLayout {
+                QQC.CheckBox {
+                    objectName: "selectSearchHistoryEntry"
+                    visible: page.showingHistory && page.selectingHistory
+                    checked: page.selectedHistoryRows.indexOf(row.index) >= 0
+                    onClicked: row.clicked()
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: row.placeTitle
+                        elide: Text.ElideRight
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: row.placeDetail
+                        elide: Text.ElideRight
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                }
+                QQC.ToolButton {
+                    objectName: "removeSearchHistoryEntry"
+                    visible: page.showingHistory && !page.selectingHistory
+                    icon.name: "edit-delete"
+                    text: qsTr("Remove %1 from history").arg(row.placeTitle)
+                    display: QQC.AbstractButton.IconOnly
+                    onClicked: page.history.remove(row.index)
+                }
+                Kirigami.Icon {
+                    visible: row.canEnterAddress || row.canEnterGroup || row.canEnterCategory
+                    source: "go-next"
+                    implicitWidth: Kirigami.Units.iconSizes.small
+                    implicitHeight: implicitWidth
+                }
+            }
+        }
+    }
+
+    Component {
+        id: categoryDelegate
+
+        QQC.ItemDelegate {
+            id: categoryRow
+            required property var modelData
+            objectName: "searchCategory-" + modelData.key
+            width: ListView.view.width
+            text: modelData.title
+            onClicked: page.search.selectCategory(modelData.key)
+            contentItem: RowLayout {
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: categoryRow.text
+                    elide: Text.ElideRight
+                }
+                QQC.ToolButton {
+                    objectName: "editCustomPoiFilter-" + categoryRow.modelData.key
+                    visible: categoryRow.modelData.custom ?? false
+                    text: qsTr("Edit %1").arg(categoryRow.text)
+                    display: QQC.AbstractButton.IconOnly
+                    icon.name: "document-edit"
+                    onClicked: filterEditor.edit(categoryRow.modelData.key)
+                }
+                QQC.ToolButton {
+                    objectName: "removeCustomPoiFilter-" + categoryRow.modelData.key
+                    visible: categoryRow.modelData.custom ?? false
+                    text: qsTr("Remove %1").arg(categoryRow.text)
+                    display: QQC.AbstractButton.IconOnly
+                    icon.name: "edit-delete"
+                    onClicked: {
+                        removeFilter.filterId = categoryRow.modelData.key
+                        removeFilter.open()
+                    }
+                }
+            }
+        }
+    }
+
+}

@@ -1,0 +1,131 @@
+#include "mapview/TestSupport.h"
+
+#include <QDir>
+#include <QQuickWindow>
+#include <QTimeZone>
+#include <QtTest>
+
+namespace MapViewTestSupport {
+
+const QByteArray waypointGroupGpx = QByteArrayLiteral(
+    "<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\">"
+    "<wpt lat=\"56.93000002\" lon=\"24.15000003\"><name>Bridge</name><type>Walks</type></wpt>"
+    "<wpt lat=\"56.94\" lon=\"24.16\"><name>Spring</name></wpt></gpx>");
+
+void TestPositionSource::report(const QPointF &point, int seconds, double accuracy, double bearing,
+                                double speed, double altitude)
+{
+    QGeoPositionInfo fix({point.y(), point.x(), altitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+    if (accuracy >= 0)
+        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, accuracy);
+    if (speed >= 0)
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, speed);
+    if (bearing >= 0)
+        fix.setAttribute(QGeoPositionInfo::Direction, bearing);
+    emit positionUpdated(fix);
+}
+
+QImage mapImage(QQuickWindow *window)
+{
+    const auto frame = window->grabWindow();
+    return frame.copy(frame.width() / 4, frame.height() / 4,
+                      frame.width() / 2, frame.height() / 2);
+}
+
+bool hasMapDetail(const QImage &image)
+{
+    if (image.isNull())
+        return false;
+    const auto firstPixel = image.pixel(0, 0);
+    for (int y = 0; y < image.height(); y += 3)
+        for (int x = 0; x < image.width(); x += 3)
+            if (image.pixel(x, y) != firstPixel)
+                return true;
+    return false;
+}
+
+bool showsRoute(const QImage &image)
+{
+    int routePixels = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const auto pixel = image.pixel(x, y);
+            if (qBlue(pixel) > 160 && qGreen(pixel) > 70 && qGreen(pixel) < 160 &&
+                qRed(pixel) < 70 && ++routePixels >= 30)
+                return true;
+        }
+    }
+    return false;
+}
+
+bool showsTrack(const QImage &image, QRgb color)
+{
+    int pixels = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const auto pixel = image.pixel(x, y);
+            if (qAbs(qRed(pixel) - qRed(color)) < 10 && qAbs(qGreen(pixel) - qGreen(color)) < 10
+                && qAbs(qBlue(pixel) - qBlue(color)) < 10 && ++pixels >= 30)
+                return true;
+        }
+    }
+    return false;
+}
+
+void saveScreenshot(QQuickWindow *window, const QString &name)
+{
+    const auto folder = qEnvironmentVariable("OSMLIN_TEST_SCREENSHOTS");
+    if (!folder.isEmpty()) {
+        QVERIFY(QDir().mkpath(folder));
+        QVERIFY(window->grabWindow().save(QDir(folder).filePath(name)));
+    }
+}
+
+QUrl testMap()
+{
+    const auto path = qEnvironmentVariable("OSMLIN_TEST_MAP", QStringLiteral(OSMLIN_TEST_MAP));
+    return QUrl::fromLocalFile(path);
+}
+
+QQuickItem *sceneItem(QQuickItem *item, const QString &name)
+{
+    if (item->objectName() == name)
+        return item;
+    for (auto *child : item->childItems())
+        if (auto *result = sceneItem(child, name))
+            return result;
+    return nullptr;
+}
+
+QPoint sceneCenter(const QQuickItem *item)
+{
+    return item->mapToScene({item->width() / 2, item->height() / 2}).toPoint();
+}
+
+void revealControl(QQuickItem *item)
+{
+    for (auto *parent = item->parentItem(); parent; parent = parent->parentItem()) {
+        const auto offset = parent->property("contentY");
+        const auto contentHeight = parent->property("contentHeight");
+        if (!offset.isValid() || !contentHeight.isValid() || parent->height() <= 0)
+            continue;
+        const auto center = item->mapToItem(parent, {item->width() / 2, item->height() / 2});
+        if (center.y() >= 0 && center.y() < parent->height())
+            continue;
+        const auto origin = parent->property("originY").toReal();
+        const auto end = origin + qMax(0.0, contentHeight.toReal() - parent->height());
+        parent->setProperty("contentY",
+                            qBound(origin, offset.toReal() + center.y() - parent->height() / 2, end));
+    }
+}
+
+void waitForLayers(QQuickWindow *window)
+{
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QTRY_VERIFY(!layers->property("busy").toBool());
+}
+
+} // namespace MapViewTestSupport

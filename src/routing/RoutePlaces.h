@@ -1,0 +1,92 @@
+#pragma once
+
+#include "RouteProximity.h"
+
+#include <QFutureWatcher>
+#include <QObject>
+#include <QPointer>
+#include <QVariantList>
+#include <QtQmlIntegration>
+#include <memory>
+
+class ApplicationProfiles;
+class Favorites;
+class MapSearch;
+class QSettings;
+class RoutePlanner;
+namespace OsmAnd { class SimpleQueryController; }
+
+class RoutePlaces : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by the application")
+    Q_PROPERTY(bool showFavorites READ showFavorites WRITE setShowFavorites NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(bool showWaypoints READ showWaypoints WRITE setShowWaypoints NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(bool showAlarms READ showAlarms WRITE setShowAlarms NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(int radius READ radius WRITE setRadius NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(QString poiFilter READ poiFilter WRITE setPoiFilter NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(int poiRadius READ poiRadius WRITE setPoiRadius NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(QVariantList poiFilters READ poiFilters NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(bool poiBusy READ poiBusy NOTIFY poiBusyChanged FINAL)
+    Q_PROPERTY(QVariantList places READ places NOTIFY placesChanged FINAL)
+
+public:
+    RoutePlaces(QSettings &settings, ApplicationProfiles &profiles, Favorites &favorites);
+    ~RoutePlaces() override;
+
+    void setPlanner(RoutePlanner *planner);
+    void setSearch(MapSearch *search);
+    bool showFavorites() const;
+    void setShowFavorites(bool show);
+    bool showWaypoints() const;
+    void setShowWaypoints(bool show);
+    bool showAlarms() const;
+    void setShowAlarms(bool show);
+    int radius() const;
+    void setRadius(int metres);
+    QString poiFilter() const;
+    void setPoiFilter(const QString &filter);
+    int poiRadius() const;
+    void setPoiRadius(int metres);
+    QVariantList poiFilters() const;
+    bool poiBusy() const;
+    QVariantList places() const;
+    Q_INVOKABLE void dismiss(int index);
+
+signals:
+    void optionsChanged();
+    void placesChanged();
+    void poiBusyChanged();
+
+private:
+    enum Kind { Favorite, Poi, Alarm, Waypoint };
+    QString profileKey() const;
+    void rebuild();
+    void resetForRoute();
+    void publish();
+    void queuePoiSearch();
+    void startPoiSearch();
+    void setPoiBusy(bool busy);
+
+    struct DismissedPlace {
+        RouteProximity::Place place;
+        Kind kind;
+        qsizetype alarmIndex;
+    };
+
+    QSettings &m_settings;
+    ApplicationProfiles &m_profiles;
+    Favorites &m_favorites;
+    QPointer<RoutePlanner> m_planner;
+    QPointer<MapSearch> m_search;
+    QList<RouteProximity::Match> m_matches;
+    QList<RouteProximity::Match> m_waypointMatches;
+    QList<RouteProximity::Match> m_poiMatches;
+    QList<DismissedPlace> m_dismissed;
+    QList<QPointF> m_route;
+    QVariantList m_places;
+    QFutureWatcher<QList<RouteProximity::Match>> m_poiWorker;
+    std::shared_ptr<OsmAnd::SimpleQueryController> m_poiController;
+    bool m_poiBusy = false;
+};

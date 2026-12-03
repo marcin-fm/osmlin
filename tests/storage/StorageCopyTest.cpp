@@ -1,0 +1,110 @@
+#include "storage/StorageCopy.h"
+
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+#include <QStorageInfo>
+#include <QtTest>
+#include <limits>
+
+class StorageCopyTest : public QObject {
+    Q_OBJECT
+private slots:
+    void copiesWithoutRemovingOriginal();
+    void rejectsConflictAndOverlap();
+    void cancellationRetainsOriginal();
+    void rejectsSymlinks();
+    void rejectsInsufficientSpace();
+};
+
+static void writeFile(const QString &path, const QByteArray &contents)
+{
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(contents), qint64(contents.size()));
+}
+
+void StorageCopyTest::copiesWithoutRemovingOriginal()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    QVERIFY(QDir(root.path() + "/from").mkdir("maps"));
+    writeFile(root.path() + "/from/maps/map.obf", "map contents");
+    qint64 last = -1;
+    bool monotonic = true;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64 copied, qint64 total, const QString &) {
+            monotonic = monotonic && copied >= last;
+            last = copied;
+            return total == 12;
+        });
+    QVERIFY2(result.success, qPrintable(result.error));
+    QVERIFY(monotonic);
+    QCOMPARE(last, 12);
+    QVERIFY(QFile::exists(root.path() + "/from/maps/map.obf"));
+    QFile file(root.path() + "/to/maps/map.obf");
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArray("map contents"));
+}
+
+void StorageCopyTest::rejectsConflictAndOverlap()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    writeFile(root.path() + "/from/map", "source");
+    writeFile(root.path() + "/to/map", "destination");
+    QVERIFY(!StorageCopy::copy(root.path() + "/from", root.path() + "/to").success);
+    QVERIFY(!StorageCopy::copy(root.path() + "/from", root.path()).success);
+    QFile target(root.path() + "/to/map");
+    QVERIFY(target.open(QIODevice::ReadOnly));
+    QCOMPARE(target.readAll(), QByteArray("destination"));
+}
+
+void StorageCopyTest::cancellationRetainsOriginal()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    writeFile(root.path() + "/from/map", QByteArray(2 * 1024 * 1024, 'x'));
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [](qint64 copied, qint64, const QString &) { return copied == 0; });
+    QVERIFY(result.cancelled);
+    QVERIFY(!result.success);
+    QCOMPARE(QFileInfo(root.path() + "/from/map").size(), 2 * 1024 * 1024);
+    QVERIFY(!QFile::exists(root.path() + "/to/map"));
+}
+
+void StorageCopyTest::rejectsSymlinks()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    writeFile(root.path() + "/original", "data");
+    QVERIFY(QFile::link(root.path() + "/original", root.path() + "/from/link"));
+    QVERIFY(!StorageCopy::copy(root.path() + "/from", root.path() + "/to").success);
+}
+
+void StorageCopyTest::rejectsInsufficientSpace()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    const qint64 available = QStorageInfo(root.path() + "/to").bytesAvailable();
+    if (available < 0 || available > std::numeric_limits<qint64>::max() / 2)
+        QSKIP("Available space is not measurable.");
+    QFile sparse(root.path() + "/from/large");
+    QVERIFY(sparse.open(QIODevice::WriteOnly));
+    if (!sparse.resize(available + 1))
+        QSKIP("Filesystem does not support a sparse test file of the required size.");
+    sparse.close();
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to");
+    QVERIFY(!result.success);
+    QVERIFY(result.error.contains("insufficient space"));
+    QVERIFY(QFile::exists(sparse.fileName()));
+    QVERIFY(!QFile::exists(root.path() + "/to/large"));
+}
+
+QTEST_GUILESS_MAIN(StorageCopyTest)
+#include "StorageCopyTest.moc"

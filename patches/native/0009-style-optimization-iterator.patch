@@ -1,0 +1,15 @@
+--- a/src/Map/UnresolvedMapStyle_P.cpp
++++ b/src/Map/UnresolvedMapStyle_P.cpp
+@@ -409,9 +409,10 @@
+             if (itTagAttrib != itAttribNotFound && itValueAttrib != itAttribNotFound)
+             {
+                 const auto tagAttrib = *itTagAttrib;
+-                newCaseNode->values.erase(itTagAttrib);
+                 const auto valueAttrib = *itValueAttrib;
+-                newCaseNode->values.erase(itValueAttrib);
++                // QHash removal can relocate another entry, including value.
++                newCaseNode->values.remove(QStringLiteral("tag"));
++                newCaseNode->values.remove(QStringLiteral("value"));
+                 auto& topLevelRule =
+                     rulesets[static_cast<unsigned int>(MapStyleRulesetType::Optimization)][tagAttrib][valueAttrib];
+                 if (!topLevelRule)

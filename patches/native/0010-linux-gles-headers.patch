@@ -1,0 +1,16 @@
+--- a/src/Map/OpenGL/GPUAPI_OpenGL.h
++++ b/src/Map/OpenGL/GPUAPI_OpenGL.h
+@@ -43,5 +43,13 @@
+ #   include <GLES3/gl3.h>
+ #   include <GLES3/gl3ext.h>
+ #else
++#   if defined(OSMAND_OPENGL_ES)
++#       include <EGL/egl.h>
++#       include <GLES2/gl2.h>
++#       include <GLES2/gl2ext.h>
++#       include <GLES3/gl3.h>
++#       include <GLES3/gl3ext.h>
++#   else
+ #   include <GL/gl.h>
++#   endif
+ #endif

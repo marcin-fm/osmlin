@@ -1,0 +1,1204 @@
+--- a/include/OsmAndCore/Data/ObfMapSectionReader_Metrics.h
++++ b/include/OsmAndCore/Data/ObfMapSectionReader_Metrics.h
+@@ -86,7 +86,7 @@
+ 
+             OsmAnd__ObfMapSectionReader_Metrics__Metric_loadMapObjects__FIELDS(EMIT_METRIC_FIELD);
+ 
+-            virtual QString toString(const bool shortFormat = false, const QString& prefix = QString::null) const;
++            virtual QString toString(const bool shortFormat = false, const QString& prefix = QString()) const;
+         };
+     }
+ }
+--- a/include/OsmAndCore/Data/ObfRoutingSectionReader_Metrics.h
++++ b/include/OsmAndCore/Data/ObfRoutingSectionReader_Metrics.h
+@@ -68,7 +68,7 @@
+ 
+             OsmAnd__ObfRoutingSectionReader_Metrics__Metric_loadRoads__FIELDS(EMIT_METRIC_FIELD);
+ 
+-            virtual QString toString(const bool shortFormat = false, const QString& prefix = QString::null) const;
++            virtual QString toString(const bool shortFormat = false, const QString& prefix = QString()) const;
+         };
+     }
+ }
+--- a/include/OsmAndCore/GpxDocument.h
++++ b/include/OsmAndCore/GpxDocument.h
+@@ -52,7 +52,7 @@
+         QHash<QString, QString> attributes;
+         QList< Ref<GpxExtension> > extensions;
+ 
+-        QHash<QString, QVariant> getValues(const bool recursive = true) const;
++        QMultiHash<QString, QVariant> getValues(const bool recursive = true) const;
+         
+         void addExtension(const Ref<GpxExtension> &extension);
+         void removeExtension(const QString &name);
+--- a/include/OsmAndCore/Map/MapRasterizer_Metrics.h
++++ b/include/OsmAndCore/Map/MapRasterizer_Metrics.h
+@@ -25,7 +25,7 @@
+ 
+             OsmAnd__MapRasterizer_Metrics__Metric_rasterize__FIELDS(EMIT_METRIC_FIELD);
+ 
+-            virtual QString toString(const bool shortFormat = false, const QString& prefix = QString::null) const;
++            virtual QString toString(const bool shortFormat = false, const QString& prefix = QString()) const;
+         };
+     }
+ }
+--- a/include/OsmAndCore/Map/MapRendererTypes.h
++++ b/include/OsmAndCore/Map/MapRendererTypes.h
+@@ -552,7 +552,7 @@
+         QString getMarkX(const Projection projection,
+             const Format format, const PointD& coordinates, const int zone, const double gap) const;
+         QString getMarkY(const Projection projection,
+-            const const Format format, const PointD& coordinates, const int zone, const double gap) const;
++            const Format format, const PointD& coordinates, const int zone, const double gap) const;
+         PointD getCurrentGaps(const PointI& target31, const ZoomLevel zoomLevel,
+             PointD* refLons = nullptr, PointD* refLats = nullptr) const;
+         double correctGap(const Projection projection, const double gap) const;
+--- a/include/OsmAndCore/QtCommon.h
++++ b/include/OsmAndCore/QtCommon.h
+@@ -48,11 +48,13 @@
+         return QMutableLinkedListIterator<T>(container);
+     }
+ 
++#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+     template<typename T>
+     inline Q_DECL_CONSTEXPR QMutableVectorIterator<T> mutableIteratorOf(QVector<T>& container)
+     {
+         return QMutableVectorIterator<T>(container);
+     }
++#endif
+ 
+     template<typename KEY, typename VALUE>
+     inline Q_DECL_CONSTEXPR QHashIterator<KEY, VALUE> iteratorOf(const QHash<KEY, VALUE>& container)
+@@ -78,11 +80,13 @@
+         return QLinkedListIterator<T>(container);
+     }
+ 
++#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+     template<typename T>
+     inline Q_DECL_CONSTEXPR QVectorIterator<T> iteratorOf(const QVector<T>& container)
+     {
+         return QVectorIterator<T>(container);
+     }
++#endif
+ 
+     template<typename KEY, typename VALUE>
+     inline QHash< KEY, VALUE > hashFrom(const QList<VALUE>& input, const std::function<KEY(const VALUE& item)> keyGetter)
+@@ -95,6 +99,7 @@
+         return result;
+     }
+ 
++#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+     template<typename KEY, typename VALUE>
+     inline QHash< KEY, VALUE > hashFrom(const QVector<VALUE>& input, const std::function<KEY(const VALUE& item)> keyGetter)
+     {
+@@ -105,6 +110,7 @@
+ 
+         return result;
+     }
++#endif
+ 
+     template<typename KEY, typename VALUE>
+     inline QHash< KEY, VALUE > hashFrom(const QMap<KEY, VALUE>& input)
+@@ -119,7 +125,7 @@
+     }
+ 
+     template<typename KEY, typename VALUE>
+-    inline QHash< KEY, VALUE > mapFrom(const QList<VALUE>& input, const std::function<KEY(const VALUE& item)> keyGetter)
++    inline QMap< KEY, VALUE > mapFrom(const QList<VALUE>& input, const std::function<KEY(const VALUE& item)> keyGetter)
+     {
+         QMap< KEY, VALUE > result;
+ 
+@@ -129,6 +135,7 @@
+         return result;
+     }
+ 
++#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+     template<typename KEY, typename VALUE>
+     inline QMap< KEY, VALUE > mapFrom(const QVector<VALUE>& input, const std::function<KEY(const VALUE& item)> keyGetter)
+     {
+@@ -138,6 +145,13 @@
+             result.insert(keyGetter(item), item);
+ 
+         return result;
++    }
++#endif
++
++    template<typename CONTAINER>
++    inline QSet<typename CONTAINER::value_type> setFrom(const CONTAINER& input)
++    {
++        return QSet<typename CONTAINER::value_type>(input.cbegin(), input.cend());
+     }
+ 
+     template<typename KEY, typename VALUE>
+@@ -271,18 +285,22 @@
+     template<typename KEY_OUT, typename VALUE_OUT, typename KEY_IN, typename VALUE_IN>
+     inline QHash<KEY_OUT, VALUE_OUT> copyAs(const QHash<KEY_IN, VALUE_IN>& input)
+     {
++        static_assert(std::is_same<KEY_OUT, KEY_IN>::value,
++            "Qt 6 QHash cannot preserve duplicate keys from a lossy key conversion");
+         QHash<KEY_OUT, VALUE_OUT> copy;
+         for (const auto& inputEntry : rangeOf(input))
+-            copy.insertMulti(inputEntry.key(), inputEntry.value());
++            copy.insert(inputEntry.key(), inputEntry.value());
+         return copy;
+     }
+ 
+     template<typename KEY_OUT, typename VALUE_OUT, typename KEY_IN, typename VALUE_IN>
+     inline QMap<KEY_OUT, VALUE_OUT> copyAs(const QMap<KEY_IN, VALUE_IN>& input)
+     {
++        static_assert(std::is_same<KEY_OUT, KEY_IN>::value,
++            "Qt 6 QMap cannot preserve duplicate keys from a lossy key conversion");
+         QMap<KEY_OUT, VALUE_OUT> copy;
+         for (const auto& inputEntry : rangeOf(input))
+-            copy.insertMulti(inputEntry.key(), inputEntry.value());
++            copy.insert(inputEntry.key(), inputEntry.value());
+         return copy;
+     }
+ 
+--- a/include/OsmAndCore/QtExtensions.h
++++ b/include/OsmAndCore/QtExtensions.h
+@@ -11,6 +11,10 @@
+ #endif // !defined(SWIG)
+ 
+ #include <QtGlobal>
++#include <QStringRef>
++#include <QRegExp>
++#include <QRegularExpression>
++#include <QRandomGenerator>
+ 
+ #include <OsmAndCore/CommonTypes.h>
+ #include <OsmAndCore/SmartPOD.h>
+--- a/include/OsmAndCore/SharedResourcesContainer.h
++++ b/include/OsmAndCore/SharedResourcesContainer.h
+@@ -7,6 +7,7 @@
+ #include <OsmAndCore/QtExtensions.h>
+ #include <QHash>
+ #include <QReadWriteLock>
++#include <QRecursiveMutex>
+ #include <QThread>
+ 
+ #include <OsmAndCore.h>
+@@ -29,7 +30,7 @@
+     public:
+         typedef std::shared_ptr<RESOURCE_TYPE> ResourcePtr;
+     protected:
+-        mutable QMutex _containerMutex;
++        mutable QRecursiveMutex _containerMutex;
+ 
+         struct AvailableResourceEntry
+         {
+@@ -87,7 +88,6 @@
+     protected:
+     public:
+         SharedResourcesContainer()
+-            : _containerMutex(QMutex::Recursive)
+         {
+         }
+         virtual ~SharedResourcesContainer()
+--- a/include/OsmAndCore/Utilities.h
++++ b/include/OsmAndCore/Utilities.h
+@@ -937,7 +937,7 @@
+ 
+             auto p0 = points.constData();
+             auto p1 = p0 + 1;
+-            for (auto idx = 1, count = points.size(); idx < count; idx++, p0++, p1++)
++            for (qsizetype idx = 1, count = points.size(); idx < count; idx++, p0++, p1++)
+             {
+                 area +=
+                     static_cast<int64_t>(p0->x) * static_cast<int64_t>(p1->y) -
+--- a/src/ArchiveReader.cpp
++++ b/src/ArchiveReader.cpp
+@@ -60,7 +60,7 @@
+ }
+ 
+ OsmAnd::ArchiveReader::Item::Item()
+-    : name(QString::null)
++    : name(QString())
+ {
+ }
+ 
+--- a/src/ArchiveReader_P.cpp
++++ b/src/ArchiveReader_P.cpp
+@@ -7,7 +7,7 @@
+ #include <QFile>
+ #include <QFileInfo>
+ 
+-#include <libarchive/archive_entry.h>
++#include <archive_entry.h>
+ 
+ #include "Logging.h"
+ 
+@@ -32,11 +32,11 @@
+             item.name = QString::fromUtf8(archive_entry_pathname_utf8(entry));
+             item.size = archive_entry_size(entry);
+             if (archive_entry_ctime_is_set(entry) != 0)
+-                item.creationTime = QDateTime::fromTime_t(static_cast<uint>(archive_entry_ctime(entry)));
++                item.creationTime = QDateTime::fromSecsSinceEpoch(archive_entry_ctime(entry));
+             if (archive_entry_mtime_is_set(entry) != 0)
+-                item.modificationTime = QDateTime::fromTime_t(static_cast<uint>(archive_entry_mtime(entry)));
++                item.modificationTime = QDateTime::fromSecsSinceEpoch(archive_entry_mtime(entry));
+             if (archive_entry_atime_is_set(entry) != 0)
+-                item.accessTime = QDateTime::fromTime_t(static_cast<uint>(archive_entry_atime(entry)));
++                item.accessTime = QDateTime::fromSecsSinceEpoch(archive_entry_atime(entry));
+ 
+             result.push_back(item);
+             return true;
+--- a/src/ArchiveReader_P.h
++++ b/src/ArchiveReader_P.h
+@@ -10,7 +10,7 @@
+ #include <QIODevice>
+ #include <QBuffer>
+ 
+-#include <libarchive/archive.h>
++#include <archive.h>
+ 
+ #include "OsmAndCore.h"
+ #include "PrivateImplementation.h"
+--- a/src/ArchiveWriter_P.cpp
++++ b/src/ArchiveWriter_P.cpp
+@@ -8,7 +8,7 @@
+ #include <QFile>
+ #include <QFileInfo>
+ 
+-#include <libarchive/archive_entry.h>
++#include <archive_entry.h>
+ 
+ OsmAnd::ArchiveWriter_P::ArchiveWriter_P(ArchiveWriter* const owner_)
+     : owner(owner_)
+--- a/src/ArchiveWriter_P.h
++++ b/src/ArchiveWriter_P.h
+@@ -9,7 +9,7 @@
+ #include <QList>
+ #include <QIODevice>
+ 
+-#include <libarchive/archive.h>
++#include <archive.h>
+ 
+ #include "OsmAndCore.h"
+ #include "PrivateImplementation.h"
+--- a/src/CollatorStringMatcher.cpp
++++ b/src/CollatorStringMatcher.cpp
+@@ -9,7 +9,7 @@
+ {
+     QString part_ = CollatorStringMatcher_P::lowercaseAndAlignChars(part);
+     StringMatcherMode mode_ = mode;
+-    if (part_.length() > 0 && part_.at(part_.length() - 1) == L'.') {
++    if (part_.length() > 0 && part_.at(part_.length() - 1) == QLatin1Char('.')) {
+         part_ = part_.mid(0, part.length() - 1);
+         if (mode == StringMatcherMode::CHECK_EQUALS_FROM_SPACE) {
+             mode_ = StringMatcherMode::CHECK_STARTS_FROM_SPACE;
+--- a/src/Concurrent/WorkerPool_P.cpp
++++ b/src/Concurrent/WorkerPool_P.cpp
+@@ -192,7 +192,7 @@
+         case Order::LIFO:
+             return _queue.takeLast();
+         case Order::Random:
+-            return _queue.takeAt(qrand() % _queue.size());
++            return _queue.takeAt(QRandomGenerator::global()->bounded(qint64(_queue.size())));
+         default:
+             return nullptr;
+     }
+--- a/src/CoreResourcesEmbeddedBundle_P.cpp
++++ b/src/CoreResourcesEmbeddedBundle_P.cpp
+@@ -182,7 +182,7 @@
+         const auto resourceNameComponents = resourceNameWithQualifiersRegExp.match(QLatin1String(resourceName));
+         if (resourceNameComponents.hasMatch())
+         {
+-            qualifiers = resourceNameComponents.captured(1).split(QLatin1Char(';'), QString::SkipEmptyParts);
++            qualifiers = resourceNameComponents.captured(1).split(QLatin1Char(';'), Qt::SkipEmptyParts);
+             pureResourceName = resourceNameComponents.captured(2);
+         }
+         else
+@@ -200,7 +200,7 @@
+         {
+             for (const auto& qualifier : constOf(qualifiers))
+             {
+-                const auto qualifierComponents = qualifier.trimmed().split(QLatin1Char('='), QString::SkipEmptyParts);
++                const auto qualifierComponents = qualifier.trimmed().split(QLatin1Char('='), Qt::SkipEmptyParts);
+ 
+                 bool ok = false;
+                 if (qualifierComponents.size() == 2 && qualifierComponents.first() == QLatin1String("ddf"))
+--- a/src/Data/MapObject.cpp
++++ b/src/Data/MapObject.cpp
+@@ -370,7 +370,7 @@
+ 
+ bool OsmAnd::MapObject::containsCaptionTag(const QString& tagName) const
+ {
+-    const QString nullstr = QString::null;
++    const QString nullstr = QString();
+     const auto citTagsGroup = attributeMapping->encodeMap.constFind(QStringRef(&tagName));
+     if (citTagsGroup != attributeMapping->encodeMap.cend())
+     {
+@@ -488,19 +488,19 @@
+ {
+     const auto citName = captions.constFind(attributeMapping->nativeNameAttributeId);
+     if (citName == captions.cend())
+-        return QString::null;
++        return QString();
+     return *citName;
+ }
+ 
+ QString OsmAnd::MapObject::getCaptionInLanguage(const QString& lang) const
+ {
+-    const auto citNameAttributeId = attributeMapping->localizedNameAttributes.constFind(&lang);
++    const auto citNameAttributeId = attributeMapping->localizedNameAttributes.constFind(QStringRef(&lang));
+     if (citNameAttributeId == attributeMapping->localizedNameAttributes.cend())
+-        return QString::null;
++        return QString();
+ 
+     const auto citCaption = captions.constFind(*citNameAttributeId);
+     if (citCaption == captions.cend())
+-        return QString::null;
++        return QString();
+     return *citCaption;
+ }
+ 
+@@ -605,13 +605,13 @@
+     if (nativeNameAttributeId == std::numeric_limits<uint32_t>::max())
+     {
+         registerMapping(++lastUsedEntryId,
+-            QLatin1String("name"), QString::null);
++            QLatin1String("name"), QString());
+     }
+ 
+     if (refAttributeId == std::numeric_limits<uint32_t>::max())
+     {
+         registerMapping(++lastUsedEntryId,
+-            QLatin1String("ref"), QString::null);
++            QLatin1String("ref"), QString());
+     }
+ 
+     if (naturalCoastlineAttributeId == std::numeric_limits<uint32_t>::max())
+--- a/src/Data/ObfAddressSectionReader_P.cpp
++++ b/src/Data/ObfAddressSectionReader_P.cpp
+@@ -95,7 +95,7 @@
+             }
+             case OBF::OsmAndAddressIndex::kCitiesFieldNumber:
+             {
+-                auto name = QString::null;
++                auto name = QString();
+                 auto length = ObfReaderUtilities::readBigEndianInt(cis);
+                 auto offset = cis->CurrentPosition();
+                 uint32_t type = 1;
+--- a/src/Data/ObfTransportSectionReader_P.cpp
++++ b/src/Data/ObfTransportSectionReader_P.cpp
+@@ -125,7 +125,7 @@
+ {
+     const auto cis = reader.getCodedInputStream().get();
+     auto values = stringTable->keys();
+-    qSort(values);
++    std::sort(values.begin(), values.end());
+     cis->Seek(section->stringTable->fileOffset);
+     const auto oldLimit = cis->PushLimit(section->stringTable->length);
+     int current = 0;
+--- a/src/Data/Road.cpp
++++ b/src/Data/Road.cpp
+@@ -177,7 +177,7 @@
+ 
+ QString OsmAnd::Road::getRefInLanguage(const QString& lang) const
+ {
+-    const auto citNameAttributeId = section->getAttributeMapping()->localizedRefAttributes.constFind(&lang);
++    const auto citNameAttributeId = section->getAttributeMapping()->localizedRefAttributes.constFind(QStringRef(&lang));
+     if (citNameAttributeId == section->getAttributeMapping()->localizedRefAttributes.cend())
+         return {};
+     
+--- a/src/GpxDocument.cpp
++++ b/src/GpxDocument.cpp
+@@ -53,9 +53,9 @@
+ {
+ }
+ 
+-QHash<QString, QVariant> OsmAnd::GpxExtensions::getValues(const bool recursive /*= true*/) const
+-{
+-    QHash<QString, QVariant> values;
++QMultiHash<QString, QVariant> OsmAnd::GpxExtensions::getValues(const bool recursive /*= true*/) const
++{
++    QMultiHash<QString, QVariant> values;
+ 
+     if (!value.isEmpty())
+         values.insert(QString(), value);
+--- a/src/ICU.cpp
++++ b/src/ICU.cpp
+@@ -525,17 +525,17 @@
+     result.reserve(lineStartIndices.size());
+     auto lastStartIndex = lineStartIndices[0];
+     int linesCount = 0;
+-    for(auto idx = 1, count = lineStartIndices.size(); idx < count; idx++)
++    for(qsizetype idx = 1, count = lineStartIndices.size(); idx < count; idx++)
+     {
+         auto startIndex = lineStartIndices[idx];
+-        result.push_back(input.midRef(lastStartIndex, startIndex - lastStartIndex));
++        result.push_back(QStringRef(&input).mid(lastStartIndex, startIndex - lastStartIndex));
+         lastStartIndex = startIndex;
+         linesCount++;
+         if (maxLines > 0 && linesCount == maxLines)
+             break;
+     }
+     if (maxLines <= 0 || linesCount < maxLines)
+-        result.push_back(input.midRef(lastStartIndex));
++        result.push_back(QStringRef(&input).mid(lastStartIndex));
+     
+     return result;
+ }
+@@ -549,7 +549,7 @@
+     const auto lineStartIndices = getTextWrapping(input, maxCharsPerLine, maxLines);
+     auto lastStartIndex = lineStartIndices[0];
+     int linesCount = 0;
+-    for(auto idx = 1, count = lineStartIndices.size(); idx < count; idx++)
++    for(qsizetype idx = 1, count = lineStartIndices.size(); idx < count; idx++)
+     {
+         auto startIndex = lineStartIndices[idx];
+         result.push_back(input.mid(lastStartIndex, startIndex - lastStartIndex));
+--- a/src/IncrementalChangesManager_P.cpp
++++ b/src/IncrementalChangesManager_P.cpp
+@@ -59,7 +59,7 @@
+     {
+         if (addedFile.endsWith(QStringLiteral(".live.obf")))
+         {
+-            QString regionName = QString(addedFile).remove(QRegExp(QStringLiteral("_([0-9]+_){2}[0-9]+\\.live\\.obf")));
++            QString regionName = QString(addedFile).remove(QRegularExpression(QStringLiteral("_([0-9]+_){2}[0-9]+\\.live\\.obf")));
+             const auto& installedResource = getInstalledResource(addedFile);
+             const auto& ruf = _updatesStructure.value(regionName);
+             if (ruf == nullptr && installedResource->localPath.startsWith(_resourcesManager->localStoragePath))
+@@ -110,7 +110,7 @@
+             continue;
+         
+         const auto& liveResource = std::static_pointer_cast<const ResourcesManager::InstalledResource>(liveRes);
+-        QString regionName = QString(liveResource->id).remove(QRegExp(QStringLiteral("_([0-9]+_){2}[0-9]+\\.live\\.obf")));
++        QString regionName = QString(liveResource->id).remove(QRegularExpression(QStringLiteral("_([0-9]+_){2}[0-9]+\\.live\\.obf")));
+         
+         if (regionMaps.contains(regionName))
+         {
+@@ -142,7 +142,7 @@
+                 continue;
+ 
+             QList< std::shared_ptr<const ResourcesManager::InstalledResource> > keptUpdates;
+-            for (const auto& dailyUpdate : constOf(regionUpdateFiles->dailyUpdates.value(date)))
++            for (const auto& dailyUpdate : regionUpdateFiles->dailyUpdates.value(date))
+             {
+                 if (dailyUpdate->timestamp < monthlyUpdate->timestamp)
+                 {
+--- a/src/Map/GPUAPI.cpp
++++ b/src/Map/GPUAPI.cpp
+@@ -14,7 +14,7 @@
+ #if OSMAND_DEBUG
+         _allocatedResources.size();
+ #else
+-        _allocatedResourcesCounter.load();
++        _allocatedResourcesCounter.loadRelaxed();
+ #endif
+     if (resourcesRemaining > 0)
+     {
+@@ -259,7 +259,7 @@
+ #if OSMAND_DEBUG
+         _tiles.size();
+ #else
+-        _tilesCounter.load();
++        _tilesCounter.loadRelaxed();
+ #endif
+     if (tilesRemaining > 0)
+     {
+--- a/src/Map/MapMarker_P.cpp
++++ b/src/Map/MapMarker_P.cpp
+@@ -467,7 +467,7 @@
+         pinIconSymbol->order = order++;
+         pinIconSymbol->image = owner->pinIcon;
+         pinIconSymbol->size = PointI(owner->pinIcon->width(), owner->pinIcon->height());
+-        pinIconSymbol->content = QString().sprintf(
++        pinIconSymbol->content = QString::asprintf(
+            "markerGroup(%p:%p)->pinIcon:%p",
+            this,
+            symbolsGroup.get(),
+@@ -600,7 +600,7 @@
+         
+         onMapSurfaceIconSymbol->image = onMapSurfaceIcon;
+         onMapSurfaceIconSymbol->size = PointI(onMapSurfaceIcon->width(), onMapSurfaceIcon->height());
+-        onMapSurfaceIconSymbol->content = QString().sprintf(
++        onMapSurfaceIconSymbol->content = QString::asprintf(
+             "markerGroup(%p:%p)->onMapSurfaceIcon:%p",
+             this,
+             symbolsGroup.get(),
+--- a/src/Map/MapPresentationEnvironment_P.cpp
++++ b/src/Map/MapPresentationEnvironment_P.cpp
+@@ -261,11 +261,11 @@
+     if (additional)
+     {
+         auto attributeMapping = std::make_shared<MapObject::AttributeMapping>();
+-        const auto additionals = additional->split(";", QString::SkipEmptyParts);
++        const auto additionals = additional->split(";", Qt::SkipEmptyParts);
+         for (uint32_t attributeIdIndex = 0; attributeIdIndex < additionals.size(); attributeIdIndex++)
+         {
+             const auto& additionalAttribute = additionals[attributeIdIndex];
+-            const auto additionalTagValue = additionalAttribute.split("=", QString::SkipEmptyParts);
++            const auto additionalTagValue = additionalAttribute.split("=", Qt::SkipEmptyParts);
+             if (additionalTagValue.size() < 1 || additionalTagValue.size() > 2)
+                 continue;
+ 
+--- a/src/Map/MapPrimitivesMetricsLayerProvider_P.cpp
++++ b/src/Map/MapPrimitivesMetricsLayerProvider_P.cpp
+@@ -182,7 +182,7 @@
+     textFont.setSize(fontSize);
+ 
+     auto topOffset = fontSize;
+-    const auto lines = text.split(QLatin1Char('\n'), QString::SkipEmptyParts);
++    const auto lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+     for (const auto& line : lines)
+     {
+         canvas.drawSimpleText(
+--- a/src/Map/MapPrimitiviser_P.cpp
++++ b/src/Map/MapPrimitiviser_P.cpp
+@@ -1839,7 +1839,7 @@
+ 
+     // Look for localized name
+     const auto& localeLanguageId = env->getLocaleLanguageId().toLower();
+-    const auto citLocalizedNameRuleId = attributeMapping->localizedNameAttributes.constFind(&localeLanguageId);
++    const auto citLocalizedNameRuleId = attributeMapping->localizedNameAttributes.constFind(QStringRef(&localeLanguageId));
+     if (citLocalizedNameRuleId != attributeMapping->localizedNameAttributes.cend())
+         localizedNameRuleId = *citLocalizedNameRuleId;
+ 
+@@ -1948,7 +1948,7 @@
+             // Both should be shown if available, and in correct order
+             if (hasNativeName && hasLocalizedName && localizedNameOrder < nativeNameOrder)
+             {
+-                captionsOrder.swap(localizedNameOrder, nativeNameOrder);
++                captionsOrder.swapItemsAt(localizedNameOrder, nativeNameOrder);
+                 qSwap(localizedNameOrder, nativeNameOrder);
+             }
+             break;
+@@ -1959,7 +1959,7 @@
+             // Both should be present, so add transliterated in case localized is missing, and in correct order
+             if (hasNativeName && hasLocalizedName && localizedNameOrder < nativeNameOrder)
+             {
+-                captionsOrder.swap(localizedNameOrder, nativeNameOrder);
++                captionsOrder.swapItemsAt(localizedNameOrder, nativeNameOrder);
+                 qSwap(localizedNameOrder, nativeNameOrder);
+             }
+             else if (hasNativeName && !hasLocalizedName)
+@@ -1979,7 +1979,7 @@
+             // Both should be shown if available, and in correct order
+             if (hasLocalizedName && hasNativeName && nativeNameOrder < localizedNameOrder)
+             {
+-                captionsOrder.swap(nativeNameOrder, localizedNameOrder);
++                captionsOrder.swapItemsAt(nativeNameOrder, localizedNameOrder);
+                 qSwap(nativeNameOrder, localizedNameOrder);
+             }
+             break;
+@@ -1990,7 +1990,7 @@
+             // Both should be present, so add transliterated in case localized is missing, and in correct order
+             if (hasLocalizedName && hasNativeName && nativeNameOrder < localizedNameOrder)
+             {
+-                captionsOrder.swap(nativeNameOrder, localizedNameOrder);
++                captionsOrder.swapItemsAt(nativeNameOrder, localizedNameOrder);
+                 qSwap(nativeNameOrder, localizedNameOrder);
+             }
+             else if (!hasLocalizedName && hasNativeName)
+@@ -2094,7 +2094,7 @@
+         const Stopwatch textEvaluationStopwatch(metric != nullptr);
+ 
+         // Evaluate style to obtain text parameters
+-        textEvaluator.setIntegerValue(env->styleBuiltinValueDefs->id_INPUT_TEXT_LENGTH, caption.length());
++        textEvaluator.setIntegerValue(env->styleBuiltinValueDefs->id_INPUT_TEXT_LENGTH, int(caption.length()));
+ 
+         // Get tag of the attribute, in case caption is not from a 'name[:*]'-attribute
+         QString captionAttributeTag;
+@@ -2187,7 +2187,7 @@
+             ok = evaluationResult.getStringValue(env->styleBuiltinValueDefs->id_OUTPUT_NAME_TAG2, nameTag2);
+             if (ok && !nameTag2.isEmpty())
+             {
+-                const auto citNameTag2AttributesGroup = attributeMapping->encodeMap.constFind(&nameTag2);
++                const auto citNameTag2AttributesGroup = attributeMapping->encodeMap.constFind(QStringRef(&nameTag2));
+                 if (citNameTag2AttributesGroup != attributeMapping->encodeMap.constEnd())
+                 {
+                     const auto& nameTag2AttributesGroup = *citNameTag2AttributesGroup;
+@@ -2279,7 +2279,7 @@
+             intersectsWith);
+         if (!ok)
+             intersectsWith = QLatin1String("text"); // To simulate original behavior, texts should intersect only other texts
+-        text->intersectsWith = intersectsWith.split(QLatin1Char(','), QString::SkipEmptyParts).toSet();
++        text->intersectsWith = setFrom(intersectsWith.split(QLatin1Char(','), Qt::SkipEmptyParts));
+ 
+         float intersectionSizeFactor = std::numeric_limits<float>::quiet_NaN();
+         ok = evaluationResult.getFloatValue(
+@@ -2423,7 +2423,7 @@
+         intersectsWith);
+     if (!ok)
+         intersectsWith = QLatin1String("icon"); // To simulate original behavior, icons should intersect only other icons
+-    icon->intersectsWith = intersectsWith.split(QLatin1Char(','), QString::SkipEmptyParts).toSet();
++    icon->intersectsWith = setFrom(intersectsWith.split(QLatin1Char(','), Qt::SkipEmptyParts));
+ 
+     float intersectionSizeFactor = std::numeric_limits<float>::quiet_NaN();
+     ok = primitive->evaluationResult.getFloatValue(
+--- a/src/Map/MapRasterMetricsLayerProvider_P.cpp
++++ b/src/Map/MapRasterMetricsLayerProvider_P.cpp
+@@ -123,7 +123,7 @@
+     textFont.setSize(fontSize);
+ 
+     auto topOffset = fontSize;
+-    const auto lines = text.split(QLatin1Char('\n'), QString::SkipEmptyParts);
++    const auto lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+     for (const auto& line : lines)
+     {
+         canvas.drawSimpleText(
+--- a/src/Map/MapRasterizer_P.cpp
++++ b/src/Map/MapRasterizer_P.cpp
+@@ -856,7 +856,7 @@
+     auto itPathEffects = _pathEffects.constFind(encodedPathEffect);
+     if (itPathEffects == _pathEffects.cend())
+     {
+-        const auto& strIntervals = encodedPathEffect.split(QLatin1Char('_'), QString::SkipEmptyParts);
++        const auto& strIntervals = encodedPathEffect.split(QLatin1Char('_'), Qt::SkipEmptyParts);
+         const auto intervalsCount = strIntervals.size();
+ 
+         const auto intervals = new SkScalar[intervalsCount];
+@@ -872,7 +872,7 @@
+             else
+             {
+                 // "pt:px" format
+-                const auto& complexValue = strInterval.split(QLatin1Char(':'), QString::KeepEmptyParts);
++                const auto& complexValue = strInterval.split(QLatin1Char(':'), Qt::KeepEmptyParts);
+ 
+                 computedValue = complexValue[0].toFloat()*owner->mapPresentationEnvironment->displayDensityFactor + complexValue[1].toFloat();
+             }
+--- a/src/Map/MapRendererResourcesManager.cpp
++++ b/src/Map/MapRendererResourcesManager.cpp
+@@ -1872,7 +1872,7 @@
+                 {
+                     const auto provider = std::static_pointer_cast<IMapKeyedDataProvider>(provider_);
+ 
+-                    if (keyedResourcesCollection->getKeys().toSet() != provider->getProvidedDataKeys().toSet())
++                    if (setFrom(keyedResourcesCollection->getKeys()) != setFrom(provider->getProvidedDataKeys()))
+                         updatesPresent = true;
+                 }
+             }
+@@ -1913,7 +1913,7 @@
+                 {
+                     const auto provider = std::static_pointer_cast<IMapKeyedDataProvider>(provider_);
+ 
+-                    if (keyedResourcesCollection->getKeys().toSet() != provider->getProvidedDataKeys().toSet()
++                    if (setFrom(keyedResourcesCollection->getKeys()) != setFrom(provider->getProvidedDataKeys())
+                         && mapState.zoomLevel >=  provider->getMinZoom()
+                         && mapState.zoomLevel <= provider->getMaxZoom())
+                         updatesPresent = true;
+@@ -2363,7 +2363,7 @@
+         if (dataProvider != nullptr && std::dynamic_pointer_cast<IMapRendererKeyedResourcesCollection>(resourcesCollection))
+         {
+             const auto keyedDataProvider = std::static_pointer_cast<IMapKeyedDataProvider>(dataProvider);
+-            const auto providedKeysSet = keyedDataProvider->getProvidedDataKeys().toSet();
++            const auto providedKeysSet = setFrom(keyedDataProvider->getProvidedDataKeys());
+ 
+             resourcesCollection->removeResources(
+                 [this, currentZoom, &keyedDataProvider, &needsResourcesUploadOrUnload, providedKeysSet]
+--- a/src/Map/MapRendererTypes.cpp
++++ b/src/Map/MapRendererTypes.cpp
+@@ -3,7 +3,7 @@
+ 
+ #include <QRegularExpression>
+ #include "ogr_spatialref.h"
+-#include "ogr_proj_p.h"
++#include "cpl_string.h"
+ #include <proj.h>
+ 
+ OsmAnd::MapLayerConfiguration::MapLayerConfiguration()
+@@ -322,6 +322,7 @@
+                 scaleFactor.x, parameters->constants1, parameters->constants2);
+             break;
+         default:
++            break;
+     }
+     return *this;
+ }
+@@ -1209,11 +1210,23 @@
+     if (!isFound && towsg84_epsg > 0)
+     {
+         isPositionVector = false;
+-        auto ctx = OSRGetProjTLSContext();
++        const auto ctx = proj_context_create();
++        if (!ctx)
++        {
++            LogPrintf(OsmAnd::LogSeverityLevel::Error, "Failed to create PROJ context.");
++            helmertRotationsZScale.y = 1.0;
++            return false;
++        }
++        // GDAL's public search paths include the application's projResourcesPath.
++        // A fresh PROJ context must use the same database as its transformations.
++        auto searchPaths = OSRGetPROJSearchPaths();
++        proj_context_set_search_paths(ctx, CSLCount(searchPaths), searchPaths);
++        CSLDestroy(searchPaths);
+         auto pj = proj_create(ctx,
+             QStringLiteral("urn:ogc:def:coordinateOperation:EPSG::%1").arg(towsg84_epsg).toUtf8().constData());
+         if (!pj)
+         {
++            proj_context_destroy(ctx);
+             LogPrintf(OsmAnd::LogSeverityLevel::Error, "Failed to create PROJ coordinate operation.");
+             helmertRotationsZScale.y = 1.0;
+             return false;
+@@ -1227,20 +1240,20 @@
+                 isFound = true;
+                 int nextStepPos = pipeline.indexOf(QStringLiteral("+step"), helmertPos);
+                 QStringRef helmertStep = (nextStepPos != -1) 
+-                    ? pipeline.midRef(helmertPos, nextStepPos - helmertPos)
+-                    : pipeline.midRef(helmertPos);
++                    ? QStringRef(&pipeline).mid(helmertPos, nextStepPos - helmertPos)
++                    : QStringRef(&pipeline).mid(helmertPos);
+                 isPositionVector = helmertStep.indexOf(QStringLiteral("+convention=position_vector")) != -1;
+                 QRegularExpression paramRegex(QStringLiteral("\\+([a-z_]+)=([-0-9.eE+]+)"));
+-                QRegularExpressionMatchIterator i = paramRegex.globalMatch(helmertStep);
++                QRegularExpressionMatchIterator i = paramRegex.globalMatch(QStringView(helmertStep));
+                 double rates[7] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+                 double epoch = 0.0;
+                 bool hasEpoch = false;
+                 while (i.hasNext())
+                 {
+                     auto match = i.next();
+-                    auto key = match.capturedRef(1);
++                    auto key = match.capturedView(1);
+                     bool ok = true;
+-                    double value = match.capturedRef(2).toDouble(&ok);
++                    double value = match.capturedView(2).toDouble(&ok);
+                     if (ok)
+                     {
+                         if (key == QStringLiteral("x"))
+@@ -1293,6 +1306,7 @@
+             }
+         }
+         proj_destroy(pj);
++        proj_context_destroy(ctx);
+     }
+ 
+     if (!isFound)
+--- a/src/Map/MapStyleConstantValue.cpp
++++ b/src/Map/MapStyleConstantValue.cpp
+@@ -40,7 +40,7 @@
+                 else
+                 {
+                     // "pt:px" format
+-                    const auto& complexValue = input.split(QLatin1Char(':'), QString::KeepEmptyParts);
++                    const auto& complexValue = input.split(QLatin1Char(':'), Qt::KeepEmptyParts);
+ 
+                     output.asComplex.asInt.pt = Utilities::parseArbitraryInt(complexValue[0], 0);
+                     output.asComplex.asInt.px = Utilities::parseArbitraryInt(complexValue[1], 0);
+@@ -67,7 +67,7 @@
+                 else
+                 {
+                     // 'pt:px' format
+-                    const auto& complexValue = input.split(':', QString::KeepEmptyParts);
++                    const auto& complexValue = input.split(':', Qt::KeepEmptyParts);
+ 
+                     output.asComplex.asFloat.pt = Utilities::parseArbitraryFloat(complexValue[0], 0);
+                     output.asComplex.asFloat.px = Utilities::parseArbitraryFloat(complexValue[1], 0);
+@@ -155,5 +155,5 @@
+         }
+     }
+ 
+-    return QString::null;
++    return QString();
+ }
+--- a/src/Map/MapStyleEvaluator_P.cpp
++++ b/src/Map/MapStyleEvaluator_P.cpp
+@@ -198,14 +198,14 @@
+                 auto notSignIdx = valueString.indexOf(QLatin1Char('!'));
+                 if (notSignIdx == 0)
+                 {
+-                    const auto& tagRef = valueString.midRef(notSignIdx + 1);
++                    const auto& tagRef = QStringRef(&valueString).mid(notSignIdx + 1);
+                     const auto& valueRef = QStringRef();
+                     evaluationResult = !mapObject->containsAttribute(tagRef, valueRef, true);
+                 }
+                 else if (equalSignIdx >= 0)
+                 {
+-                    const auto& tagRef = valueString.midRef(0, equalSignIdx);
+-                    const auto& valueRef = valueString.midRef(equalSignIdx + 1);
++                    const auto& tagRef = QStringRef(&valueString).mid(0, equalSignIdx);
++                    const auto& valueRef = QStringRef(&valueString).mid(equalSignIdx + 1);
+                     evaluationResult = mapObject->containsAttribute(tagRef, valueRef, true);
+                 }
+                 else
+--- a/src/Map/MapSymbolIntersectionClassesRegistry_P.cpp
++++ b/src/Map/MapSymbolIntersectionClassesRegistry_P.cpp
+@@ -16,7 +16,7 @@
+     QReadLocker scopedLocker(&_lock);
+ 
+     if (_nameById.size() <= classId)
+-        return QString::null;
++        return QString();
+     return _nameById[classId];
+ }
+ 
+--- a/src/Map/MapSymbolsGroup.cpp
++++ b/src/Map/MapSymbolsGroup.cpp
+@@ -26,7 +26,7 @@
+ 
+ QString OsmAnd::MapSymbolsGroup::toString() const
+ {
+-    return QString().sprintf("(@%p)", this);
++    return QString::asprintf("(@%p)", this);
+ }
+ 
+ std::shared_ptr<OsmAnd::MapSymbol> OsmAnd::MapSymbolsGroup::getFirstSymbolWithContentClass(const MapSymbol::ContentClass contentClass) const
+--- a/src/Map/ObfMapObjectsMetricsLayerProvider_P.cpp
++++ b/src/Map/ObfMapObjectsMetricsLayerProvider_P.cpp
+@@ -101,7 +101,7 @@
+     textFont.setSize(fontSize);
+ 
+     auto topOffset = fontSize;
+-    const auto lines = text.split(QLatin1Char('\n'), QString::SkipEmptyParts);
++    const auto lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+     for (const auto& line : lines)
+     {
+         canvas.drawSimpleText(
+--- a/src/Map/OnlineTileSources_P.cpp
++++ b/src/Map/OnlineTileSources_P.cpp
+@@ -9,6 +9,7 @@
+ #include <QFileInfo>
+ #include <QDir>
+ #include <QTextStream>
++#include <QMutex>
+ 
+ OsmAnd::OnlineTileSources_P::OnlineTileSources_P(OnlineTileSources* owner_)
+     : owner(owner_)
+@@ -333,7 +334,7 @@
+                 QString secondLine = in.readLine();
+                 if (!firstLine.isNull() && !secondLine.isNull())
+                 {
+-                    metaInfo.insert(firstLine.replace(QRegExp(QLatin1String("[\\[\\]]+")), QLatin1String("")), secondLine);
++                    metaInfo.insert(firstLine.replace(QRegularExpression(QLatin1String("[\\[\\]]+")), QLatin1String("")), secondLine);
+                 }
+             }
+         }
+@@ -408,7 +409,7 @@
+         while (i.hasNext())
+         {
+             i.next();
+-            out << QStringLiteral("[") << i.key() << QStringLiteral("]") << endl << i.value() << endl;
++            out << QStringLiteral("[") << i.key() << QStringLiteral("]") << Qt::endl << i.value() << Qt::endl;
+         }
+         fileOut.flush();
+         fileOut.close();
+--- a/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.cpp
++++ b/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.cpp
+@@ -1747,7 +1747,7 @@
+     float widthOfPreviousN = 0.0f;
+     while (glyphsDrawn < glyphsCount)
+     {
+-        const auto glyphsToDraw = qMin(glyphsCount - glyphsDrawn, _onPathSymbol2dMaxGlyphsPerDrawCall);
++        const auto glyphsToDraw = qMin<qsizetype>(glyphsCount - glyphsDrawn, _onPathSymbol2dMaxGlyphsPerDrawCall);
+         auto pGlyphVS = pFirstGlyphVS;
+ 
+         for (auto glyphIdx = 0; glyphIdx < glyphsToDraw; glyphIdx++)
+@@ -1923,7 +1923,7 @@
+     float widthOfPreviousN = 0.0f;
+     while (glyphsDrawn < glyphsCount)
+     {
+-        const auto glyphsToDraw = qMin(glyphsCount - glyphsDrawn, _onPathSymbol3dMaxGlyphsPerDrawCall);
++        const auto glyphsToDraw = qMin<qsizetype>(glyphsCount - glyphsDrawn, _onPathSymbol3dMaxGlyphsPerDrawCall);
+         auto pGlyphVS = pFirstGlyphVS;
+ 
+         for (auto glyphIdx = 0; glyphIdx < glyphsToDraw; glyphIdx++)
+--- a/src/Map/OpenGL/OpenGL2plus/GPUAPI_OpenGL2plus.cpp
++++ b/src/Map/OpenGL/OpenGL2plus/GPUAPI_OpenGL2plus.cpp
+@@ -149,7 +149,7 @@
+     {
+         const auto& extensionsString = QString::fromLatin1(reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS)));
+         GL_CHECK_RESULT;
+-        _extensions = extensionsString.split(QRegExp("\\s+"), Qt::SkipEmptyParts);
++        _extensions = extensionsString.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+     }
+     LogPrintf(LogSeverityLevel::Info, "OpenGL extensions: %s", qPrintable(extensions.join(' ')));
+ 
+--- a/src/Map/ResolvedMapStyle_P.cpp
++++ b/src/Map/ResolvedMapStyle_P.cpp
+@@ -701,6 +701,6 @@
+ QString OsmAnd::ResolvedMapStyle_P::getStringById(const StringId id) const
+ {
+     if (id >= _stringsForwardLUT.size())
+-        return QString::null;
++        return QString();
+     return _stringsForwardLUT[id];
+ }
+--- a/src/Map/SymbolRasterizer_P.cpp
++++ b/src/Map/SymbolRasterizer_P.cpp
+@@ -265,7 +265,7 @@
+                     rasterizedSymbol->image = rasterizedText;
+                     rasterizedSymbol->order = textSymbol->order;
+                     rasterizedSymbol->contentType = RasterizedSymbol::ContentType::Text;
+-                    rasterizedSymbol->content = textSymbol->baseValue != QStringViewLiteral(".")
++                    rasterizedSymbol->content = textSymbol->baseValue != QStringLiteral(".")
+                         || captionByBackground.isEmpty() ? textSymbol->baseValue : captionByBackground;
+                     rasterizedSymbol->languageId = textSymbol->languageId;
+                     rasterizedSymbol->minDistance = textSymbol->minDistance;
+--- a/src/Map/TransportStopSymbolsProvider.cpp
++++ b/src/Map/TransportStopSymbolsProvider.cpp
+@@ -94,5 +94,5 @@
+ 
+ QString OsmAnd::TransportStopSymbolsProvider::TransportStopSymbolsGroup::toString() const
+ {
+-    return QString::null;
++    return QString();
+ }
+--- a/src/Map/UnresolvedMapStyle_P.cpp
++++ b/src/Map/UnresolvedMapStyle_P.cpp
+@@ -123,7 +123,7 @@
+         const auto name = attribs.value(QStringLiteral("attr")).toString();
+         const auto valueType = attribs.value(QStringLiteral("type")).toString();
+         const auto possibleValues = attribs.value(QStringLiteral("possibleValues")).toString()
+-        .split(QLatin1Char(','), QString::SkipEmptyParts);
++        .split(QLatin1Char(','), Qt::SkipEmptyParts);
+         const auto defaultValueDescription = attribs.value(QStringLiteral("defaultValueDescription")).toString();
+         
+         MapStyleValueDataType dataType;
+@@ -221,7 +221,7 @@
+                 if (splitPosition > 0)
+                     nextPart = nextPart.mid(splitPosition + 1);
+             }
+-            auto temp = QLatin1Literal("$class");
++            auto temp = QLatin1String("$class");
+             QString empty;
+             for (auto& className : classNames)
+             {
+--- a/src/MvtReader.cpp
++++ b/src/MvtReader.cpp
+@@ -159,12 +159,12 @@
+ 
+ QString OsmAnd::MvtReader::Tile::getUserKey(const uint32_t userKeyId) const
+ {
+-    return userKeyId < _userKeys.size() ? _userKeys.at(userKeyId) : QString::null;
++    return userKeyId < _userKeys.size() ? _userKeys.at(userKeyId) : QString();
+ }
+ 
+ QString OsmAnd::MvtReader::Tile::getSequenceKey(const uint32_t sequenceKeyId) const
+ {
+-    return sequenceKeyId < _sequenceKeys.size() ? _sequenceKeys.at(sequenceKeyId) : QString::null;
++    return sequenceKeyId < _sequenceKeys.size() ? _sequenceKeys.at(sequenceKeyId) : QString();
+ }
+ 
+ void OsmAnd::MvtReader::Tile::addGeometry(const std::shared_ptr<const Geometry> geometry)
+--- a/src/NetworkRouteSelector_P.cpp
++++ b/src/NetworkRouteSelector_P.cpp
+@@ -70,7 +70,7 @@
+     QString nrs = QStringLiteral("NetworkRouteObject [start=") + QString::number(segment->start)
+         + QStringLiteral(", end=") + QString::number(segment->end)
+         + QStringLiteral(", obj=") + segment->robj->toString()
+-        + QStringLiteral(", routeKeyHash=") + (int)segment->routeKey
++        + QStringLiteral(", routeKeyHash=") + QString::number((int)segment->routeKey)
+         + QStringLiteral(", routeKeyString=") + routeKeyString + "]";
+     OsmAnd::LogPrintf(LogSeverityLevel::Debug, "%s %s %s",
+                       qPrintable(msg),
+--- a/src/ObfDataInterface.cpp
++++ b/src/ObfDataInterface.cpp
+@@ -1426,7 +1426,7 @@
+         auto reader = readers[sectionId];
+         auto section = sections[sectionId];
+         auto pointers = entry.value();
+-        qSort(pointers);
++        std::sort(pointers.begin(), pointers.end());
+         auto stringTable = std::make_shared<ObfSectionInfo::StringTable>();
+         for (const auto& filePointer : pointers)
+         {
+--- a/src/QIODeviceLogSink.cpp
++++ b/src/QIODeviceLogSink.cpp
+@@ -23,7 +23,7 @@
+ void OsmAnd::QIODeviceLogSink::log(const LogSeverityLevel level, const char* format, va_list args)
+ {
+     QString line;
+-    line.vsprintf(format, args);
++    line = QString::vasprintf(format, args);
+     switch (level)
+     {
+         case LogSeverityLevel::Verbose:
+--- a/src/ResourcesManager_P.cpp
++++ b/src/ResourcesManager_P.cpp
+@@ -1109,7 +1109,8 @@
+ 
+         const auto name = nameValue.toString();
+ 
+-        const auto resourceType = getIndexType(resourceTypeValue);
++        const auto resourceTypeString = resourceTypeValue.toString();
++        const auto resourceType = getIndexType(QStringRef(&resourceTypeString));
+         if (resourceType == OsmAnd::ResourcesManager::ResourceType::Unknown)
+         {
+             LogPrintf(LogSeverityLevel::Verbose,
+--- a/src/RoadLocator_P.cpp
++++ b/src/RoadLocator_P.cpp
+@@ -163,7 +163,7 @@
+         if (filter && !filter(road))
+             continue;
+ 
+-        for (auto idx = 1, count = points31.size(); idx < count; idx++)
++        for (qsizetype idx = 1, count = points31.size(); idx < count; idx++)
+         {
+             const auto& cpx31 = points31[idx].x;
+             const auto& cpy31 = points31[idx].y;
+@@ -237,7 +237,7 @@
+     auto evRoadInfo = [position31](std::shared_ptr<const Road> road, std::shared_ptr<RoadInfo> roadInfo) {
+         const auto& points31 = road->points31;
+         double minSqDistance = std::numeric_limits<double>::max();
+-        for (auto idx = 1, count = points31.size(); idx < count; idx++)
++        for (qsizetype idx = 1, count = points31.size(); idx < count; idx++)
+         {
+             const auto& cpx31 = points31[idx].x;
+             const auto& cpy31 = points31[idx].y;
+--- a/src/Search/CoordinateSearch.cpp
++++ b/src/Search/CoordinateSearch.cpp
+@@ -144,7 +144,7 @@
+         // http://share.here.com/l/52.5134272,13.3778416,Hannah-Arendt-Stra%C3%9Fe?z=16.0&t=normal
+         for (auto fragment : QVector<QString>({url.fragment(), path}))
+         {
+-            auto parts = fragment.split(QRegExp{QLatin1String("/|,")});
++            auto parts = fragment.split(QRegularExpression{QLatin1String("/|,")});
+             // Special case: https://www.openstreetmap.org/#15/50.9307/4.7201
+             if (isOsmSite)
+             {
+--- a/src/Utilities.cpp
++++ b/src/Utilities.cpp
+@@ -146,7 +146,7 @@
+         return defValue;
+     }
+     bool ok;
+-    auto result = value.midRef(first, last - first + 1).toDouble(&ok);
++    auto result = QStringRef(&value).mid(first, last - first + 1).toDouble(&ok);
+     if (wasParsed)
+         *wasParsed = ok;
+     if (!ok)
+@@ -166,7 +166,7 @@
+     if (!extractFirstNumberPosition(value, first, last, false, true))
+         return defValue;
+     bool ok;
+-    auto result = value.midRef(first, last - first + 1).toDouble(&ok);
++    auto result = QStringRef(&value).mid(first, last - first + 1).toDouble(&ok);
+     if (!ok)
+         return defValue;
+ 
+@@ -185,7 +185,7 @@
+             return defValue;
+         }
+         bool ok;
+-        auto inches = inchesSubstr.midRef(first, last - first + 1).toDouble(&ok);
++        auto inches = QStringRef(&inchesSubstr).mid(first, last - first + 1).toDouble(&ok);
+         if (ok)
+             result += inches * 0.0254;
+     }
+@@ -200,7 +200,7 @@
+     if (!extractFirstNumberPosition(value, first, last, false, true))
+         return defValue;
+     bool ok;
+-    auto result = value.midRef(first, last - first + 1).toDouble(&ok);
++    auto result = QStringRef(&value).mid(first, last - first + 1).toDouble(&ok);
+     if (!ok)
+         return defValue;
+ 
+@@ -220,7 +220,7 @@
+         return defValue;
+ 
+     ColorARGB result;
+-    result.argb = value.midRef(1).toUInt(nullptr, 16);
++    result.argb = QStringRef(&value).mid(1).toUInt(nullptr, 16);
+     if (value.size() <= 7)
+         result.setAlpha(0xFF);
+ 
+@@ -248,7 +248,7 @@
+     if (!extractFirstNumberPosition(value, first, last, true, false))
+         return defValue;
+     bool ok;
+-    auto result = value.midRef(first, last - first + 1).toInt(&ok);
++    auto result = QStringRef(&value).mid(first, last - first + 1).toInt(&ok);
+     if (!ok)
+         return defValue;
+ 
+@@ -265,7 +265,7 @@
+     if (!extractFirstNumberPosition(value, first, last, true, false))
+         return defValue;
+     bool ok;
+-    auto result = value.midRef(first, last - first + 1).toLong(&ok);
++    auto result = QStringRef(&value).mid(first, last - first + 1).toLong(&ok);
+     if (!ok)
+         return defValue;
+ 
+@@ -282,7 +282,7 @@
+     if (!extractFirstNumberPosition(value, first, last, false, false))
+         return defValue;
+     bool ok;
+-    auto result = value.midRef(first, last - first + 1).toUInt(&ok);
++    auto result = QStringRef(&value).mid(first, last - first + 1).toUInt(&ok);
+     if (!ok)
+         return defValue;
+ 
+@@ -299,7 +299,7 @@
+     if (!extractFirstNumberPosition(value, first, last, false, false))
+         return defValue;
+     bool ok;
+-    auto result = value.midRef(first, last - first + 1).toULong(&ok);
++    auto result = QStringRef(&value).mid(first, last - first + 1).toULong(&ok);
+     if (!ok)
+         return defValue;
+ 
+@@ -316,7 +316,7 @@
+     if (!extractFirstNumberPosition(value, first, last, true, true))
+         return defValue;
+     bool ok;
+-    auto result = value.midRef(first, last - first + 1).toFloat(&ok);
++    auto result = QStringRef(&value).mid(first, last - first + 1).toFloat(&ok);
+     if (!ok)
+         return defValue;
+ 
+--- a/src/WebClient_P.cpp
++++ b/src/WebClient_P.cpp
+@@ -157,7 +157,7 @@
+     QString charset = QString();
+     if (request._lastNetworkReply->hasRawHeader("Content-Type"))
+     {
+-        const auto contentTypeParameters = QString(request._lastNetworkReply->rawHeader("Content-Type")).split(';', QString::SkipEmptyParts);
++        const auto contentTypeParameters = QString(request._lastNetworkReply->rawHeader("Content-Type")).split(';', Qt::SkipEmptyParts);
+         for(const auto& contentTypeParam : constOf(contentTypeParameters))
+         {
+             const auto trimmed = contentTypeParam.trimmed();
+--- a/src/WorldRegions_P.cpp
++++ b/src/WorldRegions_P.cpp
+@@ -100,37 +100,37 @@
+                     const auto& encodeMap = mapObject->attributeMapping->encodeMap;
+                     auto citAttributes = encodeMap.cend();
+ 
+-                    if ((citAttributes = encodeMap.constFind(&keyNameAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&keyNameAttribute))) != encodeMap.cend())
+                         keyNameAttributeId = citAttributes->constBegin().value();
+ 
+-                    if ((citAttributes = encodeMap.constFind(&downloadNameAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&downloadNameAttribute))) != encodeMap.cend())
+                         downloadNameAttributeId = citAttributes->constBegin().value();
+ 
+-                    if ((citAttributes = encodeMap.constFind(&regionFullNameAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&regionFullNameAttribute))) != encodeMap.cend())
+                         regionFullNameAttributeId = citAttributes->constBegin().value();
+ 
+-                    if ((citAttributes = encodeMap.constFind(&regionParentNameAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&regionParentNameAttribute))) != encodeMap.cend())
+                         regionParentNameAttributeId = citAttributes->constBegin().value();
+                     
+-                    if ((citAttributes = encodeMap.constFind(&osmandRegionAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&osmandRegionAttribute))) != encodeMap.cend())
+                         osmandRegionId = citAttributes->constBegin().value();
+ 
+-                    if ((citAttributes = encodeMap.constFind(&fieldLangAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&fieldLangAttribute))) != encodeMap.cend())
+                         langAttributeId = citAttributes->constBegin().value();
+                     
+-                    if ((citAttributes = encodeMap.constFind(&fieldMetricAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&fieldMetricAttribute))) != encodeMap.cend())
+                         metricAttributeId = citAttributes->constBegin().value();
+                     
+-                    if ((citAttributes = encodeMap.constFind(&fieldRoadSignsAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&fieldRoadSignsAttribute))) != encodeMap.cend())
+                         roadSignsAttributeId = citAttributes->constBegin().value();
+                     
+-                    if ((citAttributes = encodeMap.constFind(&fieldLeftHandDrivingAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&fieldLeftHandDrivingAttribute))) != encodeMap.cend())
+                         leftHandDrivingAttributeId = citAttributes->constBegin().value();
+                     
+-                    if ((citAttributes = encodeMap.constFind(&fieldWikiLinkAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&fieldWikiLinkAttribute))) != encodeMap.cend())
+                         wikiLinkAttributeId = citAttributes->constBegin().value();
+                     
+-                    if ((citAttributes = encodeMap.constFind(&fieldPopulationAttribute)) != encodeMap.cend())
++                    if ((citAttributes = encodeMap.constFind(QStringRef(&fieldPopulationAttribute))) != encodeMap.cend())
+                         populationAttributeId = citAttributes->constBegin().value();
+ 
+                     attributesLocated = true;

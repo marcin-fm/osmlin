@@ -1,0 +1,86 @@
+#include "StorageCopy.h"
+
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
+#include <QStorageInfo>
+
+#include <limits>
+
+StorageCopy::Result StorageCopy::copy(const QString &source, const QString &destination, Progress progress)
+{
+    const QFileInfo sourceInfo(source);
+    const QFileInfo destinationInfo(destination);
+    if (!sourceInfo.isDir() || sourceInfo.isSymLink() || !sourceInfo.isReadable())
+        return {false, false, QStringLiteral("The source directory is unavailable.")};
+    // Require an existing directory: silently creating a missing removable mount
+    // would copy to the underlying filesystem instead of the selected device.
+    if (!destinationInfo.isDir() || destinationInfo.isSymLink() || !destinationInfo.isWritable())
+        return {false, false, QStringLiteral("The destination directory is unavailable or not writable.")};
+    const QString from = sourceInfo.canonicalFilePath();
+    const QString to = destinationInfo.canonicalFilePath();
+    if (from == to || from.startsWith(to + u'/') || to.startsWith(from + u'/'))
+        return {false, false, QStringLiteral("The source and destination must not overlap.")};
+
+    struct Entry { QString relative; qint64 size; };
+    QList<Entry> files;
+    QStringList directories;
+    qint64 total = 0;
+    QDirIterator it(from, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                    QDirIterator::Subdirectories);
+    const QDir root(from);
+    while (it.hasNext()) {
+        it.next();
+        const QFileInfo item = it.fileInfo();
+        const auto relative = root.relativeFilePath(item.absoluteFilePath());
+        if (item.isSymLink() || (!item.isDir() && !item.isFile()))
+            return {false, false, QStringLiteral("Unsupported file in source: %1").arg(relative)};
+        const QFileInfo target(QDir(to).filePath(relative));
+        if (target.exists() || target.isSymLink())
+            return {false, false, QStringLiteral("Destination already contains: %1").arg(relative)};
+        if (item.isDir()) {
+            if (!item.isReadable())
+                return {false, false, QStringLiteral("Cannot read directory: %1").arg(relative)};
+            directories.append(relative);
+        } else {
+            if (!item.isReadable() || item.size() > std::numeric_limits<qint64>::max() - total)
+                return {false, false, QStringLiteral("Cannot read file: %1").arg(relative)};
+            total += item.size();
+            files.append({relative, item.size()});
+        }
+    }
+    const QStorageInfo storage(to);
+    if (!storage.isValid() || !storage.isReady() || storage.isReadOnly()
+        || (storage.bytesAvailable() >= 0 && storage.bytesAvailable() < total))
+        return {false, false, QStringLiteral("Destination is unavailable or has insufficient space.")};
+    if (progress && !progress(0, total, {}))
+        return {false, true, {}};
+
+    for (const auto &directory : directories) {
+        if (!QDir(to).mkpath(directory))
+            return {false, false, QStringLiteral("Cannot create directory: %1").arg(directory)};
+    }
+    qint64 copied = 0;
+    for (const auto &entry : files) {
+        QFile input(root.filePath(entry.relative));
+        QSaveFile output(QDir(to).filePath(entry.relative));
+        output.setDirectWriteFallback(false);
+        if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly))
+            return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
+        qint64 fileBytes = 0;
+        while (!input.atEnd()) {
+            const auto buffer = input.read(1024 * 1024);
+            if (buffer.isEmpty() || output.write(buffer) != buffer.size())
+                return {false, false, QStringLiteral("Error copying file: %1").arg(entry.relative)};
+            fileBytes += buffer.size();
+            copied += buffer.size();
+            if (progress && !progress(copied, total, entry.relative))
+                return {false, true, {}};
+        }
+        if (input.error() != QFileDevice::NoError || fileBytes != entry.size || !output.commit())
+            return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
+    }
+    return {true, false, {}};
+}

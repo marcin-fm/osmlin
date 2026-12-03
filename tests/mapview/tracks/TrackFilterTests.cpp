@@ -1,0 +1,173 @@
+#include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/GpxDocument.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "tracks/TrackFilter.h"
+#include "tracks/Tracks.h"
+
+#include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QtTest>
+
+namespace
+{
+const QByteArray fixture = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1" xmlns:demo="https://example.test/gpx">
+    <metadata><name>Fixture</name></metadata>
+    <wpt lat="0" lon="0"><name>Trailhead</name></wpt>
+    <trk><name>Morning hike</name><trkseg>
+        <trkpt lat="0" lon="0"><ele>-5</ele><hdop>1</hdop><time>2026-11-30T12:00:00Z</time></trkpt>
+        <trkpt lat="0" lon="0.00005"><ele>20</ele><hdop>2</hdop><time>2026-11-30T12:00:01Z</time></trkpt>
+        <trkpt lat="0" lon="0.00010"><ele>50</ele><hdop>9</hdop><time>2026-11-30T12:00:02Z</time></trkpt>
+        <trkpt lat="0" lon="0.00040"><ele>5</ele><hdop>1</hdop><time>2026-11-30T12:00:45Z</time></trkpt>
+        <extensions><demo:surface>gravel</demo:surface></extensions>
+    </trkseg><trkseg>
+        <trkpt lat="1" lon="1"><ele>0</ele><hdop>2</hdop></trkpt>
+        <trkpt lat="1" lon="1.001"><ele>4</ele><hdop>2</hdop></trkpt>
+    </trkseg></trk></gpx>)";
+
+bool importFixture(const QTemporaryDir &directory, Tracks &tracks)
+{
+    QFile source(directory.filePath(QStringLiteral("morning.gpx")));
+    if (!source.open(QIODevice::WriteOnly) || source.write(fixture) != fixture.size())
+        return false;
+    source.close();
+    return tracks.importGpx(QUrl::fromLocalFile(source.fileName()));
+}
+}
+
+void MapViewTest::filtersGpxTrackPoints()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(directory, tracks));
+    const auto source = tracks.document(0);
+    QVERIFY(source);
+
+    const auto limits = TrackFilter::limits(*source);
+    QVERIFY(limits.speed && limits.altitude && limits.hdop);
+    QCOMPARE(limits.altitude->minimum, -5);
+    QCOMPARE(limits.altitude->maximum, 50);
+    QCOMPARE(limits.hdop->maximum, 9);
+    QCOMPARE(TrackFilter::apply(*source, {}).retainedPoints, 6);
+
+    TrackFilter::Options smoothing;
+    smoothing.smoothingMeters = 10;
+    const auto smoothed = TrackFilter::apply(*source, smoothing);
+    QCOMPARE(smoothed.inputPoints, 6);
+    QCOMPARE(smoothed.retainedPoints, 5);
+    const auto segments = smoothed.document->tracks.constFirst()->segments;
+    QCOMPARE(segments.constFirst()->points.at(1)->elevation, 50);
+    QCOMPARE(segments.constLast()->points.size(), 2);
+    const auto originalSegment = source->tracks.constFirst()->segments.constFirst();
+    QVERIFY(!originalSegment->extensions.isEmpty());
+    QCOMPARE(segments.constFirst()->extensions, originalSegment->extensions);
+
+    TrackFilter::Options constrained;
+    constrained.maximumHdop = 2;
+    constrained.speed = TrackFilter::Range{0, 2};
+    constrained.altitude = TrackFilter::Range{-5, 5};
+    const auto filtered = TrackFilter::apply(*source, constrained);
+    QCOMPARE(filtered.retainedPoints, 4);
+    QCOMPARE(filtered.document->tracks.constFirst()->segments.constFirst()->points.size(), 2);
+    QCOMPARE(filtered.document->points.constFirst()->name, QStringLiteral("Trailhead"));
+    QCOMPARE(source->tracks.constFirst()->segments.constFirst()->points.size(), 4);
+}
+
+void MapViewTest::savesFilteredTrackCopy()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(path);
+    QVERIFY(importFixture(directory, tracks));
+    const auto originalName = QStringLiteral("morning.gpx");
+    const auto copyName = QStringLiteral("Quiet fixes");
+    QFile original(path + QLatin1Char('/') + originalName);
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    const auto originalBytes = original.readAll();
+    original.close();
+
+    const QVariantMap options{{QStringLiteral("hdop"), 2}};
+    QCOMPARE(tracks.previewGpsFilter(originalName, options).value(QStringLiteral("retained")).toInt(), 5);
+    QVERIFY(tracks.previewGpsFilter(originalName, {{QStringLiteral("smoothing"), 101}}).isEmpty());
+    QVERIFY(!tracks.saveFilteredTrack(originalName, QStringLiteral("morning"), options));
+    QVERIFY(!tracks.saveFilteredTrack(originalName, copyName, {{QStringLiteral("hdop"), 0.1}}));
+    QVERIFY(tracks.saveFilteredTrack(originalName, copyName, options));
+    QVERIFY(!tracks.saveFilteredTrack(originalName, copyName, options));
+    QCOMPARE(tracks.rowCount(), 2);
+
+    Tracks reopened(path);
+    const auto copy = reopened.document(reopened.rowForFile(copyName + QStringLiteral(".gpx")));
+    QVERIFY(copy);
+    QCOMPARE(TrackFilter::apply(*copy, {}).retainedPoints, 5);
+    QCOMPARE(copy->points.constFirst()->name, QStringLiteral("Trailhead"));
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), originalBytes);
+}
+
+void MapViewTest::filtersTrackWithTouch()
+{
+    using namespace MapViewTestSupport;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(directory, tracks));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [&](const QPoint &position) {
+        QVERIFY(QRect(QPoint(), window->size()).contains(position));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QTRY_VERIFY(item("openTrackGpsFilter") && item("openTrackGpsFilter")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(item("openTrackGpsFilter")));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("trackGpsFilterDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *slider = item("gpsFilterSmoothing");
+    QVERIFY(slider && slider->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());
+    QVERIFY(handle && handle->isVisible());
+    const QPoint start = sceneCenter(handle);
+    const QPoint end = sceneCenter(slider);
+    QVERIFY(QRect(QPoint(), window->size()).contains(start));
+    QVERIFY(QRect(QPoint(), window->size()).contains(end));
+    auto drag = QTest::touchEvent(window, touch, false);
+    drag.press(0, start, window).commit();
+    drag.move(0, (start + end) / 2, window).commit();
+    drag.move(0, end, window).commit();
+    drag.release(0, end, window).commit();
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter.png"));
+    QTRY_VERIFY(slider->property("value").toDouble() > 25);
+    QTRY_VERIFY(item("gpsFilterSummary")->property("text").toString().startsWith(QStringLiteral("4 of 6")));
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter.png"));
+    auto *save = item("saveFilteredTrack");
+    QVERIFY(save && save->isVisible() && save->isEnabled());
+    tap(sceneCenter(save));
+    QTRY_COMPARE(tracks.rowCount(), 2);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+}

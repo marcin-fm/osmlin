@@ -1,0 +1,343 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "RoutePlaces.h"
+
+#include "settings/ApplicationProfiles.h"
+#include "places/Favorites.h"
+#include "search/MapSearch.h"
+#include "RoutePlanner.h"
+
+#include <OsmAndCore/IFavoriteLocation.h>
+#include <OsmAndCore/IFavoriteLocationsCollection.h>
+#include <OsmAndCore/SimpleQueryController.h>
+#include <QSettings>
+#include <QtConcurrentRun>
+
+#include <algorithm>
+
+namespace {
+constexpr int defaultRadius = 500;
+constexpr int defaultPoiRadius = 100;
+
+bool validRadius(int metres)
+{
+    constexpr int choices[] = {50, 100, 200, 500, 1000, 2000, 5000};
+    return std::find(std::begin(choices), std::end(choices), metres) != std::end(choices);
+}
+}
+
+RoutePlaces::RoutePlaces(QSettings &settings, ApplicationProfiles &profiles, Favorites &favorites)
+    : m_settings(settings), m_profiles(profiles), m_favorites(favorites)
+{
+    connect(&profiles, &ApplicationProfiles::activeChanged, this, [this] {
+        m_dismissed.clear();
+        emit optionsChanged();
+        rebuild();
+        queuePoiSearch();
+    });
+    connect(&favorites, &Favorites::locationsChanged, this, &RoutePlaces::rebuild);
+    connect(&m_poiWorker, &QFutureWatcherBase::finished, this, [this] {
+        const bool current = !m_poiController->isAborted();
+        m_poiController.reset();
+        if (current) {
+            m_poiMatches = m_poiWorker.result();
+            publish();
+            setPoiBusy(false);
+        } else {
+            startPoiSearch();
+        }
+    });
+}
+
+RoutePlaces::~RoutePlaces()
+{
+    if (m_poiController) {
+        m_poiController->abort();
+        m_poiWorker.waitForFinished();
+    }
+}
+
+void RoutePlaces::setSearch(MapSearch *search)
+{
+    if (m_search == search)
+        return;
+    if (m_search)
+        disconnect(m_search, nullptr, this, nullptr);
+    m_search = search;
+    if (search) {
+        connect(search, &MapSearch::categoriesChanged, this, [this] {
+            emit optionsChanged();
+            queuePoiSearch();
+        });
+        connect(search, &MapSearch::collectionChanged, this, &RoutePlaces::queuePoiSearch);
+        connect(search, &QObject::destroyed, this, &RoutePlaces::queuePoiSearch);
+    }
+    emit optionsChanged();
+    queuePoiSearch();
+}
+
+void RoutePlaces::setPlanner(RoutePlanner *planner)
+{
+    if (m_planner == planner)
+        return;
+    if (m_planner)
+        disconnect(m_planner, nullptr, this, nullptr);
+    m_dismissed.clear();
+    m_planner = planner;
+    if (planner) {
+        connect(planner, &RoutePlanner::routeChanged, this, &RoutePlaces::resetForRoute);
+        connect(planner, &RoutePlanner::trackChanged, this, &RoutePlaces::rebuild);
+        connect(planner, &RoutePlanner::routeEdgeChanged, this, &RoutePlaces::publish);
+        connect(planner, &QObject::destroyed, this, &RoutePlaces::resetForRoute);
+    }
+    resetForRoute();
+}
+
+QString RoutePlaces::profileKey() const
+{
+    return QStringLiteral("profiles/%1/routePlaces/").arg(m_profiles.active());
+}
+
+bool RoutePlaces::showFavorites() const
+{
+    return m_settings.value(profileKey() + QStringLiteral("favorites"), false).toBool();
+}
+
+bool RoutePlaces::showWaypoints() const
+{
+    return m_settings.value(QStringLiteral("routing/showGpxWaypoints"), true).toBool();
+}
+
+void RoutePlaces::setShowWaypoints(bool show)
+{
+    if (show == showWaypoints())
+        return;
+    m_settings.setValue(QStringLiteral("routing/showGpxWaypoints"), show);
+    emit optionsChanged();
+    rebuild();
+}
+
+void RoutePlaces::setShowFavorites(bool show)
+{
+    if (show == showFavorites())
+        return;
+    m_settings.setValue(profileKey() + QStringLiteral("favorites"), show);
+    emit optionsChanged();
+    rebuild();
+}
+
+bool RoutePlaces::showAlarms() const
+{
+    return m_settings.value(profileKey() + QStringLiteral("alarms"), true).toBool();
+}
+
+void RoutePlaces::setShowAlarms(bool show)
+{
+    if (show == showAlarms())
+        return;
+    m_settings.setValue(profileKey() + QStringLiteral("alarms"), show);
+    emit optionsChanged();
+    publish();
+}
+
+int RoutePlaces::radius() const
+{
+    const int value = m_settings.value(profileKey() + QStringLiteral("radius"), defaultRadius).toInt();
+    return validRadius(value) ? value : defaultRadius;
+}
+
+void RoutePlaces::setRadius(int metres)
+{
+    if (!validRadius(metres) || metres == radius())
+        return;
+    m_settings.setValue(profileKey() + QStringLiteral("radius"), metres);
+    emit optionsChanged();
+    rebuild();
+}
+
+QString RoutePlaces::poiFilter() const
+{
+    const auto filter = m_settings.value(profileKey() + QStringLiteral("poiFilter")).toString();
+    return m_search && !filter.isEmpty() && m_search->poiQuery(filter) ? filter : QString{};
+}
+
+void RoutePlaces::setPoiFilter(const QString &filter)
+{
+    if ((!filter.isEmpty() && (!m_search || !m_search->poiQuery(filter))) || filter == poiFilter())
+        return;
+    m_settings.setValue(profileKey() + QStringLiteral("poiFilter"), filter);
+    emit optionsChanged();
+    queuePoiSearch();
+}
+
+int RoutePlaces::poiRadius() const
+{
+    const int value = m_settings.value(profileKey() + QStringLiteral("poiRadius"), defaultPoiRadius).toInt();
+    return validRadius(value) ? value : defaultPoiRadius;
+}
+
+void RoutePlaces::setPoiRadius(int metres)
+{
+    if (!validRadius(metres) || metres == poiRadius())
+        return;
+    m_settings.setValue(profileKey() + QStringLiteral("poiRadius"), metres);
+    emit optionsChanged();
+    queuePoiSearch();
+}
+
+QVariantList RoutePlaces::poiFilters() const
+{
+    QVariantList result{QVariantMap{{QStringLiteral("key"), QString{}}, {QStringLiteral("title"), tr("Off")}}};
+    if (m_search)
+        result.append(m_search->categories());
+    return result;
+}
+
+bool RoutePlaces::poiBusy() const
+{
+    return m_poiBusy;
+}
+
+void RoutePlaces::setPoiBusy(bool busy)
+{
+    if (m_poiBusy == busy)
+        return;
+    m_poiBusy = busy;
+    emit poiBusyChanged();
+}
+
+void RoutePlaces::queuePoiSearch()
+{
+    m_poiMatches.clear();
+    publish();
+    if (m_poiController)
+        m_poiController->abort();
+    else
+        startPoiSearch();
+}
+
+void RoutePlaces::startPoiSearch()
+{
+    const auto filter = poiFilter();
+    const auto query = filter.isEmpty() ? std::nullopt : m_search->poiQuery(filter);
+    if (!query || !query->collection || m_route.size() < 2) {
+        setPoiBusy(false);
+        return;
+    }
+
+    m_poiController = std::make_shared<OsmAnd::SimpleQueryController>();
+    setPoiBusy(true);
+    m_poiWorker.setFuture(QtConcurrent::run([query = *query, route = m_route, radius = poiRadius(),
+                                           controller = m_poiController] {
+        return query.alongRoute(route, radius, controller);
+    }));
+}
+
+QVariantList RoutePlaces::places() const
+{
+    return m_places;
+}
+
+void RoutePlaces::dismiss(int index)
+{
+    if (index < 0 || index >= m_places.size())
+        return;
+    const auto selected = m_places.at(index).toMap();
+    m_dismissed.append({{selected.value(QStringLiteral("title")).toString(),
+                         selected.value(QStringLiteral("group")).toString(),
+                         selected.value(QStringLiteral("location")).toPointF()},
+                        static_cast<Kind>(selected.value(QStringLiteral("kind")).toInt()),
+                        selected.value(QStringLiteral("alarmIndex"), -1).toLongLong()});
+    publish();
+}
+
+void RoutePlaces::rebuild()
+{
+    m_matches.clear();
+    m_waypointMatches.clear();
+    if (showWaypoints() && m_planner && m_route.size() >= 2)
+        m_waypointMatches = RouteProximity::find(m_route, m_planner->trackWaypoints(), radius());
+    if (showFavorites() && m_route.size() >= 2) {
+        QList<RouteProximity::Place> places;
+        const auto locations = m_favorites.mapLocations(true);
+        for (const auto &favorite : locations->getVisibleFavoriteLocations()) {
+            const auto coordinate = favorite->getLatLon();
+            places.append({favorite->getTitle(), favorite->getGroup(), {coordinate.longitude, coordinate.latitude}});
+        }
+        m_matches = RouteProximity::find(m_route, places, radius());
+    }
+    publish();
+}
+
+void RoutePlaces::resetForRoute()
+{
+    const auto points = m_planner ? m_planner->points() : QList<QPointF>{};
+    if (m_route != points) {
+        m_route = points;
+        m_dismissed.clear();
+        queuePoiSearch();
+    }
+    rebuild();
+}
+
+void RoutePlaces::publish()
+{
+    const auto edge = m_planner ? m_planner->routeEdge() : -1;
+    struct Row {
+        qsizetype position;
+        QVariantMap data;
+    };
+    QList<Row> rows;
+    const auto append = [&](const RouteProximity::Match &match, Kind kind, qsizetype alarmIndex,
+                            qsizetype lastIndex, double length) {
+        if (lastIndex <= edge)
+            return;
+        const auto &place = match.place;
+        if (std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
+                return dismissed.kind == kind && dismissed.alarmIndex == alarmIndex
+                    && dismissed.place.title == place.title
+                    && dismissed.place.group == place.group && dismissed.place.location == place.location;
+            }))
+            return;
+        rows.append({match.routeIndex, {
+            {QStringLiteral("title"), place.title},
+            {QStringLiteral("group"), place.group},
+            {QStringLiteral("location"), place.location},
+            {QStringLiteral("deviation"), match.deviation},
+            {QStringLiteral("right"), match.right},
+            {QStringLiteral("kind"), static_cast<int>(kind)},
+            {QStringLiteral("favorite"), kind == Favorite},
+            {QStringLiteral("waypoint"), kind == Waypoint},
+            {QStringLiteral("alarm"), kind == Alarm},
+            {QStringLiteral("alarmIndex"), alarmIndex},
+            {QStringLiteral("length"), length}
+        }});
+    };
+    for (const auto &favorite : m_matches)
+        append(favorite, Favorite, -1, favorite.routeIndex, 0);
+    for (const auto &waypoint : m_waypointMatches)
+        append(waypoint, Waypoint, -1, waypoint.routeIndex, 0);
+    for (const auto &poi : m_poiMatches)
+        append(poi, Poi, -1, poi.routeIndex, 0);
+    if (m_planner && showAlarms()) {
+        const auto &alarms = m_planner->alarms();
+        for (qsizetype i = 0; i < alarms.size(); ++i) {
+            const auto &alarm = alarms.at(i);
+            if (alarm.first < 0 || alarm.first >= m_route.size())
+                continue;
+            const RouteProximity::Match match{
+                {RouteProvider::alarmName(alarm.type), {}, m_route.at(alarm.first)}, alarm.first, 0, false
+            };
+            append(match, Alarm, i, alarm.last, alarm.length);
+        }
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) { return a.position < b.position; });
+    QVariantList places;
+    places.reserve(rows.size());
+    for (auto &row : rows)
+        places.append(std::move(row.data));
+    if (places != m_places) {
+        m_places = std::move(places);
+        emit placesChanged();
+    }
+}

@@ -1,0 +1,6 @@
+[Unit]
+Description=Check osmlin live map updates
+
+[Service]
+Type=oneshot
+ExecStart=osmlin --check-due-live-updates

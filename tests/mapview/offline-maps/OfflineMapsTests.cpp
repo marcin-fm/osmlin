@@ -1,0 +1,1135 @@
+#include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/Utilities.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "offline-maps/MapDownloads.h"
+#include "fixtures/MapDownloadFixtures.h"
+#include "map/MapSession.h"
+#include "location/MapLocation.h"
+#include "places/Favorites.h"
+#include "tracks/Tracks.h"
+#include "backup/PlaceBackup.h"
+#include "backup/CloudBackup.h"
+#include "storage/StorageLocation.h"
+
+#include <QByteArray>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QLocale>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+static void resetFirstRunSettings()
+{
+    QSettings settings;
+    settings.remove(QStringLiteral("firstRun"));
+    settings.sync();
+}
+
+void MapViewTest::firstRunLocationDeniedAndRetry()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    const auto index = directory.filePath("index.gz");
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/>"
+        "<region type=\"map\" name=\"Germany_europe_2.obf.zip\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
+    const auto center = OsmAnd::Utilities::convertLatLonTo31({48.0, 2.0});
+    const int x = center.x, y = center.y;
+    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
+                           QStringLiteral("France_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    downloads.refresh();
+    QTRY_COMPARE(downloads.rowCount(), 2);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    const auto button = [window] { return sceneItem(window->contentItem(), "firstRunLocation"); };
+    QTRY_VERIFY(button() && button()->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(button());
+    QTRY_VERIFY(window->property("firstRunLocating").toBool());
+    emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
+    QTRY_VERIFY(!window->property("firstRunLocating").toBool());
+    QVERIFY(window->property("firstRunLocationTimedOut").toBool());
+    QVERIFY(!location.message().isEmpty());
+    QVERIFY(button()->isEnabled());
+    tap(button());
+    QTRY_VERIFY(window->property("firstRunLocating").toBool());
+    source->report(QPointF(2.0, 48.0), 1);
+    QTRY_VERIFY(!window->property("firstRunLocating").toBool());
+    QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
+    QTRY_COMPARE(downloads.rowCount(), 1);
+    const auto fileNameRole = downloads.roleNames().key("fileName");
+    QCOMPARE(downloads.data(downloads.index(0), fileNameRole).toString(),
+             QStringLiteral("France_europe.obf"));
+    const auto browseAll = [window] { return sceneItem(window->contentItem(), "firstRunBrowseAll"); };
+    QTRY_VERIFY(browseAll() && browseAll()->isVisible());
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-first-run-nearby-map.png"));
+    revealControl(browseAll());
+    tap(browseAll());
+    QTRY_COMPARE(downloads.rowCount(), 2);
+    QTRY_VERIFY(!window->property("firstRunNearby").toBool());
+    QVERIFY(window->property("firstRun").toBool());
+}
+
+void MapViewTest::firstRunRestoreNavigation()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudBackup cloud(settings, QUrl("http://127.0.0.1:1/"));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
+                                 {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto file = [window] { return sceneItem(window->contentItem(), "firstRunRestoreFile"); };
+    QTRY_VERIFY(file() && file()->isVisible());
+    tap(file());
+    QTRY_VERIFY(window->property("firstRunRestoring").toBool());
+    auto *dialog = window->findChild<QObject *>("placeBackupDialog");
+    QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(file() && file()->isVisible());
+    QVERIFY(window->property("firstRun").toBool());
+    auto *cloudButton = sceneItem(window->contentItem(), "firstRunRestoreCloud");
+    QVERIFY(cloudButton && cloudButton->isVisible());
+    tap(cloudButton);
+    QTRY_VERIFY(window->property("firstRunRestoring").toBool());
+    auto *cloudPage = window->findChild<QObject *>("cloudBackupPage");
+    QVERIFY(cloudPage && QMetaObject::invokeMethod(cloudPage, "closeRequested"));
+    QTRY_VERIFY(file() && file()->isVisible());
+    QVERIFY(window->property("firstRun").toBool());
+}
+
+void MapViewTest::firstRunContinueKeepsDownload()
+{
+    resetFirstRunSettings();
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *request = server.nextPendingConnection();
+        connect(request, &QTcpSocket::readyRead, request, [request] {
+            request->readAll();
+            request->write("HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nConnection: keep-alive\r\n\r\n"
+                           "partial map archive");
+            request->flush();
+        });
+    });
+    QTemporaryDir directory;
+    const auto index = directory.filePath("index.gz");
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" "
+        "containerSize=\"1000000\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index),
+                           QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())));
+    downloads.refresh();
+    QTRY_COMPARE(downloads.rowCount(), 1);
+    downloads.download("New_region_2.obf.zip");
+    QTRY_VERIFY(downloads.canCancel());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    tap(manual());
+    waitForLayers(window);
+    const auto progress = [window] { return sceneItem(window->contentItem(), "mapDownloadProgress"); };
+    QTRY_VERIFY(progress() && progress()->isVisible());
+    QTRY_VERIFY(progress()->property("value").toReal() > 0);
+    QVERIFY(progress()->property("value").toReal() < 1);
+    QVERIFY(!progress()->property("indeterminate").toBool());
+    saveScreenshot(window, QStringLiteral("phone-first-run-download-progress.png"));
+    auto *setup = window->findChild<QObject *>(QStringLiteral("firstRunDialog"));
+    QVERIFY(setup);
+    QTRY_VERIFY(!setup->property("visible").toBool());
+    const auto skip = [window] { return sceneItem(window->contentItem(), "skipFirstRunDownload"); };
+    QTRY_VERIFY(skip() && skip()->isVisible() && skip()->isEnabled());
+    QCOMPARE(skip()->property("text").toString(), QStringLiteral("Continue"));
+    QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(window->contentItem()->contains(sceneCenter(skip())));
+    tap(skip());
+    QTRY_VERIFY(!window->property("firstRun").toBool());
+    QVERIFY(downloads.canCancel());
+    downloads.cancel();
+}
+
+void MapViewTest::firstRunDownloadCancelAndStorage()
+{
+    resetFirstRunSettings();
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *request = server.nextPendingConnection();
+        connect(request, &QTcpSocket::readyRead, request, [request] {
+            request->readAll();
+            request->write("HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nConnection: keep-alive\r\n\r\n");
+            request->flush();
+        });
+    });
+    QTemporaryDir directory;
+    const auto index = directory.filePath("index.gz");
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" "
+        "containerSize=\"1000000\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index),
+                           QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort())));
+    downloads.refresh();
+    QTRY_COMPARE(downloads.rowCount(), 1);
+    QSettings settings(directory.filePath("storage.ini"), QSettings::IniFormat);
+    StorageLocation storage(settings, directory.path());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    tap(manual());
+    waitForLayers(window);
+    downloads.download("New_region_2.obf.zip");
+    QTRY_VERIFY(downloads.canCancel());
+    const auto cancel = [window] { return sceneItem(window->contentItem(), "cancelDownloadButton"); };
+    QTRY_VERIFY(cancel() && cancel()->isVisible());
+    revealControl(cancel());
+    tap(cancel());
+    const auto confirm = [window] { return sceneItem(window->contentItem(), "confirmCancelDownloadButton"); };
+    QTRY_VERIFY(confirm() && confirm()->isVisible());
+    tap(confirm());
+    QTRY_VERIFY(!downloads.canCancel());
+    const auto storageButton = [window] { return sceneItem(window->contentItem(), "firstRunMapsStorage"); };
+    QTRY_VERIFY(storageButton() && storageButton()->isVisible() && storageButton()->isEnabled());
+    revealControl(storageButton());
+    tap(storageButton());
+    const auto storagePage = [window] { return window->findChild<QObject *>("storageLocationPage"); };
+    QTRY_VERIFY(storagePage());
+    QVERIFY(QMetaObject::invokeMethod(storagePage(), "closeRequested"));
+    QTRY_VERIFY(storageButton() && storageButton()->isVisible());
+    auto *setup = window->findChild<QObject *>("firstRunDialog");
+    QVERIFY(setup && !setup->property("visible").toBool());
+    QVERIFY(window->property("firstRun").toBool());
+}
+
+void MapViewTest::firstRunResumesMapSelection()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                     {QStringLiteral("firstRun"), true},
+                                     {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
+        QTRY_VERIFY(manual() && manual()->isVisible());
+        auto *touch = QTest::createTouchDevice();
+        const auto point = sceneCenter(manual());
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
+        QSettings settings;
+        settings.sync();
+        QCOMPARE(settings.value(QStringLiteral("firstRun/stage")).toString(), QStringLiteral("maps"));
+    }
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                     {QStringLiteral("firstRun"), true},
+                                     {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto skip = [window] { return sceneItem(window->contentItem(), "skipFirstRunDownload"); };
+        waitForLayers(window);
+        QTRY_VERIFY(skip() && skip()->isVisible() && skip()->isEnabled());
+        QVERIFY(!window->grabWindow().isNull());
+        auto *touch = QTest::createTouchDevice();
+        const auto point = sceneCenter(skip());
+        QVERIFY(window->contentItem()->contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_VERIFY(!window->property("firstRun").toBool());
+        QSettings settings;
+        settings.sync();
+        QVERIFY(settings.value(QStringLiteral("firstRun/completed")).toBool());
+    }
+    resetFirstRunSettings();
+}
+
+void MapViewTest::firstRunLowSpaceRecovery()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    const auto index = directory.filePath("index.gz");
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" "
+        "containerSize=\"1000000\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
+    downloads.setAvailableSpaceProvider([](const QString &) { return qint64(0); });
+    QSettings settings(directory.filePath("storage.ini"), QSettings::IniFormat);
+    StorageLocation storage(settings, directory.path());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    tap(manual());
+    waitForLayers(window);
+    QTRY_COMPARE(downloads.rowCount(), 1);
+    downloads.download("New_region_2.obf.zip");
+    QTRY_VERIFY(!downloads.error().isEmpty());
+    QVERIFY(downloads.error().contains(QStringLiteral("space"), Qt::CaseInsensitive));
+    QVERIFY(window->property("firstRun").toBool());
+    const auto storageButton = [window] { return sceneItem(window->contentItem(), "firstRunMapsStorage"); };
+    QTRY_VERIFY(storageButton() && storageButton()->isVisible() && storageButton()->isEnabled());
+    QVERIFY(!window->grabWindow().isNull());
+    revealControl(storageButton());
+    QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(window->contentItem()->contains(sceneCenter(storageButton())));
+    tap(storageButton());
+    QTRY_VERIFY(window->findChild<QObject *>("storageLocationPage"));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("storageLocationPage"), "closeRequested"));
+    QTRY_VERIFY(storageButton() && storageButton()->isVisible());
+}
+
+void MapViewTest::firstRunManualAndOfflineFailure()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gz"))));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    const auto manual = [window] { return sceneItem(window->contentItem(), QStringLiteral("firstRunManual")); };
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(manual());
+    QTRY_VERIFY(!downloads.error().isEmpty());
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    auto *skip = sceneItem(window->contentItem(), QStringLiteral("firstRunSkip"));
+    QVERIFY(skip && skip->isVisible());
+    tap(skip);
+    QTRY_VERIFY(!window->property("firstRun").toBool());
+}
+
+void MapViewTest::firstRunSkip()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gz"))));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    const auto skip = [window] { return sceneItem(window->contentItem(), QStringLiteral("firstRunSkip")); };
+    QTRY_VERIFY(skip() && skip()->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto point = sceneCenter(skip());
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(!window->property("firstRun").toBool());
+    QVERIFY(downloads.activity().isEmpty());
+    QVERIFY(downloads.error().isEmpty());
+}
+
+void MapViewTest::firstRunOpensInstalledMap()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    QVERIFY(QFile::copy(testMap().toLocalFile(), directory.filePath("Initial.obf")));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    const auto manual = [window] { return sceneItem(window->contentItem(), "firstRunManual"); };
+    QTRY_VERIFY(manual() && manual()->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(manual());
+    waitForLayers(window);
+    auto *setup = window->findChild<QObject *>(QStringLiteral("firstRunDialog"));
+    QVERIFY(setup);
+    QTRY_VERIFY(!setup->property("visible").toBool());
+    const auto localTab = [window] { return sceneItem(window->contentItem(), "localMapsTab"); };
+    QTRY_VERIFY(localTab() && localTab()->isVisible() && localTab()->isEnabled());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(localTab());
+    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    const auto openMap = [window] { return sceneItem(window->contentItem(), "openFirstRunLocalMap"); };
+    QTRY_VERIFY(openMap() && openMap()->isVisible() && openMap()->isEnabled());
+    revealControl(openMap());
+    QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(window->contentItem()->contains(sceneCenter(openMap())));
+    tap(openMap());
+    QTRY_VERIFY(!window->property("firstRun").toBool());
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+}
+
+void MapViewTest::togglesDownloadedMapBoundariesWithTouch()
+{
+    if (qEnvironmentVariableIsEmpty("OSMLIN_REGIONS_FILE"))
+        QSKIP("Set OSMLIN_REGIONS_FILE to the upstream regions.ocbf fixture");
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(MapDownloadFixtures::writeFile(
+        directory.filePath(QStringLiteral("France_ile-de-france_europe.obf")), "fixture"));
+    MapDownloads downloads(directory.path());
+    QVERIFY(!downloads.downloadedRegions().isEmpty());
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, {2.35, 48.86}, 7);
+    map->setMapDownloads(&downloads);
+    QVERIFY(map->downloadedRegionsAvailable());
+    QVERIFY(map->showDownloadedRegions());
+    QTRY_VERIFY(map->mapAvailable() && !map->mapsLoading());
+    QTRY_COMPARE(map->zoom(), 7.0f);
+    QTRY_VERIFY(qAbs(map->center().x() - 2.35) < 0.01);
+    waitForLayers(window);
+    map->setShowDownloadedRegions(false);
+    window->grabWindow();
+    const auto withoutBoundaries = mapImage(window);
+    QVERIFY(!withoutBoundaries.isNull());
+    map->setShowDownloadedRegions(true);
+    QTRY_VERIFY(mapImage(window) != withoutBoundaries);
+    saveScreenshot(window, QStringLiteral("phone-downloaded-map-boundaries.png"));
+
+    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+    waitForLayers(window);
+    const auto list = [&] {
+        return sceneItem(window->contentItem(), QStringLiteral("mapConfigurationList"));
+    };
+    QTRY_VERIFY(list());
+    const auto entries = list()->property("model").toList();
+    int index = 0;
+    while (index < entries.size()
+        && !entries.at(index).toMap().value(QStringLiteral("downloadedRegions")).toBool())
+        ++index;
+    QVERIFY(index < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(list(), "positionViewAtIndex",
+        Q_ARG(int, index), Q_ARG(int, 2))); // ListView.Center
+    window->grabWindow();
+    const auto toggle = [&] {
+        return sceneItem(window->contentItem(), QStringLiteral("showDownloadedRegions"));
+    };
+    QTRY_VERIFY(toggle() && toggle()->isVisible() && toggle()->isEnabled());
+    QVERIFY(toggle()->property("checked").toBool());
+    const auto position = sceneCenter(toggle());
+    QVERIFY(QRect(QPoint(), window->size()).contains(position));
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(!map->showDownloadedRegions());
+    QTRY_VERIFY(toggle() && !toggle()->property("checked").toBool());
+    QTest::touchEvent(window, touch).press(0, sceneCenter(toggle()), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(toggle()), window);
+    QTRY_VERIFY(map->showDownloadedRegions());
+}
+
+void MapViewTest::navigatesDownloadRegionsOnPhone()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"France_europe_2.obf.zip\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog));
+    downloads.setRegions({{QStringLiteral("europe"), {}, QStringLiteral("Europe"), {}},
+                          {QStringLiteral("france"), QStringLiteral("europe"), QStringLiteral("France"), QStringLiteral("France_europe")}});
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
+    QTRY_VERIFY(row() && row()->isVisible());
+    tap(row());
+    QTRY_COMPARE(downloads.regionTitle(), QStringLiteral("Europe"));
+    QTRY_VERIFY(row() && row()->isVisible());
+    tap(row());
+    QTRY_COMPARE(downloads.regionTitle(), QStringLiteral("France"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsButton")));
+    saveScreenshot(window, QStringLiteral("phone-offline-regions.png"));
+    auto *back = sceneItem(window->contentItem(), QStringLiteral("offlineRegionBack"));
+    QVERIFY(back && back->isVisible());
+    tap(back);
+    QTRY_COMPARE(downloads.regionTitle(), QStringLiteral("Europe"));
+}
+
+void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTcpSocket *request = nullptr;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        request = server.nextPendingConnection();
+        connect(request, &QTcpSocket::readyRead, request, [request] {
+            request->readAll();
+            request->write("HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\nConnection: keep-alive\r\n\r\n");
+            request->flush();
+        });
+    });
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(MapDownloadFixtures::writeFile(catalogPath, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" "
+        "containerSize=\"1000000\"/></osmand_regions>", true)));
+    const QUrl endpoint(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalogPath), endpoint);
+    downloads.refresh();
+    QTRY_COMPARE(downloads.rowCount(), 1);
+    downloads.download(QStringLiteral("New_region_2.obf.zip"));
+    QTRY_VERIFY(downloads.canCancel());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(request);
+
+    const auto cancel = [&] { return sceneItem(window->contentItem(), QStringLiteral("cancelDownloadButton")); };
+    QTRY_VERIFY(cancel() && cancel()->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *item) {
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(cancel());
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("confirmCancelDownloadDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(downloads.canCancel());
+
+    tap(cancel());
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    tap(sceneItem(window->contentItem(), QStringLiteral("keepDownloadButton")));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(downloads.canCancel());
+
+    tap(cancel());
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    tap(sceneItem(window->contentItem(), QStringLiteral("confirmCancelDownloadButton")));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.canCancel());
+    QVERIFY(downloads.installedMaps().isEmpty());
+    QVERIFY(QDir(directory.path()).entryList({QStringLiteral(".map-*"), QStringLiteral(".extract-*")},
+                                             QDir::Files | QDir::Hidden).isEmpty());
+}
+
+void MapViewTest::opensDownloadDetailsOnPhone()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Monaco_europe_2.obf.zip\" "
+        "containerSize=\"100\" contentSize=\"200\" timestamp=\"1767225600000\"/>"
+        "<region type=\"map\" name=\"Undated_2.obf.zip\"/></osmand_regions>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog));
+    downloads.setFilter(QStringLiteral("Monaco"));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto button = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsButton")); };
+    QTRY_VERIFY(button() && button()->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(button());
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("offlineMapDetailsDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(dialog->property("title").toString().contains(QStringLiteral("Monaco")));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDownload")));
+    auto *date = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDate"));
+    QVERIFY(date);
+    QTRY_VERIFY(date->isVisible());
+    QCOMPARE(date->property("text").toString(),
+             QStringLiteral("Map date: %1").arg(QLocale().toString(
+                 QDateTime::fromMSecsSinceEpoch(1767225600000).date(), QLocale::ShortFormat)));
+    QVERIFY(dialog->setProperty("archiveName", QStringLiteral("Undated_2.obf.zip")));
+    QTRY_VERIFY(!date->isVisible());
+    QVERIFY(date->property("text").toString().isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-offline-map-details.png"));
+}
+
+void MapViewTest::opensInstalledMapOnPhone()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("Test_region.obf"));
+    QVERIFY(QFile::link(testMap().toLocalFile(), path));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gz"))));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(window->findChild<QQuickItem *>(QStringLiteral("regionFilter")));
+    QTRY_VERIFY(!downloads.error().isEmpty());
+    waitForLayers(window);
+    const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
+    QTRY_VERIFY(row() && row()->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-offline-maps.png"));
+    const auto position = sceneCenter(row());
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{QUrl::fromLocalFile(path)});
+}
+
+void MapViewTest::managesLocalMapOnPhone()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("Riga.obf"));
+    QVERIFY(QFile::copy(testMap().toLocalFile(), path));
+    const auto file = QUrl::fromLocalFile(path);
+    const auto backup = directory.filePath(QStringLiteral("backup/Riga.obf"));
+    const auto index = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions mapversion=\"1\"/>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{file}},
+                                 {QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QSettings settings(directory.filePath(QStringLiteral("state.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("map/files"), QStringList{path});
+    MapSession session(*map, settings);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{file});
+    QTRY_VERIFY(map->zoom() > 0);
+    const auto center = map->center();
+    const auto zoom = map->zoom();
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
+    waitForLayers(window);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        const auto item = [&] { return sceneItem(window->contentItem(), name); };
+        QTRY_VERIFY(item() && item()->isVisible());
+        const auto position = sceneCenter(item());
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("localMapsTab"));
+    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    tap(QStringLiteral("backupRestoreMapButton"));
+    QTRY_VERIFY(QFile::exists(backup));
+    QTRY_VERIFY(map->openedMaps().isEmpty());
+    QVERIFY(map->mapName().isEmpty());
+    QTRY_VERIFY(settings.value(QStringLiteral("map/files")).toStringList().isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-local-map-backup.png"));
+
+    tap(QStringLiteral("backupRestoreMapButton"));
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{file});
+    QCOMPARE(map->zoom(), zoom);
+    QVERIFY(QLineF(map->center(), center).length() < 0.00001);
+    QVERIFY(!QFile::exists(backup));
+    tap(QStringLiteral("deleteMapButton"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("deleteMapDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    window->grabWindow();
+    QVERIFY(QFile::exists(path));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(map->openedMaps(), QList<QUrl>{file});
+    QVERIFY(QFile::exists(path));
+    tap(QStringLiteral("deleteMapButton"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    tap(QStringLiteral("confirmDeleteMapButton"));
+    QTRY_VERIFY(!QFile::exists(path));
+    QTRY_VERIFY(map->openedMaps().isEmpty());
+}
+
+void MapViewTest::selectsLocalMapsOnPhone()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QFile::copy(testMap().toLocalFile(), directory.filePath(QStringLiteral("Riga.obf"))));
+    const auto index = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions mapversion=\"1\"/>", true)));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("offlineMapsAction")), "trigger"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        const auto item = [&] { return sceneItem(window->contentItem(), name); };
+        QTRY_VERIFY(item() && item()->isVisible());
+        const auto position = sceneCenter(item());
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("localMapsTab"));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    tap(QStringLiteral("selectLocalMapsButton"));
+    tap(QStringLiteral("localMapSelection"));
+    tap(QStringLiteral("batchBackupMapsButton"));
+    QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/Riga.obf"))));
+    tap(QStringLiteral("localMapSelection"));
+    tap(QStringLiteral("batchRestoreMapsButton"));
+    QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    tap(QStringLiteral("localMapSelection"));
+    tap(QStringLiteral("batchDeleteMapsButton"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("deleteSelectedMapsDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    saveScreenshot(window, QStringLiteral("phone-local-map-selection.png"));
+}
+
+void MapViewTest::includesManagedMapsOnRestore()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto managed = QUrl::fromLocalFile(directory.filePath(QStringLiteral("Managed.obf")));
+    QVERIFY(QFile::copy(testMap().toLocalFile(), managed.toLocalFile()));
+    settings.setValue(QStringLiteral("map/files"), QStringList{testMap().toLocalFile()});
+    const QPointF center(24.1, 56.95);
+    settings.setValue(QStringLiteral("map/center"), center);
+    settings.setValue(QStringLiteral("map/zoom"), 12);
+
+    QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *map = engine.rootObjects().constFirst()->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings);
+    session.restore({managed});
+    const QList<QUrl> expected{testMap(), managed};
+    QTRY_COMPARE(map->openedMaps(), expected);
+    QTRY_COMPARE(map->zoom(), 12.0f);
+    QVERIFY(QLineF(map->center(), center).length() < 0.00001);
+}
+
+void MapViewTest::activatesNewDownloadOnPhone()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(testMap().toLocalFile());
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto zip = archiveBytes("New_region_2.obf", source.readAll(), false);
+    const auto archive = directory.filePath(QStringLiteral("New_region_2.obf.zip"));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(archive, zip));
+    QVERIFY(writeFile(catalog, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"New_region_2.obf.zip\" containerSize=\""
+        + QByteArray::number(zip.size()) + "\"/></osmand_regions>", true)));
+
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(archive));
+    QVERIFY(downloads.installedMaps().isEmpty());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->zoom() > 0);
+    const auto center = map->center();
+    const auto zoom = map->zoom();
+    auto *planner = map->routePlanner();
+    planner->beginTo(center, {});
+    QCOMPARE(planner->state(), RoutePlanner::PickStart);
+
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
+    QTRY_VERIFY(row() && row()->isEnabled());
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto *type = sceneItem(window->contentItem(), QStringLiteral("offlineMapType"));
+    QVERIFY(type);
+    tap(type);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType1")));
+    tap(sceneItem(window->contentItem(), QStringLiteral("offlineMapType1")));
+    QCOMPARE(downloads.catalogType(), int(MapCatalog::Type::Roads));
+    QTRY_VERIFY(!row() || !row()->isVisible());
+    tap(type);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType0")));
+    tap(sceneItem(window->contentItem(), QStringLiteral("offlineMapType0")));
+    QTRY_COMPARE(downloads.catalogType(), int(MapCatalog::Type::Standard));
+    QTRY_VERIFY(row() && row()->isEnabled() && row()->isVisible());
+    tap(row());
+    const auto installed = QUrl::fromLocalFile(directory.filePath(QStringLiteral("New_region.obf")));
+    QTRY_COMPARE(downloads.installedMaps(), QList<QUrl>{installed});
+
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction")), "trigger"));
+    waitForLayers(window);
+    const QList<QUrl> expected{testMap(), installed};
+    QTRY_COMPARE(map->openedMaps(), expected);
+    QCOMPARE(map->zoom(), zoom);
+    QVERIFY(QLineF(map->center(), center).length() < 0.00001);
+    QCOMPARE(planner->state(), RoutePlanner::PickStart);
+    saveScreenshot(window, QStringLiteral("phone-managed-maps.png"));
+}
+
+void MapViewTest::updatesOpenMapOnPhone()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(QStringLiteral(OSMLIN_TEST_MAP));
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto oldMap = source.readAll();
+    // This fixture ends with versionConfirm; override its date immediately before that field.
+    const auto versionConfirm = QByteArray::fromHex("800202");
+    QVERIFY(oldMap.endsWith(versionConfirm));
+    constexpr qint64 timestamp = 1767225600000;
+    const auto update = oldMap.chopped(versionConfirm.size()) + obfDateField(timestamp) + versionConfirm;
+    const auto path = directory.filePath(QStringLiteral("Test_region.obf"));
+    const auto file = QUrl::fromLocalFile(path);
+    const auto zip = archiveBytes("Test_region_2.obf", update, false);
+    const auto zipPath = directory.filePath(QStringLiteral("Test_region_2.obf.zip"));
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(path, oldMap));
+    QVERIFY(writeFile(zipPath, zip));
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Test_region_2.obf.zip\" timestamp=\""
+        + QByteArray::number(timestamp) + "\" containerSize=\"" + QByteArray::number(zip.size())
+        + "\" contentSize=\"" + QByteArray::number(update.size()) + "\"/></osmand_regions>", true)));
+
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(zipPath));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("startupMaps"), QVariantList{file}},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{file});
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+    const auto initialZoom = map->zoom();
+    const QPointF middle(map->width() / 2, map->height() / 2);
+    map->beginGesture(middle);
+    map->moveGesture(middle + QPointF(25, 20), 1);
+    map->endGesture();
+    QTRY_VERIFY(map->zoom() > initialZoom);
+    const auto center = map->center();
+    const auto zoom = map->zoom();
+    map->restoreOrientation(MapView::ManualRotation, 27, 27);
+    QTRY_COMPARE(map->azimuth(), 27.0f);
+    map->search()->setQuery(QStringLiteral("56.95, 24.1"));
+    QTRY_COMPARE(map->search()->rowCount(), 1);
+    map->openMaps({QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.obf")))});
+    QTRY_VERIFY(!map->error().isEmpty());
+    QCOMPARE(map->openedMaps(), QList<QUrl>{file});
+
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_COMPARE(downloads.updateCount(), 1);
+    auto *tab = sceneItem(window->contentItem(), QStringLiteral("mapUpdatesTab"));
+    QVERIFY(tab);
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tabCenter = sceneCenter(tab);
+    QTest::touchEvent(window, touch).press(0, tabCenter, window);
+    QTest::touchEvent(window, touch).release(0, tabCenter, window);
+    QTRY_COMPARE(downloads.view(), MapDownloads::Updates);
+    auto *updateAll = sceneItem(window->contentItem(), QStringLiteral("updateAllMapsButton"));
+    QVERIFY(updateAll && updateAll->isVisible());
+    const auto updateButton = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("updateMapButton"));
+    };
+    QTRY_VERIFY(updateButton() && updateButton()->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-map-updates.png"));
+    const auto buttonCenter = sceneCenter(updateButton());
+    QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
+    QSignalSpy searchRefreshed(map->search(), &MapSearch::modelReset);
+    QTest::touchEvent(window, touch).press(0, buttonCenter, window);
+    QTest::touchEvent(window, touch).release(0, buttonCenter, window);
+    QTRY_COMPARE(installed.size(), 1);
+    QCOMPARE(downloads.updateCount(), 0);
+    QVERIFY(downloads.error().isEmpty());
+    QCOMPARE(MapCatalog::installedTimestamp(path), timestamp);
+
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
+    QVERIFY(back);
+    QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(searchRefreshed.size() > 0);
+    waitForLayers(window);
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+    QCOMPARE(map->openedMaps(), QList<QUrl>{file});
+    QCOMPARE(map->zoom(), zoom);
+    QCOMPARE(map->azimuth(), 27.0f);
+    QVERIFY(QLineF(map->center(), center).length() < 0.00001);
+    QVERIFY(map->error().isEmpty());
+}
+
+void MapViewTest::appliesLiveMapUpdateWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("Test_region.obf");
+    QVERIFY(QFile::copy(testMap().toLocalFile(), path));
+    const auto base = QUrl::fromLocalFile(path);
+    const auto timestamp = MapCatalog::installedTimestamp(path) + 1;
+    const auto bytes = liveObf("Test_region_26_11_29", timestamp);
+    const auto gzip = archiveBytes("patch", bytes, true);
+    const auto gzipPath = directory.filePath("patch.obf.gz");
+    const auto feedPath = directory.filePath("live.xml");
+    const auto catalogPath = directory.filePath("index.gz");
+    QVERIFY(writeFile(gzipPath, gzip));
+    QVERIFY(writeFile(feedPath, "<updates>"
+        + liveIndexEntry("Test_region", "26_11_29", gzip.size(), bytes.size(), timestamp) + "</updates>"));
+    QVERIFY(writeFile(catalogPath, archiveBytes("index.xml", "<osmand_regions/>", true)));
+
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalogPath),
+                           QUrl::fromLocalFile(gzipPath), QUrl::fromLocalFile(feedPath));
+    downloads.setSettings(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"downloads", QVariant::fromValue(&downloads)}, {"startupMaps", QVariantList{base}},
+                                 {"width", 390}, {"height", 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{base});
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+    const auto center = map->center();
+    const auto zoom = map->zoom();
+    const auto title = map->mapName();
+
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        const auto *control = sceneItem(window->contentItem(), name);
+        QTRY_VERIFY2((control = sceneItem(window->contentItem(), name)) && control->isVisible()
+                         && control->isEnabled(), qPrintable(name));
+        window->grabWindow();
+        const auto position = sceneCenter(control);
+        QVERIFY2(window->contentItem()->contains(position), qPrintable(name));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("localMapsTab"));
+    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("updateLiveMapButton")));
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-live-map-updates.png"));
+    tap(QStringLiteral("updateLiveMapButton"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("checkLiveMapButton")));
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-live-map-schedule.png"));
+    tap(QStringLiteral("checkLiveMapButton"));
+    const auto patch = QUrl::fromLocalFile(directory.filePath("live/Test_region_26_11_29.live.obf"));
+    QTRY_COMPARE(downloads.installedMaps(), (QList<QUrl>{base, patch}));
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    tap(QStringLiteral("updateLiveMapButton"));
+    tap(QStringLiteral("liveUpdatesFrequency"));
+    tap(QStringLiteral("liveUpdatesFrequency2"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("liveUpdatesWifiOnly")));
+    tap(QStringLiteral("liveUpdatesWifiOnly"));
+    saveScreenshot(window, QStringLiteral("phone-live-map-schedule.png"));
+    tap(QStringLiteral("saveLiveUpdateSchedule"));
+    QTRY_COMPARE(downloads.liveUpdatePreferences(QStringLiteral("Test_region.obf")).value("frequency").toInt(), 2);
+    QVERIFY(downloads.liveUpdatePreferences(QStringLiteral("Test_region.obf")).value("wifiOnly").toBool());
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    waitForLayers(window);
+    QTRY_COMPARE(map->openedMaps(), (QList<QUrl>{base, patch}));
+    QCOMPARE(map->mapName(), title);
+    QCOMPARE(map->zoom(), zoom);
+    QVERIFY(QLineF(map->center(), center).length() < 0.00001);
+    QVERIFY(map->error().isEmpty());
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+}

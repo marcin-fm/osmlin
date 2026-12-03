@@ -1,0 +1,46 @@
+#include <QGuiApplication>
+#include <QLocale>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QTranslator>
+#include <cstdio>
+#include "settings/InterfaceLocale.h"
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    if (argc != 3)
+        return 2;
+    const QLocale locale(QString::fromLocal8Bit(argv[1]));
+    if (interfaceLocale(QString(), locale).name() != locale.name()
+        || interfaceLocale(QStringLiteral("not-a-locale"), locale).name() != locale.name()
+        || interfaceLocale(QStringLiteral("fr"), locale).language() != QLocale::French
+        || interfaceLocale(QStringLiteral("ar"), locale).textDirection() != Qt::RightToLeft
+        || interfaceLocale(QStringLiteral("en"), locale).textDirection() != Qt::LeftToRight
+        || !interfaceLocale(QStringLiteral("de"), locale).toString(1.5, 'f', 1).contains(QLatin1Char(',')))
+        return 5;
+    QLocale::setDefault(locale);
+    app.setLayoutDirection(locale.textDirection());
+    QTranslator translator;
+    if (!translator.load(locale, QStringLiteral("osmlin"), QStringLiteral("_"), QString::fromLocal8Bit(argv[2])))
+        return 3;
+    app.installTranslator(&translator);
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData("import QtQuick\nQtObject { property string text: qsTranslate(\"Main\", \"Search\");"
+                      " property string count: qsTranslate(\"RecordingDialog\", \"%n point(s) recorded\", \"\", 2) }", QUrl());
+    QObject *object = component.create();
+    if (!object) {
+        std::fprintf(stderr, "%s\n", qPrintable(component.errorString()));
+        return 4;
+    }
+    const auto text = object->property("text").toString();
+    const auto count = object->property("count").toString();
+    const bool fallback = QCoreApplication::translate("Main", "Not translated") == QStringLiteral("Not translated");
+    const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
+        && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
+    std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
+                QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");
+    delete object;
+    return ok ? 0 : 1;
+}

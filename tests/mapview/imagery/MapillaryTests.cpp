@@ -1,0 +1,344 @@
+#include "MapViewTest.h"
+
+#include "settings/ApplicationProfiles.h"
+#include "plugins/BundledPlugins.h"
+#include "imagery/MapillaryTile.h"
+#include "map/MapView.h"
+#include "imagery/PanoramaxTile.h"
+#include "imagery/StreetImageryLayer.h"
+#include "mapview/imagery/StreetImageryTileServer.h"
+#include "mapview/TestSupport.h"
+
+#include <proto/vector_tile.pb.h>
+
+#include <QQmlApplicationEngine>
+#include <QBuffer>
+#include <QImage>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrlQuery>
+
+#include <algorithm>
+
+using namespace MapViewTestSupport;
+
+namespace {
+
+QByteArray sampleMapillaryTile(bool withNeighbors = false)
+{
+    using namespace OsmAnd::VectorTile;
+    Tile tile;
+    auto *images = tile.add_layers();
+    images->set_name("image");
+    images->set_version(2);
+    images->set_extent(4096);
+    auto *picture = images->add_features();
+    picture->set_type(Tile_GeomType_POINT);
+    for (const int word : {9, 4096, 4096})
+        picture->add_geometry(word);
+    const auto tag = [images, picture](const char *name) {
+        picture->add_tags(images->keys_size());
+        picture->add_tags(images->values_size());
+        images->add_keys(name);
+        return images->add_values();
+    };
+    tag("id")->set_uint_value(9007199254740993ULL);
+    tag("sequence_id")->set_string_value("river");
+    tag("captured_at")->set_uint_value(1721289600000ULL);
+    tag("compass_angle")->set_double_value(112.5);
+    tag("is_pano")->set_bool_value(true);
+    if (withNeighbors) {
+        auto *neighbor = images->add_features();
+        neighbor->CopyFrom(*picture);
+        neighbor->set_tags(1, images->values_size());
+        images->add_values()->set_uint_value(42);
+        neighbor->set_tags(5, images->values_size());
+        images->add_values()->set_uint_value(1721376000000ULL);
+    }
+    auto *incomplete = images->add_features();
+    incomplete->CopyFrom(*picture);
+    incomplete->mutable_tags()->RemoveLast();
+    incomplete->mutable_tags()->RemoveLast();
+
+    auto *sequences = tile.add_layers();
+    sequences->set_name("sequence");
+    sequences->set_version(2);
+    sequences->set_extent(4096);
+    auto *line = sequences->add_features();
+    line->set_type(Tile_GeomType_LINESTRING);
+    for (const int word : {9, 0, 0, 10, 4096, 4096})
+        line->add_geometry(word);
+    return QByteArray::fromStdString(tile.SerializeAsString());
+}
+
+}
+
+void MapViewTest::navigatesLoadedImagerySequence()
+{
+    StreetImageryTileServer server(sampleMapillaryTile(true), QStringLiteral("/tiles/"));
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, nullptr, {}, server.endpoint());
+    layer.setEnabled(true);
+    layer.setShowOnMap(true);
+    layer.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
+    QTRY_COMPARE(layer.features().pictures.size(), 2);
+    const QString first = QStringLiteral("9007199254740993");
+    QCOMPARE(layer.sequenceNeighbor(first, 1).value(QStringLiteral("id")).toString(), QStringLiteral("42"));
+    QCOMPARE(layer.sequenceNeighbor(QStringLiteral("42"), -1).value(QStringLiteral("id")).toString(), first);
+    QVERIFY(layer.sequenceStatus(first).contains(QStringLiteral("limited")));
+    QVERIFY(layer.cacheBytes() > 0);
+    QVERIFY(layer.cacheBytes() <= layer.cacheLimit());
+    QVERIFY(layer.sequenceNeighbor(first, -1).isEmpty());
+    QVERIFY(layer.sequenceNeighbor(first, 0).isEmpty());
+    QVERIFY(layer.sequenceNeighbor(QStringLiteral("missing"), 1).isEmpty());
+    QVERIFY(layer.setFilters({}, QDate(2024, 7, 18), false));
+    QVERIFY(layer.sequenceNeighbor(first, 1).isEmpty());
+    QVERIFY(layer.sequenceStatus(first).contains(QStringLiteral("No other")));
+    QVERIFY(layer.sequenceStatus(QStringLiteral("missing")).contains(QStringLiteral("no longer")));
+    layer.retry();
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QCOMPARE(server.requests.size(), 1);
+    layer.setEnabled(false);
+    layer.clearCache();
+    QCOMPARE(layer.cacheBytes(), 0);
+    QCOMPARE(server.requests.size(), 1);
+    layer.setEnabled(true);
+    layer.setViewport(QGeoRectangle(QGeoCoordinate(20, -20), 30, 30), 17);
+    QTRY_VERIFY(layer.error().contains(QStringLiteral("too large")));
+    QCOMPARE(server.requests.size(), 1);
+    QVERIFY(layer.features().pictures.isEmpty());
+    layer.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QVERIFY(layer.error().isEmpty());
+    QCOMPARE(server.requests.size(), 2);
+}
+
+void MapViewTest::retriesFailedImageryTile()
+{
+    StreetImageryTileServer server(sampleMapillaryTile(), QStringLiteral("/tiles/"));
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.malformed = true;
+    QTemporaryDir directory;
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, nullptr, {}, server.endpoint());
+    layer.setEnabled(true);
+    layer.setShowOnMap(true);
+    layer.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
+    QTRY_VERIFY(!layer.error().isEmpty());
+    QVERIFY(layer.features().pictures.isEmpty());
+    server.malformed = false;
+    layer.retry();
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QVERIFY(layer.error().isEmpty());
+    QCOMPARE(server.requests.size(), 2);
+}
+
+void MapViewTest::decodesMapillaryTiles()
+{
+    const auto bytes = sampleMapillaryTile();
+    const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
+    QVERIFY(overview);
+    QCOMPARE(overview->pictures.size(), 0);
+    QCOMPARE(overview->sequences.size(), 1);
+    QCOMPARE(overview->sequences.first().path.size(), 2);
+
+    const auto detail = Mapillary::decodeTile(bytes, Mapillary::ImageZoom, 8192, 8192);
+    QVERIFY(detail);
+    QCOMPARE(detail->pictures.size(), 1);
+    QCOMPARE(detail->sequences.size(), 1);
+    const auto &picture = detail->pictures.first();
+    QCOMPARE(picture.id, QStringLiteral("9007199254740993"));
+    QCOMPARE(picture.sequenceId, QStringLiteral("river"));
+    QCOMPARE(picture.capturedAt.date(), QDate(2024, 7, 18));
+    QCOMPARE(picture.heading, std::optional<double>(112.5));
+    QVERIFY(picture.panorama);
+    QVERIFY(picture.accountId.isEmpty());
+    QCOMPARE(picture.coordinate, detail->sequences.first().path.last());
+
+    Mapillary::Filters filters{QDate(2024, 7, 18), QDate(2024, 7, 18), true};
+    QVERIFY(filters.accepts(picture));
+    auto flat = picture;
+    flat.panorama = false;
+    QVERIFY(!filters.accepts(flat));
+    filters.panoramaOnly = false;
+    QVERIFY(filters.accepts(flat));
+    filters.through = QDate(2024, 7, 17);
+    QVERIFY(!filters.accepts(picture));
+    QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageDisplayZoom, 8192, 8192));
+    QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageZoom, -1, 8192));
+    QVERIFY(!Mapillary::decodeTile(bytes.chopped(1), Mapillary::ImageZoom, 8192, 8192));
+    const auto panoramax = Panoramax::decodeTile(bytes, Panoramax::PictureZoom, 8192, 8192);
+    QVERIFY(panoramax && panoramax->pictures.isEmpty() && panoramax->sequences.isEmpty());
+}
+
+void MapViewTest::loadsMapillaryWithFilters()
+{
+    StreetImageryTileServer server(sampleMapillaryTile(), QStringLiteral("/tiles/"));
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    StreetImageryLayer unavailable(StreetImageryLayer::MapillaryProvider, settings, &profiles, {});
+    QVERIFY(!unavailable.available());
+    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, &profiles,
+                             QStringLiteral("fixture-token"), server.endpoint());
+    layer.setPhotoEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("photo"))));
+    const QUrl photoUrl = layer.photoUrl(QStringLiteral("42&photo_id=other"));
+    QCOMPARE(photoUrl.host(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(QUrlQuery(photoUrl).queryItemValue(QStringLiteral("photo_id")),
+             QStringLiteral("42&photo_id=other"));
+    QVERIFY(layer.photoUrl({}).isEmpty());
+    QVERIFY(layer.available());
+    layer.setEnabled(true);
+    layer.setShowOnMap(true);
+    const QGeoCoordinate center(0.01, 0.01);
+    const QGeoRectangle bounds(center, 0.001, 0.001);
+    layer.setViewport(bounds, 16);
+    QTRY_COMPARE(server.requests.size(), 1);
+    QCOMPARE(server.requests.first(), QByteArray("/tiles/13/4096/4095/?access_token=fixture-token"));
+    QTRY_VERIFY(!layer.loading());
+    QCOMPARE(layer.features().pictures.size(), 0);
+    QCOMPARE(layer.features().sequences.size(), 1);
+
+    layer.setViewport(bounds, 17);
+    QTRY_COMPARE(server.requests.size(), 2);
+    QCOMPARE(server.requests.last(), QByteArray("/tiles/14/8192/8191/?access_token=fixture-token"));
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QVERIFY(!layer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 17), false));
+    QVERIFY(layer.setFilters({}, QDate(2024, 7, 17), false));
+    QVERIFY(layer.features().pictures.isEmpty());
+    QVERIFY(layer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 18), true));
+    QCOMPARE(layer.features().pictures.size(), 1);
+    QCOMPARE(server.requests.size(), 2);
+    layer.clearCache();
+    QTRY_COMPARE(server.requests.size(), 3);
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    StreetImageryLayer restored(StreetImageryLayer::MapillaryProvider, settings, &profiles, {});
+    QCOMPARE(restored.from(), QDate(2024, 7, 18));
+    QCOMPARE(restored.through(), QDate(2024, 7, 18));
+    QVERIFY(restored.panoramaOnly());
+    profiles.setActive(QStringLiteral("bicycle"));
+    QVERIFY(!layer.showOnMap());
+    QCOMPARE(layer.from(), QDate(2024, 7, 18));
+    layer.setShowOnMap(true);
+    profiles.setActive(QStringLiteral("default"));
+    QVERIFY(layer.showOnMap());
+    layer.setShowOnMap(false);
+    profiles.setActive(QStringLiteral("bicycle"));
+    QVERIFY(layer.showOnMap());
+    QVERIFY(layer.panoramaOnly());
+}
+
+void MapViewTest::opensMapillaryPictureWithTouch()
+{
+    const QByteArray tile = sampleMapillaryTile();
+    StreetImageryTileServer server(tile, QStringLiteral("/tiles/"));
+    QImage fixture(2, 2, QImage::Format_RGB32);
+    fixture.fill(Qt::blue);
+    QByteArray photoBody;
+    QBuffer photoBuffer(&photoBody);
+    QVERIFY(photoBuffer.open(QIODevice::WriteOnly));
+    QVERIFY(fixture.save(&photoBuffer, "PNG"));
+    photoBuffer.close();
+    server.selectedPath = "/tiles/14/9291/5025/";
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto decoded = Mapillary::decodeTile(tile, 14, 9291, 5025);
+    QVERIFY(decoded && decoded->pictures.size() == 1);
+    const auto coordinate = decoded->pictures.first().coordinate;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, &profiles, {}, server.endpoint());
+    layer.setPhotoEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("photo"))));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({
+        {QStringLiteral("width"), 390},
+        {QStringLiteral("height"), 720},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("mapillary"), QVariant::fromValue(&layer)},
+    });
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
+                     {coordinate.longitude(), coordinate.latitude()}, 17);
+    QTRY_VERIFY(map->mapAvailable());
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.mapillary"), true));
+    QTRY_VERIFY(layer.enabled());
+    QVERIFY(server.requests.isEmpty());
+
+    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("mapConfigurationList"));
+    auto *list = item("mapConfigurationList");
+    const auto entries = list->property("model").toList();
+    int index = 0;
+    while (index < entries.size() && !entries.at(index).toMap().value(QStringLiteral("mapillary")).toBool())
+        ++index;
+    QVERIFY(index < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 2)));
+    window->grabWindow();
+    QTRY_VERIFY(item("mapillarySettings"));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const QPoint point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(item("mapillarySettings"));
+    QTRY_VERIFY(item("showMapillary") && item("showMapillary")->isVisible());
+    tap(item("showMapillary"));
+    QTRY_VERIFY(layer.showOnMap());
+    QTRY_VERIFY(item("mapillaryPanoramasOnly") && item("applyMapillaryFilters"));
+    tap(item("mapillaryPanoramasOnly"));
+    QVERIFY(item("mapillaryFrom") && item("mapillaryThrough"));
+    item("mapillaryFrom")->setProperty("text", QStringLiteral("2024-07-19"));
+    item("mapillaryThrough")->setProperty("text", QStringLiteral("2024-07-18"));
+    tap(item("applyMapillaryFilters"));
+    QTRY_VERIFY(item("mapillaryFilterError") && item("mapillaryFilterError")->isVisible());
+    QVERIFY(!layer.panoramaOnly());
+    item("mapillaryFrom")->setProperty("text", QStringLiteral("2024-07-18"));
+    tap(item("applyMapillaryFilters"));
+    QTRY_VERIFY(layer.panoramaOnly());
+    QCOMPARE(layer.from(), QDate(2024, 7, 18));
+    QCOMPARE(layer.through(), QDate(2024, 7, 18));
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    waitForLayers(window);
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    window->grabWindow();
+    const QSignalSpy selected(map, &MapView::mapillaryPictureSelected);
+    tap(map);
+    QTRY_COMPARE(selected.size(), 1);
+    const QString id = selected.first().first().toString();
+    QCOMPARE(id, QStringLiteral("9007199254740993"));
+    const QUrl url = layer.pictureDetails(id).value(QStringLiteral("url")).toUrl();
+    QCOMPARE(url.host(), QStringLiteral("osmand.net"));
+    QCOMPARE(QUrlQuery(url).queryItemValue(QStringLiteral("photo_id")), id);
+    QTRY_VERIFY(item("openMapillaryPicture") && item("openMapillaryPicture")->isEnabled());
+    QTRY_VERIFY(item("imageryPhoto"));
+    QTRY_COMPARE(item("imageryPhoto")->property("status").toInt(), 3);
+    QTRY_VERIFY(item("retryImageryPhoto") && item("retryImageryPhoto")->isVisible());
+    server.photoBody = photoBody;
+    tap(item("retryImageryPhoto"));
+    QTRY_COMPARE(item("imageryPhoto")->property("status").toInt(), 1);
+    QVERIFY(std::any_of(server.requests.cbegin(), server.requests.cend(), [](const auto &request) {
+        return request.startsWith("/tiles/photo?") && request.contains("photo_id=9007199254740993");
+    }));
+    saveScreenshot(window, QStringLiteral("phone-mapillary-picture.png"));
+}

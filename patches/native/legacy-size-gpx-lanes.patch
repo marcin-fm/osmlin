@@ -1,0 +1,11 @@
+diff --git a/native/src/turnType.cpp b/native/src/turnType.cpp
+--- a/native/src/turnType.cpp
++++ b/native/src/turnType.cpp
+@@ -246,6 +246,7 @@ vector<int> TurnType::lanesFromString(string lanesString) {
+ 		return lanes;
+ 	}
+ 	auto lanesArr = split_string(lanesString, "|");
++	lanes.resize(lanesArr.size());
+ 	for (int l = 0; l < lanesArr.size(); l++) {
+ 		string lane = lanesArr[l];
+ 		vector<string> turns = split_string(lane, ",");

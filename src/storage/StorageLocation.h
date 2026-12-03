@@ -1,0 +1,47 @@
+#pragma once
+
+#include <QObject>
+#include <QSettings>
+#include <QUrl>
+#include <QVariantList>
+#include <QtQmlIntegration>
+#include <atomic>
+
+class StorageLocation : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Created by the application")
+    Q_PROPERTY(QString dataPath READ dataPath NOTIFY changed)
+    Q_PROPERTY(QString mediaPath READ mediaPath NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(bool pending READ pending NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(double progress READ progress NOTIFY changed)
+    Q_PROPERTY(QString currentFile READ currentFile NOTIFY changed)
+public:
+    StorageLocation(QSettings &settings, QString defaultPath);
+    QString dataPath() const;
+    QString mediaPath() const;
+    QString error() const { return m_error; }
+    bool pending() const;
+    bool busy() const { return m_busy; }
+    double progress() const { return m_progress; }
+    QString currentFile() const { return m_currentFile; }
+    Q_INVOKABLE bool schedule(const QUrl &directory, bool media);
+    Q_INVOKABLE void cancelPending();
+    Q_INVOKABLE void cancelCopy();
+    // Called before opening any data-owning service.
+    Q_INVOKABLE bool migrate();
+    Q_INVOKABLE bool available() const;
+    void setError(QString error);
+signals:
+    void changed();
+private:
+    QSettings &m_settings;
+    QString m_defaultPath;
+    QString m_error;
+    QString m_currentFile;
+    double m_progress = 0;
+    bool m_busy = false;
+    std::atomic_bool m_cancel{false};
+};

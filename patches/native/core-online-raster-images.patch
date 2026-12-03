@@ -1,0 +1,61 @@
+--- a/src/Map/OnlineRasterMapLayerProvider.cpp
++++ b/src/Map/OnlineRasterMapLayerProvider.cpp
+@@ -24,7 +24,7 @@
+     , name(tileSource->name)
+     , pathSuffix(QString(name))
+     , maxConcurrentDownloads(0)
+-    , alphaChannelPresence(AlphaChannelPresence::NotPresent)
++    , alphaChannelPresence(AlphaChannelPresence::Unknown)
+     , tileDensityFactor(tileSource->bitDensity / 16.0)
+ {
+     _p->_localCachePath = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).absoluteFilePath(pathSuffix);
+--- a/src/Map/OnlineRasterMapLayerProvider_P.cpp
++++ b/src/Map/OnlineRasterMapLayerProvider_P.cpp
+@@ -102,14 +102,13 @@
+         }
+ 
+         auto image = OsmAnd::SkiaUtilities::createImageFromFile(localFile);
+-        if (!image)
++        if (!image || image->width() != image->height() || image->width() > 2048)
+         {
+             QFile(localFile.absoluteFilePath()).remove();
+-            return false;
++            outData.reset();
++            return true;
+         }
+ 
+-        assert(image->width() == image->height());
+-
+         bool shouldRequestNextTile = shiftedTile && !outData;
+         if (shiftedTile && outData)
+         {
+@@ -166,8 +165,9 @@
+     // If there was error, check what the error was
+     if (dataRequest.requestResult && !dataRequest.requestResult->isSuccessful())
+     {
+-        const auto httpStatus = std::dynamic_pointer_cast<const IWebClient::IHttpRequestResult>(
+-            dataRequest.requestResult)->getHttpStatusCode();
++        const auto httpResult = std::dynamic_pointer_cast<const IWebClient::IHttpRequestResult>(
++            dataRequest.requestResult);
++        const auto httpStatus = httpResult ? httpResult->getHttpStatusCode() : 0;
+ 
+         LogPrintf(LogSeverityLevel::Warning,
+             "Failed to download tile from %s (HTTP status %d)",
+@@ -230,7 +230,7 @@
+ 
+     // Decode in-memory
+     auto image = SkiaUtilities::createImageFromData(downloadResult);
+-    if (!image)
++    if (!image || image->width() != image->height() || image->width() > 2048)
+     {
+         unlockTile(tileId, zoom);
+ 
+@@ -265,8 +265,6 @@
+     // Unlock tile, since local storage work is done
+     unlockTile(tileId, zoom);
+ 
+-    assert(image->width() == image->height());
+-
+     bool shouldRequestNextTile = shiftedTile && !outData;
+     if (shiftedTile && outData)
+     {

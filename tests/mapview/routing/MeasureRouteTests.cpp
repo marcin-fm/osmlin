@@ -1,0 +1,660 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "routing/RouteProvider.h"
+
+#include <QDateTime>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <OsmAndCore/GpxDocument.h>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::editsMeasuredRoute()
+{
+    MeasureRoute route;
+    const QPointF a(24, 57);
+    const QPointF b(25, 57);
+    const QPointF middle(24.5, 57);
+    QVERIFY(!route.append({200, 57}));
+    QVERIFY(!route.addBefore(0, a));
+    QVERIFY(!route.canUndo());
+    QVERIFY(route.append(a));
+    QVERIFY(route.append(b));
+    QVERIFY(route.distanceMeters() > 60000 && route.distanceMeters() < 61000);
+    QVERIFY(route.addBefore(1, middle));
+    QCOMPARE(route.selectedIndex(), 1);
+    QVERIFY(route.movePoint(1, {24.5, 58}));
+    QVERIFY(route.distanceMeters() > 200000);
+    QVERIFY(route.undo());
+    QCOMPARE(route.points().at(1).toPointF(), middle);
+    QVERIFY(route.redo());
+    QCOMPARE(route.points().at(1).toPointF(), QPointF(24.5, 58));
+    QVERIFY(route.reverse());
+    QCOMPARE(route.points().first().toPointF(), b);
+    QVERIFY(route.removePoint(1));
+    QVERIFY(route.addAfter(1, middle));
+    QCOMPARE(route.points().last().toPointF(), middle);
+    QVERIFY(route.clear());
+    QVERIFY(route.undo());
+    QCOMPARE(route.points().size(), 3);
+    QVERIFY(route.append(b));
+    QVERIFY(!route.canRedo());
+    route.reset();
+    QCOMPARE(route.selectedIndex(), -1);
+    QVERIFY(route.points().isEmpty());
+    QVERIFY(!route.canUndo() && !route.canRedo());
+    QVERIFY(!route.setRoutingProfile(QStringLiteral("public_transport"), MeasureRoute::EntireRoute));
+    QVERIFY(!route.setRoutingProfile(QStringLiteral("car"), MeasureRoute::BeforePoint));
+    QVERIFY(route.append(a));
+    QVERIFY(route.append(middle));
+    QVERIFY(route.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
+    QVERIFY(!route.hasRoutedLegs());
+    QVERIFY(route.append(b));
+    QVERIFY(route.hasRoutedLegs());
+    QVERIFY(!route.routingError().isEmpty());
+    QVERIFY(!route.toGpx());
+    route.setSelectedIndex(1);
+    QVERIFY(route.setRoutingProfile({}, MeasureRoute::AfterPoint));
+    QVERIFY(!route.hasRoutedLegs());
+    QVERIFY(route.routingError().isEmpty());
+    QVERIFY(route.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::BeforePoint));
+    QVERIFY(route.hasRoutedLegs());
+    QVERIFY(route.undo());
+    QVERIFY(!route.hasRoutedLegs());
+    QVERIFY(route.redo());
+    QVERIFY(route.hasRoutedLegs());
+}
+
+void MapViewTest::editsMeasurementSegments()
+{
+    MeasureRoute route;
+    for (int i = 0; i < 6; ++i)
+        QVERIFY(route.append({24 + i * .01, 57}));
+    const auto original = route.points();
+    const auto fullDistance = route.distanceMeters();
+    QVERIFY(!route.editPoint(-1, MeasureRoute::TrimBefore));
+    QVERIFY(!route.editPoint(0, MeasureRoute::SplitAfter));
+    QVERIFY(!route.editPoint(1, MeasureRoute::SplitBefore));
+    QVERIFY(!route.editPoint(4, MeasureRoute::SplitAfter));
+    QVERIFY(!route.editPoint(5, MeasureRoute::TrimAfter));
+    QVERIFY(route.editPoint(2, MeasureRoute::SplitAfter));
+    QCOMPARE(route.paths().size(), 2);
+    QCOMPARE(route.paths().first().toList(), original.sliced(0, 3));
+    QCOMPARE(route.paths().last().toList(), original.sliced(3));
+    QVERIFY(route.distanceMeters() < fullDistance);
+    QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 2);
+    route.setSelectedIndex(3);
+    QVERIFY(!route.setRoutingProfile("car", MeasureRoute::IncomingLeg));
+    QVERIFY(route.setRoutingProfile("car", MeasureRoute::OutgoingLeg));
+    QVERIFY(route.hasRoutedLegs());
+    QCOMPARE(route.routingProfile(), QString());
+    QVERIFY(route.undo());
+    QVERIFY(!route.hasRoutedLegs());
+    QVERIFY(!route.editPoint(3, MeasureRoute::TrimBefore));
+    QVERIFY(!route.editPoint(2, MeasureRoute::TrimAfter));
+    QVERIFY(route.editPoint(3, MeasureRoute::JoinSegments));
+    QCOMPARE(route.paths().size(), 1);
+    QCOMPARE(route.distanceMeters(), fullDistance);
+    QVERIFY(route.undo());
+    QVERIFY(route.editPoint(1, MeasureRoute::TrimBefore));
+    QCOMPARE(route.points(), original.sliced(1));
+    QCOMPARE(route.paths().size(), 2);
+    QVERIFY(route.undo());
+    QVERIFY(route.editPoint(4, MeasureRoute::TrimAfter));
+    QCOMPARE(route.points(), original.first(5));
+    QCOMPARE(route.paths().size(), 2);
+    QVERIFY(route.undo());
+    QVERIFY(route.editPoint(5, MeasureRoute::NewSegment));
+    QVERIFY(route.startingSegment());
+    QVERIFY(route.append({24.1, 57}));
+    QVERIFY(!route.startingSegment());
+    QCOMPARE(route.paths().size(), 3);
+    QCOMPARE(route.paths().last().toList().size(), 1);
+    QVERIFY(route.undo());
+    QVERIFY(route.startingSegment());
+    QVERIFY(route.redo());
+    QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 3);
+}
+
+void MapViewTest::splitsMeasurementWithTouch()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(map && measurement);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    for (int i = 0; i < 6; ++i)
+        QVERIFY(measurement->append({24.159 + i * .001, 56.926}));
+    measurement->setSelectedIndex(2);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible() && control->isEnabled(), name);
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("measurementEditPoints") && item("measurementEditPoints")->isVisible());
+    waitForLayers(window);
+    tap("measurementEditPoints");
+    QTRY_VERIFY(item("measurementSegmentOptions") && item("measurementSegmentOptions")->isVisible());
+    tap("measurementSegmentOptions");
+    QTRY_VERIFY(item("measurementSplitAfter") && item("measurementSplitAfter")->isVisible());
+    QVERIFY(!item("measurementJoinSegments")->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-measurement-segment-options.png"));
+    tap("measurementSplitAfter");
+    QTRY_COMPARE(measurement->paths().size(), 2);
+    tap("undoMeasureRoute");
+    QTRY_COMPARE(measurement->paths().size(), 1);
+}
+
+void MapViewTest::snapsMeasuredRouteWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.path());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(map && measurement);
+    const QPointF start(24.159547, 56.92607);
+    const QPointF finish(24.169659, 56.923128);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const auto cancelledSnap = std::make_shared<RouteProvider::ApproximationProgress>();
+    cancelledSnap->cancelled.store(true);
+    const auto cancelledLeg = RouteProvider::snapMeasurementLeg({fixture}, start, finish,
+                                                                 QStringLiteral("car"), {}, cancelledSnap);
+    QVERIFY(!cancelledLeg.error.isEmpty());
+    QVERIFY(!cancelledLeg.geometry);
+    const QList<QPointF> observed{start, {24.164, 56.925}, finish};
+    const auto unavailable = RouteProvider::approximateTrack({}, observed, QStringLiteral("car"), 50, {});
+    QVERIFY(!unavailable.error.isEmpty());
+    const auto cancelled = std::make_shared<RouteProvider::ApproximationProgress>();
+    cancelled->cancelled.store(true);
+    const auto cancelledResult = RouteProvider::approximateTrack({fixture}, observed, QStringLiteral("car"), 50, {}, cancelled);
+    QVERIFY(!cancelledResult.error.isEmpty());
+    QVERIFY(cancelledResult.points.isEmpty());
+    const auto invalidDistance = RouteProvider::approximateTrack({fixture}, observed, QStringLiteral("car"), 0, {});
+    QVERIFY(!invalidDistance.error.isEmpty());
+    const auto matched = RouteProvider::approximateTrack({fixture}, observed, QStringLiteral("car"), 100, {});
+    QVERIFY2(matched.error.isEmpty(), qPrintable(matched.error));
+    QVERIFY(matched.geometry);
+    QVERIFY(matched.points.size() > 2);
+    QCOMPARE(matched.approximationIndices.size(), observed.size());
+    QCOMPARE(matched.approximationIndices.first(), 0);
+    const auto uncovered = RouteProvider::approximateTrack({fixture},
+        {{0.0, 0.0}, {0.01, 0.01}}, QStringLiteral("car"), 50, {});
+    QVERIFY(!uncovered.error.isEmpty());
+    QList<QPointF> dense;
+    for (int i = 0; i <= 1000; ++i)
+        dense.append(start + (finish - start) * (i / 1000.0));
+    const auto denseMatch = RouteProvider::approximateTrack({fixture}, dense, QStringLiteral("car"), 100, {});
+    QVERIFY2(denseMatch.error.isEmpty(), qPrintable(denseMatch.error));
+    QCOMPARE(denseMatch.approximationIndices.size(), dense.size());
+    for (qsizetype i = 1; i < denseMatch.approximationIndices.size(); ++i)
+        QVERIFY(denseMatch.approximationIndices.at(i) >= denseMatch.approximationIndices.at(i - 1));
+    map->restoreMaps({fixture}, (start + finish) / 2, 15);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    for (const auto &point : observed)
+        QVERIFY(measurement->append(point));
+    measurement->setSelectedIndex(1);
+    const auto originalPoints = measurement->points();
+    QVERIFY(measurement->previewApproximation(QStringLiteral("car"), 0));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY(!measurement->approximationError().isEmpty());
+    QCOMPARE(measurement->points(), originalPoints);
+    QVERIFY(!measurement->approximationPreview());
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *item) {
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("measurementRouting") && item("measurementRouting")->isVisible());
+    waitForLayers(window);
+    const auto originalPaths = measurement->paths();
+    tap(item("approximateMeasurement"));
+    auto *approximation = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
+    QVERIFY(approximation);
+    QTRY_VERIFY(approximation->property("opened").toBool());
+    auto *distance = item("approximationDistance");
+    QVERIFY(distance);
+    QCOMPARE(distance->property("value").toInt(), 50);
+    QVERIFY(distance->setProperty("value", 100));
+    tap(item("previewApproximation"));
+    QVERIFY(measurement->approximating());
+    QVERIFY(item("approximationProgress")->isVisible());
+    tap(item("cancelApproximation"));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY(!measurement->approximationPreview());
+    QCOMPARE(measurement->paths(), originalPaths);
+    tap(item("approximateMeasurement"));
+    QTRY_VERIFY(approximation->property("opened").toBool());
+    tap(item("previewApproximation"));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY2(measurement->approximationError().isEmpty(), qPrintable(measurement->approximationError()));
+    QVERIFY(measurement->approximationPreview());
+    tap(item("cancelApproximation"));
+    QTRY_VERIFY(!approximation->property("opened").toBool());
+    QCOMPARE(measurement->paths(), originalPaths);
+    tap(item("approximateMeasurement"));
+    QTRY_VERIFY(approximation->property("opened").toBool());
+    tap(item("previewApproximation"));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
+    tap(item("applyApproximation"));
+    QTRY_VERIFY(!approximation->property("opened").toBool());
+    const auto approximated = measurement->toGpx();
+    QVERIFY(approximated);
+    const auto matchedSegment = approximated->tracks.first()->segments.first();
+    const auto matchedControls = approximated->routes.first()->points;
+    QCOMPARE(matchedControls.size(), 3);
+    int previousIndex = -1;
+    for (const auto &control : matchedControls) {
+        const auto index = control->getValues().value(QStringLiteral("trkpt_idx")).toInt();
+        QVERIFY(index >= previousIndex && index < matchedSegment->points.size());
+        previousIndex = index;
+    }
+    QCOMPARE(previousIndex, matchedSegment->points.size() - 1);
+    for (const auto &part : matchedSegment->routeSegments) {
+        QVERIFY(part->startTrackPointIndex.toInt() >= 0);
+        QVERIFY(part->startTrackPointIndex.toInt() + part->length.toInt() <= matchedSegment->points.size());
+    }
+    const QTemporaryDir savedDirectory;
+    QVERIFY(savedDirectory.isValid());
+    Tracks savedTracks(savedDirectory.path());
+    QVERIFY2(savedTracks.saveRoute(*approximated, QStringLiteral("Approximated copy"), true),
+             qPrintable(savedTracks.error()));
+    const auto savedApproximation = savedTracks.document(0);
+    QVERIFY(savedApproximation);
+    QCOMPARE(savedApproximation->routes.first()->points.size(), 3);
+    QVERIFY(!savedApproximation->tracks.first()->segments.first()->routeSegments.isEmpty());
+    MeasureRoute reopenedApproximation;
+    QVERIFY(reopenedApproximation.load(*savedApproximation));
+    QCOMPARE(reopenedApproximation.points().size(), 3);
+    QVERIFY(!reopenedApproximation.calculating());
+    QVERIFY2(reopenedApproximation.routingError().isEmpty(), qPrintable(reopenedApproximation.routingError()));
+    const auto reopenedPaths = reopenedApproximation.paths();
+    const auto approximatedPaths = measurement->paths();
+    QCOMPARE(reopenedPaths.size(), approximatedPaths.size());
+    // The native GPX writer serializes coordinates to seven decimal places.
+    constexpr double coordinateTolerance = 5.00001e-8;
+    for (qsizetype pathIndex = 0; pathIndex < approximatedPaths.size(); ++pathIndex) {
+        const auto reopenedPath = reopenedPaths.at(pathIndex).toList();
+        const auto originalPath = approximatedPaths.at(pathIndex).toList();
+        QCOMPARE(reopenedPath.size(), originalPath.size());
+        for (qsizetype pointIndex = 0; pointIndex < originalPath.size(); ++pointIndex) {
+            const auto reopenedPoint = reopenedPath.at(pointIndex).toPointF();
+            const auto originalPoint = originalPath.at(pointIndex).toPointF();
+            QVERIFY(qAbs(reopenedPoint.x() - originalPoint.x()) <= coordinateTolerance);
+            QVERIFY(qAbs(reopenedPoint.y() - originalPoint.y()) <= coordinateTolerance);
+        }
+    }
+    const auto roundTrip = reopenedApproximation.toGpx();
+    QVERIFY(roundTrip);
+    QVERIFY(!roundTrip->tracks.first()->segments.first()->routeSegments.isEmpty());
+    QCOMPARE(roundTrip->routes.first()->points.size(), 3);
+    // A plain segment before an embedded route must not shift its controls.
+    // GPX files in the wild may omit the empty route for the plain segment.
+    auto mixedDocument = std::const_pointer_cast<OsmAnd::GpxDocument>(savedApproximation);
+    auto plain = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    auto plainPoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    plainPoint->position = {56.9, 24.1};
+    plain->points.append(plainPoint);
+    mixedDocument->tracks.first()->segments.prepend(plain);
+    MeasureRoute compactMixed;
+    QVERIFY(compactMixed.load(*mixedDocument));
+    QCOMPARE(compactMixed.points().size(), 4);
+    QCOMPARE(compactMixed.paths().at(1), reopenedPaths.first());
+    MeasureRoute selectedMixed;
+    QVERIFY(selectedMixed.load(*mixedDocument, 1));
+    QCOMPARE(selectedMixed.paths().first(), reopenedPaths.first());
+    mixedDocument->routes.prepend(std::make_shared<OsmAnd::GpxDocument::Route>());
+    MeasureRoute alignedMixed;
+    QVERIFY(alignedMixed.load(*mixedDocument));
+    QCOMPARE(alignedMixed.points().size(), 4);
+    QCOMPARE(alignedMixed.paths().at(1), reopenedPaths.first());
+    mixedDocument->routes.removeFirst();
+    mixedDocument->tracks.first()->segments.removeFirst();
+    const QTemporaryDir secondDirectory;
+    QVERIFY(secondDirectory.isValid());
+    Tracks secondTracks(secondDirectory.path());
+    QVERIFY(secondTracks.saveRoute(*roundTrip, QStringLiteral("Second copy"), true));
+    const auto secondDocument = secondTracks.document(0);
+    QVERIFY(secondDocument);
+    MeasureRoute twiceReopened;
+    QVERIFY(twiceReopened.load(*secondDocument));
+    QVERIFY(twiceReopened.routingError().isEmpty());
+    QCOMPARE(twiceReopened.paths(), reopenedApproximation.paths());
+    const auto secondSegment = secondDocument->tracks.first()->segments.first();
+    QCOMPARE(secondSegment->routeSegments.size(), savedApproximation->tracks.first()->segments.first()->routeSegments.size());
+    QCOMPARE(secondSegment->routeTypes.size(), savedApproximation->tracks.first()->segments.first()->routeTypes.size());
+    // Editing another segment must not discard this segment's embedded route.
+    auto multi = std::const_pointer_cast<OsmAnd::GpxDocument>(savedApproximation);
+    auto extra = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    auto extraPoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    extraPoint->position = {56.9, 24.1};
+    extra->points.append(extraPoint);
+    multi->tracks.first()->segments.append(extra);
+    MeasureRoute mixedSegments;
+    QVERIFY(mixedSegments.load(*multi));
+    const auto routedPath = mixedSegments.paths().first();
+    QVERIFY(mixedSegments.movePoint(3, {24.11, 56.9}));
+    QVERIFY(mixedSegments.routingError().isEmpty());
+    QCOMPARE(mixedSegments.paths().first(), routedPath);
+    QVERIFY(mixedSegments.toGpx());
+    QVERIFY(mixedSegments.undo());
+    QVERIFY(mixedSegments.redo());
+    QCOMPARE(mixedSegments.paths().first(), routedPath);
+    multi->tracks.first()->segments.removeLast();
+    for (qsizetype i = 0; i < secondSegment->routeSegments.size(); ++i) {
+        const auto a = savedApproximation->tracks.first()->segments.first()->routeSegments.at(i);
+        const auto b = secondSegment->routeSegments.at(i);
+        QCOMPARE(b->startTrackPointIndex, a->startTrackPointIndex);
+        QCOMPARE(b->length, a->length);
+        QCOMPARE(b->turnType, a->turnType);
+        QCOMPARE(b->types, a->types);
+    }
+    reopenedApproximation.setRoutingMaps({fixture});
+    QVERIFY(reopenedApproximation.movePoint(1, {24.1641, 56.9251}));
+    QTRY_VERIFY_WITH_TIMEOUT(!reopenedApproximation.calculating(), 30000);
+    QVERIFY2(reopenedApproximation.routingError().isEmpty(), qPrintable(reopenedApproximation.routingError()));
+    QVERIFY(reopenedApproximation.paths() != reopenedPaths);
+    QVERIFY(reopenedApproximation.undo());
+    QVERIFY(reopenedApproximation.routingError().isEmpty());
+    QCOMPARE(reopenedApproximation.paths(), reopenedPaths);
+
+    // Broken segment lengths must not be trusted as an embedded route either.
+    auto mutableDocument = std::const_pointer_cast<OsmAnd::GpxDocument>(secondDocument);
+    auto damagedSegment = mutableDocument->tracks.first()->segments.first().shared_ptr();
+    const auto originalLength = damagedSegment->routeSegments.first()->length;
+    damagedSegment->routeSegments.first()->length = QStringLiteral("999999");
+    MeasureRoute damagedBundle;
+    QVERIFY(damagedBundle.load(*mutableDocument));
+    QVERIFY(!damagedBundle.routingError().isEmpty());
+    damagedSegment->routeSegments.first()->length = originalLength;
+
+    // Broken control indices fall back to routing the control points.
+    auto damagedControl = mutableDocument->routes.first()->points[1].shared_ptr();
+    auto badIndex = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+    badIndex->name = QStringLiteral("trkpt_idx");
+    badIndex->value = QStringLiteral("999999");
+    damagedControl->removeExtension(QStringLiteral("trkpt_idx"));
+    damagedControl->addExtension(badIndex);
+    MeasureRoute damaged;
+    QVERIFY(damaged.load(*mutableDocument));
+    QVERIFY(!damaged.routingError().isEmpty()); // Falls back to routing without a map.
+    damaged.setRoutingMaps({fixture});
+    QTRY_VERIFY_WITH_TIMEOUT(!damaged.calculating(), 30000);
+    QVERIFY2(damaged.routingError().isEmpty(), qPrintable(damaged.routingError()));
+    QVERIFY(damaged.toGpx());
+
+    damagedSegment->routeSegments.clear();
+    MeasureRoute missingMetadata;
+    QVERIFY(missingMetadata.load(*mutableDocument));
+    QVERIFY(missingMetadata.routingError().isEmpty());
+    QCOMPARE(missingMetadata.points().size(), damagedSegment->points.size());
+    const auto followed = RouteProvider::followTrack({approximated}, {fixture}, QStringLiteral("car"), {});
+    QVERIFY2(followed.error.isEmpty(), qPrintable(followed.error));
+    QVERIFY(measurement->undo());
+    QCOMPARE(measurement->paths(), originalPaths);
+    // Cancellation never changes the control points and retry starts a fresh calculation.
+    QVERIFY(measurement->setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
+    QVERIFY(measurement->calculating());
+    measurement->cancelRouting();
+    QVERIFY(!measurement->calculating());
+    QVERIFY(!measurement->routingError().isEmpty());
+    QCOMPARE(measurement->points(), originalPoints);
+    QVERIFY(!measurement->toGpx());
+    measurement->retryRouting();
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 30000);
+    QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
+    QVERIFY(measurement->undo());
+    QCOMPARE(measurement->paths(), originalPaths);
+    tap(item("measurementRouting"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("measurementRoutingDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("measurementRouteProfile") && item("measurementRouteScope") && item("applyMeasurementRouting"));
+    QVERIFY(item("measurementRouteProfile")->setProperty("currentIndex", 1));
+    QVERIFY(item("measurementRouteScope")->setProperty("currentIndex", 2));
+    waitForLayers(window);
+    tap(item("applyMeasurementRouting"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 8000);
+    QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
+    QCOMPARE(measurement->points().size(), 3);
+    QVERIFY(measurement->paths().constFirst().toList().size() > 5);
+    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(220, 101, 50)));
+    saveScreenshot(window, QStringLiteral("phone-snapped-measurement.png"));
+
+    QVERIFY2(map->saveMeasurement(measurement, QStringLiteral("Mixed route")).isEmpty(),
+             qPrintable(tracks.error()));
+    const auto document = tracks.document(0);
+    QVERIFY(document);
+    QCOMPARE(document->creator, QStringLiteral("OsmAndRouterV2"));
+    QCOMPARE(document->tracks.constFirst()->segments.size(), 1);
+    const auto segment = document->tracks.constFirst()->segments.constFirst();
+    QVERIFY(segment->points.size() > 5 && !segment->routeTypes.isEmpty());
+    QCOMPARE(document->routes.size(), 1);
+    const auto controls = document->routes.constFirst()->points;
+    QCOMPARE(controls.size(), 3);
+    QCOMPARE(controls.at(0)->getValues().value(QStringLiteral("profile")).toString(), QStringLiteral("car"));
+    QVERIFY(!controls.at(1)->getValues().contains(QStringLiteral("profile")));
+    QCOMPARE(controls.at(2)->getValues().value(QStringLiteral("trkpt_idx")).toInt(), segment->points.size() - 1);
+    for (const auto &part : segment->routeSegments) {
+        QVERIFY(part->startTrackPointIndex.toInt() >= 0);
+        QVERIFY(part->startTrackPointIndex.toInt() + part->length.toInt() <= segment->points.size());
+    }
+    const auto live = RouteProvider::followTrack({measurement->toGpx()}, {fixture}, QStringLiteral("car"), {});
+    const auto reopened = RouteProvider::followTrack({document}, {fixture}, QStringLiteral("car"), {});
+    QVERIFY(live.error.isEmpty() && reopened.error.isEmpty());
+    QVERIFY(!reopened.steps.isEmpty());
+    QCOMPARE(live.steps.size(), reopened.steps.size());
+    for (qsizetype i = 0; i < live.steps.size(); ++i) {
+        QCOMPARE(live.steps.at(i).turn, reopened.steps.at(i).turn);
+        QCOMPARE(live.steps.at(i).pointIndex, reopened.steps.at(i).pointIndex);
+    }
+
+    QVERIFY(map->loadMeasurement(0, -1, -1, measurement));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 8000);
+    QCOMPARE(measurement->points().size(), 3);
+    QVERIFY(!measurement->canUndo());
+    QVERIFY(measurement->movePoint(1, {24.15, 56.96}));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 8000);
+    QVERIFY(!measurement->routingError().isEmpty());
+    QVERIFY(!item("saveMeasurement")->isEnabled());
+    QVERIFY(!map->navigateMeasurement(measurement));
+    QVERIFY(measurement->undo());
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 8000);
+    QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
+    QVERIFY(map->navigateMeasurement(measurement));
+    QVERIFY(map->routePlanner()->followingTrack());
+    QTRY_COMPARE(map->routePlanner()->state(), RoutePlanner::Ready);
+}
+
+void MapViewTest::savesMeasuredRouteWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.path());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(map && measurement);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    map->restoreMaps({fixture}, {24.159547, 56.92607}, 17);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("measureRoutePanel") && item("measureRoutePanel")->isVisible());
+    window->grabWindow();
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(measurement->points().size(), 1);
+    tap(map->mapToScene({240, 295}).toPoint());
+    QTRY_COMPARE(measurement->points().size(), 2);
+    QVERIFY(measurement->distanceMeters() > 0);
+    QVERIFY(item("undoMeasureRoute") && item("redoMeasureRoute"));
+    tap(sceneCenter(item("undoMeasureRoute")));
+    QTRY_COMPARE(measurement->points().size(), 1);
+    tap(sceneCenter(item("redoMeasureRoute")));
+    QTRY_COMPARE(measurement->points().size(), 2);
+    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(220, 101, 50)));
+    saveScreenshot(window, QStringLiteral("phone-measure-route.png"));
+    QVERIFY(item("saveMeasurement"));
+    QVERIFY(item("approximateMeasurement"));
+    tap(sceneCenter(item("approximateMeasurement")));
+    auto *approximationDialog = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
+    QVERIFY(approximationDialog);
+    QTRY_VERIFY(approximationDialog->property("opened").toBool());
+    QTRY_VERIFY(item("previewApproximation") && item("previewApproximation")->isVisible());
+    tap(sceneCenter(item("previewApproximation")));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 8000);
+    QVERIFY(!measurement->approximationError().isEmpty());
+    QVERIFY(!measurement->approximationPreview());
+    tap(sceneCenter(item("cancelApproximation")));
+    QTRY_VERIFY(!approximationDialog->property("opened").toBool());
+    QCOMPARE(measurement->points().size(), 2);
+    tap(sceneCenter(item("saveMeasurement")));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("saveMeasurementDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    window->grabWindow();
+    QVERIFY(item("measurementTrackName") && item("confirmSaveMeasurement"));
+    QVERIFY(item("measurementTrackName")->setProperty("text", QStringLiteral("Measured walk")));
+    const auto points = measurement->points();
+    tap(sceneCenter(item("confirmSaveMeasurement")));
+    QTRY_COMPARE(tracks.rowCount(), 1);
+    QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
+    QCOMPARE(tracks.name(0), QStringLiteral("Measured walk"));
+    const auto document = tracks.document(0);
+    QVERIFY(document && document->tracks.size() == 1);
+    const auto track = document->tracks.first();
+    QCOMPARE(track->segments.size(), 1);
+    const auto saved = track->segments.first()->points;
+    QCOMPARE(saved.size(), points.size());
+    for (qsizetype i = 0; i < saved.size(); ++i) {
+        const auto position = saved.at(i)->position;
+        const QPointF point(position.longitude, position.latitude);
+        QVERIFY(QLineF(point, points.at(i).toPointF()).length() < 1e-7);
+    }
+
+    auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(tracksAction && QMetaObject::invokeMethod(tracksAction, "trigger"));
+    QTRY_VERIFY(item("trackEntry"));
+    waitForLayers(window);
+    tap(item("trackEntry")->mapToScene({40, item("trackEntry")->height() / 2}).toPoint());
+    QTRY_VERIFY(item("trackOverviewPage"));
+    auto *edit = window->findChild<QObject *>(QStringLiteral("editTrackGeometryAction"));
+    QVERIFY(edit && edit->property("enabled").toBool() && QMetaObject::invokeMethod(edit, "trigger"));
+    QTRY_VERIFY(item("measureRoutePanel")->isVisible());
+    QCOMPARE(measurement->points().size(), 2);
+    QCOMPARE(measurement->paths().size(), 1);
+    QVERIFY(!measurement->canUndo());
+    QVERIFY(!map->loadMeasurement(0, 3, -1, measurement));
+    using Gpx = OsmAnd::GpxDocument;
+    Gpx twoSegments;
+    twoSegments.metadata = std::make_shared<Gpx::Metadata>();
+    twoSegments.metadata->name = QStringLiteral("Survey name");
+    twoSegments.metadata->description = QStringLiteral("Imported survey");
+    const auto rootExtension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+    rootExtension->name = QStringLiteral("survey_source");
+    rootExtension->value = QStringLiteral("field");
+    twoSegments.addExtension(rootExtension);
+    const auto landmark = std::make_shared<Gpx::WptPt>();
+    landmark->position = {59.43, 24.74};
+    landmark->name = QStringLiteral("Bench");
+    landmark->type = QStringLiteral("Rest stops");
+    twoSegments.points.append(landmark);
+    const auto twoSegmentTrack = std::make_shared<Gpx::Track>();
+    const auto first = std::make_shared<Gpx::TrkSegment>();
+    first->points = saved;
+    twoSegmentTrack->segments.append(first);
+    const auto second = std::make_shared<Gpx::TrkSegment>();
+    auto waypoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    waypoint->position = {59.43, 24.74};
+    waypoint->timestamp = QDateTime::fromString(QStringLiteral("2026-03-04T10:11:12Z"), Qt::ISODate);
+    waypoint->elevation = 88.4;
+    const auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+    extension->name = QStringLiteral("colour_note");
+    extension->value = QStringLiteral("Blue");
+    waypoint->addExtension(extension);
+    second->points.append(waypoint);
+    twoSegmentTrack->segments.append(second);
+    twoSegments.tracks.append(twoSegmentTrack);
+    QVERIFY(measurement->load(twoSegments));
+    const auto paths = measurement->paths();
+    QCOMPARE(paths.size(), 2);
+    QVERIFY(measurement->distanceMeters() < 2000);
+    QVERIFY(measurement->reverse());
+    QCOMPARE(measurement->paths().first().toList(), paths.last().toList());
+    QVERIFY(measurement->undo());
+    QCOMPARE(measurement->paths(), paths);
+    QVERIFY(measurement->movePoint(2, {24.75, 59.44}));
+    QVERIFY(!map->saveMeasurement(measurement, QStringLiteral("Measured walk")).isEmpty());
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(map->saveMeasurement(measurement, QStringLiteral("Two segments")).isEmpty());
+    const auto split = tracks.document(tracks.name(0) == QStringLiteral("Two segments") ? 0 : 1);
+    QVERIFY(split);
+    QCOMPARE(split->tracks.first()->segments.size(), 2);
+    const auto moved = split->tracks.first()->segments.last()->points.first();
+    QCOMPARE(moved->position.longitude, 24.75);
+    QCOMPARE(moved->position.latitude, 59.44);
+    QCOMPARE(moved->timestamp, waypoint->timestamp);
+    QCOMPARE(moved->elevation, 88.4);
+    QCOMPARE(moved->getValues().value(QStringLiteral("colour_note")).toString(), QStringLiteral("Blue"));
+    QCOMPARE(waypoint->position.longitude, 24.74);
+    QVERIFY(split->metadata);
+    QCOMPARE(split->metadata->name, QStringLiteral("Survey name"));
+    QCOMPARE(split->metadata->description, QStringLiteral("Imported survey"));
+    QCOMPARE(split->getValues().value(QStringLiteral("survey_source")).toString(), QStringLiteral("field"));
+    QCOMPARE(split->points.size(), 1);
+    QCOMPARE(split->points.first()->name, QStringLiteral("Bench"));
+    QCOMPARE(split->points.first()->type, QStringLiteral("Rest stops"));
+    measurement->reset();
+    QVERIFY(measurement->append({24.1, 56.9}));
+    QVERIFY(measurement->toGpx()->points.isEmpty());
+}

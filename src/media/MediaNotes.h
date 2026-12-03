@@ -1,0 +1,98 @@
+#pragma once
+
+#include <QDateTime>
+#include <QObject>
+#include <QPointF>
+#include <QQmlEngine>
+#include <QUrl>
+#include <QVariantList>
+
+#include <optional>
+
+class ApplicationProfiles;
+class Favorites;
+class QSettings;
+
+class MediaNotes final : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Media notes are created by the application")
+    Q_PROPERTY(QVariantList notes READ notes NOTIFY notesChanged FINAL)
+    Q_PROPERTY(bool showOnMap READ showOnMap WRITE setShowOnMap NOTIFY showOnMapChanged FINAL)
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
+    Q_PROPERTY(int sortMode READ sortMode WRITE setSortMode NOTIFY sortModeChanged FINAL)
+    Q_PROPERTY(bool grouped READ grouped WRITE setGrouped NOTIFY groupedChanged FINAL)
+
+public:
+    static constexpr int MinimumZoom = 10;
+    enum SortMode { NameAscending, NameDescending, LastModified, SizeDescending, SizeAscending };
+    Q_ENUM(SortMode)
+
+    struct Pin {
+        QString id;
+        QPointF location;
+    };
+
+    MediaNotes(const QString &directory, QSettings &settings, ApplicationProfiles &profiles);
+    QVariantList notes() const;
+    QList<Pin> pins() const;
+    bool showOnMap() const { return m_showOnMap; }
+    void setShowOnMap(bool show);
+    QString error() const { return m_error; }
+    int sortMode() const { return m_sortMode; }
+    void setSortMode(int mode);
+    bool grouped() const { return m_grouped; }
+    void setGrouped(bool grouped);
+    void setFavorites(Favorites *favorites) { m_favorites = favorites; }
+
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE bool importFile(const QUrl &source);
+    Q_INVOKABLE bool openFile(const QString &id);
+    Q_INVOKABLE QUrl localUrl(const QString &id);
+    Q_INVOKABLE bool saveCopy(const QString &id, const QUrl &destination);
+    Q_INVOKABLE bool shareNotes(const QStringList &ids);
+    Q_INVOKABLE bool attachToFavorite(const QString &id, int row, const QVariantMap &original);
+    Q_INVOKABLE QString renameNote(const QString &id, const QString &description);
+    Q_INVOKABLE bool removeNote(const QString &id);
+    Q_INVOKABLE QVariantMap details(const QString &id) const;
+
+signals:
+    void notesChanged();
+    void showOnMapChanged();
+    void errorChanged();
+    void sortModeChanged();
+    void groupedChanged();
+
+private:
+    friend class MediaCapture;
+
+    struct Note {
+        QString id;
+        QString title;
+        QString description;
+        QString type;
+        QString icon;
+        QDateTime modified;
+        qint64 size;
+        std::optional<QPointF> location;
+        QVariantMap details() const;
+        bool operator==(const Note &other) const;
+    };
+    bool fail(const QString &message);
+    QString notePath(const QString &id);
+    QString saveCapture(const QString &recording, const QPointF &location);
+    void setError(const QString &message);
+    QString visibilityKey() const;
+    void loadVisibility();
+
+    QString m_directory;
+    QSettings &m_settings;
+    Favorites *m_favorites = nullptr;
+    ApplicationProfiles &m_profiles;
+    QList<Note> m_notes;
+    bool m_showOnMap = true;
+    int m_sortMode = NameAscending;
+    bool m_grouped = false;
+    QString m_error;
+};

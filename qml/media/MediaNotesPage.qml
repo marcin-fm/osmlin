@@ -1,0 +1,508 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import QtMultimedia
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "mediaNotesPage"
+
+    required property MediaNotes mediaNotes
+    property var favorites
+    property string noteId: ""
+    property bool selecting: false
+    property var selectedIds: []
+    readonly property bool grouped: mediaNotes.grouped
+    function toggleSelection(id) {
+        selectedIds = selectedIds.includes(id) ? selectedIds.filter(item => item !== id)
+                                                : selectedIds.concat([id])
+    }
+    readonly property var note: {
+        // Keep the detail view current after a refresh.
+        const items = mediaNotes.notes
+        return noteId.length ? items.find(item => item.id === noteId) : undefined
+    }
+
+    signal closeRequested
+    signal mapRequested(point location)
+
+    title: qsTr("Audio/video notes")
+    actions: [
+        Kirigami.Action {
+            text: qsTr("Back to map")
+            icon.name: "go-previous"
+            onTriggered: page.closeRequested()
+        },
+        Kirigami.Action {
+            text: qsTr("Refresh")
+            icon.name: "view-refresh"
+            onTriggered: page.mediaNotes.refresh()
+        }
+    ]
+
+    Component.onCompleted: mediaNotes.refresh()
+    onNoteIdChanged: player.source = ""
+    onVisibleChanged: {
+        if (!visible)
+            player.source = ""
+    }
+
+    MediaPlayer {
+        id: player
+        audioOutput: AudioOutput {}
+        videoOutput: videoPreview
+    }
+
+    QQC.Dialog {
+        id: attachDialog
+        objectName: "attachMediaFavoriteDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Attach to favorite")
+        property var targets: []
+        onOpened: targets = page.favorites ? page.favorites.mediaAttachmentTargets() : []
+        contentItem: ColumnLayout {
+            QQC.Label {
+                visible: attachDialog.targets.length === 0
+                text: qsTr("No favorites available.")
+            }
+            QQC.ComboBox {
+                id: favoritePicker
+                objectName: "mediaFavoritePicker"
+                Layout.fillWidth: true
+                model: attachDialog.targets.map(target => target.name + (target.group ? " · " + target.group : ""))
+                visible: model.length > 0
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: page.mediaNotes.error
+                type: Kirigami.MessageType.Error
+            }
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            onRejected: attachDialog.reject()
+            QQC.Button {
+                objectName: "confirmAttachMediaFavorite"
+                text: qsTr("Attach")
+                enabled: favoritePicker.currentIndex >= 0
+                onClicked: {
+                    const target = attachDialog.targets[favoritePicker.currentIndex]
+                    const original = Object.assign({}, target)
+                    delete original.row
+                    if (page.mediaNotes.attachToFavorite(page.noteId, target.row, original))
+                        attachDialog.close()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: deleteSelectionDialog
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Delete selected notes?")
+        contentItem: QQC.Label {
+            text: qsTr("Delete %1 selected media notes?").arg(page.selectedIds.length)
+            wrapMode: Text.Wrap
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            onRejected: deleteSelectionDialog.reject()
+            QQC.Button {
+                objectName: "confirmDeleteMediaSelection"
+                text: qsTr("Delete")
+                onClicked: {
+                    const failed = []
+                    for (const id of page.selectedIds) {
+                        if (!page.mediaNotes.removeNote(id))
+                            failed.push(id)
+                    }
+                    page.selectedIds = failed
+                    if (!failed.length)
+                        page.selecting = false
+                    deleteSelectionDialog.close()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: renameDialog
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 22)
+        modal: true
+        focus: true
+        title: qsTr("Rename media note")
+        onOpened: {
+            description.text = page.note?.description ?? ""
+            description.forceActiveFocus()
+            description.selectAll()
+        }
+
+        function rename() {
+            const id = page.mediaNotes.renameNote(page.noteId, description.text)
+            if (id.length) {
+                page.noteId = id
+                close()
+            }
+        }
+
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: description
+            objectName: "mediaNoteDescription"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Name")
+                Accessible.name: placeholderText
+                onAccepted: renameDialog.rename()
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: text.length > 0
+                text: page.mediaNotes.error
+            }
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            onRejected: renameDialog.reject()
+            QQC.Button {
+                objectName: "confirmMediaNoteRename"
+                text: qsTr("Rename")
+                onClicked: renameDialog.rename()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: deleteDialog
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Delete media note?")
+        contentItem: QQC.Label {
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: qsTr("Delete “%1” from the media notes library?").arg(page.note?.title ?? "")
+        }
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            onRejected: deleteDialog.reject()
+            QQC.Button {
+                objectName: "confirmMediaNoteDelete"
+                text: qsTr("Delete")
+                onClicked: {
+                    player.source = ""
+                    if (page.mediaNotes.removeNote(page.noteId))
+                        page.noteId = ""
+                    deleteDialog.close()
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: importPicker
+        objectName: "importMediaNotePicker"
+        title: qsTr("Import a photo, audio, or video note")
+        onAccepted: page.mediaNotes.importFile(selectedFile)
+    }
+
+    FileDialog {
+        id: saveCopyPicker
+        objectName: "saveMediaNotePicker"
+        title: qsTr("Save a copy of the media note")
+        fileMode: FileDialog.SaveFile
+        onAccepted: page.mediaNotes.saveCopy(page.noteId, selectedFile)
+    }
+
+    ColumnLayout {
+        spacing: Kirigami.Units.largeSpacing
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Error
+            visible: text.length > 0
+            text: page.mediaNotes.error
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: page.noteId.length > 0
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 2
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: page.note?.title ?? qsTr("Note unavailable")
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: page.note ? Qt.formatDateTime(page.note.modified, Locale.ShortFormat) : ""
+            }
+            QQC.Label {
+                objectName: "mediaNoteDetails"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: page.note ? qsTr("%1 · %2 bytes").arg(page.note.type).arg(page.note.size) : ""
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: page.note?.hasLocation ?? false
+                text: visible ? qsTr("Latitude: %1, Longitude: %2")
+                    .arg(page.note.location.y.toFixed(5)).arg(page.note.location.x.toFixed(5)) : ""
+            }
+            Image {
+                objectName: "mediaNotePhotoPreview"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 12
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: false
+                visible: page.note?.type === "Photo"
+                source: visible ? page.mediaNotes.localUrl(page.noteId) : ""
+            }
+            VideoOutput {
+                id: videoPreview
+                objectName: "mediaNoteVideoPreview"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 12
+                fillMode: VideoOutput.PreserveAspectFit
+                visible: page.note?.type === "Video"
+            }
+            QQC.Button {
+                objectName: "openMediaNote"
+                visible: page.note !== undefined
+                text: page.note?.type !== "Photo"
+                    ? (player.playbackState === MediaPlayer.PlayingState ? qsTr("Pause") : qsTr("Play"))
+                    : qsTr("Open file")
+                icon.name: page.note?.icon ?? ""
+                onClicked: {
+                    if (page.note?.type === "Photo") {
+                        page.mediaNotes.openFile(page.noteId)
+                    } else if (player.playbackState === MediaPlayer.PlayingState) {
+                        player.pause()
+                    } else {
+                        if (player.source.toString().length === 0)
+                            player.source = page.mediaNotes.localUrl(page.noteId)
+                        if (player.source.toString().length > 0)
+                            player.play()
+                    }
+                }
+            }
+            QQC.Slider {
+                objectName: "mediaNoteSeek"
+                Layout.fillWidth: true
+                visible: page.note !== undefined && page.note.type !== "Photo"
+                enabled: player.seekable && player.duration > 0
+                from: 0
+                to: Math.max(1, player.duration)
+                value: player.position
+                onMoved: player.position = value
+                Accessible.name: qsTr("Seek media")
+            }
+            QQC.Label {
+                visible: page.note !== undefined && page.note.type !== "Photo"
+                text: {
+                    function clock(ms) {
+                        const seconds = Math.floor(ms / 1000)
+                        return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+                    }
+                    return clock(player.position) + " / " + clock(player.duration)
+                }
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: player.error !== MediaPlayer.NoError && player.source.toString().length > 0
+                text: player.errorString
+            }
+            QQC.Button {
+                objectName: "saveMediaNoteCopy"
+                visible: page.note !== undefined
+                text: qsTr("Save a copy…")
+                icon.name: "document-save-as"
+                onClicked: {
+                    saveCopyPicker.selectedFile = page.mediaNotes.localUrl(page.noteId)
+                    saveCopyPicker.open()
+                }
+            }
+            QQC.Button {
+                objectName: "shareMediaNote"
+                visible: page.note !== undefined
+                text: qsTr("Share by email…")
+                onClicked: page.mediaNotes.shareNotes([page.noteId])
+            }
+            QQC.Button {
+                objectName: "attachMediaFavorite"
+                visible: page.note !== undefined
+                text: qsTr("Attach to favorite…")
+                enabled: !!page.favorites
+                onClicked: attachDialog.open()
+            }
+            QQC.Button {
+                text: qsTr("Attach to track")
+                enabled: false
+                visible: page.note !== undefined
+            }
+            QQC.Button {
+                objectName: "renameMediaNote"
+                visible: page.note !== undefined
+                text: qsTr("Rename")
+                icon.name: "edit-rename"
+                onClicked: renameDialog.open()
+            }
+            QQC.Button {
+                objectName: "deleteMediaNote"
+                visible: page.note !== undefined
+                text: qsTr("Delete")
+                icon.name: "edit-delete"
+                onClicked: deleteDialog.open()
+            }
+            QQC.Button {
+                objectName: "showMediaNoteOnMap"
+                visible: page.note?.hasLocation ?? false
+                text: qsTr("Show on map")
+                icon.name: "map-globe"
+                onClicked: page.mapRequested(page.note.location)
+            }
+            QQC.Button {
+                text: qsTr("All notes")
+                onClicked: page.noteId = ""
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: page.noteId.length === 0
+
+            QQC.Switch {
+                objectName: "showMediaNotes"
+                text: qsTr("Show notes on map")
+                checked: page.mediaNotes.showOnMap
+                onToggled: page.mediaNotes.showOnMap = checked
+            }
+
+            QQC.ComboBox {
+                objectName: "mediaNotesSort"
+                Layout.fillWidth: true
+                model: [qsTr("Name A–Z"), qsTr("Name Z–A"), qsTr("Last modified"),
+                        qsTr("Size: large to small"), qsTr("Size: small to large")]
+                currentIndex: page.mediaNotes.sortMode
+                onActivated: page.mediaNotes.sortMode = currentIndex
+                Accessible.name: qsTr("Sort media notes")
+            }
+
+            QQC.Button {
+                objectName: "importMediaNote"
+                text: qsTr("Import media note…")
+                icon.name: "document-open"
+                onClicked: importPicker.open()
+            }
+            QQC.Switch {
+                objectName: "groupMediaNotes"
+                text: qsTr("Group by media type")
+                checked: page.grouped
+                onToggled: page.mediaNotes.grouped = checked
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                QQC.Button {
+                    objectName: "selectMediaNotes"
+                    text: page.selecting ? qsTr("Cancel selection") : qsTr("Select")
+                    onClicked: {
+                        page.selecting = !page.selecting
+                        page.selectedIds = []
+                    }
+                }
+                QQC.Button {
+                    objectName: "selectAllMediaNotes"
+                    visible: page.selecting
+                    text: qsTr("Select all")
+                    onClicked: page.selectedIds = page.mediaNotes.notes.map(note => note.id)
+                }
+                QQC.Button {
+                    objectName: "shareMediaSelection"
+                    visible: page.selecting
+                    enabled: page.selectedIds.length > 0
+                    text: qsTr("Share by email…")
+                    onClicked: {
+                        if (page.mediaNotes.shareNotes(page.selectedIds)) {
+                            page.selectedIds = []
+                            page.selecting = false
+                        }
+                    }
+                }
+                QQC.Button {
+                    objectName: "deleteMediaSelection"
+                    visible: page.selecting
+                    enabled: page.selectedIds.length > 0
+                    text: qsTr("Delete")
+                    onClicked: deleteSelectionDialog.open()
+                }
+            }
+
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: page.mediaNotes.notes.length === 0
+                wrapMode: Text.Wrap
+                text: qsTr("No audio, video, or photo notes.")
+            }
+
+            Repeater {
+                model: page.grouped ? ["Photo", "Audio", "Video"] : [""]
+                delegate: ColumnLayout {
+                    id: mediaGroup
+                    required property string modelData
+                    Layout.fillWidth: true
+                    readonly property var entries: page.mediaNotes.notes.filter(
+                        note => !modelData.length || note.type === modelData)
+                    QQC.Label {
+                        visible: mediaGroup.modelData.length > 0 && mediaGroup.entries.length > 0
+                        text: mediaGroup.modelData
+                        font.bold: true
+                    }
+                    Repeater {
+                        model: mediaGroup.entries
+                        delegate: QQC.ItemDelegate {
+                    id: noteRow
+                    required property int index
+                    required property var modelData
+                    objectName: "mediaNote-" + index
+                    Layout.fillWidth: true
+                    contentItem: QQC.Label {
+                        text: noteRow.text
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    text: (page.selecting ? (page.selectedIds.includes(modelData.id) ? "☑ " : "☐ ") : "") + modelData.title
+                    icon.name: modelData.icon
+                    onClicked: {
+                        if (page.selecting)
+                            page.toggleSelection(modelData.id)
+                        else
+                            page.noteId = modelData.id
+                    }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

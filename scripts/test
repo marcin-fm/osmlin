@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""Discover and run osmlin tests with the appropriate private environment."""
+
+import argparse
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+SOURCE_CASE = re.compile(r"^void MapViewTest::(\w+)\(", re.MULTILINE)
+FIXTURES = {}
+for cases, variables in (
+    (("matchesDownloadedMapBoundaries", "weatherRealRegionManifest", "togglesDownloadedMapBoundariesWithTouch"),
+     ("OSMLIN_REGIONS_FILE",)),
+    (("readsOfflineArticleWithTouch",), ("OSMLIN_TEST_WIKIPEDIA", "OSMLIN_TEST_MONACO")),
+    (("groupsTracksByNearestCity", "opensNearestCityGroupWithTouch", "routesWithFastCoverage"),
+     ("OSMLIN_TEST_MONACO",)),
+    (("rendersOfflineContourLines",), ("OSMLIN_TEST_MONACO", "OSMLIN_TEST_CONTOURS")),
+):
+    FIXTURES.update(dict.fromkeys(cases, variables))
+
+AUDIO_CASE = "recordsSyntheticAudioNoteWithTouch"
+OAUTH_SKIP = "Qt NetworkAuth 6.9 or later is unavailable."
+OAUTH_CASES = {
+    "signsInToOsmAndPublishesEdits", "publishesOsmPoiDrafts", "publishesOsmPoiWithTouch",
+    "uploadsOsmGpxTraces", "uploadsOsmGpxWithTouch",
+}
+
+
+@dataclass(frozen=True)
+class Suite:
+    name: str
+    command: list
+    labels: set
+
+
+@dataclass(frozen=True)
+class Case:
+    suite: Suite
+    feature: str
+    selector: str
+
+    @property
+    def function(self):
+        return self.selector.partition(":")[0]
+
+
+def private_environment(directory, runtime):
+    directory.mkdir()
+    env = os.environ.copy()
+    for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DBUS_SESSION_BUS_ADDRESS",
+                "PULSE_SERVER", "PULSE_SOURCE", "PULSE_SINK", "PIPEWIRE_REMOTE",
+                "PIPEWIRE_RUNTIME_DIR", "OSMLIN_TEST_AUDIO_INPUT"):
+        env.pop(key, None)
+    for key, name in (
+        ("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
+        ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state"),
+        ("OSMLIN_TEST_SCREENSHOTS", "screenshots"),
+    ):
+        path = directory / name
+        path.mkdir(mode=0o700)
+        env[key] = str(path)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    env["XDG_RUNTIME_DIR"] = str(runtime)
+    env["OSMLIN_RUNTIME_PARENT"] = str(runtime)
+    env["OSMLIN_FIXTURE_TMP"] = str(directory)
+    return env
+
+
+def registered_suites(build):
+    if not (build / "CTestTestfile.cmake").is_file():
+        raise ValueError(f"{build} has no configured tests; configure with BUILD_TESTING=ON first")
+    result = subprocess.run(
+        ["ctest", "--test-dir", str(build), "--show-only=json-v1"],
+        text=True, capture_output=True, check=True,
+    )
+    suites = []
+    for entry in json.loads(result.stdout)["tests"]:
+        properties = {item["name"]: item["value"] for item in entry["properties"]}
+        suites.append(Suite(entry["name"], entry.get("command", []), set(properties.get("LABELS", []))))
+    if not suites:
+        raise ValueError(f"{build} has no registered tests")
+    return suites
+
+
+def discover(suites, env):
+    map_owners = {}
+    gui_sources = ROOT / "tests/mapview"
+    for source in sorted(gui_sources.rglob("*Tests.cpp")):
+        feature = source.relative_to(gui_sources).parts[0]
+        for function in SOURCE_CASE.findall(source.read_text()):
+            if not function.endswith("_data"):
+                if function in map_owners:
+                    raise ValueError(f"multiple GUI feature owners for {function}")
+                map_owners[function] = feature
+
+    cases = []
+    for suite in suites:
+        if not suite.command:
+            raise ValueError(f"{suite.name} executable missing; build the tests or use --build-first")
+        feature = next((label[8:] for label in suite.labels if label.startswith("feature:")), "")
+        if "qt-test" not in suite.labels:
+            cases.append(Case(suite, feature, suite.name))
+            continue
+        result = subprocess.run(
+            suite.command + ["-datatags"], env=env, text=True, capture_output=True, check=True,
+        )
+        inventory = []
+        for line in result.stdout.splitlines():
+            fields = line.split(maxsplit=2)
+            if len(fields) >= 2 and fields[0].endswith("Test") and fields[1].isidentifier():
+                function = fields[1]
+                selector = function if len(fields) == 2 else f"{function}:{fields[2]}"
+                inventory.append(selector)
+                cases.append(Case(suite, map_owners.get(function, feature), selector))
+        if not inventory or len(inventory) != len(set(inventory)):
+            raise ValueError(f"{suite.name} returned an empty or duplicate QtTest inventory")
+        if "gui" in suite.labels:
+            actual = {selector.partition(":")[0] for selector in inventory}
+            if actual != map_owners.keys():
+                raise ValueError(f"GUI ownership differs from QtTest discovery: {sorted(actual ^ map_owners.keys())}")
+    return cases
+
+
+def select(cases, mode, value):
+    if mode == "feature":
+        cases = [case for case in cases if case.feature == value]
+    elif mode == "case":
+        cases = [case for case in cases if case.selector == value or case.function == value]
+    if not cases:
+        raise ValueError(f"no tests match {value!r}; use scripts/test list")
+    return cases
+
+
+def preflight(cases, args):
+    required = {key for case in cases for key in FIXTURES.get(case.function, ())}
+    for key in sorted(required):
+        path = os.environ.get(key)
+        if not path or not Path(path).is_file() or not os.access(path, os.R_OK):
+            raise ValueError(f"set {key} to a readable fixture file before running this selection")
+    commands = {"bash", "weston", "dbus-run-session"} if any("gui" in case.suite.labels for case in cases) else set()
+    if any(case.function == AUDIO_CASE for case in cases):
+        commands.update(("pipewire", "pipewire-pulse", "wireplumber", "pactl"))
+    unavailable = sorted(command for command in commands if shutil.which(command) is None)
+    if unavailable:
+        raise ValueError(f"install required test capabilities: {', '.join(unavailable)}")
+    if args.allow_no_oauth and args.mode == "gate":
+        raise ValueError("the promotion gate requires Qt NetworkAuth; --allow-no-oauth is for developer runs")
+
+
+def groups(cases, order):
+    batches = defaultdict(list)
+    for case in cases:
+        feature = case.feature if "gui" in case.suite.labels else ""
+        key = (case.suite.name, feature, case.function == AUDIO_CASE)
+        if order == "isolated":
+            key += (case.selector,)
+        batches[key].append(case)
+    ordered = list(batches.values())
+    return list(reversed(ordered)) if order == "reverse" else ordered
+
+
+def qt_results(xml, cases, allow_no_oauth):
+    expected = {case.selector for case in cases}
+    results = {}
+    if not xml.is_file():
+        return results, False
+    root = ET.parse(xml).getroot()
+    valid = True
+    for function in root.findall("TestFunction"):
+        name = function.attrib["name"]
+        duration = float(function.find("Duration").attrib["msecs"])
+        for outcome in function:
+            if outcome.tag not in ("Incident", "Message"):
+                continue
+            status = outcome.get("type")
+            if status not in ("pass", "fail", "skip", "xfail", "xpass", "bpass", "bfail"):
+                continue
+            tag = outcome.findtext("DataTag")
+            selector = f"{name}:{tag}" if tag else name
+            if name in ("initTestCase", "cleanupTestCase"):
+                valid &= status == "pass"
+                continue
+            reason = outcome.findtext("Description", "")
+            if status == "skip" and allow_no_oauth and name in OAUTH_CASES and reason == OAUTH_SKIP:
+                status = "expected-skip"
+            if selector in results and results[selector]["status"] == "xfail" and status == "pass":
+                status = "xfail"
+            results[selector] = {"status": status, "reason": reason, "function_ms": duration}
+    valid &= set(results) == expected
+    valid &= all(result["status"] in ("pass", "xfail", "expected-skip", "bpass") for result in results.values())
+    return results, valid
+
+
+def run_batch(build, directory, cases, allow_no_oauth):
+    # Keep Unix socket paths independent of the depth of the artifact directory.
+    with tempfile.TemporaryDirectory(prefix="ot-", dir="/srv/tmp" if Path("/srv/tmp").is_dir() else "/tmp") as runtime:
+        return run_batch_with_runtime(build, directory, cases, allow_no_oauth, Path(runtime))
+
+
+def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime):
+    suite = cases[0].suite
+    env = private_environment(directory, runtime)
+    xml = directory / "results.xml"
+    if "qt-test" in suite.labels:
+        selectors = [case.selector for case in cases]
+        command = suite.command + selectors + ["-o", f"{xml},xml", "-o", "-,txt"]
+        if "gui" in suite.labels:
+            wrapper = ["dbus-run-session", "--", "bash", str(SCRIPTS / "test-headless.sh")]
+            if cases[0].function == AUDIO_CASE:
+                wrapper = ["bash", str(SCRIPTS / "test-audio-headless.sh")]
+            command = wrapper + [str(build), "--map-test"] + command[1:]
+    else:
+        command = ["ctest", "--test-dir", str(build), "--output-on-failure",
+                   "--output-junit", str(xml), "-R", f"^{re.escape(suite.name)}$"]
+
+    started = time.monotonic()
+    with (directory / "command.log").open("w") as log:
+        result = subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT)
+    elapsed = round(time.monotonic() - started, 3)
+    report_error = None
+    try:
+        if "qt-test" in suite.labels:
+            results, valid = qt_results(xml, cases, allow_no_oauth)
+        else:
+            entries = ET.parse(xml).getroot().findall("testcase") if xml.is_file() else []
+            valid = (
+                len(entries) == 1 and entries[0].get("status") == "run"
+                and all(entries[0].find(tag) is None for tag in ("failure", "error", "skipped"))
+            )
+            results = {suite.name: {"status": "pass" if valid else "fail"}}
+    except ET.ParseError as error:
+        results, valid = {}, False
+        report_error = f"{xml}: {error}"
+    return {
+        "suite": suite.name, "command": command, "wall_seconds": elapsed, "exit_code": result.returncode,
+        "selected": [case.selector for case in cases], "results": results,
+        "ok": result.returncode == 0 and valid, "artifacts": str(directory), "report_error": report_error,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
+    parser.add_argument("--build-first", action="store_true", help="build the configured targets before discovery")
+    parser.add_argument("--artifacts", type=Path, help="parent directory for logs, XML and screenshots")
+    parser.add_argument("--order", choices=("serial", "reverse", "isolated"), default="serial")
+    parser.add_argument("--allow-no-oauth", action="store_true", help="allow named Qt NetworkAuth skips")
+    subcommands = parser.add_subparsers(dest="mode", required=True)
+    for mode in ("list", "gate", "feature", "case"):
+        command = subcommands.add_parser(mode)
+        if mode in ("feature", "case"):
+            command.add_argument("value")
+    args = parser.parse_args()
+    build = args.build_dir.resolve()
+    if args.build_first:
+        subprocess.run(["cmake", "--build", str(build)], check=True)
+    suites = registered_suites(build)
+    parent = args.artifacts or build / "test-artifacts"
+    parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="discovery-", dir=parent) as discovery:
+        directory = Path(discovery).resolve()
+        cases = discover(suites, private_environment(directory / "environment", directory))
+    if args.mode == "list":
+        for case in cases:
+            print(f"{case.feature}\t{case.suite.name}\t{case.selector}")
+        return 0
+    selected = select(cases, args.mode, getattr(args, "value", None))
+    preflight(selected, args)
+    artifacts = Path(tempfile.mkdtemp(prefix=f"{args.mode}-", dir=parent)).resolve()
+    print(f"Artifacts: {artifacts}", flush=True)
+    report = []
+    for index, batch in enumerate(groups(selected, args.order), 1):
+        name = batch[0].feature or batch[0].suite.name
+        result = run_batch(build, artifacts / f"{index:03d}-{name}", batch, args.allow_no_oauth)
+        report.append(result)
+        state = "PASS" if result["ok"] else "FAIL"
+        print(f"{state} {name}: {len(batch)} selected, {result['wall_seconds']:.3f}s", flush=True)
+        if result["report_error"]:
+            print(f"  {result['report_error']}", flush=True)
+    counts = Counter(item["status"] for result in report for item in result["results"].values())
+    missing = sum(len(set(result["selected"]) - result["results"].keys()) for result in report)
+    slow = sorted(
+        {(group["suite"], selector.partition(":")[0], item["function_ms"])
+         for group in report for selector, item in group["results"].items() if "function_ms" in item},
+        key=lambda item: (-item[2], item[:2]),
+    )[:10]
+    audit = {"selected": len(selected), "outcomes": counts, "missing": missing,
+             "slow_functions_ms": slow, "runs": report}
+    (artifacts / "audit.json").write_text(json.dumps(audit, indent=2) + "\n")
+    print(f"{len(selected)} selected; {dict(counts)}; {missing} missing")
+    return 0 if all(result["ok"] for result in report) else 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError, ET.ParseError) as error:
+        sys.exit(f"osmlin test: {error}")

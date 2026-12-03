@@ -1,0 +1,220 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "dashboardPage"
+
+    required property SearchHistory history
+    required property RoutePlanner planner
+    required property var profiles
+    required property var nearbyFavorites
+    required property bool canSearch
+
+    signal closeRequested
+    signal searchRequested
+    signal favoritesRequested
+    signal routeDetailsRequested
+    signal pluginsRequested
+    signal placeChosen(point location, string title, string detail, bool favorite)
+    signal directionsRequested(point location)
+    readonly property var options: profiles?.dashboardOptions ?? ({route: true, history: true, favorites: true, plugins: true, historyRows: 5, favoriteRows: 5})
+
+    title: qsTr("Dashboard")
+    actions: Kirigami.Action {
+        text: qsTr("Back to map")
+        icon.name: "go-previous"
+        onTriggered: page.closeRequested()
+    }
+
+    component PlaceRow: RowLayout {
+        id: row
+        required property string name
+        required property string detail
+        required property point location
+        required property bool favorite
+
+        QQC.ItemDelegate {
+            objectName: row.favorite ? "dashboardFavorite" : "dashboardHistoryEntry"
+            Layout.fillWidth: true
+            text: row.detail.length ? qsTr("%1 · %2").arg(row.name).arg(row.detail) : row.name
+            onClicked: page.placeChosen(row.location, row.name, row.detail, row.favorite)
+        }
+        QQC.ToolButton {
+            text: qsTr("Directions")
+            icon.name: "go-jump"
+            display: QQC.AbstractButton.IconOnly
+            Accessible.name: qsTr("Directions to %1").arg(row.name)
+            enabled: page.canSearch && !page.planner.guiding
+            onClicked: page.directionsRequested(row.location)
+        }
+    }
+
+    ColumnLayout {
+        QQC.Button {
+            objectName: "dashboardConfigure"
+            text: qsTr("Configure dashboard")
+            enabled: page.profiles !== null
+            onClicked: optionsDialog.open()
+        }
+        QQC.Button {
+            objectName: "dashboardSearch"
+            Layout.fillWidth: true
+            icon.name: "edit-find"
+            text: qsTr("Search")
+            enabled: page.canSearch
+            onClicked: page.searchRequested()
+        }
+
+        QQC.GroupBox {
+            objectName: "dashboardCurrentRoute"
+            Layout.fillWidth: true
+            title: qsTr("Current route")
+            visible: page.options.route && page.planner.state === RoutePlanner.Ready
+
+            ColumnLayout {
+                anchors.fill: parent
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: page.planner.summary
+                    wrapMode: Text.Wrap
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    QQC.Button {
+                        text: qsTr("Info")
+                        onClicked: page.routeDetailsRequested()
+                    }
+                    QQC.Button {
+                        text: page.planner.guiding ? qsTr("Pause") : qsTr("Start")
+                        enabled: !page.planner.publicTransport
+                        onClicked: {
+                            if (page.planner.guiding)
+                                page.planner.stopGuidance()
+                            else
+                                page.planner.startGuidance()
+                        }
+                    }
+                    QQC.Button {
+                        text: qsTr("Cancel route")
+                        onClicked: cancelRoute.open()
+                    }
+                }
+            }
+        }
+
+        QQC.GroupBox {
+            objectName: "dashboardHistory"
+            Layout.fillWidth: true
+            title: qsTr("History")
+            visible: page.options.history && historyItems.count > 0
+
+            ColumnLayout {
+                anchors.fill: parent
+                Repeater {
+                    id: historyItems
+                    model: page.history?.enabled ? page.history : null
+                    delegate: PlaceRow {
+                        required property int index
+                        required property string placeTitle
+                        required property string placeDetail
+                        required property point placeLocation
+                        visible: index < page.options.historyRows
+                        Layout.fillWidth: true
+                        name: placeTitle
+                        detail: placeDetail
+                        location: placeLocation
+                        favorite: false
+                    }
+                }
+                QQC.Button {
+                    text: qsTr("Show all")
+                    enabled: page.canSearch
+                    onClicked: page.searchRequested()
+                }
+            }
+        }
+
+        QQC.GroupBox {
+            objectName: "dashboardFavorites"
+            Layout.fillWidth: true
+            title: qsTr("Favorites")
+            visible: page.options.favorites && page.nearbyFavorites.length > 0
+
+            ColumnLayout {
+                anchors.fill: parent
+                Repeater {
+                    model: page.nearbyFavorites
+                    delegate: PlaceRow {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        name: modelData.name
+                        detail: modelData.group
+                        location: modelData.location
+                        favorite: true
+                    }
+                }
+                QQC.Button {
+                    objectName: "dashboardAllFavorites"
+                    text: qsTr("Show all")
+                    onClicked: page.favoritesRequested()
+                }
+            }
+        }
+        QQC.GroupBox {
+            objectName: "dashboardPlugins"
+            Layout.fillWidth: true
+            title: qsTr("Plugins")
+            visible: page.options.plugins
+            QQC.Button {
+                text: qsTr("Manage plugins")
+                onClicked: page.pluginsRequested()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: optionsDialog
+        objectName: "dashboardOptions"
+        title: qsTr("Configure dashboard")
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onOpened: {
+            routeEnabled.checked = page.options.route
+            historyEnabled.checked = page.options.history
+            favoritesEnabled.checked = page.options.favorites
+            pluginsEnabled.checked = page.options.plugins
+            historyRows.value = page.options.historyRows
+            favoriteRows.value = page.options.favoriteRows
+        }
+        onAccepted: page.profiles?.setDashboardOptions({
+            route: routeEnabled.checked, history: historyEnabled.checked,
+            favorites: favoritesEnabled.checked, plugins: pluginsEnabled.checked, historyRows: historyRows.value,
+            favoriteRows: favoriteRows.value
+        })
+        ColumnLayout {
+            QQC.CheckBox { id: routeEnabled; objectName: "dashboardRouteEnabled"; text: qsTr("Current route") }
+            QQC.CheckBox { id: historyEnabled; objectName: "dashboardHistoryEnabled"; text: qsTr("History") }
+            QQC.SpinBox { id: historyRows; objectName: "dashboardHistoryRows"; from: 1; to: 10; enabled: historyEnabled.checked; Accessible.name: qsTr("History rows") }
+            QQC.CheckBox { id: favoritesEnabled; objectName: "dashboardFavoritesEnabled"; text: qsTr("Favorites") }
+            QQC.SpinBox { id: favoriteRows; objectName: "dashboardFavoriteRows"; from: 1; to: 10; enabled: favoritesEnabled.checked; Accessible.name: qsTr("Favorites rows") }
+            QQC.CheckBox { id: pluginsEnabled; objectName: "dashboardPluginsEnabled"; text: qsTr("Plugins") }
+        }
+    }
+
+    QQC.Dialog {
+        id: cancelRoute
+        title: qsTr("Cancel the current route?")
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.No
+        onAccepted: page.planner.clear()
+    }
+}

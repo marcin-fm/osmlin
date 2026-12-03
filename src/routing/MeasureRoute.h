@@ -1,0 +1,182 @@
+#pragma once
+
+#include "RouteProvider.h"
+
+#include <QFutureWatcher>
+#include <QObject>
+#include <QPointF>
+#include <QPointer>
+#include <QTimer>
+#include <QVariantList>
+#include <QtQml/qqmlregistration.h>
+
+#include <memory>
+
+namespace OsmAnd { class GpxDocument; }
+class MapView;
+
+class MeasureRoute : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_MOC_INCLUDE("map/MapView.h")
+    Q_PROPERTY(QVariantList points READ points NOTIFY changed)
+    Q_PROPERTY(QVariantList paths READ paths NOTIFY changed)
+    Q_PROPERTY(MapView *mapView READ mapView WRITE setMapView)
+    Q_PROPERTY(QString routingProfile READ routingProfile NOTIFY changed)
+    Q_PROPERTY(QVariantList routingProfiles READ routingProfiles CONSTANT FINAL)
+    Q_PROPERTY(bool calculating READ calculating NOTIFY changed)
+    Q_PROPERTY(double routingProgress READ routingProgress NOTIFY changed)
+    Q_PROPERTY(QString routingError READ routingError NOTIFY changed)
+    Q_PROPERTY(double distanceMeters READ distanceMeters NOTIFY changed)
+    Q_PROPERTY(int selectedIndex READ selectedIndex WRITE setSelectedIndex NOTIFY changed)
+    Q_PROPERTY(bool startingSegment READ startingSegment NOTIFY changed)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
+    Q_PROPERTY(bool approximating READ approximating NOTIFY changed)
+    Q_PROPERTY(bool approximationPreview READ approximationPreview NOTIFY changed)
+    Q_PROPERTY(QString approximationError READ approximationError NOTIFY changed)
+    Q_PROPERTY(double approximationProgress READ approximationProgress NOTIFY changed)
+
+public:
+    explicit MeasureRoute(QObject *parent = nullptr);
+    ~MeasureRoute() override;
+
+    enum ProfileScope { NewPoints, EntireRoute, BeforePoint, AfterPoint, IncomingLeg, OutgoingLeg };
+    Q_ENUM(ProfileScope)
+
+    enum PointOperation { TrimBefore, TrimAfter, SplitBefore, SplitAfter, JoinSegments, NewSegment };
+    Q_ENUM(PointOperation)
+
+    QVariantList points() const;
+    QVariantList paths() const;
+    MapView *mapView() const;
+    void setMapView(MapView *map);
+    void setRoutingMaps(const QList<QUrl> &maps);
+    QString routingProfile() const { return m_state.profile; }
+    QVariantList routingProfiles() const { return RouteProvider::profiles(); }
+    bool calculating() const { return m_calculating; }
+    double routingProgress() const;
+    QString routingError() const { return m_routingError; }
+    bool hasRoutedLegs() const;
+    bool load(const OsmAnd::GpxDocument &document, int segment = -1, int route = -1);
+    std::shared_ptr<OsmAnd::GpxDocument> toGpx() const;
+    double distanceMeters() const;
+    int selectedIndex() const { return m_state.selected; }
+    bool startingSegment() const { return m_state.startingSegment; }
+    bool canUndo() const { return !m_undo.isEmpty(); }
+    bool canRedo() const { return !m_redo.isEmpty(); }
+    bool approximating() const { return m_approximating; }
+    bool approximationPreview() const { return !m_preview.isEmpty(); }
+    QString approximationError() const { return m_approximationError; }
+    double approximationProgress() const;
+    void setSelectedIndex(int index);
+
+    Q_INVOKABLE bool append(const QPointF &point);
+    Q_INVOKABLE bool addBefore(int index, const QPointF &point);
+    Q_INVOKABLE bool addAfter(int index, const QPointF &point);
+    Q_INVOKABLE bool movePoint(int index, const QPointF &point);
+    Q_INVOKABLE bool removePoint(int index);
+    Q_INVOKABLE bool canEditPoint(int index, PointOperation operation) const;
+    Q_INVOKABLE bool editPoint(int index, PointOperation operation);
+    Q_INVOKABLE bool hasLegAt(int index, bool incoming) const;
+    Q_INVOKABLE bool reverse();
+    Q_INVOKABLE bool setRoutingProfile(const QString &profile, ProfileScope scope);
+    Q_INVOKABLE bool clear();
+    Q_INVOKABLE bool undo();
+    Q_INVOKABLE bool redo();
+    Q_INVOKABLE void cancelRouting();
+    Q_INVOKABLE void retryRouting();
+    Q_INVOKABLE void reset();
+    Q_INVOKABLE bool previewApproximation(const QString &profile, double distance);
+    Q_INVOKABLE void cancelApproximation();
+    Q_INVOKABLE bool applyApproximation();
+
+signals:
+    void changed();
+
+private:
+    struct SourcePoint;
+    struct SourceDocument;
+    struct SavedSegment;
+
+    struct Point {
+        QPointF location;
+        bool startsSegment = false;
+        std::shared_ptr<const SourcePoint> source;
+        QString profile;
+    };
+
+    struct State {
+        QList<Point> points;
+        int selected = -1;
+        QString profile;
+        bool startingSegment = false;
+        QList<RouteProvider::Route> matchedSegments;
+        QList<std::shared_ptr<const SavedSegment>> savedSegments;
+    };
+
+    struct Leg {
+        QPointF start;
+        QPointF end;
+        QString profile;
+
+        bool operator==(const Leg &other) const
+        {
+            return start.x() == other.start.x() && start.y() == other.start.y()
+                && end.x() == other.end.x() && end.y() == other.end.y() && profile == other.profile;
+        }
+
+        friend size_t qHash(const Leg &leg, size_t seed)
+        {
+            return qHashMulti(seed, leg.start.x(), leg.start.y(), leg.end.x(), leg.end.y(), leg.profile);
+        }
+    };
+
+    struct Calculation {
+        int revision;
+        Leg leg;
+        RouteProvider::Route route;
+    };
+
+    bool contains(int index) const;
+    bool startsSegment(int index) const;
+    int adjacentBoundary(int index) const;
+    bool insert(int index, const QPointF &point);
+    void commit(State next);
+    Leg legAt(qsizetype index) const;
+    QList<QList<QPointF>> geometry() const;
+    void invalidateRoutes();
+    void scheduleRoutes();
+
+    State m_state;
+    std::shared_ptr<const SourceDocument> m_source;
+    QList<State> m_undo;
+    QList<State> m_redo;
+    QPointer<MapView> m_map;
+    QList<QUrl> m_maps;
+    QHash<Leg, RouteProvider::Route> m_routes;
+    QFutureWatcher<Calculation> m_worker;
+    std::shared_ptr<RouteProvider::ApproximationProgress> m_routingControl;
+    bool m_routingCancelled = false;
+    double m_routingProgress = 0;
+    double m_routingProgressScale = 0;
+    QTimer m_routingTimer;
+    struct ApproximationResult {
+        int revision = 0;
+        QList<RouteProvider::Route> segments;
+        QString error;
+    };
+    QFutureWatcher<ApproximationResult> m_approximationWorker;
+    QTimer m_approximationTimer;
+    std::shared_ptr<RouteProvider::ApproximationProgress> m_approximationProgress;
+    QList<RouteProvider::Route> m_preview;
+    QString m_previewProfile;
+    QString m_approximationError;
+    bool m_approximating = false;
+    int m_approximationRevision = 0;
+    int m_revision = 0;
+    bool m_workerRunning = false;
+    bool m_calculating = false;
+    QString m_routingError;
+};

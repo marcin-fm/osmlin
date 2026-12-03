@@ -1,0 +1,312 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "widgetsPage"
+
+    required property ApplicationProfiles profiles
+    property AverageSpeed averageSpeed
+    property bool vehicleMetricsAvailable: false
+    property bool externalSensorsAvailable: false
+    property bool developmentAvailable: false
+    property bool recordingAvailable: false
+    signal closeRequested
+
+    title: qsTr("Configure widgets")
+    actions: [
+        Kirigami.Action {
+            text: qsTr("Back")
+            icon.name: "go-previous"
+            onTriggered: page.closeRequested()
+        },
+        Kirigami.Action {
+            objectName: "resetMapWidgets"
+            text: qsTr("Restore defaults")
+            icon.name: "edit-undo"
+            onTriggered: page.profiles.resetWidgets()
+        }
+    ]
+
+    ColumnLayout {
+        Repeater {
+            model: [{ key: "maneuvers", title: qsTr("Maneuvers") },
+                    { key: "trip", title: qsTr("Trip information") },
+                    { key: "location", title: qsTr("Location") },
+                    { key: "coordinates", title: qsTr("Coordinates") },
+                    { key: "markers", title: qsTr("Map markers") },
+                    { key: "solar", title: qsTr("Sunrise and sunset") },
+                    { key: "device", title: qsTr("Device information") },
+                    { key: "recording", title: qsTr("Trip recording"), available: page.recordingAvailable },
+                    { key: "obd", title: qsTr("Vehicle metrics"), available: page.vehicleMetricsAvailable },
+                    { key: "sensors", title: qsTr("External sensors"), available: page.externalSensorsAvailable },
+                    { key: "development", title: qsTr("Development"), available: page.developmentAvailable }
+                ]
+            delegate: ColumnLayout {
+                id: section
+                required property var modelData
+                Layout.fillWidth: true
+                readonly property var widgets: page.profiles.widgets.filter(widget => widget.panel === modelData.key)
+
+                Kirigami.Heading {
+                    text: section.modelData.title
+                    level: 2
+                }
+                QQC.Label {
+                    visible: section.modelData.available === false
+                    text: qsTr("Enable the plugin to use these widgets. Saved settings are retained.")
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+
+                Repeater {
+                    model: section.widgets
+                    delegate: RowLayout {
+                        id: widgetRow
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+
+                        QQC.CheckBox {
+                            objectName: "showWidget-" + widgetRow.modelData.id
+                            Layout.fillWidth: true
+                            text: widgetRow.modelData.label
+                            checked: widgetRow.modelData.enabled
+                            enabled: section.modelData.available !== false
+                            onToggled: page.profiles.setWidgetVisible(widgetRow.modelData.id, checked)
+                        }
+                        QQC.ToolButton {
+                            objectName: "widgetFormat-" + widgetRow.modelData.id
+                            visible: section.modelData.key === "coordinates"
+                            icon.name: "configure"
+                            Accessible.name: qsTr("Coordinate format for %1").arg(widgetRow.modelData.label)
+                            onClicked: {
+                                formatDialog.widgetId = widgetRow.modelData.id
+                                const formats = page.profiles.coordinateFormatIds.slice()
+                                if (widgetRow.modelData.format && !formats.includes(widgetRow.modelData.format))
+                                    formats.push(widgetRow.modelData.format)
+                                formatChoice.model = [{id: "", title: qsTr("Primary coordinate format")}].concat(
+                                    formats.map(id => ({id: id, title: page.profiles.coordinateFormatTitle(id)})))
+                                formatChoice.currentIndex = formatChoice.indexOfValue(widgetRow.modelData.format)
+                                formatDialog.open()
+                            }
+                        }
+                        QQC.ToolButton {
+                            objectName: "solarWidgetSettings-" + widgetRow.modelData.id
+                            visible: widgetRow.modelData.id === "day_night_mode_sun_position"
+                            icon.name: "configure"
+                            Accessible.name: qsTr("Sun position settings")
+                            onClicked: {
+                                solarChoice.currentIndex = solarChoice.indexOfValue(widgetRow.modelData.solarEvent)
+                                solarDialog.open()
+                            }
+                        }
+                        QQC.ToolButton {
+                            objectName: "markerWidgetSettings-" + widgetRow.modelData.id
+                            visible: section.modelData.key === "markers"
+                            icon.name: "configure"
+                            Accessible.name: qsTr("Settings for %1").arg(widgetRow.modelData.label)
+                            onClicked: {
+                                markerDialog.widgetId = widgetRow.modelData.id
+                                markerMode.currentIndex = markerMode.indexOfValue(widgetRow.modelData.markerMode)
+                                markerClick.currentIndex = markerClick.indexOfValue(widgetRow.modelData.markerClick)
+                                markerDialog.open()
+                            }
+                        }
+                        QQC.ToolButton {
+                            objectName: "widgetAverageSpeedSettings-" + widgetRow.modelData.id
+                            visible: widgetRow.modelData.id === "average_speed"
+                            icon.name: "configure"
+                            Accessible.name: qsTr("Average speed settings")
+                            onClicked: {
+                                averageSlider.value = widgetRow.modelData.interval < 60
+                                    ? widgetRow.modelData.interval / 15 - 1
+                                    : widgetRow.modelData.interval / 60 + 2
+                                skipStops.checked = widgetRow.modelData.skipStops
+                                averageDialog.open()
+                            }
+                        }
+                        QQC.ToolButton {
+                            objectName: "widgetPlacement-" + widgetRow.modelData.id
+                            visible: widgetRow.modelData.placement !== undefined
+                            icon.name: "configure"
+                            Accessible.name: qsTr("Panel for %1").arg(widgetRow.modelData.label)
+                            onClicked: {
+                                placementDialog.widgetId = widgetRow.modelData.id
+                                placementChoice.currentIndex = placementChoice.indexOfValue(widgetRow.modelData.placement)
+                                placementDialog.open()
+                            }
+                        }
+                        QQC.ToolButton {
+                            objectName: "moveWidgetUp-" + widgetRow.modelData.id
+                            icon.name: "go-up"
+                            Accessible.name: qsTr("Move %1 up").arg(widgetRow.modelData.label)
+                            enabled: section.modelData.available !== false && widgetRow.index > 0
+                            onClicked: page.profiles.moveWidget(widgetRow.modelData.id, -1)
+                        }
+                        QQC.ToolButton {
+                            objectName: "moveWidgetDown-" + widgetRow.modelData.id
+                            icon.name: "go-down"
+                            Accessible.name: qsTr("Move %1 down").arg(widgetRow.modelData.label)
+                            enabled: section.modelData.available !== false && widgetRow.index + 1 < section.widgets.length
+                            onClicked: page.profiles.moveWidget(widgetRow.modelData.id, 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: placementDialog
+        objectName: "widgetPlacementDialog"
+        property string widgetId
+        title: qsTr("Widget panel")
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: page.profiles.setWidgetPlacement(widgetId, placementChoice.currentValue)
+        contentItem: QQC.ComboBox {
+            id: placementChoice
+            objectName: "widgetPlacementChoice"
+            textRole: "title"
+            valueRole: "id"
+            model: [{id: "left", title: qsTr("Left")}, {id: "right", title: qsTr("Right")},
+                    {id: "top", title: qsTr("Top")}, {id: "bottom", title: qsTr("Bottom")}]
+        }
+    }
+
+    QQC.Dialog {
+        id: markerDialog
+        objectName: "markerWidgetSettingsDialog"
+        property string widgetId
+        title: qsTr("Map marker")
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: {
+            page.profiles.setMarkerWidgetOption(widgetId, "mode", markerMode.currentValue)
+            page.profiles.setMarkerWidgetOption(widgetId, "click", markerClick.currentValue)
+        }
+        contentItem: ColumnLayout {
+            QQC.Label { text: qsTr("Display") }
+            QQC.ComboBox {
+                id: markerMode
+                objectName: "markerWidgetMode"
+                textRole: "title"
+                valueRole: "id"
+                model: [{id: "distance", title: qsTr("Distance")}, {id: "eta", title: qsTr("Estimated arrival time")}]
+            }
+            QQC.Label { text: qsTr("On tap") }
+            QQC.ComboBox {
+                id: markerClick
+                objectName: "markerWidgetClick"
+                textRole: "title"
+                valueRole: "id"
+                model: [{id: "switch", title: qsTr("Switch mode")}, {id: "location", title: qsTr("Go to marker location")}]
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: averageDialog
+        objectName: "averageSpeedSettingsDialog"
+        title: qsTr("Average speed")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(QQC.Overlay.overlay?.width ?? 390, Kirigami.Units.gridUnit * 23)
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: page.profiles.setAverageSpeedOptions(averageSlider.seconds, skipStops.checked)
+        contentItem: ColumnLayout {
+            QQC.Label { text: qsTr("Time interval: %1").arg(averageSlider.seconds < 60
+                ? qsTr("%1 seconds").arg(averageSlider.seconds)
+                : qsTr("%1 minutes").arg(averageSlider.seconds / 60)) }
+            QQC.Slider {
+                id: averageSlider
+                objectName: "averageSpeedInterval"
+                Layout.fillWidth: true
+                from: 0
+                to: 62
+                stepSize: 1
+                snapMode: QQC.Slider.SnapAlways
+                readonly property int seconds: value < 3 ? (value + 1) * 15 : (value - 2) * 60
+            }
+            QQC.CheckBox {
+                id: skipStops
+                objectName: "averageSpeedSkipStops"
+                text: qsTr("Skip stops")
+            }
+            QQC.Button {
+                objectName: "resetAverageSpeed"
+                text: qsTr("Reset average speed")
+                onClicked: page.averageSpeed?.reset()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: solarDialog
+        objectName: "solarWidgetSettingsDialog"
+        title: qsTr("Sun position")
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: page.profiles.setSolarWidgetEvent(solarChoice.currentValue)
+        contentItem: QQC.ComboBox {
+            id: solarChoice
+            objectName: "solarWidgetEvent"
+            Accessible.name: qsTr("Solar event")
+            textRole: "title"
+            valueRole: "id"
+            model: [{ id: "", title: qsTr("Next event") },
+                    { id: "day_night_mode_sunrise", title: qsTr("Sunrise") },
+                    { id: "day_night_mode_sunset", title: qsTr("Sunset") }]
+            delegate: QQC.ItemDelegate {
+                required property var modelData
+                objectName: "solarEvent-" + modelData.id
+                width: solarChoice.width
+                text: modelData.title
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: formatDialog
+        property string widgetId
+        title: qsTr("Coordinate format")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(QQC.Overlay.overlay?.width ?? 390, Kirigami.Units.gridUnit * 23)
+        modal: true
+
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            onRejected: formatDialog.reject()
+            QQC.Button {
+                objectName: "applyWidgetCoordinateFormat"
+                text: qsTr("Apply")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ApplyRole
+                onClicked: {
+                    if (page.profiles.setWidgetCoordinateFormat(formatDialog.widgetId, formatChoice.currentValue))
+                        formatDialog.accept()
+                }
+            }
+        }
+        QQC.ComboBox {
+            id: formatChoice
+            objectName: "widgetCoordinateFormatChoice"
+            textRole: "title"
+            valueRole: "id"
+            delegate: QQC.ItemDelegate {
+                required property var modelData
+                objectName: "widgetCoordinateFormat-" + modelData.id
+                width: formatChoice.width
+                text: modelData.title
+            }
+        }
+    }
+}

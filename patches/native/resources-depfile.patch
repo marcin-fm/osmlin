@@ -1,0 +1,26 @@
+--- a/list-resources.py
++++ b/list-resources.py
+@@ -198,7 +198,7 @@
+         process = True
+ 
+     # Check if anything is needed
+-    if not process:
++    if not process and path.isfile(cmake_filepath):
+         print("No changes detected, bailing out!")
+         return True
+ 
+@@ -243,5 +243,6 @@
+                     chunk_deps_file = open(chunk_deps_filepath, "w")
+ 
+                     chunk_source_filepath = path.join(output_path, RESOURCES_BUNDLE_CHUNK_SOURCE_FILENAME % (chunk_index,))
++                    chunk_deps_file.write(chunk_source_filepath.replace(" ", "\\ ") + ":")
+ 
+                     lists_index_file.write(chunk_list_filepath)
+@@ -263,6 +264,5 @@
+                 chunk_list_file.write(linesep)
+ 
+-                chunk_deps_file.write(resource_filepath)
+-                chunk_deps_file.write(linesep)
++                chunk_deps_file.write(" \\" + linesep + "  " + resource_filepath.replace(" ", "\\ "))
+ 
+                 chunk_size += resource_filesize

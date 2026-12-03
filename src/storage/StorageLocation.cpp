@@ -1,0 +1,258 @@
+#include "StorageLocation.h"
+#include "StorageCopy.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QEventLoop>
+#include <QFileInfo>
+#include <QFutureWatcher>
+#include <QStorageInfo>
+#include <QUuid>
+#include <QtConcurrentRun>
+
+namespace {
+const QString dataKey = QStringLiteral("storage/data");
+const QString mediaKey = QStringLiteral("storage/media");
+const QString pendingParent = QStringLiteral("storage/pendingParent");
+const QString pendingMedia = QStringLiteral("storage/pendingMedia");
+const QString dataDevice = QStringLiteral("storage/dataDevice");
+const QString mediaDevice = QStringLiteral("storage/mediaDevice");
+
+bool availableOnDevice(const QString &path, const QByteArray &device)
+{
+    const QFileInfo info(path);
+    if (!info.isDir() || !info.isReadable() || !info.isWritable())
+        return false;
+    const QStorageInfo mount(path);
+    return mount.isValid() && mount.isReady() && !mount.isReadOnly()
+        && (device.isEmpty() || mount.device() == device);
+}
+}
+
+StorageLocation::StorageLocation(QSettings &settings, QString defaultPath)
+    : m_settings(settings), m_defaultPath(QDir(defaultPath).absolutePath())
+{
+}
+
+QString StorageLocation::dataPath() const
+{
+    return m_settings.value(dataKey, m_defaultPath).toString();
+}
+
+QString StorageLocation::mediaPath() const
+{
+    return m_settings.value(mediaKey, QDir(dataPath()).filePath(QStringLiteral("avnotes"))).toString();
+}
+
+bool StorageLocation::available() const
+{
+    const auto data = dataPath();
+    if (!m_settings.contains(dataKey) && !QDir().mkpath(data))
+        return false;
+    if (!availableOnDevice(data, m_settings.value(dataDevice).toByteArray()))
+        return false;
+    if (m_settings.contains(mediaKey)
+        && !availableOnDevice(mediaPath(), m_settings.value(mediaDevice).toByteArray()))
+        return false;
+    return true;
+}
+
+bool StorageLocation::pending() const
+{
+    return !m_settings.value(pendingParent).toString().isEmpty();
+}
+
+void StorageLocation::setError(QString error)
+{
+    m_error = std::move(error);
+    emit changed();
+}
+
+bool StorageLocation::schedule(const QUrl &directory, bool media)
+{
+    if (m_busy) {
+        setError(tr("A storage copy is already in progress."));
+        return false;
+    }
+    if (!available()) {
+        setError(tr("The current storage is unavailable. Reconnect it and try again."));
+        return false;
+    }
+    const QFileInfo parent(directory.toLocalFile());
+    if (!directory.isLocalFile() || !parent.isDir() || parent.isSymLink()
+        || !availableOnDevice(parent.absoluteFilePath(), {})) {
+        setError(tr("Choose an existing writable local directory."));
+        return false;
+    }
+    const QString source = media ? mediaPath() : dataPath();
+    if (media && !QFileInfo::exists(source) && !QDir().mkpath(source)) {
+        setError(tr("Could not create the current media directory."));
+        return false;
+    }
+    const QString from = QFileInfo(source).exists()
+        ? QFileInfo(source).canonicalFilePath() : QDir::cleanPath(QFileInfo(source).absoluteFilePath());
+    const QString to = parent.canonicalFilePath();
+    if (from.isEmpty() || from == to || to.startsWith(from + u'/') || from.startsWith(to + u'/')) {
+        setError(tr("Choose a directory outside the current storage location."));
+        return false;
+    }
+    // A media source nested in the data tree is fine, but a separate media
+    // destination must not be hidden inside it.
+    if (media && (to == QFileInfo(dataPath()).canonicalFilePath()
+                  || to.startsWith(QFileInfo(dataPath()).canonicalFilePath() + u'/'))) {
+        setError(tr("Choose a media directory outside the data location."));
+        return false;
+    }
+    if (!media && m_settings.contains(mediaKey)) {
+        const QString separate = QFileInfo(mediaPath()).canonicalFilePath();
+        if (to == separate || to.startsWith(separate + u'/') || separate.startsWith(to + u'/')) {
+            setError(tr("Choose a data directory outside the separate media location."));
+            return false;
+        }
+    }
+    m_settings.setValue(pendingParent, to);
+    m_settings.setValue(pendingMedia, media);
+    m_settings.setValue(QStringLiteral("storage/pendingDevice"), QStorageInfo(to).device());
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) {
+        setError(tr("Could not save the requested storage change."));
+        return false;
+    }
+    setError({});
+    return true;
+}
+
+void StorageLocation::cancelPending()
+{
+    if (m_busy)
+        return;
+    m_settings.remove(pendingParent);
+    m_settings.remove(pendingMedia);
+    m_settings.remove(QStringLiteral("storage/pendingDevice"));
+    m_settings.sync();
+    emit changed();
+}
+
+void StorageLocation::cancelCopy()
+{
+    m_cancel.store(true);
+}
+
+bool StorageLocation::migrate()
+{
+    if (m_busy)
+        return false;
+    if (!pending())
+        return true;
+    const auto parent = m_settings.value(pendingParent).toString();
+    const auto device = m_settings.value(QStringLiteral("storage/pendingDevice")).toByteArray();
+    const bool media = m_settings.value(pendingMedia).toBool();
+    if (!available() || !availableOnDevice(parent, device)) {
+        setError(tr("The source or selected storage is unavailable. Reconnect it and try again."));
+        return false;
+    }
+    const QString source = media ? mediaPath() : dataPath();
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QString name = QStringLiteral("osmlin-%1").arg(id);
+    if (!QDir(parent).mkdir(name)) {
+        setError(tr("Could not create a directory on the selected storage."));
+        return false;
+    }
+    const QString target = QDir(parent).filePath(name);
+    m_cancel.store(false);
+    m_busy = true;
+    m_progress = 0;
+    emit changed();
+    QFutureWatcher<StorageCopy::Result> watcher;
+    QEventLoop loop;
+    connect(&watcher, &QFutureWatcherBase::finished, &loop, &QEventLoop::quit);
+    watcher.setFuture(QtConcurrent::run([this, source, target] {
+        return StorageCopy::copy(source, target, [this](qint64 copied, qint64 total, const QString &file) {
+            const double value = total > 0 ? double(copied) / double(total) : 1;
+            QMetaObject::invokeMethod(this, [this, value, file] {
+                m_progress = value;
+                m_currentFile = file;
+                emit changed();
+            }, Qt::QueuedConnection);
+            return !m_cancel.load();
+        });
+    }));
+    if (!watcher.isFinished())
+        loop.exec();
+    const auto result = watcher.result();
+    if (!result.success || !availableOnDevice(parent, device)) {
+        m_busy = false;
+        setError(result.cancelled ? tr("Migration cancelled. Original files were retained.")
+            : result.error.isEmpty() ? tr("The selected storage became unavailable.") : result.error);
+        return false;
+    }
+    if (m_cancel.load()) {
+        m_busy = false;
+        setError(tr("Migration cancelled. Original files were retained."));
+        return false;
+    }
+    // Keep an in-memory snapshot so a failed settings write cannot make this
+    // process use a destination that was never durably selected.
+    const auto oldKeys = m_settings.allKeys();
+    QMap<QString, QVariant> oldValues;
+    for (const auto &key : oldKeys)
+        oldValues.insert(key, m_settings.value(key));
+    // QSettings sync is the commit point. Originals and incomplete copies are
+    // intentionally retained, including across a crash before this point.
+    m_settings.setValue(media ? mediaKey : dataKey, target);
+    m_settings.setValue(media ? mediaDevice : dataDevice, device);
+    if (!media) {
+        const auto relocate = [&source, &target](const QString &path) {
+            return path.startsWith(source + u'/') ? target + path.mid(source.size()) : path;
+        };
+        auto books = m_settings.value(QStringLiteral("travel/books")).toStringList();
+        for (auto &book : books)
+            book = relocate(book);
+        m_settings.setValue(QStringLiteral("travel/books"), books);
+        for (const auto &key : m_settings.allKeys()) {
+            if (!key.startsWith(QLatin1String("map/"))
+                && !key.startsWith(QLatin1String("profiles/")))
+                continue;
+            const auto value = m_settings.value(key);
+            if (value.metaType().id() == QMetaType::QString) {
+                const auto old = value.toString();
+                const auto replacement = relocate(old);
+                if (old != replacement)
+                    m_settings.setValue(key, replacement);
+            } else if (value.metaType().id() == QMetaType::QStringList) {
+                auto paths = value.toStringList();
+                const auto original = paths;
+                for (auto &path : paths)
+                    path = relocate(path);
+                if (paths != original)
+                    m_settings.setValue(key, paths);
+            }
+        }
+        auto saved = m_settings.value(QStringLiteral("travel/saved")).toList();
+        for (auto &item : saved) {
+            auto article = item.toMap();
+            if (article.contains(QStringLiteral("book")))
+                article.insert(QStringLiteral("book"), relocate(article.value(QStringLiteral("book")).toString()));
+            item = article;
+        }
+        m_settings.setValue(QStringLiteral("travel/saved"), saved);
+    }
+    m_settings.remove(pendingParent);
+    m_settings.remove(pendingMedia);
+    m_settings.remove(QStringLiteral("storage/pendingDevice"));
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) {
+        for (const auto &key : m_settings.allKeys()) {
+            if (!oldValues.contains(key))
+                m_settings.remove(key);
+        }
+        for (auto it = oldValues.cbegin(); it != oldValues.cend(); ++it)
+            m_settings.setValue(it.key(), it.value());
+        m_busy = false;
+        setError(tr("Could not save the new location. Original files were retained."));
+        return false;
+    }
+    m_busy = false;
+    setError({});
+    return true;
+}

@@ -1,0 +1,422 @@
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "settings/ApplicationProfiles.h"
+#include "plugins/BundledPlugins.h"
+#include "location/MapLocation.h"
+#include "map/MapView.h"
+#include "routing/NavigationInfo.h"
+#include "routing/RoutePlanner.h"
+
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVirtualObject>
+#include <QAccessible>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QScopeGuard>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <limits>
+
+using namespace MapViewTestSupport;
+
+namespace {
+class TestHaptics : public QDBusVirtualObject {
+public:
+    QString introspect(const QString &) const override { return {}; }
+
+    bool handleMessage(const QDBusMessage &message, const QDBusConnection &connection) override
+    {
+        if (message.interface() == QStringLiteral("org.sigxcpu.Feedback")
+            && message.member() == QStringLiteral("TriggerFeedback")) {
+            fallbackCalls.append(message.arguments());
+            connection.send(message.createReply(QVariant::fromValue(uint(1))));
+            return true;
+        }
+        if (message.interface() != QStringLiteral("org.sigxcpu.Feedback.Haptic")
+            || message.member() != QStringLiteral("Vibrate"))
+            return false;
+        if (rejectHaptics) {
+            connection.send(message.createErrorReply(QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"),
+                                                     QStringLiteral("Haptic interface unavailable")));
+            return true;
+        }
+        const auto arguments = message.arguments();
+        if (message.signature() != QStringLiteral("sa(du)") || arguments.size() != 2)
+            return false;
+        applications.append(arguments.first().toString());
+        const auto pattern = arguments.last().value<QDBusArgument>();
+        QList<QPair<double, uint>> pulses;
+        pattern.beginArray();
+        while (!pattern.atEnd()) {
+            double amplitude;
+            uint milliseconds;
+            pattern.beginStructure();
+            pattern >> amplitude >> milliseconds;
+            pattern.endStructure();
+            pulses.append({amplitude, milliseconds});
+        }
+        pattern.endArray();
+        patterns.append(pulses);
+        connection.send(message.createReply());
+        return true;
+    }
+
+    QStringList applications;
+    QList<QList<QPair<double, uint>>> patterns;
+    QList<QVariantList> fallbackCalls;
+    bool rejectHaptics = false;
+};
+}
+
+void MapViewTest::announcesNavigationInformation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    RoutePlanner planner;
+    NavigationInfo info(location, profiles, settings);
+    info.setRoutePlanner(&planner);
+    info.setMode(NavigationInfo::On);
+    QVERIFY(!info.enabled());
+    info.setPluginEnabled(true);
+    QVERIFY(info.enabled());
+    QCOMPARE(info.announcementSeconds(), 10);
+    QVERIFY(info.status().isEmpty());
+    QSignalSpy announcements(&info, &NavigationInfo::announce);
+    QCOMPARE(info.requestNavigationHint(), QStringLiteral("No destination"));
+    QCOMPARE(announcements.takeFirst().first().toString(), QStringLiteral("No destination"));
+    QVERIFY(location.startUpdates());
+
+    planner.beginTo(QPointF(0.01, 0), {});
+    QVERIFY(info.hasTarget());
+    QCOMPARE(info.requestNavigationHint(), QStringLiteral("No location information"));
+    QCOMPARE(announcements.takeFirst().first().toString(), QStringLiteral("No location information"));
+    info.setAutomatic(true);
+    info.setAnnouncementSeconds(5);
+    source->report({}, 1, 5, -1, 0);
+    QTRY_COMPARE(info.status().size(), 4);
+    QVERIFY(info.status().first().endsWith(QStringLiteral("towards east")));
+    QVERIFY(planner.quickActionPoint(QPointF(0, 0.01), 3));
+    QCOMPARE(planner.nextTarget(), QGeoCoordinate(0.01, 0));
+    QCOMPARE(planner.accessibilityDestination(), QGeoCoordinate(0, 0.01));
+    QCOMPARE(planner.accessibilityDirectionTarget(), QGeoCoordinate(0, 0.01));
+    QVERIFY(info.status().first().endsWith(QStringLiteral("towards east")));
+    QCOMPARE(info.requestNavigationHint(), info.status().first());
+    QCOMPARE(announcements.takeFirst().first().toString(), info.status().first());
+    QCOMPARE(announcements.size(), 0);
+
+    source->report({}, 2, 5, 0);
+    QTRY_COMPARE(announcements.size(), 1);
+    QVERIFY(announcements.first().first().toString().endsWith(QStringLiteral("to the right")));
+    source->report({}, 3, 5, 90);
+    QCoreApplication::processEvents();
+    QCOMPARE(announcements.size(), 1);
+    QTest::qWait(5000);
+    source->report({}, 4, 5, 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(announcements.size(), 1);
+    source->report({}, 5, 5, 90);
+    QTRY_COMPARE(announcements.size(), 2);
+    QVERIFY(announcements.last().first().toString().endsWith(QStringLiteral("straight ahead")));
+
+    // Disabling and restarting automatic announcements resets the throttle.
+    info.setAutomatic(false);
+    info.setAutomatic(true);
+    info.setSmartAnnouncements(false);
+    source->report({}, 6, 5, 90);
+    QTRY_COMPARE(announcements.size(), 3);
+    source->report({}, 7, 5, 90);
+    QCoreApplication::processEvents();
+    QCOMPARE(announcements.size(), 3);
+    info.setPluginEnabled(false);
+    QVERIFY(!info.automatic());
+    source->report({}, 8, 5, 90);
+    QCoreApplication::processEvents();
+    QCOMPARE(announcements.size(), 3);
+    info.setPluginEnabled(true);
+
+    info.setClockDirections(true);
+    QVERIFY(info.status().first().endsWith(QStringLiteral("towards 12 o’clock")));
+    planner.clear();
+    QVERIFY(!info.hasTarget());
+    QVERIFY(!info.automatic());
+    QVERIFY(!info.status().first().contains(QStringLiteral("o’clock")));
+
+    const auto originalProfile = profiles.active();
+    profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
+    QCOMPARE(info.mode(), NavigationInfo::System);
+    QVERIFY(!info.clockDirections());
+    QCOMPARE(info.announcementSeconds(), 10);
+    const int announcementIntervals[]{5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300};
+    for (const int seconds : announcementIntervals) {
+        info.setAnnouncementSeconds(seconds);
+        QCOMPARE(info.announcementSeconds(), seconds);
+    }
+    info.setAnnouncementSeconds(7);
+    QCOMPARE(info.announcementSeconds(), 300);
+    profiles.setActive(originalProfile);
+    QCOMPARE(info.announcementSeconds(), 5);
+    info.setAnnouncementSeconds(300);
+    profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
+    QCOMPARE(info.announcementSeconds(), 300);
+    profiles.setActive(originalProfile);
+    QCOMPARE(info.mode(), NavigationInfo::On);
+    QVERIFY(info.clockDirections());
+    QCOMPARE(info.announcementSeconds(), 300);
+    planner.beginTo(QPointF(0.01, 0), {});
+    info.setAutomatic(true);
+    QVERIFY(info.automatic());
+    info.setMode(NavigationInfo::Off);
+    QVERIFY(!info.automatic());
+    QVERIFY(!info.enabled());
+    QVERIFY(info.requestNavigationHint().isEmpty());
+}
+
+void MapViewTest::vibratesWhenLeavingAccessibleHeading()
+{
+    const auto serviceName = QStringLiteral("org.sigxcpu.Feedback");
+    const auto connectionName = QStringLiteral("osmlin-test-haptics");
+    auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, connectionName);
+    const auto closeBus = qScopeGuard([&] { QDBusConnection::disconnectFromBus(connectionName); });
+    if (!bus.isConnected() || !bus.registerService(serviceName))
+        QSKIP("A private D-Bus session is required for the haptics test.");
+    TestHaptics haptics;
+    QVERIFY(bus.registerVirtualObject(QStringLiteral("/org/sigxcpu/Feedback"), &haptics));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    RoutePlanner planner;
+    NavigationInfo info(location, profiles, settings);
+    info.setRoutePlanner(&planner);
+    info.setMode(NavigationInfo::On);
+    info.setPluginEnabled(true);
+    QVERIFY(location.startUpdates());
+    planner.beginTo(QPointF(0.01, 0), {});
+
+    QVERIFY(!info.directionHaptics());
+    QVERIFY(!info.directionAudio());
+    info.setDirectionHaptics(true);
+    info.setDirectionAudio(true);
+    QSignalSpy cues(&info, &NavigationInfo::directionCueRequested);
+    using Pattern = QList<QPair<double, uint>>;
+    const QPointF origin(0, 0);
+    QSignalSpy statusUpdates(&info, &NavigationInfo::statusChanged);
+    source->report(origin, 1, 5, 90);
+    QTRY_VERIFY(!statusUpdates.isEmpty());
+    QVERIFY(info.hasTarget());
+    info.updateHeading(90);
+    QVERIFY(info.headingAvailable());
+    info.updateHeading(std::numeric_limits<double>::quiet_NaN());
+    QVERIFY(!info.headingAvailable());
+    info.updateHeading(180);
+    QCOMPARE(cues.size(), 0);
+    info.updateHeading(90);
+    statusUpdates.clear();
+    source->report(origin, 2, 5, 180);
+    QTRY_VERIFY(!statusUpdates.isEmpty());
+    QCOMPARE(cues.size(), 0);
+    info.updateHeading(180);
+    QTRY_COMPARE(haptics.patterns.size(), 1);
+    QCOMPARE(cues.size(), 1);
+    QCOMPARE(cues.at(0).at(0).toUrl().fileName(), QStringLiteral("inclination_right.ogg"));
+    QCOMPARE(haptics.patterns.last(), (Pattern{{1, 20}, {0, 80}, {1, 20}}));
+    info.updateHeading(180);
+    QCOMPARE(cues.size(), 1);
+    info.updateHeading(90);
+    info.updateHeading(0);
+    QTRY_COMPARE(haptics.patterns.size(), 2);
+    QCOMPARE(cues.size(), 2);
+    QCOMPARE(cues.at(1).at(0).toUrl().fileName(), QStringLiteral("inclination_left.ogg"));
+    QCOMPARE(haptics.patterns.last(), (Pattern{{1, 60}}));
+    info.updateHeading(90);
+    info.updateHeading(270);
+    QTRY_COMPARE(haptics.patterns.size(), 3);
+    QCOMPARE(cues.size(), 3);
+    QCOMPARE(cues.at(2).at(0).toUrl().fileName(), QStringLiteral("direction_notification.ogg"));
+    QCOMPARE(haptics.patterns.last(), (Pattern{{1, 200}}));
+    QCOMPARE(haptics.applications, QStringList(3, QStringLiteral("osmlin")));
+    haptics.rejectHaptics = true;
+    info.updateHeading(90);
+    info.updateHeading(0);
+    QTRY_COMPARE(haptics.fallbackCalls.size(), 1);
+    const auto fallback = haptics.fallbackCalls.first();
+    QCOMPARE(fallback.size(), 4);
+    QCOMPARE(fallback.at(0).toString(), QStringLiteral("osmlin"));
+    QCOMPARE(fallback.at(1).toString(), QStringLiteral("button-pressed"));
+    QCOMPARE(qdbus_cast<QVariantMap>(fallback.at(2).value<QDBusArgument>()).value(QStringLiteral("profile")).toString(),
+             QStringLiteral("quiet"));
+    QCOMPARE(fallback.at(3).toInt(), -1);
+    QCOMPARE(cues.size(), 4);
+    info.setMode(NavigationInfo::Off);
+    info.updateHeading(90);
+    info.updateHeading(0);
+    QCOMPARE(cues.size(), 4);
+    info.setMode(NavigationInfo::On);
+
+    // A changed target must be aligned afresh before any cue is emitted.
+    haptics.rejectHaptics = false;
+    planner.beginTo(QPointF(0, 0.01), {});
+    info.updateHeading(180);
+    QCOMPARE(cues.size(), 4);
+    info.updateHeading(0);
+    info.updateHeading(90);
+    QTRY_COMPARE(cues.size(), 5);
+    QCOMPARE(cues.last().first().toUrl().fileName(), QStringLiteral("inclination_right.ogg"));
+
+    const auto original = profiles.active();
+    profiles.setActive(original == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
+    QVERIFY(!info.directionHaptics());
+    QVERIFY(!info.directionAudio());
+    profiles.setActive(original);
+    QVERIFY(info.directionHaptics());
+    QVERIFY(info.directionAudio());
+}
+
+void MapViewTest::opensNavigationInformationWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    const auto id = QStringLiteral("osmand.accessibility");
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    NavigationInfo info(location, profiles, settings);
+    info.setMode(NavigationInfo::On);
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("navigationInfo"), QVariant::fromValue(&info)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *action = window->findChild<QObject *>(QStringLiteral("navigationInfoAction"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("navigationInfoDialog"));
+    QVERIFY(map && action && dialog);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    info.setRoutePlanner(map->routePlanner());
+    QVERIFY(!action->property("visible").toBool());
+    QVERIFY(plugins.setEnabled(id, true));
+    QTRY_VERIFY(action->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(source->starts, 1);
+    source->report(QPointF(24.15, 56.93), 1, 6, 90);
+    map->routePlanner()->beginTo(QPointF(24.17, 56.93), location.fix());
+    QTRY_VERIFY(info.hasTarget());
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("navigationAccessibilitySettings") && item("navigationAccessibilitySettings")->isVisible());
+    QTRY_VERIFY(item("navigationAccessibilitySettings")->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(dialog->property("configuring").toBool());
+    QTRY_VERIFY(item("navigationAccessibilityMode")->hasActiveFocus());
+    auto *modeAccessible = QAccessible::queryAccessibleInterface(item("navigationAccessibilityMode"));
+    QVERIFY(modeAccessible);
+    QCOMPARE(modeAccessible->text(QAccessible::Name), QStringLiteral("Accessibility mode"));
+    QTRY_VERIFY(item("navigationClockDirections") && item("navigationClockDirections")->isVisible());
+    tap(item("navigationClockDirections"));
+    QTRY_VERIFY(info.clockDirections());
+    QTRY_VERIFY(item("navigationDirectionHaptics") && item("navigationDirectionHaptics")->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(item("navigationDirectionHaptics"));
+    QTRY_VERIFY(info.directionHaptics());
+    QTRY_VERIFY(item("navigationDirectionAudio") && item("navigationDirectionAudio")->isVisible());
+    tap(item("navigationDirectionAudio"));
+    QTRY_VERIFY(info.directionAudio());
+    QVERIFY(info.directionHaptics());
+    saveScreenshot(window, QStringLiteral("phone-navigation-haptics.png"));
+    auto *announcementInterval = item("navigationAnnouncementInterval");
+    QVERIFY(announcementInterval && announcementInterval->isVisible());
+    QCOMPARE(announcementInterval->property("count").toInt(), 11);
+    QCOMPARE(announcementInterval->property("currentIndex").toInt(), 1);
+    QVERIFY(QMetaObject::invokeMethod(announcementInterval, "activated", Q_ARG(int, 10)));
+    QTRY_COMPARE(info.announcementSeconds(), 300);
+    QVERIFY(QMetaObject::invokeMethod(announcementInterval, "activated", Q_ARG(int, 9)));
+    QTRY_COMPARE(info.announcementSeconds(), 180);
+    QTRY_VERIFY(item("backToNavigationInformation") && item("backToNavigationInformation")->isVisible()
+                && QRect(QPoint(), window->size()).contains(sceneCenter(item("backToNavigationInformation"))));
+    QVERIFY(!window->grabWindow().isNull());
+    item("backToNavigationInformation")->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!dialog->property("configuring").toBool());
+    QTRY_VERIFY(item("navigationAccessibilitySettings")->hasActiveFocus());
+    QTRY_VERIFY(item("automaticNavigationAnnouncements") && item("automaticNavigationAnnouncements")->isVisible());
+    tap(item("automaticNavigationAnnouncements"));
+    QTRY_VERIFY(info.automatic());
+    QTRY_VERIFY(item("navigationInfoLine-0")
+                && item("navigationInfoLine-0")->property("text").toString().contains(QStringLiteral("12 o’clock")));
+    saveScreenshot(window, QStringLiteral("phone-navigation-information.png"));
+
+    info.setAutomatic(false);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(!map->property("pickingRoutePoint").toBool());
+    const auto hint = info.status().first();
+    const auto hasVisibleText = [&hint](auto &&find, QQuickItem *parent) -> bool {
+        if (parent->isVisible() && parent->property("text").toString() == hint)
+            return true;
+        for (auto *child : parent->childItems()) {
+            if (find(find, child))
+                return true;
+        }
+        return false;
+    };
+    tap(map);
+    QTRY_VERIFY(hasVisibleText(hasVisibleText, window->contentItem()));
+
+    auto *locationDialog = window->findChild<QObject *>(QStringLiteral("accessibleLocationDialog"));
+    QVERIFY(locationDialog);
+    QTRY_VERIFY(item("myLocation") && item("myLocation")->isVisible());
+    tap(item("myLocation"));
+    QTRY_VERIFY(locationDialog->property("opened").toBool());
+    QTRY_VERIFY(item("accessibleShowLocationDetails") && item("accessibleShowLocationDetails")->isVisible());
+    QTRY_VERIFY(item("accessibleShowPosition")->hasActiveFocus());
+    auto *positionAccessible = QAccessible::queryAccessibleInterface(item("accessibleShowPosition"));
+    QVERIFY(positionAccessible);
+    QCOMPARE(positionAccessible->text(QAccessible::Name), QStringLiteral("Show your position"));
+    saveScreenshot(window, QStringLiteral("phone-accessible-location.png"));
+    tap(item("accessibleShowLocationDetails"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+
+    tap(item("myLocation"));
+    QTRY_VERIFY(locationDialog->property("opened").toBool());
+    QTRY_VERIFY(item("accessibleShowPosition") && item("accessibleShowPosition")->isVisible());
+    tap(item("accessibleShowPosition"));
+    QTRY_VERIFY(!locationDialog->property("visible").toBool());
+    QTRY_VERIFY(location.following());
+
+    QVERIFY(plugins.setEnabled(id, false));
+    QTRY_VERIFY(!action->property("visible").toBool());
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QVERIFY(!info.enabled());
+    QVERIFY(!info.automatic());
+}

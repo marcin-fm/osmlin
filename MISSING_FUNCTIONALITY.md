@@ -1,0 +1,231 @@
+# OsmAnd → osmlin: remaining functionality
+
+A living source-port checklist for desktop Linux and Phosh. Unchecked items are missing or incomplete; checked items retain the record of what has landed. Check the current source before starting a task: the port is moving in parallel. Links point to the Android implementation and the closest osmlin code where useful.
+
+Add discoveries under the relevant branch and split broad work into concrete, independently deliverable outcomes. Tick completed leaves in place, keep unfinished siblings open, and tick a parent once all its children are complete.
+
+The source-port phase is complete when every item is checked and the final pass finds no missing source workflows. Visual parity is the next phase.
+
+## Setup, storage and help
+
+- [x] **Port first-run setup** — Android [first-use wizard](../OsmAnd/OsmAnd/src/net/osmand/plus/firstusage/); osmlin [startup](src/main.cpp).
+  - [x] Help the user get an initial offline map.
+    - [x] Offer a regional map based on the user's location when permitted.
+    - [x] Allow manual region selection without a location fix.
+    - [x] Allow skipping setup.
+    - [x] Continue to the map while an initial download is running.
+    - [x] Show download progress in first-run setup.
+    - [x] Allow cancellation from first-run setup.
+  - [x] Offer local and cloud restore before choosing the first map.
+  - [x] Offer storage selection before a large download.
+  - [x] Preserve direct map opening and startup without a network connection.
+    - [x] Open an already installed offline map directly from first-run setup.
+- [ ] **Port data-location controls** — Android [data storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/datastorage/), [media storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/mediastorage/).
+  - [ ] Choose a persistent location, including removable storage where supported.
+  - [ ] Migrate existing data to the chosen location.
+    - [x] Copy installed maps, retain the original files, and reopen the new location after restart.
+    - [x] Cancel a copy without removing the original files.
+    - [ ] Verify progress and cancellation from the storage settings screen.
+    - [ ] Recover from insufficient space, inaccessible destinations and interrupted moves.
+    - [ ] Reopen installed maps, tracks, favorites and plugin resources after restart.
+  - [ ] Select and migrate a separate media-note location while preserving library references.
+- [x] **Provide in-app help** — Android [help screens](../OsmAnd/OsmAnd/src/net/osmand/plus/help/).
+  - [x] Make help discoverable and its topics browsable and searchable.
+  - [x] Open topic links and handle unavailable network content.
+    - [x] Reopen cached help topics when the network is unavailable.
+    - [x] Resolve local topic anchors and reject unsafe links in the cached reader.
+    - [x] Verify topic-link navigation and offline fallback from the help screen.
+
+## Navigation
+
+- [ ] **Complete route editing** — Android [route preparation](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/); osmlin [RoutePlanner](src/routing/RoutePlanner.cpp), [route controls](qml/Main.qml).
+  - [x] Stage waypoint changes separately from the active route.
+    - [x] Apply reordered, added and removed stops together.
+    - [x] Cancel edits without changing the existing destination or route.
+    - [x] Preserve intermediates when replacing the start or destination.
+  - [x] Finish stop optimization edge cases.
+    - [x] Use the first intermediate as the origin if there is neither an explicit start nor a location fix.
+    - [x] Defer recalculation until a start is available; keep the final destination fixed.
+  - [ ] Complete Android route-provider choices and alternatives beyond the existing offline routing implementation — [Android online routing](../OsmAnd/OsmAnd/src/net/osmand/plus/onlinerouting/), [RouteProvider](src/routing/RouteProvider.cpp).
+- [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
+  - [ ] Complete arrival and continuation actions for intermediate and final destinations.
+  - [x] Preview maneuvers from the directions list.
+    - [x] Show the maneuver's expected time.
+    - [x] Center the map on the selected maneuver without changing the zoom.
+  - [ ] Fill remaining per-profile spoken alert categories, thresholds and timing, including road warnings and speeding.
+  - [ ] Restore navigation across restart.
+    - [x] Resume a saved destination using its saved routing profile once a position fix is available.
+    - [ ] Restore the selected GPX and its guidance state in all supported cases.
+- [ ] **Extend transit and GPX navigation** — [Android transport](../OsmAnd/OsmAnd/src/net/osmand/plus/transport/), [RoutePlanner](src/routing/RoutePlanner.cpp), [TransportStopPage](qml/transport/TransportStopPage.qml).
+  - [x] Complete transit itinerary details.
+    - [x] Show transfer counts and available service intervals.
+    - [x] Open an individual leg on the map and return to the same itinerary.
+  - [ ] Fill remaining GPX-following options, including route joining, segment gaps and waypoint behavior.
+
+## Search and place details
+
+- [ ] **Extend quick search** — Android [search](../OsmAnd/OsmAnd/src/net/osmand/plus/search/); osmlin [MapSearch](src/search/MapSearch.cpp), [SearchPage](qml/search/SearchPage.qml).
+  - [x] Add Android-style recent POI filters alongside saved filters, including ordering and removal.
+    - [x] Clear place history and recent filters together without losing either if a save fails.
+  - [ ] Fill remaining search result details and actions.
+    - [x] Search saved favorites by name and select them from the results.
+    - [ ] Show alternate names and related offline articles where supplied by the data.
+    - [ ] Preserve context when opening linked Wikipedia or travel articles.
+  - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
+    - [ ] Retrieve matching places by alternate name as well as ranking candidates already found.
+- [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
+  - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
+  - [ ] Keep stale history entries and deleted source objects from opening misleading place details.
+
+## Map, resources and widgets
+
+- [ ] **Complete map configuration** — Android [configure map](../OsmAnd/OsmAnd/src/net/osmand/plus/configmap/); osmlin [ConfigureMapPage](qml/map/ConfigureMapPage.qml), [MapRenderAttributes](src/map/MapRenderAttributes.cpp).
+  - [ ] Finish Android-style preview and Apply/Cancel behavior for map appearance settings.
+    - [x] Restore terrain palette, opacity and zoom limits when canceling a preview.
+  - [ ] Complete terrain appearance.
+    - [ ] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
+    - [ ] Store selected palettes and zoom limits independently by profile and terrain mode.
+  - [ ] Fill remaining route, POI, transport and map-detail layer controls.
+- [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
+  - [ ] Fill any remaining Android storage and download safeguards.
+    - [x] Account for both compressed download and expanded archive space.
+    - [x] Preserve the installed map when an update archive is corrupt or storage is insufficient.
+    - [x] Confirm cancellation of an active download before stopping it.
+    - [x] Cancel an in-progress update without changing the installed map.
+    - [x] Reject a batch when aggregate archive and installation space is insufficient.
+  - [ ] Complete remaining live update scheduling and network-policy behavior — [LiveUpdateSchedule](src/offline-maps/LiveUpdateSchedule.cpp).
+    - [x] Retry each region when scheduled Wi-Fi-only updates are blocked, and allow manual checks.
+    - [x] Stop a scheduled download if Wi-Fi is lost after retrieving the update index.
+    - [x] Run due checks without starting a window, using the same installed maps, preferences and retry state.
+    - [ ] Run due checks from an opt-in Linux user timer while the app is closed, including catch-up after downtime.
+  - [ ] Restore download browsing and let the user retry a failed manual download after restart.
+  - [ ] Complete Android resource types and management actions not yet supported by the catalog.
+- [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
+  - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
+  - [ ] Complete configurable quick-action buttons.
+    - [x] Toggle favorites and saved GPX overlays from quick actions.
+    - [ ] Add remaining map style, orientation and layer actions.
+    - [ ] Add remaining navigation destination, pause/resume and voice actions.
+    - [ ] Add remaining favorite, marker and track actions.
+  - [ ] Complete development-plugin FPS and zoom widgets where not yet integrated.
+
+## Travel, Wikipedia and planning
+
+- [ ] **Extend travel guides** — Android [wikivoyage](../OsmAnd/OsmAnd/src/net/osmand/plus/wikivoyage/); osmlin [TravelGuide](src/articles/TravelGuide.cpp), [TravelArticlePage](qml/articles/TravelArticlePage.qml).
+  - [ ] Complete article navigation and linked content.
+    - [ ] Follow linked articles and GPX routes while retaining article context.
+    - [x] Handle article images and unavailable linked media.
+  - [ ] Finish saved destinations and regional downloads.
+    - [x] Reopen a saved destination's route after restart without the originating book.
+    - [ ] Offer matching standard-map and Wikipedia downloads for a destination, including multiple or unavailable region matches.
+- [ ] **Extend route measurement** — Android [measurement tool](../OsmAnd/OsmAnd/src/net/osmand/plus/measurementtool/); osmlin [MeasureRoute](src/routing/MeasureRoute.cpp).
+  - [ ] Port remaining Android GPX approximation and snap-to-road controls.
+    - [ ] Allow progress and cancellation without damaging the original track.
+    - [x] Preserve control points and route information when saving the result.
+    - [x] Cancel and retry routing without changing the measurement's control points.
+
+## Favorites, markers, tracks and profiles
+
+- [ ] **Complete linked favorites and markers** — Android [favorites](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/favorites/), [map markers](../OsmAnd/OsmAnd/src/net/osmand/plus/mapmarkers/); osmlin [Favorites](src/places/Favorites.cpp), [MapMarkers](src/places/MapMarkers.cpp).
+  - [ ] Keep linked markers synchronized when favorites or groups are moved, renamed or deleted.
+    - [ ] Preserve the enabled-group link after a successful rename followed by a failed marker-store write and restart.
+    - [ ] Distinguish renaming a group from moving its last favorite to a different group.
+  - [ ] Complete bulk move to marker history with undo and preserved ordering.
+    - [x] Restore one linked marker from History without leaving its source waypoint changed if the marker store rejects the write.
+    - [ ] Recover linked marker history and ordering after interrupted writes across the marker store and source GPX files.
+- [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
+  - [ ] Complete Android track appearance options and batch operations not already available.
+  - [ ] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
+    - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
+  - [ ] Complete smart-folder filter support.
+    - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
+    - [ ] Implement the remaining Android filter types.
+  - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
+- [ ] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
+  - [ ] Handle Android profile conflicts without overwriting personal profiles.
+  - [ ] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.
+
+## Backup and contributions
+
+- [ ] **Expand local backup categories** — Android [settings backup](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/backend/backup/); osmlin [PlaceBackup](src/backup/PlaceBackup.cpp), [OsfArchive](src/backup/OsfArchive.cpp).
+  - [x] Export and restore search history as a selectable Android `.osf` category.
+  - [ ] Add remaining Android export and restore categories beyond existing profiles, favorites, tracks and smart folders.
+    - [ ] Include applicable settings, map resources, styles, plugins and history.
+    - [ ] Preserve unsupported fields where possible and make conflicts recoverable.
+  - [ ] Complete category selection and conflict handling for partial restores.
+- [ ] **Expand cloud backup** — Android [backup](../OsmAnd/OsmAnd/src/net/osmand/plus/backup/); osmlin [CloudBackup](src/backup/CloudBackup.cpp), [CloudBackupPage](qml/backup/CloudBackupPage.qml).
+  - [x] Upload and restore search history through the cloud backup protocol.
+  - [x] Restore a selected historical GPX version.
+  - [ ] Add remaining data types beyond currently supported GPX and favorite operations.
+  - [ ] Complete automatic synchronization and per-category settings.
+    - [ ] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.
+    - [ ] Retain failed items for retry and recheck remote changes before uploading.
+  - [ ] Support remote deletion, trash, historical versions and local/remote conflict resolution.
+    - [ ] Review local and remote changes by touch before resolving a conflict.
+    - [ ] Recover from interrupted deletion using a persistent quarantine.
+  - [ ] Handle account entitlement and service limitations through a suitable Linux flow.
+- [ ] **Complete OSM contribution workflows** — Android [OSM editing](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/osmedit/); osmlin [OsmNotes](src/editing/OsmNotes.cpp), [OsmPoiEdits](src/editing/OsmPoiEdits.cpp), [OsmGpxUpload](src/editing/OsmGpxUpload.cpp).
+  - [ ] Fill remaining Android note, POI and GPX upload actions and offline-draft workflows.
+  - [ ] Keep failed or conflicting edits available for correction and retry.
+
+## Plugins and hardware
+
+- [ ] **Extend custom plugins** — Android [custom plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/custom/); osmlin [PluginPackages](src/plugins/PluginPackages.cpp).
+  - [ ] Support additional package item types, including currently unsupported POI filter and online map source variants.
+  - [ ] Complete dynamic download-feed field mappings and retain static entries when a feed fails.
+  - [ ] Complete resource cleanup and settings retention on package update, disable and removal.
+- [ ] **Complete weather and terrain** — Android [weather](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/weather/); osmlin [WeatherForecast](src/weather/WeatherForecast.cpp), [WeatherForecastDialog](qml/weather/WeatherForecastDialog.qml).
+  - [ ] Download the named region and its outlying subregions rather than only a map-center area.
+  - [ ] Add remaining scheduled refresh and Wi-Fi-only options for regional forecasts.
+    - [x] Refresh queued regions with the forecast screen closed.
+  - [ ] Preserve independently downloaded regions and their prior forecasts through failed updates.
+- [ ] **Extend external sensors** — Android [external sensors](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/externalsensors/); osmlin [CyclingSensor](src/sensors/CyclingSensor.cpp), [HeartRateSensor](src/sensors/HeartRateSensor.cpp).
+  - [ ] Add Bluetooth running speed and cadence.
+    - [ ] Discover and save running devices independently of cycling devices.
+    - [ ] Decode measurements and include compatible fields in GPX recording.
+      - [x] Decode running speed and cadence from Bluetooth Running Speed and Cadence measurements.
+  - [ ] Extend supported ANT+ devices beyond existing heart-rate support where Linux hardware access permits.
+  - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
+- [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
+  - [ ] Add missing nautical and ski map controls and associated data options.
+  - [ ] Complete imagery sequence navigation, filtering and cache controls — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
+  - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
+  - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
+    - [x] Sort the media library and retain the selected sort order after restart.
+    - [x] Import and list photo and video notes together.
+
+## Accessibility and Linux integration
+
+- [ ] **Complete accessibility support** — Android [accessibility plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/accessibility/); osmlin [NavigationInfo](src/routing/NavigationInfo.cpp), [Main.qml](qml/Main.qml).
+  - [x] Change and persist speech rate through the accessibility settings.
+  - [ ] Add remaining accessible navigation controls.
+  - [ ] Complete heading alignment feedback for next maneuver and destination.
+    - [ ] Provide usable feedback when location, compass or speech is unavailable.
+    - [ ] Integrate physical vibration on Phosh where supported.
+  - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
+- [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
+  - [ ] Complete supported file and URI associations, activation and sharing behavior.
+  - [ ] Handle missing location/compass services and suspend/resume during navigation and recording.
+  - [ ] Port background operation controls — Android [notifications](../OsmAnd/OsmAnd/src/net/osmand/plus/notifications/).
+    - [ ] Expose ongoing operations through Linux and Phosh notifications.
+      - [ ] Show navigation state and offer pause, resume and stop where supported.
+      - [ ] Show recording state and offer pause, resume and save without discarding the draft.
+      - [ ] Show download progress, completion and failure when the window is not foregrounded.
+    - [ ] Handle window close and backgrounding during navigation, recording and downloads.
+      - [ ] Keep operations explicitly chosen to continue alive where supported and let the user return to them.
+      - [ ] Explain when an operation cannot continue and preserve recoverable data.
+  - [ ] Port navigation screen-wake controls — Android [TurnScreenOnFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/TurnScreenOnFragment.java).
+    - [x] Set keep-awake versus system timeout per profile.
+    - [ ] Offer wake on navigation instruction and configurable duration where supported.
+    - [x] Release inhibition when navigation stops.
+    - [ ] Verify release on exit and graceful fallback when the platform refuses inhibition.
+  - [ ] Ship remaining translations and support pluralization, RTL layouts and scalable text.
+  - [ ] Provide installable desktop and Phosh packages with required native libraries, resources and Qt/Kirigami dependencies.
+    - [x] Build an x86-64 Fedora RPM with native libraries, runtime dependencies, and desktop and MIME integration.
+    - [ ] Verify the package on a physical Phosh phone and provide a package for its architecture.
+  - [x] Preserve user data when reinstalling or removing the Fedora RPM.
+  - [ ] Verify user data survives an upgrade between different package versions.
+- [ ] **Add missing external controls and dashboard actions** — Android [key commands](../OsmAnd/OsmAnd/src/net/osmand/plus/keyevent/commands/), [dashboard](../OsmAnd/OsmAnd/src/net/osmand/plus/dashboard/); osmlin [DashboardPage](qml/widgets/DashboardPage.qml).
+  - [ ] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
+  - [ ] Complete dashboard card configuration and links to their owning screens.
+  - [ ] Choose Linux equivalents for vehicle-display integration and Android-only purchase/entitlement flows where those features are in scope.

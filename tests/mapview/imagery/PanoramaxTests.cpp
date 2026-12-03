@@ -1,0 +1,340 @@
+#include "MapViewTest.h"
+
+#include "settings/ApplicationProfiles.h"
+#include "plugins/BundledPlugins.h"
+#include "map/MapView.h"
+#include "imagery/StreetImageryLayer.h"
+#include "mapview/imagery/StreetImageryTileServer.h"
+#include "imagery/PanoramaxTile.h"
+#include "mapview/TestSupport.h"
+
+#include <proto/vector_tile.pb.h>
+
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrlQuery>
+
+using namespace MapViewTestSupport;
+
+namespace {
+
+using OsmAnd::VectorTile::Tile_Feature;
+using OsmAnd::VectorTile::Tile_Layer;
+
+void addProperty(Tile_Layer *layer, Tile_Feature *feature, const char *name, const char *text)
+{
+    feature->add_tags(layer->keys_size());
+    feature->add_tags(layer->values_size());
+    layer->add_keys(name);
+    layer->add_values()->set_string_value(text);
+}
+
+QByteArray sampleTile()
+{
+    OsmAnd::VectorTile::Tile tile;
+    auto *pictures = tile.add_layers();
+    pictures->set_name("pictures");
+    pictures->set_version(2);
+    pictures->set_extent(1024);
+    auto *image = pictures->add_features();
+    image->set_type(OsmAnd::VectorTile::Tile_GeomType_POINT);
+    image->add_geometry(9);
+    image->add_geometry(1024);
+    image->add_geometry(1024);
+    addProperty(pictures, image, "id", "sample-image");
+    addProperty(pictures, image, "ts", "2024-07-18 07:48:24.248987+02");
+    addProperty(pictures, image, "type", "equirectangular");
+    addProperty(pictures, image, "first_sequence", "sample-sequence");
+    addProperty(pictures, image, "account_id", "sample-account");
+    image->add_tags(pictures->keys_size());
+    image->add_tags(pictures->values_size());
+    pictures->add_keys("heading");
+    pictures->add_values()->set_float_value(45);
+
+    auto *truncated = pictures->add_features();
+    truncated->set_type(OsmAnd::VectorTile::Tile_GeomType_POINT);
+    truncated->add_geometry(9);
+    truncated->add_geometry(2);
+    addProperty(pictures, truncated, "id", "truncated");
+
+    auto *sequences = tile.add_layers();
+    sequences->set_name("sequences");
+    sequences->set_version(2);
+    sequences->set_extent(1024);
+    auto *line = sequences->add_features();
+    line->set_type(OsmAnd::VectorTile::Tile_GeomType_LINESTRING);
+    for (const int word : {9, 0, 0, 18, 1024, 1024, 511, 0, 9, 1024, 0, 10, 0, 511})
+        line->add_geometry(word);
+    addProperty(sequences, line, "date", "2024-07-18");
+    addProperty(sequences, line, "account_id", "sample-account");
+    return QByteArray::fromStdString(tile.SerializeAsString());
+}
+
+}
+
+void MapViewTest::opensPanoramaxPictureWithTouch()
+{
+    StreetImageryTileServer server(sampleTile());
+    server.selectedPath = "/api/map/2/17/74332/40204.mvt";
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto decoded = Panoramax::decodeTile(sampleTile(), 17, 74332, 40204);
+    QVERIFY(decoded && decoded->pictures.size() == 1);
+    const auto coordinate = decoded->pictures.first().coordinate;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    StreetImageryLayer layer(settings, &profiles, server.endpoint());
+    layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+    server.sequenceBody = R"({"features":[
+      {"id":"sample-image","collection":"sample-sequence","geometry":{"coordinates":[2,48]},
+       "properties":{"datetime":"2024-07-18T05:48:24Z","pers:interior_orientation":{"field_of_view":360}},
+       "providers":[{"id":"sample-account","roles":["producer"]}]},
+      {"id":"outside-viewport","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z","pers:interior_orientation":{"field_of_view":360}},
+       "providers":[{"id":"sample-account","roles":["producer"]}]}],"links":[]})";
+    QVERIFY(layer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 18), true));
+    QVERIFY(layer.setContributor(QStringLiteral("sample-account")));
+    StreetImageryLayer restored(settings, &profiles, server.endpoint());
+    QCOMPARE(restored.from(), QDate(2024, 7, 18));
+    QCOMPARE(restored.through(), QDate(2024, 7, 18));
+    QVERIFY(restored.panoramaOnly());
+    QCOMPARE(restored.contributor(), QStringLiteral("sample-account"));
+    QVERIFY(!layer.setFilters(QDate(2024, 7, 19), QDate(2024, 7, 18), false));
+    QVERIFY(!layer.setContributor(QString(129, QLatin1Char('a'))));
+    QVERIFY(layer.setFilters({}, {}, false));
+    QVERIFY(layer.setContributor({}));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({
+        {QStringLiteral("width"), 390},
+        {QStringLiteral("height"), 720},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("panoramax"), QVariant::fromValue(&layer)},
+    });
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
+                     {coordinate.longitude(), coordinate.latitude()}, 17);
+    QTRY_VERIFY(map->mapAvailable());
+    QVERIFY(!layer.enabled());
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.panoramax"), true));
+    QTRY_VERIFY(layer.enabled());
+    QVERIFY(server.requests.isEmpty());
+
+    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("mapConfigurationList"));
+    auto *list = item("mapConfigurationList");
+    const auto entries = list->property("model").toList();
+    int index = 0;
+    while (index < entries.size()
+        && !entries.at(index).toMap().value(QStringLiteral("panoramax")).toBool())
+        ++index;
+    QVERIFY(index < entries.size());
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex",
+        Q_ARG(int, index), Q_ARG(int, 2))); // ListView.Center
+    window->grabWindow();
+    QTRY_VERIFY(item("showPanoramax"));
+    auto *touch = QTest::createTouchDevice();
+    QTRY_VERIFY(item("panoramaxSettings"));
+    const QPoint settingsPoint = sceneCenter(item("panoramaxSettings"));
+    QTest::touchEvent(window, touch).press(0, settingsPoint, window);
+    QTest::touchEvent(window, touch).release(0, settingsPoint, window);
+    auto *settingsDialog = window->findChild<QObject *>(QStringLiteral("panoramaxSettingsDialog"));
+    QTRY_VERIFY(settingsDialog && settingsDialog->property("opened").toBool());
+    QTRY_VERIFY(item("panoramaxContributor"));
+    item("panoramaxContributor")->setProperty("text", QStringLiteral("sample-account"));
+    QVERIFY(QMetaObject::invokeMethod(settingsDialog, "close"));
+    QTRY_VERIFY(!settingsDialog->property("opened").toBool());
+    const QPoint toggle = sceneCenter(item("showPanoramax"));
+    QVERIFY(QRect(QPoint(), window->size()).contains(toggle));
+    QTest::touchEvent(window, touch).press(0, toggle, window);
+    QTest::touchEvent(window, touch).release(0, toggle, window);
+    QTRY_VERIFY(layer.showOnMap());
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    waitForLayers(window);
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    window->grabWindow();
+    const QPoint pin = sceneCenter(map);
+    const QSignalSpy selected(map, &MapView::panoramaxPictureSelected);
+    QTest::touchEvent(window, touch).press(0, pin, window);
+    QTest::touchEvent(window, touch).release(0, pin, window);
+    QTRY_COMPARE(selected.size(), 1);
+    QCOMPARE(selected.first().first().toString(), QStringLiteral("sample-image"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("panoramaxPictureDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("nextImageryPicture") && item("nextImageryPicture")->isEnabled());
+    const QPoint next = sceneCenter(item("nextImageryPicture"));
+    QTest::touchEvent(window, touch).press(0, next, window);
+    QTest::touchEvent(window, touch).release(0, next, window);
+    QTRY_COMPARE(dialog->property("picture").toMap().value(QStringLiteral("id")).toString(),
+                 QStringLiteral("outside-viewport"));
+    QTRY_VERIFY(item("openPanoramaxPicture") && item("openPanoramaxPicture")->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-panoramax-picture.png"));
+}
+
+void MapViewTest::decodesPanoramaxTiles()
+{
+    const QByteArray bytes = sampleTile();
+    const auto decoded = Panoramax::decodeTile(bytes, 17, 65536, 65536);
+    QVERIFY(decoded.has_value());
+    QCOMPARE(decoded->pictures.size(), 1);
+    const auto &picture = decoded->pictures.front();
+    QCOMPARE(picture.id, QStringLiteral("sample-image"));
+    QCOMPARE(picture.capturedAt.toString(Qt::ISODateWithMs), QStringLiteral("2024-07-18T05:48:24.248Z"));
+    QCOMPARE(picture.heading.value_or(-1), 45);
+    QCOMPARE(picture.sequenceId, QStringLiteral("sample-sequence"));
+    QCOMPARE(picture.accountId, QStringLiteral("sample-account"));
+    QVERIFY(picture.panorama);
+    QVERIFY(qAbs(picture.coordinate.longitude() - 0.001373291) < 0.00000001);
+    QVERIFY(qAbs(picture.coordinate.latitude() + 0.001373291) < 0.00000001);
+    QCOMPARE(decoded->sequences.size(), 2);
+    QCOMPARE(decoded->sequences.front().path.size(), 3);
+    QVERIFY(decoded->sequences.front().path.at(2).longitude() < picture.coordinate.longitude());
+    QCOMPARE(decoded->sequences.back().path.size(), 2);
+    QCOMPARE(decoded->sequences.back().capturedOn, QDate(2024, 7, 18));
+    QCOMPARE(decoded->sequences.back().accountId, QStringLiteral("sample-account"));
+
+    const auto overview = Panoramax::decodeTile(bytes, 15, 16384, 16384);
+    QVERIFY(overview && overview->pictures.isEmpty());
+    QCOMPARE(overview->sequences.size(), 2);
+    QVERIFY(!Panoramax::decodeTile(bytes, 14, 0, 0));
+    QVERIFY(!Panoramax::decodeTile(bytes, 17, 131072, 0));
+    QVERIFY(!Panoramax::decodeTile(bytes.chopped(1), 17, 0, 0));
+    QVERIFY(!Panoramax::decodeTile(QByteArray(Panoramax::MaxTileBytes + 1, '\0'), 17, 0, 0));
+    const auto empty = Panoramax::decodeTile({}, 17, 0, 0);
+    QVERIFY(empty && empty->pictures.isEmpty() && empty->sequences.isEmpty());
+
+    const QUrl url = StreetImageryLayer::viewerUrl(QStringLiteral("one&pic=two"));
+    QCOMPARE(url.host(), QStringLiteral("api.panoramax.xyz"));
+    const QUrlQuery fragment(url.fragment(QUrl::FullyEncoded));
+    QCOMPARE(fragment.queryItems(QUrl::FullyDecoded).size(), 2);
+    QCOMPARE(fragment.queryItemValue(QStringLiteral("pic"), QUrl::FullyDecoded), QStringLiteral("one&pic=two"));
+    QVERIFY(StreetImageryLayer::viewerUrl({}).isEmpty());
+}
+
+void MapViewTest::loadsPanoramaxViewport()
+{
+    StreetImageryTileServer server(sampleTile());
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("panoramax.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    StreetImageryLayer layer(settings, &profiles, server.endpoint());
+    const QGeoRectangle bounds({-0.0005, 0.0005}, {-0.001, 0.001});
+    layer.setViewport(bounds, 14);
+    layer.setShowOnMap(true);
+    layer.setEnabled(true);
+    QTest::qWait(250);
+    QVERIFY(server.requests.isEmpty());
+    layer.setViewport(bounds, 16);
+    QTRY_COMPARE(server.requests, QList<QByteArray>{"/api/map/2/15/16384/16384.mvt"});
+    QTRY_VERIFY(!layer.loading());
+    QCOMPARE(layer.features().sequences.size(), 2);
+    QVERIFY(layer.features().pictures.isEmpty());
+
+    layer.setViewport(bounds, 17);
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+    const QByteArray firstPage = "/api/collections/sample-sequence/items?limit=100";
+    server.sequenceBodies.insert(firstPage, R"({"features":[
+      {"id":"sample-image","collection":"sample-sequence","geometry":{"coordinates":[2,48]},
+       "properties":{"datetime":"2024-07-18T05:48:24Z","pers:interior_orientation":{"field_of_view":360}},
+       "providers":[{"id":"sample-account","roles":["producer"]}]}],
+      "links":[{"rel":"next","href":"?page=2"}]})");
+    server.sequenceBodies.insert("/api/collections/sample-sequence/items?page=2", R"({"features":[
+      {"id":"sample-image","collection":"sample-sequence","geometry":{"coordinates":[2,48]},
+       "properties":{"datetime":"2024-07-18T05:48:24Z"}},
+      {"id":"offscreen","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z","pers:interior_orientation":{"field_of_view":360}},
+       "providers":[{"id":"sample-account","roles":["producer"]}]}],"links":[]})");
+    layer.loadSequence(QStringLiteral("sample-image"));
+    QTRY_COMPARE(layer.sequenceNeighbor(QStringLiteral("sample-image"), 1).value(QStringLiteral("id")).toString(),
+                 QStringLiteral("offscreen"));
+    QVERIFY(layer.sequenceNeighbor(QStringLiteral("offscreen"), 1).isEmpty());
+    QVERIFY(layer.setContributor(QStringLiteral("other")));
+    QVERIFY(layer.sequenceNeighbor(QStringLiteral("sample-image"), 1).isEmpty());
+    QVERIFY(layer.setContributor({}));
+    layer.clearCache();
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    server.sequenceBodies[firstPage] = QByteArrayLiteral("invalid");
+    layer.loadSequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("Could not load")));
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[],"links":[]})");
+    layer.loadSequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("No other")));
+    layer.clearCache();
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[],"links":[{"rel":"next","href":"https://elsewhere.invalid/"}]})");
+    layer.loadSequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    layer.clearCache();
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    server.requests = {"/api/map/2/15/16384/16384.mvt", "/api/map/2/17/65536/65536.mvt"};
+    QCOMPARE(server.requests.last(), QByteArray("/api/map/2/17/65536/65536.mvt"));
+    QVERIFY(layer.setContributor(QStringLiteral("other")));
+    QVERIFY(layer.features().pictures.isEmpty());
+    QVERIFY(layer.features().sequences.isEmpty());
+    QVERIFY(layer.setContributor(QStringLiteral("sample-account")));
+    QCOMPARE(layer.features().pictures.size(), 1);
+    QCOMPARE(layer.features().sequences.size(), 2);
+    QVERIFY(layer.setFilters(QDate(2024, 7, 19), {}, false));
+    QVERIFY(layer.features().pictures.isEmpty());
+    QVERIFY(layer.features().sequences.isEmpty());
+    QVERIFY(layer.setFilters({}, {}, true));
+    QCOMPARE(layer.features().pictures.size(), 1);
+    QVERIFY(layer.features().sequences.isEmpty());
+    QVERIFY(layer.setFilters({}, {}, false));
+    QVERIFY(layer.setContributor({}));
+    QCOMPARE(server.requests.size(), 2);
+    layer.setViewport(bounds, 22);
+    QTest::qWait(250);
+    QCOMPARE(server.requests.size(), 2);
+    layer.setEnabled(false);
+    QVERIFY(layer.features().pictures.isEmpty());
+    QVERIFY(layer.showOnMap());
+    layer.setEnabled(true);
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QCOMPARE(server.requests.size(), 2);
+
+    profiles.setActive(QStringLiteral("car"));
+    QCOMPARE(profiles.active(), QStringLiteral("car"));
+    QVERIFY(!layer.showOnMap());
+    QVERIFY(layer.features().sequences.isEmpty());
+    layer.setShowOnMap(true);
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QCOMPARE(server.requests.size(), 2);
+
+    server.malformed = true;
+    layer.setViewport(QGeoRectangle({-0.003, 0.003}, {-0.004, 0.004}), 17);
+    QTRY_VERIFY(!layer.error().isEmpty());
+    QVERIFY(layer.features().pictures.isEmpty());
+    QVERIFY(!layer.loading());
+    layer.setShowOnMap(false);
+    QVERIFY(layer.error().isEmpty());
+
+    server.malformed = false;
+    layer.setViewport(QGeoRectangle({-0.0005, 179.999}, {-0.001, -179.999}), 17);
+    layer.setShowOnMap(true);
+    QTRY_COMPARE(server.requests.size(), 5);
+    QVERIFY(server.requests.contains("/api/map/2/17/131071/65536.mvt"));
+    QVERIFY(server.requests.contains("/api/map/2/17/0/65536.mvt"));
+    QTRY_VERIFY(!layer.loading());
+    QCOMPARE(layer.features().pictures.size(), 1);
+}

@@ -1,0 +1,1351 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import QtPositioning
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "tracksPage"
+
+    required property Tracks tracks
+    property PlaceBackup placeBackup
+    property OsmGpxUpload osmGpxUpload
+    property ApplicationProfiles profiles
+    property MapLocation mapLocation
+    property point mapCenter
+    property string folder: ""
+    property bool filtering: false
+    property var trackCriteria: ({})
+    property string smartFolder: ""
+    property var organizedGroup: null
+    readonly property bool selecting: selection !== null
+    property var selection: null
+    readonly property int selectionCount: selecting
+        ? selection.tracks.length + selection.folders.length + selection.groups.length : 0
+    readonly property int selectableCount: files.groups.length > 0
+        ? files.groups.length : files.count + subfolders.length
+    property string selectionError: ""
+    readonly property SmartTrackFolders smartFolders: tracks?.smartFolders ?? null
+    readonly property var savedSmartFolders: smartFolders?.names ?? []
+    readonly property bool supportedSmartFolder: !smartFolder
+        || (savedSmartFolders.includes(smartFolder) && smartFolders.isSupported(smartFolder))
+    property var organization: ({})
+    readonly property var subfolders: filtering ? []
+        : (tracks?.folders ?? []).filter(path => page.parentOf(path) === folder)
+    readonly property var smartFolderNames: !selecting && !filtering && !folder ? savedSmartFolders : []
+    readonly property bool locating: visible && mapLocation !== null && trackList.sortMode === Tracks.Nearest
+    onLocatingChanged: {
+        if (locating)
+            mapLocation.startUpdates()
+    }
+
+    signal trackChosen(int row, string name)
+    signal closeRequested()
+
+    function updateOrganization() {
+        organization = smartFolder ? smartFolders?.organization(smartFolder) ?? {} : {}
+    }
+
+    onSmartFolderChanged: updateOrganization()
+    onSmartFoldersChanged: updateOrganization()
+    Connections {
+        target: page.smartFolders
+        function onChanged() { page.updateOrganization() }
+    }
+
+    function parentOf(path: string): string {
+        return path.substring(0, Math.max(0, path.lastIndexOf("/")))
+    }
+
+    function basename(path: string): string {
+        return path.substring(path.lastIndexOf("/") + 1)
+    }
+
+    function startSelection() {
+        selectionError = ""
+        selection = { tracks: [], folders: [], groups: [] }
+    }
+
+    function modifySelection(kind: string, key: string, allowStart: bool) {
+        if (!selecting) {
+            if (!allowStart)
+                return
+            startSelection()
+        }
+        selectionError = ""
+        const next = Object.assign({}, selection)
+        const current = next[kind]
+        next[kind] = current.includes(key) ? current.filter(item => item !== key) : current.concat(key)
+        selection = next
+    }
+
+    function selectedFiles(): var {
+        const selected = selection
+        return selected.tracks.concat(tracks.filesInFolders(selected.folders),
+                                      trackList.filesInGroups(selected.groups))
+    }
+
+    function exportFiles(files: var, fromSelection: bool) {
+        selectionError = ""
+        if (files.length === 0) {
+            selectionError = qsTr("There are no tracks in the selection.")
+            return
+        }
+        exportSelection.sourceFiles = files.slice()
+        exportSelection.selectionSnapshot = fromSelection ? selection : null
+        exportSelection.open()
+    }
+
+    function toggleAll() {
+        if (selectionCount === selectableCount) {
+            startSelection()
+        } else {
+            selectionError = ""
+            selection = files.groups.length > 0
+                ? { tracks: [], folders: [], groups: files.groups.map(group => group.key) }
+                : { tracks: trackList.fileNames(), folders: subfolders, groups: [] }
+        }
+    }
+
+    function finishSelection() {
+        selectionError = ""
+        selection = null
+    }
+
+    function keepFailedOperations(remainingTracks: var, remainingFolders: var, remainingGroups: var, error: string) {
+        if (remainingTracks.length === 0 && remainingFolders.length === 0 && remainingGroups.length === 0) {
+            finishSelection()
+        } else {
+            selection = { tracks: remainingTracks, folders: remainingFolders, groups: remainingGroups }
+            selectionError = error
+        }
+    }
+
+    function deleteSelection() {
+        const selected = selection
+        const selectedTracks = new Set(selected.tracks.concat(trackList.filesInGroups(selected.groups)))
+        const failedFolders = []
+        const failedFiles = []
+        let error = ""
+        for (const folder of selected.folders) {
+            if (!tracks.removeFolder(folder) && tracks.folders.includes(folder)) {
+                failedFolders.push(folder)
+                error = tracks.error
+            }
+        }
+        for (const file of selectedTracks) {
+            if (selected.folders.some(folder => file.startsWith(folder + "/")) && tracks.rowForFile(file) < 0)
+                continue
+            if (!tracks.removeTrackFile(file)) {
+                failedFiles.push(file)
+                error = tracks.error
+            }
+        }
+        const failedGroups = selected.groups.filter(group => trackList.filesInGroups([group])
+            .some(file => failedFiles.includes(file)))
+        const groupedFiles = trackList.filesInGroups(failedGroups)
+        keepFailedOperations(failedFiles.filter(file => !groupedFiles.includes(file)),
+                             failedFolders, failedGroups, error)
+    }
+
+    TrackActivityDialog {
+        id: selectionActivity
+        catalog: page.tracks.activityOptions()
+        batch: true
+        property var pendingFiles: []
+        onChosen: activity => {
+            const failed = []
+            let failure = ""
+            for (const file of pendingFiles) {
+                if (!page.tracks.setActivity(file, activity)) {
+                    failed.push(file)
+                    failure = page.tracks.error
+                }
+            }
+            if (failed.length === 0) {
+                close()
+                page.finishSelection()
+            } else {
+                pendingFiles = failed
+                error = failure
+            }
+        }
+    }
+
+    function showResults(criteria: var, name: string) {
+        organizedGroup = null
+        trackCriteria = criteria
+        smartFolder = name
+        filtering = true
+        files.positionViewAtBeginning()
+    }
+
+    function closeResults() {
+        if (organizedGroup) {
+            organizedGroup = null
+            files.positionViewAtBeginning()
+            return
+        }
+        filtering = false
+        smartFolder = ""
+        trackCriteria = ({})
+        files.positionViewAtBeginning()
+    }
+
+    title: selecting ? qsTr("Selected: %L1").arg(selectionCount)
+        : organizedGroup ? organizedGroup.name
+        : filtering ? smartFolder || qsTr("Track results") : folder ? basename(folder) : qsTr("Tracks")
+    actions: [
+        Kirigami.Action {
+            objectName: "backFromTracksAction"
+            text: page.selecting ? qsTr("Cancel selection")
+                : page.organizedGroup ? qsTr("Back to smart folder")
+                : page.filtering ? qsTr("Back to tracks")
+                : page.folder.length > 0 ? qsTr("Up one folder") : qsTr("Back to map")
+            icon.name: "go-previous"
+            onTriggered: {
+                if (page.selecting)
+                    page.finishSelection()
+                else if (page.filtering)
+                    page.closeResults()
+                else if (page.folder.length > 0)
+                    page.folder = page.parentOf(page.folder)
+                else
+                    page.closeRequested()
+            }
+        },
+        Kirigami.Action {
+            objectName: "importTrackAction"
+            text: qsTr("Import GPX…")
+            icon.name: "document-import"
+            visible: !page.selecting && !page.filtering
+            onTriggered: picker.open()
+        },
+        Kirigami.Action {
+            objectName: "sortTracksAction"
+            text: qsTr("Sort by")
+            icon.name: "view-sort"
+            visible: !page.selecting
+            onTriggered: sortDialog.start(false)
+        },
+        Kirigami.Action {
+            objectName: "organizeTracksAction"
+            text: qsTr("Organize by")
+            icon.name: "view-group"
+            visible: !page.selecting && page.smartFolder.length > 0 && page.supportedSmartFolder && !page.organizedGroup
+            onTriggered: organizeDialog.start()
+        },
+        Kirigami.Action {
+            objectName: "selectTracksAction"
+            text: qsTr("Select")
+            icon.name: "edit-select"
+            visible: !page.selecting && page.selectableCount > 0
+            onTriggered: page.startSelection()
+        }
+    ]
+
+    header: Kirigami.InlineMessage {
+        visible: text.length > 0
+        text: page.selectionError || page.tracks.error
+        type: Kirigami.MessageType.Error
+    }
+
+    TrackFilterDialog {
+        id: filterDialog
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
+        smartFolders: page.smartFolders
+        folders: page.tracks?.folders ?? []
+        activityOptions: page.tracks?.activityOptions() ?? []
+        filterValues: trackList.filterValues
+        onOpened: trackList.requestFilterCities()
+        onFiltersRequested: criteria => {
+            if (!trackList.checkCriteria(criteria)) {
+                error = qsTr("Check the track filter ranges and dates.")
+                return
+            }
+            page.showResults(criteria, "")
+            close()
+        }
+        onFolderSaved: name => page.showResults(page.smartFolders.criteria(name), name)
+    }
+
+    TrackVisibilityDialog {
+        id: visibilityDialog
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 26)
+        tracks: page.tracks
+    }
+
+    QQC.Dialog {
+        id: organizeDialog
+        objectName: "organizeTrackFolderDialog"
+        title: qsTr("Organize by")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        readonly property var organizationOptions: trackList.organizationOptions
+        readonly property var option: organizationOptions[Math.max(0, organizeType.currentIndex)]
+
+        function setStep(useSaved: bool) {
+            const value = useSaved ? page.organization.stepSize * option.scale : option.size
+            groupStep.text = option.scale && Number.isFinite(value)
+                ? value.toLocaleString(Qt.locale(), "g", 12)
+                : ""
+        }
+
+        function start() {
+            const index = organizationOptions.findIndex(item => item.type === page.organization.type)
+            organizeType.currentIndex = Math.max(0, index)
+            setStep(index > 0)
+            open()
+        }
+
+        contentItem: ColumnLayout {
+            QQC.ComboBox {
+                id: organizeType
+                objectName: "trackOrganizationType"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Group tracks by")
+                model: organizeDialog.organizationOptions
+                textRole: "label"
+                onActivated: organizeDialog.setStep(false)
+            }
+            QQC.TextField {
+                id: groupStep
+                objectName: "trackOrganizationStep"
+                Layout.fillWidth: true
+                visible: organizeDialog.option.scale > 0
+                placeholderText: qsTr("Group size (%1)").arg(organizeDialog.option.unit ?? "")
+                Accessible.name: placeholderText
+                inputMethodHints: Qt.ImhFormattedNumbersOnly
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: page.smartFolders?.error ?? ""
+                visible: text.length > 0
+            }
+            QQC.Button {
+                objectName: "saveTrackOrganization"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Apply")
+                onClicked: {
+                    let step = 0
+                    if (organizeDialog.option.scale) {
+                        try {
+                            step = Number.fromLocaleString(Qt.locale(), groupStep.text)
+                                / organizeDialog.option.scale
+                        } catch (exception) {
+                            step = 0
+                        }
+                    }
+                    if (page.smartFolders.setOrganization(page.smartFolder, organizeDialog.option.type, step)) {
+                        organizeDialog.close()
+                        files.positionViewAtBeginning()
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: removeSmartFolder
+        title: qsTr("Delete smart folder?")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("The tracks in this folder will stay in your library.")
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: page.smartFolders?.error ?? ""
+                visible: text.length > 0
+            }
+            QQC.Button {
+                Layout.alignment: Qt.AlignRight
+                objectName: "confirmDeleteSmartTrackFolder"
+                text: qsTr("Delete")
+                onClicked: {
+                    if (page.smartFolders.remove(page.smartFolder)) {
+                        page.closeResults()
+                        removeSmartFolder.close()
+                    }
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: picker
+        objectName: "importTrackPicker"
+        title: qsTr("Import track")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [qsTr("GPX files (*.gpx *.GPX)")]
+        onAccepted: {
+            const failed = []
+            for (const file of selectedFiles) {
+                if (!page.tracks.importGpx(file, page.folder))
+                    failed.push(page.tracks.error)
+            }
+            if (failed.length > 0)
+                page.Kirigami.ApplicationWindow.window.showPassiveNotification(failed[0])
+        }
+    }
+
+    QQC.Dialog {
+        id: folderNameDialog
+        objectName: "trackFolderNameDialog"
+        property bool renaming: false
+
+        function start(rename: bool) {
+            renaming = rename
+            folderName.text = rename ? page.basename(page.folder) : ""
+            open()
+            folderName.forceActiveFocus()
+            folderName.selectAll()
+        }
+
+        title: renaming ? qsTr("Rename folder") : qsTr("New folder")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: folderName
+                objectName: "trackFolderName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Folder name")
+                Accessible.name: placeholderText
+                onAccepted: saveFolder.clicked()
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: page.tracks.error
+                visible: text.length > 0
+            }
+            QQC.Button {
+                id: saveFolder
+                objectName: "saveTrackFolder"
+                Layout.alignment: Qt.AlignRight
+                text: folderNameDialog.renaming ? qsTr("Rename") : qsTr("Create")
+                onClicked: {
+                    const name = folderName.text.trim()
+                    if (folderNameDialog.renaming) {
+                        if (!page.tracks.renameFolder(page.folder, name))
+                            return
+                        const parentFolder = page.parentOf(page.folder)
+                        page.folder = parentFolder ? parentFolder + "/" + name : name
+                    } else if (!page.tracks.createFolder(page.folder, name)) {
+                        return
+                    }
+                    folderNameDialog.close()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: folderPicker
+        objectName: "trackFolderPicker"
+        property string sourceFile: ""
+        property bool movingSelection: false
+        property var pendingConflicts: []
+        property var failedTracks: []
+        property var failedFolders: []
+        property var plannedFiles: []
+        property var resolutions: ({})
+        property string moveError: ""
+        property string destination: ""
+        readonly property string conflictingFile: pendingConflicts[0] ?? ""
+        readonly property var sourceFolders: movingSelection ? page.selection?.folders ?? []
+            : sourceFile ? [] : [page.folder]
+
+        function pick(file, multiple = false) {
+            sourceFile = file
+            movingSelection = multiple
+            pendingConflicts = []
+            failedTracks = []
+            failedFolders = []
+            plannedFiles = []
+            resolutions = ({})
+            moveError = ""
+            destinations.currentIndex = 0
+            open()
+        }
+
+        function startMove() {
+            destination = destinations.currentValue
+            moveError = ""
+            if (movingSelection) {
+                moveFiles(page.selection.tracks.concat(trackList.filesInGroups(page.selection.groups)))
+            } else if (sourceFile) {
+                moveFiles([sourceFile])
+            } else {
+                const name = page.basename(page.folder)
+                if (!page.tracks.moveFolder(page.folder, destination)) {
+                    moveError = page.tracks.error
+                    return
+                }
+                page.folder = destination ? destination + "/" + name : name
+                close()
+            }
+        }
+
+        function moveFiles(filesToMove: var) {
+            const pending = []
+            const unique = [...new Set(filesToMove)].filter(file =>
+                !sourceFolders.some(folder => file.startsWith(folder + "/")))
+            const names = new Set()
+            for (const file of unique) {
+                if (page.tracks.rowForFile(file) < 0) {
+                    moveError = qsTr("A selected track is no longer available.")
+                    return
+                }
+                const name = page.basename(file)
+                if (names.has(name)) {
+                    moveError = qsTr("Selected tracks have the same file name: %1").arg(name)
+                    return
+                }
+                names.add(name)
+                if (page.tracks.hasMoveConflict(file, destination))
+                    pending.push(file)
+            }
+            for (const folder of sourceFolders) {
+                const target = destination ? destination + "/" + page.basename(folder) : page.basename(folder)
+                if (destination === folder || destination.startsWith(folder + "/")
+                        || (target !== folder && page.tracks.folders.includes(target))) {
+                    moveError = qsTr("A selected folder cannot be moved to that destination.")
+                    return
+                }
+            }
+            plannedFiles = unique
+            pendingConflicts = pending
+            if (!conflictingFile)
+                executeMove()
+        }
+
+        function resolveConflict(resolution: int) {
+            const file = conflictingFile
+            if (resolution === Tracks.RefuseConflict) {
+                close()
+                return
+            }
+            const choices = Object.assign({}, resolutions)
+            choices[file] = resolution
+            resolutions = choices
+            pendingConflicts = pendingConflicts.slice(1)
+            if (!conflictingFile)
+                executeMove()
+        }
+
+        function executeMove() {
+            const failed = []
+            const failedDirs = []
+            for (const folder of sourceFolders) {
+                if (!page.tracks.moveFolder(folder, destination)) {
+                    failedDirs.push(folder)
+                    moveError = page.tracks.error
+                }
+            }
+            for (const file of plannedFiles) {
+                if (!page.tracks.moveTrack(file, destination, resolutions[file] ?? Tracks.RefuseConflict)) {
+                    failed.push(file)
+                    moveError = page.tracks.error
+                }
+            }
+            failedTracks = failed
+            failedFolders = failedDirs
+            finishMove()
+        }
+
+        function finishMove() {
+            if (movingSelection) {
+                page.keepFailedOperations(failedTracks, failedFolders, [], moveError)
+            } else if (failedTracks.length > 0) {
+                return
+            }
+            close()
+            if (!page.filtering)
+                Qt.callLater(files.positionViewAtBeginning)
+        }
+
+        title: conflictingFile ? qsTr("Track already exists")
+            : movingSelection ? qsTr("Move selected items") : sourceFile ? qsTr("Move track") : qsTr("Move folder")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        modal: true
+        closePolicy: conflictingFile ? QQC.Popup.NoAutoClose : QQC.Popup.CloseOnEscape
+        standardButtons: conflictingFile ? QQC.Dialog.NoButton : QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            QQC.ComboBox {
+                id: destinations
+                objectName: "trackFolderDestination"
+                Layout.fillWidth: true
+                visible: !folderPicker.conflictingFile
+                Accessible.name: qsTr("Destination")
+                textRole: "label"
+                valueRole: "path"
+                model: [{ path: "", label: qsTr("Tracks") }].concat((page.tracks?.folders ?? [])
+                    .filter(path => !folderPicker.sourceFolders.some(source => path === source || path.startsWith(source + "/")))
+                    .map(path => ({ path: path, label: path })))
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                visible: !!folderPicker.conflictingFile
+                text: qsTr("%1 already exists in the destination. Replace it or keep both files?")
+                    .arg(page.basename(folderPicker.conflictingFile))
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: folderPicker.moveError
+                visible: text.length > 0
+            }
+            QQC.Button {
+                objectName: "confirmTrackFolderMove"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Move")
+                visible: !folderPicker.conflictingFile
+                onClicked: folderPicker.startMove()
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                visible: !!folderPicker.conflictingFile
+                QQC.Button {
+                    text: qsTr("Skip")
+                    onClicked: folderPicker.resolveConflict(Tracks.RefuseConflict)
+                }
+                QQC.Button {
+                    objectName: "duplicateTrackMove"
+                    text: qsTr("Keep both")
+                    onClicked: folderPicker.resolveConflict(Tracks.DuplicateTrack)
+                }
+                QQC.Button {
+                    objectName: "replaceTrackMove"
+                    text: qsTr("Replace")
+                    onClicked: folderPicker.resolveConflict(Tracks.ReplaceTrack)
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: deleteFolderDialog
+        objectName: "deleteTrackFolderDialog"
+        title: qsTr("Delete folder?")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: qsTr("Delete %1 and its contents, including %n saved track(s)?", "",
+                           page.tracks?.countInFolder(page.folder) ?? 0).arg(page.basename(page.folder))
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: page.tracks.error
+                visible: text.length > 0
+            }
+            QQC.Button {
+                objectName: "confirmTrackFolderDelete"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Delete")
+                onClicked: {
+                    if (page.tracks.removeFolder(page.folder)) {
+                        page.folder = page.parentOf(page.folder)
+                        deleteFolderDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: selectionMenu
+        objectName: "selectedTracksMenu"
+        title: qsTr("Selected tracks")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            QQC.ItemDelegate {
+                objectName: "exportSelectedTracks"
+                Layout.fillWidth: true
+                text: qsTr("Export…")
+                enabled: page.placeBackup !== null
+                onClicked: {
+                    selectionMenu.close()
+                    page.exportFiles(page.selectedFiles(), true)
+                }
+            }
+            QQC.ItemDelegate {
+                objectName: "uploadSelectedTracksToOsm"
+                Layout.fillWidth: true
+                text: qsTr("Upload to OpenStreetMap…")
+                visible: page.osmGpxUpload?.account.available ?? false
+                onClicked: {
+                    selectionMenu.close()
+                    const selected = page.selectedFiles()
+                    if (selected.length > 0)
+                        uploadSelection.choose(selected)
+                    else
+                        page.selectionError = qsTr("There are no tracks in the selection.")
+                }
+            }
+            QQC.ItemDelegate {
+                objectName: "moveSelectedTracks"
+                Layout.fillWidth: true
+                text: qsTr("Move…")
+                visible: (page.selection?.groups.length ?? 0) === 0
+                onClicked: {
+                    selectionMenu.close()
+                    folderPicker.pick("", true)
+                }
+            }
+            QQC.ItemDelegate {
+                objectName: "setSelectedTrackAppearance"
+                Layout.fillWidth: true
+                text: qsTr("Change appearance…")
+                onClicked: {
+                    selectionMenu.close()
+                    const selected = page.selectedFiles()
+                    if (selected.length > 0) {
+                        batchAppearance.pendingFiles = selected
+                        batchAppearance.open()
+                    } else {
+                        page.selectionError = qsTr("There are no tracks in the selection.")
+                    }
+                }
+            }
+            QQC.ItemDelegate {
+                objectName: "setSelectedTrackActivity"
+                Layout.fillWidth: true
+                text: qsTr("Set activity…")
+                onClicked: {
+                    selectionMenu.close()
+                    const selected = page.selectedFiles()
+                    if (selected.length > 0) {
+                        selectionActivity.pendingFiles = selected
+                        selectionActivity.open()
+                    } else {
+                        page.selectionError = qsTr("There are no tracks in the selection.")
+                    }
+                }
+            }
+            QQC.ItemDelegate {
+                objectName: "deleteSelectedTracks"
+                Layout.fillWidth: true
+                text: qsTr("Delete…")
+                onClicked: {
+                    selectionMenu.close()
+                    deleteSelectionDialog.open()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: batchAppearance
+        objectName: "batchTrackAppearance"
+        title: qsTr("Track appearance")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        property var pendingFiles: []
+        onAboutToShow: {
+            batchColor.currentIndex = 0
+            batchWidth.currentIndex = 0
+            batchColoring.currentIndex = 0
+            batchCustomWidth.value = 6
+        }
+        contentItem: ColumnLayout {
+            QQC.Label { text: qsTr("Coloring") }
+            QQC.ComboBox {
+                id: batchColoring
+                objectName: "batchTrackColoring"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Unchanged"), value: "unchanged" },
+                    { name: qsTr("Solid color"), value: "" },
+                    { name: qsTr("Speed"), value: "speed" },
+                    { name: qsTr("Elevation"), value: "elevation" }
+                ]
+            }
+            QQC.Label { text: qsTr("Color") }
+            QQC.ComboBox {
+                id: batchColor
+                objectName: "batchTrackColor"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                model: [
+                    { name: qsTr("Unchanged"), value: "unchanged" },
+                    { name: qsTr("Original"), value: "" },
+                    { name: qsTr("Dark yellow"), value: "#eecc22" },
+                    { name: qsTr("Red"), value: "#d00d0d" },
+                    { name: qsTr("Orange"), value: "#ff5020" },
+                    { name: qsTr("Yellow"), value: "#eeee10" },
+                    { name: qsTr("Light green"), value: "#88e030" },
+                    { name: qsTr("Green"), value: "#00842b" },
+                    { name: qsTr("Light blue"), value: "#10c0f0" },
+                    { name: qsTr("Blue"), value: "#1010a0" },
+                    { name: qsTr("Purple"), value: "#a71de1" },
+                    { name: qsTr("Pink"), value: "#e044bb" },
+                    { name: qsTr("Brown"), value: "#8e2512" },
+                    { name: qsTr("Black"), value: "#000001" }
+                ]
+            }
+            QQC.Label { text: qsTr("Width") }
+            QQC.ComboBox {
+                id: batchWidth
+                objectName: "batchTrackWidth"
+                Layout.fillWidth: true
+                textRole: "name"; valueRole: "value"
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    objectName: "batchTrackWidth-" + modelData.value
+                    width: batchWidth.width
+                    text: modelData.name
+                    highlighted: batchWidth.highlightedIndex === index
+                }
+                model: [
+                    { name: qsTr("Unchanged"), value: "unchanged" },
+                    { name: qsTr("Original"), value: "" },
+                    { name: qsTr("Thin"), value: "thin" },
+                    { name: qsTr("Medium"), value: "medium" },
+                    { name: qsTr("Bold"), value: "bold" },
+                    { name: qsTr("Custom"), value: "custom" }
+                ]
+            }
+            QQC.SpinBox {
+                id: batchCustomWidth
+                objectName: "batchCustomTrackWidth"
+                Layout.fillWidth: true
+                visible: batchWidth.currentValue === "custom"
+                from: 1; to: 24; editable: true
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: page.tracks.error.length > 0
+                text: page.tracks.error
+                type: Kirigami.MessageType.Error
+            }
+            QQC.Button {
+                objectName: "applyBatchTrackAppearance"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Apply")
+                onClicked: {
+                    const changes = {}
+                    if (batchColor.currentValue !== "unchanged")
+                        changes.color = batchColor.currentValue
+                    if (batchColoring.currentValue !== "unchanged")
+                        changes.coloring = batchColoring.currentValue
+                    if (batchWidth.currentValue !== "unchanged")
+                        changes.width = batchWidth.currentValue === "custom"
+                            ? String(batchCustomWidth.value) : batchWidth.currentValue
+                    if (page.tracks.setBatchAppearance(batchAppearance.pendingFiles, changes)) {
+                        batchAppearance.close()
+                        page.finishSelection()
+                    }
+                }
+            }
+        }
+    }
+
+    OsmGpxUploadDialog {
+        id: uploadSelection
+        uploader: page.osmGpxUpload
+    }
+
+    QQC.Dialog {
+        id: deleteSelectionDialog
+        objectName: "deleteSelectedTracksDialog"
+        title: qsTr("Delete selected items?")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            QQC.Label {
+                objectName: "deleteSelectedTracksConfirmationText"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("You are about to delete %1 item(s). Continue?").arg(page.selectionCount)
+            }
+            QQC.Button {
+                objectName: "confirmDeleteSelectedTracks"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Delete")
+                onClicked: {
+                    deleteSelectionDialog.close()
+                    page.deleteSelection()
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: exportPicker
+        objectName: "exportTrackPicker"
+        property string sourceFile
+
+        title: qsTr("Export track")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "gpx"
+        nameFilters: [qsTr("GPX files (*.gpx)")]
+        onAccepted: page.tracks.exportGpx(sourceFile, selectedFile)
+    }
+
+    FileDialog {
+        id: exportSelection
+        objectName: "exportSelectedTracksPicker"
+        property var sourceFiles: []
+        property var selectionSnapshot: null
+        title: qsTr("Export selected tracks")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "osf"
+        nameFilters: [qsTr("OsmAnd backup files (*.osf)")]
+        onAccepted: {
+            if (page.placeBackup.exportTracks(sourceFiles, selectedFile)) {
+                if (selectionSnapshot !== null && page.selection === selectionSnapshot)
+                    page.finishSelection()
+            } else {
+                page.selectionError = page.placeBackup.error
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: sortDialog
+        objectName: "trackSortDialog"
+        property bool subfolders: false
+        title: subfolders ? qsTr("Sort subfolders") : qsTr("Sort by")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+
+        function start(sortSubfolders: bool) {
+            subfolders = sortSubfolders
+            open()
+        }
+
+        contentItem: QQC.ScrollView {
+            objectName: "trackSortOptions"
+            implicitHeight: Math.min(options.implicitHeight, page.height - Kirigami.Units.gridUnit * 8)
+            contentWidth: availableWidth
+            clip: true
+
+            ColumnLayout {
+                id: options
+                width: sortDialog.availableWidth
+                spacing: 0
+
+                Repeater {
+                    model: trackList.sortOptions
+                    QQC.RadioDelegate {
+                        required property var modelData
+                        objectName: "trackSortOption" + modelData.mode
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        checked: !sortDialog.subfolders && trackList.sortMode === modelData.mode
+                        onClicked: {
+                            const saved = sortDialog.subfolders
+                                ? page.tracks.setSubfolderSortMode(page.folder, modelData.mode)
+                                : trackList.setSortMode(modelData.mode)
+                            if (saved)
+                                sortDialog.close()
+                            checked = Qt.binding(() => !sortDialog.subfolders && trackList.sortMode === modelData.mode)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    TrackList {
+        id: trackList
+        tracks: page.supportedSmartFolder ? page.tracks : null
+        folder: page.folder
+        smartFolder: page.smartFolder
+        searching: page.filtering
+        criteria: page.trackCriteria
+        organization: page.organization
+        group: page.organizedGroup?.key ?? ""
+        reference: sortMode === Tracks.Nearest && page.mapLocation
+            && page.mapLocation.coordinate.isValid
+            ? page.mapLocation.coordinate : QtPositioning.coordinate(page.mapCenter.y, page.mapCenter.x)
+    }
+
+    ListView {
+        id: files
+        objectName: "trackFiles"
+        readonly property var groups: trackList.groups
+        model: groups.length > 0 ? null : trackList
+        clip: true
+
+        header: Column {
+            width: files.width
+
+            RowLayout {
+                width: parent.width
+                visible: page.selecting
+                QQC.CheckBox {
+                    objectName: "selectAllTracks"
+                    text: qsTr("Select all")
+                    enabled: page.selectableCount > 0
+                    checked: enabled && page.selectionCount === page.selectableCount
+                    nextCheckState: () => checkState
+                    onClicked: page.toggleAll()
+                }
+                Item { Layout.fillWidth: true }
+                QQC.ToolButton {
+                    objectName: "showSelectedTracks"
+                    text: qsTr("Show on map")
+                    enabled: page.selectionCount > 0
+                    onClicked: {
+                        const selected = page.selectedFiles()
+                        if (selected.length === 0)
+                            page.selectionError = qsTr("There are no tracks in the selection.")
+                        else if (page.tracks.showFiles(selected))
+                            page.finishSelection()
+                    }
+                }
+                QQC.ToolButton {
+                    objectName: "selectedTracksOptions"
+                    text: qsTr("More")
+                    enabled: page.selectionCount > 0
+                    onClicked: selectionMenu.open()
+                }
+            }
+            RowLayout {
+                width: parent.width
+                visible: !page.selecting
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: files.groups.length > 0 ? qsTr("%L1 groups").arg(files.groups.length)
+                        : page.filtering ? qsTr("%L1 results").arg(files.count)
+                        : page.folder ? qsTr("Tracks / %1").arg(page.folder) : qsTr("Tracks")
+                    textFormat: Text.PlainText
+                    leftPadding: Kirigami.Units.largeSpacing
+                    elide: Text.ElideLeft
+                }
+                QQC.ToolButton {
+                    objectName: "filterTracks"
+                    visible: page.supportedSmartFolder && !page.organizedGroup
+                    text: page.filtering ? qsTr("Edit filters") : qsTr("Filter tracks")
+                    onClicked: filterDialog.start(
+                        page.filtering ? page.trackCriteria : page.folder ? { folder: page.folder } : {},
+                        page.smartFolder)
+                }
+                QQC.ToolButton {
+                    objectName: "closeTrackResults"
+                    visible: page.filtering
+                    text: qsTr("Back")
+                    onClicked: page.closeResults()
+                }
+                QQC.ToolButton {
+                    objectName: "deleteSmartTrackFolder"
+                    visible: page.smartFolder.length > 0 && !page.organizedGroup
+                    text: qsTr("Delete…")
+                    onClicked: removeSmartFolder.open()
+                }
+                QQC.ToolButton {
+                    objectName: "showFilteredTracks"
+                    visible: page.filtering && page.supportedSmartFolder
+                    enabled: files.count > 0 || files.groups.length > 0
+                    text: qsTr("Show on map")
+                    onClicked: visibilityDialog.start(page.organizedGroup?.name || page.smartFolder
+                        || qsTr("Track results"), page.trackCriteria,
+                        page.organization, page.organizedGroup?.key ?? "")
+                }
+                QQC.ToolButton {
+                    objectName: "manageTrackFolders"
+                    visible: !page.filtering
+                    text: qsTr("Folders")
+                    icon.name: "folder"
+                    onClicked: folderMenu.open()
+
+                    QQC.Menu {
+                        id: folderMenu
+                        objectName: "trackFolderMenu"
+                        y: parent.height
+                        QQC.MenuItem {
+                            objectName: "newTrackFolderAction"
+                            text: qsTr("New folder")
+                            onTriggered: folderNameDialog.start(false)
+                        }
+                        QQC.MenuItem {
+                            objectName: "sortTrackSubfoldersAction"
+                            text: qsTr("Sort subfolders")
+                            visible: page.subfolders.length > 0
+                            height: visible ? implicitHeight : 0
+                            onTriggered: sortDialog.start(true)
+                        }
+                        QQC.MenuItem {
+                            objectName: "renameTrackFolderAction"
+                            text: qsTr("Rename folder")
+                            enabled: page.folder.length > 0
+                            onTriggered: folderNameDialog.start(true)
+                        }
+                        QQC.MenuItem {
+                            objectName: "moveTrackFolderAction"
+                            text: qsTr("Move folder")
+                            enabled: page.folder.length > 0
+                            onTriggered: folderPicker.pick("")
+                        }
+                        QQC.MenuItem {
+                            objectName: "exportTrackFolderAction"
+                            text: qsTr("Export folder…")
+                            enabled: page.folder.length > 0 && page.placeBackup !== null
+                            onTriggered: page.exportFiles(page.tracks.filesInFolders([page.folder]), false)
+                        }
+                        QQC.MenuItem {
+                            objectName: "deleteTrackFolderAction"
+                            text: qsTr("Delete folder")
+                            enabled: page.folder.length > 0
+                            onTriggered: deleteFolderDialog.open()
+                        }
+                        QQC.MenuItem {
+                            objectName: "showTrackFolderOnMap"
+                            text: qsTr("Show tracks on map")
+                            enabled: page.folder.length > 0 && page.tracks.countInFolder(page.folder) > 0
+                            onTriggered: visibilityDialog.start(page.basename(page.folder), { folder: page.folder })
+                        }
+                    }
+                }
+            }
+            QQC.ItemDelegate {
+                objectName: "tracksOnMap"
+                visible: !page.selecting && !page.filtering && !page.folder
+                height: visible ? implicitHeight : 0
+                width: files.width
+                icon.name: "layer-visible-on"
+                text: qsTr("On map (%L1)").arg(page.tracks.shownFiles.length)
+                onClicked: visibilityDialog.start("", {})
+            }
+            Repeater {
+                model: page.smartFolderNames
+                QQC.ItemDelegate {
+                    required property string modelData
+                    objectName: "smartTrackFolder-" + modelData
+                    width: files.width
+                    icon.name: "folder-saved-search"
+                    text: qsTr("Smart folder: %1").arg(modelData)
+                    onClicked: page.showResults(page.smartFolders.criteria(modelData), modelData)
+                }
+            }
+            Repeater {
+                model: page.subfolders
+                QQC.ItemDelegate {
+                    id: folderEntry
+                    required property string modelData
+                    objectName: "trackFolder-" + modelData
+                    width: files.width
+                    icon.name: "folder"
+                    text: page.basename(modelData)
+                    rightPadding: page.selecting ? folderCheck.width + Kirigami.Units.largeSpacing : leftPadding
+                    onPressAndHold: {
+                        if (!page.selecting)
+                            page.modifySelection("folders", modelData, true)
+                    }
+                    onClicked: {
+                        if (page.selecting) {
+                            page.modifySelection("folders", modelData, false)
+                        } else {
+                            page.folder = modelData
+                            files.positionViewAtBeginning()
+                        }
+                    }
+                    QQC.CheckBox {
+                        id: folderCheck
+                        objectName: "selectTrackFolder-" + folderEntry.modelData
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: page.selecting
+                        Accessible.name: folderEntry.text
+                        checked: page.selection?.folders.includes(folderEntry.modelData) ?? false
+                        nextCheckState: () => checkState
+                        onClicked: page.modifySelection("folders", folderEntry.modelData, false)
+                    }
+                }
+            }
+        }
+
+        footer: Column {
+            width: files.width
+
+            Repeater {
+                model: files.groups
+                QQC.ItemDelegate {
+                    id: groupEntry
+                    required property var modelData
+                    objectName: "organizedTrackGroup-" + modelData.key
+                    width: files.width
+                    icon.name: "folder"
+                    text: qsTr("%1 (%L2)").arg(modelData.name).arg(modelData.count)
+                    rightPadding: page.selecting ? groupCheck.width + Kirigami.Units.largeSpacing : leftPadding
+                    onPressAndHold: {
+                        if (!page.selecting)
+                            page.modifySelection("groups", modelData.key, true)
+                    }
+                    onClicked: {
+                        if (page.selecting) {
+                            page.modifySelection("groups", modelData.key, false)
+                        } else {
+                            page.organizedGroup = modelData
+                            files.positionViewAtBeginning()
+                        }
+                    }
+                    QQC.CheckBox {
+                        id: groupCheck
+                        objectName: "selectOrganizedTrackGroup-" + groupEntry.modelData.key
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: page.selecting
+                        Accessible.name: groupEntry.text
+                        checked: page.selection?.groups.includes(groupEntry.modelData.key) ?? false
+                        nextCheckState: () => checkState
+                        onClicked: page.modifySelection("groups", groupEntry.modelData.key, false)
+                    }
+                }
+            }
+
+            QQC.Label {
+                objectName: "trackFolderStatistics"
+                readonly property var statistics: trackList.statistics
+                readonly property int distanceUnit: page.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters
+                readonly property int altitudeUnit: page.profiles?.altitudeUnit ?? UnitFormatter.Meters
+                width: files.width
+                visible: !page.selecting && (statistics.count ?? 0) > 0
+                padding: Kirigami.Units.largeSpacing
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: visible ? qsTr("Tracks: %L1 · Distance: %2 · Uphill: %3 · Downhill: %4 · Duration: %5 · Size: %6")
+                    .arg(statistics.count)
+                    .arg(UnitFormatter.distance(statistics.distance, distanceUnit))
+                    .arg(UnitFormatter.altitude(statistics.uphill, altitudeUnit))
+                    .arg(UnitFormatter.altitude(statistics.downhill, altitudeUnit))
+                    .arg(UnitFormatter.digitalDuration(statistics.duration))
+                    .arg(UnitFormatter.dataSize(statistics.fileSize)) : ""
+            }
+        }
+
+        delegate: QQC.ItemDelegate {
+            id: entry
+            required property string name
+            required property string fileName
+            required property bool shown
+            objectName: "trackEntry"
+
+            width: ListView.view.width
+            text: name
+            rightPadding: (page.selecting ? trackCheck.width
+                : visibilitySwitch.width + exportButton.width + moveButton.width) + Kirigami.Units.largeSpacing
+            onPressAndHold: {
+                if (!page.selecting)
+                    page.modifySelection("tracks", fileName, true)
+            }
+            onClicked: {
+                if (page.selecting) {
+                    page.modifySelection("tracks", fileName, false)
+                    return
+                }
+                const row = page.tracks.rowForFile(fileName)
+                if (row >= 0)
+                    page.trackChosen(row, name)
+            }
+
+            QQC.CheckBox {
+                id: trackCheck
+                objectName: "selectTrack-" + entry.fileName
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: page.selecting
+                Accessible.name: entry.name
+                checked: page.selection?.tracks.includes(entry.fileName) ?? false
+                nextCheckState: () => checkState
+                onClicked: page.modifySelection("tracks", entry.fileName, false)
+            }
+
+            QQC.Switch {
+                id: visibilitySwitch
+                objectName: "trackShown"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !page.selecting
+                Accessible.name: qsTr("Show %1 on map").arg(entry.name)
+                checked: entry.shown
+                onToggled: {
+                    if (!page.tracks.setShown(page.tracks.rowForFile(entry.fileName), checked))
+                        checked = Qt.binding(() => entry.shown)
+                }
+            }
+
+            QQC.ToolButton {
+                id: exportButton
+                objectName: "exportTrack"
+                anchors.right: visibilitySwitch.left
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Export…")
+                visible: !page.selecting
+                Accessible.name: qsTr("Export %1").arg(entry.name)
+                onClicked: {
+                    exportPicker.sourceFile = entry.fileName
+                    exportPicker.open()
+                }
+            }
+            QQC.ToolButton {
+                id: moveButton
+                objectName: "moveTrackToFolder"
+                visible: !page.selecting && (page.tracks?.folders.length ?? 0) > 0
+                width: visible ? implicitWidth : 0
+                anchors.right: exportButton.left
+                anchors.verticalCenter: parent.verticalCenter
+                icon.name: "folder-move"
+                text: qsTr("Move")
+                Accessible.name: qsTr("Move %1").arg(entry.name)
+                onClicked: folderPicker.pick(entry.fileName)
+            }
+        }
+
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
+            visible: files.count === 0 && files.groups.length === 0 && page.subfolders.length === 0
+                && page.smartFolderNames.length === 0
+            text: !page.supportedSmartFolder ? qsTr("Unsupported Android filters")
+                : page.filtering ? qsTr("No matching tracks") : qsTr("No tracks")
+            explanation: !page.supportedSmartFolder
+                ? qsTr("osmlin can back up this folder for OsmAnd, but cannot apply its filters here.")
+                : page.filtering ? qsTr("Change the filters to search again.")
+                : qsTr("Import a GPX file to show its track on the map.")
+        }
+    }
+}

@@ -1,0 +1,653 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "settings/ApplicationProfiles.h"
+#include "astronomy/Astronomy.h"
+#include "widgets/AverageSpeed.h"
+#include "plugins/BundledPlugins.h"
+#include "widgets/DeviceBattery.h"
+#include "location/SatelliteStatus.h"
+#include "places/Favorites.h"
+#include "routing/RoutePlaces.h"
+#include "desktop/GeoLink.h"
+#include "desktop/LaunchFile.h"
+#include "location/MapLocation.h"
+#include "places/MapMarkers.h"
+#include "media/MediaCapture.h"
+#include "media/MediaNotes.h"
+#include "routing/NavigationInfo.h"
+#include "sensors/HeartRateSensor.h"
+#include "sensors/AntHeartRateSensor.h"
+#include "marine/AisReceiver.h"
+#include "sensors/CyclingSensor.h"
+#include "tracks/LiveMonitoring.h"
+#include "sensors/Obd2Adapter.h"
+#include "map/MapSession.h"
+#include "map/OnlineRasterSources.h"
+#include "editing/OsmNotes.h"
+#include "editing/OsmPoiEdits.h"
+#include "editing/OsmGpxUpload.h"
+#include "backup/CloudBackup.h"
+#include "offline-maps/MapDownloads.h"
+#include "map/MapView.h"
+#include "imagery/StreetImageryLayer.h"
+#include "backup/PlaceBackup.h"
+#include "plugins/PluginPackages.h"
+#include "search/SearchHistory.h"
+#include "tracks/TrackRecorder.h"
+#include "tracks/Tracks.h"
+#include "articles/TravelGuide.h"
+#include "help/HelpContent.h"
+#include "settings/InterfaceLocale.h"
+#include "storage/StorageLocation.h"
+#include "weather/WeatherForecast.h"
+
+#include <QCommandLineParser>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QEventLoop>
+#include <QLockFile>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTextToSpeech>
+#include <QTranslator>
+#include "desktop/ScreenWake.h"
+#include "desktop/BackgroundNotifications.h"
+#include <QWindow>
+#include <QAccessible>
+#include <QUrl>
+
+#include <OsmAndCore.h>
+#include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
+
+namespace {
+
+std::unique_ptr<QTextToSpeech> navigationSpeech(const QString &provider)
+{
+    const auto engines = QTextToSpeech::availableEngines();
+    if (provider != QStringLiteral("auto")) {
+        if (!engines.contains(provider))
+            return {};
+        auto engine = std::make_unique<QTextToSpeech>(provider);
+        return engine->state() == QTextToSpeech::Error ? nullptr : std::move(engine);
+    }
+    for (const auto &name : {QStringLiteral("speechd"), QStringLiteral("flite")}) {
+        if (!engines.contains(name))
+            continue;
+        auto engine = std::make_unique<QTextToSpeech>(name);
+        if (engine->state() != QTextToSpeech::Error)
+            return engine;
+    }
+    return {};
+}
+}
+
+int main(int argc, char **argv)
+{
+    // The timer entry point must not require a display server.
+    for (int i = 1; i < argc; ++i) {
+        if (QByteArray(argv[i]) == "--check-due-live-updates")
+            qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+    MapView::configureGraphics();
+
+    QGuiApplication app(argc, argv);
+    app.setQuitOnLastWindowClosed(false);
+    app.setApplicationName(QStringLiteral("osmlin"));
+    app.setOrganizationName(QStringLiteral("osmlin"));
+    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setDesktopFileName(QStringLiteral("osmlin"));
+    const QLocale locale = interfaceLocale(
+        QSettings().value(QStringLiteral("localization/preferredLocale")).toString(), QLocale::system());
+    QLocale::setDefault(locale);
+    app.setLayoutDirection(locale.textDirection());
+
+    QTranslator translator;
+    if (translator.load(QLocale(), QStringLiteral("osmlin"), QStringLiteral("_"), QStringLiteral(":/i18n")))
+        app.installTranslator(&translator);
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QObject::tr("Offline maps for Linux"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addPositionalArgument(QStringLiteral("input"), QObject::tr("OBF maps, GPX tracks, Wikivoyage books, one OsmAnd backup or one map link"),
+                                 QStringLiteral("[input…]"));
+    const QCommandLineOption shortcutOption(QStringLiteral("shortcut"),
+        QObject::tr("Open a launcher action."), QStringLiteral("action"));
+    parser.addOption(shortcutOption);
+    const QCommandLineOption liveUpdateOption(QStringLiteral("check-due-live-updates"),
+        QObject::tr("Check due live updates once without opening a window."));
+    parser.addOption(liveUpdateOption);
+    const QCommandLineOption liveFixtureOption(QStringLiteral("live-update-local-fixture"),
+        QObject::tr("Use a loopback HTTP fixture for the one-shot live update check."), QStringLiteral("url"));
+    parser.addOption(liveFixtureOption);
+    parser.process(app);
+    const bool liveUpdateOnly = parser.isSet(liveUpdateOption);
+    QUrl liveFixture;
+    if (parser.isSet(liveFixtureOption)) {
+        liveFixture = QUrl(parser.value(liveFixtureOption));
+        if (!liveUpdateOnly || liveFixture.scheme() != u"http"
+            || (liveFixture.host() != u"127.0.0.1" && liveFixture.host() != u"::1")
+            || !liveFixture.userInfo().isEmpty() || liveFixture.hasQuery() || liveFixture.hasFragment()) {
+            qCritical("The live-update fixture must be a loopback HTTP URL used with the one-shot check.");
+            return EXIT_FAILURE;
+        }
+    }
+    if (liveUpdateOnly && (!parser.positionalArguments().isEmpty() || parser.isSet(shortcutOption))) {
+        qCritical("The live-update check cannot be combined with files or launcher actions.");
+        return EXIT_FAILURE;
+    }
+    const QStringList shortcuts{QStringLiteral("navigate_to_home"), QStringLiteral("navigate_to_work"),
+                                QStringLiteral("start_recording"), QStringLiteral("search"),
+                                QStringLiteral("my_places"), QStringLiteral("navigate_to")};
+    const auto requested = parser.values(shortcutOption);
+    if (requested.size() > 1 || (!requested.isEmpty() && !shortcuts.contains(requested.first()))) {
+        qCritical().noquote() << QObject::tr("Specify one of these launcher actions: %1")
+                                    .arg(shortcuts.join(QStringLiteral(", ")));
+        return EXIT_FAILURE;
+    }
+
+    QVariantList maps;
+    QList<QUrl> trackFiles;
+    QList<QUrl> travelBooks;
+    QUrl backupFile;
+    std::optional<GeoLink> link;
+    QUrl navigationUrl;
+    for (const auto &argument : parser.positionalArguments()) {
+        if (argument.startsWith(QLatin1String("geo:"), Qt::CaseInsensitive)) {
+            if (link || !navigationUrl.isEmpty() || !(link = GeoLink::parse(argument))) {
+                qCritical().noquote() << QObject::tr("Specify only one map link, with a valid destination.");
+                return EXIT_FAILURE;
+            }
+            continue;
+        }
+        const QUrl url(argument);
+        if (NavigationLink::matches(url)) {
+            if (link || !navigationUrl.isEmpty() || !NavigationLink::parse(url)) {
+                qCritical().noquote() << QObject::tr("Specify only one map link, with a valid destination.");
+                return EXIT_FAILURE;
+            }
+            navigationUrl = url;
+            continue;
+        }
+        const auto localUrl = launchLocalFile(argument);
+        if (localUrl.isEmpty()) {
+            qCritical().noquote() << QObject::tr("Unsupported URL: %1").arg(argument);
+            return EXIT_FAILURE;
+        }
+        const QFileInfo file(localUrl.toLocalFile());
+        if (file.suffix().compare(QLatin1String("gpx"), Qt::CaseInsensitive) == 0)
+            trackFiles.append(localUrl);
+        else if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
+            travelBooks.append(localUrl);
+        else if (PlaceBackup::isImportFileName(file.fileName())) {
+            if (!backupFile.isEmpty()) {
+                qCritical().noquote() << QObject::tr("Open one OsmAnd backup at a time.");
+                return EXIT_FAILURE;
+            }
+            backupFile = localUrl;
+        }
+        else if (file.suffix().compare(QLatin1String("obf"), Qt::CaseInsensitive) == 0)
+            maps.append(localUrl);
+        else {
+            qCritical().noquote() << QObject::tr("Unsupported file type: %1").arg(argument);
+            return EXIT_FAILURE;
+        }
+    }
+
+    QSettings settings;
+    const auto configDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (!QDir().mkpath(configDir)) {
+        qCritical("Cannot create the application configuration directory.");
+        return EXIT_FAILURE;
+    }
+    QLockFile instanceLock(QDir(configDir).filePath(QStringLiteral("storage.lock")));
+    if (!instanceLock.tryLock()) {
+        qCritical("Another osmlin instance is using the data directory.");
+        return EXIT_FAILURE;
+    }
+    StorageLocation storage(settings, QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    if (storage.pending() || !storage.available()) {
+        if (liveUpdateOnly) {
+            qCritical("The selected storage is unavailable or has a pending migration.");
+            return EXIT_FAILURE;
+        }
+        QQmlApplicationEngine recovery;
+        recovery.rootContext()->setContextProperty(QStringLiteral("storage"), &storage);
+        recovery.loadData(R"QML(
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ApplicationWindow {
+    visible: true
+    width: 420
+    height: 360
+    title: qsTr("Storage migration")
+    property bool continueStartup: false
+    onClosing: function(event) { if (storage.busy) event.accepted = false }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 12
+
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: storage.pending
+                ? qsTr("Copy your files to the selected location before opening osmlin. Original files are kept.")
+                : qsTr("The selected storage is unavailable. Reconnect it before continuing.")
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: storage.error
+            visible: text.length > 0
+        }
+        ProgressBar {
+            Layout.fillWidth: true
+            visible: storage.busy
+            value: storage.progress
+        }
+        Label {
+            Layout.fillWidth: true
+            elide: Text.ElideMiddle
+            visible: storage.busy
+            text: storage.currentFile
+        }
+        Button {
+            Layout.fillWidth: true
+            visible: storage.pending && !storage.busy
+            text: qsTr("Copy files")
+            onClicked: {
+                if (storage.migrate()) {
+                    continueStartup = true
+                    close()
+                }
+            }
+        }
+        Button {
+            Layout.fillWidth: true
+            visible: storage.busy
+            text: qsTr("Cancel copy")
+            onClicked: storage.cancelCopy()
+        }
+        Button {
+            Layout.fillWidth: true
+            visible: !storage.busy
+            text: storage.pending ? qsTr("Keep current location") : qsTr("Retry")
+            onClicked: {
+                if (storage.pending)
+                    storage.cancelPending()
+                if (storage.available()) {
+                    continueStartup = true
+                    close()
+                }
+            }
+        }
+        Button {
+            Layout.fillWidth: true
+            enabled: !storage.busy
+            text: qsTr("Exit")
+            onClicked: close()
+        }
+        Item { Layout.fillHeight: true }
+    }
+}
+)QML");
+        if (recovery.rootObjects().isEmpty())
+            return EXIT_FAILURE;
+        auto *window = qobject_cast<QWindow *>(recovery.rootObjects().first());
+        if (!window)
+            return EXIT_FAILURE;
+        QEventLoop wait;
+        QObject::connect(window, &QWindow::visibleChanged, &wait, [&wait](bool visible) {
+            if (!visible)
+                wait.quit();
+        });
+        if (window->isVisible())
+            wait.exec();
+        if (!window->property("continueStartup").toBool() || !storage.available())
+            return EXIT_FAILURE;
+    }
+
+    const auto resources = OsmAnd::CoreResourcesEmbeddedBundle::loadFromLibrary(
+        QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
+    MapView::configureTerrainProjections();
+    if (!OsmAnd::InitializeCore(resources))
+        return EXIT_FAILURE;
+
+    if (liveUpdateOnly) {
+        int result = EXIT_FAILURE;
+        {
+            const auto directory = QDir(storage.dataPath()).filePath(QStringLiteral("maps"));
+            const auto endpoint = liveFixture.isEmpty() ? QUrl(QStringLiteral("https://download.osmand.net/download"))
+                                                       : liveFixture.resolved(QUrl(QStringLiteral("/download")));
+            const auto index = liveFixture.isEmpty() ? QUrl(QStringLiteral("https://osmand.net/check_live"))
+                                                    : liveFixture.resolved(QUrl(QStringLiteral("/check_live")));
+            MapDownloads downloads(directory, {}, endpoint, index);
+            if (!liveFixture.isEmpty())
+                downloads.setWifiConnectionProvider([] { return false; });
+            downloads.setSettings(settings);
+            QObject::connect(&downloads, &MapDownloads::dueLiveUpdatesFinished, &app, [&] {
+                result = settings.status() == QSettings::NoError ? EXIT_SUCCESS : EXIT_FAILURE;
+                app.quit();
+            });
+            downloads.runDueLiveUpdatesOnce();
+            app.exec();
+        }
+        OsmAnd::ReleaseCore();
+        return result;
+    }
+
+    int result = EXIT_FAILURE;
+    {
+        const QDir dataDir(storage.dataPath());
+        if (!PlaceBackup::recoverResources(dataDir.filePath(QStringLiteral("backup-metadata.json.restore")),
+                                           dataDir.filePath(QStringLiteral("maps")),
+                                           dataDir.filePath(QStringLiteral("rendering")))) {
+            qCritical("Could not recover interrupted backup resources; refusing to start.");
+            return 1;
+        }
+        const QDir cacheDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
+        Astronomy astronomy(settings);
+        ApplicationProfiles profiles(settings);
+        BundledPlugins plugins(settings, &profiles);
+        PluginPackages pluginPackages(dataDir.filePath(QStringLiteral("plugin-packages")));
+        MediaNotes mediaNotes(storage.mediaPath(), settings, profiles);
+        MediaCapture mediaCapture(mediaNotes);
+        OnlineRasterSources onlineRasterSources(dataDir.filePath(QStringLiteral("tile-sources.xml")),
+                                                cacheDir.filePath(QStringLiteral("online-tiles")));
+        MapDownloads downloads(dataDir.filePath(QStringLiteral("maps")));
+        downloads.setSettings(settings);
+        const auto installed = downloads.installedMaps();
+        if (!maps.isEmpty()) {
+            for (const auto &file : installed) {
+                if (!maps.contains(file))
+                    maps.append(file);
+            }
+        }
+        Favorites favorites(dataDir.filePath(QStringLiteral("favorites/favorites.gpx")));
+        mediaNotes.setFavorites(&favorites);
+        RoutePlaces routePlaces(settings, profiles, favorites);
+        SearchHistory searchHistory(dataDir.filePath(QStringLiteral("search-history.json")), &settings);
+        Tracks tracks(dataDir.filePath(QStringLiteral("tracks")));
+        PlaceBackup placeBackup(favorites, tracks, &profiles);
+        placeBackup.setMapDirectory(dataDir.filePath(QStringLiteral("maps")));
+        placeBackup.setMetadataFile(dataDir.filePath(QStringLiteral("backup-metadata.json")));
+        placeBackup.setSearchHistory(&searchHistory);
+        placeBackup.setStyleDirectory(dataDir.filePath(QStringLiteral("rendering")));
+        QStringList importErrors;
+        for (const auto &file : trackFiles) {
+            if (!tracks.importGpx(file))
+                importErrors.append(QObject::tr("%1: %2").arg(file.fileName(), tracks.error()));
+        }
+        MapMarkers markers(dataDir.filePath(QStringLiteral("markers.json")), &favorites, &tracks);
+        MapLocation location;
+        AverageSpeed averageSpeed;
+        QObject::connect(&location, &MapLocation::deviceFixChanged, &averageSpeed,
+                         [&averageSpeed](const QGeoPositionInfo &fix) {
+            averageSpeed.addFix(fix, QDateTime::currentMSecsSinceEpoch());
+        });
+        const auto startAverageLocation = [&] {
+            for (const auto &entry : profiles.widgets()) {
+                const auto widget = entry.toMap();
+                if (widget.value(QStringLiteral("id")) == QLatin1String("average_speed")
+                    && widget.value(QStringLiteral("enabled")).toBool()) {
+                    location.startUpdates();
+                    break;
+                }
+            }
+        };
+        QObject::connect(&profiles, &ApplicationProfiles::widgetsChanged, &location, startAverageLocation);
+        QObject::connect(&profiles, &ApplicationProfiles::activeChanged, &location, startAverageLocation);
+        startAverageLocation();
+        NavigationInfo navigationInfo(location, profiles, settings);
+        OsmAccount osmAccount(qEnvironmentVariable("OSMLIN_OSM_CLIENT_ID"));
+        OsmGpxUpload osmGpxUpload(tracks, osmAccount, settings);
+        OsmNotes osmNotes(dataDir.filePath(QStringLiteral("osm/notes.json")), settings,
+                          QUrl(QStringLiteral("https://api.openstreetmap.org/api/0.6/notes")), &osmAccount);
+        StreetImageryLayer panoramax(settings, &profiles);
+        StreetImageryLayer mapillary(StreetImageryLayer::MapillaryProvider, settings, &profiles,
+                                     qEnvironmentVariable("OSMLIN_MAPILLARY_ACCESS_TOKEN"));
+        OsmPoiEdits osmPoiEdits(dataDir.filePath(QStringLiteral("osm/poi-edits.sqlite")), &osmAccount);
+        CloudBackup cloudBackup(settings);
+        cloudBackup.setLocalBackup(placeBackup);
+        osmNotes.setProfile(profiles.active());
+        QObject::connect(&profiles, &ApplicationProfiles::activeChanged, &osmNotes, [&] {
+            osmNotes.setProfile(profiles.active());
+        });
+        TravelGuide travelGuide(settings);
+        const auto addDownloadedTravelBook = [&travelGuide](const QUrl &file) {
+            if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
+                travelGuide.addBook(file);
+        };
+        QObject::connect(&downloads, &MapDownloads::mapInstalled, &travelGuide, addDownloadedTravelBook);
+        QObject::connect(&downloads, &MapDownloads::mapRemoved, &travelGuide, [&travelGuide](const QUrl &file) {
+            if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
+                travelGuide.removeBook(file);
+        });
+        const QDir offlineMaps(dataDir.filePath(QStringLiteral("maps")));
+        for (const auto &name : offlineMaps.entryList({QStringLiteral("*.travel.obf")}, QDir::Files | QDir::Readable))
+            addDownloadedTravelBook(QUrl::fromLocalFile(offlineMaps.absoluteFilePath(name)));
+        HelpContent helpContent(dataDir.filePath(QStringLiteral("help-cache")));
+        WeatherForecast weather(settings, dataDir.filePath(QStringLiteral("weather")), {}, nullptr, &profiles);
+        for (const auto &book : travelBooks) {
+            if (!travelGuide.addBook(book))
+                importErrors.append(QObject::tr("%1: %2").arg(book.fileName(), travelGuide.error()));
+        }
+        HeartRateSensor heartRateSensor(settings, profiles);
+        AntHeartRateSensor antHeartRateSensor;
+        AisReceiver aisReceiver(settings);
+        CyclingSensor cyclingSensor(settings);
+        CyclingSensor runningSensor(settings, CyclingSensor::Running);
+        Obd2Adapter obd2Adapter(settings);
+        TrackRecorder recorder(tracks, location, dataDir.filePath(QStringLiteral("recording.sqlite")),
+                               &settings, &profiles, [&] {
+            if (const auto bluetooth = heartRateSensor.recordingHeartRate())
+                return bluetooth;
+            return heartRateSensor.saveWithTrack() ? antHeartRateSensor.recordingHeartRate() : std::nullopt;
+        },
+                               [&] {
+            const bool walking = profiles.routingProfile() == QStringLiteral("pedestrian");
+            const auto &preferred = walking ? runningSensor : cyclingSensor;
+            const auto &alternate = walking ? cyclingSensor : runningSensor;
+            const auto &sensor = preferred.state() == CyclingSensor::Connected ? preferred : alternate;
+            if (sensor.state() != CyclingSensor::Connected)
+                return TrackRecorder::CyclingSample{};
+            return TrackRecorder::CyclingSample{
+                heartRateSensor.saveSpeedWithTrack() ? std::optional<double>{sensor.speed()} : std::nullopt,
+                heartRateSensor.saveCadenceWithTrack() ? std::optional<double>{sensor.cadence()} : std::nullopt,
+                heartRateSensor.saveSpeedWithTrack() && sensor.hasDistance() ? std::optional<double>{sensor.distance()} : std::nullopt};
+        });
+        LiveMonitoring liveMonitoring(settings, profiles);
+        DeviceBattery battery;
+        DesktopScreenWake screenWakeBackend;
+        ScreenWake screenWake(profiles, screenWakeBackend);
+        BackgroundNotifications backgroundNotifications;
+        SatelliteStatus satellites;
+        QObject::connect(&recorder, &TrackRecorder::stateChanged, &liveMonitoring, [&] {
+            liveMonitoring.setRecording(recorder.state() == TrackRecorder::Recording);
+        });
+        std::unique_ptr<QTextToSpeech> speech;
+        bool speechInitialized = false;
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({
+            {QStringLiteral("helpContent"), QVariant::fromValue(&helpContent)},
+            {QStringLiteral("startupMaps"), maps},
+            {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+            {QStringLiteral("firstRun"), !settings.value(QStringLiteral("firstRun/completed"), false).toBool()
+                 && installed.isEmpty() && parser.positionalArguments().isEmpty() && requested.isEmpty()},
+            {QStringLiteral("astronomy"), QVariant::fromValue(&astronomy)},
+            {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+            {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+            {QStringLiteral("pluginPackages"), QVariant::fromValue(&pluginPackages)},
+            {QStringLiteral("mediaNotes"), QVariant::fromValue(&mediaNotes)},
+            {QStringLiteral("mediaCapture"), QVariant::fromValue(&mediaCapture)},
+            {QStringLiteral("navigationInfo"), QVariant::fromValue(&navigationInfo)},
+            {QStringLiteral("heartRateSensor"), QVariant::fromValue(&heartRateSensor)},
+            {QStringLiteral("antHeartRateSensor"), QVariant::fromValue(&antHeartRateSensor)},
+            {QStringLiteral("aisReceiver"), QVariant::fromValue(&aisReceiver)},
+            {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cyclingSensor)},
+            {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
+            {QStringLiteral("obd2Adapter"), QVariant::fromValue(&obd2Adapter)},
+            {QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+            {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&onlineRasterSources)},
+            {QStringLiteral("osmNotes"), QVariant::fromValue(&osmNotes)},
+            {QStringLiteral("panoramax"), QVariant::fromValue(&panoramax)},
+            {QStringLiteral("mapillary"), QVariant::fromValue(&mapillary)},
+            {QStringLiteral("osmPoiEdits"), QVariant::fromValue(&osmPoiEdits)},
+            {QStringLiteral("osmGpxUpload"), QVariant::fromValue(&osmGpxUpload)},
+            {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloudBackup)},
+            {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+            {QStringLiteral("routePlaces"), QVariant::fromValue(&routePlaces)},
+            {QStringLiteral("placeBackup"), QVariant::fromValue(&placeBackup)},
+            {QStringLiteral("markers"), QVariant::fromValue(&markers)},
+            {QStringLiteral("searchHistory"), QVariant::fromValue(&searchHistory)},
+            {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+            {QStringLiteral("location"), QVariant::fromValue(&location)},
+            {QStringLiteral("averageSpeed"), QVariant::fromValue(&averageSpeed)},
+            {QStringLiteral("recorder"), QVariant::fromValue(&recorder)},
+            {QStringLiteral("liveMonitoring"), QVariant::fromValue(&liveMonitoring)},
+            {QStringLiteral("deviceBattery"), QVariant::fromValue(&battery)},
+            {QStringLiteral("backgroundNotifications"), QVariant::fromValue(&backgroundNotifications)},
+            {QStringLiteral("satelliteStatus"), QVariant::fromValue(&satellites)},
+            {QStringLiteral("travelGuide"), QVariant::fromValue(&travelGuide)},
+            {QStringLiteral("weather"), QVariant::fromValue(&weather)}
+        });
+        engine.loadFromModule(QStringLiteral("Osmlin"), QStringLiteral("Main"));
+        if (!engine.rootObjects().isEmpty()) {
+            if (auto *wakeWindow = qobject_cast<QWindow *>(engine.rootObjects().constFirst())) {
+                screenWake.setVisible(wakeWindow->isVisible());
+                QObject::connect(wakeWindow, &QWindow::visibleChanged, &screenWake, &ScreenWake::setVisible);
+            }
+            auto *map = engine.rootObjects().constFirst()->findChild<MapView *>();
+            if (map) {
+                map->setMapDownloads(&downloads);
+                map->setMapStyleDirectory(dataDir.filePath(QStringLiteral("rendering")));
+                pluginPackages.restoreEnabledStyles(*map, settings, &onlineRasterSources, &profiles, &downloads);
+                map->search()->setSettings(settings);
+                auto *planner = map->routePlanner();
+                planner->setAvailableVoiceEngines(QTextToSpeech::availableEngines());
+                routePlaces.setPlanner(planner);
+                routePlaces.setSearch(map->search());
+                planner->setSettings(settings);
+                navigationInfo.setRoutePlanner(planner);
+                QObject::connect(&location, &MapLocation::deviceFixProcessed, map,
+                                 [&, planner](const QGeoPositionInfo &fix, bool displayed) {
+                    if (!liveMonitoring.enabled() || recorder.state() != TrackRecorder::Recording
+                        || !recorder.passesQualityFilters(fix))
+                        return;
+                    LiveMonitoring::Navigation navigation;
+                    battery.refresh();
+                    navigation.batteryLevel = battery.percentage();
+                    if (const auto *progress = displayed ? planner->progressForFix(fix) : nullptr) {
+                        const auto time = fix.timestamp().toMSecsSinceEpoch();
+                        navigation.arrivalTime = time + qRound64(progress->remainingSeconds * 1000);
+                        navigation.nextStopTime = progress->secondsToStop > 0
+                            ? time + qRound64(progress->secondsToStop * 1000) : navigation.arrivalTime;
+                        navigation.remainingDistance = qRound(progress->remaining);
+                        navigation.nextStopDistance = progress->remainingToStop > 0
+                            ? qRound(progress->remainingToStop) : navigation.remainingDistance;
+                    } else if (const auto marker = markers.firstActiveLocation(); marker.isValid()) {
+                        navigation.remainingDistance = qRound(fix.coordinate().distanceTo(marker));
+                    }
+                    liveMonitoring.reportFix(fix, recorder.minimumDistance(), navigation);
+                });
+                const auto speak = [&](const QString &text) {
+                    screenWake.instruction();
+                    if (text.isEmpty())
+                        return;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+                    // Let the active screen reader speak its own announcements, even
+                    // when voice guidance is muted or no TTS engine is installed.
+                    if (QAccessible::isActive()) {
+                        QAccessibleAnnouncementEvent event(map, text);
+                        QAccessible::updateAccessibility(&event);
+                        return;
+                    }
+#endif
+                    if (planner->voiceMuted() || planner->voiceProvider() == QStringLiteral("disabled"))
+                        return;
+                    if (!speechInitialized) {
+                        speech = navigationSpeech(planner->voiceProvider());
+                        speechInitialized = true;
+                    }
+                    if (speech) {
+                        speech->setRate(navigationInfo.enabled()
+                                            ? ApplicationProfiles::qtSpeechRate(profiles.accessibilitySpeechRate())
+                                            : 0.0);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+                        speech->enqueue(text);
+#else
+                        speech->say(text);
+#endif
+                    }
+                };
+                QObject::connect(planner, &RoutePlanner::speak, &engine, speak);
+                QObject::connect(&navigationInfo, &NavigationInfo::announce, &engine, speak);
+                QObject::connect(planner, &RoutePlanner::stopSpeaking, &engine, [&] {
+                    if (speech)
+                        speech->stop(QTextToSpeech::BoundaryHint::Immediate);
+                });
+                QObject::connect(planner, &RoutePlanner::voiceProviderChanged, &engine, [&] {
+                    if (speech)
+                        speech->stop(QTextToSpeech::BoundaryHint::Immediate);
+                    speech.reset();
+                    speechInitialized = false;
+                });
+                MapSession session(*map, settings, &profiles, &onlineRasterSources);
+                if (maps.isEmpty())
+                    session.restore(installed);
+                if (navigationUrl.isEmpty()) {
+                    const auto restoreNavigation = [map, planner, &tracks, &location] {
+                        if (!map->mapsLoading())
+                            planner->restoreNavigation(&tracks, location.fix());
+                    };
+                    QObject::connect(map, &MapView::mapsLoadingChanged, map, restoreNavigation);
+                    QObject::connect(map, &MapView::openedMapsChanged, map, restoreNavigation);
+                    QObject::connect(&location, &MapLocation::fixChanged, map, restoreNavigation);
+                    restoreNavigation();
+                }
+                auto *window = engine.rootObjects().constFirst();
+                const bool hasMapLink = link || !navigationUrl.isEmpty();
+                if (!travelBooks.isEmpty() && !travelGuide.books().isEmpty()
+                    && !hasMapLink && requested.isEmpty() && trackFiles.isEmpty())
+                    QMetaObject::invokeMethod(window, "openTravelGuide");
+                if (!requested.isEmpty()) {
+                    QMetaObject::invokeMethod(window, "launchShortcut",
+                                              Q_ARG(QVariant, requested.first()));
+                }
+                if (!trackFiles.isEmpty() && !hasMapLink && requested.isEmpty())
+                    QMetaObject::invokeMethod(window, "openMyPlaces", Q_ARG(QVariant, QVariant(1)));
+                if (!importErrors.isEmpty())
+                    QMetaObject::invokeMethod(window, "reportImportErrors",
+                                              Q_ARG(QVariant, QVariant(importErrors.join(u'\n'))));
+                if (link) {
+                    const QVariantMap target{
+                        {QStringLiteral("location"), QPointF(link->position.longitude(), link->position.latitude())},
+                        {QStringLiteral("label"), link->label},
+                        {QStringLiteral("query"), link->query},
+                        {QStringLiteral("zoom"), link->zoom}
+                    };
+                    QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(target)));
+                } else if (!navigationUrl.isEmpty()) {
+                    const QVariantMap target{{QStringLiteral("navigationUrl"), navigationUrl}};
+                    QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(target)));
+                }
+                if (!backupFile.isEmpty())
+                    QMetaObject::invokeMethod(window, "openExternalBackup",
+                                              Q_ARG(QVariant, QVariant(backupFile)),
+                                              Q_ARG(QVariant, QVariant(backupFile.fileName())));
+                result = app.exec();
+            }
+        }
+    }
+
+    OsmAnd::ReleaseCore();
+    return result;
+}

@@ -1,0 +1,56 @@
+diff --git a/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.h b/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.h
+--- a/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.h
++++ b/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.h
+@@ -292,6 +292,7 @@
+                 } param;
+             } fs;
+         } _onSurfaceVectorProgram;
++        GLname _onSurfaceVectorSymbolVAO;
+         bool initializeOnSurfaceVector();
+         bool renderOnSurfaceVectorSymbol(
+             const std::shared_ptr<const RenderableOnSurfaceSymbol>& renderable,
+diff --git a/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.cpp b/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.cpp
+--- a/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.cpp
++++ b/src/Map/OpenGL/AtlasMapRendererSymbolsStage_OpenGL.cpp
+@@ -2775,6 +2775,14 @@
+         return false;
+     }
+ 
++    // A core-profile context has no default vertex array object. Vector
++    // attributes vary per mesh, but still need a real VAO to hold their state.
++    if (gpuAPI->isSupported_vertex_array_object)
++    {
++        _onSurfaceVectorSymbolVAO = gpuAPI->allocateUninitializedVAO();
++        gpuAPI->initializeVAO(_onSurfaceVectorSymbolVAO);
++    }
++
+     _initSymbolType = nextInitSymbolType;
+ 
+     return true;
+@@ -2826,8 +2834,11 @@
+             1.0f);
+         GL_CHECK_RESULT;
+ 
+-        // Just in case un-use any possibly used VAO
+-        gpuAPI->unuseVAO();
++        // Keep per-mesh attributes in the vector VAO, not VAO zero.
++        if (_onSurfaceVectorSymbolVAO.isValid())
++            gpuAPI->useVAO(_onSurfaceVectorSymbolVAO);
++        else
++            gpuAPI->unuseVAO();
+ 
+         glDepthMask(GL_FALSE);
+         GL_CHECK_RESULT;
+@@ -3343,6 +3354,12 @@
+ 
+     GL_CHECK_PRESENT(glDeleteProgram);
+ 
++    if (_onSurfaceVectorSymbolVAO.isValid())
++    {
++        gpuAPI->releaseVAO(_onSurfaceVectorSymbolVAO, gpuContextLost);
++        _onSurfaceVectorSymbolVAO.reset();
++    }
++
+     if (_onSurfaceVectorProgram.id.isValid())
+     {
+         if (!gpuContextLost)

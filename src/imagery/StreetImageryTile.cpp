@@ -1,0 +1,266 @@
+#include "MapillaryTile.h"
+#include "PanoramaxTile.h"
+
+#include <proto/vector_tile.pb.h>
+
+#include <QHash>
+#include <QRegularExpression>
+#include <QTimeZone>
+#include <QVariant>
+
+#include <cmath>
+#include <utility>
+
+namespace {
+
+using OsmAnd::VectorTile::Tile_Feature;
+using OsmAnd::VectorTile::Tile_Layer;
+using OsmAnd::VectorTile::Tile_Value;
+
+constexpr quint32 MaxExtent = 1 << 20;
+constexpr int MaxGeometryWords = 1 << 17;
+constexpr double Pi = 3.14159265358979323846;
+
+QVariant propertyValue(const Tile_Value &value)
+{
+    if (value.has_string_value()) {
+        const auto &text = value.string_value();
+        if (text.size() <= 1024)
+            return QString::fromUtf8(text.data(), qsizetype(text.size()));
+    }
+    if (value.has_double_value())
+        return value.double_value();
+    if (value.has_float_value())
+        return double(value.float_value());
+    if (value.has_int_value())
+        return qlonglong(value.int_value());
+    if (value.has_uint_value())
+        return qulonglong(value.uint_value());
+    if (value.has_sint_value())
+        return qlonglong(value.sint_value());
+    if (value.has_bool_value())
+        return value.bool_value();
+    return {};
+}
+
+QHash<QString, QVariant> properties(const Tile_Layer &layer, const Tile_Feature &feature)
+{
+    QHash<QString, QVariant> result;
+    if (feature.tags_size() % 2 != 0)
+        return result;
+    for (int i = 0; i < feature.tags_size(); i += 2) {
+        const auto key = feature.tags(i);
+        const auto value = feature.tags(i + 1);
+        if (key >= quint32(layer.keys_size()) || value >= quint32(layer.values_size()))
+            return {};
+        const auto &name = layer.keys(int(key));
+        if (name == "id" || name == "ts" || name == "date" || name == "heading"
+            || name == "first_sequence" || name == "account_id" || name == "type"
+            || name == "captured_at" || name == "compass_angle" || name == "sequence_id"
+            || name == "organization_id" || name == "is_pano") {
+            result.insert(QString::fromLatin1(name.data(), qsizetype(name.size())),
+                          propertyValue(layer.values(int(value))));
+        }
+    }
+    return result;
+}
+
+double radiansToDegrees(double radians)
+{
+    return radians * 180 / Pi;
+}
+
+QGeoCoordinate coordinate(int x, int y, int count, double extent, qint64 dx, qint64 dy)
+{
+    const double east = (x + dx / extent) / count;
+    const double south = (y + dy / extent) / count;
+    return QGeoCoordinate(radiansToDegrees(std::atan(std::sinh(Pi * (1 - 2 * south)))),
+                          360 * (east - std::floor(east)) - 180);
+}
+
+qint64 zigzag(quint32 value)
+{
+    return qint64(value >> 1) ^ -qint64(value & 1);
+}
+
+QList<QList<QGeoCoordinate>> geometry(const Tile_Feature &feature, bool points,
+                                     int tileX, int tileY, int count, quint32 extent)
+{
+    const int size = feature.geometry_size();
+    if (size == 0 || size > MaxGeometryWords)
+        return {};
+
+    QList<QList<QGeoCoordinate>> paths;
+    qint64 x = 0;
+    qint64 y = 0;
+    int i = 0;
+    while (i < size) {
+        const quint32 word = feature.geometry(i++);
+        const quint32 command = word & 7;
+        const quint32 repetitions = word >> 3;
+        if (repetitions == 0 || repetitions > quint32((size - i) / 2))
+            return {};
+        if (command == 1) {
+            if (!points && (repetitions != 1 || (!paths.isEmpty() && paths.last().size() < 2)))
+                return {};
+            paths.append(QList<QGeoCoordinate>{});
+        } else if (command != 2 || points || paths.isEmpty() || paths.last().size() != 1) {
+            return {};
+        }
+        for (quint32 step = 0; step < repetitions; ++step) {
+            x += zigzag(feature.geometry(i++));
+            y += zigzag(feature.geometry(i++));
+            // MVT clipping may leave a buffer immediately outside the tile.
+            if (x < -qint64(extent) || x > 2 * qint64(extent)
+                || y < -qint64(extent) || y > 2 * qint64(extent))
+                return {};
+            paths.last().append(coordinate(tileX, tileY, count, extent, x, y));
+        }
+    }
+    if (!points && paths.last().size() < 2)
+        return {};
+    return paths;
+}
+
+QDateTime captureTime(QString text)
+{
+    text = text.trimmed();
+    if (text.size() == 10)
+        return QDateTime(QDate::fromString(text, Qt::ISODate), QTime(0, 0), QTimeZone::utc());
+
+    static const QRegularExpression stamp(
+        QStringLiteral("^(\\d{4}-\\d{2}-\\d{2})[T ](\\d{2}:\\d{2})(?::(\\d{2}))?"
+                       "(?:\\.(\\d+))?\\s*(Z|[+-]\\d{2}(?::?\\d{2})?)?$"));
+    const auto match = stamp.match(text);
+    if (!match.hasMatch())
+        return {};
+    const QString seconds = match.captured(3).isEmpty() ? QStringLiteral("00") : match.captured(3);
+    const QString millis = match.captured(4).left(3).leftJustified(3, QLatin1Char('0'));
+    QString offset = match.captured(5);
+    if (offset.isEmpty())
+        offset = QStringLiteral("Z");
+    else if (offset.size() == 3)
+        offset += QStringLiteral(":00");
+    else if (offset.size() == 5)
+        offset.insert(3, QLatin1Char(':'));
+    return QDateTime::fromString(match.captured(1) + u'T' + match.captured(2) + u':'
+                                + seconds + u'.' + millis + offset, Qt::ISODateWithMs).toUTC();
+}
+
+}
+
+std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, int zoom, int x, int y)
+{
+    if ((zoom != SequenceZoom && zoom != PictureZoom) || bytes.size() > MaxTileBytes)
+        return std::nullopt;
+    const int count = 1 << zoom;
+    if (x < 0 || x >= count || y < 0 || y >= count)
+        return std::nullopt;
+    OsmAnd::VectorTile::Tile source;
+    if (!source.ParseFromArray(bytes.constData(), int(bytes.size())))
+        return std::nullopt;
+
+    Tile result;
+    for (const auto &layer : source.layers()) {
+        const bool pictures = zoom == PictureZoom && layer.name() == "pictures";
+        const bool sequences = layer.name() == "sequences";
+        if ((!pictures && !sequences) || layer.extent() == 0 || layer.extent() > MaxExtent)
+            continue;
+        for (const auto &feature : layer.features()) {
+            if (pictures && feature.type() == OsmAnd::VectorTile::Tile_GeomType_POINT) {
+                const auto tags = properties(layer, feature);
+                StreetImagery::Picture picture;
+                picture.id = tags.value(QStringLiteral("id")).toString();
+                if (picture.id.isEmpty() || picture.id.size() > 128)
+                    continue;
+                const auto paths = geometry(feature, true, x, y, count, layer.extent());
+                if (paths.isEmpty())
+                    continue;
+                bool hasHeading = false;
+                const double heading = tags.value(QStringLiteral("heading")).toDouble(&hasHeading);
+                if (hasHeading && std::isfinite(heading))
+                    picture.heading = heading;
+                picture.capturedAt = captureTime(tags.value(QStringLiteral("ts")).toString());
+                picture.sequenceId = tags.value(QStringLiteral("first_sequence")).toString();
+                picture.accountId = tags.value(QStringLiteral("account_id")).toString();
+                picture.panorama = tags.value(QStringLiteral("type")).toString().compare(
+                    QStringLiteral("equirectangular"), Qt::CaseInsensitive) == 0;
+                for (const auto &path : paths) {
+                    for (const auto &point : path) {
+                        picture.coordinate = point;
+                        result.pictures.append(picture);
+                    }
+                }
+            } else if (sequences && feature.type() == OsmAnd::VectorTile::Tile_GeomType_LINESTRING) {
+                const auto tags = properties(layer, feature);
+                auto paths = geometry(feature, false, x, y, count, layer.extent());
+                const QDate date = QDate::fromString(tags.value(QStringLiteral("date")).toString(), Qt::ISODate);
+                const QString account = tags.value(QStringLiteral("account_id")).toString();
+                for (auto &path : paths)
+                    result.sequences.append({std::move(path), date, account});
+            }
+        }
+    }
+    return result;
+}
+
+bool Mapillary::Filters::accepts(const StreetImagery::Picture &picture) const
+{
+    const auto date = picture.capturedAt.date();
+    return (!panoramaOnly || picture.panorama) && (!from.isValid() || date >= from)
+        && (!through.isValid() || date <= through);
+}
+
+std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes, int zoom, int x, int y)
+{
+    if ((zoom != SequenceZoom && zoom != ImageZoom) || bytes.size() > StreetImagery::MaxTileBytes)
+        return std::nullopt;
+    const int count = 1 << zoom;
+    if (x < 0 || x >= count || y < 0 || y >= count)
+        return std::nullopt;
+    OsmAnd::VectorTile::Tile source;
+    if (!source.ParseFromArray(bytes.constData(), int(bytes.size())))
+        return std::nullopt;
+
+    StreetImagery::Tile result;
+    for (const auto &layer : source.layers()) {
+        const bool images = zoom == ImageZoom && layer.name() == "image";
+        const bool sequences = layer.name() == "sequence";
+        if ((!images && !sequences) || layer.extent() != 4096)
+            continue;
+        for (const auto &feature : layer.features()) {
+            if (images && feature.type() == OsmAnd::VectorTile::Tile_GeomType_POINT) {
+                const auto tags = properties(layer, feature);
+                StreetImagery::Picture picture;
+                picture.id = tags.value(QStringLiteral("id")).toString();
+                picture.sequenceId = tags.value(QStringLiteral("sequence_id")).toString();
+                picture.accountId = tags.value(QStringLiteral("organization_id")).toString();
+                bool hasHeading = false;
+                const double heading = tags.value(QStringLiteral("compass_angle")).toDouble(&hasHeading);
+                bool hasTimestamp = false;
+                const auto timestamp = tags.value(QStringLiteral("captured_at")).toLongLong(&hasTimestamp);
+                const auto panorama = tags.value(QStringLiteral("is_pano"));
+                if (picture.id.isEmpty() || picture.id.size() > 128 || picture.sequenceId.isEmpty()
+                    || !hasHeading || !std::isfinite(heading) || !hasTimestamp || timestamp < 0
+                    || panorama.metaType().id() != QMetaType::Bool) {
+                    continue;
+                }
+                picture.heading = heading;
+                picture.capturedAt = QDateTime::fromMSecsSinceEpoch(timestamp, QTimeZone::utc());
+                picture.panorama = panorama.toBool();
+                const auto paths = geometry(feature, true, x, y, count, layer.extent());
+                for (const auto &path : paths) {
+                    for (const auto &point : path) {
+                        picture.coordinate = point;
+                        result.pictures.append(picture);
+                    }
+                }
+            } else if (sequences && feature.type() == OsmAnd::VectorTile::Tile_GeomType_LINESTRING) {
+                auto paths = geometry(feature, false, x, y, count, layer.extent());
+                for (auto &path : paths)
+                    result.sequences.append({std::move(path), {}, {}});
+            }
+        }
+    }
+    return result;
+}

@@ -1,0 +1,283 @@
+#include "MapViewTest.h"
+
+#include "settings/ApplicationProfiles.h"
+#include "plugins/BundledPlugins.h"
+#include "map/MapSession.h"
+#include "map/MapView.h"
+#include "sensors/Obd2Adapter.h"
+#include "sensors/Obd2GattTransport.h"
+#include "mapview/TestSupport.h"
+
+#include <QBuffer>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <algorithm>
+#include <cstring>
+
+using namespace MapViewTestSupport;
+
+namespace {
+class TestAdapter final : public QIODevice
+{
+public:
+    TestAdapter() { open(ReadWrite | Unbuffered); }
+
+    bool isSequential() const override { return true; }
+    qint64 bytesAvailable() const override { return incoming.size() + QIODevice::bytesAvailable(); }
+
+    void respond(const QByteArray &response)
+    {
+        incoming += response;
+        emit readyRead();
+    }
+
+    QList<QByteArray> requests;
+
+protected:
+    qint64 readData(char *data, qint64 maxSize) override
+    {
+        const qint64 count = std::min(maxSize, qint64(incoming.size()));
+        memcpy(data, incoming.constData(), count);
+        incoming.remove(0, count);
+        return count;
+    }
+
+    qint64 writeData(const char *data, qint64 size) override
+    {
+        requests.append(QByteArray(data, size));
+        return size;
+    }
+
+private:
+    QByteArray incoming;
+};
+}
+
+void MapViewTest::decodesObd2Readings()
+{
+    using Reading = Obd2Session::Reading;
+    QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "010d\rSEARCHING...\r41 0D 40\r>"), 64);
+    QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "410D00"), 0);
+    QCOMPARE(Obd2Session::decodeReading(Reading::EngineRpm, "41 0C 1A F8\r>"), 1726);
+    QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "410C02"));
+    QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "410D0G"));
+    QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "410D"));
+    QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "410C7F"));
+    QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "NO DATA"));
+    QCOMPARE(Obd2Session::decodeMetric(Reading::CoolantTemperature, "410500"), -40.0);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::OilTemperature, "415C82"), 90.0);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::FuelPressure, "410A32"), 150.0);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::FuelLevel, "412FFF"), 100.0);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::BatteryVoltage, "41423039"), 12.345);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::FuelRate, "415E0064"), 5.0);
+    QVERIFY(!Obd2Session::decodeMetric(Reading::CoolantTemperature, "410C0000"));
+}
+
+void MapViewTest::pollsObd2Adapter()
+{
+    TestAdapter adapter;
+    Obd2Session session;
+    QSignalSpy initialized(&session, &Obd2Session::initialized);
+    QSignalSpy readings(&session, &Obd2Session::readingsChanged);
+    QSignalSpy failures(&session, &Obd2Session::failed);
+
+    session.start(adapter);
+    QCOMPARE(adapter.requests, QList<QByteArray>{"ATZ\r"});
+    adapter.respond("ATZ\rELM327 v1.5\r");
+    QCOMPARE(adapter.requests.size(), 1);
+    adapter.respond(">");
+    for (const QByteArray &command : {"ATE0\r", "ATL0\r", "ATSP0\r", "ATH0\r", "ATS0\r"}) {
+        QCOMPARE(adapter.requests.constLast(), command);
+        adapter.respond("OK\r>");
+    }
+    QCOMPARE(initialized.size(), 1);
+    QCOMPARE(adapter.requests.constLast(), "010D\r");
+    adapter.respond("41 0D 1E\r>");
+    QCOMPARE(session.speedKmh(), 30);
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010C\r", 2000);
+    adapter.respond("410C0FA0>");
+    QCOMPARE(session.engineRpm(), 1000);
+    QCOMPARE(readings.size(), 2);
+
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
+    adapter.respond("NO DATA\r>");
+    QCOMPARE(session.speedKmh(), 30);
+    adapter.close();
+    QCOMPARE(failures.size(), 1);
+    QCOMPARE(session.speedKmh(), -1);
+    QCOMPARE(session.engineRpm(), -1);
+    QCOMPARE(readings.size(), 3);
+}
+
+void MapViewTest::handlesObd2ConnectionFailures()
+{
+    Obd2Session session;
+    QSignalSpy failures(&session, &Obd2Session::failed);
+
+    QBuffer closed;
+    session.start(closed);
+    QCOMPARE(failures.size(), 1);
+
+    TestAdapter adapter;
+    session.start(adapter);
+    adapter.respond("ELM327\r>");
+    adapter.respond("?\r>");
+    QCOMPARE(failures.size(), 2);
+
+    session.start(adapter);
+    adapter.respond(QByteArray(4097, 'X'));
+    QCOMPARE(failures.size(), 3);
+
+    session.start(adapter);
+    QTRY_COMPARE_WITH_TIMEOUT(failures.size(), 4, 5000);
+    QCOMPARE(session.speedKmh(), -1);
+    QCOMPARE(session.engineRpm(), -1);
+}
+
+void MapViewTest::restoresObd2ConnectionTransport()
+{
+    using Characteristic = QLowEnergyCharacteristic;
+    QCOMPARE(Obd2GattTransport::subscriptionValue(Characteristic::Notify),
+             Characteristic::CCCDEnableNotification);
+    QCOMPARE(Obd2GattTransport::subscriptionValue(Characteristic::Indicate),
+             Characteristic::CCCDEnableIndication);
+    QVERIFY(Obd2GattTransport::subscriptionValue(Characteristic::Read).isEmpty());
+    QVERIFY(Obd2GattTransport::canWrite(Characteristic::Write));
+    QVERIFY(Obd2GattTransport::canWrite(Characteristic::WriteNoResponse));
+    QVERIFY(!Obd2GattTransport::canWrite(Characteristic::Read));
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("vehicle.ini")), QSettings::IniFormat);
+    const auto key = QStringLiteral("plugins/osmand.odb/adapter");
+    QVariantMap saved{
+        {QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AB")},
+        {QStringLiteral("name"), QStringLiteral("Vehicle adapter")},
+    };
+    settings.setValue(key, saved);
+    const Obd2Adapter classic(settings);
+    QCOMPARE(classic.savedTransport(), Obd2Adapter::Classic);
+    saved.insert(QStringLiteral("transport"), QStringLiteral("le"));
+    saved.insert(QStringLiteral("service"), QStringLiteral("{0000fff0-0000-1000-8000-00805f9b34fb}"));
+    settings.setValue(key, saved);
+    Obd2Adapter le(settings);
+    le.setAutoReconnect(true);
+    QVERIFY(Obd2Adapter(settings).autoReconnect());
+    le.setEnabled(true);
+    le.m_retryArmed = true;
+    le.fail(QStringLiteral("link lost"));
+    QVERIFY(le.m_retryTimer.isActive());
+    le.disconnectDevice();
+    QVERIFY(!le.m_retryTimer.isActive());
+    QVERIFY(!le.m_retryArmed);
+    le.m_retryArmed = true;
+    le.fail(QStringLiteral("link lost"));
+    QVERIFY(le.m_retryTimer.isActive());
+    le.setEnabled(false);
+    QVERIFY(!le.m_retryTimer.isActive());
+    le.setAutoReconnect(false);
+    QCOMPARE(le.savedAddress(), classic.savedAddress());
+    QCOMPARE(le.savedName(), classic.savedName());
+    QCOMPARE(le.savedTransport(), Obd2Adapter::BluetoothLe);
+    le.reconnect();
+    QCOMPARE(le.state(), Obd2Adapter::Idle);
+    le.forgetDevice();
+    QVERIFY(le.savedAddress().isEmpty());
+    QCOMPARE(le.savedTransport(), Obd2Adapter::Classic);
+    QVERIFY(!settings.contains(key));
+}
+
+void MapViewTest::configuresObd2WithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("vehicle.ini")), QSettings::IniFormat);
+    const auto pluginId = QStringLiteral("osmand.odb");
+    const auto adapterKey = QStringLiteral("plugins/osmand.odb/adapter");
+    const auto widgetId = QStringLiteral("obd_speed");
+    settings.setValue(adapterKey, QVariantMap{
+        {QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AB")},
+        {QStringLiteral("name"), QStringLiteral("Test vehicle adapter")},
+        {QStringLiteral("transport"), QStringLiteral("le")},
+    });
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    Obd2Adapter adapter(settings);
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("obd2Adapter"), QVariant::fromValue(&adapter)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    const auto tap = [&, touch = QTest::createTouchDevice()](const QString &name) {
+        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), qPrintable(name));
+        window->grabWindow();
+        const auto point = sceneCenter(item(name));
+        QVERIFY2(QRect(QPoint(), window->size()).contains(point), qPrintable(name));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+
+    auto *action = window->findChild<QObject *>(QStringLiteral("obd2AdapterAction"));
+    QVERIFY(action && !action->property("visible").toBool());
+    QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(adapter.enabled() && action->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *page = item(QStringLiteral("obd2AdapterPage"));
+    QVERIFY(page);
+    auto *forget = item(QStringLiteral("forgetObd2Adapter"));
+    QVERIFY(forget);
+    QVERIFY(forget->isVisible());
+    QTRY_VERIFY(page->mapToScene(QPointF()).x() == 0);
+    QTRY_VERIFY(item(QStringLiteral("scanObd2LeAdapters"))
+                && item(QStringLiteral("scanObd2LeAdapters"))->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-obd2-adapter.png"));
+    tap(QStringLiteral("forgetObd2Adapter"));
+    QTRY_VERIFY(adapter.savedAddress().isEmpty());
+    QTRY_VERIFY(!forget->isVisible());
+    QVERIFY(!settings.contains(adapterKey));
+    QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("obd2AdapterPage")), "closeRequested"));
+    waitForLayers(window);
+
+    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    waitForLayers(window);
+    tap(QStringLiteral("configureMapWidgets"));
+    waitForLayers(window);
+    const auto widgetsPage = QStringLiteral("widgetsPage");
+    QTRY_VERIFY(item(widgetsPage));
+    auto *scroll = item(widgetsPage)->property("flickable").value<QObject *>();
+    QVERIFY(scroll);
+    const auto overflow = scroll->property("contentHeight").toReal()
+        + scroll->property("bottomMargin").toReal() - scroll->property("height").toReal();
+    if (overflow > 0)
+        QVERIFY(scroll->setProperty("contentY", scroll->property("originY").toReal() + overflow));
+    const auto checkbox = QStringLiteral("showWidget-") + widgetId;
+    tap(checkbox);
+    QTRY_VERIFY(item(checkbox) && item(checkbox)->property("checked").toBool());
+    QVERIFY(QMetaObject::invokeMethod(item(widgetsPage), "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("profilesPage")), "closeRequested"));
+    waitForLayers(window);
+    const auto widget = QStringLiteral("mapWidget-") + widgetId;
+    QTRY_VERIFY(item(widget) && item(widget)->isVisible());
+    QCOMPARE(item(widget)->property("text").toString(), QStringLiteral("—"));
+    QVERIFY(plugins.setEnabled(pluginId, false));
+    QTRY_VERIFY(!adapter.enabled() && !item(widget)->isVisible());
+}

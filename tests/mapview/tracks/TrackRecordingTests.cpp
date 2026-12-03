@@ -1,0 +1,503 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "settings/ApplicationProfiles.h"
+
+#include <QDir>
+#include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <OsmAndCore/GpxDocument.h>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::recordsTrackWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("tracks"));
+    QSettings settings(directory.filePath(QStringLiteral("recording.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("monitoring"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_time"), true));
+    QVERIFY(profiles.moveWidget(QStringLiteral("trip_recording_time"), -1));
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.widgets(), profiles.widgets());
+    Tracks tracks(path);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")),
+                           &settings, &profiles);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QPointF first(24.159547, 56.92607);
+    const QPointF second(24.1612, 56.92632);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, first, 16);
+    QTRY_COMPARE(map->zoom(), 16);
+
+    auto *action = window->findChild<QObject *>(QStringLiteral("recordAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("toggleRecording")));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        QVERIFY(!window->grabWindow().isNull());
+        auto *item = sceneItem(window->contentItem(), name);
+        QVERIFY2(item && item->isVisible() && item->isEnabled(), qPrintable(name));
+        const auto position = sceneCenter(item);
+        QVERIFY2(window->contentItem()->contains(position), qPrintable(name));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("recordingOptions"));
+    const auto interval = [window] { return sceneItem(window->contentItem(), QStringLiteral("recordingInterval")); };
+    QTRY_VERIFY(interval() && interval()->isVisible());
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-recording-settings.png"));
+    tap(QStringLiteral("recordingInterval"));
+    QTRY_VERIFY(interval()->property("popup").value<QObject *>()->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Home);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(interval()->property("currentValue").toInt(), 0);
+    QCOMPARE(recorder.interval(), 5);
+    tap(QStringLiteral("recordingActivity"));
+    const auto activitySearch = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("searchTrackActivities"));
+    };
+    QTRY_VERIFY(activitySearch() && activitySearch()->isVisible());
+    QVERIFY(activitySearch()->setProperty("text", QStringLiteral("Hiking")));
+    const auto hiking = QStringLiteral("trackActivity-hiking");
+    const auto activityRow = [window, hiking] {
+        return sceneItem(window->contentItem(), hiking);
+    };
+    QTRY_VERIFY(activityRow() && activityRow()->isVisible()
+                && window->contentItem()->contains(sceneCenter(activityRow())));
+    window->grabWindow();
+    tap(hiking);
+    QTRY_VERIFY(!activitySearch() || !activitySearch()->isVisible());
+    QVERIFY(recorder.activity().isEmpty());
+    tap(QStringLiteral("applyRecordingOptions"));
+    QTRY_COMPARE(recorder.interval(), 0);
+    QCOMPARE(recorder.activity(), QStringLiteral("hiking"));
+
+    tap(QStringLiteral("toggleRecording"));
+    QTRY_COMPARE(recorder.state(), TrackRecorder::Recording);
+    QVERIFY(!location.following());
+    source->report(first, 1, 200); // Poor accuracy.
+    QCOMPARE(recorder.pointCount(), 0);
+    source->report(first, 2);
+    source->report(second, 3);
+    QTRY_COMPARE(recorder.pointCount(), 2);
+    QVERIFY(recorder.canSave());
+    QVERIFY(recorder.distance() > 100 && recorder.distance() < 120);
+    QCOMPARE(recorder.duration(), 1.0);
+    auto *recordingDialog = window->findChild<QObject *>(QStringLiteral("recordingDialog"));
+    QVERIFY(recordingDialog && QMetaObject::invokeMethod(recordingDialog, "close"));
+    const auto widget = [window](const QString &id) {
+        return sceneItem(window->contentItem(), QStringLiteral("mapWidget-") + id);
+    };
+    QTRY_VERIFY(widget(QStringLiteral("monitoring")) && widget(QStringLiteral("monitoring"))->isVisible());
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_time")) && widget(QStringLiteral("trip_recording_time"))->isVisible());
+    QVERIFY(widget(QStringLiteral("trip_recording_time"))->property("text").toString().contains(QStringLiteral("1 s")));
+    tap(QStringLiteral("mapWidget-monitoring"));
+    QTRY_VERIFY(recordingDialog->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-recording.png"));
+    tap(QStringLiteral("nextRecordingSegment"));
+    QTRY_VERIFY(recorder.segmentPending());
+    source->report(second, 4);
+    QTRY_VERIFY(!recorder.segmentPending());
+    source->report(first, 5);
+    QTRY_COMPARE(recorder.visibleSegments().size(), 2);
+    QCOMPARE(recorder.duration(), 2.0);
+
+    tap(QStringLiteral("continueRecording"));
+    QTRY_COMPARE(recorder.pointCount(), 0);
+    QCOMPARE(recorder.distance(), 0.0);
+    QCOMPARE(recorder.duration(), 0.0);
+    QCOMPARE(recorder.state(), TrackRecorder::Recording);
+    QCOMPARE(tracks.rowCount(), 1);
+    QCOMPARE(source->starts, 1);
+
+    source->report(first, 6);
+    source->report(second, 7);
+    tap(QStringLiteral("toggleRecording"));
+    QTRY_COMPARE(recorder.state(), TrackRecorder::Paused);
+    source->report(first, 20);
+    QCOMPARE(recorder.pointCount(), 2);
+    const auto saveButton = [window] { return sceneItem(window->contentItem(), QStringLiteral("saveRecording")); };
+    QTRY_VERIFY(saveButton() && saveButton()->isVisible());
+    window->grabWindow();
+    tap(QStringLiteral("saveRecording"));
+    QTRY_COMPARE(recorder.state(), TrackRecorder::Idle);
+    QCOMPARE(tracks.rowCount(), 2);
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xffff0000));
+
+    const QDir folder(path);
+    const auto files = folder.entryList({QStringLiteral("*.gpx")}, QDir::Files);
+    QCOMPARE(files.size(), 2);
+    for (int row = 0; row < tracks.rowCount(); ++row)
+        QCOMPARE(tracks.activity(row), QStringLiteral("hiking"));
+    const auto saved = OsmAnd::GpxDocument::loadFrom(folder.filePath(files.first()));
+    QVERIFY(saved);
+    const auto segments = saved->tracks.first()->segments;
+    QCOMPARE(segments.size(), 2);
+    const auto point = segments.first()->points.first();
+    QCOMPARE(point->timestamp.toSecsSinceEpoch(), 2);
+    QCOMPARE(point->elevation, 35.0);
+    QCOMPARE(point->horizontalDilutionOfPrecision, 20.0);
+    QCOMPARE(point->speed, 2.5);
+    QCOMPARE(segments.last()->points.first()->timestamp.toSecsSinceEpoch(), 4);
+}
+
+void MapViewTest::filtersRecordingFixes()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("trip.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+    const QPointF first(24.159547, 56.92607);
+    const QPointF second(24.1612, 56.92632);
+    {
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, database, &settings, &profiles);
+        QVERIFY(!recorder.setOptions(-1, 0, 0, 0));
+        QVERIFY(!recorder.startNewSegment());
+        profiles.setActive(QStringLiteral("bicycle"));
+        QVERIFY(recorder.setOptions(5, 50, 20, 7));
+        QVERIFY(!recorder.setActivity(QStringLiteral("nonexistent-activity")));
+        QVERIFY(recorder.setActivity(QStringLiteral("hiking")));
+        recorder.start();
+        source->report(first, 1, -1); // No accuracy.
+        source->report(first, 2, 20, -1, -1); // No speed.
+        source->report(first, 3, 21);
+        source->report(first, 4, 20, -1, 1.0);
+        QCOMPARE(recorder.pointCount(), 0);
+        source->report(first, 5);
+        source->report(second, 10); // Exactly the interval.
+        source->report(first, 11); // No movement.
+        QCOMPARE(recorder.pointCount(), 1);
+        source->report(second, 12);
+        QCOMPARE(recorder.pointCount(), 2);
+        QCOMPARE(recorder.duration(), 7.0);
+        QVERIFY(recorder.startNewSegment());
+        QVERIFY(!recorder.startNewSegment());
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(recorder.minimumDistance(), 0);
+        QCOMPARE(recorder.maximumAccuracy(), 50);
+        QCOMPARE(recorder.minimumSpeed(), 0);
+        QVERIFY(recorder.activity().isEmpty());
+    }
+
+    profiles.setActive(QStringLiteral("bicycle"));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    TrackRecorder recorder(tracks, location, database, &settings, &profiles);
+    QCOMPARE(recorder.state(), TrackRecorder::Paused);
+    QCOMPARE(recorder.minimumDistance(), 50);
+    QCOMPARE(recorder.maximumAccuracy(), 20);
+    QCOMPARE(recorder.minimumSpeed(), 7);
+    QCOMPARE(recorder.activity(), QStringLiteral("hiking"));
+    QVERIFY(recorder.segmentPending());
+    QCOMPARE(recorder.duration(), 7.0);
+    const double distance = recorder.distance();
+    recorder.start();
+    source->report(second, 12); // Duplicate timestamp must not consume the boundary.
+    QVERIFY(recorder.segmentPending());
+    source->report(second, 13); // The pending segment does not bypass the quality settings.
+    QVERIFY(recorder.segmentPending());
+    QCOMPARE(recorder.pointCount(), 2);
+    source->report(first, 18);
+    QVERIFY(!recorder.segmentPending());
+    QCOMPARE(recorder.pointCount(), 3);
+    QCOMPARE(recorder.distance(), distance);
+    QCOMPARE(recorder.duration(), 7.0);
+    QVERIFY(recorder.setOptions(0, 0, 0, -1));
+    source->report(first, 19, -1, -1, 0.0);
+    QCOMPARE(recorder.pointCount(), 3);
+    source->report(first, 20, -1, -1, 0.01);
+    QCOMPARE(recorder.pointCount(), 4);
+    QCOMPARE(recorder.visibleSegments().size(), 2);
+    QVERIFY(recorder.finish());
+    QCOMPARE(tracks.activity(0), QStringLiteral("hiking"));
+}
+
+void MapViewTest::recoversUnfinishedTrack()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("tracks"));
+    const auto db = directory.filePath(QStringLiteral("recording.sqlite"));
+    const QPointF first(24.159547, 56.92607);
+    const QPointF second(24.1612, 56.92632);
+    {
+        Tracks tracks(path);
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, db);
+        recorder.start();
+        QVERIFY(recorder.error().isEmpty());
+        source->report(first, 1);
+        source->report(second, 8);
+        source->report(second, 191);
+        source->report(first, 198);
+        QCOMPARE(recorder.visibleSegments().size(), 2);
+
+        TrackRecorder concurrent(tracks, location, db);
+        QVERIFY(!concurrent.error().isEmpty());
+        concurrent.start();
+        QCOMPARE(concurrent.state(), TrackRecorder::Idle);
+    }
+    {
+        Tracks tracks(path);
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, db);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        QCOMPARE(recorder.pointCount(), 4);
+        QCOMPARE(recorder.visibleSegments().size(), 2);
+        QFile obstruction(path);
+        QVERIFY(obstruction.open(QIODevice::WriteOnly));
+        recorder.start();
+        QVERIFY(!recorder.saveAndContinue());
+        QCOMPARE(recorder.state(), TrackRecorder::Recording);
+        QCOMPARE(recorder.pointCount(), 4);
+        QVERIFY(!recorder.finish());
+        QCOMPARE(recorder.pointCount(), 4);
+        QCOMPARE(tracks.rowCount(), 0);
+        QVERIFY(obstruction.remove());
+        QVERIFY(recorder.finish());
+        QCOMPARE(tracks.visibleSegments().size(), 2);
+    }
+    Tracks tracks(path);
+    MapLocation location(new TestPositionSource);
+    TrackRecorder recorder(tracks, location, db);
+    QCOMPARE(recorder.state(), TrackRecorder::Idle);
+QCOMPARE(recorder.pointCount(), 0);
+QCOMPARE(tracks.rowCount(), 1);
+
+    // A short pause is still a segment break, including across another restart.
+    const auto pauseDb = directory.filePath(QStringLiteral("pause.sqlite"));
+    const auto pausePath = directory.filePath(QStringLiteral("pause-tracks"));
+    Tracks pauseTracks(pausePath);
+    {
+        auto *source = new TestPositionSource;
+        MapLocation pausedLocation(source);
+        TrackRecorder paused(pauseTracks, pausedLocation, pauseDb);
+        QVERIFY(paused.setOptions(0, 0, 0, 0));
+        paused.start();
+        source->report(first, 1);
+        source->report(second, 2);
+        const double distance = paused.distance();
+        paused.pause();
+        paused.start();
+        QVERIFY(paused.segmentPending());
+        source->report(first, 2); // An old fix must not consume the boundary.
+        QVERIFY(paused.segmentPending());
+        source->report(first, 3);
+        QCOMPARE(paused.distance(), distance);
+        QCOMPARE(paused.duration(), 1.0);
+        source->report(second, 4);
+        QCOMPARE(paused.visibleSegments().size(), 2);
+        paused.pause();
+        paused.start();
+        QVERIFY(paused.segmentPending());
+    }
+    {
+        auto *source = new TestPositionSource;
+        MapLocation resumedLocation(source);
+        TrackRecorder resumed(pauseTracks, resumedLocation, pauseDb);
+        QVERIFY(resumed.segmentPending());
+        QVERIFY(resumed.setOptions(0, 0, 0, 0));
+        resumed.start();
+        source->report(first, 5);
+        QVERIFY(!resumed.segmentPending());
+        QCOMPARE(resumed.duration(), 2.0);
+        source->report(second, 185); // Exactly three minutes remains connected.
+        QCOMPARE(resumed.duration(), 182.0);
+        source->report(first, 366); // More than three minutes starts a segment.
+        QCOMPARE(resumed.duration(), 182.0);
+        source->report(second, 367);
+        QCOMPARE(resumed.visibleSegments().size(), 4);
+        QVERIFY(resumed.finish());
+    }
+    const auto pauseFiles = QDir(pausePath).entryList({QStringLiteral("*.gpx")}, QDir::Files);
+    QCOMPARE(pauseFiles.size(), 1);
+    const auto pauseSaved = OsmAnd::GpxDocument::loadFrom(QDir(pausePath).filePath(pauseFiles.first()));
+    QVERIFY(pauseSaved);
+    QCOMPARE(pauseSaved->tracks.first()->segments.size(), 4);
+
+    // Android permits saving a draft containing a single fix, even after restart.
+    const auto singlePath = directory.filePath(QStringLiteral("single-tracks"));
+    const auto singleDb = directory.filePath(QStringLiteral("single.sqlite"));
+    Tracks singleTracks(singlePath);
+    {
+        auto *source = new TestPositionSource;
+        MapLocation singleLocation(source);
+        TrackRecorder single(singleTracks, singleLocation, singleDb);
+        single.start();
+        QVERIFY(!single.canSave());
+        QVERIFY(!single.finish());
+        source->report(first, 1);
+        QCOMPARE(single.pointCount(), 1);
+        QVERIFY(single.canSave());
+    }
+    {
+        MapLocation singleLocation(new TestPositionSource);
+        TrackRecorder single(singleTracks, singleLocation, singleDb);
+        QCOMPARE(single.state(), TrackRecorder::Paused);
+        QVERIFY(single.canSave());
+        QVERIFY2(single.finish(), qPrintable(single.error()));
+    }
+    const auto singleFiles = QDir(singlePath).entryList({QStringLiteral("*.gpx")}, QDir::Files);
+    QCOMPARE(singleFiles.size(), 1);
+    const auto singleSaved = OsmAnd::GpxDocument::loadFrom(QDir(singlePath).filePath(singleFiles.first()));
+    QVERIFY(singleSaved);
+    QCOMPARE(singleSaved->tracks.first()->segments.first()->points.size(), 1);
+}
+
+void MapViewTest::recoversRecordingWaypoints()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+    MapLocation location(new TestPositionSource);
+    const QPointF coordinate(24.159547, 56.92607);
+    qint64 keep = 0;
+    qint64 remove = 0;
+    {
+        TrackRecorder recorder(tracks, location, database);
+        QVERIFY(!recorder.addWaypoint(coordinate, {}, {}, {}));
+        recorder.start();
+        QVERIFY(!recorder.addWaypoint(QPointF(361, 57), {}, {}, {}));
+        QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("River"), {}, {},
+                                     {{QStringLiteral("color"), QStringLiteral("#d00d0d")},
+                                      {QStringLiteral("icon"), QStringLiteral("special_star")}}));
+        QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("Duplicate location"), {}, {}));
+        QVERIFY(recorder.canSave());
+        QCOMPARE(recorder.pointCount(), 0);
+        QCOMPARE(recorder.waypoints().size(), 2);
+        keep = recorder.waypoints().first().toMap().value(QStringLiteral("id")).toLongLong();
+        remove = recorder.waypoints().last().toMap().value(QStringLiteral("id")).toLongLong();
+        QVERIFY(keep > 0 && remove > keep);
+    }
+    {
+        TrackRecorder recorder(tracks, location, database);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        QVERIFY(recorder.canSave());
+        QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("color")).toString(),
+                 QStringLiteral("#d00d0d"));
+        QVERIFY(recorder.updateWaypoint(keep, QStringLiteral("Crossing"), QStringLiteral("Hike"),
+                                        QStringLiteral("Downstream"),
+                                        {{QStringLiteral("background"), QStringLiteral("square")}}));
+        QVERIFY(recorder.removeWaypoint(remove));
+        QVERIFY(!recorder.removeWaypoint(remove));
+    }
+    {
+        TrackRecorder recorder(tracks, location, database);
+        QCOMPARE(recorder.waypoints().size(), 1);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        QVERIFY2(recorder.finish(), qPrintable(recorder.error()));
+        QCOMPARE(recorder.state(), TrackRecorder::Idle);
+        QVERIFY(!recorder.canSave());
+        QVERIFY(recorder.waypoints().isEmpty());
+    }
+    QCOMPARE(tracks.rowCount(), 1);
+    const auto points = tracks.overview(0).value(QStringLiteral("waypoints")).toList();
+    QCOMPARE(points.size(), 1);
+    const auto point = points.first().toMap();
+    QCOMPARE(point.value(QStringLiteral("name")).toString(), QStringLiteral("Crossing"));
+    QCOMPARE(point.value(QStringLiteral("category")).toString(), QStringLiteral("Hike"));
+    QCOMPARE(point.value(QStringLiteral("description")).toString(), QStringLiteral("Downstream"));
+    QCOMPARE(point.value(QStringLiteral("color")).toString(), QStringLiteral("#d00d0d"));
+    QCOMPARE(point.value(QStringLiteral("icon")).toString(), QStringLiteral("special_star"));
+    QCOMPARE(point.value(QStringLiteral("background")).toString(), QStringLiteral("square"));
+    QCOMPARE(point.value(QStringLiteral("location")).toPointF(), coordinate);
+    TrackRecorder recorder(tracks, location, database);
+    QCOMPARE(recorder.state(), TrackRecorder::Idle);
+    QVERIFY(recorder.waypoints().isEmpty());
+}
+
+void MapViewTest::addsRecordingWaypointWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    MapLocation location(new TestPositionSource);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("draft.sqlite")));
+    recorder.start();
+    QCOMPARE(recorder.state(), TrackRecorder::Recording);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("recorder"), QVariant::fromValue(&recorder)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, QPointF(24.1601, 56.9272), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible());
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    window->grabWindow();
+    const QPoint center(window->width() / 2, window->height() / 2);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTRY_VERIFY(item("saveWaypointAtPlace") && item("saveWaypointAtPlace")->isVisible());
+    QTest::touchEvent(window, touch).release(0, center, window);
+    window->grabWindow();
+    tap("saveWaypointAtPlace");
+    QTRY_VERIFY(item("saveWaypointToCurrentRecording") && item("saveWaypointToCurrentRecording")->isVisible());
+    QVERIFY(item("saveWaypointToCurrentRecording")->property("checked").toBool());
+    tap("trackWaypointName");
+    QTRY_VERIFY(item("trackWaypointName")->hasActiveFocus());
+    for (const char key : QByteArray("water"))
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(item("trackWaypointName")->property("text").toString(), QStringLiteral("water"));
+    tap("trackWaypointIcon");
+    QTRY_VERIFY(item("trackWaypointIcon")->hasActiveFocus());
+    for (const char key : QByteArray("special_star")) {
+        if (key == '_')
+            QTest::keyClick(window, Qt::Key_Underscore);
+        else
+            QTest::keyClick(window, key);
+    }
+    QTRY_COMPARE(item("trackWaypointIcon")->property("text").toString(), QStringLiteral("special_star"));
+    saveScreenshot(window, QStringLiteral("phone-recording-waypoint.png"));
+    tap("saveTrackWaypoint");
+    QTRY_COMPARE(recorder.waypoints().size(), 1);
+    QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("water"));
+    QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("icon")).toString(),
+             QStringLiteral("special_star"));
+    QCOMPARE(tracks.rowCount(), 0);
+}

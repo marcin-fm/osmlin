@@ -1,0 +1,71 @@
+#pragma once
+
+#include <QAbstractListModel>
+#include <QPointF>
+#include <QJsonArray>
+#include <QtQml/qqmlregistration.h>
+
+#include <array>
+
+class QSettings;
+
+class SearchHistory : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by the application")
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+
+public:
+    explicit SearchHistory(const QString &path, QSettings *settings = nullptr, QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    QString error() const { return m_error; }
+    int count() const { return m_entries.size(); }
+    bool enabled() const { return m_enabled; }
+    void setEnabled(bool enabled);
+
+    Q_INVOKABLE bool record(const QString &title, const QString &detail, const QPointF &location);
+    Q_INVOKABLE QVariantList matching(const QString &query) const;
+    Q_INVOKABLE bool remove(int row);
+    Q_INVOKABLE bool removeSelected(const QVariantList &rows);
+    Q_INVOKABLE bool clear();
+    QJsonArray backupEntries() const;
+    bool importBackup(const QJsonArray &items, bool validateOnly = false);
+    bool available() const { return !m_loadFailed; }
+
+signals:
+    void errorChanged();
+    void enabledChanged();
+    void countChanged();
+
+private:
+    friend class PlaceBackup;
+    enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress };
+
+    struct Entry {
+        QString title;
+        QString detail;
+        QPointF location;
+        qint64 lastAccessed = 0;
+        std::array<double, 6> frequency{};
+
+        void markAccessed(qint64 now);
+        double rank(qint64 now) const;
+    };
+
+    static void sort(QList<Entry> &entries, qint64 now);
+    bool save(QList<Entry> entries);
+    bool fail(const QString &error);
+
+    QString m_path;
+    QSettings *m_settings;
+    QList<Entry> m_entries;
+    QString m_error;
+    bool m_enabled;
+    bool m_loadFailed = false;
+};

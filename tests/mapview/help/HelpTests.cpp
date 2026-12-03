@@ -1,0 +1,115 @@
+#include "help/HelpContent.h"
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+
+#include <QCryptographicHash>
+#include <QFile>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QQmlApplicationEngine>
+#include <QQuickTextDocument>
+#include <QQuickWindow>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::browsesHelpWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto cacheArticle = [&directory](const QByteArray &url, const QByteArray &body) {
+        const auto key = QCryptographicHash::hash(url, QCryptographicHash::Sha256).toHex();
+        QFile file(directory.filePath(QString::fromLatin1(key)));
+        return file.open(QIODevice::WriteOnly) && file.write(body) == body.size();
+    };
+    QVERIFY(cacheArticle("https://osmand.net/docs/user/map/",
+                         "<article><h1>Map display</h1><p><a href='../tracks/'>Track guide</a></p></article>"));
+    QVERIFY(cacheArticle("https://osmand.net/docs/user/tracks/",
+                         "<article><h1>Track guide</h1><p>Saved track instructions.</p></article>"));
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    bool indexAvailable = true;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            const auto request = socket->readAll();
+            const bool serveIndex = indexAvailable && request.startsWith("GET ");
+            const QByteArray body = serveIndex
+                ? R"({"articles":[{"level":2,"label":"Maps","url":"/docs/user/maps/"},{"level":3,"label":"Map display","url":"/docs/user/map/"},{"level":2,"label":"Track guide","url":"/docs/user/tracks/"}]})"
+                : QByteArray();
+            socket->write(QByteArray(serveIndex ? "HTTP/1.1 200 OK\r\n" : "HTTP/1.1 503 Unavailable\r\n")
+                          + "Content-Length: " + QByteArray::number(body.size())
+                          + "\r\nConnection: close\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+
+    const QUrl indexUrl(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
+    HelpContent help(directory.path(), nullptr, indexUrl);
+    auto *network = help.findChild<QNetworkAccessManager *>();
+    QVERIFY(network);
+    network->setProxy(QNetworkProxy(QNetworkProxy::HttpProxy, QStringLiteral("127.0.0.1"), server.serverPort()));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("helpContent"), QVariant::fromValue(&help)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *open = window->findChild<QObject *>(QStringLiteral("helpAction"));
+    QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+
+    QTRY_VERIFY(item("helpTopic0") && item("helpTopic0")->isVisible());
+    waitForLayers(window);
+    tap(sceneCenter(item("helpTopic0")));
+    QTRY_COMPARE(item("helpTopic0")->property("text").toString(), QStringLiteral("Map display"));
+    auto *query = item("helpSearch");
+    QVERIFY(query && query->setProperty("text", QStringLiteral("track")));
+    QTRY_COMPARE(item("helpTopic0")->property("text").toString(), QStringLiteral("Track guide"));
+    QVERIFY(query->setProperty("text", QString()));
+    QTRY_COMPARE(item("helpTopic0")->property("text").toString(), QStringLiteral("Map display"));
+    tap(sceneCenter(item("helpTopic0")));
+    QTRY_VERIFY(item("helpArticle") && item("helpArticle")->isVisible());
+    QTRY_VERIFY(item("helpError")->isVisible());
+    QVERIFY(item("helpPage")->property("articleCached").toBool());
+
+    auto *article = item("helpArticle");
+    auto *document = article->property("textDocument").value<QQuickTextDocument *>();
+    QVERIFY(document);
+    const auto link = document->textDocument()->find(QStringLiteral("Track guide"));
+    QVERIFY(!link.isNull());
+    QRectF linkPosition;
+    QVERIFY(QMetaObject::invokeMethod(article, "positionToRectangle", Q_RETURN_ARG(QRectF, linkPosition),
+                                      Q_ARG(int, link.selectionStart() + 2)));
+    tap(article->mapToScene(linkPosition.center()).toPoint());
+    QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Saved track instructions.")));
+    QTRY_VERIFY(item("helpError")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-help-cached-topic.png"));
+
+    indexAvailable = false;
+    auto *back = item("helpPage")->findChild<QObject *>(QStringLiteral("helpBack"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(item("helpArticle")->property("text").toString().contains(QStringLiteral("Map display")));
+    QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(item("helpSearch")->isVisible());
+    auto *reload = item("helpPage")->findChild<QObject *>(QStringLiteral("helpRefresh"));
+    QVERIFY(reload && QMetaObject::invokeMethod(reload, "trigger"));
+    QTRY_VERIFY(item("helpError")->isVisible());
+    QVERIFY(item("helpPage")->property("indexCached").toBool());
+    QVERIFY(item("helpTopic0")->isVisible());
+}

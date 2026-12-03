@@ -1,0 +1,893 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "trackOverviewPage"
+
+    required property Tracks tracks
+    property OsmGpxUpload osmGpxUpload
+    property ApplicationProfiles profiles
+    required property int trackRow
+    required property bool mapAvailable
+    required property bool navigationActive
+    property int overviewRevision: 0
+    readonly property var overview: {
+        overviewRevision
+        return tracks.overview(trackRow)
+    }
+    readonly property int distanceUnit: profiles?.distanceUnit ?? UnitFormatter.KilometersMeters
+    property var trackIntervals: tracks.intervals(trackRow)
+    readonly property var waypointGroups: {
+        overviewRevision
+        return tracks.waypointGroups(trackRow)
+    }
+    signal closeRequested
+    signal showOnMap
+    signal analysisRequested(var analysis)
+    signal directionsRequested(int segment, int route)
+    signal editRequested(int segment, int route)
+    signal waypointChosen(string fileName, var waypoint)
+    signal intervalChosen(point location, string title, string description)
+
+    function durationText(seconds: real): string {
+        const total = Math.round(seconds)
+        const hours = Math.floor(total / 3600)
+        const minutes = Math.floor(total % 3600 / 60)
+        return hours > 0 ? qsTr("%1 h %2 min").arg(hours).arg(minutes)
+            : minutes > 0 ? qsTr("%1 min %2 s").arg(minutes).arg(total % 60)
+            : qsTr("%1 s").arg(total)
+    }
+
+    function selectPath(segment: int, route: int) {
+        if (navigationActive) {
+            replaceNavigation.segment = segment
+            replaceNavigation.route = route
+            replaceNavigation.open()
+        } else {
+            directionsRequested(segment, route)
+        }
+    }
+
+    actions: [
+        Kirigami.Action {
+            objectName: "closeTrackOverviewAction"
+            text: qsTr("Back to tracks")
+            icon.name: "go-previous"
+            onTriggered: page.closeRequested()
+        },
+        Kirigami.Action {
+            objectName: "renameTrackAction"
+            text: qsTr("Rename")
+            icon.name: "document-edit"
+            onTriggered: renameDialog.open()
+        },
+        Kirigami.Action {
+            objectName: "changeTrackFolderAction"
+            text: qsTr("Change folder")
+            icon.name: "folder-move"
+            onTriggered: moveDialog.open()
+        },
+        Kirigami.Action {
+            objectName: "editTrackGeometryAction"
+            text: qsTr("Edit track")
+            icon.name: "draw-polyline"
+            enabled: page.mapAvailable && !page.navigationActive
+            onTriggered: page.editRequested(-1, -1)
+        },
+        Kirigami.Action {
+            objectName: "uploadTrackToOsmAction"
+            text: qsTr("Upload to OpenStreetMap…")
+            icon.name: "document-send"
+            visible: page.osmGpxUpload?.account.available ?? false
+            onTriggered: uploadDialog.choose([page.tracks.fileName(page.trackRow)])
+        },
+        Kirigami.Action {
+            objectName: "deleteTrackAction"
+            text: qsTr("Delete")
+            icon.name: "edit-delete"
+            onTriggered: deleteDialog.open()
+        }
+    ]
+
+    OsmGpxUploadDialog {
+        id: uploadDialog
+        uploader: page.osmGpxUpload
+    }
+
+    QQC.Dialog {
+        id: moveDialog
+        objectName: "changeTrackFolderDialog"
+        property string moveError: ""
+        property string conflictFile: ""
+        property string moveDestination: ""
+        property string movedFile: ""
+        title: conflictFile ? qsTr("Track already exists") : qsTr("Change folder")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        modal: true
+        standardButtons: conflictFile ? QQC.Dialog.NoButton : QQC.Dialog.Cancel
+        closePolicy: conflictFile ? QQC.Popup.NoAutoClose : QQC.Popup.CloseOnEscape
+        onAboutToShow: {
+            moveError = ""
+            conflictFile = ""
+            const file = page.tracks.fileName(page.trackRow)
+            const slash = file.lastIndexOf("/")
+            const folder = slash < 0 ? "" : file.substring(0, slash)
+            destination.currentIndex = Math.max(0, destination.indexOfValue(folder))
+        }
+        function executeMove(file: string, resolution: int) {
+            movedFile = ""
+            if (page.tracks.moveTrack(file, moveDestination, resolution)) {
+                if (movedFile)
+                    page.trackRow = page.tracks.rowForFile(movedFile)
+                ++page.overviewRevision
+                close()
+            } else {
+                conflictFile = ""
+                moveError = page.tracks.error
+            }
+        }
+        Connections {
+            target: page.tracks
+            function onTracksRelocated(paths) {
+                moveDialog.movedFile = paths[moveDialog.conflictFile] ?? ""
+            }
+        }
+        contentItem: ColumnLayout {
+            QQC.ComboBox {
+                id: destination
+                objectName: "overviewTrackDestination"
+                Layout.fillWidth: true
+                visible: !moveDialog.conflictFile
+                Accessible.name: qsTr("Destination")
+                textRole: "label"
+                valueRole: "path"
+                model: [{ path: "", label: qsTr("Tracks") }].concat(
+                    (page.tracks.folders ?? []).map(path => ({ path: path, label: path })))
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: !!moveDialog.conflictFile
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: qsTr("%1 already exists in the destination. Replace it or keep both files?")
+                    .arg(moveDialog.conflictFile.split("/").pop())
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: moveDialog.moveError.length > 0
+                text: moveDialog.moveError
+            }
+            QQC.Button {
+                objectName: "confirmOverviewTrackMove"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Move")
+                visible: !moveDialog.conflictFile
+                onClicked: {
+                    const file = page.tracks.fileName(page.trackRow)
+                    moveDialog.moveDestination = destination.currentValue
+                    moveDialog.moveError = ""
+                    moveDialog.conflictFile = file
+                    if (!page.tracks.hasMoveConflict(file, moveDialog.moveDestination))
+                        moveDialog.executeMove(file, Tracks.RefuseConflict)
+                }
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                visible: !!moveDialog.conflictFile
+                QQC.Button {
+                    objectName: "cancelOverviewTrackConflict"
+                    text: qsTr("Cancel")
+                    onClicked: moveDialog.close()
+                }
+                QQC.Button {
+                    objectName: "duplicateOverviewTrackMove"
+                    text: qsTr("Keep both")
+                    onClicked: moveDialog.executeMove(moveDialog.conflictFile, Tracks.DuplicateTrack)
+                }
+                QQC.Button {
+                    objectName: "replaceOverviewTrackMove"
+                    text: qsTr("Replace")
+                    onClicked: moveDialog.executeMove(moveDialog.conflictFile, Tracks.ReplaceTrack)
+                }
+            }
+        }
+    }
+
+    TrackGpsFilterDialog {
+        id: gpsFilterDialog
+        tracks: page.tracks
+    }
+
+    TrackActivityDialog {
+        id: activityDialog
+        catalog: page.tracks.activityOptions()
+        onChosen: activity => {
+            if (page.tracks.setActivity(page.tracks.fileName(page.trackRow), activity)) {
+                ++page.overviewRevision
+                close()
+            } else {
+                error = page.tracks.error
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: waypointGroupDialog
+        objectName: "waypointGroupBatchDialog"
+        property string group: ""
+        title: qsTr("Edit waypoint group")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        onAboutToShow: {
+            groupName.text = group
+            groupColor.text = ""
+            groupIcon.text = ""
+            groupBackground.text = ""
+        }
+        contentItem: ColumnLayout {
+            QQC.Label { text: qsTr("Move waypoints to group") }
+            QQC.TextField { id: groupName; objectName: "waypointGroupName"; Layout.fillWidth: true }
+            QQC.Label { text: qsTr("Appearance (leave blank to keep)") }
+            QQC.TextField { id: groupColor; objectName: "waypointGroupColor"; Layout.fillWidth: true; placeholderText: qsTr("Color, e.g. #e6a530") }
+            QQC.TextField { id: groupIcon; objectName: "waypointGroupIcon"; Layout.fillWidth: true; placeholderText: qsTr("Icon") }
+            QQC.TextField { id: groupBackground; objectName: "waypointGroupBackground"; Layout.fillWidth: true; placeholderText: qsTr("Background") }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: page.tracks.error.length > 0
+                text: page.tracks.error
+                type: Kirigami.MessageType.Error
+            }
+            QQC.Button {
+                objectName: "applyWaypointGroupBatch"
+                text: qsTr("Apply")
+                onClicked: {
+                    const changes = { category: groupName.text }
+                    if (groupColor.text.length) changes.color = groupColor.text
+                    if (groupIcon.text.length) changes.icon = groupIcon.text
+                    if (groupBackground.text.length) changes.background = groupBackground.text
+                    if (page.tracks.updateWaypointGroup(page.tracks.fileName(page.trackRow), waypointGroupDialog.group, changes)) {
+                        ++page.overviewRevision
+                        waypointGroupDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: appearanceDialog
+        title: qsTr("Track appearance")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        onAboutToShow: {
+            const appearance = page.tracks.appearance(page.trackRow)
+            trackColoring.currentIndex = Math.max(0, trackColoring.indexOfValue(appearance.coloring ?? ""))
+            trackColor.currentIndex = Math.max(0, trackColor.indexOfValue(appearance.color ?? ""))
+            const width = appearance.width ?? ""
+            const preset = trackWidth.indexOfValue(width)
+            trackWidth.currentIndex = preset >= 0 ? preset : trackWidth.count - 1
+            customWidth.value = preset >= 0 ? 6 : Number(width)
+        }
+
+        contentItem: ColumnLayout {
+            QQC.Label { text: qsTr("Coloring") }
+            QQC.ComboBox {
+                id: trackColoring
+                objectName: "trackColoring"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Track coloring")
+                textRole: "name"
+                valueRole: "value"
+                model: [
+                    { name: qsTr("Solid color"), value: "" },
+                    { name: qsTr("Speed"), value: "speed" },
+                    { name: qsTr("Elevation"), value: "elevation" }
+                ]
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "trackColoring-" + modelData.value
+                    width: trackColoring.width
+                    text: modelData.name
+                }
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: trackColoring.currentValue === "speed"
+                wrapMode: Text.WordWrap
+                text: qsTr("Speed is colored green to red. Points without speed are gray.")
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: trackColoring.currentValue === "elevation"
+                wrapMode: Text.WordWrap
+                text: qsTr("Elevation is colored green to red. Points without elevation are gray.")
+            }
+            QQC.Label { text: qsTr("Color") }
+            QQC.ComboBox {
+                id: trackColor
+                objectName: "trackColor"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Track color")
+                textRole: "name"
+                valueRole: "value"
+                // The default solid palette from OsmAnd's DefaultColors.
+                model: [
+                    { name: qsTr("Original"), value: "" },
+                    { name: qsTr("Dark yellow"), value: "#eecc22" },
+                    { name: qsTr("Red"), value: "#d00d0d" },
+                    { name: qsTr("Orange"), value: "#ff5020" },
+                    { name: qsTr("Yellow"), value: "#eeee10" },
+                    { name: qsTr("Light green"), value: "#88e030" },
+                    { name: qsTr("Green"), value: "#00842b" },
+                    { name: qsTr("Light blue"), value: "#10c0f0" },
+                    { name: qsTr("Blue"), value: "#1010a0" },
+                    { name: qsTr("Purple"), value: "#a71de1" },
+                    { name: qsTr("Pink"), value: "#e044bb" },
+                    { name: qsTr("Brown"), value: "#8e2512" },
+                    { name: qsTr("Black"), value: "#000001" }
+                ]
+            }
+            QQC.Label { text: qsTr("Width") }
+            QQC.ComboBox {
+                id: trackWidth
+                objectName: "trackWidth"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Track width")
+                textRole: "name"
+                valueRole: "value"
+                model: [
+                    { name: qsTr("Original"), value: "" },
+                    { name: qsTr("Thin"), value: "thin" },
+                    { name: qsTr("Medium"), value: "medium" },
+                    { name: qsTr("Bold"), value: "bold" },
+                    { name: qsTr("Custom"), value: "custom" }
+                ]
+            }
+            QQC.SpinBox {
+                id: customWidth
+                objectName: "customTrackWidth"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Custom track width")
+                visible: trackWidth.currentValue === "custom"
+                from: 1
+                to: 24
+                editable: true
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: page.tracks.error.length > 0
+                text: page.tracks.error
+                type: Kirigami.MessageType.Error
+            }
+            QQC.Button {
+                objectName: "saveTrackAppearance"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Apply")
+                onClicked: {
+                    const width = trackWidth.currentValue === "custom" ? String(customWidth.value)
+                        : trackWidth.currentValue
+                    if (page.tracks.setGradientAppearance(page.trackRow, trackColor.currentValue, width,
+                                                         trackColoring.currentValue))
+                        appearanceDialog.close()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: splitDialog
+        objectName: "trackSplitDialog"
+        title: qsTr("Split interval")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        property var saved: ({})
+        onAboutToShow: {
+            saved = page.tracks.splitOptions(page.trackRow)
+            splitType.currentIndex = Math.max(0, splitType.indexOfValue(saved.type ?? "no_split"))
+            splitInterval.currentIndex = Math.max(0, splitInterval.indexOfValue(saved.interval ?? 0))
+        }
+
+        contentItem: ColumnLayout {
+            QQC.Label { text: qsTr("Split by") }
+            QQC.ComboBox {
+                id: splitType
+                objectName: "trackSplitType"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Split by")
+                textRole: "name"
+                valueRole: "value"
+                model: [
+                    { name: qsTr("No split"), value: "no_split" },
+                    { name: qsTr("Distance"), value: "distance" },
+                     { name: qsTr("Time"), value: "time" },
+                     { name: qsTr("Uphill and downhill"), value: "uphill_downhill" }
+                ]
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "trackSplitType-" + modelData.value
+                    width: splitType.width
+                    text: modelData.name
+                }
+                onActivated: splitInterval.currentIndex = 0
+            }
+            QQC.Label {
+                visible: splitInterval.visible
+                text: qsTr("Interval")
+            }
+            QQC.ComboBox {
+                id: splitInterval
+                objectName: "trackSplitInterval"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Interval")
+                 visible: splitType.currentValue === "distance" || splitType.currentValue === "time"
+                textRole: "name"
+                valueRole: "value"
+                model: {
+                    if (!visible)
+                        return []
+                    const byDistance = splitType.currentValue === "distance"
+                    const values = byDistance ? Array.from(UnitFormatter.trackDistanceIntervals(page.distanceUnit))
+                        : [15, 30, 60, 120, 150, 300, 600, 900, 1800, 3600]
+                    const saved = splitDialog.saved
+                    if (saved.type === splitType.currentValue && !values.includes(saved.interval)) {
+                        values.push(saved.interval)
+                        values.sort((a, b) => a - b)
+                    }
+                    return values.map(value => ({
+                        name: byDistance ? UnitFormatter.distance(value, page.distanceUnit)
+                            : page.durationText(value),
+                        value: value
+                    }))
+                }
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: page.tracks.error.length > 0
+                text: page.tracks.error
+                type: Kirigami.MessageType.Error
+            }
+            QQC.Button {
+                objectName: "saveTrackSplit"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Apply")
+                onClicked: {
+                    const interval = splitInterval.visible ? splitInterval.currentValue : 0
+                    if (page.tracks.setSplitOptions(page.trackRow, splitType.currentValue, interval)) {
+                        page.trackIntervals = page.tracks.intervals(page.trackRow)
+                        splitDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: intervalsDialog
+        objectName: "trackIntervalsDialog"
+        title: qsTr("Track intervals")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        modal: true
+        standardButtons: QQC.Dialog.Close
+
+        contentItem: ListView {
+            id: intervalList
+            implicitHeight: Math.min(contentHeight, page.height / 2)
+            clip: true
+            model: page.trackIntervals.rows ?? []
+            header: Kirigami.InlineMessage {
+                width: intervalList.width
+                visible: page.trackIntervals.truncated ?? false
+                height: visible ? implicitHeight : 0
+                type: Kirigami.MessageType.Warning
+                text: qsTr("Only the first %1 intervals are shown.").arg(intervalList.count)
+            }
+            delegate: QQC.ItemDelegate {
+                required property int index
+                required property var modelData
+                readonly property string title: modelData.title ?? qsTr("Interval %1").arg(index + 1)
+                readonly property string details: {
+                    const parts = [UnitFormatter.distance(modelData.distance, page.distanceUnit)]
+                    if (modelData.time > 0)
+                        parts.push(page.durationText(modelData.time))
+                    if (modelData.grade !== undefined)
+                        parts.push(qsTr("%1%").arg(Number(modelData.grade).toLocaleString(Qt.locale(), 'f', 1)))
+                    return parts.join(qsTr(" · "))
+                }
+                objectName: "trackInterval-" + index
+                width: intervalList.width
+                enabled: page.mapAvailable
+                text: qsTr("%1: %2").arg(title).arg(details)
+                onClicked: {
+                    intervalsDialog.close()
+                    page.intervalChosen(modelData.start, title, details)
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: deleteSegmentDialog
+        objectName: "deleteSegmentDialog"
+        property var choice
+        property string fileName
+        title: qsTr("Delete segment?")
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
+        Component.onCompleted: standardButton(QQC.Dialog.Yes).objectName = "confirmDeleteTrackSegment"
+        contentItem: QQC.Label {
+            text: qsTr("Delete %1?").arg(deleteSegmentDialog.choice?.label ?? "")
+            wrapMode: Text.Wrap
+        }
+        onAccepted: {
+            if (page.tracks.removeSegment(fileName, choice)) {
+                ++page.overviewRevision
+                page.trackIntervals = page.tracks.intervals(page.trackRow)
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: choosePath
+        objectName: "chooseTrackPath"
+        title: qsTr("Select track segment")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+
+        contentItem: ListView {
+            id: paths
+            implicitHeight: Math.min(contentHeight, page.height / 2)
+            clip: true
+            model: page.overview.navigationChoices
+            header: QQC.ItemDelegate {
+                text: qsTr("Entire track")
+                width: paths.width
+                onClicked: {
+                    choosePath.close()
+                    page.selectPath(-1, -1)
+                }
+            }
+            delegate: QQC.ItemDelegate {
+                required property var modelData
+                objectName: "trackPathOption-" + modelData.segment + "-" + modelData.route
+                text: modelData.label
+                width: paths.width
+                onClicked: {
+                    choosePath.close()
+                    page.selectPath(modelData.segment, modelData.route)
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: replaceNavigation
+        title: qsTr("Stop current navigation?")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
+        property int segment: -1
+        property int route: -1
+        onAccepted: page.directionsRequested(segment, route)
+    }
+
+    QQC.Dialog {
+        id: renameDialog
+        objectName: "renameTrackDialog"
+        title: qsTr("Rename track")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+
+        onAboutToShow: newName.text = page.title
+        onOpened: {
+            newName.forceActiveFocus()
+            newName.selectAll()
+        }
+
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: newName
+                objectName: "newTrackName"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("New track name")
+                onAccepted: renameButton.clicked()
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                type: Kirigami.MessageType.Error
+                text: page.tracks.error
+            }
+            QQC.Button {
+                id: renameButton
+                objectName: "confirmTrackRename"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Rename")
+                onClicked: {
+                    const name = page.tracks.renameTrack(page.trackRow, newName.text)
+                    if (name.length > 0) {
+                        page.title = name
+                        renameDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: deleteDialog
+        objectName: "deleteTrackDialog"
+        title: qsTr("Delete track?")
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Delete %1 from your saved tracks?").arg(page.title)
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                type: Kirigami.MessageType.Error
+                text: page.tracks.error
+            }
+            QQC.Button {
+                objectName: "confirmTrackDelete"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Delete")
+                onClicked: {
+                    if (page.tracks.removeTrack(page.trackRow)) {
+                        deleteDialog.close()
+                        page.closeRequested()
+                    }
+                }
+            }
+        }
+    }
+
+    ListView {
+        model: page.overview.waypoints
+        clip: true
+
+        header: ColumnLayout {
+            width: ListView.view.width
+            spacing: Kirigami.Units.largeSpacing
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 2
+                text: qsTr("Overview")
+            }
+
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: page.overview.description || ""
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+
+                QQC.Label { text: qsTr("Distance") }
+                QQC.Label {
+                    objectName: "trackDistance"
+                    Layout.fillWidth: true
+                    text: UnitFormatter.distance(page.overview.distance || 0, page.distanceUnit)
+                }
+                QQC.Label {
+                    visible: duration.visible
+                    text: qsTr("Duration")
+                }
+                QQC.Label {
+                    id: duration
+                    objectName: "trackDuration"
+                    visible: page.overview.duration > 0
+                    text: page.durationText(page.overview.duration || 0)
+                }
+                QQC.Label { text: qsTr("Track points") }
+                QQC.Label { text: page.overview.points ?? 0 }
+                QQC.Label {
+                    visible: elevation.visible
+                    text: qsTr("Elevation")
+                }
+                QQC.Label {
+                    id: elevation
+                    visible: page.overview.hasElevation ?? false
+                    text: visible ? UnitFormatter.altitudeRange(page.overview.minElevation, page.overview.maxElevation,
+                        page.profiles?.altitudeUnit ?? UnitFormatter.Meters) : ""
+                }
+            }
+
+            QQC.ItemDelegate {
+                objectName: "editTrackActivity"
+                Layout.fillWidth: true
+                text: qsTr("Activity: %1").arg(page.overview.activity || qsTr("None"))
+                onClicked: {
+                    activityDialog.currentActivity = page.tracks.activity(page.trackRow)
+                    activityDialog.open()
+                }
+            }
+
+            QQC.Switch {
+                objectName: "joinTrackSegments"
+                Layout.fillWidth: true
+                visible: page.overview.canJoinSegments ?? false
+                text: qsTr("Join segments")
+                checked: page.overview.joinSegments ?? false
+                onToggled: {
+                    if (page.tracks.setJoinSegments(page.trackRow, checked)) {
+                        ++page.overviewRevision
+                        page.trackIntervals = page.tracks.intervals(page.trackRow)
+                    } else {
+                        checked = Qt.binding(() => page.overview.joinSegments ?? false)
+                    }
+                }
+            }
+
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 3
+                visible: (page.overview.segmentChoices?.length ?? 0) > 0
+                text: qsTr("Segments")
+            }
+            Repeater {
+                model: page.overview.segmentChoices ?? []
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "deleteTrackSegment-" + modelData.segment
+                    Layout.fillWidth: true
+                    text: qsTr("Delete %1").arg(modelData.label)
+                    onClicked: {
+                        deleteSegmentDialog.choice = modelData
+                        deleteSegmentDialog.fileName = page.tracks.fileName(page.trackRow)
+                        deleteSegmentDialog.open()
+                    }
+                }
+            }
+
+            QQC.Button {
+                objectName: "openTrackAnalysis"
+                Layout.fillWidth: true
+                visible: page.overview.hasCharts ?? false
+                text: qsTr("Analyze track")
+                icon.name: "office-chart-line"
+                onClicked: {
+                    const analysis = page.tracks.chart(page.trackRow)
+                    if (analysis.elevation?.length || analysis.speed?.length)
+                        page.analysisRequested(analysis)
+                }
+            }
+
+            QQC.Button {
+                objectName: "openTrackGpsFilter"
+                Layout.fillWidth: true
+                visible: page.overview.hasGpsTrack ?? false
+                text: qsTr("GPS filter")
+                icon.name: "view-filter"
+                onClicked: gpsFilterDialog.start(page.tracks.fileName(page.trackRow), page.tracks.name(page.trackRow))
+            }
+
+            QQC.Button {
+                objectName: "trackSplit"
+                Layout.fillWidth: true
+                visible: (page.overview.navigationChoices?.length ?? 0) > 0
+                text: qsTr("Split interval")
+                icon.name: "edit-cut"
+                onClicked: splitDialog.open()
+            }
+            QQC.Button {
+                objectName: "openTrackIntervals"
+                Layout.fillWidth: true
+                visible: (page.trackIntervals.rows?.length ?? 0) > 0
+                text: qsTr("Track intervals (%1)").arg(page.trackIntervals.rows?.length ?? 0)
+                onClicked: intervalsDialog.open()
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: page.trackIntervals.rows !== undefined && !page.trackIntervals.rows.length
+                text: qsTr("There are no intervals for this split.")
+                wrapMode: Text.Wrap
+            }
+            QQC.Button {
+                objectName: "showTrackOnMap"
+                Layout.fillWidth: true
+                enabled: page.mapAvailable
+                text: qsTr("Show on map")
+                icon.name: "map-globe"
+                onClicked: page.showOnMap()
+            }
+            QQC.Button {
+                objectName: "trackAppearance"
+                Layout.fillWidth: true
+                text: qsTr("Appearance")
+                icon.name: "preferences-desktop-color"
+                onClicked: appearanceDialog.open()
+            }
+            QQC.Button {
+                objectName: "trackDirections"
+                Layout.fillWidth: true
+                visible: (page.overview.navigationChoices?.length ?? 0) > 0
+                enabled: page.mapAvailable
+                text: qsTr("Directions")
+                icon.name: "document-open"
+                onClicked: {
+                    if (page.overview.hasMultiplePaths)
+                        choosePath.open()
+                    else
+                        page.selectPath(-1, -1)
+                }
+            }
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 3
+                visible: (page.overview.waypoints?.length ?? 0) > 0
+                text: qsTr("Waypoints")
+            }
+            Repeater {
+                model: page.waypointGroups
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    QQC.Switch {
+                        objectName: "waypointGroupVisibility"
+                        Layout.fillWidth: true
+                        text: (modelData.name || qsTr("Favorites")) + " (" + modelData.count + ")"
+                        checked: modelData.visible
+                        onToggled: {
+                            if (page.tracks.setWaypointGroupVisible(page.tracks.fileName(page.trackRow), modelData.name, checked))
+                                ++page.overviewRevision
+                            else
+                                checked = Qt.binding(() => modelData.visible)
+                        }
+                    }
+                    QQC.Button {
+                        objectName: "editWaypointGroup"
+                        text: qsTr("Edit")
+                        onClicked: {
+                            waypointGroupDialog.group = modelData.name
+                            waypointGroupDialog.open()
+                        }
+                    }
+                }
+            }
+        }
+
+        delegate: QQC.ItemDelegate {
+            required property var modelData
+            objectName: "trackWaypoint"
+            width: ListView.view.width
+            enabled: page.mapAvailable
+            text: modelData.name || qsTr("Waypoint")
+            onClicked: page.waypointChosen(page.tracks.fileName(page.trackRow), modelData)
+        }
+    }
+}

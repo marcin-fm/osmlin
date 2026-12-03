@@ -1,0 +1,10 @@
+[Unit]
+Description=Check osmlin live map update schedules
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+Unit=osmlin-live-updates.service
+
+[Install]
+WantedBy=timers.target

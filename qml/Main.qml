@@ -1,0 +1,4451 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import QtQuick.Shapes
+import QtCore
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ApplicationWindow {
+    id: root
+
+    property var startupMaps: []
+    property bool firstRun: false
+    property bool firstRunLocating: false
+    property bool firstRunLocationTimedOut: false
+    property bool firstRunRestoring: false
+    property bool firstRunStorageFromMaps: false
+    property bool firstRunMapsVisited: false
+    property bool firstRunNearby: false
+    signal firstRunCompleted
+    LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+    LayoutMirroring.childrenInherit: true
+    Settings {
+        id: localeSettings
+        category: "localization"
+        property string preferredLocale: ""
+    }
+    Settings {
+        id: firstRunSettings
+        category: "firstRun"
+    }
+    property MapDownloads downloads
+    property StorageLocation storageLocation
+    property Favorites favorites
+    property RoutePlaces routePlaces
+    property PlaceBackup placeBackup
+    property OnlineRasterSources onlineRasterSources
+    property OsmNotes osmNotes
+    property OsmPoiEdits osmPoiEdits
+    property OsmGpxUpload osmGpxUpload
+    property CloudBackup cloudBackup
+    property MapMarkers markers
+    property SearchHistory searchHistory
+    property Tracks tracks
+    property MapLocation location
+    property AverageSpeed averageSpeed
+    property TrackRecorder recorder
+    property LiveMonitoring liveMonitoring
+    property DeviceBattery deviceBattery
+    property SatelliteStatus satelliteStatus
+    property Astronomy astronomy
+    property TravelGuide travelGuide
+    property HelpContent helpContent
+    property WeatherForecast weather
+    property ApplicationProfiles profiles
+    property BundledPlugins plugins
+    property PluginPackages pluginPackages
+    property MediaNotes mediaNotes
+    property StreetImageryLayer panoramax
+    property StreetImageryLayer mapillary
+    property MediaCapture mediaCapture
+    property NavigationInfo navigationInfo
+    property var backgroundNotifications: null
+    property bool notificationUnavailable: true
+    property bool quitAfterCancellation: false
+    readonly property bool backgroundBusy: map.routePlanner.guiding || map.routePlanner.guidancePaused
+        || (recorder !== null && recorder.state !== TrackRecorder.Idle)
+        || (downloads !== null && downloads.activity.length > 0)
+    onBackgroundBusyChanged: {
+        if (!backgroundBusy && !visible)
+            show()
+    }
+
+    onClosing: function(close) {
+        close.accepted = false
+        if (quitAfterCancellation)
+            return
+        if (backgroundBusy)
+            backgroundCloseDialog.open()
+        else
+            Qt.quit()
+    }
+
+    function updateBackgroundNotifications() {
+        if (!backgroundNotifications)
+            return
+        const planner = map.routePlanner
+        if (planner.guiding || planner.guidancePaused) {
+            backgroundNotifications.update("navigation", qsTr("Navigation"),
+                planner.guidancePaused ? qsTr("Paused") : (planner.guidance || planner.summary),
+                ["default", qsTr("Open"), "stop", qsTr("Stop"),
+                 planner.guidancePaused ? "resume" : "pause",
+                 planner.guidancePaused ? qsTr("Resume") : qsTr("Pause")])
+        } else {
+            backgroundNotifications.remove("navigation")
+        }
+        if (recorder && recorder.state !== TrackRecorder.Idle) {
+            let actions = ["default", qsTr("Open"), recorder.state === TrackRecorder.Recording ? "pause" : "resume",
+                           recorder.state === TrackRecorder.Recording ? qsTr("Pause") : qsTr("Resume")]
+            if (recorder.canSave)
+                actions = actions.concat(["save", qsTr("Save")])
+            backgroundNotifications.update("recording", qsTr("Trip recording"),
+                (recorder.state === TrackRecorder.Recording ? qsTr("Recording") : qsTr("Paused"))
+                    + " • " + qsTr("%n point(s)", "", recorder.pointCount), actions)
+        } else {
+            backgroundNotifications.remove("recording")
+        }
+        if (downloads && downloads.activity.length) {
+            let actions = ["default", qsTr("Open")]
+            if (downloads.canCancel)
+                actions = actions.concat(["cancel", qsTr("Cancel")])
+            backgroundNotifications.update("download", qsTr("Downloads"), downloads.activity, actions,
+                                           downloads.progress < 0 ? -1 : Math.round(downloads.progress * 100))
+        } else {
+            backgroundNotifications.remove("download")
+        }
+    }
+    Connections {
+        target: map.routePlanner
+        function onGuidanceChanged() { root.updateBackgroundNotifications() }
+        function onNavigationChanged() { root.updateBackgroundNotifications() }
+        function onRouteChanged() { root.updateBackgroundNotifications() }
+    }
+    Connections {
+        target: root.recorder
+        function onStateChanged() { root.updateBackgroundNotifications() }
+        function onPointsChanged() { root.updateBackgroundNotifications() }
+        function onErrorChanged() {
+            if (root.recorder.error.length && !root.visible)
+                root.show()
+        }
+    }
+    Connections {
+        target: root.downloads
+        function onStateChanged() {
+            root.updateBackgroundNotifications()
+            if (root.downloads.error.length && !root.visible)
+                root.show()
+            if (root.quitAfterCancellation && !root.downloads.activity.length) {
+                root.quitAfterCancellation = false
+                if (root.downloads.error.length) {
+                    root.show()
+                    root.showPassiveNotification(root.downloads.error)
+                } else {
+                    Qt.quit()
+                }
+            }
+        }
+    }
+    Connections {
+        target: root.backgroundNotifications
+        function onAvailable() { root.notificationUnavailable = false }
+        function onUnavailable(message) {
+            root.notificationUnavailable = true
+            if (!root.visible) {
+                root.show()
+                root.showPassiveNotification(qsTr("Background notifications are unavailable: %1").arg(message))
+            }
+        }
+        function onAction(operation, action) {
+            if (action === "default") {
+                root.show()
+                root.raise()
+                root.requestActivate()
+                if (operation === "download")
+                    root.pageStack.layers.push(offlineMapsPage)
+                else if (operation === "recording")
+                    recordingDialog.open()
+            } else if (operation === "navigation") {
+                if (action === "stop") map.routePlanner.stopGuidance()
+                else if (action === "pause") map.routePlanner.pauseGuidance()
+                else if (action === "resume") map.routePlanner.startGuidance()
+            } else if (operation === "recording") {
+                if (action === "pause") root.recorder.pause()
+                else if (action === "resume") root.recorder.start()
+                else if (action === "save" && !root.recorder.saveAndContinue()) root.show()
+            } else if (operation === "download" && action === "cancel") {
+                root.downloads.cancel()
+            }
+        }
+    }
+    QQC.Dialog {
+        id: backgroundCloseDialog
+        anchors.centerIn: parent
+        width: Math.min(root.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        modal: true
+        title: qsTr("Operations in progress")
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: root.notificationUnavailable
+                    ? qsTr("Background notifications are unavailable. Keep the window open or stop the active operations.")
+                    : qsTr("Navigation, recording or downloads are active. Keep them running in the background?")
+            }
+            QQC.Button {
+                text: qsTr("Keep running")
+                enabled: !root.notificationUnavailable && root.backgroundNotifications !== null
+                onClicked: { backgroundCloseDialog.close(); root.hide() }
+            }
+            QQC.Button {
+                text: qsTr("Stop operations and close")
+                enabled: !root.downloads || !root.downloads.activity.length || root.downloads.canCancel
+                onClicked: {
+                    backgroundCloseDialog.close()
+                    if (map.routePlanner.guiding || map.routePlanner.guidancePaused) map.routePlanner.stopGuidance()
+                    if (root.recorder && root.recorder.state === TrackRecorder.Recording) root.recorder.pause()
+                    if (root.downloads && root.downloads.activity.length) {
+                        root.quitAfterCancellation = true
+                        root.downloads.cancel()
+                    } else {
+                        Qt.quit()
+                    }
+                }
+            }
+            QQC.Button { text: qsTr("Keep open"); onClicked: backgroundCloseDialog.close() }
+        }
+    }
+    property HeartRateSensor heartRateSensor
+    property AntHeartRateSensor antHeartRateSensor
+    property CyclingSensor cyclingSensor
+    property CyclingSensor runningSensor
+    property Obd2Adapter obd2Adapter
+    property AisReceiver aisReceiver
+    readonly property bool aisActive: aisReceiver !== null
+        && (!plugins || plugins.activeIds.includes("osmand.aistracker"))
+    readonly property bool vehicleMetricsActive: obd2Adapter !== null
+        && (!plugins || plugins.activeIds.includes("osmand.odb"))
+    readonly property bool developmentActive: plugins?.activeIds.includes("osmand.development") ?? false
+    readonly property bool heartRateActive: heartRateSensor !== null
+        && (!plugins || plugins.activeIds.includes("osmand.antplus"))
+    readonly property bool accessibilityActive: navigationInfo !== null
+        && (!plugins || plugins.activeIds.includes("osmand.accessibility"))
+    readonly property bool mediaNotesActive: mediaNotes !== null
+        && (!plugins || plugins.activeIds.includes("osmand.audionotes"))
+    readonly property bool panoramaxActive: panoramax !== null
+        && (!plugins || plugins.activeIds.includes("osmand.panoramax"))
+    readonly property bool mapillaryActive: mapillary !== null
+        && (!plugins || plugins.activeIds.includes("osmand.mapillary"))
+    readonly property bool parkingActive: favorites !== null
+        && (!plugins || plugins.activeIds.includes("osmand.parking.position"))
+    readonly property bool recordingActive: !plugins || plugins.activeIds.includes("osmand.monitoring")
+    readonly property bool recordingAvailable: recorder !== null
+        && (recordingActive || recorder.state !== TrackRecorder.Idle)
+    readonly property bool weatherActive: weather !== null
+        && (!plugins || plugins.activeIds.includes("osmand.weather"))
+    readonly property bool editingActive: !plugins || plugins.activeIds.includes("osm.editing")
+    property bool measuring: false
+    property string pendingShortcut: ""
+    property var pendingGeoLink: null
+    property var travelReturnContext: null
+    property int myPlacesTab: profiles?.myPlacesTab ?? 0
+    readonly property var orientationModes: [
+        { name: qsTr("Manually rotated"), mode: MapView.ManualRotation },
+        { name: qsTr("Movement direction"), mode: MapView.MovementDirection },
+        { name: qsTr("Compass direction"), mode: MapView.CompassDirection },
+        { name: qsTr("North is up"), mode: MapView.NorthUp }
+    ]
+    readonly property var quickActionChoices: [
+        { id: "orientation", name: qsTr("Change map orientation") },
+        { id: "mapstyle.change", name: qsTr("Change map style") },
+        { id: "mapsource.change", name: qsTr("Change map source") },
+        { id: "mapoverlay.showhide", name: qsTr("Show / hide map overlay") },
+        { id: "mapunderlay.showhide", name: qsTr("Show / hide map underlay") },
+        { id: "tilt", name: qsTr("Switch 2D / 3D") },
+        { id: "zoomIn", name: qsTr("Zoom in") },
+        { id: "zoomOut", name: qsTr("Zoom out") },
+        { id: "myLocation", name: qsTr("To my location") },
+        { id: "search", name: qsTr("Search") },
+        { id: "configureMap", name: qsTr("Configure map") },
+        { id: "nav.startstop", name: qsTr("Start or stop navigation") },
+        { id: "nav.resumepause", name: qsTr("Pause or resume navigation") },
+        { id: "nav.directions", name: qsTr("Directions from") },
+        { id: "nav.destination.replace", name: qsTr("Replace destination") },
+        { id: "nav.destination.add", name: qsTr("Add destination") },
+        { id: "nav.intermediate.add", name: qsTr("Add first intermediate") },
+        { id: "change.profile.next", name: qsTr("Next profile") },
+        { id: "change.profile.previous", name: qsTr("Previous profile") },
+        { id: "favorites.showhide", name: qsTr("Show / hide favorites") },
+        { id: "gpx.showhide", name: qsTr("Show / hide all tracks") },
+        { id: "nav.voice", name: qsTr("Mute / unmute voice guidance") },
+        { id: "add.favorite", name: qsTr("Add favorite") },
+        { id: "add.marker", name: qsTr("Add map marker") },
+        { id: "gpx.add", name: qsTr("Add track waypoint") }
+    ]
+
+    function quickActionName(id) {
+        const aliases = { navigationStartStop: "nav.startstop", navigationPauseResume: "nav.resumepause",
+                          navDirectionsFrom: "nav.directions", navReplaceDestination: "nav.destination.replace",
+                          navAddDestination: "nav.destination.add", navAddFirstIntermediate: "nav.intermediate.add" }
+        id = aliases[id] ?? id
+        return root.quickActionChoices.find(action => action.id === id)?.name ?? id
+    }
+
+    function quickActionRunName(id) {
+        if (id === "mapoverlay.showhide")
+            return map.rasterOverlay ? qsTr("Hide map overlay") : qsTr("Show map overlay")
+        if (id === "mapunderlay.showhide")
+            return map.rasterUnderlay ? qsTr("Hide map underlay") : qsTr("Show map underlay")
+        if (id === "favorites.showhide")
+            return root.profiles?.showFavorites ? qsTr("Hide favorites") : qsTr("Show favorites")
+        if (id === "gpx.showhide")
+            return (root.tracks?.shownFiles.length ?? 0) > 0 ? qsTr("Hide all tracks") : qsTr("Show all tracks")
+        if (id === "nav.voice")
+            return map.routePlanner.voiceMuted ? qsTr("Unmute voice guidance") : qsTr("Mute voice guidance")
+        if (id === "nav.resumepause" || id === "navigationPauseResume")
+            return map.routePlanner.guiding ? qsTr("Pause navigation") : qsTr("Resume navigation")
+        if (id === "nav.startstop" || id === "navigationStartStop")
+            return map.routePlanner.guiding || map.routePlanner.guidancePaused ? qsTr("Stop navigation") : qsTr("Start navigation")
+        return root.quickActionName(id)
+    }
+
+    function quickActionEnabled(id) {
+        if (id === "nav.resumepause" || id === "navigationPauseResume")
+            return map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport
+        return true
+    }
+
+    function cycleQuickActionProfile(delta) {
+        if (!root.profiles)
+            return
+        const available = root.profiles.profiles.filter(profile => profile.available)
+        const index = available.findIndex(profile => profile.id === root.profiles.active)
+        if (index >= 0 && available.length > 1)
+            root.profiles.active = available[(index + delta + available.length) % available.length].id
+    }
+
+    function mapActionOptions(id) {
+        if (id === "orientation")
+            return root.orientationModes.map(option => ({ id: String(option.mode), name: option.name, available: true }))
+        if (id === "mapstyle.change")
+            return map.mapStyles.map(option => ({ id: option.id, name: option.name, available: true }))
+        if (id === "mapsource.change")
+            return [
+                { id: String(MapView.OfflineVector), name: qsTr("Offline vector maps"), available: true },
+                { id: String(MapView.OsmAndHd), name: qsTr("OsmAnd HD (online)"), available: true },
+                { id: String(MapView.LocalRaster), name: qsTr("Local raster"), available: map.localBaseTitle.length > 0 },
+                { id: String(MapView.OnlineRaster), name: qsTr("Online raster"), available: map.onlineBaseTitle.length > 0 }
+            ]
+        return []
+    }
+
+    function nextMapActionOption(id, current) {
+        const selected = root.profiles?.mapQuickActionChoices(id) ?? []
+        const available = root.mapActionOptions(id).filter(option => option.available).map(option => option.id)
+        const options = selected.filter(value => available.includes(value))
+        if (!options.length)
+            return ""
+        return options[(options.indexOf(String(current)) + 1) % options.length]
+    }
+
+    readonly property var keyboardKeys: [
+        { name: qsTr("Up"), key: "Up" }, { name: qsTr("Down"), key: "Down" },
+        { name: qsTr("Left"), key: "Left" }, { name: qsTr("Right"), key: "Right" },
+        { name: "+", key: "Plus" }, { name: "=", key: "Equals" }, { name: "−", key: "Minus" },
+        { name: "C", key: "C" }, { name: "D", key: "D" },
+        { name: "N", key: "N" }, { name: "S", key: "S" }
+    ]
+    readonly property var keyboardChoices: [
+        { id: "", name: qsTr("None") },
+        { id: "scrollUp", name: qsTr("Scroll up") }, { id: "scrollDown", name: qsTr("Scroll down") },
+        { id: "scrollLeft", name: qsTr("Scroll left") }, { id: "scrollRight", name: qsTr("Scroll right") },
+        { id: "zoomIn", name: qsTr("Zoom in") }, { id: "zoomOut", name: qsTr("Zoom out") },
+        { id: "myLocation", name: qsTr("To my location") },
+        { id: "orientation", name: qsTr("Change map orientation") },
+        { id: "navigation", name: qsTr("Navigation") }, { id: "search", name: qsTr("Search") },
+        { id: "navigationStartStop", name: qsTr("Start or stop navigation") },
+        { id: "navigationPauseResume", name: qsTr("Pause or resume navigation") }
+    ]
+
+    function runKeyboardAction(action) {
+        const offsets = { scrollUp: [0, 1], scrollDown: [0, -1],
+                          scrollLeft: [1, 0], scrollRight: [-1, 0] }
+        if (offsets[action]) {
+            const center = Qt.point(map.width / 2, map.height / 2)
+            map.beginGesture(center)
+            map.moveGesture(Qt.point(center.x + offsets[action][0] * map.width / 4,
+                                     center.y + offsets[action][1] * map.height / 4))
+            map.endGesture()
+        } else if (action === "navigation") {
+            routeAction.trigger()
+        } else if (action) {
+            root.runQuickAction(action, true)
+        }
+    }
+
+    function runQuickAction(id, confirmStop) {
+        switch (id) {
+        case "orientation": {
+            const choices = root.profiles?.mapQuickActionChoices(id) ?? []
+            if (!choices.length) map.cycleOrientation()
+            else {
+                const next = root.nextMapActionOption(id, map.orientation)
+                if (next !== "") map.orientation = Number(next)
+            }
+            break
+        }
+        case "mapstyle.change": {
+            const next = root.nextMapActionOption(id, map.mapStyle)
+            if (next !== "" && !map.setMapAppearance(next, map.mapMagnifier, map.mapTextScale))
+                root.showPassiveNotification(map.mapStyleError)
+            else if (next === "") root.showPassiveNotification(qsTr("Add an available map style to this action."))
+            break
+        }
+        case "mapsource.change": {
+            const next = root.nextMapActionOption(id, map.mapSource)
+            if (next !== "") map.mapSource = Number(next)
+            else root.showPassiveNotification(qsTr("Add an available map source to this action."))
+            break
+        }
+        case "mapoverlay.showhide":
+            if (map.rasterLayersEnabled && (map.localOverlayTitle.length || map.onlineOverlayTitle.length))
+                map.rasterOverlay = !map.rasterOverlay
+            else root.showPassiveNotification(qsTr("Configure a map overlay first."))
+            break
+        case "mapunderlay.showhide":
+            if (map.rasterLayersEnabled && (map.localUnderlayTitle.length || map.onlineUnderlayTitle.length))
+                map.rasterUnderlay = !map.rasterUnderlay
+            else root.showPassiveNotification(qsTr("Configure a map underlay first."))
+            break
+        case "tilt": map.toggleTilt(); break
+        case "zoomIn": map.zoomAt(Qt.point(map.width / 2, map.height / 2), 1); break
+        case "zoomOut": map.zoomAt(Qt.point(map.width / 2, map.height / 2), -1); break
+        case "myLocation": map.location?.recenter(); break
+        case "search": searchAction.trigger(); break
+        case "configureMap": configureMapAction.trigger(); break
+        case "favorites.showhide": if (root.profiles) root.profiles.showFavorites = !root.profiles.showFavorites; break
+        case "gpx.showhide": root.tracks?.toggleAllShown(); break
+        case "nav.voice": map.routePlanner.voiceMuted = !map.routePlanner.voiceMuted; break
+        case "change.profile.next": root.cycleQuickActionProfile(1); break
+        case "change.profile.previous": root.cycleQuickActionProfile(-1); break
+        case "add.favorite":
+        case "add.marker":
+        case "gpx.add":
+            if ((id === "add.favorite" && root.favorites) || (id === "add.marker" && root.markers)
+                    || (id === "gpx.add" && root.tracks)) {
+                root.navigationPointAction = id
+                placePanel.dismiss()
+            }
+            break
+        case "navDirectionsFrom":
+        case "nav.directions":
+        case "navReplaceDestination":
+        case "nav.destination.replace":
+        case "navAddDestination":
+        case "nav.destination.add":
+        case "navAddFirstIntermediate":
+        case "nav.intermediate.add":
+            root.navigationPointAction = id
+            placePanel.dismiss()
+            break
+        case "navigationStartStop":
+        case "nav.startstop":
+            if (map.routePlanner.guiding || map.routePlanner.guidancePaused) {
+                if (confirmStop)
+                    stopNavigationQuickAction.open()
+                else
+                    map.routePlanner.clear()
+            } else if (map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport) {
+                map.routePlanner.startGuidance()
+            } else if (map.routePlanner.state === RoutePlanner.Idle) {
+                routeAction.trigger()
+            }
+            break
+        case "navigationPauseResume":
+        case "nav.resumepause":
+            if (map.routePlanner.guiding)
+                map.routePlanner.pauseGuidance()
+            else if (map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport)
+                map.routePlanner.startGuidance()
+            break
+        }
+    }
+
+    property string navigationPointAction: ""
+
+    function applyNavigationPoint() {
+        const action = root.navigationPointAction
+        if (action === "add.favorite") {
+            root.navigationPointAction = ""
+            addFavorite.location = map.center
+            favoriteName.clear()
+            favoriteGroup.clear()
+            favoriteDescription.clear()
+            favoriteAddress.clear()
+            favoriteColor.clear()
+            favoriteIcon.clear()
+            favoriteShape.currentIndex = 0
+            favoriteError.visible = false
+            addFavorite.open()
+            return
+        }
+        if (action === "add.marker") {
+            root.navigationPointAction = ""
+            if (root.markers && !root.markers.add("", map.center))
+                root.showPassiveNotification(root.markers.error)
+            return
+        }
+        if (action === "gpx.add") {
+            root.navigationPointAction = ""
+            if ((root.tracks?.count ?? 0) === 0 && !waypointDialog.recordingAvailable) {
+                root.showPassiveNotification(qsTr("No track or current recording is available."))
+                return
+            }
+            waypointDialog.showFor(map.center, "", "", "", ({}))
+            return
+        }
+        const index = [["navDirectionsFrom", "nav.directions"], ["navReplaceDestination", "nav.destination.replace"],
+                       ["navAddDestination", "nav.destination.add"], ["navAddFirstIntermediate", "nav.intermediate.add"]]
+                       .findIndex(ids => ids.includes(action))
+        root.navigationPointAction = ""
+        if (index < 0)
+            return
+        if (index > 0 && !map.routePlanner.hasDestination
+                && map.routePlanner.state !== RoutePlanner.PickDestination)
+            map.routeToPlace(map.center)
+        else
+            map.routePlanner.quickActionPoint(map.center, index)
+    }
+
+    QQC.Dialog {
+        id: stopNavigationQuickAction
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Stop navigation?")
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.No
+        onAccepted: map.routePlanner.clear()
+    }
+
+    function openMyPlaces(tab) {
+        if (root.favorites && root.tracks) {
+            if (root.profiles)
+                root.profiles.myPlacesTab = tab
+            else
+                root.myPlacesTab = tab
+            root.pageStack.layers.push(myPlacesPage)
+        } else if (root.favorites) {
+            root.pageStack.layers.push(favoritesPage)
+        } else if (root.tracks) {
+            root.pageStack.layers.push(tracksPage)
+        }
+    }
+
+    function showSavedPlace(location, title, detail, favorite) {
+        root.pageStack.layers.clear()
+        map.showPlace(location)
+        placePanel.show(location, title, detail, favorite)
+    }
+
+    function openGeoLink(target) {
+        if (map.mapsLoading) {
+            root.pendingGeoLink = target
+            return
+        }
+        if (root.measuring)
+            root.stopMeasurement()
+        root.pageStack.layers.clear()
+        placePanel.dismiss()
+        if (target.navigationUrl !== undefined) {
+            if (!map.openNavigationLink(target.navigationUrl))
+                root.showPassiveNotification(qsTr("The navigation link has no valid destination."))
+        } else if (target.query.length) {
+            map.search.browseAddresses(MapSearch.Everywhere)
+            map.search.query = target.query
+            root.pageStack.layers.push(searchPage)
+        } else {
+            map.showLinkedPlace(target.location, target.zoom)
+            placePanel.show(target.location, target.label, "", false)
+        }
+    }
+
+    function openWikipedia(location, title, reference, travelContext = null) {
+        root.pageStack.layers.push(wikipediaPage,
+            {placeName: title, location: location, downloadsAvailable: root.downloads !== null,
+             travelContext: travelContext})
+        map.lookupWikipedia(location, title, reference)
+    }
+
+    function reportImportErrors(message) {
+        root.showPassiveNotification(message)
+    }
+
+    globalDrawer: Kirigami.GlobalDrawer {
+        title: "osmlin"
+        modal: true
+        isMenu: true
+        actions: [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
+                  measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
+                  openMapsAction, weatherAction, travelAction, astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
+                  placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
+                  obd2AdapterAction, aisReceiverAction, profilesAction, pluginsAction, storageAction, languageAction, helpAction]
+    }
+
+    Kirigami.Action {
+        id: languageAction
+        objectName: "displayLanguageAction"
+        text: qsTr("Display language")
+        icon.name: "preferences-desktop-locale"
+        onTriggered: languageDialog.open()
+    }
+
+    DisplayLanguageDialog {
+        id: languageDialog
+        preferredLocale: localeSettings.preferredLocale
+        onLocaleConfirmed: locale => {
+            localeSettings.preferredLocale = locale
+            localeSettings.sync()
+            root.showPassiveNotification(qsTr("Restart osmlin to apply the display language."))
+        }
+    }
+
+    Kirigami.Action {
+        id: storageAction
+        objectName: "storageAction"
+        text: qsTr("Data storage")
+        icon.name: "drive-harddisk"
+        visible: root.storageLocation !== null
+        onTriggered: root.pageStack.layers.push(storagePage)
+    }
+
+    Component {
+        id: storagePage
+        StorageLocationPage {
+            objectName: "storageLocationPage"
+            storage: root.storageLocation
+            onCloseRequested: {
+                root.pageStack.layers.pop()
+                if (root.firstRun && !root.firstRunStorageFromMaps)
+                    firstRunDialog.open()
+                root.firstRunStorageFromMaps = false
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: helpAction
+        objectName: "helpAction"
+        text: qsTr("Help")
+        icon.name: "help-contents"
+        onTriggered: root.pageStack.layers.push(helpPage)
+    }
+
+    Component {
+        id: helpPage
+        HelpPage {
+            help: root.helpContent
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Kirigami.Action {
+        id: aisReceiverAction
+        objectName: "aisReceiverAction"
+        text: qsTr("AIS receiver")
+        icon.name: "network-connect"
+        visible: root.aisActive
+        onTriggered: root.pageStack.layers.push(aisReceiverPage)
+    }
+    Component {
+        id: aisReceiverPage
+        AisReceiverPage {
+            receiver: root.aisReceiver
+            receiverAvailable: root.aisActive
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    onAisActiveChanged: {
+        if (!aisActive && aisReceiver)
+            aisReceiver.enabled = false
+    }
+
+    Binding {
+        target: root.obd2Adapter
+        property: "enabled"
+        value: root.vehicleMetricsActive
+        when: root.obd2Adapter !== null
+        restoreMode: Binding.RestoreNone
+    }
+
+    Kirigami.Action {
+        id: obd2AdapterAction
+        objectName: "obd2AdapterAction"
+        text: qsTr("Vehicle metrics")
+        icon.name: "car"
+        visible: root.vehicleMetricsActive
+        onTriggered: root.pageStack.layers.push(obd2AdapterPage)
+    }
+
+    Component {
+        id: obd2AdapterPage
+        Obd2AdapterPage {
+            adapter: root.obd2Adapter
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Binding {
+        target: root.heartRateSensor
+        property: "enabled"
+        value: root.heartRateActive
+        when: root.heartRateSensor !== null
+        restoreMode: Binding.RestoreNone
+    }
+
+    Binding {
+        target: root.antHeartRateSensor
+        property: "enabled"
+        value: root.heartRateActive
+        when: root.antHeartRateSensor !== null
+        restoreMode: Binding.RestoreNone
+    }
+
+    Binding {
+        target: root.cyclingSensor
+        property: "enabled"
+        value: root.heartRateActive
+        when: root.cyclingSensor !== null
+        restoreMode: Binding.RestoreNone
+    }
+
+    Binding {
+        target: root.runningSensor
+        property: "enabled"
+        value: root.heartRateActive
+        when: root.runningSensor !== null
+        restoreMode: Binding.RestoreNone
+    }
+
+    Kirigami.Action {
+        id: heartRateSensorAction
+        objectName: "heartRateSensorAction"
+        text: qsTr("External sensors")
+        icon.name: "preferences-system-bluetooth"
+        visible: root.heartRateActive
+        onTriggered: root.pageStack.layers.push(heartRateSensorPage)
+    }
+
+    Component {
+        id: heartRateSensorPage
+        HeartRateSensorPage {
+            sensor: root.heartRateSensor
+            antSensor: root.antHeartRateSensor
+            cyclingSensor: root.cyclingSensor
+            runningSensor: root.runningSensor
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Binding {
+        target: root.navigationInfo
+        property: "pluginEnabled"
+        value: root.accessibilityActive
+        when: root.navigationInfo !== null
+        restoreMode: Binding.RestoreNone
+    }
+
+    onAccessibilityActiveChanged: {
+        if (!accessibilityActive) {
+            accessibleLocationDialog.close()
+            navigationInfoDialog.close()
+        }
+    }
+
+    Kirigami.Action {
+        id: navigationInfoAction
+        objectName: "navigationInfoAction"
+        text: qsTr("Navigation information")
+        icon.name: "preferences-desktop-accessibility"
+        visible: root.accessibilityActive
+        onTriggered: {
+            root.location?.startUpdates()
+            navigationInfoDialog.open()
+        }
+    }
+
+    NavigationInfoDialog {
+        id: navigationInfoDialog
+        parent: QQC.Overlay.overlay
+        info: root.navigationInfo
+    }
+
+    QQC.Dialog {
+        id: accessibleLocationDialog
+        objectName: "accessibleLocationDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 20)
+        modal: true
+        title: qsTr("My location")
+        onOpened: accessibleShowPosition.forceActiveFocus(Qt.PopupFocusReason)
+
+        contentItem: ColumnLayout {
+            QQC.Button {
+                id: accessibleShowPosition
+                objectName: "accessibleShowPosition"
+                Layout.fillWidth: true
+                text: qsTr("Show your position")
+                Accessible.name: text
+                onClicked: {
+                    accessibleLocationDialog.close()
+                    root.location?.recenter()
+                }
+            }
+            QQC.Button {
+                objectName: "accessibleShowLocationDetails"
+                Layout.fillWidth: true
+                text: qsTr("Show details")
+                Accessible.name: text
+                onClicked: {
+                    accessibleLocationDialog.close()
+                    navigationInfoAction.trigger()
+                }
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: pluginsAction
+        objectName: "pluginsAction"
+        text: qsTr("Plugins")
+        icon.name: "preferences-plugin"
+        visible: root.plugins !== null
+        onTriggered: root.pageStack.layers.push(pluginsPage)
+    }
+
+    Component {
+        id: pluginsPage
+        PluginsPage {
+            plugins: root.plugins
+            pluginPackages: root.pluginPackages
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Kirigami.Action {
+        id: parkingAction
+        objectName: "parkingAction"
+        text: qsTr("Parking position")
+        icon.name: "car"
+        visible: root.parkingActive && root.favorites?.parking.location !== undefined
+        onTriggered: root.showSavedPlace(root.favorites.parking.location, text, "", true)
+    }
+
+    function openTravelGuide() {
+        if (travelGuide)
+            root.pageStack.layers.push(travelGuidePage)
+    }
+
+    Kirigami.Action {
+        id: travelAction
+        objectName: "travelGuideAction"
+        text: qsTr("Travel guides")
+        icon.name: "help-contents"
+        visible: root.travelGuide !== null
+        onTriggered: root.openTravelGuide()
+    }
+
+    Kirigami.Action {
+        id: astronomyAction
+        objectName: "astronomyAction"
+        text: qsTr("Sky map")
+        icon.name: "weather-clear-night"
+        visible: root.astronomy !== null
+            && (root.plugins?.activeIds.includes("osmand.astronomy") ?? false)
+        onTriggered: root.pageStack.layers.push(astronomyPage, {location: map.center})
+    }
+
+    Component {
+        id: astronomyPage
+        AstronomyPage {
+            astronomy: root.astronomy
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Kirigami.Action {
+        id: weatherAction
+        objectName: "weatherAction"
+        text: qsTr("Weather")
+        icon.name: "weather-few-clouds"
+        visible: root.weatherActive
+        onTriggered: weatherDialog.open()
+    }
+
+    WeatherForecastDialog {
+        id: weatherDialog
+        parent: QQC.Overlay.overlay
+        forecast: root.weather
+        mapCenter: map.center
+        downloads: root.downloads
+    }
+
+    Kirigami.Action {
+        id: placeBackupAction
+        objectName: "placeBackupAction"
+        text: qsTr("Backup and restore")
+        icon.name: "document-export"
+        visible: root.placeBackup !== null
+        onTriggered: placeBackupDialog.open()
+    }
+
+    PlaceBackupDialog {
+        id: placeBackupDialog
+        parent: QQC.Overlay.overlay
+        backup: root.placeBackup
+        onClosed: {
+            if (root.firstRunRestoring) {
+                root.firstRunRestoring = false
+                if (root.firstRun)
+                    firstRunDialog.open()
+            }
+        }
+    }
+
+    function openExternalBackup(file, name) {
+        placeBackupDialog.externalFile = file
+        placeBackupDialog.externalName = name
+        placeBackupDialog.open()
+    }
+
+    Kirigami.Action {
+        id: cloudBackupAction
+        objectName: "cloudBackupAction"
+        text: qsTr("OsmAnd Cloud")
+        icon.name: "folder-cloud"
+        visible: root.cloudBackup !== null
+        onTriggered: root.pageStack.layers.push(cloudBackupPage)
+    }
+
+    Component {
+        id: cloudBackupPage
+        CloudBackupPage {
+            backup: root.cloudBackup
+            onCloseRequested: {
+                root.pageStack.layers.pop()
+                if (root.firstRunRestoring) {
+                    root.firstRunRestoring = false
+                    if (root.firstRun)
+                        firstRunDialog.open()
+                }
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: mediaNotesAction
+        objectName: "mediaNotesAction"
+        text: qsTr("Audio/video notes")
+        icon.name: "camera-photo"
+        visible: root.mediaNotesActive
+        onTriggered: root.pageStack.layers.push(mediaNotesPage)
+    }
+
+    Component {
+        id: mediaNotesPage
+        MediaNotesPage {
+            mediaNotes: root.mediaNotes
+            favorites: root.favorites
+            onCloseRequested: root.pageStack.layers.pop()
+            onMapRequested: location => {
+                root.pageStack.layers.clear()
+                map.showPlace(location)
+            }
+        }
+    }
+
+    MediaCaptureDialog {
+        id: mediaCaptureDialog
+        capture: root.mediaCapture
+    }
+
+    Kirigami.Action {
+        id: osmNotesAction
+        objectName: "osmNotesAction"
+        text: qsTr("OpenStreetMap notes")
+        icon.name: "document-edit"
+        visible: root.editingActive && root.osmNotes !== null
+        onTriggered: root.pageStack.layers.push(osmNotesPage, { noteId: "" })
+    }
+
+    Component {
+        id: osmNotesPage
+        OsmNotesPage {
+            notes: root.osmNotes
+            onCloseRequested: root.pageStack.layers.pop()
+            onMapRequested: location => {
+                root.pageStack.layers.clear()
+                map.showPlace(location)
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: osmPoiEditsAction
+        objectName: "osmPoiEditsAction"
+        text: qsTr("OpenStreetMap edits")
+        icon.name: "document-edit"
+        visible: root.editingActive && root.osmPoiEdits !== null
+        onTriggered: root.pageStack.layers.push(osmPoiEditsPage)
+    }
+
+    Component {
+        id: osmPoiEditsPage
+        OsmPoiEditsPage {
+            edits: root.osmPoiEdits
+            onCloseRequested: root.pageStack.layers.pop()
+            onEditRequested: draft => poiEditor.showFor(draft)
+            onShowOnMap: location => {
+                root.pageStack.layers.clear()
+                map.showPlace(location)
+            }
+        }
+    }
+
+    OsmPoiEditor {
+        id: poiEditor
+        edits: root.osmPoiEdits
+        onSaved: {
+            placePanel.dismiss()
+            root.showPassiveNotification(qsTr("OpenStreetMap draft saved"))
+        }
+    }
+
+    QQC.Dialog {
+        id: deleteOsmPoi
+        property var source: ({})
+        anchors.centerIn: QQC.Overlay.overlay
+        title: qsTr("Mark this point for deletion?")
+        modal: true
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: {
+            if (root.osmPoiEdits.markDeleted(source))
+                placePanel.dismiss()
+            else
+                root.showPassiveNotification(root.osmPoiEdits.error)
+        }
+    }
+
+    QQC.Dialog {
+        id: newOsmNote
+        objectName: "newOsmNote"
+        property point location
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 26)
+        modal: true
+        title: qsTr("Open an OpenStreetMap note")
+        onOpened: osmNoteText.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Describe the map problem. The note will be saved as a local draft.")
+                wrapMode: Text.Wrap
+            }
+            QQC.TextField {
+                id: osmNoteText
+                objectName: "newOsmNoteText"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Map problem")
+                Accessible.name: placeholderText
+                maximumLength: 1000
+            }
+        }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "saveNewOsmNote"
+                text: qsTr("Save draft")
+                enabled: osmNoteText.text.trim().length > 0
+                onClicked: {
+                    if (root.osmNotes.saveDraft("", newOsmNote.location, "CREATE", osmNoteText.text)) {
+                        newOsmNote.close()
+                        placePanel.dismiss()
+                    } else {
+                        root.showPassiveNotification(root.osmNotes.error)
+                    }
+                }
+            }
+            QQC.Button {
+                text: qsTr("Cancel")
+                onClicked: newOsmNote.close()
+            }
+        }
+    }
+
+    Component {
+        id: travelGuidePage
+        TravelGuidePage {
+            id: guides
+            property var returnContext: null
+            guide: root.travelGuide
+            downloads: root.downloads
+            mapCenter: map.center
+            onCloseRequested: root.pageStack.layers.pop()
+            onArticleChosen: article => root.pageStack.layers.push(travelArticlePage, {article: article, guides: guides})
+            Component.onCompleted: {
+                if (returnContext) {
+                    const context = returnContext
+                    returnContext = null
+                    Qt.callLater(() => root.pageStack.layers.push(travelArticlePage,
+                        {article: context.article, language: context.language, guides: guides}))
+                }
+            }
+        }
+    }
+
+    Component {
+        id: travelArticlePage
+        TravelArticlePage {
+            id: articlePage
+            required property TravelGuidePage guides
+            guide: root.travelGuide
+            wikipediaDownloadsAvailable: root.downloads !== null
+            onCloseRequested: root.pageStack.layers.pop()
+            onMapRequested: (location, title, detail) => {
+                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                root.showSavedPlace(location, title, detail, false)
+            }
+            onWikipediaDownloadRequested: (location, title) => root.openWikipediaDownloads(location, title)
+            onMapDownloadRequested: (location, title) => {
+                root.downloads.selectStandardMapAt(location, title)
+                root.pageStack.layers.push(offlineMapsPage)
+            }
+            onLinkedArticleRequested: article => root.pageStack.layers.push(travelArticlePage,
+                {article: article, guides: articlePage.guides})
+            onLinkedLocationRequested: target => {
+                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                root.openGeoLink(target)
+            }
+            onLinkedWaypointRequested: (target, title) => {
+                root.travelReturnContext = {article: articlePage.article, language: articlePage.language}
+                const row = root.travelGuide.saveArticleTrack(root.tracks, title)
+                if (row < 0 || !root.tracks.setShown(row, true))
+                    root.showPassiveNotification(qsTr("Could not save the article GPX."))
+                root.openGeoLink(target)
+            }
+            onLinkedWikipediaRequested: (location, title, reference) => root.openWikipedia(location, title, reference,
+                {article: articlePage.article, language: articlePage.language})
+            onLinkedTrackRequested: title => {
+                const row = root.travelGuide.saveArticleTrack(root.tracks, title)
+                if (row < 0) {
+                    root.showPassiveNotification(qsTr("Could not save the article GPX."))
+                    return
+                }
+                root.pageStack.layers.push(trackOverviewPage, {trackRow: row, title: title})
+            }
+            onParentRequested: title => {
+                guides.searchFor(title)
+                root.pageStack.layers.pop()
+            }
+        }
+    }
+
+    function launchShortcut(id) {
+        if (id === "start_recording") {
+            if (root.recordingAvailable)
+                recordingDialog.open()
+        } else if (id === "my_places") {
+            root.openMyPlaces(root.myPlacesTab)
+        } else if (map.mapsLoading) {
+            root.pendingShortcut = id
+        } else if (!map.mapName.length) {
+            root.showPassiveNotification(qsTr("Open an offline map first."))
+        } else if (id === "search") {
+            root.pageStack.layers.push(searchPage)
+        } else if (id === "navigate_to") {
+            routeAction.trigger()
+        } else if (id === "navigate_to_home" || id === "navigate_to_work") {
+            const home = id === "navigate_to_home"
+            const target = root.favorites?.specialLocation(home ? "home" : "work")
+            if (target === undefined || target === null) {
+                root.showPassiveNotification(home ? qsTr("No home location is saved.")
+                                                  : qsTr("No work location is saved."))
+            } else {
+                root.location?.startUpdates()
+                map.routeToPlace(target)
+            }
+        }
+    }
+
+    function applyApplicationProfile() {
+        const id = root.profiles?.routingProfile
+        map.routePlanner.autoFollowProfile = root.profiles?.active ?? ""
+        if (!map.routePlanner.guiding && !map.routePlanner.guidancePaused && typeof id === "string")
+            map.routePlanner.profile = id
+    }
+
+    Connections {
+        target: root.profiles
+        function onActiveChanged() { root.applyApplicationProfile() }
+    }
+
+    Kirigami.Action {
+        id: profilesAction
+        objectName: "profilesAction"
+        text: qsTr("App profiles")
+        icon.name: "preferences-system"
+        visible: root.profiles !== null
+        onTriggered: root.pageStack.layers.push(profilesPage)
+    }
+
+    Component {
+        id: profilesPage
+        ProfilesPage {
+            profiles: root.profiles
+            mapView: map
+            orientationModes: root.orientationModes
+            onCloseRequested: root.pageStack.layers.pop()
+            onConfigureWidgetsRequested: root.pageStack.layers.push(widgetsPage)
+            onConfigureQuickActionsRequested: root.pageStack.layers.push(quickActionsPage)
+            onRoutingOptionsRequested: root.pageStack.layers.push(routeOptionsPage)
+            onCoordinateFormatsRequested: root.pageStack.layers.push(coordinateFormatsPage)
+            onImportProfilesRequested: profilePicker.open()
+            onExportProfileRequested: profileExport.openForActiveProfile()
+        }
+    }
+
+    FileDialog {
+        id: profilePicker
+        objectName: "profileBackupPicker"
+        title: qsTr("Import app profiles")
+        nameFilters: [qsTr("OsmAnd backups (*.osf *.osf.zip)")]
+        onAccepted: {
+            profileImportChoice.open()
+        }
+    }
+
+    QQC.Dialog {
+        id: profileImportChoice
+        objectName: "profileImportChoice"
+        title: qsTr("Import app profiles")
+        modal: true
+        width: Math.min(root.width - 24, 420)
+        standardButtons: QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            QQC.Label {
+                text: qsTr("When profiles already exist, create copies or skip them. Existing profiles are not changed.")
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            QQC.Button {
+                objectName: "copyConflictingProfiles"
+                text: qsTr("Create copies")
+                onClicked: {
+                    profileImportChoice.close()
+                    const error = root.profiles.importProfiles(profilePicker.selectedFile)
+                    root.showPassiveNotification(error || qsTr("App profiles imported."))
+                }
+            }
+            QQC.Button {
+                objectName: "skipConflictingProfiles"
+                text: qsTr("Skip existing profiles")
+                onClicked: {
+                    profileImportChoice.close()
+                    const error = root.profiles.importProfilesSkippingConflicts(profilePicker.selectedFile)
+                    root.showPassiveNotification(error || qsTr("App profiles imported; existing profiles skipped."))
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: profileExport
+        objectName: "profileBackupExport"
+        title: qsTr("Export current profile")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("OsmAnd backups (*.osf)")]
+        defaultSuffix: "osf"
+        function openForActiveProfile() {
+            const active = root.profiles?.active
+            const label = root.profiles?.profiles.find(profile => profile.id === active)?.label
+                          ?? active ?? "profile"
+            const folder = currentFolder.toString().replace(/\/$/, "")
+            currentFile = folder + "/" + encodeURIComponent(label.replace(/[\\/]/g, "_")) + ".osf"
+            open()
+        }
+        onAccepted: {
+            const error = root.profiles.exportProfile(selectedFile)
+            root.showPassiveNotification(error || qsTr("App profile saved."))
+        }
+    }
+
+    Component {
+        id: coordinateFormatsPage
+        CoordinateFormatsPage {
+            profiles: root.profiles
+            example: map.center
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Component {
+        id: quickActionsPage
+        Kirigami.ScrollablePage {
+            id: quickSettings
+            objectName: "quickActionsPage"
+            title: qsTr("Quick actions")
+            actions: Kirigami.Action {
+                text: qsTr("Back")
+                icon.name: "go-previous"
+                onTriggered: root.pageStack.layers.pop()
+            }
+            ColumnLayout {
+                QQC.Switch {
+                    objectName: "quickActionsEnabled"
+                    text: qsTr("Show quick action button")
+                    checked: root.profiles.quickActionsEnabled
+                    onToggled: root.profiles.quickActionsEnabled = checked
+                }
+                QQC.Label { text: qsTr("Keyboard and controller buttons"); font.bold: true }
+                QQC.ComboBox {
+                    objectName: "inputDeviceProfile"
+                    Layout.fillWidth: true
+                    model: [
+                        { id: "keyboard", name: qsTr("Keyboard") },
+                        { id: "parrot", name: qsTr("Parrot") },
+                        { id: "wunderlinq", name: qsTr("WunderLINQ") }
+                    ]
+                    textRole: "name"
+                    valueRole: "id"
+                    currentIndex: model.findIndex(device => device.id === root.profiles.inputDeviceProfile)
+                    onActivated: root.profiles.setInputDeviceProfile(currentValue)
+                }
+                QQC.Label {
+                    visible: root.profiles.inputDeviceProfile === "wunderlinq"
+                    text: qsTr("Opening the WunderLINQ data grid is not supported on Linux.")
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                Repeater {
+                    model: root.keyboardKeys
+                    delegate: RowLayout {
+                        required property var modelData
+                        QQC.Label { text: parent.modelData.name; Layout.preferredWidth: 60 }
+                        QQC.ComboBox {
+                            objectName: "keyboardAction-" + parent.modelData.key
+                            Layout.fillWidth: true
+                            model: root.keyboardChoices
+                            textRole: "name"
+                            valueRole: "id"
+                            currentIndex: root.keyboardChoices.findIndex(choice =>
+                                choice.id === root.profiles.keyboardActions[parent.modelData.key])
+                            onActivated: root.profiles.setKeyboardAction(parent.modelData.key, currentValue)
+                        }
+                    }
+                }
+                Repeater {
+                    model: root.profiles.quickActions
+                    delegate: RowLayout {
+                        id: quickActionRow
+                        required property string modelData
+                        required property int index
+                        QQC.Label { text: root.quickActionName(parent.modelData); Layout.fillWidth: true }
+                        QQC.Label {
+                            text: "☰"
+                            Accessible.name: qsTr("Drag to reorder %1").arg(quickActionRow.modelData)
+                            Layout.preferredWidth: 48
+                            Layout.preferredHeight: 48
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            MouseArea {
+                                objectName: "quickActionDrag-" + quickActionRow.modelData
+                                anchors.fill: parent
+                                preventStealing: true
+                                property real pressY: 0
+                                onPressed: mouse => pressY = mapToItem(quickSettings.contentItem, mouse.x, mouse.y).y
+                                onReleased: mouse => {
+                                    const delta = mapToItem(quickSettings.contentItem, mouse.x, mouse.y).y - pressY
+                                    const step = quickActionRow.height + quickActionRow.parent.spacing
+                                    const target = quickActionRow.index + Math.round(delta / step)
+                                    root.profiles.moveQuickActionTo(quickActionRow.modelData, target)
+                                }
+                            }
+                        }
+                        QQC.ToolButton {
+                            objectName: "quickActionUp-" + parent.modelData
+                            text: "↑"
+                            enabled: parent.index > 0
+                            onClicked: root.profiles.moveQuickAction(parent.modelData, -1)
+                        }
+                        QQC.ToolButton {
+                            objectName: "quickActionDown-" + parent.modelData
+                            text: "↓"
+                            enabled: parent.index + 1 < root.profiles.quickActions.length
+                            onClicked: root.profiles.moveQuickAction(parent.modelData, 1)
+                        }
+                        QQC.ToolButton {
+                            objectName: "quickActionRemove-" + parent.modelData
+                            text: "×"
+                            Accessible.name: qsTr("Remove %1").arg(root.quickActionName(parent.modelData))
+                            onClicked: root.profiles.removeQuickAction(parent.modelData)
+                        }
+                    }
+                }
+                Repeater {
+                    model: ["orientation", "mapstyle.change", "mapsource.change"]
+                    delegate: ColumnLayout {
+                        id: mapActionSettings
+                        required property string modelData
+                        visible: root.profiles.quickActions.includes(modelData)
+                        QQC.Label {
+                            text: qsTr("%1 choices").arg(root.quickActionName(mapActionSettings.modelData))
+                            font.bold: true
+                        }
+                        Repeater {
+                            model: root.mapActionOptions(mapActionSettings.modelData)
+                            delegate: QQC.CheckBox {
+                                required property var modelData
+                                objectName: "quickActionOption-" + mapActionSettings.modelData + "-" + modelData.id
+                                text: modelData.name + (modelData.available ? "" : qsTr(" (unavailable)"))
+                                enabled: modelData.available
+                                checked: {
+                                    root.profiles.quickActions
+                                    return root.profiles.mapQuickActionChoices(mapActionSettings.modelData).includes(modelData.id)
+                                }
+                                onToggled: {
+                                    let choices = root.profiles.mapQuickActionChoices(mapActionSettings.modelData)
+                                    if (checked && !choices.includes(modelData.id)) choices.push(modelData.id)
+                                    else if (!checked) choices = choices.filter(value => value !== modelData.id)
+                                    root.profiles.setMapQuickActionChoices(mapActionSettings.modelData, choices)
+                                }
+                            }
+                        }
+                    }
+                }
+                QQC.Label { text: qsTr("Add action") }
+                Repeater {
+                    model: root.quickActionChoices
+                    delegate: QQC.Button {
+                        required property var modelData
+                        objectName: "quickActionAdd-" + modelData.id
+                        text: modelData.name
+                        enabled: !root.profiles.quickActions.includes(modelData.id)
+                        onClicked: root.profiles.addQuickAction(modelData.id)
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: widgetsPage
+        WidgetsPage {
+            profiles: root.profiles
+            averageSpeed: root.averageSpeed
+            vehicleMetricsAvailable: root.vehicleMetricsActive
+            externalSensorsAvailable: root.heartRateActive
+            developmentAvailable: root.developmentActive
+            recordingAvailable: root.recordingActive && root.recorder !== null
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    function startMeasurement(location) {
+        placePanel.dismiss()
+        measurement.reset()
+        measurementPanel.inputMode = "append"
+        root.measuring = true
+        if (location !== undefined)
+            measurement.append(location)
+    }
+
+    function stopMeasurement() {
+        root.measuring = false
+        measurement.reset()
+    }
+
+    MeasureRoute {
+        id: measurement
+        objectName: "measurement"
+        mapView: map
+        onChanged: map.setMeasurementOverlay(paths, points, selectedIndex)
+    }
+
+    Kirigami.Action {
+        id: measureRouteAction
+        objectName: "measureRouteAction"
+        text: qsTr("Plan a route")
+        icon.name: "draw-polyline"
+        enabled: map.mapAvailable && !root.measuring && !map.routePlanner.guiding
+        onTriggered: root.startMeasurement()
+    }
+
+    width: 900
+    height: 640
+    minimumWidth: 300
+    minimumHeight: 360
+    visible: true
+    title: "osmlin"
+
+    FileDialog {
+        id: mapPicker
+
+        title: qsTr("Open offline maps")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [qsTr("OsmAnd maps (*.obf)")]
+        onAccepted: {
+            const installed = root.downloads ? root.downloads.installedMaps() : []
+            map.openMaps(selectedFiles.concat(installed))
+        }
+    }
+
+    Connections {
+        target: root.downloads
+        function onMapInstalled(file) {
+            if (!file.toString().toLowerCase().endsWith(".travel.obf"))
+                map.activateInstalledMap(file)
+        }
+        function onMapRemoved(file) {
+            if (!file.toString().toLowerCase().endsWith(".travel.obf"))
+                map.deactivateInstalledMap(file)
+        }
+    }
+
+    Kirigami.Action {
+        id: openMapsAction
+
+        text: qsTr("Open maps…")
+        icon.name: "document-open"
+        shortcut: StandardKey.Open
+        onTriggered: mapPicker.open()
+    }
+
+    Kirigami.Action {
+        id: downloadsAction
+        objectName: "offlineMapsAction"
+
+        text: qsTr("Offline maps")
+        icon.name: "folder-download"
+        visible: root.downloads !== null
+        onTriggered: {
+            root.downloads.openBrowser()
+            root.pageStack.layers.push(offlineMapsPage)
+        }
+    }
+
+    function openWikipediaDownloads(location, title) {
+        root.downloads.view = MapDownloads.AllMaps
+        root.downloads.selectWikipediaAt(location, title)
+        root.pageStack.layers.push(offlineMapsPage)
+    }
+
+    function finishFirstRun() {
+        firstRunLocating = false
+        firstRunLocationTimer.stop()
+        if (firstRun) {
+            firstRun = false
+            firstRunSettings.setValue("completed", true)
+            firstRunSettings.setValue("stage", "welcome")
+            firstRunSettings.setValue("nearby", false)
+            firstRunSettings.sync()
+            firstRunCompleted()
+        }
+        firstRunDialog.close()
+    }
+
+    function openFirstRunMaps(useLocation) {
+        firstRunLocating = false
+        firstRunLocationTimer.stop()
+        firstRunNearby = useLocation && location && location.coordinate.isValid
+        if (firstRunNearby) {
+            firstRunSettings.setValue("latitude", location.coordinate.latitude)
+            firstRunSettings.setValue("longitude", location.coordinate.longitude)
+            downloads.selectStandardMapAt(Qt.point(location.coordinate.longitude, location.coordinate.latitude), "")
+        } else if (!firstRunMapsVisited)
+            downloads.browseStandardMaps()
+        firstRunMapsVisited = true
+        firstRunSettings.setValue("stage", "maps")
+        firstRunSettings.setValue("nearby", firstRunNearby)
+        firstRunSettings.sync()
+        firstRunDialog.close()
+        pageStack.layers.push(offlineMapsPage)
+    }
+
+    Timer {
+        id: firstRunLocationTimer
+        interval: 15000
+        onTriggered: {
+            root.firstRunLocating = false
+            root.firstRunLocationTimedOut = true
+        }
+    }
+
+    Connections {
+        target: root.location
+        function onFixChanged() {
+            if (root.firstRunLocating && root.location.coordinate.isValid)
+                root.openFirstRunMaps(true)
+        }
+        function onUpdatesStopped() {
+            if (root.firstRunLocating) {
+                root.firstRunLocating = false
+                firstRunLocationTimer.stop()
+                root.firstRunLocationTimedOut = true
+            }
+        }
+    }
+
+    Connections {
+        target: root.downloads
+        function onMapInstalled(file) {
+            if (root.firstRun)
+                root.finishFirstRun()
+        }
+    }
+
+    QQC.Dialog {
+        id: firstRunDialog
+        objectName: "firstRunDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        closePolicy: QQC.Popup.NoAutoClose
+        title: qsTr("Get an offline map")
+        ColumnLayout {
+            width: Math.min(root.width - 64, 400)
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Download a map for offline use, or continue without one.")
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                visible: root.firstRunLocating || root.firstRunLocationTimedOut
+                    || (root.location && root.location.message.length > 0)
+                text: root.firstRunLocating ? qsTr("Looking for your location…")
+                    : root.firstRunLocationTimedOut
+                        ? ((root.location?.message ?? "").length
+                            ? qsTr("%1 Choose a region manually.").arg(root.location.message)
+                            : qsTr("Location unavailable. Choose a region manually."))
+                    : (root.location?.message ?? "")
+            }
+            QQC.Button {
+                objectName: "firstRunLocation"
+                Layout.fillWidth: true
+                text: qsTr("Find maps near me")
+                enabled: root.location !== null && !root.firstRunLocating
+                onClicked: {
+                    if (root.location.coordinate.isValid) {
+                        root.openFirstRunMaps(true)
+                    } else {
+                        root.firstRunLocationTimedOut = false
+                        root.firstRunLocating = true
+                        if (!root.location.startUpdates()) {
+                            root.firstRunLocating = false
+                            root.firstRunLocationTimedOut = true
+                        } else if (root.firstRunLocating)
+                            firstRunLocationTimer.restart()
+                    }
+                }
+            }
+            QQC.Button {
+                objectName: "firstRunManual"
+                Layout.fillWidth: true
+                text: qsTr("Choose a region")
+                onClicked: root.openFirstRunMaps(false)
+            }
+            QQC.Button {
+                objectName: "firstRunStorage"
+                Layout.fillWidth: true
+                visible: root.storageLocation !== null
+                text: qsTr("Choose data storage")
+                onClicked: {
+                    root.firstRunStorageFromMaps = false
+                    firstRunDialog.close()
+                    root.pageStack.layers.push(storagePage)
+                }
+            }
+            QQC.Button {
+                objectName: "firstRunRestoreFile"
+                Layout.fillWidth: true
+                visible: root.placeBackup !== null
+                text: qsTr("Restore from file")
+                onClicked: {
+                    root.firstRunRestoring = true
+                    firstRunDialog.close()
+                    placeBackupDialog.open()
+                }
+            }
+            QQC.Button {
+                objectName: "firstRunRestoreCloud"
+                Layout.fillWidth: true
+                visible: root.cloudBackup !== null
+                text: qsTr("Restore from OsmAnd Cloud")
+                onClicked: {
+                    root.firstRunRestoring = true
+                    firstRunDialog.close()
+                    root.pageStack.layers.push(cloudBackupPage)
+                }
+            }
+            QQC.Button {
+                objectName: "firstRunSkip"
+                Layout.fillWidth: true
+                text: qsTr("Skip download")
+                onClicked: root.finishFirstRun()
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (firstRun && downloads) {
+            Qt.callLater(function() {
+                if (firstRunSettings.value("stage", "welcome") === "maps") {
+                    root.firstRunNearby = firstRunSettings.value("nearby", false)
+                    if (root.firstRunNearby)
+                        downloads.selectStandardMapAt(Qt.point(firstRunSettings.value("longitude", 0),
+                                                               firstRunSettings.value("latitude", 0)), "")
+                    else
+                        downloads.browseStandardMaps()
+                    root.firstRunMapsVisited = true
+                    root.pageStack.layers.push(offlineMapsPage)
+                } else {
+                    firstRunDialog.open()
+                }
+            })
+        }
+    }
+
+    Component {
+        id: offlineMapsPage
+
+        OfflineMapsPage {
+            downloads: root.downloads
+            firstRun: root.firstRun
+            nearbyOffer: root.firstRunNearby
+            storageAvailable: root.storageLocation !== null
+            onBrowseAllRequested: {
+                root.downloads.browseStandardMaps()
+                root.firstRunNearby = false
+                firstRunSettings.setValue("nearby", false)
+                firstRunSettings.sync()
+            }
+            onStorageRequested: {
+                root.firstRunStorageFromMaps = true
+                root.pageStack.layers.push(storagePage)
+            }
+            onSkipSetupRequested: {
+                root.finishFirstRun()
+                root.pageStack.layers.pop()
+            }
+            onCloseRequested: {
+                root.pageStack.layers.pop()
+                if (root.firstRun) {
+                    firstRunSettings.setValue("stage", "welcome")
+                    firstRunSettings.sync()
+                    firstRunDialog.open()
+                }
+            }
+            onOpenMap: file => {
+                map.openMaps([file].concat(root.downloads.installedMaps()))
+                if (root.firstRun)
+                    root.finishFirstRun()
+                root.pageStack.layers.pop()
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: searchAction
+        objectName: "searchAction"
+
+        text: qsTr("Search")
+        icon.name: "edit-find"
+        shortcut: StandardKey.Find
+        enabled: root.pageStack.layers.depth === 1
+        onTriggered: root.pageStack.layers.push(searchPage)
+    }
+
+    Component {
+        id: searchPage
+
+        SearchPage {
+            search: map.search
+            profiles: root.profiles
+            history: root.searchHistory
+            onCloseRequested: root.pageStack.layers.pop()
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical) => {
+                root.pageStack.layers.pop()
+                placePanel.show(location, title, detail, false)
+                placePanel.wikipedia = wikipedia
+                placePanel.osmPoi = osmPoi
+                placePanel.historical = historical
+                map.showPlace(location)
+                if (!historical)
+                    root.searchHistory?.record(title, detail, location)
+            }
+        }
+    }
+
+    Component {
+        id: wikipediaPage
+
+        WikiArticlePage {
+            id: articlePage
+            property var travelContext: null
+            guide: root.travelGuide
+            onCloseRequested: root.pageStack.layers.pop()
+            onLinkedArticleRequested: (title, reference) => map.lookupWikipedia(articlePage.location, title, reference)
+            onLinkLookupCancelled: map.cancelWikipediaLookup()
+            onLinkedLocationRequested: target => {
+                if (articlePage.travelContext)
+                    root.travelReturnContext = articlePage.travelContext
+                root.openGeoLink(target)
+            }
+            onDownloadRequested: {
+                const location = articlePage.location
+                const title = articlePage.placeName
+                root.pageStack.layers.pop()
+                root.openWikipediaDownloads(location, title)
+            }
+            Connections {
+                target: map
+                function onWikipediaLoaded(language, translations) {
+                    articlePage.showArticle(language, translations)
+                }
+            }
+            Component.onDestruction: map.cancelWikipediaLookup()
+        }
+    }
+
+    Kirigami.Action {
+        id: dashboardAction
+        objectName: "dashboardAction"
+        text: qsTr("Dashboard")
+        icon.name: "view-dashboard"
+        onTriggered: root.pageStack.layers.push(dashboardPage)
+    }
+
+    Component {
+        id: dashboardPage
+
+        DashboardPage {
+            history: root.searchHistory
+            planner: map.routePlanner
+            profiles: root.profiles
+            nearbyFavorites: root.favorites?.nearby(map.markerSortReference(), root.profiles?.dashboardOptions.favoriteRows ?? 5) ?? []
+            canSearch: map.mapName.length > 0
+            onCloseRequested: root.pageStack.layers.pop()
+            onSearchRequested: root.pageStack.layers.replace(searchPage)
+            onFavoritesRequested: {
+                root.pageStack.layers.pop()
+                root.openMyPlaces(0)
+            }
+            onRouteDetailsRequested: root.pageStack.layers.replace(directionsPage)
+            onPluginsRequested: {
+                root.pageStack.layers.pop()
+                pluginsAction.trigger()
+            }
+            onPlaceChosen: (location, title, detail, favorite) => {
+                root.showSavedPlace(location, title,
+                                    favorite ? detail : qsTr("History entry — source details may have changed"), favorite)
+            }
+            onDirectionsRequested: location => {
+                root.pageStack.layers.clear()
+                placePanel.dismiss()
+                root.location?.startUpdates()
+                map.routeToPlace(location)
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: myPlacesAction
+        objectName: "myPlacesAction"
+        text: qsTr("My Places")
+        icon.name: "bookmarks"
+        visible: root.favorites !== null || root.tracks !== null
+        onTriggered: root.openMyPlaces(root.myPlacesTab)
+    }
+
+    Component {
+        id: myPlacesPage
+
+        MyPlacesPage {
+            favorites: root.favorites
+            tracks: root.tracks
+            placeBackup: root.placeBackup
+            osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
+            profiles: root.profiles
+            mapLocation: root.location
+            mapCenter: map.center
+            selectedTab: root.myPlacesTab
+            onTabChosen: tab => {
+                if (root.profiles)
+                    root.profiles.myPlacesTab = tab
+                else
+                    root.myPlacesTab = tab
+            }
+            onCloseRequested: root.pageStack.layers.pop()
+            onPlaceChosen: (location, title, detail) => root.showSavedPlace(location, title, detail, true)
+            onTrackChosen: (row, title) => root.pageStack.layers.push(trackOverviewPage, {
+                trackRow: row,
+                title: title
+            })
+        }
+    }
+
+    Kirigami.Action {
+        id: favoritesAction
+        objectName: "favoritesAction"
+
+        text: qsTr("Favorites")
+        icon.name: "bookmarks"
+        visible: root.favorites !== null
+        onTriggered: root.pageStack.layers.push(favoritesPage)
+    }
+
+    Component {
+        id: favoritesPage
+
+        FavoritesPage {
+            favorites: root.favorites
+            routeStopsAvailable: !map.routePlanner.guiding && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
+                && (map.routePlanner.state === RoutePlanner.Ready || map.routePlanner.state === RoutePlanner.Failed)
+            onCloseRequested: root.pageStack.layers.pop()
+            onRouteTargetRequested: (location, target) => {
+                root.pageStack.layers.pop()
+                switch (target) {
+                case "start":
+                    if (!map.routePlanner.quickActionPoint(location, 0))
+                        map.routePlanner.beginFrom(location)
+                    break
+                case "destination":
+                    if (!map.routePlanner.quickActionPoint(location, 1)
+                            && !map.routePlanner.hasDestination)
+                        map.routeToPlace(location)
+                    break
+                case "intermediate":
+                    map.routePlanner.addStop(location)
+                    break
+                }
+            }
+            onPlaceChosen: (location, title, detail) => {
+                root.pageStack.layers.pop()
+                placePanel.show(location, title, detail, true)
+                map.showPlace(location)
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: markersAction
+        objectName: "markersAction"
+        text: qsTr("Map markers")
+        icon.name: "flag"
+        visible: root.markers !== null
+        onTriggered: root.pageStack.layers.push(markersPage)
+    }
+
+    Component {
+        id: markersPage
+
+        MapMarkersPage {
+            markers: root.markers
+            favorites: root.favorites
+            tracks: root.tracks
+            canPlanRoute: map.mapName.length > 0
+            canStartFromLocation: root.location !== null
+            planRoute: (rows, fromLocation, roundTrip) => {
+                const error = map.routeThroughMarkers(rows, fromLocation, roundTrip)
+                if (error.length === 0)
+                    placePanel.dismiss()
+                return error
+            }
+            onSortRequested: order => root.markers.sortActive(order, map.markerSortReference())
+            onTrackSaved: row => root.pageStack.layers.push(trackOverviewPage, {
+                trackRow: row,
+                title: root.tracks.name(row)
+            })
+            onCloseRequested: root.pageStack.layers.pop()
+            onMarkerChosen: (location, title) => {
+                root.pageStack.layers.pop()
+                map.showPlace(location)
+                placePanel.show(location, title, "", false)
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: tracksAction
+        objectName: "tracksAction"
+        text: qsTr("Tracks")
+        icon.name: "document-multiple"
+        visible: root.tracks !== null
+        onTriggered: root.pageStack.layers.push(tracksPage)
+    }
+
+    Component {
+        id: tracksPage
+
+        TracksPage {
+            tracks: root.tracks
+            placeBackup: root.placeBackup
+            osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
+            profiles: root.profiles
+            mapLocation: root.location
+            mapCenter: map.center
+            onCloseRequested: root.pageStack.layers.pop()
+            onTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
+                trackRow: row,
+                title: name
+            })
+        }
+    }
+
+    Component {
+        id: trackOverviewPage
+
+        TrackOverviewPage {
+            id: overview
+            tracks: root.tracks
+            osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
+            profiles: root.profiles
+            mapAvailable: map.mapName.length > 0
+            navigationActive: map.routePlanner.guiding
+            onCloseRequested: root.pageStack.layers.pop()
+            onAnalysisRequested: analysis => root.pageStack.layers.push(trackAnalysisPage, {
+                analysis,
+                trackRow: overview.trackRow
+            })
+            onShowOnMap: {
+                placePanel.dismiss()
+                map.showTrack(overview.trackRow)
+                root.pageStack.layers.clear()
+            }
+            onDirectionsRequested: (segment, route) => {
+                if (!map.followTrack(trackRow, segment, route)) {
+                    root.showPassiveNotification(qsTr("Could not open the GPX track."))
+                    return
+                }
+                placePanel.dismiss()
+                map.showTrack(trackRow)
+                root.pageStack.layers.clear()
+            }
+            onEditRequested: (segment, route) => {
+                if (!map.loadMeasurement(overview.trackRow, segment, route, measurement)) {
+                    root.showPassiveNotification(qsTr("This GPX track has no points to edit."))
+                    return
+                }
+                placePanel.dismiss()
+                measurementPanel.inputMode = "append"
+                root.measuring = true
+                root.pageStack.layers.clear()
+            }
+            onWaypointChosen: (fileName, waypoint) => {
+                root.pageStack.layers.clear()
+                map.showPlace(waypoint.location)
+                placePanel.show(waypoint.location, waypoint.name, waypoint.description, false)
+                placePanel.waypointFile = fileName
+                placePanel.trackWaypoint = waypoint
+            }
+            onIntervalChosen: (location, title, description) => {
+                root.tracks.setShown(trackRow, true)
+                root.showSavedPlace(location, title, description, false)
+            }
+        }
+    }
+
+    Component {
+        id: trackAnalysisPage
+
+        TrackAnalysisPage {
+            required property int trackRow
+            profiles: root.profiles
+            mapAvailable: map.mapAvailable
+            onCloseRequested: root.pageStack.layers.pop()
+            onShowPointOnMap: (location, detail) => {
+                root.tracks.setShown(trackRow, true)
+                root.showSavedPlace(location, qsTr("Track point"), detail, false)
+            }
+        }
+    }
+
+    Component {
+        id: transportStopPage
+        TransportStopPage {
+            mapView: map
+            onCloseRequested: root.pageStack.layers.pop()
+            onMapRequested: root.pageStack.layers.pop()
+            onStopRequested: location => {
+                map.showTransitLine(selectedLine)
+                map.showPlace(location)
+                root.pageStack.layers.pop()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: addFavorite
+        objectName: "addFavoriteDialog"
+        property point location
+
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2,
+                        Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Add favorite")
+        standardButtons: QQC.Dialog.Cancel
+        onOpened: favoriteName.forceActiveFocus()
+
+        contentItem: QQC.ScrollView {
+          objectName: "addFavoriteScroll"
+          implicitHeight: Math.min(favoriteCreateFields.implicitHeight, (addFavorite.parent?.height ?? 720) * 0.65)
+          clip: true
+          ColumnLayout {
+            id: favoriteCreateFields
+            width: addFavorite.availableWidth
+            QQC.TextField {
+                id: favoriteName
+                objectName: "favoriteName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Name")
+                Accessible.name: placeholderText
+                onAccepted: saveFavorite.clicked()
+            }
+            QQC.TextField {
+                id: favoriteGroup
+                objectName: "favoriteGroup"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Group (optional)")
+                Accessible.name: placeholderText
+                onAccepted: saveFavorite.clicked()
+            }
+            QQC.TextField {
+                id: favoriteDescription
+                objectName: "favoriteDescription"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Description")
+                Accessible.name: placeholderText
+            }
+            QQC.TextField {
+                id: favoriteAddress
+                objectName: "favoriteAddress"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Address")
+                Accessible.name: placeholderText
+            }
+            QQC.TextField {
+                id: favoriteColor
+                objectName: "favoriteColor"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Color (group default)")
+                Accessible.name: placeholderText
+            }
+            QQC.TextField {
+                id: favoriteIcon
+                objectName: "favoriteIcon"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Icon (group default)")
+                Accessible.name: placeholderText
+            }
+            QQC.ComboBox {
+                id: favoriteShape
+                objectName: "favoriteShape"
+                Layout.fillWidth: true
+                model: [qsTr("Group default"), "circle", "square", "octagon", "comment"]
+                Accessible.name: qsTr("Marker shape")
+                delegate: QQC.ItemDelegate {
+                    required property int index
+                    required property string modelData
+                    objectName: "favoriteCreateShape-" + index
+                    width: favoriteShape.width
+                    text: modelData
+                    highlighted: favoriteShape.highlightedIndex === index
+                }
+            }
+            Kirigami.InlineMessage {
+                id: favoriteError
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: root.favorites ? root.favorites.error : ""
+            }
+            QQC.Button {
+                id: saveFavorite
+                objectName: "saveFavorite"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Save")
+                enabled: favoriteName.text.trim().length > 0
+                onClicked: {
+                    let appearance = {}
+                    if (favoriteColor.text.trim()) appearance.color = favoriteColor.text
+                    if (favoriteIcon.text.trim()) appearance.icon = favoriteIcon.text
+                    if (favoriteShape.currentIndex > 0) appearance.background = favoriteShape.currentText
+                    if (enabled && root.favorites.addFavorite(favoriteName.text, favoriteGroup.text, addFavorite.location,
+                                                              favoriteDescription.text, favoriteAddress.text, appearance)) {
+                        placePanel.saved = true
+                        addFavorite.close()
+                    } else {
+                        favoriteError.visible = true
+                    }
+                }
+            }
+          }
+        }
+    }
+
+    FileDialog {
+        id: parkingReminderExport
+        objectName: "parkingReminderExport"
+        title: qsTr("Save parking reminder")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Calendar files (*.ics)")]
+        defaultSuffix: "ics"
+
+        function openForParking() {
+            const folder = currentFolder.toString().replace(/\/$/, "")
+            currentFile = folder + "/parking.ics"
+            open()
+        }
+
+        onAccepted: {
+            if (!root.favorites.exportParkingReminder(selectedFile))
+                root.showPassiveNotification(root.favorites.error)
+        }
+    }
+
+    QQC.Dialog {
+        id: parkingDialog
+        objectName: "parkingDialog"
+        property point location
+        property bool removing
+        property bool openCalendarAfterClose: false
+
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2,
+                        Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: removing ? qsTr("Remove parking position?") : qsTr("Set parking position")
+        standardButtons: QQC.Dialog.Cancel
+
+        function showFor(position: point, remove: bool) {
+            location = position
+            removing = remove
+            openCalendarAfterClose = false
+            limitedParking.checked = false
+            exportParkingReminder.checked = false
+            parkingHours.value = 0
+            parkingMinutes.value = 30
+            parkingError.visible = false
+            open()
+        }
+
+        onClosed: {
+            if (openCalendarAfterClose) {
+                openCalendarAfterClose = false
+                parkingReminderExport.openForParking()
+            }
+        }
+
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                visible: !parkingDialog.removing && root.favorites?.parking.location !== undefined
+                text: qsTr("This replaces the saved parking position.")
+                wrapMode: Text.WordWrap
+            }
+            QQC.CheckBox {
+                id: limitedParking
+                objectName: "limitedParking"
+                text: qsTr("Time limit")
+                visible: !parkingDialog.removing
+            }
+            GridLayout {
+                visible: !parkingDialog.removing && limitedParking.checked
+                columns: 2
+                QQC.Label { text: qsTr("Hours") }
+                QQC.SpinBox {
+                    id: parkingHours
+                    objectName: "parkingHours"
+                    Accessible.name: qsTr("Hours")
+                    from: 0
+                    to: 23
+                    editable: true
+                }
+                QQC.Label { text: qsTr("Minutes") }
+                QQC.SpinBox {
+                    id: parkingMinutes
+                    objectName: "parkingMinutes"
+                    Accessible.name: qsTr("Minutes")
+                    from: 0
+                    to: 55
+                    stepSize: 5
+                }
+            }
+            QQC.CheckBox {
+                id: exportParkingReminder
+                objectName: "exportParkingReminder"
+                text: qsTr("Save a calendar reminder")
+                visible: !parkingDialog.removing && limitedParking.checked
+            }
+            Kirigami.InlineMessage {
+                id: parkingError
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: root.favorites?.error ?? ""
+            }
+            QQC.Button {
+                objectName: "saveParking"
+                Layout.alignment: Qt.AlignRight
+                text: parkingDialog.removing ? qsTr("Remove") : qsTr("Save")
+                enabled: parkingDialog.removing || !limitedParking.checked
+                    || parkingHours.value + parkingMinutes.value > 0
+                onClicked: {
+                    const duration = limitedParking.checked ? parkingHours.value * 60 + parkingMinutes.value : 0
+                    const saved = parkingDialog.removing ? root.favorites.removeParking()
+                                                        : root.favorites.setParking(parkingDialog.location, duration)
+                    if (!saved) {
+                        parkingError.visible = true
+                        return
+                    }
+                    parkingDialog.openCalendarAfterClose = !parkingDialog.removing
+                        && duration > 0 && exportParkingReminder.checked
+                    if (parkingDialog.removing)
+                        placePanel.dismiss()
+                    else
+                        placePanel.show(parkingDialog.location, qsTr("Parking position"), "", true)
+                    parkingDialog.close()
+                }
+            }
+        }
+    }
+
+    Kirigami.Action {
+        id: recordAction
+        objectName: "recordAction"
+
+        text: qsTr("Trip recording")
+        icon.name: "media-record"
+        visible: root.recordingAvailable
+        onTriggered: recordingDialog.open()
+    }
+
+    RecordingDialog {
+        id: recordingDialog
+        recorder: root.recorder
+        liveMonitoring: root.liveMonitoring
+        canStart: root.recordingActive
+        profiles: root.profiles
+        onEditWaypoint: point => waypointDialog.showFor(point.location, point.name, point.description, "", point)
+    }
+
+    Kirigami.Action {
+        id: configureMapAction
+        objectName: "configureMapAction"
+
+        text: qsTr("Configure map")
+        icon.name: "configure"
+        onTriggered: root.pageStack.layers.push(configureMapPage)
+    }
+
+    Component {
+        id: configureMapPage
+
+        ConfigureMapPage {
+            mapView: map
+            onlineRasterSources: root.onlineRasterSources
+            nauticalEnabled: root.plugins
+                ? root.plugins.activeIds.includes("nauticalPlugin.plugin") : false
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Kirigami.Action {
+        id: routeAction
+        objectName: "routeAction"
+
+        text: qsTr("Plan a route")
+        icon.name: "map-globe"
+        enabled: map.mapAvailable && root.pageStack.layers.depth === 1
+        onTriggered: {
+            placePanel.dismiss()
+            map.routePlanner.begin()
+        }
+    }
+
+    Component {
+        id: directionsPage
+
+        Kirigami.ScrollablePage {
+            objectName: "routeDirectionsPage"
+            title: map.routePlanner.publicTransport ? qsTr("Public transport") : qsTr("Directions")
+            header: ColumnLayout {
+                visible: map.routePlanner.publicTransport
+                QQC.ComboBox {
+                    objectName: "transitChoices"
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.smallSpacing
+                    visible: count > 1
+                    Accessible.name: qsTr("Itinerary")
+                    model: map.routePlanner.transitChoices
+                    textRole: "title"
+                    currentIndex: map.routePlanner.transitIndex
+                    onActivated: map.routePlanner.transitIndex = currentIndex
+                }
+                QQC.Label {
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.smallSpacing
+                    wrapMode: Text.Wrap
+                    text: map.routePlanner.summary
+                }
+                QQC.Label {
+                    objectName: "transitSingleInterval"
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.smallSpacing
+                    wrapMode: Text.Wrap
+                    visible: map.routePlanner.transitChoices.length === 1
+                             && (map.routePlanner.transitChoices[0].intervals ?? "").length > 0
+                    text: visible ? qsTr("Interval: %1").arg(map.routePlanner.transitChoices[0].intervals) : ""
+                }
+            }
+            actions: [
+                Kirigami.Action {
+                    objectName: "routeElevationAction"
+                    text: qsTr("Elevation")
+                    icon.name: "office-chart-line"
+                    visible: !map.routePlanner.publicTransport
+                             && (map.routePlanner.elevationChart.elevation?.length ?? 0) > 0
+                    onTriggered: root.pageStack.layers.push(routeElevationPage)
+                },
+                Kirigami.Action {
+                    objectName: "routeDirectionsMapAction"
+                    text: map.routePlanner.publicTransport ? qsTr("Show on map") : qsTr("Back to map")
+                    icon.name: "go-previous"
+                    onTriggered: {
+                        if (map.routePlanner.publicTransport)
+                            map.showTransitRoute()
+                        root.pageStack.layers.pop()
+                    }
+                },
+                Kirigami.Action {
+                    objectName: "exportDirectionsAction"
+                    text: qsTr("Save directions as PDF")
+                    icon.name: "application-pdf"
+                    visible: !map.routePlanner.publicTransport
+                    enabled: map.routePlanner.steps.length > 0
+                    onTriggered: directionsExport.open()
+                },
+                Kirigami.Action {
+                    objectName: "saveRouteAction"
+                    text: qsTr("Save as GPX")
+                    icon.name: "document-save"
+                    visible: root.tracks !== null && !map.routePlanner.publicTransport
+                    enabled: map.routePlanner.canSaveTrack
+                    onTriggered: {
+                        routeName.text = root.tracks.suggestedRouteName()
+                        showSavedRoute.checked = true
+                        saveRouteError.visible = false
+                        saveRouteDialog.open()
+                    }
+                }
+            ]
+
+            ListView {
+                model: map.routePlanner.publicTransport ? map.routePlanner.transitLegs : map.routePlanner.steps
+                QQC.Label {
+                    anchors.centerIn: parent
+                    width: parent.width - Kirigami.Units.largeSpacing * 2
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    visible: map.routePlanner.publicTransport && map.routePlanner.state !== RoutePlanner.Ready
+                    text: map.routePlanner.state === RoutePlanner.Calculating
+                          ? qsTr("Updating itinerary…")
+                          : map.routePlanner.error || qsTr("Itinerary is no longer available.")
+                }
+                delegate: QQC.ItemDelegate {
+                    id: direction
+                    objectName: "routeDirectionRow-" + index
+                    required property var modelData
+                    required property int index
+                    property bool stopsExpanded: false
+                    width: ListView.view.width
+                    text: modelData.title ?? modelData.instruction
+                    contentItem: ColumnLayout {
+                        QQC.Label {
+                            objectName: "routeDirectionTitle-" + direction.index
+                            Layout.fillWidth: true
+                            text: direction.text
+                            wrapMode: Text.Wrap
+                        }
+                        QQC.Label {
+                            objectName: "routeDirectionDescription-" + direction.index
+                            Layout.fillWidth: true
+                            visible: text.length > 0
+                            text: direction.modelData.description ?? ""
+                            wrapMode: Text.Wrap
+                            opacity: 0.75
+                        }
+                        QQC.Button {
+                            objectName: "transitBoardingStop-" + direction.index
+                            visible: map.routePlanner.publicTransport && !direction.modelData.walking
+                                     && (direction.modelData.stops?.length ?? 0) > 0
+                            text: visible ? qsTr("Board: %1").arg(direction.modelData.stops[0].name || qsTr("Unnamed stop")) : ""
+                            onClicked: {
+                                map.showPlace(direction.modelData.stops[0].location)
+                                root.pageStack.layers.pop()
+                            }
+                        }
+                        QQC.Button {
+                            objectName: "transitExpandStops-" + direction.index
+                            visible: map.routePlanner.publicTransport && !direction.modelData.walking
+                                     && (direction.modelData.stops?.length ?? 0) > 2
+                            text: direction.stopsExpanded ? qsTr("Hide intermediate stops")
+                                                          : qsTr("Show intermediate stops")
+                            onClicked: direction.stopsExpanded = !direction.stopsExpanded
+                        }
+                        Repeater {
+                            model: direction.stopsExpanded ? direction.modelData.stops.slice(1, -1) : []
+                            delegate: QQC.ItemDelegate {
+                                required property var modelData
+                                required property int index
+                                objectName: "transitIntermediateStop-" + direction.index + "-" + index
+                                Layout.fillWidth: true
+                                text: modelData.name || qsTr("Unnamed stop")
+                                onClicked: {
+                                    map.showPlace(modelData.location)
+                                    root.pageStack.layers.pop()
+                                }
+                            }
+                        }
+                        QQC.Button {
+                            objectName: "transitAlightingStop-" + direction.index
+                            visible: map.routePlanner.publicTransport && !direction.modelData.walking
+                                     && (direction.modelData.stops?.length ?? 0) > 1
+                            text: visible ? qsTr("Exit: %1").arg(direction.modelData.stops[direction.modelData.stops.length - 1].name || qsTr("Unnamed stop")) : ""
+                            onClicked: {
+                                map.showPlace(direction.modelData.stops[direction.modelData.stops.length - 1].location)
+                                root.pageStack.layers.pop()
+                            }
+                        }
+                    }
+                    onClicked: {
+                        if (map.routePlanner.publicTransport)
+                            map.showTransitLeg(index)
+                        else
+                            map.showRouteManeuver(modelData.location, modelData.caption)
+                        root.pageStack.layers.pop()
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: routeElevationPage
+        TrackAnalysisPage {
+            objectName: "routeElevationPage"
+            routeMode: true
+            analysis: map.routePlanner.elevationChart
+            profiles: root.profiles
+            mapAvailable: map.mapAvailable
+            onCloseRequested: root.pageStack.layers.pop()
+            onShowPointOnMap: (location, detail) =>
+                root.showSavedPlace(location, qsTr("Route point"), detail, false)
+        }
+    }
+
+    FileDialog {
+        id: directionsExport
+        objectName: "directionsExport"
+        title: qsTr("Save directions as PDF")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("PDF files (*.pdf)")]
+        defaultSuffix: "pdf"
+        onAccepted: {
+            if (!map.routePlanner.exportDirections(selectedFile))
+                root.showPassiveNotification(qsTr("Could not save route directions."))
+        }
+    }
+
+    QQC.Dialog {
+        id: saveRouteDialog
+        objectName: "saveRouteDialog"
+
+        anchors.centerIn: parent
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2,
+                        Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Save as GPX")
+        standardButtons: QQC.Dialog.Cancel
+        onOpened: {
+            routeName.forceActiveFocus()
+            routeName.selectAll()
+        }
+
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: routeName
+                objectName: "routeTrackName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Track name")
+                Accessible.name: placeholderText
+                onAccepted: saveRouteButton.clicked()
+            }
+            QQC.CheckBox {
+                id: showSavedRoute
+                objectName: "showSavedRoute"
+                text: qsTr("Show on map")
+            }
+            Kirigami.InlineMessage {
+                id: saveRouteError
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: root.tracks && root.tracks.error.length > 0
+                    ? root.tracks.error : qsTr("No calculated route is available.")
+            }
+            QQC.Button {
+                id: saveRouteButton
+                objectName: "saveRouteButton"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Save")
+                enabled: routeName.text.trim().length > 0
+                onClicked: {
+                    if (enabled && map.routePlanner.saveTrack(root.tracks, routeName.text, showSavedRoute.checked)) {
+                        saveRouteDialog.close()
+                        root.showPassiveNotification(qsTr("Route saved as %1").arg(routeName.text.trim()))
+                    } else {
+                        saveRouteError.visible = true
+                    }
+                }
+            }
+        }
+    }
+
+    component ZoomButton: QQC.ToolButton {
+        required property int step
+
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+        Accessible.name: step > 0 ? qsTr("Zoom in") : qsTr("Zoom out")
+        icon.name: step > 0 ? "zoom-in" : "zoom-out"
+        text: step > 0 ? "+" : "−"
+        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.25
+        display: QQC.AbstractButton.TextOnly
+        onClicked: map.zoomAt(Qt.point(map.width / 2, map.height / 2), step)
+    }
+
+    Component {
+        id: routePlacesPage
+        RoutePlacesPage {
+            routePlaces: root.routePlaces
+            onPlaceChosen: (location, title, detail, favorite) => root.showSavedPlace(location, title, detail, favorite)
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
+    Component {
+        id: routeOptionsPage
+
+        Kirigami.ScrollablePage {
+            id: optionsPage
+            objectName: "routeOptionsPage"
+            title: qsTr("Route options")
+            actions: Kirigami.Action {
+                objectName: "closeRouteOptions"
+                text: qsTr("Back to map")
+                icon.name: "go-previous"
+                onTriggered: root.pageStack.layers.pop()
+            }
+
+            ListView {
+                model: map.routePlanner.routingOptions
+                header: ColumnLayout {
+                    width: optionsPage.availableWidth
+                    spacing: 0
+                    QQC.Label {
+                        visible: !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: qsTr("Routing provider. Online routing sends your start, destination and stops to the selected server.")
+                    }
+                    QQC.ComboBox {
+                        objectName: "routingProvider"
+                        visible: !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
+                        enabled: !map.routePlanner.guiding
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "id"
+                        model: [{id: "offline", label: qsTr("Offline")},
+                                {id: "osrm", label: qsTr("OSRM online")}]
+                        currentIndex: indexOfValue(map.routePlanner.routingProvider)
+                        onActivated: map.routePlanner.routingProvider = currentValue
+                    }
+                    QQC.TextField {
+                        objectName: "onlineRoutingUrl"
+                        visible: map.routePlanner.routingProvider === "osrm" && !map.routePlanner.publicTransport
+                        enabled: !map.routePlanner.guiding
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("OSRM server URL")
+                        text: map.routePlanner.onlineRoutingUrl
+                        onEditingFinished: map.routePlanner.onlineRoutingUrl = text
+                    }
+                    QQC.ComboBox {
+                        objectName: "onlineRoutingVehicle"
+                        visible: map.routePlanner.routingProvider === "osrm" && !map.routePlanner.publicTransport
+                        enabled: !map.routePlanner.guiding
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "id"
+                        model: [{id: "car", label: qsTr("Car")}, {id: "bike", label: qsTr("Bike")},
+                                {id: "foot", label: qsTr("Foot")}]
+                        currentIndex: indexOfValue(map.routePlanner.onlineRoutingVehicle)
+                        onActivated: map.routePlanner.onlineRoutingVehicle = currentValue
+                    }
+                    QQC.ItemDelegate {
+                        objectName: "showAlongRoute"
+                        Layout.fillWidth: true
+                        visible: root.routePlaces !== null
+                        enabled: map.routePlanner.state === RoutePlanner.Ready && !map.routePlanner.publicTransport
+                        text: qsTr("Show along the route")
+                        onClicked: root.pageStack.layers.push(routePlacesPage)
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "simulateNavigationOption"
+                        Layout.fillWidth: true
+                        enabled: root.location !== null && !map.routePlanner.guiding
+                        text: qsTr("Simulate navigation")
+                        checked: map.simulateNavigation
+                        onToggled: map.simulateNavigation = checked
+                    }
+                    QQC.ComboBox {
+                        objectName: "navigationSimulationMode"
+                        Layout.fillWidth: true
+                        visible: map.simulateNavigation
+                        enabled: !map.routePlanner.guiding
+                        Accessible.name: qsTr("Simulation mode")
+                        textRole: "label"
+                        valueRole: "mode"
+                        model: [
+                            { label: qsTr("Fast preview"), mode: MapView.FastPreview },
+                            { label: qsTr("Fixed speed"), mode: MapView.FixedSpeed },
+                            { label: qsTr("Realistic"), mode: MapView.Realistic }
+                        ]
+                        currentIndex: indexOfValue(map.simulationMode)
+                        onActivated: map.simulationMode = currentValue
+                        delegate: QQC.ItemDelegate {
+                            required property var modelData
+                            required property int index
+                            objectName: "navigationSimulationMode-" + index
+                            width: ListView.view.width
+                            text: modelData.label
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: map.simulateNavigation && map.simulationMode === MapView.FixedSpeed
+                        enabled: !map.routePlanner.guiding
+                        QQC.Label {
+                            text: qsTr("Speed (km/h)")
+                        }
+                        QQC.SpinBox {
+                            objectName: "navigationSimulationSpeed"
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Speed (km/h)")
+                            from: 5
+                            to: 900
+                            editable: true
+                            value: map.simulationSpeed
+                            onValueModified: map.simulationSpeed = value
+                        }
+                    }
+                    QQC.ItemDelegate {
+                        objectName: "avoidedRoadsOption"
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.usesOfflineRouter
+                        text: qsTr("Avoided roads (%1)").arg(map.routePlanner.avoidedRoads.length)
+                        onClicked: root.pageStack.layers.push(avoidedRoadsPage)
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "alwaysShowSpeedLimitOption"
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.usesOfflineRouter
+                        text: qsTr("Always show speed limit")
+                        checked: map.routePlanner.alwaysShowSpeedLimit
+                        onToggled: map.routePlanner.alwaysShowSpeedLimit = checked
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "temporaryLimitationsOption"
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.usesOfflineRouter
+                        enabled: !map.routePlanner.guiding
+                        text: qsTr("Consider temporary limitations")
+                        checked: map.routePlanner.considerTemporaryLimitations
+                        onToggled: map.routePlanner.considerTemporaryLimitations = checked
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.supportsFastRouting
+                        spacing: Kirigami.Units.smallSpacing
+
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            leftPadding: Kirigami.Units.smallSpacing
+                            text: qsTr("Route calculation method")
+                            wrapMode: Text.Wrap
+                        }
+                        QQC.ComboBox {
+                            objectName: "routeCalculationMethod"
+                            Layout.preferredWidth: optionsPage.availableWidth / 2
+                            model: [qsTr("Auto (Fastest available)"), qsTr("Standard only"), qsTr("Fast only")]
+                            currentIndex: map.routePlanner.calculationMethod
+                            Accessible.name: qsTr("Route calculation method")
+                            delegate: QQC.ItemDelegate {
+                                required property int index
+                                required property string modelData
+                                objectName: "routeCalculationMethod-" + index
+                                width: ListView.view.width
+                                text: modelData
+                            }
+                            onActivated: index => map.routePlanner.calculationMethod = index
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            leftPadding: Kirigami.Units.smallSpacing
+                            text: qsTr("Voice guidance")
+                            wrapMode: Text.Wrap
+                        }
+                        QQC.ComboBox {
+                            objectName: "voiceProvider"
+                            Layout.preferredWidth: optionsPage.availableWidth / 2
+                            model: map.routePlanner.voiceProviders
+                            textRole: "label"
+                            valueRole: "value"
+                            currentIndex: indexOfValue(map.routePlanner.voiceProvider)
+                            Accessible.name: qsTr("Voice guidance")
+                            delegate: QQC.ItemDelegate {
+                                required property int index
+                                required property var modelData
+                                objectName: "voiceProvider-" + index
+                                width: ListView.view.width
+                                text: modelData.label
+                            }
+                            onActivated: index => map.routePlanner.voiceProvider = valueAt(index)
+                        }
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "speakStreetNamesOption"
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        text: qsTr("Speak street names")
+                        checked: map.routePlanner.speakStreetNames
+                        onToggled: map.routePlanner.speakStreetNames = checked
+                    }
+                    Repeater {
+                        model: [
+                            {name: "traffic", label: qsTr("Speak traffic warnings"), flag: RoutePlanner.TrafficWarnings},
+                            {name: "cameras", label: qsTr("Speak camera warnings"), flag: RoutePlanner.Cameras},
+                            {name: "pedestrians", label: qsTr("Speak pedestrian warnings"), flag: RoutePlanner.Pedestrians},
+                            {name: "tunnels", label: qsTr("Speak tunnel warnings"), flag: RoutePlanner.Tunnels},
+                            {name: "speed", label: qsTr("Speak speed limit warnings"), flag: RoutePlanner.SpeedLimit},
+                            {name: "recalculation", label: qsTr("Speak route recalculation"), flag: RoutePlanner.RouteRecalculation},
+                            {name: "deviation", label: qsTr("Speak route deviation"), flag: RoutePlanner.RouteDeviation}
+                        ]
+                        delegate: QQC.SwitchDelegate {
+                            required property var modelData
+                            objectName: "spokenWarning-" + modelData.name
+                            Layout.fillWidth: true
+                            visible: !map.routePlanner.publicTransport
+                            text: modelData.label
+                            checked: (map.routePlanner.spokenWarnings & modelData.flag) !== 0
+                            onToggled: map.routePlanner.setSpokenWarning(modelData.flag, checked)
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Speed limit tolerance (km/h)")
+                            wrapMode: Text.Wrap
+                        }
+                        QQC.SpinBox {
+                            objectName: "speedLimitTolerance"
+                            from: Math.ceil(map.routePlanner.minimumSpeedLimitTolerance * 10)
+                            to: Math.floor(map.routePlanner.maximumSpeedLimitTolerance * 10)
+                            value: Math.max(from, Math.min(to, Math.round(map.routePlanner.speedLimitTolerance * 10)))
+                            editable: true
+                            textFromValue: value => (value / 10).toFixed(1)
+                            valueFromText: text => Math.round(Number(text) * 10)
+                            onValueModified: map.routePlanner.speedLimitTolerance = value / 10
+                            Accessible.name: qsTr("Speed limit tolerance in kilometres per hour")
+                        }
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "snapToRoadOption"
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        text: qsTr("Snap to road")
+                        checked: map.routePlanner.snapToRoad
+                        onToggled: map.routePlanner.snapToRoad = checked
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            leftPadding: Kirigami.Units.smallSpacing
+                            text: qsTr("Auto-follow")
+                        }
+                        QQC.ComboBox {
+                            objectName: "autoFollowDelay"
+                            Layout.preferredWidth: optionsPage.availableWidth / 2
+                            property var delays: [0, 5, 10, 15, 20, 25, 30, 45, 60, 90]
+                            model: [qsTr("Never"), qsTr("5 seconds"), qsTr("10 seconds"),
+                                    qsTr("15 seconds"), qsTr("20 seconds"), qsTr("25 seconds"),
+                                    qsTr("30 seconds"), qsTr("45 seconds"), qsTr("60 seconds"), qsTr("90 seconds")]
+                            currentIndex: delays.indexOf(map.routePlanner.autoFollowDelay)
+                            Accessible.name: qsTr("Auto-follow")
+                            delegate: QQC.ItemDelegate {
+                                required property int index
+                                required property string modelData
+                                objectName: "autoFollowDelay-" + index
+                                width: ListView.view.width
+                                text: modelData
+                            }
+                            onActivated: index => map.routePlanner.autoFollowDelay = delays[index]
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        spacing: Kirigami.Units.smallSpacing
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            leftPadding: Kirigami.Units.smallSpacing
+                            text: qsTr("Arrival announcement")
+                            wrapMode: Text.Wrap
+                        }
+                        QQC.ComboBox {
+                            objectName: "arrivalDistance"
+                            Layout.preferredWidth: optionsPage.availableWidth / 2
+                            model: [qsTr("Early"), qsTr("Normal"), qsTr("Late"), qsTr("Very late")]
+                            currentIndex: map.routePlanner.arrivalDistance
+                            Accessible.name: qsTr("Arrival announcement")
+                            delegate: QQC.ItemDelegate {
+                                required property int index
+                                required property string modelData
+                                objectName: "arrivalDistance-" + index
+                                width: ListView.view.width
+                                text: modelData
+                            }
+                            onActivated: index => map.routePlanner.arrivalDistance = index
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        spacing: Kirigami.Units.smallSpacing
+
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            leftPadding: Kirigami.Units.smallSpacing
+                            text: qsTr("Auto zoom")
+                            wrapMode: Text.Wrap
+                        }
+                        QQC.ComboBox {
+                            objectName: "autoZoomScale"
+                            Layout.preferredWidth: optionsPage.availableWidth / 2
+                            model: [qsTr("Off"), qsTr("Close"), qsTr("Far"), qsTr("Farthest")]
+                            currentIndex: map.routePlanner.autoZoomScale
+                            Accessible.name: qsTr("Auto zoom")
+                            delegate: QQC.ItemDelegate {
+                                required property int index
+                                required property string modelData
+                                objectName: "autoZoomScale-" + index
+                                width: ListView.view.width
+                                text: modelData
+                            }
+                            onActivated: index => map.routePlanner.autoZoomScale = index
+                        }
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "offRouteRecalculation"
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        text: qsTr("Recalculate when off route")
+                        checked: map.routePlanner.offRouteRecalculation
+                        onToggled: map.routePlanner.offRouteRecalculation = checked
+                    }
+                    QQC.SwitchDelegate {
+                        objectName: "wrongDirectionRecalculation"
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        text: qsTr("Recalculate in reverse direction")
+                        checked: map.routePlanner.wrongDirectionRecalculation
+                        onToggled: map.routePlanner.wrongDirectionRecalculation = checked
+                    }
+                    QQC.ComboBox {
+                        objectName: "routeRecalculationDistance"
+                        Layout.fillWidth: true
+                        visible: !map.routePlanner.publicTransport
+                        enabled: map.routePlanner.offRouteRecalculation || map.routePlanner.wrongDirectionRecalculation
+                        Accessible.name: qsTr("Recalculation distance")
+                        textRole: "label"
+                        valueRole: "distance"
+                        model: [
+                            { label: qsTr("Recalculation distance: Default"), distance: 0 },
+                            { label: qsTr("10 m"), distance: 10 },
+                            { label: qsTr("20 m"), distance: 20 },
+                            { label: qsTr("30 m"), distance: 30 },
+                            { label: qsTr("50 m"), distance: 50 },
+                            { label: qsTr("100 m"), distance: 100 },
+                            { label: qsTr("200 m"), distance: 200 },
+                            { label: qsTr("500 m"), distance: 500 },
+                            { label: qsTr("1 km"), distance: 1000 },
+                            { label: qsTr("1.5 km"), distance: 1500 }
+                        ]
+                        currentIndex: indexOfValue(map.routePlanner.routeRecalculationDistance)
+                        onActivated: map.routePlanner.routeRecalculationDistance = currentValue
+                        delegate: QQC.ItemDelegate {
+                            required property var modelData
+                            required property int index
+                            objectName: "routeRecalculationDistance-" + index
+                            width: ListView.view.width
+                            text: modelData.label
+                        }
+                    }
+                }
+                delegate: Loader {
+                    id: control
+                    required property var modelData
+                    width: optionsPage.availableWidth
+                    sourceComponent: modelData.kind === "switch" ? switchControl
+                        : modelData.kind === "choice" ? choiceControl : dimensionControl
+
+                    Component {
+                        id: switchControl
+                        QQC.SwitchDelegate {
+                            objectName: "routingSwitch-" + control.modelData.id
+                            text: control.modelData.name
+                            checked: control.modelData.enabled
+                            onToggled: map.routePlanner.setRoutingSwitch(control.modelData.id, checked)
+                        }
+                    }
+
+                    Component {
+                        id: choiceControl
+                        RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+                            QQC.Label {
+                                Layout.fillWidth: true
+                                leftPadding: Kirigami.Units.smallSpacing
+                                text: control.modelData.name
+                                wrapMode: Text.Wrap
+                            }
+                            QQC.ComboBox {
+                                objectName: "routingChoice-" + control.modelData.id
+                                Layout.preferredWidth: control.width / 2
+                                model: control.modelData.choices
+                                delegate: QQC.ItemDelegate {
+                                    required property var modelData
+                                    objectName: "routingChoiceValue-" + modelData.id
+                                    width: ListView.view.width
+                                    text: modelData.name
+                                }
+                                textRole: "name"
+                                currentIndex: control.modelData.current
+                                Accessible.name: control.modelData.name
+                                onActivated: index => map.routePlanner.setRoutingChoice(control.modelData.id, model[index].id)
+                            }
+                        }
+                    }
+
+                    Component {
+                        id: dimensionControl
+                        QQC.ItemDelegate {
+                            objectName: "routingDimension-" + control.modelData.id
+                            text: control.modelData.value > 0
+                                ? qsTr("%1: %2 %3").arg(control.modelData.name)
+                                    .arg(Number(control.modelData.value).toLocaleString(Qt.locale()))
+                                    .arg(control.modelData.unit)
+                                : qsTr("%1: None").arg(control.modelData.name)
+                            onClicked: {
+                                dimensionDialog.dimension = control.modelData
+                                dimensionEdit.text = control.modelData.value > 0
+                                    ? Number(control.modelData.value).toLocaleString(Qt.locale(), 'f', 3) : ""
+                                dimensionDialog.open()
+                            }
+                        }
+                    }
+                }
+            }
+
+            QQC.Dialog {
+                id: dimensionDialog
+                objectName: "routingDimensionDialog"
+                property var dimension: ({})
+                modal: true
+                anchors.centerIn: parent
+                width: Math.min(optionsPage.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 20)
+                title: dimension.name ?? ""
+                standardButtons: QQC.Dialog.Save | QQC.Dialog.Cancel
+                onOpened: dimensionEdit.forceActiveFocus()
+                onAccepted: {
+                    const value = dimensionEdit.text.trim()
+                    map.routePlanner.setRoutingDimension(dimension.id,
+                        value.length > 0 ? Number.fromLocaleString(Qt.locale(), value) : 0)
+                }
+
+                QQC.TextField {
+                    id: dimensionEdit
+                    objectName: "routingDimensionInput"
+                    placeholderText: qsTr("None")
+                    Accessible.name: dimensionDialog.title
+                    Accessible.description: dimensionDialog.dimension.unit ?? ""
+                    inputMethodHints: Qt.ImhFormattedNumbersOnly
+                    validator: DoubleValidator { bottom: 0; decimals: 3; notation: DoubleValidator.StandardNotation }
+                    onTextChanged: {
+                        const save = dimensionDialog.standardButton(QQC.Dialog.Save)
+                        if (save)
+                            save.enabled = acceptableInput || text.trim().length === 0
+                    }
+                    onAccepted: dimensionDialog.accept()
+                }
+            }
+        }
+    }
+
+    Component {
+        id: avoidedRoadsPage
+
+        Kirigami.ScrollablePage {
+            id: roadsPage
+            objectName: "avoidedRoadsPage"
+            title: qsTr("Avoided roads")
+            actions: Kirigami.Action {
+                objectName: "closeAvoidedRoads"
+                text: qsTr("Back to route options")
+                icon.name: "go-previous"
+                onTriggered: root.pageStack.layers.pop()
+            }
+
+            ListView {
+                model: map.routePlanner.avoidedRoads
+                header: QQC.Label {
+                    width: roadsPage.availableWidth
+                    padding: Kirigami.Units.smallSpacing
+                    wrapMode: Text.Wrap
+                    text: qsTr("Hold a point on the map and choose Avoid this road to exclude a specific road for this profile.")
+                }
+                delegate: RowLayout {
+                    id: roadRow
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width
+
+                    QQC.ItemDelegate {
+                        Layout.fillWidth: true
+                        text: roadRow.modelData.name
+                        onClicked: {
+                            root.pageStack.layers.clear()
+                            map.showPlace(roadRow.modelData.location)
+                        }
+                    }
+                    QQC.ToolButton {
+                        objectName: "removeAvoidedRoad" + roadRow.index
+                        text: qsTr("Remove")
+                        icon.name: "list-remove"
+                        Accessible.name: qsTr("Stop avoiding %1").arg(roadRow.modelData.name)
+                        onClicked: map.routePlanner.removeAvoidedRoad(roadRow.index)
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: routeStopsPage
+
+        Kirigami.ScrollablePage {
+            id: stopsPage
+            objectName: "routeStopsPage"
+            title: qsTr("Route stops")
+            Component.onCompleted: map.routePlanner.beginStopEdit()
+            Component.onDestruction: map.routePlanner.cancelStopEdit()
+            actions: Kirigami.Action {
+                objectName: "closeRouteStops"
+                text: qsTr("Back to map")
+                icon.name: "go-previous"
+                onTriggered: root.pageStack.layers.pop()
+            }
+
+            ListView {
+                model: map.routePlanner.draftStops
+                header: ColumnLayout {
+                    width: stopsPage.availableWidth
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        padding: Kirigami.Units.smallSpacing
+                        wrapMode: Text.Wrap
+                        text: qsTr("From: %1\nTo: %2")
+                            .arg(stopsPage.coordinateLabel(map.routePlanner.draftStart, qsTr("My location")))
+                            .arg(stopsPage.coordinateLabel(map.routePlanner.draftDestination, qsTr("Not set")))
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.margins: Kirigami.Units.smallSpacing
+                        QQC.Button {
+                            objectName: "replaceRouteStart"
+                            Layout.fillWidth: true
+                            text: qsTr("Change start")
+                            onClicked: root.pageStack.layers.push(stopSearchPage, { selectingStop: false, selectingStart: true })
+                        }
+                        QQC.Button {
+                            objectName: "replaceRouteDestination"
+                            Layout.fillWidth: true
+                            text: qsTr("Change destination")
+                            onClicked: root.pageStack.layers.push(stopSearchPage, { selectingStop: false })
+                        }
+                    }
+                    QQC.Button {
+                        objectName: "addRouteStop"
+                        Layout.fillWidth: true
+                        Layout.margins: Kirigami.Units.smallSpacing
+                        text: qsTr("Add stop")
+                        onClicked: root.pageStack.layers.push(stopSearchPage)
+                    }
+                    QQC.Button {
+                        objectName: "sortRouteStops"
+                        Layout.fillWidth: true
+                        Layout.margins: Kirigami.Units.smallSpacing
+                        icon.name: "view-sort-ascending"
+                        text: qsTr("Sort by distance")
+                        enabled: map.routePlanner.draftStops.length > 1
+                        onClicked: map.sortRouteStopsByDistance()
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC.Button {
+                            objectName: "cancelRouteStops"
+                            text: qsTr("Cancel")
+                            Layout.fillWidth: true
+                            onClicked: root.pageStack.layers.pop()
+                        }
+                        QQC.Button {
+                            objectName: "applyRouteStops"
+                            text: qsTr("Apply")
+                            Layout.fillWidth: true
+                            onClicked: {
+                                if (map.routePlanner.applyStopEdit())
+                                    root.pageStack.layers.pop()
+                                else
+                                    staleStopEdit.visible = true
+                            }
+                        }
+                    }
+                    QQC.Label {
+                        id: staleStopEdit
+                        Layout.fillWidth: true
+                        visible: false
+                        wrapMode: Text.Wrap
+                        text: qsTr("The route changed. Cancel and reopen route stops to edit the current route.")
+                    }
+                }
+
+                delegate: RowLayout {
+                    id: stop
+                    required property point modelData
+                    required property int index
+                    width: ListView.view.width
+                    height: Kirigami.Units.gridUnit * 2.5
+
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Kirigami.Units.smallSpacing
+                        wrapMode: Text.Wrap
+                        text: qsTr("%1. %2, %3").arg(stop.index + 1)
+                            .arg(stop.modelData.y.toFixed(5)).arg(stop.modelData.x.toFixed(5))
+                    }
+                    QQC.ToolButton {
+                        objectName: "moveRouteStopUp" + stop.index
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                        Layout.fillHeight: true
+                        enabled: stop.index > 0
+                        text: "↑"
+                        Accessible.name: qsTr("Move stop %1 earlier").arg(stop.index + 1)
+                        onClicked: map.routePlanner.moveStop(stop.index, stop.index - 1)
+                    }
+                    QQC.ToolButton {
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                        Layout.fillHeight: true
+                        enabled: stop.index + 1 < map.routePlanner.draftStops.length
+                        text: "↓"
+                        Accessible.name: qsTr("Move stop %1 later").arg(stop.index + 1)
+                        onClicked: map.routePlanner.moveStop(stop.index, stop.index + 1)
+                    }
+                    QQC.ToolButton {
+                        objectName: "removeRouteStop" + stop.index
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                        Layout.fillHeight: true
+                        text: "×"
+                        Accessible.name: qsTr("Remove stop %1").arg(stop.index + 1)
+                        onClicked: map.routePlanner.removeStop(stop.index)
+                    }
+                }
+            }
+
+            function coordinateLabel(coordinate, fallback) {
+                return coordinate.isValid
+                    ? qsTr("%1, %2").arg(coordinate.latitude.toFixed(5)).arg(coordinate.longitude.toFixed(5))
+                    : fallback
+            }
+        }
+    }
+
+    Component {
+        id: stopSearchPage
+
+        SearchPage {
+            id: stopSearch
+            property bool selectingStop: true
+            property bool selectingStart: false
+            title: selectingStop ? qsTr("Add stop")
+                : selectingStart ? qsTr("Change start") : qsTr("Change destination")
+            search: map.search
+            profiles: root.profiles
+            history: root.searchHistory
+            onCloseRequested: root.pageStack.layers.pop()
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical) => {
+                const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1)
+                    : map.routePlanner.replaceDraftEndpoint(location, stopSearch.selectingStart)
+                if (accepted) {
+                    if (!historical)
+                        root.searchHistory?.record(title, detail, location)
+                    root.pageStack.layers.pop()
+                } else {
+                    stopInsertError.open()
+                }
+            }
+            QQC.Dialog {
+                id: stopInsertError
+                title: stopSearch.selectingStop ? qsTr("Cannot add stop") : qsTr("Cannot change endpoint")
+                standardButtons: QQC.Dialog.Ok
+                QQC.Label {
+                    text: qsTr("Choose a different location or reopen route stops.")
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+    }
+
+    pageStack.initialPage: Kirigami.Page {
+        id: page
+
+        title: map.mapSource === MapView.OsmAndHd ? qsTr("OsmAnd HD")
+            : map.mapSource === MapView.LocalRaster ? map.localBaseTitle
+            : map.mapSource === MapView.OnlineRaster ? map.onlineBaseTitle
+            : map.mapName.length ? map.mapName : "osmlin"
+        padding: 0
+        actions: [searchAction, routeAction, myPlacesAction, configureMapAction]
+
+        PanoramaxPictureDialog {
+            id: panoramaxPicture
+            layer: root.panoramax
+            mapView: map
+        }
+        PanoramaxPictureDialog {
+            id: mapillaryPicture
+            layer: root.mapillary
+            mapView: map
+            provider: "Mapillary"
+            objectName: "mapillaryPictureDialog"
+        }
+
+        Binding {
+            target: root.panoramax
+            property: "enabled"
+            value: root.panoramaxActive
+            when: root.panoramax !== null
+            restoreMode: Binding.RestoreNone
+        }
+
+        Binding {
+            target: root.mapillary
+            property: "enabled"
+            value: root.mapillaryActive
+            when: root.mapillary !== null
+            restoreMode: Binding.RestoreNone
+        }
+
+        MapView {
+            id: map
+            anchors.fill: parent
+            focus: true
+            Keys.onPressed: event => {
+                if (event.modifiers !== Qt.NoModifier && event.modifiers !== Qt.KeypadModifier
+                        && event.modifiers !== Qt.ShiftModifier)
+                    return
+                const keys = { [Qt.Key_Up]: "Up", [Qt.Key_Down]: "Down",
+                               [Qt.Key_Left]: "Left", [Qt.Key_Right]: "Right",
+                               [Qt.Key_Plus]: "Plus", [Qt.Key_Equal]: "Equals",
+                               [Qt.Key_Minus]: "Minus", [Qt.Key_C]: "C", [Qt.Key_D]: "D",
+                               [Qt.Key_N]: "N", [Qt.Key_S]: "S" }
+                const action = root.profiles?.keyboardActions[keys[event.key]] ?? ""
+                if (action) {
+                    root.runKeyboardAction(action)
+                    event.accepted = true
+                }
+            }
+            favorites: root.favorites
+            showParking: root.parkingActive
+            showFavorites: root.profiles?.showFavorites ?? true
+            rasterLayersEnabled: !root.plugins || root.plugins.activeIds.includes("osmand.rastermaps")
+            topographyEnabled: !root.plugins || root.plugins.activeIds.includes("osmand.srtm.paid")
+            wikipediaEnabled: !root.plugins || root.plugins.activeIds.includes("osmand.wikipedia")
+            markers: root.markers
+            osmNotes: root.editingActive ? root.osmNotes : null
+            mediaNotes: root.mediaNotesActive ? root.mediaNotes : null
+            aisReceiver: root.aisActive ? root.aisReceiver : null
+            panoramax: root.panoramaxActive ? root.panoramax : null
+            mapillary: root.mapillaryActive ? root.mapillary : null
+            tracks: root.tracks
+            location: root.location
+            weather: root.weatherActive ? root.weather : null
+            recorder: root.recordingAvailable ? root.recorder : null
+            routePlanner.applicationProfiles: root.profiles
+            measureFrameRate: (deviceWidgets.visible && deviceWidgets.showsFrameRate)
+                || (leftDeviceWidgets.visible && leftDeviceWidgets.showsFrameRate)
+                || (topDeviceWidgets.visible && topDeviceWidgets.showsFrameRate)
+                || (bottomDeviceWidgets.visible && bottomDeviceWidgets.showsFrameRate)
+            measureCameraDistances: (deviceWidgets.visible && deviceWidgets.showsCameraDistances)
+                || (leftDeviceWidgets.visible && leftDeviceWidgets.showsCameraDistances)
+                || (topDeviceWidgets.visible && topDeviceWidgets.showsCameraDistances)
+                || (bottomDeviceWidgets.visible && bottomDeviceWidgets.showsCameraDistances)
+            readonly property bool pickingRoutePoint: routePlanner.state === RoutePlanner.PickStart
+                                                       || routePlanner.state === RoutePlanner.PickDestination
+            property double touchStarted: 0
+            property bool hadTwoTouches: false
+            property bool twoFingerTapCanceled: false
+            property point rulerFirst
+            property point rulerSecond
+
+            function updateTapGesture() {
+                if (firstTouch.active && secondTouch.active)
+                    hadTwoTouches = true
+                if (!hadTwoTouches)
+                    return
+                if (firstTouch.active)
+                    rulerFirst = firstTouch.point.position
+                if (secondTouch.active)
+                    rulerSecond = secondTouch.point.position
+                for (const handler of [firstTouch, secondTouch]) {
+                    if (handler.active && Math.hypot(handler.point.position.x - handler.point.pressPosition.x,
+                                                     handler.point.position.y - handler.point.pressPosition.y)
+                            > Qt.styleHints.startDragDistance)
+                        twoFingerTapCanceled = true
+                }
+            }
+
+            function touchActivityChanged() {
+                if (firstTouch.active || secondTouch.active) {
+                    if (!touchStarted) {
+                        touchStarted = Date.now()
+                        hadTwoTouches = false
+                        twoFingerTapCanceled = false
+                    }
+                    updateTapGesture()
+                    return
+                }
+                if (touchStarted && hadTwoTouches && !twoFingerTapCanceled
+                        && Date.now() - touchStarted < 200 && !root.measuring && !pickingRoutePoint)
+                    measureTwoFingerTap(rulerFirst, rulerSecond)
+                touchStarted = 0
+            }
+
+            onMapPointSelected: location => placePanel.show(location, "", "", false)
+            onAisTargetSelected: (location, details) => {
+                const name = details.name || qsTr("AIS object with MMSI %1").arg(details.mmsi)
+                let description = qsTr("MMSI: %1").arg(details.mmsi)
+                if (details.speed !== undefined)
+                    description += "\n" + qsTr("Speed: %1 kn").arg(details.speed)
+                if (details.course !== undefined)
+                    description += "\n" + qsTr("Course: %1°").arg(details.course)
+                placePanel.show(location, name, description, false)
+            }
+            onTrackWaypointSelected: (fileName, waypoint) => {
+                placePanel.show(waypoint.location, waypoint.name, waypoint.description, false)
+                placePanel.waypointFile = fileName
+                placePanel.trackWaypoint = waypoint
+            }
+            onPanoramaxPictureSelected: id => {
+                const picture = root.panoramax?.pictureDetails(id)
+                if (!picture?.id)
+                    return
+                placePanel.dismiss()
+                panoramaxPicture.picture = picture
+                panoramaxPicture.open()
+            }
+            onMapillaryPictureSelected: id => {
+                const picture = root.mapillary?.pictureDetails(id)
+                if (!picture?.id)
+                    return
+                placePanel.dismiss()
+                mapillaryPicture.picture = picture
+                mapillaryPicture.open()
+            }
+            onMediaNoteSelected: id => {
+                if (!root.mediaNotesActive || root.mediaNotes.details(id).id === undefined)
+                    return
+                placePanel.dismiss()
+                root.pageStack.layers.push(mediaNotesPage, { noteId: id })
+            }
+            onOsmNoteSelected: id => {
+                const note = root.osmNotes?.details(id)
+                if (!note || note.id === undefined)
+                    return
+                placePanel.dismiss()
+                root.pageStack.layers.push(osmNotesPage, { noteId: id })
+            }
+            onPoiSelected: (location, name, category, wikipedia, osmPoi) => {
+                placePanel.show(location, name, category, false)
+                placePanel.wikipedia = wikipedia
+                placePanel.osmPoi = osmPoi
+            }
+            onTransitStopSelected: (location, name, id) => {
+                placePanel.dismiss()
+                root.pageStack.layers.push(transportStopPage, {location, stopName: name, stopId: id})
+            }
+            onOpenedMapsChanged: placePanel.dismiss()
+            onMapsLoadingChanged: {
+                if (!mapsLoading && root.pendingShortcut.length) {
+                    const id = root.pendingShortcut
+                    root.pendingShortcut = ""
+                    root.launchShortcut(id)
+                }
+                if (!mapsLoading && root.pendingGeoLink) {
+                    const target = root.pendingGeoLink
+                    root.pendingGeoLink = null
+                    root.openGeoLink(target)
+                }
+            }
+            onMeasurementPointPicked: coordinates => {
+                if (!root.measuring)
+                    return
+                const index = measurement.selectedIndex
+                switch (measurementPanel.inputMode) {
+                case "move": measurement.movePoint(index, coordinates); break
+                case "before": measurement.addBefore(index, coordinates); break
+                case "after": measurement.addAfter(index, coordinates); break
+                default: measurement.append(coordinates)
+                }
+                measurementPanel.inputMode = "append"
+            }
+
+            Connections {
+                target: map.routePlanner
+                function onRoadAvoidanceFailed(message) { root.showPassiveNotification(message) }
+            }
+
+            Component.onCompleted: {
+                root.applyApplicationProfile()
+                if (root.startupMaps.length)
+                    openMaps(root.startupMaps)
+            }
+
+            DragHandler {
+                id: drag
+
+                target: null
+                onActiveChanged: {
+                    if (active && !pinch.active)
+                        map.beginGesture(centroid.pressPosition)
+                    else if (!pinch.active)
+                        map.endGesture()
+                }
+                onActiveTranslationChanged: {
+                    if (active && !pinch.active && !(firstTouch.active && secondTouch.active))
+                        map.moveGesture(centroid.position)
+                }
+            }
+
+            PointHandler {
+                id: firstTouch
+                acceptedDevices: PointerDevice.TouchScreen
+                target: null
+                onActiveChanged: map.touchActivityChanged()
+                onCanceled: map.twoFingerTapCanceled = true
+                onPointChanged: {
+                    map.updateTapGesture()
+                    pinch.updateTouchGesture()
+                }
+            }
+
+            PointHandler {
+                id: secondTouch
+                acceptedDevices: PointerDevice.TouchScreen
+                target: null
+                onActiveChanged: map.touchActivityChanged()
+                onCanceled: map.twoFingerTapCanceled = true
+                onPointChanged: {
+                    map.updateTapGesture()
+                    pinch.updateTouchGesture()
+                }
+            }
+
+            PinchHandler {
+                id: pinch
+
+                target: null
+                function updateTouchGesture() {
+                    if (!active || !firstTouch.active || !secondTouch.active)
+                        return
+                    const first = firstTouch.point.position
+                    const second = secondTouch.point.position
+                    // Passive handlers receive the samples separately. Use the pair
+                    // from the same event as the active pinch.
+                    if (Math.abs((first.x + second.x) / 2 - centroid.position.x) > 0.01
+                            || Math.abs((first.y + second.y) / 2 - centroid.position.y) > 0.01)
+                        return
+                    map.moveTwoFingerGesture(firstTouch.point.pressPosition, secondTouch.point.pressPosition,
+                                             first, second, activeScale, activeRotation)
+                }
+
+                onActiveChanged: {
+                    if (active) {
+                        map.twoFingerTapCanceled = true
+                        map.beginGesture(centroid.position, false)
+                    } else
+                        map.endGesture()
+                }
+                onUpdated: {
+                    if (!active)
+                        return
+                    if (!firstTouch.active && !secondTouch.active)
+                        map.moveGesture(centroid.position, Math.max(-4, Math.min(4, 1.5 * Math.log2(activeScale))),
+                                        activeRotation)
+                    else
+                        updateTouchGesture()
+                }
+            }
+
+            TapHandler {
+                enabled: !root.measuring && (map.routePlanner.state === RoutePlanner.PickStart
+                         || map.routePlanner.state === RoutePlanner.PickDestination)
+                onTapped: eventPoint => map.chooseRoutePoint(eventPoint.position)
+            }
+
+            TapHandler {
+                enabled: root.measuring && map.mapAvailable
+                onTapped: eventPoint => map.pickMeasurementPoint(eventPoint.position)
+            }
+
+            TapHandler {
+                enabled: !root.measuring && map.mapAvailable
+                         && !map.pickingRoutePoint
+                onLongPressed: {
+                    const selectCenter = root.navigationInfo?.enabled && root.location?.following
+                    map.selectMapPoint(selectCenter ? Qt.point(map.width / 2, map.height / 2) : point.position)
+                }
+                onTapped: eventPoint => {
+                    map.forceActiveFocus()
+                    if (root.navigationInfo?.enabled) {
+                        const hint = root.navigationInfo.requestNavigationHint()
+                        if (hint)
+                            root.showPassiveNotification(hint)
+                    } else {
+                        map.selectPoi(eventPoint.position)
+                    }
+                }
+            }
+
+            TapHandler {
+                enabled: !root.measuring && map.mapAvailable && map.distanceByTap && !map.pickingRoutePoint
+                         && !root.navigationInfo?.enabled
+                exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap
+                onSingleTapped: eventPoint => {
+                    if (!map.hadTwoTouches || eventPoint.device.type !== PointerDevice.TouchScreen)
+                        map.measureTap(eventPoint.position)
+                }
+            }
+
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                enabled: !root.measuring && map.mapAvailable
+                         && map.routePlanner.state !== RoutePlanner.PickStart
+                         && map.routePlanner.state !== RoutePlanner.PickDestination
+                onTapped: eventPoint => map.selectMapPoint(eventPoint.position)
+            }
+
+            WheelHandler {
+                target: null
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: event => {
+                    const delta = event.angleDelta.y / 120
+                    if (delta !== 0)
+                        map.zoomAt(point.position, delta)
+                }
+            }
+        }
+
+        Item {
+            id: ruler
+            objectName: "tapDistanceRuler"
+            anchors.fill: map
+            clip: true
+            visible: map.rulerDistance > 0 && !root.measuring && !map.pickingRoutePoint
+            readonly property color ink: map.rulerNight ? "#e5e5e5" : "#222222"
+            readonly property color outline: map.rulerNight ? "#222222" : "#f7f7f7"
+            readonly property real angle: Math.atan2(map.rulerEnd.y - map.rulerStart.y,
+                                                     map.rulerEnd.x - map.rulerStart.x) * 180 / Math.PI
+
+            Shape {
+                anchors.fill: parent
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: ruler.ink
+                    strokeWidth: 3
+                    strokeStyle: ShapePath.DashLine
+                    dashPattern: [2, 1.5]
+                    startX: map.rulerStart.x
+                    startY: map.rulerStart.y
+                    PathLine { x: map.rulerEnd.x; y: map.rulerEnd.y }
+                }
+            }
+
+            Repeater {
+                model: [map.rulerStart, map.rulerEnd]
+                delegate: Rectangle {
+                    required property point modelData
+                    x: modelData.x - width / 2
+                    y: modelData.y - height / 2
+                    width: 14
+                    height: width
+                    radius: width / 2
+                    color: "transparent"
+                    border.color: ruler.ink
+                    border.width: 2
+                }
+            }
+
+            QQC.Label {
+                objectName: "tapDistanceLabel"
+                x: (map.rulerStart.x + map.rulerEnd.x - width) / 2
+                y: (map.rulerStart.y + map.rulerEnd.y - height) / 2
+                rotation: ruler.angle > 90 ? ruler.angle - 180 : ruler.angle < -90 ? ruler.angle + 180 : ruler.angle
+                color: ruler.ink
+                style: Text.Outline
+                styleColor: ruler.outline
+                font.pixelSize: map.distanceByTapLarge ? 22 : 16
+                font.bold: true
+                text: UnitFormatter.distance(map.rulerDistance,
+                    root.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
+            }
+        }
+
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
+                visible: !map.mapAvailable
+            icon.name: "document-open"
+            text: qsTr("Open an offline map")
+            explanation: qsTr("Download a region or open an existing OsmAnd .obf file.")
+            helpfulAction: root.downloads ? downloadsAction : openMapsAction
+        }
+
+        Kirigami.InlineMessage {
+            id: mapMessage
+            objectName: "mapStatusMessage"
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: Kirigami.Units.largeSpacing
+            visible: text.length > 0
+            type: map.error.length > 0 ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            text: map.error.length > 0 ? map.error : (root.location ? root.location.message : "")
+            Accessible.role: map.error.length > 0 ? Accessible.AlertMessage : Accessible.StaticText
+            Accessible.name: text
+        }
+
+        QQC.Button {
+            objectName: "returnToTravelArticle"
+            anchors.top: mapMessage.visible ? mapMessage.bottom : parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.margins: Kirigami.Units.largeSpacing
+            visible: root.travelReturnContext !== null
+            z: 51
+            text: qsTr("Return to travel article")
+            icon.name: "go-previous"
+            onClicked: {
+                const context = root.travelReturnContext
+                root.travelReturnContext = null
+                placePanel.dismiss()
+                root.pageStack.layers.push(travelGuidePage, {returnContext: context})
+            }
+        }
+
+        QQC.Label {
+            anchors.centerIn: parent
+            visible: root.navigationPointAction !== ""
+            text: "+"
+            font.pixelSize: 36
+            z: 50
+        }
+        RowLayout {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.margins: Kirigami.Units.largeSpacing
+            visible: root.navigationPointAction !== ""
+            z: 50
+            QQC.Button {
+                objectName: "navigationPointCancel"
+                text: qsTr("Cancel")
+                onClicked: root.navigationPointAction = ""
+            }
+            QQC.Button {
+                objectName: "navigationPointConfirm"
+                text: qsTr("Select location")
+                enabled: root.navigationPointAction === "add.favorite" || root.navigationPointAction === "add.marker"
+                         || root.navigationPointAction === "gpx.add"
+                         || (!map.routePlanner.guiding && !map.routePlanner.guidancePaused
+                         && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
+                         )
+                onClicked: root.applyNavigationPoint()
+            }
+        }
+
+        Rectangle {
+            anchors.right: parent.right
+            anchors.bottom: placePanel.visible ? placePanel.top
+                : routePanel.visible ? routePanel.top : parent.bottom
+            anchors.margins: Kirigami.Units.largeSpacing
+            width: zoomControls.implicitWidth
+            height: zoomControls.implicitHeight
+            color: Kirigami.Theme.backgroundColor
+            radius: Kirigami.Units.cornerRadius
+            visible: map.mapAvailable
+
+            ColumnLayout {
+                id: zoomControls
+
+                spacing: 0
+                QQC.Label {
+                    objectName: "linkedSpeedLimit"
+                    visible: text.length > 0 && !placePanel.visible
+                        && (!root.profiles || root.profiles.widgets.some(widget =>
+                                widget.id === "speedLimit" && widget.enabled))
+                    Layout.alignment: Qt.AlignHCenter
+                    padding: Kirigami.Units.smallSpacing
+                    text: map.linkedSpeedLimit
+                    Accessible.name: qsTr("Speed limit: %1").arg(text)
+                }
+                QQC.ToolButton {
+                    id: quickActionsButton
+                    objectName: "quickActionsButton"
+                    visible: (root.profiles?.quickActionsEnabled ?? false)
+                        || (root.pluginPackages?.quickActions.length ?? 0) > 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+                    text: "⋯"
+                    Accessible.name: qsTr("Quick actions")
+                    onClicked: {
+                        if (quickActionsMenu.opened) {
+                            quickActionsMenu.visible = false
+                        } else {
+                            quickActionsMenu.anchorPosition = quickActionsButton.mapToItem(
+                                root.contentItem, quickActionsButton.width, 0)
+                            quickActionsMenu.visible = true
+                            quickActionsMenu.forceActiveFocus()
+                        }
+                    }
+                }
+                Rectangle {
+                    id: quickActionsMenu
+                    objectName: "quickActionsMenu"
+                    parent: root.contentItem
+                    property point anchorPosition
+                    readonly property bool opened: visible
+                    readonly property Item contentItem: actionList
+                    visible: false
+                    z: 100
+                    x: Math.max(0, anchorPosition.x - width)
+                    y: Math.max(0, anchorPosition.y - height)
+                    width: Math.min(map.width, Kirigami.Units.gridUnit * 13)
+                    height: Math.min(actionList.implicitHeight, Math.max(anchorPosition.y, width))
+                    color: Kirigami.Theme.backgroundColor
+                    border.color: Kirigami.Theme.disabledTextColor
+                    radius: Kirigami.Units.cornerRadius
+                    Keys.onEscapePressed: visible = false
+
+                    QQC.ScrollView {
+                        anchors.fill: parent
+                        clip: true
+                        contentWidth: availableWidth
+                        Column {
+                            id: actionList
+                            width: parent.width
+                            Repeater {
+                                model: (root.profiles?.quickActionsEnabled ? root.profiles.quickActions : [])
+                                    .map(id => ({key: id, type: id, name: ""})).concat(root.pluginPackages?.quickActions ?? [])
+                                delegate: QQC.ItemDelegate {
+                                    required property var modelData
+                                    width: actionList.width
+                                    objectName: "quickActionRun-" + modelData.key
+                                    text: modelData.name || root.quickActionRunName(modelData.type)
+                                    enabled: root.quickActionEnabled(modelData.type)
+                                    onClicked: {
+                                        quickActionsMenu.visible = false
+                                        root.runQuickAction(modelData.type, modelData.confirmStop ?? false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                QQC.ToolButton {
+                    objectName: "clearTransitLine"
+                    visible: map.transitLineVisible
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+                    text: "×"
+                    Accessible.name: qsTr("Dismiss transport line")
+                    onClicked: map.clearTransitLine()
+                }
+                QQC.Control {
+                    id: compass
+                    objectName: "mapCompass"
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+                    focusPolicy: Qt.StrongFocus
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Map orientation")
+                    Accessible.onPressAction: orientationMenu.open()
+                    Keys.onSpacePressed: orientationMenu.open()
+                    Keys.onReturnPressed: orientationMenu.open()
+
+                    contentItem: QQC.Label {
+                        text: "↑"
+                        rotation: -map.azimuth
+                        color: Kirigami.Theme.textColor
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
+                        font.bold: true
+                    }
+
+                    TapHandler {
+                        exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap
+                        onSingleTapped: {
+                            if (map.orientation === MapView.NorthUp)
+                                root.showPassiveNotification(qsTr("Touch and hold to change orientation mode"))
+                            else
+                                map.resetRotation()
+                        }
+                        onDoubleTapped: map.cycleOrientation()
+                        onLongPressed: orientationMenu.open()
+                    }
+
+                    QQC.Menu {
+                        id: orientationMenu
+                        title: qsTr("Map orientation")
+
+                        Instantiator {
+                            model: root.orientationModes
+                            delegate: QQC.MenuItem {
+                                required property var modelData
+                                objectName: "orientation" + modelData.mode
+                                text: modelData.name
+                                checkable: true
+                                checked: map.orientation === modelData.mode
+                                onTriggered: map.orientation = modelData.mode
+                            }
+                            onObjectAdded: (index, object) => orientationMenu.insertItem(index, object)
+                            onObjectRemoved: (index, object) => orientationMenu.removeItem(object)
+                        }
+                    }
+                }
+                QQC.ToolButton {
+                    objectName: "mapTilt"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+                    text: map.elevation === 90 ? "3D" : "2D"
+                    Accessible.name: map.elevation === 90 ? qsTr("Switch to 3D map") : qsTr("Switch to 2D map")
+                    onClicked: map.toggleTilt()
+                }
+                ZoomButton { step: 1 }
+                ZoomButton { step: -1 }
+                QQC.ToolButton {
+                    objectName: "myLocation"
+                    visible: root.location !== null
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+                    text: "⊙"
+                    font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
+                    Accessible.name: qsTr("My location")
+                    checked: root.location !== null && root.location.following
+                    onClicked: {
+                        if (root.navigationInfo?.enabled)
+                            accessibleLocationDialog.open()
+                        else
+                            root.location.recenter()
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            id: coordinateWidgets
+            anchors.top: mapMessage.visible ? mapMessage.bottom : parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: Kirigami.Units.largeSpacing
+            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+
+            Repeater {
+                model: root.profiles?.widgets.filter(widget =>
+                    widget.enabled && widget.panel === "coordinates") ?? []
+                delegate: QQC.Button {
+                    id: coordinateButton
+                    required property var modelData
+                    readonly property bool currentLocation: modelData.id === "coordinates_current_location"
+                    readonly property var coordinate: root.location?.coordinate
+                    readonly property bool hasCoordinates: !currentLocation || !!coordinate?.isValid
+                    readonly property point location: !currentLocation ? map.center : hasCoordinates
+                        ? Qt.point(coordinate.longitude, coordinate.latitude) : Qt.point(0, 0)
+                    readonly property string formatId: modelData.format || root.profiles.coordinateFormatIds[0]
+                    readonly property string formatted: hasCoordinates
+                        ? root.profiles.formatCoordinates(formatId, location) : ""
+
+                    objectName: "mapWidget-" + modelData.id
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.maximumWidth: coordinateWidgets.width
+                    visible: !currentLocation || !!root.location
+                    enabled: formatted.length > 0
+                    text: hasCoordinates ? (formatted || "—") : qsTr("Searching for GPS…")
+                    Accessible.name: qsTr("%1: %2").arg(modelData.label).arg(text)
+                    onClicked: {
+                        map.copyCoordinates(location, formatted)
+                        root.showPassiveNotification(qsTr("Copied to clipboard"))
+                    }
+
+                    contentItem: QQC.Label {
+                        text: coordinateButton.text
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+        }
+
+        function startCoordinateUpdates() {
+            if (root.location && root.profiles?.widgets.some(widget =>
+                widget.enabled && widget.id === "coordinates_current_location"))
+                root.location.startUpdates()
+        }
+        Component.onCompleted: startCoordinateUpdates()
+
+        Connections {
+            target: root.profiles
+            function onWidgetsChanged() { page.startCoordinateUpdates() }
+        }
+
+        RadiusRuler {
+            anchors.fill: map
+            mapView: map
+            profiles: root.profiles
+            location: root.location
+            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+                && (root.profiles?.widgets.some(widget => widget.id === "radius_ruler" && widget.enabled) ?? false)
+        }
+
+        ColumnLayout {
+            id: markerWidgets
+            anchors.top: coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.right: parent.right
+            anchors.margins: Kirigami.Units.largeSpacing
+            readonly property var entries: root.markers?.sideMarkers ?? []
+            readonly property var widgets: root.profiles?.widgets.filter(widget => widget.enabled && widget.panel === "markers") ?? []
+            property double now: Date.now()
+            Timer {
+                interval: 1000
+                running: markerWidgets.visible
+                repeat: true
+                onTriggered: markerWidgets.now = Date.now()
+            }
+            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+                && entries.length > 0 && widgets.length > 0
+            Repeater {
+                model: markerWidgets.widgets
+                delegate: QQC.Button {
+                    required property var modelData
+                    readonly property int markerIndex: modelData.id === "side_marker_1" ? 0 : 1
+                    readonly property var marker: markerWidgets.entries[markerIndex]
+                    readonly property var coordinate: root.location?.coordinate
+                    readonly property point origin: coordinate?.isValid
+                        ? Qt.point(coordinate.longitude, coordinate.latitude) : map.center
+                    readonly property real averageSpeed: {
+                        const fix = root.location?.coordinate
+                        return root.location?.averageSpeed(markerWidgets.now) ?? NaN
+                    }
+                    objectName: "mapWidget-" + modelData.id
+                    Layout.alignment: Qt.AlignRight
+                    visible: !!marker
+                    text: !marker ? "" : modelData.markerMode === "eta" ? qsTr("ETA · %1").arg((coordinate?.isValid ? root.markers.sideMarkerEta(markerIndex, origin, averageSpeed, markerWidgets.now) : "") || "—")
+                        : qsTr("%1 · %2").arg(marker.name).arg(root.markers.sideMarkerDistance(markerIndex, origin, root.profiles.distanceUnit))
+                    onClicked: {
+                        if (modelData.markerClick === "location")
+                            map.showLinkedPlace(marker.location, 15)
+                        else
+                            root.profiles.setMarkerWidgetOption(modelData.id, "mode", modelData.markerMode === "distance" ? "eta" : "distance")
+                    }
+                }
+            }
+        }
+
+        SolarWidgetPanel {
+            id: solarWidgets
+            anchors.top: markerWidgets.visible ? markerWidgets.bottom : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.right: parent.right
+            anchors.margins: Kirigami.Units.largeSpacing
+            profiles: root.profiles
+            mapCenter: map.center
+            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+                && widgets.length > 0
+        }
+
+        DeviceWidgetPanel {
+            id: deviceWidgets
+            anchors.top: solarWidgets.visible ? solarWidgets.bottom
+                : markerWidgets.visible ? markerWidgets.bottom
+                : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.right: parent.right
+            anchors.margins: Kirigami.Units.largeSpacing
+            battery: root.deviceBattery
+            satellites: root.satelliteStatus
+            averageSpeed: root.averageSpeed
+            cyclingSensor: root.cyclingSensor
+            runningSensor: root.runningSensor
+            profiles: root.profiles
+            mapView: map
+            recorder: root.recorder
+            onRecordingRequested: recordingDialog.open()
+            widgets: root.profiles?.widgets.filter(widget => widget.enabled
+                && ((widget.panel === "device" && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
+                     || (root.recordingActive && root.recorder !== null && widget.panel === "recording")
+                     || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
+            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+                && widgets.length > 0
+        }
+
+        component PlacedDeviceWidgets: DeviceWidgetPanel {
+            required property string placement
+            battery: root.deviceBattery
+            satellites: root.satelliteStatus
+            averageSpeed: root.averageSpeed
+            cyclingSensor: root.cyclingSensor
+            runningSensor: root.runningSensor
+            profiles: root.profiles
+            mapView: map
+            recorder: root.recorder
+            onRecordingRequested: recordingDialog.open()
+            widgets: root.profiles?.widgets.filter(widget => widget.enabled && widget.placement === placement
+                && (widget.panel === "device" || (root.developmentActive && widget.panel === "development"))) ?? []
+            visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
+                && widgets.length > 0
+        }
+
+        PlacedDeviceWidgets {
+            id: leftDeviceWidgets
+            placement: "left"
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: Kirigami.Units.largeSpacing
+        }
+        PlacedDeviceWidgets {
+            id: topDeviceWidgets
+            placement: "top"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.margins: Kirigami.Units.largeSpacing
+        }
+        PlacedDeviceWidgets {
+            id: bottomDeviceWidgets
+            placement: "bottom"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.margins: Kirigami.Units.largeSpacing
+        }
+
+        ColumnLayout {
+            id: vehicleWidgets
+            anchors.top: deviceWidgets.visible ? deviceWidgets.bottom : solarWidgets.visible ? solarWidgets.bottom
+                : markerWidgets.visible ? markerWidgets.bottom
+                : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.right: parent.right
+            anchors.margins: Kirigami.Units.largeSpacing
+            visible: root.vehicleMetricsActive && map.mapAvailable && map.error.length === 0
+                && !placePanel.visible && !root.measuring && metrics.length > 0
+            readonly property var metrics: root.profiles?.widgets.filter(widget =>
+                widget.enabled && widget.panel === "obd") ?? []
+
+            Repeater {
+                model: vehicleWidgets.metrics
+                delegate: QQC.Label {
+                    required property var modelData
+                    objectName: "mapWidget-" + modelData.id
+                    Layout.alignment: Qt.AlignRight
+                    readonly property bool speedWidget: modelData.id === "obd_speed"
+                    readonly property int reading: speedWidget
+                        ? root.obd2Adapter?.speedKmh ?? -1 : root.obd2Adapter?.engineRpm ?? -1
+                    text: reading < 0 ? "—" : speedWidget
+                        ? UnitFormatter.speed(reading / 3.6,
+                            root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour, true)
+                        : qsTr("%1 rpm").arg(reading)
+                    padding: Kirigami.Units.smallSpacing
+                    Accessible.name: qsTr("%1: %2").arg(modelData.label).arg(text)
+                    background: Rectangle {
+                        color: Kirigami.Theme.backgroundColor
+                        radius: Kirigami.Units.cornerRadius
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            id: locationWidgets
+            anchors.top: vehicleWidgets.visible ? vehicleWidgets.bottom
+                : deviceWidgets.visible ? deviceWidgets.bottom
+                : solarWidgets.visible ? solarWidgets.bottom
+                : markerWidgets.visible ? markerWidgets.bottom
+                : coordinateWidgets.visible && coordinateWidgets.height > 0 ? coordinateWidgets.bottom : parent.top
+            anchors.right: parent.right
+            anchors.margins: Kirigami.Units.largeSpacing
+            visible: map.mapAvailable && !!root.location && !placePanel.visible
+                && map.error.length === 0 && root.location.message.length === 0
+
+            readonly property var coordinate: root.location?.coordinate
+            readonly property var target: map.routePlanner.nextTarget.isValid
+                ? map.routePlanner.nextTarget : root.markers?.firstActiveLocation
+            readonly property var values: ({
+                speed: !map.routePlanner.guiding && root.location
+                    ? UnitFormatter.speed(root.location.displaySpeed,
+                                          root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour,
+                                          map.routePlanner.fastProfile) : "",
+                altitude: coordinate?.isValid
+                    ? UnitFormatter.altitude(coordinate.altitude,
+                                             root.profiles?.altitudeUnit ?? UnitFormatter.Meters) : "",
+                trueBearing: bearingText()
+            })
+
+            function bearingText(): string {
+                if (!coordinate?.isValid || !target?.isValid)
+                    return ""
+                const bearing = coordinate.azimuthTo(target)
+                return UnitFormatter.azimuth(Math.trunc(bearing > 180 ? bearing - 360 : bearing),
+                                             root.profiles?.angleUnit ?? UnitFormatter.SignedDegrees)
+            }
+
+            Repeater {
+                model: root.profiles?.widgets.filter(widget =>
+                    widget.enabled && (widget.panel === "location" || widget.id === "speed")) ?? []
+                delegate: QQC.Label {
+                    required property var modelData
+                    objectName: "mapWidget-" + modelData.id
+                    Layout.alignment: Qt.AlignRight
+                    visible: text.length > 0
+                    text: locationWidgets.values[modelData.id] ?? ""
+                    padding: Kirigami.Units.smallSpacing
+                    Accessible.name: qsTr("%1: %2").arg(modelData.label).arg(text)
+                    background: Rectangle {
+                        color: Kirigami.Theme.backgroundColor
+                        radius: Kirigami.Units.cornerRadius
+                    }
+                }
+            }
+        }
+
+        RoutePanel {
+            id: routePanel
+            widgets: root.profiles?.widgets ?? []
+
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)
+            planner: map.routePlanner
+            location: root.location
+            simulating: map.simulateNavigation && map.routePlanner.guiding
+            visible: !root.measuring && !placePanel.visible
+                     && (map.routePlanner.state !== RoutePlanner.Idle || map.routePlanner.resumePending)
+            onDirectionsRequested: {
+                if (map.routePlanner.publicTransport && map.transitLineVisible)
+                    map.showTransitRoute()
+                root.pageStack.layers.push(directionsPage)
+            }
+            onStopsRequested: root.pageStack.layers.push(routeStopsPage)
+            onOptionsRequested: root.pageStack.layers.push(routeOptionsPage)
+            onShowTransitRequested: map.showTransitRoute()
+            onFindParkingRequested: {
+                map.routePlanner.continueAfterArrival()
+                map.search.browseAddresses(MapSearch.Everywhere)
+                map.search.query = ""
+                map.search.selectCategory("parking")
+                root.pageStack.layers.push(searchPage)
+            }
+        }
+
+        MeasureRoutePanel {
+            id: measurementPanel
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)
+            visible: root.measuring
+            editor: measurement
+            profiles: root.profiles
+            canSave: root.tracks !== null
+            canNavigate: map.mapName.length > 0 && measurement.paths.length === 1
+            suggestedName: Qt.formatDateTime(new Date(), "yyyy-MM-dd hh-mm")
+            onCloseRequested: root.stopMeasurement()
+            onNavigateRequested: {
+                if (map.navigateMeasurement(measurement))
+                    root.stopMeasurement()
+            }
+            onSaveRequested: name => {
+                const error = map.saveMeasurement(measurement, name)
+                if (error.length)
+                    showSaveError(error)
+                else
+                    finishSaving()
+            }
+        }
+
+        PlacePanel {
+            id: placePanel
+
+            mapZoom: Math.round(map.zoom)
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)
+            favoritesAvailable: root.favorites !== null
+            markersAvailable: root.markers !== null
+            parkingAvailable: root.parkingActive
+            audioNoteAvailable: root.mediaNotesActive && root.mediaCapture !== null
+            trackWaypointsAvailable: (root.tracks?.count ?? 0) > 0 || waypointDialog.recordingAvailable
+            osmNotesAvailable: root.editingActive && root.osmNotes !== null
+            osmPoiEditsAvailable: root.editingActive && root.osmPoiEdits !== null
+            parkedHere: root.parkingActive && root.favorites?.parking.location === location
+            parkingReminderAvailable: parkedHere
+                && !isNaN(root.favorites?.parking.pickup?.getTime())
+            parkingDetails: {
+                const parking = root.favorites?.parking
+                if (!parkedHere || !parking)
+                    return ""
+                if (parking.pickup && !isNaN(parking.pickup.getTime())) {
+                    const difference = parking.pickup.getTime() - parkingNow
+                    const minutes = Math.ceil(Math.abs(difference) / 60000)
+                    const status = difference < 0
+                        ? qsTr("%1 min overdue").arg(minutes)
+                        : qsTr("%1 min left").arg(minutes)
+                    return qsTr("Pick up by %1 · %2")
+                        .arg(Qt.formatDateTime(parking.pickup, Locale.ShortFormat)).arg(status)
+                }
+                return qsTr("No time limit")
+            }
+            routeStopsAvailable: !map.routePlanner.guiding && !map.routePlanner.followingTrack && !map.routePlanner.publicTransport
+                && (map.routePlanner.state === RoutePlanner.Ready || map.routePlanner.state === RoutePlanner.Failed)
+            roadAvoidanceAvailable: map.routePlanner.canAvoidRoad
+            measurementAvailable: !map.routePlanner.guiding
+            profiles: root.profiles
+            onWikipediaRequested: root.openWikipedia(location, placeName, osmPoi.wikipedia ?? "")
+            onMeasureRequested: root.startMeasurement(location)
+            onClosed: map.clearSelectedPlace()
+            onCopyRequested: formatted => map.copyCoordinates(location, formatted)
+            onFavoriteRequested: {
+                addFavorite.location = location
+                favoriteName.text = placeName
+                favoriteGroup.clear()
+                favoriteDescription.clear()
+                favoriteAddress.clear()
+                favoriteColor.clear()
+                favoriteIcon.clear()
+                favoriteShape.currentIndex = 0
+                favoriteError.visible = false
+                addFavorite.open()
+            }
+            onParkingRequested: parkingDialog.showFor(location, parkedHere)
+            onParkingReminderRequested: parkingReminderExport.openForParking()
+            onTrackWaypointRequested: waypointDialog.showFor(location, placeName, detail, waypointFile, trackWaypoint)
+            onAudioNoteRequested: {
+                mediaCaptureDialog.mode = MediaCaptureDialog.Audio
+                mediaCaptureDialog.location = location
+                mediaCaptureDialog.open()
+            }
+            onPhotoNoteRequested: {
+                mediaCaptureDialog.mode = MediaCaptureDialog.Photo
+                mediaCaptureDialog.location = location
+                mediaCaptureDialog.open()
+            }
+            onVideoNoteRequested: {
+                mediaCaptureDialog.mode = MediaCaptureDialog.Video
+                mediaCaptureDialog.location = location
+                mediaCaptureDialog.open()
+            }
+            onOsmNoteRequested: {
+                newOsmNote.location = location
+                osmNoteText.clear()
+                newOsmNote.open()
+            }
+            onOsmPoiRequested: {
+                const draft = osmPoi.id ? root.osmPoiEdits.draft(osmPoi.id) : ({})
+                poiEditor.showFor(Object.assign({location}, osmPoi, draft))
+            }
+            onOsmPoiDeletionRequested: {
+                deleteOsmPoi.source = Object.assign({location}, osmPoi)
+                deleteOsmPoi.open()
+            }
+            onMarkerRequested: {
+                if (root.markers.add(placeName, location))
+                    dismiss()
+                else
+                    root.showPassiveNotification(root.markers.error)
+            }
+            onDirectionsFromRequested: {
+                map.routePlanner.beginFrom(location)
+                dismiss()
+            }
+            onDirectionsToRequested: {
+                map.routeToPlace(location)
+                dismiss()
+            }
+            onRouteStopPositionRequested: (location, position) => {
+                if (map.routePlanner.insertStop(location, position))
+                    dismiss()
+            }
+            onAvoidRoadRequested: {
+                map.avoidRoadAtPlace(location)
+                dismiss()
+            }
+        }
+    }
+
+    TrackWaypointDialog {
+        id: waypointDialog
+        tracks: root.tracks
+        recorder: root.recordingAvailable ? root.recorder : null
+        onSaved: fileName => {
+            if (editing) {
+                placePanel.dismiss()
+            } else {
+                root.showPassiveNotification(fileName ? qsTr("Waypoint saved to %1").arg(fileName)
+                    : qsTr("Waypoint saved to the current recording"))
+            }
+        }
+    }
+}

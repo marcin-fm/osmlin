@@ -1,0 +1,29 @@
+diff --git a/include/OsmAndCore/GpxDocument.h b/include/OsmAndCore/GpxDocument.h
+--- a/include/OsmAndCore/GpxDocument.h
++++ b/include/OsmAndCore/GpxDocument.h
+@@ -173,5 +173,6 @@ namespace OsmAnd
+             QString iconName;
+             QString backgroundType;
+             QList< Ref<WptPt> > points;
+             ColorARGB color;
++            bool hidden = false;
+         };
+diff --git a/src/GpxDocument.cpp b/src/GpxDocument.cpp
+--- a/src/GpxDocument.cpp
++++ b/src/GpxDocument.cpp
+@@ -195,5 +195,7 @@ bool OsmAnd::GpxDocument::saveTo(QXmlStreamWriter& xmlWriter, const QString& file
+             attrsExt->attributes["color"] = pointsGroup->color.toString();
+             attrsExt->attributes["icon"] = pointsGroup->iconName;
+             attrsExt->attributes["background"] = pointsGroup->backgroundType;
++            if (pointsGroup->hidden)
++                attrsExt->attributes["hidden"] = QStringLiteral("true");
+             pointsGroupsExt->subextensions.append(attrsExt);
+         }
+@@ -616,6 +618,7 @@ std::shared_ptr<OsmAnd::GpxDocument::PointsGroup> OsmAnd::GpxDocument::parsePointsG
+     category->name = parser.attributes().value(QStringLiteral(""), QStringLiteral("name")).toString();
+     category->color = Utilities::parseColor(parser.attributes().value(QStringLiteral(""), QStringLiteral("color")).toString(), ColorARGB());
+     category->iconName = parser.attributes().value(QStringLiteral(""), QStringLiteral("icon")).toString();
+     category->backgroundType = parser.attributes().value(QStringLiteral(""), QStringLiteral("background")).toString();
++    category->hidden = parser.attributes().value(QStringLiteral(""), QStringLiteral("hidden")) == QLatin1String("true");
+     return category;
+ }

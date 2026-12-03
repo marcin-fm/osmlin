@@ -1,0 +1,116 @@
+--- a/src/GpxDocument.cpp
++++ b/src/GpxDocument.cpp
+@@ -629,8 +629,9 @@
+ {
+     QXmlStreamReader::TokenType tok;
+     QString text;
+-    while ((tok = xmlReader.readNext()) != QXmlStreamReader::TokenType::EndDocument)
++    while (!xmlReader.atEnd())
+     {
++        tok = xmlReader.readNext();
+         if (tok == QXmlStreamReader::TokenType::EndElement && xmlReader.name().toString() == key)
+         {
+             break;
+@@ -707,8 +708,9 @@
+     QString text;
+     QString prefix;
+     QMap<QString, QString> result;
+-    while ((tok = xmlReader.readNext()) != QXmlStreamReader::TokenType::EndDocument)
++    while (!xmlReader.atEnd())
+     {
++        tok = xmlReader.readNext();
+         if (tok == QXmlStreamReader::TokenType::EndElement)
+         {
+             QString tag = xmlReader.name().toString();
+@@ -1101,7 +1103,7 @@
+                         for (int i = 0; i < pointsArr.size(); i++)
+                         {
+                             QStringList pointAttrs = pointsArr[i].split(",");
+-                            int arrLength = pointsArr.length();
++                            int arrLength = pointAttrs.length();
+                             if (arrLength > 1)
+                             {
+                                 const auto wptPt = std::make_shared<WptPt>();
+@@ -1224,8 +1226,9 @@
+ 
+             if (tag == QStringLiteral("metadata"))
+             {
+-                std::shared_ptr<GpxExtensions> pop = parserState.pop();
+-                assert(std::dynamic_pointer_cast<Metadata>(pop) != nullptr);
++                if (!std::dynamic_pointer_cast<Metadata>(parse))
++                    return nullptr;
++                parserState.pop();
+             }
+             else if (tag == QStringLiteral("author"))
+             {
+@@ -1247,49 +1250,37 @@
+                 if (auto bounds = std::dynamic_pointer_cast<Bounds>(parse))
+                     parserState.pop();
+             }
+-            else if (tag == QStringLiteral("trkpt"))
++            else if (tag == QStringLiteral("trkpt") || tag == QStringLiteral("wpt")
++                || tag == QStringLiteral("rtept") || tag == QStringLiteral("rpt"))
+             {
+-                std::shared_ptr<GpxExtensions> pop = parserState.pop();
+-                assert(std::dynamic_pointer_cast<WptPt>(pop) != nullptr);
+-            }
+-            else if (tag == QStringLiteral("wpt"))
+-            {
+-                std::shared_ptr<GpxExtensions> pop = parserState.pop();
+-                assert(std::dynamic_pointer_cast<WptPt>(pop) != nullptr);
+-            }
+-            else if (tag == QStringLiteral("rtept"))
+-            {
+-                std::shared_ptr<GpxExtensions> pop = parserState.pop();
+-                assert(std::dynamic_pointer_cast<WptPt>(pop) != nullptr);
++                if (!std::dynamic_pointer_cast<WptPt>(parse))
++                    return nullptr;
++                parserState.pop();
+             }
+             else if (tag == QStringLiteral("trk"))
+             {
+-                std::shared_ptr<GpxExtensions> pop = parserState.pop();
+-                assert(std::dynamic_pointer_cast<Track>(pop) != nullptr);
++                if (!std::dynamic_pointer_cast<Track>(parse))
++                    return nullptr;
++                parserState.pop();
+             }
+             else if (tag == QStringLiteral("rte"))
+             {
+-                std::shared_ptr<GpxExtensions> pop = parserState.pop();
+-                assert(std::dynamic_pointer_cast<Route>(pop) != nullptr);
++                if (!std::dynamic_pointer_cast<Route>(parse))
++                    return nullptr;
++                parserState.pop();
+             }
+             else if (tag == QStringLiteral("trkseg"))
+             {
+-                std::shared_ptr<GpxExtensions> pop = parserState.pop();
+-                if (auto segment = std::dynamic_pointer_cast<TrkSegment>(pop))
+-                {
+-                    segment->routeSegments = routeSegments;
+-                    segment->routeTypes = routeTypes;
+-                    routeSegments.clear();
+-                    routeTypes.clear();
+-                    if (firstSegment == nullptr)
+-                        firstSegment = segment;
+-                }
+-                assert(std::dynamic_pointer_cast<TrkSegment>(pop) != nullptr);
+-            }
+-            else if (tag == QStringLiteral("rpt"))
+-            {
+-                std::shared_ptr<GpxExtensions> pop = parserState.pop();
+-                assert(std::dynamic_pointer_cast<WptPt>(pop) != nullptr);
++                auto segment = std::dynamic_pointer_cast<TrkSegment>(parse);
++                if (!segment)
++                    return nullptr;
++                parserState.pop();
++                segment->routeSegments = routeSegments;
++                segment->routeTypes = routeTypes;
++                routeSegments.clear();
++                routeTypes.clear();
++                if (firstSegment == nullptr)
++                    firstSegment = segment;
+             }
+         }
+     }

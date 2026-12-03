@@ -1,0 +1,16 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -198,4 +198,4 @@
+ )
+ 
+-if (CMAKE_TARGET_OS STREQUAL "ios")
++if (CMAKE_TARGET_OS STREQUAL "ios" OR CMAKE_TARGET_OS STREQUAL "linux")
+ 	set(legacy_sources
+@@ -374,5 +374,6 @@
+ )
+ set(merged_link_libs_public
++	expat_static
+ 	skia_static
+ 	protobuf_static
+ 	gdal_static

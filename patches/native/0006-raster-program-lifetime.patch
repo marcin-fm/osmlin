@@ -1,0 +1,17 @@
+diff --git a/src/Map/OpenGL/AtlasMapRendererMapLayersStage_OpenGL.cpp b/src/Map/OpenGL/AtlasMapRendererMapLayersStage_OpenGL.cpp
+--- a/src/Map/OpenGL/AtlasMapRendererMapLayersStage_OpenGL.cpp
++++ b/src/Map/OpenGL/AtlasMapRendererMapLayersStage_OpenGL.cpp
+@@ -3058,8 +3058,11 @@ void OsmAnd::AtlasMapRendererMapLayersStage_OpenGL::initializeRasterTile()
+         for (int programFeatures = 0; programFeatures <= RenderingFeatures::All; programFeatures++)
+         {
+             auto& rasterTileVAO = _rasterTileVAOs[numberOfLayersInBatch][programFeatures];
+-            const auto& rasterLayerTileProgram =
+-                constOf(_rasterLayerTilePrograms)[numberOfLayersInBatch][programFeatures];
++            // Qt's const QMap::operator[] returns a value. Indexing that temporary
++            // vector leaves a dangling program reference after the statement.
++            const auto programs = _rasterLayerTilePrograms.constFind(numberOfLayersInBatch);
++            assert(programs != _rasterLayerTilePrograms.cend());
++            const auto& rasterLayerTileProgram = programs.value().at(programFeatures);
+ 
+             rasterTileVAO = gpuAPI->allocateUninitializedVAO();
+ 

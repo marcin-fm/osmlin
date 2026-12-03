@@ -1,0 +1,423 @@
+#include "MapSession.h"
+#include "settings/ApplicationProfiles.h"
+#include "offline-maps/MapCatalog.h"
+#include "MapView.h"
+
+#include <QFileInfo>
+#include <QScopedValueRollback>
+#include <QSettings>
+
+#include <cmath>
+
+MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfiles *profiles,
+                       OnlineRasterSources *onlineRasterSources)
+    : m_map(map), m_settings(settings),
+      m_orientationProfile(profiles ? profiles->active() : QStringLiteral("default"))
+{
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setInterval(350);
+    connect(&m_map, &MapView::viewportChanged, &m_saveTimer, qOverload<>(&QTimer::start));
+    connect(&m_map, &MapView::openedMapsChanged, &m_saveTimer, qOverload<>(&QTimer::start));
+    connect(&m_saveTimer, &QTimer::timeout, this, &MapSession::save);
+    const auto appearanceKey = [profiles] {
+        return QStringLiteral("map/appearance/") + (profiles ? profiles->active() : QStringLiteral("default")) + u'/';
+    };
+    const auto restoreDownloadedRegions = [this, appearanceKey] {
+        m_map.setShowDownloadedRegions(m_settings.value(
+            appearanceKey() + QStringLiteral("showDownloadedRegions"), true).toBool());
+    };
+    restoreDownloadedRegions();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreDownloadedRegions);
+    connect(&m_map, &MapView::showDownloadedRegionsChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("showDownloadedRegions"),
+                            m_map.showDownloadedRegions());
+    });
+    const auto restorePalette = [this, appearanceKey, profiles] {
+        const auto profile = profiles ? profiles->active() : QStringLiteral("default");
+        const auto defaultPalette = profile == QLatin1String("car") || profile == QLatin1String("bicycle")
+            ? MapView::Automatic : MapView::Day;
+        const auto legacy = m_settings.value(QStringLiteral("map/palette"), int(defaultPalette));
+        bool valid;
+        const auto mode = m_settings.value(appearanceKey() + QStringLiteral("palette"), legacy).toInt(&valid);
+        m_map.setPalette(valid && mode >= MapView::Day && mode <= MapView::LightSensor
+            ? MapView::Palette(mode) : defaultPalette);
+    };
+    restorePalette();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restorePalette);
+    connect(&m_map, &MapView::paletteChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("palette"), int(m_map.palette()));
+    });
+    const auto restoreAppearance = [this, appearanceKey, profiles] {
+        const auto key = appearanceKey();
+        const auto profile = profiles ? profiles->active() : QStringLiteral("default");
+        const auto defaultStyle = profile == QLatin1String("boat") ? QStringLiteral("nautical")
+            : profile == QLatin1String("ski") ? QStringLiteral("skimap") : QStringLiteral("default");
+        if (!m_map.setMapAppearance(m_settings.value(key + QStringLiteral("style"), defaultStyle).toString(),
+                                     m_settings.value(key + QStringLiteral("magnifier"), 100).toInt(),
+                                     m_settings.value(key + QStringLiteral("textScale"), 100).toInt()))
+            m_map.setMapAppearance(defaultStyle, 100, 100);
+    };
+    restoreAppearance();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreAppearance);
+    connect(&m_map, &MapView::mapAppearanceChanged, this, [this, appearanceKey] {
+        const auto key = appearanceKey();
+        m_settings.setValue(key + QStringLiteral("style"), m_map.mapStyle());
+        m_settings.setValue(key + QStringLiteral("magnifier"), m_map.mapMagnifier());
+        m_settings.setValue(key + QStringLiteral("textScale"), m_map.mapTextScale());
+    });
+    const auto restoreLabels = [this, appearanceKey] {
+        auto language = m_settings.value(appearanceKey() + QStringLiteral("labelLanguage")).toString();
+        if (!MapLabelPreferences::supports(language))
+            language.clear();
+        const auto transliterateKey = QStringLiteral("map/transliterateLabels");
+        m_map.restoreMapLabelPreferences({
+            language,
+            m_settings.value(transliterateKey, language == QLatin1String("en")).toBool(),
+            m_settings.value(QStringLiteral("map/showLocalLabels"), false).toBool()
+        }, m_settings.contains(transliterateKey));
+    };
+    restoreLabels();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreLabels);
+    connect(&m_map, &MapView::mapLabelPreferencesApplied, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("labelLanguage"), m_map.mapLabelLanguage());
+        m_settings.setValue(QStringLiteral("map/transliterateLabels"), m_map.transliterateMapLabels());
+        m_settings.setValue(QStringLiteral("map/showLocalLabels"), m_map.showLocalMapLabels());
+    });
+    const auto restoreRouteLayers = [this, appearanceKey] {
+        m_map.restoreRouteLayers(m_settings.value(appearanceKey() + QStringLiteral("routeLayers")).toMap());
+    };
+    restoreRouteLayers();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRouteLayers);
+    connect(&m_map, &MapView::routeLayerSettingsApplied, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("routeLayers"), m_map.routeLayerSettings());
+    });
+    const auto gridKey = [profiles] {
+        return QStringLiteral("map/coordinateGrid/") + (profiles ? profiles->active() : QStringLiteral("default")) + u'/';
+    };
+    const auto restoreGrid = [this, gridKey] {
+        const auto key = gridKey();
+        const QColor defaultColor(26, 0, 204);
+        if (!m_map.setCoordinateGrid(m_settings.value(key + QStringLiteral("enabled"), false).toBool(),
+                                     m_settings.value(key + QStringLiteral("format"), QStringLiteral("builtin:ddd")).toString(),
+                                     m_settings.value(key + QStringLiteral("minZoom"), 0).toInt(),
+                                     m_settings.value(key + QStringLiteral("maxZoom"), 22).toInt(),
+                                     m_settings.value(key + QStringLiteral("centered"), false).toBool(),
+                                     m_settings.value(key + QStringLiteral("dayColor"), defaultColor).value<QColor>(),
+                                     m_settings.value(key + QStringLiteral("nightColor"), defaultColor).value<QColor>())) {
+            m_map.setCoordinateGrid(false, QStringLiteral("builtin:ddd"), 0, 22, false, defaultColor, defaultColor);
+        }
+    };
+    restoreGrid();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreGrid);
+    connect(&m_map, &MapView::coordinateGridChanged, this, [this, gridKey] {
+        const auto key = gridKey();
+        m_settings.setValue(key + QStringLiteral("enabled"), m_map.coordinateGridEnabled());
+        m_settings.setValue(key + QStringLiteral("format"), m_map.coordinateGridFormat());
+        m_settings.setValue(key + QStringLiteral("minZoom"), m_map.coordinateGridMinimum());
+        m_settings.setValue(key + QStringLiteral("maxZoom"), m_map.coordinateGridMaximum());
+        m_settings.setValue(key + QStringLiteral("centered"), m_map.coordinateGridCentered());
+        m_settings.setValue(key + QStringLiteral("dayColor"), m_map.coordinateGridDayColor());
+        m_settings.setValue(key + QStringLiteral("nightColor"), m_map.coordinateGridNightColor());
+    });
+    const auto restoreRuler = [this, appearanceKey] {
+        const auto key = appearanceKey();
+        const bool enabled = m_settings.value(key + QStringLiteral("distanceByTap"), false).toBool();
+        const bool large = m_settings.value(key + QStringLiteral("distanceByTapLarge"), false).toBool();
+        m_map.clearRuler();
+        m_map.setDistanceByTap(enabled);
+        m_map.setDistanceByTapLarge(large);
+    };
+    restoreRuler();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRuler);
+    connect(&m_map, &MapView::distanceByTapSettingsChanged, this, [this, appearanceKey] {
+        const auto key = appearanceKey();
+        m_settings.setValue(key + QStringLiteral("distanceByTap"), m_map.distanceByTap());
+        m_settings.setValue(key + QStringLiteral("distanceByTapLarge"), m_map.distanceByTapLarge());
+    });
+    const auto restoreTilt = [this, appearanceKey] {
+        const auto key = appearanceKey();
+        m_map.restoreTilt(m_settings.value(key + QStringLiteral("elevation"), 90).toFloat(),
+                          m_settings.value(key + QStringLiteral("preferredTilt"), 90).toFloat());
+    };
+    restoreTilt();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreTilt);
+    connect(&m_map, &MapView::tiltPreferenceChanged, this, [this, appearanceKey] {
+        const auto key = appearanceKey();
+        m_settings.setValue(key + QStringLiteral("elevation"), m_map.elevation());
+        m_settings.setValue(key + QStringLiteral("preferredTilt"), m_map.preferredTilt());
+    });
+    const auto browseOrientation = QStringLiteral("map/orientationByProfile/default/");
+    if (!m_settings.contains(browseOrientation + QStringLiteral("mode"))
+        && m_settings.contains(QStringLiteral("map/orientation"))) {
+        m_settings.setValue(browseOrientation + QStringLiteral("mode"), m_settings.value(QStringLiteral("map/orientation")));
+        m_settings.setValue(browseOrientation + QStringLiteral("last"), m_settings.value(QStringLiteral("map/azimuth")));
+        m_settings.setValue(browseOrientation + QStringLiteral("manual"), m_settings.value(QStringLiteral("map/manualAzimuth")));
+    }
+    restoreOrientation();
+    connect(&m_map, &MapView::orientationChanged, this, &MapSession::saveOrientation);
+    if (profiles) {
+        connect(profiles, &ApplicationProfiles::activeChanged, this, [this, profiles] {
+            saveOrientation();
+            m_orientationProfile = profiles->active();
+            restoreOrientation();
+        });
+    }
+    const auto rasterSourceKeys = std::array{
+        QStringLiteral("map/localBaseSource"),
+        QStringLiteral("map/localOverlaySource"),
+        QStringLiteral("map/localUnderlaySource")
+    };
+    const auto onlineSourceKeys = std::array{
+        QStringLiteral("map/onlineBaseSource"),
+        QStringLiteral("map/onlineOverlaySource"),
+        QStringLiteral("map/onlineUnderlaySource")
+    };
+    for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {
+        const auto name = m_settings.value(onlineSourceKeys[role]).toString();
+        const auto path = m_settings.value(rasterSourceKeys[role]).toString();
+        if (!path.isEmpty())
+            m_map.setLocalRasterSource(role, QUrl::fromLocalFile(path));
+        if (onlineRasterSources && !name.isEmpty())
+            m_map.setOnlineRasterSource(role, onlineRasterSources, name);
+    }
+    connect(&m_map, &MapView::localRasterSourcesChanged, this, [this, rasterSourceKeys] {
+        for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster})
+            m_settings.setValue(rasterSourceKeys[role], m_map.localRasterSource(role).toLocalFile());
+    });
+    connect(&m_map, &MapView::onlineRasterSourcesChanged, this, [this, onlineSourceKeys] {
+        for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster})
+            m_settings.setValue(onlineSourceKeys[role], m_map.onlineRasterSource(role));
+    });
+    m_map.setMapSource(MapView::MapSource(
+        m_settings.value(QStringLiteral("map/source"), MapView::OfflineVector).toInt()));
+    connect(&m_map, &MapView::mapSourceChanged, this, [this] {
+        m_settings.setValue(QStringLiteral("map/source"), int(m_map.mapSource()));
+    });
+    m_map.setRasterOverlay(m_settings.value(QStringLiteral("map/rasterOverlay"), false).toBool());
+    m_map.setRasterUnderlay(m_settings.value(QStringLiteral("map/rasterUnderlay"), false).toBool());
+    const auto restoreRasterOpacity = [this, appearanceKey] {
+        const QScopedValueRollback restoring(m_restoringRasterOpacity, true);
+        const auto key = appearanceKey();
+        m_map.setOverlayOpacity(m_settings.value(key + QStringLiteral("overlayOpacity"),
+            m_settings.value(QStringLiteral("map/overlayOpacity"), 100)).toInt());
+        m_map.setVectorOpacity(m_settings.value(key + QStringLiteral("vectorOpacity"),
+            m_settings.value(QStringLiteral("map/vectorOpacity"), 255)).toInt());
+    };
+    restoreRasterOpacity();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRasterOpacity);
+    m_map.setUnderlayPolygons(m_settings.value(QStringLiteral("map/underlayPolygons"), false).toBool());
+    connect(&m_map, &MapView::rasterLayersChanged, this, [this, appearanceKey, profiles] {
+        m_settings.setValue(QStringLiteral("map/rasterOverlay"), m_map.rasterOverlay());
+        m_settings.setValue(QStringLiteral("map/rasterUnderlay"), m_map.rasterUnderlay());
+        if (!m_restoringRasterOpacity) {
+            m_settings.setValue(appearanceKey() + QStringLiteral("overlayOpacity"), m_map.overlayOpacity());
+            m_settings.setValue(appearanceKey() + QStringLiteral("vectorOpacity"), m_map.vectorOpacity());
+            if (!profiles) {
+                m_settings.setValue(QStringLiteral("map/overlayOpacity"), m_map.overlayOpacity());
+                m_settings.setValue(QStringLiteral("map/vectorOpacity"), m_map.vectorOpacity());
+            }
+        }
+        m_settings.setValue(QStringLiteral("map/underlayPolygons"), m_map.underlayPolygons());
+    });
+    m_map.setRenderOptions(m_settings.value(QStringLiteral("map/renderOptions")).toStringList());
+    connect(&m_map, &MapView::renderOptionsChanged, this, [this] {
+        m_settings.setValue(QStringLiteral("map/renderOptions"), m_map.renderOptions());
+    });
+    const auto restoreRenderAttributes = [this, appearanceKey] {
+        m_map.restoreRenderAttributes(m_settings.value(appearanceKey() + QStringLiteral("renderAttributes")).toMap());
+    };
+    restoreRenderAttributes();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRenderAttributes);
+    connect(&m_map, &MapView::renderAttributesApplied, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("renderAttributes"), m_map.renderAttributeOverrides());
+    });
+    m_map.setContourZoom(m_settings.value(QStringLiteral("map/contourZoom"), 0).toInt());
+    connect(&m_map, &MapView::contourZoomChanged, this, [this] {
+        m_settings.setValue(QStringLiteral("map/contourZoom"), m_map.contourZoom());
+    });
+    QList<QUrl> terrainFiles;
+    for (const auto &path : m_settings.value(QStringLiteral("map/terrainFiles")).toStringList())
+        if (QFileInfo(path).isReadable())
+            terrainFiles.append(QUrl::fromLocalFile(path));
+    m_map.setTerrainFiles(terrainFiles);
+    m_map.setTerrainMode(MapView::TerrainMode(m_settings.value(QStringLiteral("map/terrainMode"), MapView::NoTerrain).toInt()));
+    const auto terrainOpacityKey = [this, appearanceKey] {
+        return appearanceKey() + QStringLiteral("terrainOpacity/%1").arg(int(m_map.terrainMode()));
+    };
+    // Preserve the single pre-profile setting for the active mode on upgrade.
+    const auto restoreTerrainOpacity = [this, terrainOpacityKey] {
+        const QScopedValueRollback restoring(m_restoringTerrainOpacity, true);
+        if (m_map.terrainMode() != MapView::NoTerrain
+            && !m_settings.value(QStringLiteral("map/terrainOpacityMigrated"), false).toBool()
+            && m_settings.contains(QStringLiteral("map/terrainOpacity"))) {
+            if (!m_settings.contains(terrainOpacityKey()))
+                m_settings.setValue(terrainOpacityKey(), m_settings.value(QStringLiteral("map/terrainOpacity")));
+            m_settings.setValue(QStringLiteral("map/terrainOpacityMigrated"), true);
+        }
+        const int defaultOpacity = m_map.terrainMode() == MapView::Slope || m_map.terrainMode() == MapView::Altitude ? 80 : 100;
+        bool valid = false;
+        const int opacity = m_settings.value(terrainOpacityKey(), defaultOpacity).toInt(&valid);
+        m_map.setTerrainOpacity(valid && opacity >= 0 && opacity <= 100 ? opacity : defaultOpacity);
+    };
+    restoreTerrainOpacity();
+    connect(&m_map, &MapView::terrainModeChanged, this, restoreTerrainOpacity);
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreTerrainOpacity);
+    const auto terrainZoomKey = [this, appearanceKey] {
+        return appearanceKey() + QStringLiteral("terrainZoom/%1").arg(int(m_map.terrainMode()));
+    };
+    const auto restoreTerrainZoom = [this, terrainZoomKey] {
+        const QScopedValueRollback restoring(m_restoringTerrainZoom, true);
+        const auto key = terrainZoomKey();
+        bool minimumValid = false;
+        bool maximumValid = false;
+        const int minimum = m_settings.value(key + QStringLiteral("/minimum"), MapView::TerrainMinimumZoom)
+                                .toInt(&minimumValid);
+        const int maximum = m_settings.value(key + QStringLiteral("/maximum"), MapView::TerrainDefaultMaximumZoom)
+                                .toInt(&maximumValid);
+        if (!minimumValid || !maximumValid || minimum < MapView::TerrainMinimumZoom
+            || maximum > MapView::TerrainMaximumZoom || minimum > maximum) {
+            m_map.setTerrainZoomRange(MapView::TerrainMinimumZoom, MapView::TerrainDefaultMaximumZoom);
+            return;
+        }
+        m_map.setTerrainZoomRange(minimum, maximum);
+    };
+    restoreTerrainZoom();
+    connect(&m_map, &MapView::terrainModeChanged, this, restoreTerrainZoom);
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreTerrainZoom);
+    connect(&m_map, &MapView::terrainZoomRangeChanged, this, [this, terrainZoomKey] {
+        if (m_restoringTerrainZoom || m_map.terrainMode() == MapView::NoTerrain)
+            return;
+        const auto key = terrainZoomKey();
+        m_settings.setValue(key + QStringLiteral("/minimum"), m_map.terrainMinimumZoom());
+        m_settings.setValue(key + QStringLiteral("/maximum"), m_map.terrainMaximumZoom());
+    });
+    connect(&m_map, &MapView::terrainChanged, this, [this, terrainOpacityKey] {
+        QStringList paths;
+        for (const auto &url : m_map.terrainFiles())
+            paths.append(url.toLocalFile());
+        m_settings.setValue(QStringLiteral("map/terrainFiles"), paths);
+        m_settings.setValue(QStringLiteral("map/terrainMode"), int(m_map.terrainMode()));
+        if (!m_restoringTerrainOpacity && m_map.terrainMode() != MapView::NoTerrain)
+            m_settings.setValue(terrainOpacityKey(), m_map.terrainOpacity());
+    });
+    const auto terrainPaletteKey = [this, appearanceKey] {
+        return appearanceKey() + QStringLiteral("terrainPalette/%1").arg(int(m_map.terrainMode()));
+    };
+    const auto restoreTerrainPalette = [this, terrainPaletteKey] {
+        const QScopedValueRollback restoring(m_restoringTerrainPalette, true);
+        m_map.setTerrainPalette(m_settings.value(terrainPaletteKey()).toString());
+    };
+    restoreTerrainPalette();
+    connect(&m_map, &MapView::terrainModeChanged, this, restoreTerrainPalette);
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreTerrainPalette);
+    connect(&m_map, &MapView::terrainPaletteChanged, this, [this, terrainPaletteKey] {
+        if (!m_restoringTerrainPalette && m_map.terrainMode() != MapView::NoTerrain)
+            m_settings.setValue(terrainPaletteKey(), m_map.requestedTerrainPalette());
+    });
+    m_map.setPoiCategories(m_settings.value(QStringLiteral("map/poiCategories")).toStringList());
+    connect(&m_map, &MapView::poiCategoriesChanged, this, [this] {
+        m_settings.setValue(QStringLiteral("map/poiCategories"), m_map.poiCategories());
+    });
+    const auto restoreWikipedia = [this, appearanceKey] {
+        m_map.setShowWikipedia(m_settings.value(appearanceKey() + QStringLiteral("showWikipedia")).toBool());
+        m_map.setWikipediaLanguages(m_settings.value(appearanceKey() + QStringLiteral("wikipediaLanguages")).toStringList());
+    };
+    restoreWikipedia();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreWikipedia);
+    connect(&m_map, &MapView::showWikipediaChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("showWikipedia"), m_map.showWikipedia());
+    });
+    connect(&m_map, &MapView::wikipediaLanguagesChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("wikipediaLanguages"), m_map.wikipediaLanguages());
+    });
+}
+
+MapSession::~MapSession()
+{
+    if (m_saveTimer.isActive())
+        save();
+    else
+        saveOrientation();
+}
+
+void MapSession::restoreOrientation()
+{
+    const auto key = QStringLiteral("map/orientationByProfile/") + m_orientationProfile + u'/';
+    const bool usesBearing = m_orientationProfile == QStringLiteral("car")
+        || m_orientationProfile == QStringLiteral("bicycle") || m_orientationProfile == QStringLiteral("pedestrian");
+    const int mode = m_settings.value(key + QStringLiteral("mode"),
+                                      usesBearing ? MapView::MovementDirection : MapView::ManualRotation).toInt();
+    m_map.restoreOrientation(MapView::Orientation(mode), m_settings.value(key + QStringLiteral("last")).toFloat(),
+                             m_settings.value(key + QStringLiteral("manual")).toFloat());
+}
+
+void MapSession::saveOrientation()
+{
+    const auto key = QStringLiteral("map/orientationByProfile/") + m_orientationProfile + u'/';
+    m_settings.setValue(key + QStringLiteral("mode"), int(m_map.orientation()));
+    m_settings.setValue(key + QStringLiteral("last"), m_map.targetAzimuth());
+    m_settings.setValue(key + QStringLiteral("manual"), m_map.manualAzimuth());
+}
+
+void MapSession::restore(const QList<QUrl> &installed)
+{
+    auto paths = m_settings.value(QStringLiteral("map/files")).toStringList();
+    paths.removeIf([](const QString &path) {
+        return !MapCatalog::livePatchRegion(QFileInfo(path).fileName()).isEmpty();
+    });
+    QList<QUrl> maps;
+    for (const auto &path : paths) {
+        const QFileInfo file(path);
+        if (file.isFile() && file.isReadable())
+            maps.append(QUrl::fromLocalFile(path));
+    }
+
+    const bool savedCoverageAvailable = maps.size() == paths.size();
+    for (const auto &file : installed) {
+        if (!maps.contains(file))
+            maps.append(file);
+    }
+    const bool raster = m_map.mapSource() != MapView::OfflineVector || m_map.rasterUnderlay();
+    if (maps.isEmpty() && !raster)
+        return;
+
+    const auto position = m_settings.value(QStringLiteral("map/center"));
+    const auto center = position.toPointF();
+    const float zoom = m_settings.value(QStringLiteral("map/zoom")).toFloat();
+    if (position.isValid() && std::abs(center.x()) <= 180 && std::abs(center.y()) <= 85.05113
+        && zoom >= 1 && zoom <= 31 && (savedCoverageAvailable || raster)) {
+        m_map.restoreMaps(maps, center, zoom);
+    } else {
+        m_map.openMaps(maps);
+    }
+}
+
+void MapSession::save()
+{
+    saveOrientation();
+    QStringList paths;
+    for (const auto &map : m_map.openedMaps()) {
+        const auto path = map.toLocalFile();
+        if (MapCatalog::livePatchRegion(QFileInfo(path).fileName()).isEmpty())
+            paths.append(path);
+    }
+    m_settings.setValue(QStringLiteral("map/files"), paths);
+    if (m_map.zoom() <= 0)
+        return;
+    m_settings.setValue(QStringLiteral("map/center"), m_map.center());
+    m_settings.setValue(QStringLiteral("map/zoom"), m_map.zoom());
+}

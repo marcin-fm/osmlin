@@ -1,0 +1,319 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import QtQml
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "trackAnalysisPage"
+
+    required property var analysis
+    property ApplicationProfiles profiles
+    required property bool mapAvailable
+    property bool routeMode: false
+    signal closeRequested
+    signal showPointOnMap(point location, string detail)
+
+    property string metric: analysis.elevation?.length ? "elevation" : "speed"
+    property string axis: "distance"
+    property var selected: null
+    readonly property var sections: analysis[metric] ?? []
+    readonly property real extent: analysis[axis] ?? 0
+    readonly property int speedUnit: profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
+    readonly property var valueRange: {
+        let low = Infinity
+        let high = -Infinity
+        for (const section of sections) {
+            for (const sample of section) {
+                const value = plotValue(sample.value)
+                low = Math.min(low, value)
+                high = Math.max(high, value)
+            }
+        }
+        return isFinite(low) ? { low, high } : { low: 0, high: 0 }
+    }
+
+    title: routeMode ? qsTr("Route elevation") : qsTr("Track analysis")
+    actions: Kirigami.Action {
+        text: page.routeMode ? qsTr("Back to directions") : qsTr("Back to track")
+        icon.name: "go-previous"
+        onTriggered: page.closeRequested()
+    }
+
+    function plotValue(value: real): real {
+        const pace = metric === "speed" && (speedUnit === UnitFormatter.MinutesPerKilometer
+            || speedUnit === UnitFormatter.MinutesPerMile)
+        return pace ? (value >= 1 / 9 ? 1 / value : 0) : value
+    }
+
+    function formatPlotValue(value: real): string {
+        if (metric === "slope")
+            return qsTr("%1%").arg(value.toLocaleString(Qt.locale(), "f", 1))
+        if (metric === "speed" && (speedUnit === UnitFormatter.MinutesPerKilometer
+            || speedUnit === UnitFormatter.MinutesPerMile))
+            return UnitFormatter.speed(value > 0 ? 1 / value : 0, speedUnit, false)
+        return metric === "elevation"
+            ? UnitFormatter.altitude(value, profiles?.altitudeUnit ?? UnitFormatter.Meters)
+            : UnitFormatter.speed(value, speedUnit, false)
+    }
+
+    function formatAxis(value: real): string {
+        if (axis === "distance")
+            return UnitFormatter.distance(value, profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
+        const total = Math.round(value)
+        return qsTr("%1:%2:%3")
+            .arg(Math.floor(total / 3600))
+            .arg(String(Math.floor(total % 3600 / 60)).padStart(2, "0"))
+            .arg(String(total % 60).padStart(2, "0"))
+    }
+
+    function selectMetric(next: string) {
+        const previous = selected
+        metric = next
+        if (previous)
+            plot.selectValue(previous[axis])
+    }
+
+    function selectAxis(next: string) {
+        const previous = selected
+        axis = next
+        if (previous)
+            plot.selectValue(previous[axis])
+    }
+
+    ColumnLayout {
+        spacing: Kirigami.Units.largeSpacing
+
+        RowLayout {
+            Layout.fillWidth: true
+            QQC.ButtonGroup { id: metrics }
+            QQC.Button {
+                objectName: "trackChartElevation"
+                Layout.fillWidth: true
+                visible: (page.analysis.elevation?.length ?? 0) > 0
+                text: qsTr("Elevation")
+                checkable: true
+                checked: page.metric === "elevation"
+                QQC.ButtonGroup.group: metrics
+                onClicked: page.selectMetric("elevation")
+            }
+            QQC.Button {
+                objectName: "trackChartSlope"
+                Layout.fillWidth: true
+                visible: (page.analysis.slope?.length ?? 0) > 0
+                text: qsTr("Slope")
+                checkable: true
+                checked: page.metric === "slope"
+                QQC.ButtonGroup.group: metrics
+                onClicked: page.selectMetric("slope")
+            }
+            QQC.Button {
+                objectName: "trackChartSpeed"
+                Layout.fillWidth: true
+                visible: (page.analysis.speed?.length ?? 0) > 0
+                text: qsTr("Speed")
+                checkable: true
+                checked: page.metric === "speed"
+                QQC.ButtonGroup.group: metrics
+                onClicked: page.selectMetric("speed")
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: (page.analysis.elapsed ?? 0) > 0
+            QQC.ButtonGroup { id: axes }
+            QQC.Button {
+                objectName: "trackChartDistance"
+                Layout.fillWidth: true
+                text: qsTr("Distance")
+                checkable: true
+                checked: page.axis === "distance"
+                QQC.ButtonGroup.group: axes
+                onClicked: page.selectAxis("distance")
+            }
+            QQC.Button {
+                objectName: "trackChartTime"
+                Layout.fillWidth: true
+                text: qsTr("Time")
+                checkable: true
+                checked: page.axis === "elapsed"
+                QQC.ButtonGroup.group: axes
+                onClicked: page.selectAxis("elapsed")
+            }
+        }
+
+        QQC.Label {
+            text: page.formatPlotValue(page.valueRange.high)
+        }
+
+        Canvas {
+            id: plot
+            objectName: "trackChartPlot"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 9
+
+            readonly property real inset: Kirigami.Units.smallSpacing
+            readonly property color ink: Kirigami.Theme.textColor
+            readonly property color highlight: Kirigami.Theme.highlightColor
+
+            function plotX(value: real): real {
+                return page.extent > 0 ? inset + value / page.extent * (width - 2 * inset) : width / 2
+            }
+
+            function plotY(value: real): real {
+                const range = page.valueRange.high - page.valueRange.low
+                return range > 0
+                    ? height - inset - (page.plotValue(value) - page.valueRange.low) / range * (height - 2 * inset)
+                    : height / 2
+            }
+
+            function lowerBound(section: var, value: real): int {
+                let left = 0
+                let right = section.length
+                while (left < right) {
+                    const mid = Math.floor((left + right) / 2)
+                    if (plotX(section[mid][page.axis]) < value)
+                        left = mid + 1
+                    else
+                        right = mid
+                }
+                return left
+            }
+
+            function select(position: point) {
+                let closest = null
+                let distanceX = Infinity
+                let distanceY = Infinity
+                for (const section of page.sections) {
+                    // Find the adjacent x positions and distinguish coincident samples by height.
+                    const right = lowerBound(section, position.x)
+                    const start = right > 0 ? lowerBound(section, plotX(section[right - 1][page.axis])) : 0
+                    for (let index = start; index < section.length; ++index) {
+                        const sample = section[index]
+                        const dx = Math.abs(plotX(sample[page.axis]) - position.x)
+                        if (dx > distanceX && index >= right)
+                            break
+                        const dy = Math.abs(plotY(sample.value) - position.y)
+                        if (dx < distanceX || (dx === distanceX && dy < distanceY)) {
+                            closest = sample
+                            distanceX = dx
+                            distanceY = dy
+                        }
+                    }
+                }
+                page.selected = closest
+            }
+
+            function selectValue(value: real) {
+                select(Qt.point(plotX(value), height / 2))
+            }
+
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.strokeStyle = ink
+                ctx.globalAlpha = 0.25
+                ctx.strokeRect(inset, inset, width - 2 * inset, height - 2 * inset)
+                ctx.globalAlpha = 1
+                ctx.lineWidth = 2
+                ctx.lineJoin = "round"
+                ctx.strokeStyle = highlight
+                ctx.fillStyle = highlight
+                for (const section of page.sections) {
+                    ctx.beginPath()
+                    for (let index = 0; index < section.length; ++index) {
+                        const sample = section[index]
+                        const px = plotX(sample[page.axis])
+                        const py = plotY(sample.value)
+                        if (section.length === 1)
+                            ctx.arc(px, py, 3, 0, 2 * Math.PI)
+                        else if (index === 0)
+                            ctx.moveTo(px, py)
+                        else
+                            ctx.lineTo(px, py)
+                    }
+                    if (section.length === 1)
+                        ctx.fill()
+                    else
+                        ctx.stroke()
+                }
+                if (page.selected) {
+                    const px = plotX(page.selected[page.axis])
+                    ctx.strokeStyle = ink
+                    ctx.beginPath()
+                    ctx.moveTo(px, inset)
+                    ctx.lineTo(px, height - inset)
+                    ctx.stroke()
+                    ctx.beginPath()
+                    ctx.arc(px, plotY(page.selected.value), 4, 0, 2 * Math.PI)
+                    ctx.fill()
+                }
+            }
+
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onInkChanged: requestPaint()
+            onHighlightChanged: requestPaint()
+            Connections {
+                target: page
+                function onAxisChanged() { plot.requestPaint() }
+                function onSectionsChanged() { plot.requestPaint() }
+                function onSelectedChanged() { plot.requestPaint() }
+                function onValueRangeChanged() { plot.requestPaint() }
+            }
+
+            TapHandler {
+                onTapped: point => plot.select(point.position)
+            }
+            DragHandler {
+                target: null
+                yAxis.enabled: false
+                onCentroidChanged: {
+                    if (active)
+                        plot.select(centroid.position)
+                }
+            }
+        }
+
+        QQC.Label {
+            text: page.formatPlotValue(page.valueRange.low)
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            QQC.Label {
+                Layout.fillWidth: true
+                text: page.formatAxis(0)
+            }
+            QQC.Label {
+                text: page.formatAxis(page.extent)
+            }
+        }
+
+        QQC.Label {
+            id: selection
+            objectName: "trackChartSelection"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: page.selected ? qsTr("%1 · %2")
+                .arg(page.formatAxis(page.selected[page.axis]))
+                .arg(page.formatPlotValue(page.plotValue(page.selected.value)))
+                : page.routeMode ? qsTr("Touch the chart to select a route point.")
+                                 : qsTr("Touch the chart to select a track point.")
+        }
+
+        QQC.Button {
+            objectName: "showTrackChartPoint"
+            Layout.fillWidth: true
+            enabled: page.mapAvailable && page.selected !== null
+            text: qsTr("Show point on map")
+            icon.name: "map-globe"
+            onClicked: page.showPointOnMap(page.selected.location, selection.text)
+        }
+    }
+}

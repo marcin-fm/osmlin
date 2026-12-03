@@ -1,0 +1,486 @@
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "settings/ApplicationProfiles.h"
+#include "plugins/BundledPlugins.h"
+#include "places/Favorites.h"
+#include "map/MapView.h"
+#include "media/MediaCapture.h"
+#include "media/MediaNotes.h"
+
+#include <QAudioDevice>
+#include <QDir>
+#include <QFile>
+#include <QMediaDevices>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <limits>
+
+using namespace MapViewTestSupport;
+
+namespace {
+bool writeFixture(const QString &path, const QByteArray &contents)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size() && file.flush();
+}
+
+bool showsMediaPin(QQuickWindow *window)
+{
+    const auto frame = mapImage(window).convertToFormat(QImage::Format_RGB32);
+    int pixels = 0;
+    for (int y = 0; y < frame.height(); ++y) {
+        const auto *line = reinterpret_cast<const QRgb *>(frame.constScanLine(y));
+        for (int x = 0; x < frame.width(); ++x) {
+            if (line[x] == qRgb(102, 67, 165) && ++pixels >= 20)
+                return true;
+        }
+    }
+    return false;
+}
+}
+
+void MapViewTest::managesMediaNotes()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto library = directory.filePath(QStringLiteral("avnotes"));
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(library, settings, profiles);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    notes.setFavorites(&favorites);
+    QSignalSpy updates(&notes, &MediaNotes::notesChanged);
+    const QString current = QStringLiteral("River Photo_2024-02-29_09-10-11_wAAAAAAA--_2.JPG");
+    const QString legacy = QStringLiteral("Wind_@AAAAAAA--.1.3gp");
+    const QString withoutLocation = QStringLiteral("Video_2026-03-09_13-00-00_1.mp4");
+    const QString invalidDate = QStringLiteral("Photo_2026-02-29_13-00-00_wAAAAAAA--.jpg");
+    QVERIFY(!notes.importFile(QUrl(QStringLiteral("https://example.test/recording.wav"))));
+    for (const auto &name : {current, legacy, withoutLocation, invalidDate}) {
+        const auto source = directory.filePath(name);
+        QVERIFY(writeFixture(source, "test fixture"));
+        QVERIFY2(notes.importFile(QUrl::fromLocalFile(source)), qPrintable(notes.error()));
+        QCOMPARE(QFileInfo(QDir(library).filePath(name)).size(), 12);
+    }
+    QCOMPARE(updates.size(), 4);
+    QCOMPARE(notes.notes().size(), 4);
+    QCOMPARE(notes.sortMode(), int(MediaNotes::NameAscending));
+    QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Photo_2026-02-29_13-00-00_wAAAAAAA--"));
+    notes.setSortMode(MediaNotes::NameDescending);
+    QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Wind"));
+    notes.setSortMode(MediaNotes::SizeAscending);
+    notes.setGrouped(true);
+    notes.setSortMode(99);
+    QCOMPARE(notes.sortMode(), int(MediaNotes::SizeAscending));
+    const int updatesAfterSorting = updates.size();
+    QCOMPARE(notes.pins().size(), 2);
+    QCOMPARE(notes.details(current).value(QStringLiteral("title")).toString(), QStringLiteral("River"));
+    QCOMPARE(notes.details(current).value(QStringLiteral("size")).toLongLong(), 12);
+    QCOMPARE(notes.details(current).value(QStringLiteral("location")).toPointF(), QPointF());
+    QVERIFY(notes.details(current).value(QStringLiteral("hasLocation")).toBool());
+    QCOMPARE(notes.details(legacy).value(QStringLiteral("title")).toString(), QStringLiteral("Wind"));
+    QCOMPARE(notes.details(legacy).value(QStringLiteral("type")).toString(), QStringLiteral("Audio"));
+    QCOMPARE(notes.details(legacy).value(QStringLiteral("location")).toPointF(), QPointF(135, 67.5));
+    QVERIFY(!notes.details(withoutLocation).value(QStringLiteral("hasLocation")).toBool());
+    QVERIFY(!notes.details(invalidDate).value(QStringLiteral("hasLocation")).toBool());
+
+    notes.setShowOnMap(false);
+    QVERIFY(notes.pins().isEmpty());
+    const auto originalProfile = profiles.active();
+    profiles.setActive(originalProfile == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
+    QCOMPARE(notes.pins().size(), 2);
+    QVERIFY(!notes.importFile(QUrl::fromLocalFile(directory.filePath(current))));
+    QVERIFY(!notes.error().isEmpty());
+    QVERIFY(writeFixture(directory.filePath(QStringLiteral("empty.wav")), {}));
+    QVERIFY(!notes.importFile(QUrl::fromLocalFile(directory.filePath(QStringLiteral("empty.wav")))));
+    QVERIFY(writeFixture(QDir(library).filePath(QStringLiteral("not-a-note.txt")), "text"));
+    QVERIFY(writeFixture(QDir(library).filePath(QStringLiteral("empty.jpg")), {}));
+    notes.refresh();
+    QCOMPARE(updates.size(), updatesAfterSorting);
+    QCOMPARE(notes.notes().size(), 4);
+    QVERIFY(!notes.openFile(QStringLiteral("../outside.mp4")));
+    QVERIFY(QFile::remove(QDir(library).filePath(current)));
+    QVERIFY(!notes.openFile(current));
+    QCOMPARE(updates.size(), updatesAfterSorting + 1);
+    QCOMPARE(notes.pins().size(), 1);
+    profiles.setActive(originalProfile);
+    QVERIFY(!notes.showOnMap());
+    QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+    ApplicationProfiles reopenedProfiles(reopenedSettings);
+    MediaNotes reopened(library, reopenedSettings, reopenedProfiles);
+    QCOMPARE(reopened.sortMode(), int(MediaNotes::SizeAscending));
+    QVERIFY(reopened.grouped());
+    QVERIFY(!reopened.showOnMap());
+    QCOMPARE(reopened.notes().size(), 3);
+
+    const auto renamed = QStringLiteral("Gusts @AAAAAAA--.1.3gp");
+    QVERIFY(notes.renameNote(legacy, QStringLiteral("../escape")).isEmpty());
+    QVERIFY(notes.renameNote(legacy, QString(300, QLatin1Char('a'))).isEmpty());
+    QVERIFY(writeFixture(QDir(library).filePath(renamed), "existing media"));
+    QVERIFY(notes.renameNote(legacy, QStringLiteral(" Gusts ")).isEmpty());
+    QVERIFY(QFile::remove(QDir(library).filePath(renamed)));
+    QCOMPARE(notes.renameNote(legacy, QStringLiteral(" Gusts ")), renamed);
+    QVERIFY(notes.details(legacy).isEmpty());
+    QCOMPARE(notes.details(renamed).value(QStringLiteral("title")).toString(), QStringLiteral("Gusts"));
+    QCOMPARE(notes.details(renamed).value(QStringLiteral("location")).toPointF(), QPointF(135, 67.5));
+    QVERIFY(favorites.add(QStringLiteral("Homeward"), QStringLiteral("Trip"), QPointF(1, 2)));
+    const auto target = favorites.favoriteDetails(0);
+    QVERIFY(!notes.attachToFavorite(renamed, 1, target));
+    QVERIFY(notes.attachToFavorite(renamed, 0, target));
+    QVERIFY(notes.attachToFavorite(renamed, 0, target));
+    const QUrl href(QStringLiteral("osmand://media/") + renamed);
+    QVERIFY(favorites.hasMediaLink(href));
+    Favorites reloadedFavorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    QVERIFY(reloadedFavorites.hasMediaLink(href));
+    QVERIFY(notes.renameNote(renamed, QStringLiteral("Other")).isEmpty());
+    QVERIFY(!notes.removeNote(renamed));
+    // Keep the remaining deletion checks independent of the attachment guard.
+    notes.setFavorites(nullptr);
+    QCOMPARE(notes.localUrl(renamed).toLocalFile(), QDir(library).filePath(renamed));
+    const auto copy = directory.filePath(QStringLiteral("exported.3gp"));
+    QVERIFY(!notes.saveCopy(renamed, QUrl(QStringLiteral("https://example.test/export.3gp"))));
+    QVERIFY(!notes.saveCopy(QStringLiteral("../outside.mp4"), QUrl::fromLocalFile(copy)));
+    QVERIFY(notes.saveCopy(renamed, QUrl::fromLocalFile(copy)));
+    QFile exported(copy);
+    QVERIFY(exported.open(QIODevice::ReadOnly));
+    QCOMPARE(exported.readAll(), QByteArray("test fixture"));
+    QVERIFY(!notes.saveCopy(renamed, QUrl::fromLocalFile(copy)));
+    QVERIFY(!notes.saveCopy(renamed, QUrl::fromLocalFile(QDir(library).filePath(renamed))));
+    QVERIFY(!notes.saveCopy(renamed, QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing/export.3gp")))));
+    QVERIFY(QFileInfo::exists(QDir(library).filePath(renamed)));
+    QCOMPARE(notes.details(renamed).value(QStringLiteral("location")).toPointF(), QPointF(135, 67.5));
+    QVERIFY(!notes.removeNote(QStringLiteral("../outside.mp4")));
+    QVERIFY(notes.removeNote(renamed));
+    QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
+    QVERIFY(notes.details(renamed).isEmpty());
+}
+
+static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    MediaCapture capture(notes, {}, [device] { return device; });
+    const QPointF location(24.159547, 56.92607);
+    const double invalid = std::numeric_limits<double>::quiet_NaN();
+    capture.startAudio(QPointF(invalid, location.y()));
+    QCOMPARE(capture.state(), MediaCapture::Idle);
+    QCOMPARE(capture.error(), QStringLiteral("Choose a valid map location."));
+    notes.setShowOnMap(false);
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)},
+                                 {QStringLiteral("mediaCapture"), QVariant::fromValue(&capture)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible());
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    map->restoreMaps({testMap()}, location, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+    window->grabWindow();
+    const QPoint center(window->width() / 2, window->height() / 2);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTRY_VERIFY(item("placeCoordinates") && item("placeCoordinates")->isVisible());
+    QTest::touchEvent(window, touch).release(0, center, window);
+    const auto selectedLocation = item("placePanel")->property("location").toPointF();
+    const auto dialog = window->findChild<QObject *>(QStringLiteral("mediaCaptureDialog"));
+    QVERIFY(dialog);
+    QVERIFY(!item("recordAudioNoteAtPlace") || !item("recordAudioNoteAtPlace")->isVisible());
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    QTRY_VERIFY(item("recordAudioNoteAtPlace") && item("recordAudioNoteAtPlace")->isVisible());
+    window->grabWindow();
+    tap("recordAudioNoteAtPlace");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("startAudioNote") && item("startAudioNote")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-start-audio-note.png"));
+
+    if (device.isNull()) {
+        tap("startAudioNote");
+        QTRY_COMPARE(capture.state(), MediaCapture::Idle);
+        QTRY_COMPARE(capture.error(), QStringLiteral("No microphone is available."));
+        QVERIFY(notes.notes().isEmpty());
+        tap("cancelAudioNote");
+        QTRY_VERIFY(!item("startAudioNote") || !item("startAudioNote")->isVisible());
+        return;
+    }
+
+    QSignalSpy saved(&capture, &MediaCapture::saved);
+    const auto library = QDir(directory.filePath(QStringLiteral("avnotes")));
+    capture.startAudio(selectedLocation);
+    QTRY_VERIFY2(capture.state() == MediaCapture::Recording, qPrintable(capture.error()));
+    QTRY_VERIFY(capture.duration() >= 250);
+    capture.discard();
+    QTRY_COMPARE(capture.state(), MediaCapture::Idle);
+    QVERIFY(notes.notes().isEmpty());
+    QVERIFY(saved.isEmpty());
+    QVERIFY(library.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
+
+    QTRY_VERIFY(item("startAudioNote") && item("startAudioNote")->isVisible());
+    window->grabWindow();
+    tap("startAudioNote");
+    QTRY_VERIFY2(capture.state() == MediaCapture::Recording, qPrintable(capture.error()));
+    QTRY_VERIFY(capture.duration() >= 1200);
+    saveScreenshot(window, QStringLiteral("phone-recording-audio-note.png"));
+    QTRY_VERIFY(item("saveAudioNote") && item("saveAudioNote")->isEnabled());
+    tap("saveAudioNote");
+    QTRY_VERIFY2(saved.size() == 1, qPrintable(capture.error()));
+    QCOMPARE(capture.state(), MediaCapture::Idle);
+    QTRY_VERIFY(!item("startAudioNote") || !item("startAudioNote")->isVisible());
+    const auto id = saved.first().first().toString();
+    QCOMPARE(notes.details(id).value(QStringLiteral("type")).toString(), QStringLiteral("Audio"));
+    QVERIFY(notes.showOnMap());
+    QCOMPARE(notes.pins().size(), 1);
+    const auto restored = notes.pins().first().location;
+    QVERIFY(qAbs(restored.x() - selectedLocation.x()) < 0.000022);
+    QVERIFY(qAbs(restored.y() - selectedLocation.y()) < 0.000011);
+    QVERIFY(QFileInfo(library.filePath(id)).size() > 0);
+    QVERIFY(library.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
+
+    auto *libraryAction = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(libraryAction && QMetaObject::invokeMethod(libraryAction, "trigger"));
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    waitForLayers(window);
+    tap("mediaNote-0");
+    QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
+    QTRY_VERIFY(item("mediaNoteSeek") && item("mediaNoteSeek")->isVisible());
+    tap("openMediaNote");
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
+    tap("openMediaNote");
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+}
+
+void MapViewTest::recordsAudioNoteWithTouch()
+{
+    exerciseAudioNoteWithTouch(QAudioDevice());
+}
+
+void MapViewTest::recordsSyntheticAudioNoteWithTouch()
+{
+    const auto fixture = qEnvironmentVariable("OSMLIN_TEST_AUDIO_INPUT");
+    if (fixture.isEmpty())
+        QSKIP("Use test-audio-headless.sh for the synthetic microphone.");
+    const auto device = QMediaDevices::defaultAudioInput();
+    QVERIFY2(!device.isNull() && device.description() == fixture, qPrintable(device.description()));
+    exerciseAudioNoteWithTouch(device);
+}
+
+static void opensCameraCaptureWithoutCamera(bool video)
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    const auto libraryPath = directory.filePath(QStringLiteral("avnotes"));
+    MediaNotes notes(libraryPath, settings, profiles);
+    MediaCapture capture(notes, [] { return std::unique_ptr<QCamera>(); });
+    QSignalSpy saved(&capture, &MediaCapture::saved);
+    QVideoSink preview;
+    const auto start = video ? &MediaCapture::startVideo : &MediaCapture::startPhoto;
+    (capture.*start)(QPointF(0, 91), &preview);
+    QCOMPARE(capture.state(), MediaCapture::Idle);
+    QCOMPARE(capture.error(), QStringLiteral("Choose a valid map location."));
+    (capture.*start)(QPointF(0, 0), nullptr);
+    QCOMPARE(capture.error(), QStringLiteral("The camera preview is unavailable."));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)},
+                                 {QStringLiteral("mediaCapture"), QVariant::fromValue(&capture)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible());
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+    window->grabWindow();
+    const QPoint center(window->width() / 2, window->height() / 2);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTRY_VERIFY(item("placeCoordinates") && item("placeCoordinates")->isVisible());
+    QTest::touchEvent(window, touch).release(0, center, window);
+    const char *contextAction = video ? "recordVideoNoteAtPlace" : "takePhotoNoteAtPlace";
+    QVERIFY(!item(contextAction) || !item(contextAction)->isVisible());
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    QTRY_VERIFY(item(contextAction) && item(contextAction)->isVisible());
+    window->grabWindow();
+    tap(contextAction);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("mediaCaptureDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(!item("startAudioNote") || !item("startAudioNote")->isVisible());
+    const char *startAction = video ? "startVideoNote" : "startPhotoNote";
+    QTRY_VERIFY(item(startAction) && item(startAction)->isVisible());
+    window->grabWindow();
+    QSignalSpy startClicked(item(startAction), SIGNAL(clicked()));
+    tap(startAction);
+    QTRY_COMPARE(startClicked.size(), 1);
+    QTRY_COMPARE(capture.error(), QStringLiteral("No camera is available."));
+    QCOMPARE(capture.state(), MediaCapture::Idle);
+    QTRY_VERIFY(item("mediaCaptureError") && item("mediaCaptureError")->isVisible());
+    saveScreenshot(window, video ? QStringLiteral("phone-video-no-camera.png")
+                                 : QStringLiteral("phone-photo-no-camera.png"));
+    tap("cancelAudioNote");
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(saved.isEmpty());
+    QVERIFY(notes.notes().isEmpty());
+    QVERIFY(!QFileInfo::exists(libraryPath));
+}
+
+void MapViewTest::opensPhotoCaptureWithoutCamera()
+{
+    opensCameraCaptureWithoutCamera(false);
+}
+
+void MapViewTest::opensVideoCaptureWithoutCamera()
+{
+    opensCameraCaptureWithoutCamera(true);
+}
+
+void MapViewTest::opensMediaNotePinWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    const auto id = QStringLiteral("osmand.audionotes");
+    const auto fileName = QStringLiteral("River Photo_2026-01-02_03-04-05_0wJdvAa0--.png");
+    const auto source = directory.filePath(fileName);
+    QImage photo(8, 8, QImage::Format_RGB32);
+    photo.fill(Qt::red);
+    QVERIFY(photo.save(source));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(map && action);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(map->zoom(), 16);
+    QVERIFY(!action->property("visible").toBool());
+    QVERIFY(plugins.setEnabled(id, true));
+    QTRY_VERIFY(action->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("showMediaNotes") && item("showMediaNotes")->isVisible());
+    QTRY_VERIFY(item("groupMediaNotes") && item("groupMediaNotes")->isVisible());
+    tap(sceneCenter(item("groupMediaNotes")));
+    QTRY_VERIFY(notes.grouped());
+    tap(sceneCenter(item("groupMediaNotes")));
+    QTRY_VERIFY(!notes.grouped());
+    tap(sceneCenter(item("selectMediaNotes")));
+    QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
+    tap(sceneCenter(item("selectAllMediaNotes")));
+    QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
+    tap(sceneCenter(item("deleteMediaSelection")));
+    QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("confirmDeleteMediaSelection") || !item("confirmDeleteMediaSelection")->isVisible());
+    QCOMPARE(notes.notes().size(), 1);
+    tap(sceneCenter(item("selectMediaNotes")));
+    tap(sceneCenter(item("showMediaNotes")));
+    QTRY_VERIFY(!notes.showOnMap());
+    tap(sceneCenter(item("showMediaNotes")));
+    QTRY_VERIFY(notes.showOnMap());
+    QTRY_VERIFY(item("mediaNote-0"));
+    tap(sceneCenter(item("mediaNote-0")));
+    QTRY_VERIFY(item("showMediaNoteOnMap") && item("showMediaNoteOnMap")->isVisible());
+    QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-media-note.png"));
+    tap(sceneCenter(item("showMediaNoteOnMap")));
+    waitForLayers(window);
+    map->clearSelectedPlace();
+    QTRY_VERIFY_WITH_TIMEOUT(showsMediaPin(window), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 10000);
+    saveScreenshot(window, QStringLiteral("phone-media-note-pin.png"));
+    QSignalSpy selection(map, &MapView::mediaNoteSelected);
+    tap(sceneCenter(map));
+    QTRY_COMPARE(selection.size(), 1);
+    QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
+    QCOMPARE(selection.first().at(0).toString(), fileName);
+    QTRY_VERIFY(item("saveMediaNoteCopy") && item("saveMediaNoteCopy")->isVisible());
+
+    waitForLayers(window);
+    QTRY_VERIFY(item("renameMediaNote") && item("renameMediaNote")->isVisible());
+    tap(sceneCenter(item("renameMediaNote")));
+    QTRY_VERIFY(item("mediaNoteDescription") && item("mediaNoteDescription")->isVisible());
+    QTRY_VERIFY(item("mediaNoteDescription")->hasActiveFocus());
+    for (const char key : QByteArray("river bank"))
+        QTest::keyClick(window, key);
+    QTRY_COMPARE(item("mediaNoteDescription")->property("text").toString(), QStringLiteral("river bank"));
+    tap(sceneCenter(item("confirmMediaNoteRename")));
+    const auto renamed = QStringLiteral("river bank Photo_2026-01-02_03-04-05_0wJdvAa0--.png");
+    QTRY_VERIFY(!notes.details(renamed).isEmpty());
+    QCOMPARE(notes.pins().first().id, renamed);
+    tap(sceneCenter(item("deleteMediaNote")));
+    QTRY_VERIFY(item("confirmMediaNoteDelete") && item("confirmMediaNoteDelete")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-delete-media-note.png"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("confirmMediaNoteDelete") || !item("confirmMediaNoteDelete")->isVisible());
+    QCOMPARE(notes.notes().size(), 1);
+    tap(sceneCenter(item("deleteMediaNote")));
+    QTRY_VERIFY(item("confirmMediaNoteDelete") && item("confirmMediaNoteDelete")->isVisible());
+    tap(sceneCenter(item("confirmMediaNoteDelete")));
+    QTRY_VERIFY(notes.notes().isEmpty());
+    QTRY_VERIFY(item("showMediaNotes")->isVisible());
+
+    QVERIFY(plugins.setEnabled(id, false));
+    QCOMPARE(map->mediaNotes(), nullptr);
+    QVERIFY(notes.showOnMap());
+}

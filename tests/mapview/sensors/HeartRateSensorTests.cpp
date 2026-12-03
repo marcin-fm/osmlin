@@ -1,0 +1,494 @@
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+
+#include "settings/ApplicationProfiles.h"
+#include "sensors/AntHeartRateSensor.h"
+#include "plugins/BundledPlugins.h"
+#include "sensors/HeartRateSensor.h"
+#include "sensors/CyclingSensor.h"
+#include "location/MapLocation.h"
+#include "tracks/TrackRecorder.h"
+#include "tracks/Tracks.h"
+
+#include <QBluetoothAddress>
+#include <QDir>
+#include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::receivesAntHeartRateFrames()
+{
+    const auto packet = QByteArray::fromHex("a4094e00840000003412077234");
+    QByteArray buffer;
+    QVERIFY(AntHeartRateSensor::readFrames(buffer, QByteArray::fromHex("001122") + packet.left(5)).isEmpty());
+    QCOMPARE(buffer, packet.left(5));
+
+    auto corrupt = packet;
+    corrupt[corrupt.size() - 1] = 0;
+    const auto frames = AntHeartRateSensor::readFrames(buffer, packet.mid(5) + corrupt + packet);
+    QCOMPARE(frames.size(), 2);
+    QVERIFY(buffer.isEmpty());
+    for (const auto &frame : frames)
+        QCOMPARE(AntHeartRateSensor::decodeMeasurement(frame).value_or(0), 114);
+
+    auto frame = frames.first();
+    frame.payload[0] = 1;
+    QVERIFY(!AntHeartRateSensor::decodeMeasurement(frame));
+    frame.payload[0] = 0;
+    frame.payload[8] = 0;
+    QVERIFY(!AntHeartRateSensor::decodeMeasurement(frame));
+    frame.payload[8] = static_cast<char>(255);
+    QVERIFY(!AntHeartRateSensor::decodeMeasurement(frame));
+    frame.id = 0x40;
+    QVERIFY(!AntHeartRateSensor::decodeMeasurement(frame));
+
+    AntHeartRateSensor sensor;
+    sensor.start(0);
+    QVERIFY(!sensor.running());
+    sensor.setEnabled(true);
+    sensor.start(65536);
+    QVERIFY(!sensor.running());
+    QVERIFY(!sensor.recordingHeartRate());
+
+    // Exercise the same asynchronous delivery path as the USB session without
+    // requiring an ANT stick or a radio. A failed session must clear its sample.
+    AntHeartRateSensor fixture([](const std::atomic_bool &, int device, const AntHeartRateSensor::Sample &sample) {
+        if (device != 42)
+            return QStringLiteral("Unexpected device number");
+        sample(123);
+        return QStringLiteral("Synthetic adapter disconnected");
+    });
+    fixture.setEnabled(true);
+    fixture.start(42);
+    QTRY_VERIFY(!fixture.running());
+    QCOMPARE(fixture.error(), QStringLiteral("Synthetic adapter disconnected"));
+    QVERIFY(!fixture.connected());
+    QVERIFY(!fixture.recordingHeartRate());
+}
+
+void MapViewTest::runningSensorMeasurements()
+{
+    const auto decode = [](const char *hex) {
+        return CyclingSensor::decodeRunningMeasurement(QByteArray::fromHex(hex));
+    };
+    const auto base = decode("000003aa");
+    QVERIFY(base);
+    QCOMPARE(base->speed, 3.0);
+    QCOMPARE(base->cadence, 170.0);
+    QVERIFY(!base->running && !base->stride && !base->distance);
+
+    const auto full = decode("078003b49600d2040000");
+    QVERIFY(full && full->running);
+    QCOMPARE(full->speed, 3.5);
+    QCOMPARE(full->cadence, 180.0);
+    QCOMPARE(full->stride, std::optional<double>{1.5});
+    QCOMPARE(full->distance, std::optional<double>{123.4});
+    const auto distance = decode("02000000d2040000");
+    QVERIFY(distance && !distance->stride);
+    QCOMPARE(distance->distance, full->distance);
+    QVERIFY(!decode("01000000"));
+    QVERIFY(!decode("02000000d20400"));
+    QVERIFY(!decode("08000000"));
+    QVERIFY(!decode("0000000000"));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("sensors.ini")), QSettings::IniFormat);
+    const auto cyclingKey = QStringLiteral("plugins/osmand.antplus/cyclingSensor");
+    const auto runningKey = QStringLiteral("plugins/osmand.antplus/runningSensor");
+    settings.setValue(cyclingKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AC")}});
+    settings.setValue(runningKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AD")}});
+    CyclingSensor cycling(settings);
+    CyclingSensor running(settings, CyclingSensor::Running);
+    QBluetoothDeviceInfo advertised(QBluetoothAddress(QStringLiteral("01:23:45:67:89:AE")),
+                                    QStringLiteral("Foot pod"), 0);
+    advertised.setCoreConfigurations(QBluetoothDeviceInfo::LowEnergyCoreConfiguration);
+    running.addDiscoveredDevice(advertised);
+    QVERIFY(running.devices().isEmpty());
+    running.setState(CyclingSensor::Scanning);
+    running.addDiscoveredDevice(advertised);
+    QCOMPARE(running.devices().size(), 1);
+    QCOMPARE(running.devices().first().toMap().value(QStringLiteral("address")).toString(),
+             QStringLiteral("01:23:45:67:89:AE"));
+    running.setState(CyclingSensor::Idle);
+    QCOMPARE(cycling.savedAddress(), QStringLiteral("01:23:45:67:89:AC"));
+    QCOMPARE(running.savedAddress(), QStringLiteral("01:23:45:67:89:AD"));
+    running.updateMeasurement(QByteArray::fromHex("078003b49600d2040000"));
+    QCOMPARE(running.speed(), 3.5);
+    QVERIFY(running.running());
+    QCOMPARE(running.stride(), 1.5);
+    QCOMPARE(running.distance(), 123.4);
+    running.updateMeasurement(QByteArray::fromHex("000003aa"));
+    QCOMPARE(running.speed(), 3.0);
+    QVERIFY(!running.running());
+    QCOMPARE(running.stride(), 1.5);
+    QCOMPARE(running.distance(), 123.4);
+    running.updateMeasurement(QByteArray::fromHex("01000000"));
+    QCOMPARE(running.speed(), 3.0);
+    // A connected sensor can stop reporting without disconnecting. Its old
+    // values must not continue to appear in widgets or recorded samples.
+    QVERIFY(QMetaObject::invokeMethod(&running.m_wheelIdle, "timeout", Qt::DirectConnection));
+    QCOMPARE(running.speed(), -1.0);
+    QCOMPARE(running.cadence(), -1.0);
+    QCOMPARE(running.stride(), -1.0);
+    QVERIFY(!running.hasDistance());
+    running.updateMeasurement(QByteArray::fromHex("078003b49600d2040000"));
+    running.setState(CyclingSensor::Connected);
+    running.fail(QStringLiteral("The sensor disconnected."));
+    QCOMPARE(running.state(), CyclingSensor::Idle);
+    QCOMPARE(running.error(), QStringLiteral("The sensor disconnected."));
+    QCOMPARE(running.speed(), -1.0);
+    QVERIFY(!running.hasDistance());
+    QCOMPARE(running.savedAddress(), QStringLiteral("01:23:45:67:89:AD"));
+    CyclingSensor reopened(settings, CyclingSensor::Running);
+    QCOMPARE(reopened.savedAddress(), running.savedAddress());
+    running.disconnectDevice();
+    QVERIFY(!running.hasDistance());
+    running.forgetDevice();
+    QVERIFY(settings.contains(cyclingKey));
+    QVERIFY(!settings.contains(runningKey));
+}
+
+void MapViewTest::cyclingSensorMeasurements()
+{
+    const auto decode = [](const char *hex) { return CyclingMeasurement::decode(QByteArray::fromHex(hex)); };
+    QVERIFY(!decode(""));
+    QVERIFY(!decode("01"));
+    QVERIFY(!decode("00"));
+    QVERIFY(!decode("8201000004"));
+    QVERIFY(!decode("020100000400"));
+    QVERIFY(!decode("030100000001000100"));
+    auto packet = decode("03feffffff00fcfeff00fc");
+    QVERIFY(packet && packet->wheel && packet->crank);
+    CyclingMeasurement decoder;
+    auto reading = decoder.update(*packet, 2.086);
+    QVERIFY(!reading.speedMetresPerSecond);
+    QVERIFY(!reading.cadenceRpm);
+    packet = decode("0300000000000000000000");
+    QVERIFY(packet);
+    reading = decoder.update(*packet, 2.086);
+    QVERIFY(reading.speedMetresPerSecond);
+    QCOMPARE(*reading.speedMetresPerSecond, 4.172);
+    QCOMPARE(*reading.cadenceRpm, 120.0);
+    QCOMPARE(reading.distanceMetres, 4.172);
+    reading = decoder.update(*packet, 2.086);
+    QVERIFY(!reading.speedMetresPerSecond && !reading.cadenceRpm);
+    QCOMPARE(reading.distanceMetres, 4.172);
+    const auto resetPacket = decode("03feffffff0004feff0004");
+    QVERIFY(resetPacket);
+    reading = decoder.update(*resetPacket, 2.086);
+    QVERIFY(!reading.speedMetresPerSecond && !reading.cadenceRpm);
+    QCOMPARE(reading.distanceMetres, 4.172);
+
+    // Both CSC event-time and revolution counters wrap independently.
+    decoder.reset();
+    const auto nearWrap = decode("03feffffff00fffeff00ff");
+    const auto acrossWrap = decode("0301000000000701000007");
+    QVERIFY(nearWrap && acrossWrap);
+    decoder.update(*nearWrap, 2.0);
+    reading = decoder.update(*acrossWrap, 2.0);
+    QCOMPARE(reading.distanceMetres, 6.0);
+    QCOMPARE(*reading.speedMetresPerSecond, 3.0);
+    QCOMPARE(*reading.cadenceRpm, 90.0);
+
+    // A wheel counter reset must not be interpreted as a huge rollover, and
+    // must not discard an independently advancing crank measurement.
+    const auto wheelResetCrankAdvance = decode("0300000000000b0200000b");
+    QVERIFY(wheelResetCrankAdvance);
+    reading = decoder.update(*wheelResetCrankAdvance, 2.0);
+    QVERIFY(!reading.speedMetresPerSecond);
+    QCOMPARE(*reading.cadenceRpm, 60.0);
+    QCOMPARE(reading.distanceMetres, 6.0);
+
+    // Zero elapsed event time yields no rate; the next valid event establishes
+    // a fresh baseline rather than dividing by zero or accumulating distance.
+    const auto sameWheelTime = decode("0301000000000b0300000b");
+    QVERIFY(sameWheelTime);
+    reading = decoder.update(*sameWheelTime, 2.0);
+    QVERIFY(!reading.speedMetresPerSecond && !reading.cadenceRpm);
+    QCOMPARE(reading.distanceMetres, 6.0);
+    const auto afterBadTiming = decode("0302000000000f0400000f");
+    QVERIFY(afterBadTiming);
+    reading = decoder.update(*afterBadTiming, 2.0);
+    QCOMPARE(*reading.speedMetresPerSecond, 2.0);
+    QCOMPARE(*reading.cadenceRpm, 60.0);
+    QCOMPARE(reading.distanceMetres, 8.0);
+
+    QVERIFY(decode("0201000004")->crank);
+    QVERIFY(!decode("02010000"));
+    decoder.reset();
+    reading = decoder.update(*packet, 2.086);
+    QVERIFY(!reading.speedMetresPerSecond);
+    QCOMPARE(reading.distanceMetres, 0.0);
+    QTemporaryDir directory;
+    QSettings settings(directory.filePath(QStringLiteral("cycling.ini")), QSettings::IniFormat);
+    CyclingSensor sensor(settings);
+    QCOMPARE(sensor.wheelCircumference(), 2.086);
+    sensor.setWheelCircumference(2.2);
+    sensor.setWheelCircumference(-1);
+    CyclingSensor reopened(settings);
+    QCOMPARE(reopened.wheelCircumference(), 2.2);
+    const auto key = QStringLiteral("plugins/osmand.antplus/cyclingSensor");
+    const auto addressA = QStringLiteral("01:23:45:67:89:AC");
+    const auto addressB = QStringLiteral("01:23:45:67:89:AD");
+    settings.setValue(key, QVariantMap{{QStringLiteral("address"), addressA}});
+    CyclingSensor first(settings);
+    QCOMPARE(first.wheelCircumference(), 2.2);
+    first.setWheelCircumference(2.4);
+    settings.setValue(key, QVariantMap{{QStringLiteral("address"), addressB}});
+    CyclingSensor second(settings);
+    QCOMPARE(second.wheelCircumference(), 2.2);
+    second.setWheelCircumference(1.9);
+    settings.setValue(key, QVariantMap{{QStringLiteral("address"), addressA}});
+    CyclingSensor firstAgain(settings);
+    QCOMPARE(firstAgain.wheelCircumference(), 2.4);
+    firstAgain.forgetDevice();
+    QCOMPARE(firstAgain.wheelCircumference(), 2.2);
+    settings.setValue(key, QVariantMap{{QStringLiteral("address"), addressB}});
+    CyclingSensor secondAgain(settings);
+    QCOMPARE(secondAgain.wheelCircumference(), 1.9);
+    reopened.scan();
+    QCOMPARE(reopened.state(), CyclingSensor::Idle);
+}
+
+void MapViewTest::appliesExternalHeartRatePreferences()
+{
+    const auto decode = [](const char *hex) {
+        return HeartRateSensor::decodeMeasurement(QByteArray::fromHex(hex));
+    };
+    QCOMPARE(decode("0048").value_or(0), 72);
+    QCOMPARE(decode("072c01").value_or(0), 300);
+    QCOMPARE(decode("16500100").value_or(0), 80);
+    for (const auto *packet : {"", "00", "0148", "0448", "0000"})
+        QVERIFY(!decode(packet));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto key = QStringLiteral("plugins/osmand.antplus/heartRateSensor");
+    const auto address = QStringLiteral("01:23:45:67:89:AB");
+    settings.setValue(key, QVariantMap{{QStringLiteral("address"), address}, {QStringLiteral("name"), "Chest strap"}});
+    ApplicationProfiles profiles(settings);
+    HeartRateSensor sensor(settings, profiles);
+    QCOMPARE(sensor.savedAddress(), address);
+    QCOMPARE(sensor.savedName(), QStringLiteral("Chest strap"));
+    QVERIFY(!sensor.enabled());
+    sensor.scan();
+    QCOMPARE(sensor.state(), HeartRateSensor::Idle);
+    QVERIFY(sensor.saveWithTrack());
+    sensor.setSaveWithTrack(false);
+    QVERIFY(sensor.saveSpeedWithTrack());
+    QVERIFY(sensor.saveCadenceWithTrack());
+    sensor.setSaveSpeedWithTrack(false);
+    sensor.setSaveCadenceWithTrack(false);
+    const auto originalProfile = profiles.active();
+    profiles.setActive(originalProfile == QLatin1String("car") ? QStringLiteral("bicycle") : QStringLiteral("car"));
+    QVERIFY(sensor.saveWithTrack());
+    QVERIFY(sensor.saveSpeedWithTrack());
+    QVERIFY(sensor.saveCadenceWithTrack());
+    profiles.setActive(originalProfile);
+    QVERIFY(!sensor.saveWithTrack());
+    QVERIFY(!sensor.saveSpeedWithTrack());
+    QVERIFY(!sensor.saveCadenceWithTrack());
+    QVERIFY(!sensor.recordingHeartRate());
+    HeartRateSensor reopened(settings, profiles);
+    QCOMPARE(reopened.savedAddress(), address);
+    QVERIFY(!reopened.saveWithTrack());
+    QVERIFY(!reopened.saveSpeedWithTrack());
+    QVERIFY(!reopened.saveCadenceWithTrack());
+    reopened.forgetDevice();
+    QVERIFY(reopened.savedAddress().isEmpty());
+    QVERIFY(!settings.contains(key));
+}
+
+void MapViewTest::recoversHeartRateInRecordedGpx()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto db = directory.filePath(QStringLiteral("recording.sqlite"));
+    {
+        auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-sensor-test"));
+        legacy.setDatabaseName(db);
+        QVERIFY(legacy.open());
+        QSqlQuery query(legacy);
+        QVERIFY(query.exec(QStringLiteral(
+            "CREATE TABLE fixes (time INTEGER PRIMARY KEY, segment INTEGER NOT NULL,"
+            " latitude REAL NOT NULL, longitude REAL NOT NULL, elevation REAL, accuracy REAL,"
+            " speed REAL, name TEXT NOT NULL, stem TEXT NOT NULL)")));
+        QVERIFY(query.exec(QStringLiteral(
+            "INSERT INTO fixes VALUES (0, 0, 56.9, 24.15, NULL, 5, NULL, 'Old track', 'old-track')")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("legacy-sensor-test"));
+
+    const auto path = directory.filePath(QStringLiteral("tracks"));
+    {
+        Tracks tracks(path);
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        std::optional<int> rate = 72;
+        QSettings settings(directory.filePath(QStringLiteral("recording-settings.ini")), QSettings::IniFormat);
+        CyclingSensor running(settings, CyclingSensor::Running);
+        running.setState(CyclingSensor::Connected);
+        running.updateMeasurement(QByteArray::fromHex("020004507b040000"));
+        TrackRecorder recorder(tracks, location, db, nullptr, nullptr, [&] { return rate; },
+                               [&] {
+            if (running.state() != CyclingSensor::Connected)
+                return TrackRecorder::CyclingSample{};
+            return TrackRecorder::CyclingSample{running.speed(), running.cadence(),
+                running.hasDistance() ? std::optional<double>{running.distance()} : std::nullopt};
+        });
+        QCOMPARE(recorder.pointCount(), 1);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        QVERIFY(recorder.setOptions(0, 0, 50, 0));
+        recorder.start();
+        source->report(QPointF(24.159547, 56.92607), 1);
+        rate = 92;
+        running.updateMeasurement(QByteArray::fromHex("0200005add040000"));
+        source->report(QPointF(24.1600, 56.9262), 8);
+        rate.reset();
+        running.fail(QStringLiteral("The sensor disconnected."));
+        source->report(QPointF(24.1612, 56.92632), 15);
+        QCOMPARE(recorder.pointCount(), 4);
+    }
+
+    Tracks tracks(path);
+    MapLocation location(new TestPositionSource);
+    TrackRecorder recorder(tracks, location, db);
+    QCOMPARE(recorder.state(), TrackRecorder::Paused);
+    QCOMPARE(recorder.pointCount(), 4);
+    QVERIFY2(recorder.finish(), qPrintable(recorder.error()));
+    QCOMPARE(tracks.rowCount(), 1);
+    QFile gpx(QDir(path).filePath(tracks.fileName(0)));
+    QVERIFY(gpx.open(QIODevice::ReadOnly));
+    const auto xml = gpx.readAll();
+    QCOMPARE(xml.count("<gpxtpx:TrackPointExtension>"), 2);
+    QVERIFY(xml.contains("<gpxtpx:hr>72</gpxtpx:hr>"));
+    QVERIFY(xml.contains("<gpxtpx:hr>92</gpxtpx:hr>"));
+    QVERIFY(xml.contains("<gpxtpx:cad>80</gpxtpx:cad>"));
+    QVERIFY(xml.contains("<gpxtpx:cad>90</gpxtpx:cad>"));
+    QVERIFY(xml.contains("<osmand:speed_sensor>4</osmand:speed_sensor>"));
+    QVERIFY(xml.contains("<osmand:speed_sensor>0</osmand:speed_sensor>"));
+    QVERIFY(xml.contains("<osmand:bike_distance_sensor>114.7</osmand:bike_distance_sensor>"));
+    QVERIFY(xml.contains("<osmand:bike_distance_sensor>124.5</osmand:bike_distance_sensor>"));
+    QCOMPARE(xml.count("<osmand:speed_sensor>"), 2);
+    QCOMPARE(tracks.overview(0).value(QStringLiteral("avgHeartRate")).toDouble(), 82.0);
+    QCOMPARE(tracks.overview(0).value(QStringLiteral("maxHeartRate")).toDouble(), 92.0);
+    QCOMPARE(tracks.overview(0).value(QStringLiteral("avgCadence")).toDouble(), 85.0);
+    QCOMPARE(tracks.overview(0).value(QStringLiteral("avgSensorSpeed")).toDouble(), 4.0);
+}
+
+void MapViewTest::configuresHeartRateSensorWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto pluginId = QStringLiteral("osmand.antplus");
+    const auto deviceKey = QStringLiteral("plugins/osmand.antplus/heartRateSensor");
+    const auto cyclingKey = QStringLiteral("plugins/osmand.antplus/cyclingSensor");
+    const auto runningKey = QStringLiteral("plugins/osmand.antplus/runningSensor");
+    settings.setValue(deviceKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AB")},
+                                            {QStringLiteral("name"), QStringLiteral("Chest strap")}});
+    settings.setValue(cyclingKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AC")},
+                                             {QStringLiteral("name"), QStringLiteral("Wheel sensor")}});
+    settings.setValue(runningKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AD")},
+                                              {QStringLiteral("name"), QStringLiteral("Foot pod")}});
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    HeartRateSensor sensor(settings, profiles);
+    CyclingSensor cyclingSensor(settings);
+    CyclingSensor runningSensor(settings, CyclingSensor::Running);
+    AntHeartRateSensor antSensor([](const std::atomic_bool &, int, const AntHeartRateSensor::Sample &) {
+        return QStringLiteral("No ANT+ adapter in the test fixture.");
+    });
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                  {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                  {QStringLiteral("antHeartRateSensor"), QVariant::fromValue(&antSensor)},
+                                 {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cyclingSensor)},
+                                 {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
+                                 {QStringLiteral("heartRateSensor"), QVariant::fromValue(&sensor)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("heartRateSensorAction"));
+    QVERIFY(action);
+    QVERIFY(!action->property("visible").toBool());
+    QVERIFY(!sensor.enabled());
+    QVERIFY(plugins.setEnabled(pluginId, true));
+    QTRY_VERIFY(sensor.enabled());
+    QTRY_VERIFY(antSensor.enabled());
+    QTRY_VERIFY(cyclingSensor.enabled());
+    QTRY_VERIFY(runningSensor.enabled());
+    QVERIFY(action->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QString &name) {
+        const auto item = [window, &name] { return sceneItem(window->contentItem(), name); };
+        QTRY_VERIFY(item() && item()->isVisible() && item()->isEnabled());
+        window->grabWindow();
+        const auto point = sceneCenter(item());
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(QStringLiteral("saveHeartRateWithTrack"));
+    QTRY_VERIFY(!sensor.saveWithTrack());
+    saveScreenshot(window, QStringLiteral("phone-external-sensors.png"));
+    tap(QStringLiteral("forgetHeartRateSensor"));
+    QTRY_VERIFY(sensor.savedAddress().isEmpty());
+    QVERIFY(!settings.contains(deviceKey));
+    auto *page = window->findChild<QObject *>(QStringLiteral("heartRateSensorPage"));
+    QVERIFY(page);
+    auto *flickable = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(flickable);
+    const auto reveal = [window, flickable](const QString &name) {
+        auto *button = sceneItem(window->contentItem(), name);
+        QVERIFY(button);
+        window->grabWindow();
+        const qreal origin = flickable->property("originY").toReal();
+        const qreal overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
+        const qreal target = button->mapToItem(flickable->property("contentItem").value<QQuickItem *>(),
+                                               QPointF(0, button->height() / 2)).y();
+        flickable->setProperty("contentY", qBound(origin, target - flickable->height() / 2, origin + overflow));
+    };
+    reveal(QStringLiteral("listenForAntHeartRate"));
+    tap(QStringLiteral("listenForAntHeartRate"));
+    QTRY_COMPARE(antSensor.error(), QStringLiteral("No ANT+ adapter in the test fixture."));
+    QVERIFY(!antSensor.running());
+    QVERIFY(!antSensor.recordingHeartRate());
+    saveScreenshot(window, QStringLiteral("phone-ant-heart-rate.png"));
+    reveal(QStringLiteral("forgetRunningSensor"));
+    runningSensor.setState(CyclingSensor::Connected);
+    runningSensor.updateMeasurement(QByteArray::fromHex("078003b49600d2040000"));
+    const auto *runningStatus = sceneItem(window->contentItem(), QStringLiteral("runningSensorStatus"));
+    QVERIFY(runningStatus);
+    QTRY_VERIFY(runningStatus->property("text").toString().contains(QStringLiteral("180 steps/min")));
+    saveScreenshot(window, QStringLiteral("phone-running-sensor.png"));
+    tap(QStringLiteral("forgetRunningSensor"));
+    QTRY_VERIFY(runningSensor.savedAddress().isEmpty());
+    QVERIFY(!settings.contains(runningKey));
+    QVERIFY(settings.contains(cyclingKey));
+    reveal(QStringLiteral("forgetCyclingSensor"));
+    tap(QStringLiteral("forgetCyclingSensor"));
+    QTRY_VERIFY(cyclingSensor.savedAddress().isEmpty());
+    QVERIFY(!settings.contains(cyclingKey));
+    saveScreenshot(window, QStringLiteral("phone-cycling-sensor.png"));
+    QVERIFY(plugins.setEnabled(pluginId, false));
+    QTRY_VERIFY(!sensor.enabled());
+    QTRY_VERIFY(!antSensor.enabled());
+    QTRY_VERIFY(!cyclingSensor.enabled());
+    QTRY_VERIFY(!runningSensor.enabled());
+    QVERIFY(!action->property("visible").toBool());
+    QVERIFY(!sensor.recordingHeartRate());
+}

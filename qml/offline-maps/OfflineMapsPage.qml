@@ -1,0 +1,577 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+
+    required property MapDownloads downloads
+    property bool firstRun: false
+    property bool nearbyOffer: false
+    property bool storageAvailable: false
+    property bool selectionMode: false
+    property var selectedMaps: []
+    property string batchResult: ""
+    signal openMap(url file)
+    signal closeRequested
+    signal skipSetupRequested
+    signal storageRequested
+    signal browseAllRequested
+
+    function setSelectionMode(enabled) {
+        selectionMode = enabled
+        selectedMaps = []
+    }
+    function selectedIndex(name, backedUp) {
+        return selectedMaps.findIndex(item => item.name === name && item.backedUp === backedUp)
+    }
+    function toggleSelection(name, backedUp) {
+        let items = selectedMaps.slice()
+        const index = selectedIndex(name, backedUp)
+        if (index < 0)
+            items.push({name: name, backedUp: backedUp})
+        else
+            items.splice(index, 1)
+        selectedMaps = items
+    }
+    function runBatch(operation) {
+        const targets = selectedMaps.filter(item => operation === MapDownloads.Delete
+            || item.backedUp === (operation === MapDownloads.Restore))
+        const result = downloads.changeLocalMaps(targets, operation)
+        selectedMaps = selectedMaps.filter(item => !result.succeeded.some(done =>
+            done.name === item.name && done.backedUp === item.backedUp))
+        batchResult = result.failures.length
+            ? qsTr("%1 succeeded; %2 failed:\n%3").arg(result.succeeded.length).arg(result.failures.length)
+                .arg(result.failures.map(item => item.name + ": " + item.error).join("\n"))
+            : qsTr("%1 maps processed.").arg(result.succeeded.length)
+    }
+
+    title: qsTr("Offline maps")
+    actions: Kirigami.Action {
+        objectName: "closeOfflineMapsAction"
+        text: qsTr("Back to map")
+        icon.name: "go-previous"
+        onTriggered: page.closeRequested()
+    }
+
+    header: ColumnLayout {
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC.Button {
+            objectName: "skipFirstRunDownload"
+            visible: page.firstRun
+            text: page.downloads.canCancel ? qsTr("Continue") : qsTr("Skip download")
+            onClicked: page.skipSetupRequested()
+        }
+
+        QQC.Label {
+            objectName: "regionBoundariesUnavailable"
+            Layout.fillWidth: true
+            visible: !page.downloads.regionBoundariesAvailable
+            wrapMode: Text.Wrap
+            text: qsTr("Region boundaries are unavailable at %1. The catalog will be shown without regional grouping.")
+                .arg(page.downloads.regionBoundariesPath)
+        }
+
+        QQC.Button {
+            objectName: "firstRunBrowseAll"
+            visible: page.firstRun && page.nearbyOffer
+            text: qsTr("Choose another region")
+            onClicked: page.browseAllRequested()
+        }
+
+        QQC.TabBar {
+            Layout.fillWidth: true
+            currentIndex: page.downloads.view
+
+            QQC.TabButton {
+                text: qsTr("All maps")
+                onClicked: { page.setSelectionMode(false); page.downloads.view = MapDownloads.AllMaps }
+            }
+            QQC.TabButton {
+                objectName: "localMapsTab"
+                text: qsTr("Local")
+                onClicked: page.downloads.view = MapDownloads.LocalMaps
+            }
+            QQC.TabButton {
+                objectName: "mapUpdatesTab"
+                text: page.downloads.updateCount > 0
+                    ? qsTr("Updates (%1)").arg(page.downloads.updateCount) : qsTr("Updates")
+                onClicked: { page.setSelectionMode(false); page.downloads.view = MapDownloads.Updates }
+            }
+        }
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 3
+            visible: page.downloads.view === MapDownloads.LocalMaps
+            QQC.Button {
+                objectName: "selectLocalMapsButton"
+                text: page.selectionMode ? qsTr("Cancel selection") : qsTr("Select")
+                onClicked: page.setSelectionMode(!page.selectionMode)
+            }
+            QQC.Label {
+                visible: page.selectionMode
+                text: qsTr("%1 selected").arg(page.selectedMaps.length)
+            }
+            QQC.Button {
+                objectName: "batchBackupMapsButton"
+                visible: page.selectionMode
+                enabled: !page.downloads.activity.length && page.selectedMaps.some(item => !item.backedUp)
+                text: qsTr("Back up")
+                onClicked: page.runBatch(MapDownloads.Backup)
+            }
+            QQC.Button {
+                objectName: "batchRestoreMapsButton"
+                visible: page.selectionMode
+                enabled: !page.downloads.activity.length && page.selectedMaps.some(item => item.backedUp)
+                text: qsTr("Restore")
+                onClicked: page.runBatch(MapDownloads.Restore)
+            }
+            QQC.Button {
+                objectName: "batchDeleteMapsButton"
+                visible: page.selectionMode
+                enabled: !page.downloads.activity.length && page.selectedMaps.length > 0
+                text: qsTr("Delete")
+                onClicked: confirmBatchDelete.open()
+            }
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: page.batchResult.length > 0
+            text: page.batchResult
+            showCloseButton: true
+            onVisibleChanged: if (!visible) page.batchResult = ""
+        }
+
+        QQC.ComboBox {
+            id: mapType
+            objectName: "offlineMapType"
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: page.downloads.view === MapDownloads.AllMaps
+            Accessible.name: qsTr("Map type")
+            model: page.downloads.catalogTypes
+            currentIndex: page.downloads.catalogType
+            onActivated: page.downloads.catalogType = currentIndex
+            delegate: QQC.ItemDelegate {
+                required property int index
+                required property string modelData
+                objectName: "offlineMapType" + index
+                width: mapType.width
+                text: modelData
+                highlighted: mapType.highlightedIndex === index
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+
+            QQC.TextField {
+                objectName: "regionFilter"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Filter regions")
+                Accessible.name: placeholderText
+                text: page.downloads.filter
+                onTextEdited: page.downloads.filter = text
+            }
+            QQC.Button {
+                text: qsTr("Refresh")
+                enabled: !page.downloads.activity.length
+                onClicked: page.downloads.refresh()
+            }
+        }
+
+        QQC.Button {
+            objectName: "offlineRegionBack"
+            visible: page.downloads.view === MapDownloads.AllMaps && page.downloads.canGoBack
+                && !page.downloads.filter.length
+            text: qsTr("Back · %1").arg(page.downloads.regionTitle)
+            onClicked: page.downloads.backRegion()
+        }
+
+        Kirigami.InlineMessage {
+            objectName: "offlineMapsError"
+            Layout.fillWidth: true
+            visible: page.downloads.error.length > 0
+            text: page.downloads.error
+            type: Kirigami.MessageType.Error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: page.downloads.recoverableDownload.length > 0 && !page.downloads.activity.length
+
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("A map download did not finish.")
+            }
+            QQC.Button {
+                objectName: "retryOfflineDownload"
+                text: qsTr("Retry")
+                onClicked: page.downloads.retryRecoverableDownload()
+            }
+            QQC.Button {
+                objectName: "discardOfflineDownload"
+                text: qsTr("Discard")
+                onClicked: page.downloads.discardRecoverableDownload()
+            }
+        }
+
+        QQC.Button {
+            objectName: "firstRunMapsStorage"
+            visible: page.firstRun && page.storageAvailable
+            enabled: !page.downloads.activity.length
+            text: qsTr("Choose data storage")
+            onClicked: page.storageRequested()
+        }
+
+        QQC.Button {
+            objectName: "updateAllMapsButton"
+            Layout.alignment: Qt.AlignRight
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: page.downloads.view === MapDownloads.Updates && page.downloads.updateCount > 0
+            enabled: !page.downloads.activity.length
+            text: qsTr("Update all")
+            onClicked: {
+                if (page.downloads.updateCount > 3)
+                    confirmUpdates.open()
+                else
+                    page.downloads.updateAll()
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+            visible: page.downloads.activity.length > 0
+
+            QQC.Label {
+                Layout.fillWidth: true
+                text: page.downloads.activity
+                elide: Text.ElideRight
+            }
+            QQC.ProgressBar {
+                objectName: "mapDownloadProgress"
+                Layout.maximumWidth: Kirigami.Units.gridUnit * 4
+                indeterminate: page.downloads.progress < 0
+                value: Math.max(0, page.downloads.progress)
+            }
+            QQC.Button {
+                objectName: "cancelDownloadButton"
+                visible: page.downloads.canCancel
+                text: qsTr("Cancel")
+                onClicked: confirmCancelDownload.open()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: confirmCancelDownload
+        objectName: "confirmCancelDownloadDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        title: qsTr("Cancel")
+        closePolicy: QQC.Popup.CloseOnEscape
+        onAccepted: page.downloads.cancel()
+
+        QQC.Label {
+            text: qsTr("Cancel download?")
+        }
+
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "keepDownloadButton"
+                text: qsTr("No")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+                onClicked: confirmCancelDownload.reject()
+            }
+            QQC.Button {
+                objectName: "confirmCancelDownloadButton"
+                text: qsTr("Yes")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+                onClicked: confirmCancelDownload.accept()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: confirmUpdates
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Update all maps?")
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: page.downloads.updateAll()
+
+        QQC.Label {
+            text: qsTr("Download updates for %1 regions?").arg(page.downloads.updateCount)
+        }
+    }
+
+    QQC.Dialog {
+        id: confirmBatchDelete
+        objectName: "deleteSelectedMapsDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        modal: true
+        title: qsTr("Delete selected maps?")
+        standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        onAccepted: page.runBatch(MapDownloads.Delete)
+        QQC.Label {
+            text: qsTr("Permanently delete %1 selected maps?").arg(page.selectedMaps.length)
+        }
+    }
+
+    QQC.Dialog {
+        id: confirmDelete
+        objectName: "deleteMapDialog"
+
+        property string fileName
+        property string mapTitle
+        property bool backedUp
+
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        closePolicy: QQC.Popup.CloseOnEscape
+        modal: true
+        title: qsTr("Delete map?")
+        onAccepted: page.downloads.changeLocalMap(fileName, backedUp, MapDownloads.Delete)
+
+        footer: QQC.DialogButtonBox {
+            standardButtons: QQC.DialogButtonBox.Cancel
+            QQC.Button {
+                objectName: "confirmDeleteMapButton"
+                text: qsTr("Delete")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.DestructiveRole
+                onClicked: confirmDelete.accept()
+            }
+        }
+
+        QQC.Label {
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: qsTr("Permanently delete %1?").arg(confirmDelete.mapTitle)
+        }
+    }
+
+    LiveUpdatesDialog {
+        id: liveUpdates
+        downloads: page.downloads
+    }
+
+    QQC.Dialog {
+        id: itemDetails
+        objectName: "offlineMapDetailsDialog"
+        property string archiveName: ""
+        readonly property var details: {
+            // Re-evaluate after the shared download queue finishes.
+            page.downloads.activity
+            return page.downloads.itemDetails(archiveName)
+        }
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: details.title || qsTr("Map details")
+        standardButtons: QQC.Dialog.Close
+        contentItem: ColumnLayout {
+            QQC.Label { text: itemDetails.details.type || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            QQC.Label {
+                objectName: "offlineMapDetailsDescription"
+                text: itemDetails.details.description || ""
+                visible: text.length > 0
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            QQC.Label {
+                text: qsTr("Download size: %1").arg(itemDetails.details.downloadSize || qsTr("Unknown"))
+                Layout.fillWidth: true
+            }
+            QQC.Label {
+                text: qsTr("Installed size: %1").arg(itemDetails.details.installedSize || qsTr("Unknown"))
+                Layout.fillWidth: true
+            }
+            QQC.Label {
+                objectName: "offlineMapDetailsDate"
+                readonly property var date: itemDetails.details.timestamp
+                visible: date instanceof Date && !isNaN(date.getTime())
+                text: visible ? qsTr("Map date: %1").arg(date.toLocaleDateString(Qt.locale(), Locale.ShortFormat)) : ""
+                Layout.fillWidth: true
+            }
+            QQC.Label {
+                text: itemDetails.details.installed ? qsTr("Installed") : qsTr("Not installed")
+                Layout.fillWidth: true
+            }
+            QQC.Button {
+                objectName: "offlineMapDetailsDownload"
+                visible: !!itemDetails.details.archiveName
+                enabled: !page.downloads.activity.length
+                text: itemDetails.details.updateAvailable ? qsTr("Update")
+                    : itemDetails.details.installed ? qsTr("Open") : qsTr("Download")
+                onClicked: {
+                    if (itemDetails.details.installed && !itemDetails.details.updateAvailable) {
+                        page.openMap(itemDetails.details.localUrl)
+                        itemDetails.close()
+                    } else {
+                        page.downloads.download(itemDetails.archiveName)
+                        itemDetails.close()
+                    }
+                }
+            }
+        }
+    }
+
+    ListView {
+        id: list
+
+        model: page.downloads
+        reuseItems: true
+        clip: true
+        section.property: page.downloads.view === MapDownloads.LocalMaps ? "backedUp" : ""
+        section.delegate: Kirigami.ListSectionHeader {
+            required property string section
+            width: ListView.view.width
+            text: section === "true" ? qsTr("Backed up") : qsTr("Installed")
+        }
+
+        delegate: QQC.ItemDelegate {
+            id: row
+            objectName: "offlineMapRow"
+
+            required property string mapTitle
+            required property string archiveName
+            required property url localUrl
+            required property string sizeLabel
+            required property bool updateAvailable
+            required property string fileName
+            required property bool backedUp
+            required property string typeLabel
+            required property bool liveAvailable
+            required property bool isRegion
+            required property string regionId
+            readonly property bool managing: page.downloads.view === MapDownloads.LocalMaps
+            readonly property bool installed: localUrl.toString().length > 0
+
+            width: ListView.view.width
+            enabled: isRegion || installed || !page.downloads.activity.length
+            text: mapTitle
+            onClicked: {
+                if (isRegion)
+                    page.downloads.enterRegion(regionId)
+                else if (managing && page.selectionMode)
+                    page.toggleSelection(fileName, backedUp)
+                else if (installed)
+                    page.openMap(localUrl)
+                else if (!managing)
+                    page.downloads.download(archiveName)
+            }
+
+            contentItem: RowLayout {
+                QQC.CheckBox {
+                    objectName: "localMapSelection"
+                    visible: row.managing && page.selectionMode
+                    checked: page.selectedIndex(row.fileName, row.backedUp) >= 0
+                    onClicked: page.toggleSelection(row.fileName, row.backedUp)
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    QQC.Button {
+                        objectName: "openFirstRunLocalMap"
+                        visible: page.firstRun && row.managing && row.installed && !page.selectionMode
+                        flat: true
+                        text: qsTr("Open %1").arg(row.mapTitle)
+                        onClicked: page.openMap(row.localUrl)
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        visible: !page.firstRun || !row.managing || !row.installed || page.selectionMode
+                        text: row.text
+                        elide: Text.ElideRight
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        visible: row.typeLabel.length > 0 && page.downloads.view !== MapDownloads.AllMaps
+                        text: row.typeLabel
+                        elide: Text.ElideRight
+                        opacity: 0.75
+                    }
+                    QQC.Button {
+                        objectName: "updateLiveMapButton"
+                        visible: row.liveAvailable && !page.selectionMode
+                        enabled: !page.downloads.activity.length
+                        flat: true
+                        text: qsTr("Live updates")
+                        onClicked: {
+                            liveUpdates.fileName = row.fileName
+                            liveUpdates.mapTitle = row.mapTitle
+                            liveUpdates.open()
+                        }
+                    }
+                }
+                QQC.Label {
+                    visible: row.isRegion || (!row.managing && !row.updateAvailable)
+                    text: row.isRegion ? "›" : row.installed ? qsTr("Open") : qsTr("Download · %1").arg(row.sizeLabel)
+                }
+                QQC.Button {
+                    objectName: "offlineMapDetailsButton"
+                    visible: !row.managing && row.archiveName.length > 0
+                    text: qsTr("Details")
+                    onClicked: {
+                        itemDetails.archiveName = row.archiveName
+                        itemDetails.open()
+                    }
+                }
+                QQC.Button {
+                    objectName: "updateMapButton"
+                    visible: row.updateAvailable && !page.selectionMode
+                    enabled: !page.downloads.activity.length
+                    text: row.sizeLabel.length ? qsTr("Update · %1").arg(row.sizeLabel) : qsTr("Update")
+                    onClicked: page.downloads.download(row.archiveName)
+                }
+                QQC.Button {
+                    objectName: "backupRestoreMapButton"
+                    visible: row.managing && !page.selectionMode
+                    enabled: !page.downloads.activity.length
+                    text: row.backedUp ? qsTr("Restore") : qsTr("Back up")
+                    onClicked: page.downloads.changeLocalMap(row.fileName, row.backedUp,
+                        row.backedUp ? MapDownloads.Restore : MapDownloads.Backup)
+                }
+                QQC.Button {
+                    objectName: "deleteMapButton"
+                    visible: row.managing && !page.selectionMode
+                    enabled: !page.downloads.activity.length
+                    text: qsTr("Delete")
+                    onClicked: {
+                        confirmDelete.fileName = row.fileName
+                        confirmDelete.mapTitle = row.mapTitle
+                        confirmDelete.backedUp = row.backedUp
+                        confirmDelete.open()
+                    }
+                }
+            }
+        }
+
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, implicitWidth)
+            visible: list.count === 0 && !page.downloads.activity.length
+            text: page.downloads.view === MapDownloads.Updates && !page.downloads.filter.length
+                ? (page.downloads.error.length ? qsTr("Could not check for updates") : qsTr("No updates available"))
+                : page.downloads.view === MapDownloads.LocalMaps && !page.downloads.filter.length
+                    ? qsTr("No local maps") : qsTr("No matching maps")
+            explanation: page.downloads.view === MapDownloads.AllMaps
+                ? qsTr("Refresh the catalog or try another region name.") : ""
+        }
+    }
+
+    Component.onCompleted: downloads.refresh()
+}

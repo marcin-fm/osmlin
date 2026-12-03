@@ -1,0 +1,1197 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "settings/ApplicationProfiles.h"
+#include "search/CoordinateFormats.h"
+#include "map/MapSession.h"
+#include "places/MapMarkers.h"
+#include "search/ProjectedCoordinates.h"
+#include "search/SearchHistory.h"
+#include "tracks/Tracks.h"
+#include "fixtures/MapDownloadFixtures.h"
+
+#include <QClipboard>
+#include <QFile>
+#include <QGuiApplication>
+#include <QLocale>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <cmath>
+#include <limits>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::persistsQuickActions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("Up")).toString(), QStringLiteral("scrollUp"));
+    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
+    QVERIFY(!profiles.setKeyboardAction(QStringLiteral("unknown"), QStringLiteral("search")));
+    QVERIFY(!profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("unknown")));
+    QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("zoomIn")));
+    QVERIFY(profiles.setKeyboardAction(QStringLiteral("C"), QString()));
+    QVERIFY(!profiles.setInputDeviceProfile(QStringLiteral("invalid")));
+    QVERIFY(profiles.setInputDeviceProfile(QStringLiteral("parrot")));
+    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("Left")).toString(), QStringLiteral("zoomOut"));
+    QVERIFY(profiles.setKeyboardAction(QStringLiteral("Left"), QStringLiteral("search")));
+    QVERIFY(profiles.setInputDeviceProfile(QStringLiteral("wunderlinq")));
+    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("Up")).toString(), QStringLiteral("zoomIn"));
+    QVERIFY(profiles.setInputDeviceProfile(QStringLiteral("keyboard")));
+    QVERIFY(!profiles.quickActionsEnabled());
+    QVERIFY(!profiles.addQuickAction(QStringLiteral("invalid")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("zoomIn")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("zoomOut")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("myLocation")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("orientation")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("tilt")));
+    QVERIFY(!profiles.addQuickAction(QStringLiteral("tilt")));
+    QVERIFY(profiles.moveQuickAction(QStringLiteral("tilt"), -1));
+    QVERIFY(!profiles.moveQuickAction(QStringLiteral("zoomIn"), -1));
+    QVERIFY(!profiles.moveQuickAction(QStringLiteral("orientation"), 1));
+    QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("missing"), 0));
+    QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("tilt"), -1));
+    QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("tilt"), 3));
+    QVERIFY(!profiles.moveQuickActionTo(QStringLiteral("tilt"), 5));
+    profiles.setQuickActionsEnabled(true);
+    profiles.setActive(QStringLiteral("bicycle"));
+    QCOMPARE(profiles.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
+    QVERIFY(!profiles.quickActionsEnabled());
+    QVERIFY(profiles.quickActions().isEmpty());
+    QVERIFY(profiles.addQuickAction(QStringLiteral("search")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("tilt")));
+    QVERIFY(profiles.moveQuickActionTo(QStringLiteral("search"), 1));
+    profiles.setActive(QStringLiteral("default"));
+    ApplicationProfiles reloaded(settings);
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("zoomIn"));
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("C")).toString(), QString());
+    QVERIFY(reloaded.setInputDeviceProfile(QStringLiteral("parrot")));
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("Left")).toString(), QStringLiteral("search"));
+    QVERIFY(reloaded.setInputDeviceProfile(QStringLiteral("keyboard")));
+    settings.setValue(QStringLiteral("keyboard/default/actions"),
+                      QVariantMap{{QStringLiteral("S"), QStringLiteral("invalid")},
+                                  {QStringLiteral("C"), 42}});
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("S")).toString(), QStringLiteral("search"));
+    QCOMPARE(reloaded.keyboardActions().value(QStringLiteral("C")).toString(), QStringLiteral("myLocation"));
+    QCOMPARE(reloaded.quickActions(), (QStringList{QStringLiteral("zoomIn"), QStringLiteral("zoomOut"),
+                                                   QStringLiteral("myLocation"), QStringLiteral("tilt"),
+                                                   QStringLiteral("orientation")}));
+    QVERIFY(reloaded.quickActionsEnabled());
+    reloaded.setActive(QStringLiteral("bicycle"));
+    QCOMPARE(reloaded.quickActions(), (QStringList{QStringLiteral("tilt"), QStringLiteral("search")}));
+    reloaded.setActive(QStringLiteral("default"));
+    QVERIFY(reloaded.removeQuickAction(QStringLiteral("tilt")));
+    QVERIFY(!reloaded.removeQuickAction(QStringLiteral("tilt")));
+    for (const auto &id : {QStringLiteral("navDirectionsFrom"), QStringLiteral("navReplaceDestination"),
+                           QStringLiteral("navAddDestination"), QStringLiteral("navAddFirstIntermediate")})
+        QVERIFY(reloaded.addQuickAction(id));
+    ApplicationProfiles navigationReloaded(settings);
+    for (const auto &id : {QStringLiteral("navDirectionsFrom"), QStringLiteral("navReplaceDestination"),
+                           QStringLiteral("navAddDestination"), QStringLiteral("navAddFirstIntermediate")})
+        QVERIFY(navigationReloaded.quickActions().contains(id));
+    for (const auto &id : {QStringLiteral("nav.voice"), QStringLiteral("add.favorite"),
+                           QStringLiteral("add.marker"), QStringLiteral("gpx.add")}) {
+        QVERIFY(navigationReloaded.addQuickAction(id));
+        QVERIFY(!navigationReloaded.addQuickAction(id));
+    }
+    ApplicationProfiles placesReloaded(settings);
+    for (const auto &id : {QStringLiteral("nav.voice"), QStringLiteral("add.favorite"),
+                           QStringLiteral("add.marker"), QStringLiteral("gpx.add")})
+        QVERIFY(placesReloaded.quickActions().contains(id));
+    QVERIFY(placesReloaded.moveQuickActionTo(QStringLiteral("gpx.add"), 0));
+    placesReloaded.setMapQuickActionChoices(QStringLiteral("mapsource.change"),
+                                            {QStringLiteral("2"), QStringLiteral("1"), QStringLiteral("2")});
+    ApplicationProfiles configuredReloaded(settings);
+    QCOMPARE(configuredReloaded.quickActions().first(), QStringLiteral("gpx.add"));
+    QCOMPARE(configuredReloaded.mapQuickActionChoices(QStringLiteral("mapsource.change")),
+             (QStringList{QStringLiteral("2"), QStringLiteral("1")}));
+    configuredReloaded.setActive(QStringLiteral("bicycle"));
+    QVERIFY(configuredReloaded.mapQuickActionChoices(QStringLiteral("mapsource.change")).isEmpty());
+    const QStringList androidNavigation{QStringLiteral("nav.startstop"), QStringLiteral("nav.resumepause"),
+        QStringLiteral("nav.directions"), QStringLiteral("nav.destination.replace"),
+        QStringLiteral("nav.destination.add"), QStringLiteral("nav.intermediate.add"),
+        QStringLiteral("change.profile.next"),
+        QStringLiteral("change.profile.previous")};
+    for (const auto &id : androidNavigation) {
+        QVERIFY(placesReloaded.addQuickAction(id));
+        QVERIFY(!placesReloaded.addQuickAction(id));
+    }
+    ApplicationProfiles androidReloaded(settings);
+    for (const auto &id : androidNavigation)
+        QVERIFY(androidReloaded.quickActions().contains(id));
+    androidReloaded.setActive(QStringLiteral("bicycle"));
+    for (const auto &id : androidNavigation)
+        QVERIFY(!androidReloaded.quickActions().contains(id));
+}
+
+void MapViewTest::overlayQuickActionsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"/><trkpt lat=\"56\" lon=\"24.1\"/>"
+        "</trkseg></trk></gpx>";
+    for (const auto &name : {"a.gpx", "b.gpx", "c.gpx"})
+        QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(name), gpx));
+    QSettings settings(directory.filePath("profiles.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction("favorites.showhide"));
+    QVERIFY(profiles.addQuickAction("gpx.showhide"));
+    QVERIFY(profiles.addQuickAction("nav.voice"));
+    QVERIFY(profiles.addQuickAction("add.marker"));
+    QVERIFY(profiles.addQuickAction("gpx.add"));
+    Tracks tracks(directory.path());
+    MapMarkers markers(directory.filePath("markers.json"));
+    QVERIFY(tracks.setShownFiles({"a.gpx", "b.gpx"}));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720},
+                                 {"startupMaps", QVariantList{testMap()}},
+                                 {"profiles", QVariant::fromValue(&profiles)},
+                                 {"tracks", QVariant::fromValue(&tracks)},
+                                 {"markers", QVariant::fromValue(&markers)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    auto *menu = window->findChild<QObject *>("quickActionsMenu");
+    QVERIFY(menu);
+    const auto tap = [touch](QQuickItem *target) {
+        QVERIFY(target && target->isVisible());
+        auto *window = target->window();
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto run = [&](const QString &id) {
+        QTRY_VERIFY(!menu->property("opened").toBool());
+        tap(sceneItem(window->contentItem(), "quickActionsButton"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        auto *action = sceneItem(content, "quickActionRun-" + id);
+        QTRY_VERIFY(action && action->isVisible());
+        tap(action);
+    };
+    run("favorites.showhide");
+    QTRY_VERIFY(!profiles.showFavorites());
+    QTRY_VERIFY(!map->showFavorites());
+    ApplicationProfiles reloaded(settings);
+    QVERIFY(!reloaded.showFavorites());
+    QVERIFY(reloaded.quickActions().contains("favorites.showhide"));
+    QVERIFY(reloaded.quickActions().contains("gpx.showhide"));
+    reloaded.setActive("bicycle");
+    QVERIFY(reloaded.showFavorites());
+    run("gpx.showhide");
+    QTRY_VERIFY(tracks.shownFiles().isEmpty());
+    Tracks reopened(directory.path());
+    QVERIFY(reopened.shownFiles().isEmpty());
+    QVERIFY(QFile::remove(directory.filePath("b.gpx")));
+    QVERIFY(reopened.toggleAllShown());
+    QCOMPARE(reopened.shownFiles(), QStringList{"a.gpx"});
+    Tracks restored(directory.path());
+    QCOMPARE(restored.shownFiles(), QStringList{"a.gpx"});
+    QVERIFY(restored.toggleAllShown());
+    const int row = restored.rowForFile("a.gpx");
+    QVERIFY(row >= 0);
+    QCOMPARE(restored.renameTrack(row, "renamed"), QStringLiteral("renamed"));
+    QVERIFY(restored.toggleAllShown());
+    QCOMPARE(restored.shownFiles(), QStringList{"renamed.gpx"});
+    run("favorites.showhide");
+    QTRY_VERIFY(profiles.showFavorites());
+    const bool muted = map->routePlanner()->voiceMuted();
+    run("nav.voice");
+    QTRY_COMPARE(map->routePlanner()->voiceMuted(), !muted);
+    run("nav.voice");
+    QTRY_COMPARE(map->routePlanner()->voiceMuted(), muted);
+    run("add.marker");
+    auto *cancel = sceneItem(window->contentItem(), "navigationPointCancel");
+    QTRY_VERIFY(cancel && cancel->isVisible());
+    tap(cancel);
+    QCOMPARE(markers.rowCount(), 0);
+    run("add.marker");
+    auto *confirm = sceneItem(window->contentItem(), "navigationPointConfirm");
+    QTRY_VERIFY(confirm && confirm->isVisible());
+    tap(confirm);
+    QTRY_COMPARE(markers.rowCount(), 1);
+    MapMarkers reopenedMarkers(directory.filePath("markers.json"));
+    QCOMPARE(reopenedMarkers.rowCount(), 1);
+    run("gpx.add");
+    QTRY_VERIFY(cancel && cancel->isVisible());
+    tap(cancel);
+    auto *waypoint = window->findChild<QObject *>("trackWaypointDialog");
+    QVERIFY(waypoint);
+    QVERIFY(!waypoint->property("opened").toBool());
+    run("gpx.add");
+    QTRY_VERIFY(confirm && confirm->isVisible());
+    tap(confirm);
+    QTRY_VERIFY(waypoint->property("opened").toBool());
+}
+
+void MapViewTest::quickMapActions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("quick-map.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setQuickActionsEnabled(true);
+    for (const auto &id : {QStringLiteral("zoomIn"), QStringLiteral("zoomOut"), QStringLiteral("myLocation")})
+        QVERIFY(profiles.addQuickAction(id));
+
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    waitForLayers(window);
+    map->forceActiveFocus();
+    const auto keyboardZoom = map->zoom();
+    QTest::keyClick(window, Qt::Key_Equal);
+    QTRY_VERIFY(map->zoom() > keyboardZoom);
+    QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("zoomOut")));
+    const auto remappedZoom = map->zoom();
+    QTest::keyClick(window, Qt::Key_S);
+    QTRY_VERIFY(map->zoom() < remappedZoom);
+    QVERIFY(profiles.setKeyboardAction(QStringLiteral("S"), QStringLiteral("search")));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [window, touch](QQuickItem *target) {
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto zoom = map->zoom();
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-zoomIn") && item("quickActionRun-zoomIn")->isVisible());
+    tap(item("quickActionRun-zoomIn"));
+    QTRY_VERIFY(map->zoom() > zoom);
+    const auto zoomedIn = map->zoom();
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-zoomOut") && item("quickActionRun-zoomOut")->isVisible());
+    tap(item("quickActionRun-zoomOut"));
+    QTRY_VERIFY(map->zoom() < zoomedIn);
+
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-myLocation") && item("quickActionRun-myLocation")->isVisible());
+    tap(item("quickActionRun-myLocation"));
+    QTRY_VERIFY(location.following());
+    QCOMPARE(source->starts, 1);
+    const QPointF fix(24.159547, 56.92607);
+    source->report(fix, 1);
+    QTRY_VERIFY(QLineF(map->center(), fix).length() < 0.00001);
+    map->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_S);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    query->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_C);
+    QTest::keyClick(window, Qt::Key_S);
+    QTest::keyClick(window, Qt::Key_N);
+    QCOMPARE(query->property("text").toString(), QStringLiteral("csn"));
+}
+
+void MapViewTest::persistsAccessibilitySpeechRate()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("speech-rate.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QCOMPARE(profiles.accessibilitySpeechRate(), 1.0);
+    QVERIFY(!profiles.setAccessibilitySpeechRate(0.6));
+    QVERIFY(!profiles.setAccessibilitySpeechRate(std::numeric_limits<double>::quiet_NaN()));
+    QCOMPARE(profiles.accessibilitySpeechRate(), 1.0);
+    QVERIFY(profiles.setAccessibilitySpeechRate(0.5));
+    QCOMPARE(profiles.accessibilitySpeechRate(), 0.5);
+    profiles.setActive(QStringLiteral("car"));
+    QCOMPARE(profiles.accessibilitySpeechRate(), 1.0);
+    QVERIFY(profiles.setAccessibilitySpeechRate(2.0));
+    profiles.setActive(QStringLiteral("default"));
+    QCOMPARE(profiles.accessibilitySpeechRate(), 0.5);
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.accessibilitySpeechRate(), 0.5);
+    reopened.setActive(QStringLiteral("car"));
+    QCOMPARE(reopened.accessibilitySpeechRate(), 2.0);
+    QCOMPARE(ApplicationProfiles::qtSpeechRate(0.5), -1.0);
+    QCOMPARE(ApplicationProfiles::qtSpeechRate(0.75), std::log2(0.75));
+    QCOMPARE(ApplicationProfiles::qtSpeechRate(1.0), 0.0);
+    QCOMPARE(ApplicationProfiles::qtSpeechRate(1.25), std::log2(1.25));
+    QCOMPARE(ApplicationProfiles::qtSpeechRate(1.5), std::log2(1.5));
+    QCOMPARE(ApplicationProfiles::qtSpeechRate(2.0), 1.0);
+    QCOMPARE(ApplicationProfiles::qtSpeechRate(9.0), 0.0);
+    settings.setValue(QStringLiteral("profiles/car/accessibility/speechRate"), 9.0);
+    QCOMPARE(reopened.accessibilitySpeechRate(), 1.0);
+}
+
+void MapViewTest::changesAccessibilitySpeechRateWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("speech-rate.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("profileAccessibilitySpeechRate")
+                && item("profileAccessibilitySpeechRate")->isVisible());
+    waitForLayers(window);
+    revealControl(item("profileAccessibilitySpeechRate"));
+    const auto point = sceneCenter(item("profileAccessibilitySpeechRate"));
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(item("profileAccessibilitySpeechRate")
+                    ->property("popup").value<QObject *>()->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(profiles.accessibilitySpeechRate(), 2.0);
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.accessibilitySpeechRate(), 2.0);
+}
+
+void MapViewTest::quickActionsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("quick.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction(QStringLiteral("tilt")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    QTRY_VERIFY(item("quickActionsButton") && item("quickActionsButton")->isVisible());
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *target) {
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-tilt") && item("quickActionRun-tilt")->isVisible());
+    tap(item("quickActionRun-tilt"));
+    QTRY_COMPARE(item("mapTilt")->property("text").toString(), QStringLiteral("2D"));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("search")));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
+    QTRY_VERIFY(item("quickActionDrag-tilt") && item("quickActionDrag-tilt")->isVisible());
+    waitForLayers(window);
+    auto *first = item("quickActionDrag-tilt");
+    auto *second = item("quickActionDrag-search");
+    QVERIFY(first && second && second->isVisible());
+    const QPoint start = sceneCenter(first);
+    const QPoint end = sceneCenter(second);
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_COMPARE(profiles.quickActions(), (QStringList{QStringLiteral("search"), QStringLiteral("tilt")}));
+    ApplicationProfiles reloaded(settings);
+    QCOMPARE(reloaded.quickActions(), profiles.quickActions());
+    saveScreenshot(window, QStringLiteral("phone-quick-actions.png"));
+}
+
+void MapViewTest::cyclesOrientationWithQuickAction()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("orientation-quick-action.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction(QStringLiteral("orientation")));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    session.restore();
+    QTRY_VERIFY(map->mapAvailable());
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [touch](QQuickItem *target) {
+        QVERIFY(target && target->window());
+        auto *targetWindow = target->window();
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(targetWindow, touch).press(0, point, targetWindow);
+        QTest::touchEvent(targetWindow, touch).release(0, point, targetWindow);
+    };
+
+    QCOMPARE(map->orientation(), MapView::ManualRotation);
+    const QList<MapView::Orientation> expected{
+        MapView::MovementDirection, MapView::CompassDirection, MapView::NorthUp, MapView::ManualRotation
+    };
+    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
+    QVERIFY(menu);
+    for (const auto orientation : expected) {
+        tap(item("quickActionsButton"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        auto *action = sceneItem(content, QStringLiteral("quickActionRun-orientation"));
+        QTRY_VERIFY(action && action->isVisible());
+        tap(action);
+        QTRY_COMPARE(map->orientation(), orientation);
+    }
+
+    profiles.setMapQuickActionChoices(QStringLiteral("orientation"),
+                                      {QString::number(MapView::NorthUp), QString::number(MapView::MovementDirection)});
+    ApplicationProfiles optionsReloaded(settings);
+    QCOMPARE(optionsReloaded.mapQuickActionChoices(QStringLiteral("orientation")),
+             (QStringList{QString::number(MapView::NorthUp), QString::number(MapView::MovementDirection)}));
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    auto *configuredAction = sceneItem(content, QStringLiteral("quickActionRun-orientation"));
+    QVERIFY(configuredAction && configuredAction->isVisible());
+    tap(configuredAction);
+    QTRY_COMPARE(map->orientation(), MapView::NorthUp);
+
+    QVERIFY(profiles.addQuickAction(QStringLiteral("mapstyle.change")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("mapsource.change")));
+    profiles.setMapQuickActionChoices(QStringLiteral("mapstyle.change"), {QStringLiteral("missing-style")});
+    ApplicationProfiles stylesReloaded(settings);
+    QCOMPARE(stylesReloaded.mapQuickActionChoices(QStringLiteral("mapstyle.change")),
+             (QStringList{QStringLiteral("missing-style")}));
+
+    // The active profile's orientation is saved independently; bicycle defaults to bearing-up.
+    profiles.setActive(QStringLiteral("bicycle"));
+    QTRY_COMPARE(map->orientation(), MapView::MovementDirection);
+    profiles.setActive(QStringLiteral("default"));
+    QTRY_COMPARE(map->orientation(), MapView::NorthUp);
+}
+
+void MapViewTest::pausesAndResumesNavigationWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation-quick-actions.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("profiles/available"),
+                      QStringList{RouteProvider::aircraftProfile, QStringLiteral("car")});
+    ApplicationProfiles profiles(settings);
+    profiles.setActive(RouteProvider::aircraftProfile);
+    profiles.setQuickActionsEnabled(true);
+    QVERIFY(profiles.addQuickAction(QStringLiteral("navigationStartStop")));
+    QVERIFY(profiles.addQuickAction(QStringLiteral("navigationPauseResume")));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("startupMaps"), QVariantList{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    waitForLayers(window);
+
+    auto *planner = map->routePlanner();
+    planner->setSettings(settings);
+    planner->setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    planner->beginTo({0.02, 0}, fix);
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [touch](QQuickItem *target) {
+        QVERIFY(target && target->isVisible() && target->window());
+        auto *targetWindow = target->window();
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(targetWindow, touch).press(0, point, targetWindow);
+        QTest::touchEvent(targetWindow, touch).release(0, point, targetWindow);
+    };
+    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
+    QVERIFY(menu);
+    const auto runAction = [&](const QString &id) {
+        QTRY_VERIFY(!menu->property("opened").toBool());
+        // Guidance and profile changes can move the map controls during polish.
+        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QTRY_VERIFY(!frame.isEmpty());
+        const auto button = [&] {
+            return sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+        };
+        QTRY_VERIFY(button() && button()->isVisible() && button()->isEnabled()
+                    && window->contentItem()->contains(sceneCenter(button())));
+        tap(button());
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        const auto action = [&] { return sceneItem(content, QStringLiteral("quickActionRun-") + id); };
+        QTRY_VERIFY(action() && action()->isVisible());
+        tap(action());
+    };
+
+    // A calculated route in planning mode can be started by Resume as on Android.
+    runAction(QStringLiteral("navigationPauseResume"));
+    QTRY_VERIFY(planner->guiding());
+    planner->updatePosition(fix);
+    const auto points = planner->points();
+    runAction(QStringLiteral("navigationPauseResume"));
+    QTRY_VERIFY(planner->guidancePaused());
+    QVERIFY(!planner->guiding());
+    QCOMPARE(planner->points(), points);
+    const auto savedRoute = settings.value(QStringLiteral("navigation/activeRoute")).toMap();
+    QVERIFY(savedRoute.value(QStringLiteral("paused")).toBool());
+    QCOMPARE(savedRoute.value(QStringLiteral("profile")).toString(), RouteProvider::aircraftProfile);
+    saveScreenshot(window, QStringLiteral("phone-navigation-paused.png"));
+
+    profiles.setActive(QStringLiteral("car"));
+    QVERIFY(planner->guidancePaused());
+    QCOMPARE(planner->profile(), RouteProvider::aircraftProfile);
+
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    restored.restoreNavigation(nullptr, fix);
+    QTRY_VERIFY(restored.guidancePaused());
+    QVERIFY(!restored.guiding());
+    QCOMPARE(restored.nextTarget(), QGeoCoordinate(0, 0.02));
+
+    profiles.setActive(RouteProvider::aircraftProfile);
+    QTRY_VERIFY(profiles.quickActionsEnabled());
+    QTRY_VERIFY(profiles.quickActions().contains(QStringLiteral("navigationPauseResume")));
+    runAction(QStringLiteral("navigationPauseResume"));
+    QTRY_VERIFY(planner->guiding());
+    QVERIFY(!planner->guidancePaused());
+    QCOMPARE(planner->points(), points);
+    runAction(QStringLiteral("navigationStartStop"));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Idle);
+    QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+}
+
+void MapViewTest::persistsApplicationProfiles()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    {
+        ApplicationProfiles profiles(settings);
+        QCOMPARE(profiles.active(), QStringLiteral("default"));
+        profiles.setActive(QStringLiteral("truck"));
+        QCOMPARE(profiles.active(), QStringLiteral("default"));
+        QVERIFY(!profiles.setAvailable(QStringLiteral("missing"), true));
+        QVERIFY(!profiles.setAvailable(QStringLiteral("default"), false));
+        QVERIFY(profiles.setAvailable(QStringLiteral("truck"), true));
+        profiles.setStartup(QStringLiteral("bicycle"));
+        profiles.setActive(QStringLiteral("truck"));
+    }
+    {
+        ApplicationProfiles profiles(settings);
+        QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+        profiles.setActive(QStringLiteral("truck"));
+        profiles.setRememberLast(true);
+    }
+    {
+        ApplicationProfiles profiles(settings);
+        QCOMPARE(profiles.active(), QStringLiteral("truck"));
+        QVERIFY(profiles.setAvailable(QStringLiteral("truck"), false));
+        QCOMPARE(profiles.active(), QStringLiteral("default"));
+        profiles.setActive(QStringLiteral("bicycle"));
+        QVERIFY(profiles.setAvailable(QStringLiteral("bicycle"), false));
+        QCOMPARE(profiles.startup(), QStringLiteral("default"));
+    }
+    ApplicationProfiles profiles(settings);
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    QCOMPARE(profiles.startup(), QStringLiteral("default"));
+}
+
+void MapViewTest::formatsProfileUnits()
+{
+    const QLocale previous;
+    struct RestoreLocale {
+        QLocale locale;
+        ~RestoreLocale() { QLocale::setDefault(locale); }
+    } restore{previous};
+    QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedKingdom));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesMeters);
+    QCOMPARE(profiles.speedUnit(), UnitFormatter::MilesPerHour);
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
+    profiles.setActive(QStringLiteral("pedestrian"));
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    QCOMPARE(profiles.speedUnit(), UnitFormatter::MinutesPerKilometer);
+    profiles.setDistanceUnit(UnitFormatter::MilesFeet);
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
+    profiles.setAltitudeUnit(UnitFormatter::Meters);
+    profiles.setSpeedUnit(UnitFormatter::MetersPerSecond);
+    profiles.setRememberLast(true);
+    settings.setValue(QStringLiteral("units/car/speed"), QStringLiteral("invalid"));
+    ApplicationProfiles reloaded(settings);
+    QCOMPARE(reloaded.distanceUnit(), UnitFormatter::MilesFeet);
+    QCOMPARE(reloaded.altitudeUnit(), UnitFormatter::Meters);
+    QCOMPARE(reloaded.speedUnit(), UnitFormatter::MetersPerSecond);
+    reloaded.setActive(QStringLiteral("car"));
+    QCOMPARE(reloaded.distanceUnit(), UnitFormatter::MilesMeters);
+    QCOMPARE(reloaded.speedUnit(), UnitFormatter::MilesPerHour);
+
+    QCOMPARE(UnitFormatter::distance(999, UnitFormatter::KilometersMeters), QStringLiteral("999 m"));
+    QCOMPARE(UnitFormatter::distance(1250, UnitFormatter::KilometersMeters), QStringLiteral("1.25 km"));
+    QCOMPARE(UnitFormatter::distance(10'240, UnitFormatter::KilometersMeters), QStringLiteral("10.2 km"));
+    QCOMPARE(UnitFormatter::distance(100, UnitFormatter::MilesFeet), QStringLiteral("328 ft"));
+    QCOMPARE(UnitFormatter::distance(100, UnitFormatter::MilesYards), QStringLiteral("109 yd"));
+    QCOMPARE(UnitFormatter::distance(410, UnitFormatter::MilesFeet), QStringLiteral("0.25 mi"));
+    QCOMPARE(UnitFormatter::distance(1852, UnitFormatter::NauticalFeet), QStringLiteral("1.00 nm"));
+    QCOMPARE(UnitFormatter::altitudeRange(-100, 100, UnitFormatter::Feet), QStringLiteral("-328–328 ft"));
+    QCOMPARE(UnitFormatter::speed(2.5, UnitFormatter::KilometersPerHour, false), QStringLiteral("9.0 km/h"));
+    QCOMPARE(UnitFormatter::speed(2.5, UnitFormatter::MinutesPerKilometer, false), QStringLiteral("6:40 min/km"));
+    QCOMPARE(UnitFormatter::speed(0, UnitFormatter::MinutesPerMile, false), QStringLiteral("– min/mi"));
+    QCOMPARE(UnitFormatter::speedLimit(10, UnitFormatter::MinutesPerMile, true), QStringLiteral("22 mph"));
+    QCOMPARE(UnitFormatter::altitude(-35, UnitFormatter::Feet), QStringLiteral("-115 ft"));
+    QCOMPARE(UnitFormatter::azimuth(-90, UnitFormatter::SignedDegrees), QStringLiteral("-90°"));
+    QCOMPARE(UnitFormatter::azimuth(-90, UnitFormatter::CompassDegrees), QStringLiteral("270°"));
+    QCOMPARE(UnitFormatter::azimuth(359.6, UnitFormatter::CompassDegrees), QStringLiteral("0°"));
+    QCOMPARE(UnitFormatter::azimuth(180, UnitFormatter::Mils), QStringLiteral("3200 mil"));
+    QVERIFY(UnitFormatter::distance(-1, UnitFormatter::MilesFeet).isEmpty());
+    QVERIFY(UnitFormatter::speed(-1, UnitFormatter::KilometersPerHour, false).isEmpty());
+    QVERIFY(UnitFormatter::altitudeRange(100, -100, UnitFormatter::Feet).isEmpty());
+}
+
+void MapViewTest::changesUnitsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("profileDistanceUnit") && item("profileDistanceUnit")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    auto *touch = QTest::createTouchDevice();
+    const auto point = sceneCenter(item("profileDistanceUnit"));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(item("profileDistanceUnit")->property("popup").value<QObject *>()->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+    QCOMPARE(item("profileAltitudeUnit")->property("currentText").toString(), QStringLiteral("Feet"));
+    QCOMPARE(item("profileSpeedUnit")->property("currentText").toString(), QStringLiteral("Knots"));
+    saveScreenshot(window, QStringLiteral("phone-profile-units.png"));
+}
+
+void MapViewTest::roundTripsCoordinateFormats()
+{
+    const QPointF bern(7.43863, 46.95108);
+    QCOMPARE(CoordinateFormats::format(QStringLiteral("builtin:ddd"), bern), QStringLiteral("46.95108° N, 7.43863° E"));
+    QCOMPARE(CoordinateFormats::format(QStringLiteral("builtin:olc"), {8.524997, 47.36559}),
+             QStringLiteral("8FVC9G8F+6XQ"));
+    const auto fourDecimalMinutes = CoordinateFormats::format(QStringLiteral("builtin:ddm4"), bern);
+    QCOMPARE(fourDecimalMinutes, QStringLiteral("46°57.0648′ N, 07°26.3178′ E"));
+    QVERIFY(CoordinateFormats::format(QStringLiteral("builtin:ddd"), {181, 0}).isEmpty());
+    const auto choices = CoordinateFormats::choices();
+    QCOMPARE(choices.size(), 10);
+    MapSearch search;
+    const auto role = search.roleNames().key("placeLocation");
+    for (const auto &choice : choices) {
+        const auto id = choice.toMap().value(QStringLiteral("id")).toString();
+        const auto formatted = CoordinateFormats::format(id, bern);
+        QVERIFY2(!formatted.isEmpty(), qPrintable(id));
+        search.setQuery(formatted);
+        QCOMPARE(search.rowCount(), 1);
+        const auto point = search.data(search.index(0), role).toPointF();
+        const QGeoCoordinate found(point.y(), point.x());
+        QVERIFY2(found.distanceTo(QGeoCoordinate(bern.y(), bern.x())) < 25, qPrintable(formatted));
+    }
+    search.setQuery(fourDecimalMinutes);
+    QCOMPARE(search.rowCount(), 1);
+    search.setQuery(QStringLiteral("46°xx′ N, 7°26.3178′ E"));
+    QCOMPARE(search.rowCount(), 0);
+    search.setQuery(QStringLiteral("91°57.0648′ N, 7°26.3178′ E"));
+    QCOMPARE(search.rowCount(), 0);
+    search.setQuery(QStringLiteral("46°60.0000′ N, 7°26.3178′ E"));
+    QCOMPARE(search.rowCount(), 0);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    const auto degrees = QStringLiteral("builtin:ddd");
+    const auto seconds = QStringLiteral("builtin:dms");
+    ApplicationProfiles profiles(settings);
+    QCOMPARE(profiles.coordinateFormatIds(), CoordinateFormats::defaults());
+    profiles.setCoordinateFormatIds({QStringLiteral("  BUILTIN:DMS "), QStringLiteral("missing"), seconds, degrees});
+    QCOMPARE(profiles.coordinateFormatIds(), QStringList({seconds, degrees}));
+    profiles.setAvailable(QStringLiteral("car"), true);
+    profiles.setActive(QStringLiteral("car"));
+    QCOMPARE(profiles.coordinateFormatIds(), CoordinateFormats::defaults());
+    profiles.setActive(QStringLiteral("default"));
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.coordinateFormatIds(), QStringList({seconds, degrees}));
+    reopened.setCoordinateFormatIds({});
+    QCOMPARE(reopened.coordinateFormatIds(), CoordinateFormats::defaults());
+}
+
+void MapViewTest::changesCoordinateFormatsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible());
+        revealControl(control);
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("coordinateFormatsAction"));
+    waitForLayers(window);
+    tap("coordinateFormatsAction");
+    QTRY_VERIFY(item("coordinateFormatsPage") && item("coordinateFormatsPage")->isVisible());
+    waitForLayers(window);
+    tap("raiseFormat-builtin:dms");
+    QTRY_VERIFY(item("raiseFormat-builtin:dms") && item("raiseFormat-builtin:ddm4")
+                && sceneCenter(item("raiseFormat-builtin:dms")).y()
+                       < sceneCenter(item("raiseFormat-builtin:ddm4")).y());
+    tap("raiseFormat-builtin:dms");
+    QTRY_VERIFY(item("raiseFormat-builtin:dms") && item("raiseFormat-builtin:ddm")
+                && sceneCenter(item("raiseFormat-builtin:dms")).y()
+                       < sceneCenter(item("raiseFormat-builtin:ddm")).y());
+    tap("raiseFormat-builtin:dms");
+    QTRY_VERIFY(item("raiseFormat-builtin:dms") && !item("raiseFormat-builtin:dms")->isEnabled());
+    tap("removeFormat-builtin:utm");
+    QTRY_COMPARE(item("availableCoordinateFormats")->property("currentValue").toString(), QStringLiteral("builtin:utm"));
+    tap("addCoordinateFormat");
+    QCOMPARE(profiles.coordinateFormatIds(), CoordinateFormats::defaults());
+    saveScreenshot(window, QStringLiteral("phone-coordinate-formats.png"));
+    tap("applyCoordinateFormats");
+    QTRY_COMPARE(profiles.coordinateFormatIds().last(), QStringLiteral("builtin:utm"));
+    QCOMPARE(profiles.coordinateFormatIds().first(), QStringLiteral("builtin:dms"));
+    waitForLayers(window);
+    tap("coordinateFormatsAction");
+    QTRY_VERIFY(item("coordinateFormatsPage") && item("coordinateFormatsPage")->isVisible());
+    waitForLayers(window);
+    tap("raiseFormat-builtin:ddd");
+    auto *back = window->findChild<QObject *>(QStringLiteral("backFromCoordinateFormats"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(item("keepEditingCoordinateFormats") && item("keepEditingCoordinateFormats")->isVisible());
+    tap("keepEditingCoordinateFormats");
+    QTRY_VERIFY(!item("keepEditingCoordinateFormats") || !item("keepEditingCoordinateFormats")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(back, "trigger"));
+    QTRY_VERIFY(item("discardCoordinateFormats") && item("discardCoordinateFormats")->isVisible());
+    tap("discardCoordinateFormats");
+    QTRY_VERIFY(!item("coordinateFormatsPage") || !item("coordinateFormatsPage")->isVisible());
+    QCOMPARE(profiles.coordinateFormatIds().first(), QStringLiteral("builtin:dms"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    waitForLayers(window);
+    const QPointF location(7.43863, 46.95108);
+    QVariantMap link{{QStringLiteral("location"), location}, {QStringLiteral("label"), QStringLiteral("Bern")},
+                     {QStringLiteral("zoom"), 12}, {QStringLiteral("query"), QString()}};
+    QVERIFY(QMetaObject::invokeMethod(window, "openGeoLink", Q_ARG(QVariant, QVariant(link))));
+    QTRY_VERIFY(item("placeCoordinates") && item("placeCoordinates")->isVisible());
+    const auto degreesMinutesSeconds = CoordinateFormats::format(QStringLiteral("builtin:dms"), location);
+    QCOMPARE(item("placeCoordinates")->property("text").toString(), degreesMinutesSeconds);
+    tap("copyPlace");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), degreesMinutesSeconds);
+    saveScreenshot(window, QStringLiteral("phone-place-dms.png"));
+    tap("copyOtherCoordinateFormat");
+    QTRY_VERIFY(item("copyFormat-builtin:ddd") && item("copyFormat-builtin:ddd")->isVisible());
+    tap("copyFormat-builtin:ddd");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), CoordinateFormats::format(QStringLiteral("builtin:ddd"), location));
+}
+
+void MapViewTest::searchesProjectedCoordinateSystems()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    const auto id = QStringLiteral("epsg:3857");
+    const auto title = QStringLiteral("WGS 84 / Pseudo-Mercator");
+    const auto found = profiles.searchProjectedFormats(QStringLiteral("EPSG:3857"), {});
+    QVERIFY(!found.isEmpty());
+    QCOMPARE(found.first().toMap().value(QStringLiteral("id")).toString(), id);
+    QCOMPARE(found.first().toMap().value(QStringLiteral("title")).toString(), title);
+    QCOMPARE(profiles.coordinateFormatTitle(id), title);
+    QVERIFY(!profiles.searchProjectedFormats(QStringLiteral("pseudo-mercator"), {}).isEmpty());
+    QVERIFY(!profiles.searchProjectedFormats(QStringLiteral("France"), {}).isEmpty());
+    QVERIFY(profiles.searchProjectedFormats(QStringLiteral("3857"), {id}).isEmpty());
+    QVERIFY(profiles.searchProjectedFormats(QStringLiteral("4326"), {}).isEmpty());
+    QVERIFY(profiles.searchProjectedFormats(QStringLiteral("not a reference system"), {}).isEmpty());
+    profiles.setCoordinateFormatIds({QStringLiteral("  EPSG:03857 "), id, QStringLiteral("builtin:ddd")});
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.coordinateFormatIds(), QStringList({id, QStringLiteral("builtin:ddd")}));
+    QCOMPARE(profiles.formatCoordinates(id, {1, 1}), QStringLiteral("111 319.49, 111 325.14"));
+    QVERIFY(profiles.formatCoordinates(QStringLiteral("epsg:99999999"), {1, 1}).isEmpty());
+    QVERIFY(profiles.formatCoordinates(QStringLiteral("epsg:4326"), {1, 1}).isEmpty());
+    QCOMPARE(ProjectedCoordinates::format(3857, {0, 0}), QStringLiteral("0.00, 0.00"));
+    QCOMPARE(ProjectedCoordinates::format(3857, {1, 1}), QStringLiteral("111 319.49, 111 325.14"));
+    const auto projectedControl = ProjectedCoordinates::parse(QStringLiteral("epsg:3857 111 319.49, 111 325.14"));
+    QVERIFY(projectedControl);
+    QVERIFY(std::abs(projectedControl->x() - 1) < 1e-6);
+    QVERIFY(std::abs(projectedControl->y() - 1) < 1e-6);
+    QVERIFY(!ProjectedCoordinates::parse(QStringLiteral("epsg:3857 0, 1000000000")));
+    QVERIFY(!ProjectedCoordinates::parse(QStringLiteral("epsg:4326 0, 0")));
+    QCOMPARE(ProjectedCoordinates::format(32631, {2.2945, 48.8584}),
+             QStringLiteral("448 252.00, 5 411 954.91"));
+    const auto utmControl = ProjectedCoordinates::parse(QStringLiteral("epsg:32631 448252.00, 5411954.91"));
+    QVERIFY(utmControl);
+    QVERIFY(std::abs(utmControl->x() - 2.2945) < 1e-5);
+    QVERIFY(std::abs(utmControl->y() - 48.8584) < 1e-5);
+    QVERIFY(ProjectedCoordinates::format(32631, {181, 0}).isEmpty());
+
+    MapSearch search;
+    search.setQuery(QStringLiteral("EPSG:3857 111 319,49; 111 325,14"));
+    QCOMPARE(search.rowCount(), 1);
+    const auto location = search.data(search.index(0), search.roleNames().key("placeLocation")).toPointF();
+    QVERIFY(std::abs(location.x() - 1) < 1e-6);
+    QVERIFY(std::abs(location.y() - 1) < 1e-6);
+    QVERIFY(!search.coordinateLocation(QStringLiteral("EPSG:99999999 0, 0")).isValid());
+    QVERIFY(!search.coordinateLocation(QStringLiteral("EPSG:3857 text; 0")).isValid());
+}
+
+void MapViewTest::opensProjectedCoordinatesWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        revealControl(control);
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *profilesAction = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(profilesAction && QMetaObject::invokeMethod(profilesAction, "trigger"));
+    QTRY_VERIFY(item("coordinateFormatsAction"));
+    waitForLayers(window);
+    tap("coordinateFormatsAction");
+    QTRY_VERIFY(item("addProjectedFormat") && item("addProjectedFormat")->isVisible());
+    waitForLayers(window);
+    tap("addProjectedFormat");
+    QTRY_VERIFY(item("projectedFormatQuery") && item("projectedFormatQuery")->isVisible());
+    QVERIFY(item("projectedFormatQuery")->setProperty("text", QStringLiteral("3857")));
+    QTRY_VERIFY(item("projectedFormat-3857") && item("projectedFormat-3857")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-projected-format-picker.png"));
+    tap("projectedFormat-3857");
+    QTRY_VERIFY(item("removeFormat-epsg:3857") && item("removeFormat-epsg:3857")->isVisible());
+    tap("applyCoordinateFormats");
+    QTRY_COMPARE(profiles.coordinateFormatIds().last(), QStringLiteral("epsg:3857"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    waitForLayers(window);
+
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.16, 56.93}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(searchAction && QMetaObject::invokeMethod(searchAction, "trigger"));
+    QTRY_VERIFY(item("advancedCoordinateSearch") && item("advancedCoordinateSearch")->isVisible());
+    waitForLayers(window);
+    tap("advancedCoordinateSearch");
+    QTRY_VERIFY(item("chooseProjectedSearchFormat") && item("chooseProjectedSearchFormat")->isVisible());
+    tap("chooseProjectedSearchFormat");
+    QTRY_VERIFY(item("projectedFormatQuery") && item("projectedFormatQuery")->isVisible());
+    QVERIFY(item("projectedFormatQuery")->setProperty("text", QStringLiteral("3857")));
+    QTRY_VERIFY(item("projectedFormat-3857") && item("projectedFormat-3857")->isVisible());
+    tap("projectedFormat-3857");
+    QTRY_VERIFY(item("coordinateSearchNorthing") && item("coordinateSearchNorthing")->isVisible());
+    QVERIFY(item("coordinateSearchFirst")->setProperty("text", QStringLiteral("bad")));
+    QVERIFY(item("coordinateSearchNorthing")->setProperty("text", QStringLiteral("111 325,14")));
+    tap("showCoordinateSearch");
+    QTRY_VERIFY(item("coordinateSearchError")->isVisible());
+    QVERIFY(item("coordinateSearchFirst")->setProperty("text", QStringLiteral("111 319,49")));
+    saveScreenshot(window, QStringLiteral("phone-search-projected-coordinates.png"));
+    tap("showCoordinateSearch");
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
+    const auto location = item("placePanel")->property("location").toPointF();
+    QVERIFY(std::abs(location.x() - 1) < 1e-6);
+    QVERIFY(std::abs(location.y() - 1) < 1e-6);
+}
+
+void MapViewTest::opensProfilesAndLauncherActions()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setActive(QStringLiteral("pedestrian"));
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    const QPointF home(24.159547, 56.92607);
+    QVERIFY(favorites.add(QStringLiteral("home"), QStringLiteral("personal"), home));
+    QVERIFY(!favorites.specialLocation(QStringLiteral("work")).isValid());
+    QCOMPARE(favorites.specialLocation(QStringLiteral("home")).toPointF(), home);
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QCOMPARE(map->routePlanner()->profile(), QStringLiteral("pedestrian"));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("rememberApplicationProfile") && item("rememberApplicationProfile")->isVisible());
+    waitForLayers(window);
+    window->grabWindow();
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(item("rememberApplicationProfile"));
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(profiles.rememberLast());
+    QVERIFY(!item("startupApplicationProfile")->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-profiles.png"));
+
+    const auto tap = [window, touch, &item](const char *name) {
+        QTRY_VERIFY(item(name) && item(name)->isVisible());
+        QVERIFY(!window->grabWindow().isNull());
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible());
+        const auto center = sceneCenter(control);
+        QVERIFY(QRect(QPoint(), window->size()).contains(center));
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+    };
+    tap("configureMapWidgets");
+    QTRY_VERIFY(item("showWidget-followingTurn") && item("showWidget-followingTurn")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    QVERIFY(item("showWidget-streetName") && !item("showWidget-streetName")->property("checked").toBool());
+    tap("showWidget-streetName");
+    QTRY_VERIFY(item("showWidget-streetName")
+                && item("showWidget-streetName")->property("checked").toBool());
+    ApplicationProfiles streetReopened(settings);
+    const auto streetNameEnabled = [](const ApplicationProfiles &source) {
+        for (const auto &widget : source.widgets()) {
+            const auto entry = widget.toMap();
+            if (entry.value(QStringLiteral("id")) == QStringLiteral("streetName"))
+                return entry.value(QStringLiteral("enabled")).toBool();
+        }
+        return false;
+    };
+    QVERIFY(streetNameEnabled(streetReopened));
+    QVERIFY(!profiles.moveWidget(QStringLiteral("nextTurn"), -1));
+    QVERIFY(!profiles.moveWidget(QStringLiteral("lanes"), 1));
+    QVERIFY(!profiles.setWidgetVisible(QStringLiteral("unknown"), false));
+    const auto orderKey = QStringLiteral("widgets/pedestrian/order");
+    settings.setValue(orderKey, QStringList{QStringLiteral("nextTurn"),
+        QStringLiteral("future_plugin_widget"), QStringLiteral("followingTurn")});
+    waitForLayers(window);
+    tap("showWidget-followingTurn");
+    QTRY_VERIFY(item("showWidget-followingTurn")
+                && !item("showWidget-followingTurn")->property("checked").toBool());
+    tap("moveWidgetUp-followingTurn");
+    QTRY_COMPARE(profiles.widgets().first().toMap().value(QStringLiteral("id")).toString(),
+                 QStringLiteral("followingTurn"));
+    QCOMPARE(settings.value(orderKey).toStringList().at(1), QStringLiteral("future_plugin_widget"));
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.widgets(), profiles.widgets());
+    reopened.setActive(QStringLiteral("car"));
+    QVERIFY(!streetNameEnabled(reopened));
+    QCOMPARE(reopened.widgets().first().toMap().value(QStringLiteral("id")).toString(),
+             QStringLiteral("nextTurn"));
+    saveScreenshot(window, QStringLiteral("phone-widgets.png"));
+    QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
+    waitForLayers(window);
+
+    auto *page = item("profilesPage");
+    QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+    waitForLayers(window);
+    profiles.setActive(QStringLiteral("car"));
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    map->restoreMaps({fixture}, home, 16);
+    QVERIFY(map->mapsLoading());
+    const QVariant shortcut(QStringLiteral("navigate_to_home"));
+    QVERIFY(QMetaObject::invokeMethod(window, "launchShortcut", Q_ARG(QVariant, shortcut)));
+    QCOMPARE(window->property("pendingShortcut").toString(), shortcut.toString());
+    QTRY_VERIFY(!map->mapsLoading());
+    auto *planner = map->routePlanner();
+    QCOMPARE(planner->state(), RoutePlanner::PickStart);
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    QVERIFY(QLineF(planner->points().last(), home).length() < 0.001);
+    QVERIFY(window->property("pendingShortcut").toString().isEmpty());
+}
+
+void MapViewTest::opensDashboardAndMyPlacesWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    auto options = profiles.dashboardOptions();
+    QCOMPARE(options.value(QStringLiteral("historyRows")).toInt(), 5);
+    QVERIFY(options.value(QStringLiteral("favorites")).toBool());
+    auto invalidOptions = options;
+    invalidOptions.insert(QStringLiteral("historyRows"), 11);
+    invalidOptions.insert(QStringLiteral("favorites"), false);
+    QVERIFY(!profiles.setDashboardOptions(invalidOptions));
+    QCOMPARE(profiles.dashboardOptions(), options);
+    options.insert(QStringLiteral("historyRows"), 2);
+    options.insert(QStringLiteral("favorites"), false);
+    QVERIFY(profiles.setDashboardOptions(options));
+    ApplicationProfiles reopened(settings);
+    QCOMPARE(reopened.dashboardOptions(), options);
+    options.insert(QStringLiteral("historyRows"), 5);
+    options.insert(QStringLiteral("favorites"), true);
+    QVERIFY(profiles.setDashboardOptions(options));
+    profiles.setMyPlacesTab(1);
+    profiles.setMyPlacesTab(-1);
+    QCOMPARE(profiles.myPlacesTab(), 1);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    const QPointF location(24.159547, 56.92607);
+    QVERIFY(favorites.add(QStringLiteral("Farther"), {}, QPointF(25, 57)));
+    QVERIFY(favorites.add(QStringLiteral("Nearby"), {}, location));
+    QCOMPARE(favorites.nearby(location, 1).first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Nearby"));
+    QVERIFY(favorites.nearby(location, 0).isEmpty());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    QVERIFY(history.record(QStringLiteral("Riga"), QStringLiteral("Latvia"), location));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QVERIFY(QMetaObject::invokeMethod(window, "launchShortcut",
+                                     Q_ARG(QVariant, QVariant(QStringLiteral("my_places")))));
+    QTRY_VERIFY(item("tracksPage") && item("tracksPage")->isVisible());
+    waitForLayers(window);
+    window->grabWindow();
+    tap(item("myPlacesFavoritesTab"));
+    QTRY_COMPARE(profiles.myPlacesTab(), 0);
+    QTRY_VERIFY(item("favoriteEntry") && item("favoriteEntry")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-my-places.png"));
+    QVERIFY(QMetaObject::invokeMethod(item("myPlacesPage"), "closeRequested"));
+    waitForLayers(window);
+    auto *dashboard = window->findChild<QObject *>(QStringLiteral("dashboardAction"));
+    QVERIFY(dashboard && QMetaObject::invokeMethod(dashboard, "trigger"));
+    QTRY_VERIFY(item("dashboardHistoryEntry") && item("dashboardHistoryEntry")->isVisible());
+    waitForLayers(window);
+    auto *optionsDialog = item("dashboardPage")->findChild<QObject *>(QStringLiteral("dashboardOptions"));
+    QVERIFY(optionsDialog);
+    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
+    QTRY_VERIFY(optionsDialog->property("opened").toBool());
+    item("dashboardHistoryEnabled")->setProperty("checked", false);
+    QVERIFY(QMetaObject::invokeMethod(optionsDialog, "reject"));
+    QTRY_VERIFY(!optionsDialog->property("visible").toBool());
+    QVERIFY(profiles.dashboardOptions().value(QStringLiteral("history")).toBool());
+    QVERIFY(QMetaObject::invokeMethod(item("dashboardConfigure"), "clicked"));
+    QTRY_VERIFY(optionsDialog->property("opened").toBool());
+    item("dashboardHistoryEnabled")->setProperty("checked", false);
+    QVERIFY(QMetaObject::invokeMethod(optionsDialog, "accept"));
+    QTRY_VERIFY(!item("dashboardHistory")->isVisible());
+    QVERIFY(!profiles.dashboardOptions().value(QStringLiteral("history")).toBool());
+    options.insert(QStringLiteral("history"), true);
+    QVERIFY(profiles.setDashboardOptions(options));
+    QTRY_VERIFY(item("dashboardHistoryEntry")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-dashboard.png"));
+    tap(item("dashboardHistoryEntry"));
+    QTRY_COMPARE(item("placeName")->property("text").toString(), QStringLiteral("Riga"));
+}

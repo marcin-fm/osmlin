@@ -1,0 +1,19 @@
+diff --git a/src/Map/UnresolvedMapStyle_P.cpp b/src/Map/UnresolvedMapStyle_P.cpp
+--- a/src/Map/UnresolvedMapStyle_P.cpp
++++ b/src/Map/UnresolvedMapStyle_P.cpp
+@@ -584,10 +584,12 @@ bool OsmAnd::UnresolvedMapStyle_P::insertNodeIntoTopLevelTagValueRule(
+             return false;
+ 
+         const auto tagAttrib = *itTagAttrib;
+-        ruleNode->values.erase(itTagAttrib);
+-
+         const auto valueAttrib = *itValueAttrib;
+-        ruleNode->values.erase(itValueAttrib);
++        // Qt 6 QHash erasure can relocate other entries. Capture both values
++        // before mutation and look up each key again instead of reusing an
++        // iterator invalidated by the first removal.
++        ruleNode->values.remove(QStringLiteral("tag"));
++        ruleNode->values.remove(QStringLiteral("value"));
+ 
+         auto& topLevelRule = rules[tagAttrib][valueAttrib];
+         if (!topLevelRule)

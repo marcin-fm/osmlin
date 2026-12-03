@@ -1,0 +1,1232 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "map/MapView.h"
+#include "backup/PlaceBackup.h"
+#include "tracks/TrackList.h"
+#include "tracks/TrackActivity.h"
+#include "fixtures/MapDownloadFixtures.h"
+
+#include <QByteArray>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTimeZone>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::elevationGradientPersistence()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"><ele>-10</ele></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.001\"/>"
+        "<trkpt lat=\"56\" lon=\"24.002\"><ele>15</ele></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.003\"><ele>40</ele></trkpt>"
+        "</trkseg><trkseg><trkpt lat=\"57\" lon=\"24\"/>"
+        "<trkpt lat=\"57\" lon=\"24.001\"/></trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("elevation.gpx"), gpx));
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("elevation.gpx");
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setShown(row, true));
+    QVERIFY(tracks.setGradientAppearance(row, {}, {}, "elevation"));
+    const auto segments = tracks.visibleSegments();
+    QCOMPARE(segments.size(), 2);
+    QCOMPARE(segments[0].colors, (QList<quint32>{0xff5adc5f, 0xffc8c8c8, 0xffd4ef32, 0xfff3374d}));
+    QCOMPARE(segments[1].colors, (QList<quint32>{0xffc8c8c8, 0xffc8c8c8}));
+    Tracks reopened(directory.path());
+    const int restored = reopened.rowForFile("elevation.gpx");
+    QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QStringLiteral("elevation"));
+    QCOMPARE(reopened.visibleSegments()[0].colors, segments[0].colors);
+    QVERIFY(reopened.setBatchAppearance({"elevation.gpx"}, {{"coloring", "elevation"}}));
+    QFile file(directory.filePath("elevation.gpx"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), gpx);
+    const QByteArray flat = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"><ele>100</ele></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.001\"><ele>125</ele></trkpt>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("flat.gpx"), flat));
+    Tracks flatTracks(directory.path());
+    const int flatRow = flatTracks.rowForFile("flat.gpx");
+    QVERIFY(flatRow >= 0);
+    QVERIFY(flatTracks.setShown(flatRow, true));
+    QVERIFY(flatTracks.setGradientAppearance(flatRow, {}, {}, "elevation"));
+    bool foundFlat = false;
+    for (const auto &segment : flatTracks.visibleSegments()) {
+        if (segment.points.first().x() == 24 && segment.points.size() == 2
+            && segment.elevations.first() == 100) {
+            QCOMPARE(segment.colors.last(), quint32(0xffd4ef32));
+            foundFlat = true;
+        }
+    }
+    QVERIFY(foundFlat);
+}
+
+void MapViewTest::colorsTracksByElevationWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"><ele>10</ele></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.001\"><ele>60</ele></trkpt>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("elevation.gpx"), gpx));
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("elevation.gpx");
+    QVERIFY(row >= 0);
+    tracks.setShown(row, true);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [&](const QPoint &position) {
+        QVERIFY(QRect(QPoint(), window->size()).contains(position));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    waitForLayers(window);
+    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
+    waitForLayers(window);
+    tap(sceneCenter(item("trackAppearance")));
+    QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
+    tap(sceneCenter(item("trackColoring")));
+    QTRY_VERIFY(item("trackColoring-elevation") && item("trackColoring-elevation")->isVisible());
+    tap(sceneCenter(item("trackColoring-elevation")));
+    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("elevation"));
+    saveScreenshot(window, QStringLiteral("phone-track-color-by-elevation.png"));
+    QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
+    tap(sceneCenter(item("saveTrackAppearance")));
+    QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("elevation"));
+    QCOMPARE(tracks.visibleSegments().first().colors.size(), 2);
+}
+
+void MapViewTest::speedGradientPersistence()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"><time>2020-01-01T00:00:00Z</time></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.001\"><time>2020-01-01T00:00:10Z</time></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.003\"><time>2020-01-01T00:00:20Z</time></trkpt>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("speed.gpx"), gpx));
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("speed.gpx");
+    QVERIFY(row >= 0);
+    tracks.setShown(row, true);
+    QVERIFY(!tracks.setGradientAppearance(row, {}, {}, "invalid"));
+    QVERIFY(tracks.setGradientAppearance(row, "#d00d0d", "bold", "speed"));
+    const auto segments = tracks.visibleSegments();
+    QCOMPARE(segments.size(), 1);
+    QCOMPARE(segments.first().colors.size(), segments.first().points.size());
+    QCOMPARE(segments.first().colors.first(), quint32(0xffc8c8c8));
+    QCOMPARE(segments.first().colors.last(), quint32(0xfff3374d));
+    Tracks reopened(directory.path());
+    const int restored = reopened.rowForFile("speed.gpx");
+    QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QStringLiteral("speed"));
+    QCOMPARE(reopened.visibleSegments().first().colors, segments.first().colors);
+    QVERIFY(!reopened.setBatchAppearance({"speed.gpx", "missing.gpx"}, {{"width", "thin"}}));
+    QCOMPARE(reopened.appearance(restored).value("width").toString(), QStringLiteral("bold"));
+    QVERIFY(!reopened.setBatchAppearance({"speed.gpx"}, {{"width", "100"}}));
+    QVERIFY(reopened.setBatchAppearance({"speed.gpx", "speed.gpx"}, {{"width", "thin"}}));
+    QCOMPARE(reopened.appearance(restored).value("coloring").toString(), QStringLiteral("speed"));
+    QCOMPARE(reopened.appearance(restored).value("color").toString(), QStringLiteral("#d00d0d"));
+    QCOMPARE(Tracks(directory.path()).appearance(restored).value("width").toString(), QStringLiteral("thin"));
+    QVERIFY(reopened.setBatchAppearance({"speed.gpx"}, {{"coloring", ""}}));
+    QVERIFY(!reopened.appearance(restored).contains("coloring"));
+    QVERIFY(reopened.setAppearance(restored, {}, {}));
+    QVERIFY(reopened.visibleSegments().first().colors.isEmpty());
+    QFile file(directory.filePath("speed.gpx"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), gpx);
+}
+
+void MapViewTest::colorsTracksBySpeedWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"><time>2020-01-01T00:00:00Z</time></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.001\"><time>2020-01-01T00:00:10Z</time></trkpt>"
+        "<trkpt lat=\"56\" lon=\"24.003\"><time>2020-01-01T00:00:20Z</time></trkpt>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("speed.gpx"), gpx));
+    Tracks tracks(directory.path());
+    const int row = tracks.rowForFile("speed.gpx");
+    QVERIFY(row >= 0);
+    tracks.setShown(row, true);
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [&](const QPoint &position) {
+        QVERIFY(QRect(QPoint(), window->size()).contains(position));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(item("trackAppearance")));
+    QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(item("trackColoring")));
+    QTRY_VERIFY(item("trackColoring-speed") && item("trackColoring-speed")->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(sceneCenter(item("trackColoring-speed")));
+    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("speed"));
+    saveScreenshot(window, QStringLiteral("phone-track-color-by-speed.png"));
+    QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
+    tap(sceneCenter(item("saveTrackAppearance")));
+    QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("speed"));
+    const auto segments = tracks.visibleSegments();
+    QCOMPARE(segments.size(), 1);
+    QCOMPARE(segments.first().colors.size(), segments.first().points.size());
+}
+
+void MapViewTest::sortsSavedTracks()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto writeTrack = [&](const QString &name, double longitude, double length,
+                                const QString &created, const QString &end, int modifiedDay) {
+        QFile file(directory.filePath(name + QStringLiteral(".gpx")));
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        const auto gpx = QStringLiteral(
+            "<gpx version=\"1.1\"><metadata><time>%1</time></metadata><trk><trkseg>"
+            "<trkpt lat=\"56\" lon=\"%2\"><time>2020-01-01T00:00:00Z</time></trkpt>"
+            "<trkpt lat=\"56\" lon=\"%3\"><time>2020-01-01T%4Z</time></trkpt>"
+            "</trkseg></trk></gpx>")
+            .arg(created).arg(longitude).arg(longitude + length).arg(end).toUtf8();
+        QCOMPARE(file.write(gpx), gpx.size());
+        QVERIFY(file.flush());
+        QVERIFY(file.setFileTime(QDateTime(QDate(2025, 1, modifiedDay), QTime(0, 0), QTimeZone::UTC),
+                                 QFileDevice::FileModificationTime));
+    };
+    writeTrack("Zulu", 24, .02, "2024-01-01T00:00:00Z", "00:00:30", 3);
+    writeTrack("Alpha", 25, .01, "2024-01-02T00:00:00Z", "00:01:00", 2);
+    writeTrack("Beta", 26, .03, {}, "00:00:10", 1);
+    writeTrack("Gamma", 26.75, .015, "2024-01-02T00:00:00Z", "00:00:20", 2);
+    Tracks tracks(directory.path());
+    TrackList view;
+    view.setTracks(&tracks);
+    QAbstractItemModelTester tester(&view, QAbstractItemModelTester::FailureReportingMode::QtTest);
+    const auto names = [&] {
+        QStringList result;
+        const auto role = view.roleNames().key("name");
+        for (int i = 0; i < view.rowCount(); ++i)
+            result.append(view.data(view.index(i, 0), role).toString());
+        return result;
+    };
+    QCOMPARE(tracks.sortMode(), Tracks::LastModified);
+    QCOMPARE(names(), (QStringList{"Zulu", "Alpha", "Gamma", "Beta"}));
+    const auto check = [&](Tracks::SortMode mode, const QStringList &expected) {
+        QVERIFY(tracks.setSortMode(mode));
+        QCOMPARE(names(), expected);
+    };
+    check(Tracks::NameAscending, {"Alpha", "Beta", "Gamma", "Zulu"});
+    check(Tracks::NameDescending, {"Zulu", "Gamma", "Beta", "Alpha"});
+    check(Tracks::DateAscending, {"Alpha", "Gamma", "Zulu", "Beta"});
+    check(Tracks::DateDescending, {"Beta", "Zulu", "Alpha", "Gamma"});
+    check(Tracks::DistanceAscending, {"Alpha", "Gamma", "Zulu", "Beta"});
+    check(Tracks::DistanceDescending, {"Beta", "Zulu", "Gamma", "Alpha"});
+    check(Tracks::DurationAscending, {"Beta", "Gamma", "Zulu", "Alpha"});
+    check(Tracks::DurationDescending, {"Alpha", "Zulu", "Gamma", "Beta"});
+    view.setReference({56, 24});
+    check(Tracks::Nearest, {"Zulu", "Alpha", "Beta", "Gamma"});
+    view.setReference({56, 26});
+    QCOMPARE(names(), (QStringList{"Beta", "Gamma", "Alpha", "Zulu"}));
+    view.setReference({});
+    check(Tracks::NearestToMapCenter, {"Alpha", "Beta", "Gamma", "Zulu"});
+
+    check(Tracks::NameAscending, {"Alpha", "Beta", "Gamma", "Zulu"});
+    const int row = tracks.rowForFile(QStringLiteral("Zulu.gpx"));
+    QCOMPARE(tracks.renameTrack(row, QStringLiteral("Aardvark")), QStringLiteral("Aardvark"));
+    QCOMPARE(names(), (QStringList{"Aardvark", "Alpha", "Beta", "Gamma"}));
+    QCOMPARE(tracks.rowForFile(QStringLiteral("Aardvark.gpx")), row);
+    QVERIFY(tracks.removeTrack(row));
+    QCOMPARE(names(), (QStringList{"Alpha", "Beta", "Gamma"}));
+    Tracks reopened(directory.path());
+    QCOMPARE(reopened.sortMode(), Tracks::NameAscending);
+
+    QVERIFY(QFile::remove(directory.filePath(QStringLiteral("selection.ini"))));
+    QVERIFY(QDir().mkdir(directory.filePath(QStringLiteral("selection.ini"))));
+    QVERIFY(!tracks.setSortMode(Tracks::NameDescending));
+    QVERIFY(!tracks.error().isEmpty());
+    QCOMPARE(tracks.sortMode(), Tracks::NameAscending);
+    QCOMPARE(names(), (QStringList{"Alpha", "Beta", "Gamma"}));
+}
+
+void MapViewTest::sortsSavedTracksWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("tracks"));
+    QVERIFY(QDir().mkdir(path));
+    const auto writeTrack = [&](const QString &name, double longitude) {
+        QFile file(QDir(path).filePath(name + QStringLiteral(".gpx")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const auto gpx = QStringLiteral("<gpx version=\"1.1\"><trk><trkseg>"
+                                        "<trkpt lat=\"56.926\" lon=\"%1\"/>"
+                                        "<trkpt lat=\"56.927\" lon=\"%1\"/>"
+                                        "</trkseg></trk></gpx>").arg(longitude).toUtf8();
+        QCOMPARE(file.write(gpx), gpx.size());
+    };
+    const QPointF riga(24.1595, 56.926);
+    writeTrack("Near map", riga.x());
+    writeTrack("Near fix", 25);
+    Tracks tracks(path);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, riga, 16);
+    QTRY_COMPARE(map->zoom(), 16);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    const auto first = [&]() -> QQuickItem * {
+        QQuickItem *entry = nullptr;
+        if (auto *list = item("trackFiles"))
+            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, 0));
+        return entry;
+    };
+    const auto firstName = [&] {
+        return first() ? first()->property("name").toString() : QString();
+    };
+    const auto sort = [&](const char *option) {
+        auto *action = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        saveScreenshot(window, QStringLiteral("phone-track-sort.png"));
+        tap(item(option));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    };
+
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("tracksPage") && item("tracksPage")->isVisible());
+    waitForLayers(window);
+    sort("trackSortOption1");
+    QCOMPARE(tracks.sortMode(), Tracks::NearestToMapCenter);
+    QTRY_COMPARE(firstName(), QStringLiteral("Near map"));
+    sort("trackSortOption0");
+    QCOMPARE(tracks.sortMode(), Tracks::Nearest);
+    QTRY_COMPARE(source->starts, 1);
+    QTRY_COMPARE(firstName(), QStringLiteral("Near map"));
+    source->report({25, riga.y()}, 1);
+    QTRY_COMPARE(firstName(), QStringLiteral("Near fix"));
+    QVERIFY(!location.following());
+
+    QVERIFY(QMetaObject::invokeMethod(item("tracksPage"), "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("myPlacesAction")), "trigger"));
+    QTRY_VERIFY(item("myPlacesTracksTab") && item("myPlacesTracksTab")->isVisible());
+    waitForLayers(window);
+    tap(item("myPlacesTracksTab"));
+    QTRY_COMPARE(firstName(), QStringLiteral("Near fix"));
+    sort("trackSortOption1");
+    QTRY_COMPARE(firstName(), QStringLiteral("Near map"));
+    tap(sceneItem(first(), QStringLiteral("trackShown")));
+    QTRY_VERIFY(!tracks.isShown(tracks.rowForFile(QStringLiteral("Near map.gpx"))));
+    QVERIFY(tracks.isShown(tracks.rowForFile(QStringLiteral("Near fix.gpx"))));
+    const auto point = first()->mapToScene({40, first()->height() / 2}).toPoint();
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(item("trackOverviewPage") && item("trackOverviewPage")->isVisible());
+    QCOMPARE(item("trackOverviewPage")->property("title").toString(), QStringLiteral("Near map"));
+}
+
+void MapViewTest::managesPhysicalTrackFolders()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath(QStringLiteral("tracks")));
+    const auto source = directory.filePath(QStringLiteral("River.gpx"));
+    QVERIFY(writeFile(source, waypointGroupGpx));
+    Tracks tracks(root.path());
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
+    QVERIFY(tracks.createFolder(QStringLiteral("Trips"), QStringLiteral("Spring")));
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Archive")));
+    QVERIFY(!tracks.createFolder({}, QStringLiteral("Trips")));
+    QVERIFY(!tracks.createFolder({}, QStringLiteral("../escape")));
+    QVERIFY(!tracks.createFolder(QStringLiteral("Trips/"), QStringLiteral("Invalid parent")));
+    QVERIFY(!tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("../escape")));
+    QVERIFY(QFile::link(directory.path(), root.filePath(QStringLiteral("Alias"))));
+    QVERIFY(!tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Alias")));
+    QVERIFY(!tracks.removeFolder(QStringLiteral("Alias")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Trips/Spring")));
+    QCOMPARE(tracks.countInFolder(QStringLiteral("Trips")), 1);
+    TrackList list;
+    list.setTracks(&tracks);
+    QAbstractItemModelTester tester(&list, QAbstractItemModelTester::FailureReportingMode::QtTest);
+    QCOMPARE(list.rowCount(), 1);
+    list.setFolder(QStringLiteral("Trips"));
+    QCOMPARE(list.rowCount(), 0);
+    list.setFolder(QStringLiteral("Trips/Spring"));
+    QCOMPARE(list.rowCount(), 1);
+    QCOMPARE(list.sortMode(), Tracks::NameAscending);
+    QVERIFY(tracks.setSubfolderSortMode(QStringLiteral("Trips"), Tracks::DurationAscending));
+    QCOMPARE(list.sortMode(), Tracks::DurationAscending);
+    QCOMPARE(tracks.folderSortMode("Trips"), Tracks::NameAscending);
+    QCOMPARE(tracks.folderSortMode("Archive"), Tracks::NameAscending);
+    QCOMPARE(tracks.folderSortMode("rec"), Tracks::LastModified);
+    QCOMPARE(tracks.folderSortMode("import"), Tracks::LastModified);
+    QVERIFY(!tracks.setSubfolderSortMode("Trips", Tracks::ValueDescending));
+    QVERIFY(tracks.setFolderSortMode(QStringLiteral("Trips/Spring"), Tracks::DurationAscending));
+    QCOMPARE(list.sortMode(), Tracks::DurationAscending);
+    QCOMPARE(tracks.sortMode(), Tracks::LastModified);
+
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")), nullptr, &tracks);
+    const QString original = QStringLiteral("Trips/Spring/River.gpx");
+    const int row = tracks.rowForFile(original);
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setAppearance(row, QStringLiteral("#ff123456"), QStringLiteral("12")));
+    QVERIFY(tracks.setSplitOptions(row, QStringLiteral("distance"), 200));
+    QVERIFY(markers.setWaypointCategories(original, {QStringLiteral("Walks")}));
+    QCOMPARE(markers.rowCount(), 1);
+    const auto activeColor = markers.activeMarkers().constFirst().color;
+    QVERIFY(!tracks.moveFolder(QStringLiteral("Trips"), QStringLiteral("Trips/Spring")));
+    QVERIFY(!tracks.moveTrack(original, {}));
+    QVERIFY(!tracks.renameFolder(QStringLiteral("Trips"), QStringLiteral("Archive")));
+    QVERIFY(root.exists(QStringLiteral("Trips/Spring/River.gpx")));
+    QVERIFY(root.exists(QStringLiteral("Archive")));
+    QCOMPARE(tracks.fileName(row), original);
+    QCOMPARE(markers.selectedWaypointCategories(original), QStringList{QStringLiteral("Walks")});
+    QVERIFY(tracks.renameFolder(QStringLiteral("Trips"), QStringLiteral("Journeys")));
+    QCOMPARE(list.rowCount(), 0);
+    QCOMPARE(tracks.fileName(row), QStringLiteral("Journeys/Spring/River.gpx"));
+    QVERIFY(tracks.moveFolder(QStringLiteral("Journeys"), QStringLiteral("Archive")));
+    const auto folder = QStringLiteral("Archive/Journeys/Spring");
+    const auto moved = folder + QStringLiteral("/River.gpx");
+    QCOMPARE(tracks.fileName(row), moved);
+    QCOMPARE(markers.selectedWaypointCategories(moved), QStringList{QStringLiteral("Walks")});
+    QCOMPARE(markers.activeMarkers().constFirst().color, activeColor);
+    QVERIFY(tracks.document(row));
+    tracks.setShown(row, false);
+    QCOMPARE(markers.rowCount(), 0);
+    QCOMPARE(tracks.renameTrack(row, QStringLiteral("Bridge")), QStringLiteral("Bridge"));
+    const auto renamed = folder + QStringLiteral("/Bridge.gpx");
+    QCOMPARE(tracks.fileName(row), renamed);
+    QVERIFY(tracks.moveTrack(renamed, QStringLiteral("Archive")));
+    QCOMPARE(tracks.fileName(row), QStringLiteral("Archive/Bridge.gpx"));
+    {
+        Tracks reopened(root.path());
+        QCOMPARE(reopened.folders(), (QStringList{"Archive", "Archive/Journeys", folder}));
+        QCOMPARE(reopened.rowCount(), 2);
+        QCOMPARE(reopened.folderSortMode(folder), Tracks::DurationAscending);
+        const int reopenedRow = reopened.rowForFile(QStringLiteral("Archive/Bridge.gpx"));
+        QVERIFY(reopenedRow >= 0);
+        QVERIFY(!reopened.isShown(reopenedRow));
+        QCOMPARE(reopened.appearance(reopenedRow), tracks.appearance(row));
+        QCOMPARE(reopened.splitOptions(reopenedRow), tracks.splitOptions(row));
+        MapMarkers restored(directory.filePath(QStringLiteral("markers.json")), nullptr, &reopened);
+        QCOMPARE(restored.selectedWaypointCategories(reopened.fileName(reopenedRow)),
+                 QStringList{QStringLiteral("Walks")});
+    }
+
+    const auto settings = root.filePath(QStringLiteral("selection.ini"));
+    QVERIFY(QFile::rename(settings, settings + QStringLiteral(".saved")));
+    QVERIFY(QDir().mkdir(settings));
+    QVERIFY(!tracks.renameFolder(QStringLiteral("Archive"), QStringLiteral("Blocked")));
+    QVERIFY(root.exists(QStringLiteral("Archive/Bridge.gpx")));
+    QVERIFY(!root.exists(QStringLiteral("Blocked")));
+    QCOMPARE(tracks.fileName(row), QStringLiteral("Archive/Bridge.gpx"));
+    QVERIFY(tracks.folders().contains(folder));
+    QCOMPARE(tracks.folderSortMode(folder), Tracks::DurationAscending);
+    QVERIFY(!tracks.moveTrack(tracks.fileName(row), {}));
+    QVERIFY(root.exists(QStringLiteral("Archive/Bridge.gpx")));
+    QVERIFY(QDir().rmdir(settings));
+    QVERIFY(QFile::rename(settings + QStringLiteral(".saved"), settings));
+    QVERIFY(tracks.setShown(row, true));
+    QCOMPARE(tracks.countInFolder(QStringLiteral("Archive")), 1);
+    QSignalSpy visibility(&tracks, &Tracks::visibilityChanged);
+    QSignalSpy removed(&tracks, &Tracks::trackRemoved);
+    QVERIFY(tracks.removeFolder(QStringLiteral("Archive")));
+    QCOMPARE(visibility.size(), 1);
+    QCOMPARE(removed.size(), 1);
+    QCOMPARE(removed.first().first().toString(), QStringLiteral("Archive/Bridge.gpx"));
+    QVERIFY(!tracks.shownFiles().contains(QStringLiteral("Archive/Bridge.gpx")));
+    QVERIFY(tracks.folders().isEmpty());
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(!root.exists(QStringLiteral("Archive")));
+    QVERIFY(root.exists(QStringLiteral("River.gpx")));
+    QVERIFY(markers.selectedWaypointCategories(QStringLiteral("Archive/Bridge.gpx")).isEmpty());
+    QVERIFY(!tracks.removeFolder({}));
+    Tracks reopened(root.path());
+    QCOMPARE(reopened.rowCount(), 1);
+    QVERIFY(!reopened.shownFiles().contains(QStringLiteral("Archive/Bridge.gpx")));
+
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Blocked")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Blocked")));
+    QVERIFY(QFile::rename(settings, settings + QStringLiteral(".saved")));
+    QVERIFY(QDir().mkdir(settings));
+    QVERIFY(!tracks.removeFolder(QStringLiteral("Blocked")));
+    QVERIFY(!tracks.error().isEmpty());
+    QVERIFY(!root.exists(QStringLiteral("Blocked")));
+    QCOMPARE(tracks.rowForFile(QStringLiteral("Blocked/River.gpx")), -1);
+    QVERIFY(QDir().rmdir(settings));
+    QVERIFY(QFile::rename(settings + QStringLiteral(".saved"), settings));
+}
+
+void MapViewTest::summarizesTrackFolders()
+{
+    using MapDownloadFixtures::writeFile;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto recorded = directory.filePath("Recorded.gpx");
+    const auto waypoint = directory.filePath("Waypoint.gpx");
+    QVERIFY(writeFile(recorded, R"(<gpx><trk><trkseg>
+        <trkpt lat="56" lon="24"><ele>100</ele><time>2024-06-02T12:00:00Z</time></trkpt>
+        <trkpt lat="56" lon="24.003"><ele>115</ele></trkpt>
+        <trkpt lat="56" lon="24.006"><ele>130</ele></trkpt>
+        <trkpt lat="56" lon="24.01"><ele>150</ele><time>2024-06-02T13:02:03.6Z</time></trkpt>
+        </trkseg></trk></gpx>)"));
+    QVERIFY(writeFile(waypoint, R"(<gpx><wpt lat="56" lon="24"/></gpx>)"));
+
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    QVERIFY(tracks.createFolder("Trips", "Spring"));
+    QVERIFY(tracks.createFolder({}, "Archive"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(recorded), "Trips/Spring"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(waypoint)));
+    QVERIFY(tracks.setShownFiles({}));
+    TrackList list;
+    list.setTracks(&tracks);
+    QCOMPARE(list.statistics().value("count").toInt(), 2);
+    QCOMPARE(list.statistics().value("fileSize").toLongLong(), QFileInfo(recorded).size() + QFileInfo(waypoint).size());
+
+    list.setFolder("Trips");
+    QCOMPARE(list.rowCount(), 0);
+    const auto summary = list.statistics();
+    QCOMPARE(summary.value("count").toInt(), 1);
+    const auto distance = summary.value("distance").toDouble();
+    QVERIFY(distance > 600 && distance < 650);
+    QCOMPARE(summary.value("uphill").toDouble(), 50.0);
+    QCOMPARE(summary.value("downhill").toDouble(), 0.0);
+    QCOMPARE(summary.value("duration").toLongLong(), 3724);
+    QCOMPARE(summary.value("fileSize").toLongLong(), QFileInfo(recorded).size());
+    QCOMPARE(UnitFormatter::digitalDuration(3724), QStringLiteral("1:02:04"));
+    QCOMPARE(UnitFormatter::digitalDuration(4), QStringLiteral("0:04"));
+
+    QSignalSpy changed(&list, &TrackList::statisticsChanged);
+    QVERIFY(tracks.moveTrack("Trips/Spring/Recorded.gpx", "Archive"));
+    QVERIFY(!changed.isEmpty());
+    QVERIFY(list.statistics().isEmpty());
+    list.setFolder("Archive");
+    QCOMPARE(list.statistics(), summary);
+
+    list.setSearching(true);
+    QVERIFY(list.statistics().isEmpty());
+    list.setSmartFolder("Outdoors");
+    list.setCriteria({{"name", "Recorded"}});
+    list.setOrganization({{"type", "ACTIVITY"}});
+    QCOMPARE(list.statistics(), summary);
+    list.setGroup("-");
+    QCOMPARE(list.statistics(), summary);
+    list.setCriteria({{"visible", true}});
+    QVERIFY(list.statistics().isEmpty());
+    QVERIFY(tracks.setShown(tracks.rowForFile("Archive/Recorded.gpx"), true));
+    QCOMPARE(list.statistics(), summary);
+}
+
+void MapViewTest::managesTrackFoldersWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("River.gpx"));
+    QVERIFY(writeFile(source, waypointGroupGpx));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), QStringLiteral("Trips")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+                                 {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto trigger = [window](const char *name) {
+        auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible());
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    trigger("tracksAction");
+    QTRY_VERIFY(item("trackFolder-Trips") && item("trackFolder-Trips")->isVisible());
+    waitForLayers(window);
+    tap("trackFolder-Trips");
+    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Trips"));
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    QTRY_VERIFY(item("trackFolderStatistics") && item("trackFolderStatistics")->isVisible());
+    QVERIFY(item("trackFolderStatistics")->property("text").toString().contains("Tracks: 1"));
+    saveScreenshot(window, QStringLiteral("phone-track-folder-statistics.png"));
+    const auto popupVisible = [window](const char *name) {
+        const auto *popup = window->findChild<QObject *>(QString::fromLatin1(name));
+        return popup && popup->property("visible").toBool();
+    };
+    const auto chooseFolderAction = [window, &item, &tap, &popupVisible](const char *name) {
+        if (!QTest::qWaitFor([&] { return !popupVisible("trackFolderMenu"); })
+            || !QTest::qWaitForWindowActive(window))
+            return false;
+        waitForLayers(window);
+        if (!QTest::qWaitFor([&] {
+            const auto *button = item("manageTrackFolders");
+            const auto *list = item("trackFiles");
+            return button && list && button->isVisible() && button->isEnabled()
+                && list->contains(list->mapFromScene(sceneCenter(button)));
+        }) || window->grabWindow().isNull())
+            return false;
+        tap("manageTrackFolders");
+        if (!QTest::qWaitFor([&] {
+            const auto *action = item(name);
+            return popupVisible("trackFolderMenu") && action && action->isVisible() && action->isEnabled();
+        }))
+            return false;
+        tap(name);
+        return true;
+    };
+    QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction");
+    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    tap("trackFolderName");
+    item("trackFolderName")->setProperty("text", QStringLiteral("Spring"));
+    auto *nameDialog = window->findChild<QObject *>(QStringLiteral("trackFolderNameDialog"));
+    QVERIFY(nameDialog);
+    QSignalSpy nameDialogClosed(nameDialog, SIGNAL(closed()));
+    QVERIFY(nameDialogClosed.isValid());
+    tap("saveTrackFolder");
+    QTRY_COMPARE(nameDialogClosed.size(), 1);
+    QTRY_VERIFY(item("trackFolder-Trips/Spring") && item("trackFolder-Trips/Spring")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-track-folders.png"));
+    QVERIFY2(chooseFolderAction("renameTrackFolderAction"), "renameTrackFolderAction");
+    QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
+    item("trackFolderName")->setProperty("text", QStringLiteral("Journeys"));
+    tap("saveTrackFolder");
+    QTRY_COMPARE(nameDialogClosed.size(), 2);
+    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Journeys"));
+    QTRY_VERIFY(item("trackFolder-Journeys/Spring") && item("trackFolder-Journeys/Spring")->isVisible());
+    tap("moveTrackToFolder");
+    QTRY_VERIFY(item("trackFolderDestination") && item("trackFolderDestination")->isVisible());
+    tap("confirmTrackFolderMove");
+    QTRY_COMPARE(tracks.fileName(0), QStringLiteral("River.gpx"));
+    QTRY_VERIFY(!popupVisible("trackFolderPicker"));
+    QTRY_VERIFY(item("trackFiles")->property("atYBeginning").toBool());
+    QVERIFY(item("trackFolderStatistics") && !item("trackFolderStatistics")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-track-folder-after-move.png"));
+    QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction");
+    QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-track-folder-delete.png"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!popupVisible("deleteTrackFolderDialog"));
+    QVERIFY(tracks.folders().contains(QStringLiteral("Journeys")));
+    QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction");
+    QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
+    tap("confirmTrackFolderDelete");
+    QTRY_VERIFY(tracks.folders().isEmpty());
+    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QString());
+    QCOMPARE(tracks.rowCount(), 1);
+
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Export")));
+    QVERIFY(tracks.moveTrack(QStringLiteral("River.gpx"), QStringLiteral("Export")));
+    QTRY_VERIFY(item("trackFolder-Export") && item("trackFolder-Export")->isVisible());
+    tap("trackFolder-Export");
+    QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QStringLiteral("Export"));
+    QVERIFY2(chooseFolderAction("exportTrackFolderAction"), "exportTrackFolderAction");
+    auto *exportPicker = window->findChild<QObject *>(QStringLiteral("exportSelectedTracksPicker"));
+    QVERIFY(exportPicker);
+    QTRY_VERIFY(exportPicker->property("visible").toBool());
+    QCOMPARE(exportPicker->property("sourceFiles").toStringList(), QStringList{"Export/River.gpx"});
+    QVERIFY(QMetaObject::invokeMethod(exportPicker, "reject"));
+    QTRY_VERIFY(!exportPicker->property("visible").toBool());
+}
+
+void MapViewTest::exportsSelectedTracks()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(favorites.add("Old bridge", "Walks", {24.15, 56.93}));
+    QVERIFY(tracks.smartFolders()->save({}, "Walks", {{"name", "River"}}));
+    QVERIFY(tracks.createFolder({}, "Walks"));
+    QVERIFY(tracks.createFolder("Walks", "Spring"));
+    QVERIFY(tracks.createFolder({}, "Walks archive"));
+    const auto source = QUrl::fromLocalFile(directory.filePath("River.gpx"));
+    QVERIFY(writeFile(source.toLocalFile(), waypointGroupGpx));
+    QVERIFY(tracks.importGpx(source));
+    QVERIFY(tracks.importGpx(source, "Walks/Spring"));
+    QVERIFY(tracks.importGpx(source, "Walks archive"));
+    const QString nested = QStringLiteral("Walks/Spring/River.gpx");
+    QCOMPARE(tracks.filesInFolders({"Walks", "Walks/Spring"}), QStringList{nested});
+    QVERIFY(tracks.setAppearance(tracks.rowForFile(nested), "#80665544", "12"));
+    QVERIFY(tracks.setShownFiles({"Walks archive/River.gpx"}));
+    QVERIFY(!tracks.showFiles({nested, "Missing.gpx"}));
+    QCOMPARE(tracks.shownFiles(), QStringList{"Walks archive/River.gpx"});
+    QVERIFY(tracks.showFiles({nested, nested}));
+    QCOMPARE(tracks.shownFiles(), (QStringList{nested, "Walks archive/River.gpx"}));
+
+    TrackList list;
+    list.setTracks(&tracks);
+    list.setSearching(true);
+    list.setOrganization({{"type", "ACTIVITY"}});
+    QCOMPARE(list.groups().size(), 1);
+    const auto key = list.groups().first().toMap().value("key").toString();
+    QCOMPARE(list.filesInGroups({key, key}), list.fileNames());
+    QVERIFY(list.filesInGroups({"missing group"}).isEmpty());
+
+    const auto target = QUrl::fromLocalFile(directory.filePath("selected.osf"));
+    QVERIFY(!backup.exportTracks({}, target));
+    QVERIFY(!QFile::exists(target.toLocalFile()));
+    QVERIFY2(backup.exportTracks({"River.gpx", nested, nested}, target), qPrintable(backup.error()));
+    QVERIFY(!backup.exportTracks({nested, "Missing.gpx"}, target));
+    Favorites restoredFavorites(directory.filePath("restored/favorites.gpx"));
+    Tracks restoredTracks(directory.filePath("restored/tracks"));
+    PlaceBackup restored(restoredFavorites, restoredTracks);
+    QVERIFY2(restored.importArchive(target), qPrintable(restored.error()));
+    QCOMPARE(restoredFavorites.rowCount(), 0);
+    QVERIFY(restoredTracks.smartFolders()->names().isEmpty());
+    QCOMPARE(restoredTracks.rowCount(), 2);
+    QVERIFY(restoredTracks.rowForFile("River.gpx") >= 0);
+    QVERIFY(restoredTracks.rowForFile("Walks archive/River.gpx") < 0);
+    const int nestedRow = restoredTracks.rowForFile(nested);
+    QVERIFY(nestedRow >= 0);
+    QCOMPARE(restoredTracks.appearance(nestedRow), tracks.appearance(tracks.rowForFile(nested)));
+    QFile original(directory.filePath("tracks/" + nested));
+    QFile copy(directory.filePath("restored/tracks/" + nested));
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QVERIFY(copy.open(QIODevice::ReadOnly));
+    QCOMPARE(copy.readAll(), original.readAll());
+    QVERIFY(!backup.exportTracks({nested}, QUrl::fromLocalFile(directory.path())));
+    QVERIFY(!backup.error().isEmpty());
+}
+
+void MapViewTest::selectsTracksAndFoldersWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    QVERIFY(tracks.createFolder("Trips", "Spring"));
+    QVERIFY(tracks.createFolder({}, "Archive"));
+    const auto source = QUrl::fromLocalFile(directory.filePath("River.gpx"));
+    QVERIFY(writeFile(source.toLocalFile(), waypointGroupGpx));
+    QVERIFY(tracks.importGpx(source));
+    QVERIFY(tracks.importGpx(source, "Trips/Spring"));
+    QVERIFY(tracks.importGpx(source, "Archive"));
+    QVERIFY(tracks.setShownFiles({"Archive/River.gpx"}));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"tracks", QVariant::fromValue(&tracks)},
+                                 {"placeBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto trigger = [window](const char *name) {
+        auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled()
+                     && window->contentItem()->contains(sceneCenter(item(name))), name);
+        window->grabWindow();
+        const auto position = sceneCenter(item(name));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    trigger("tracksAction");
+    QTRY_VERIFY(item("trackFolder-Trips") && item("trackFolder-Trips")->isVisible());
+    waitForLayers(window);
+    const auto *page = item("tracksPage");
+    QVERIFY(page);
+    const auto position = sceneCenter(item("trackFolder-Trips"));
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_VERIFY(page->property("selecting").toBool());
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_COMPARE(page->property("selectionCount").toInt(), 1);
+    QVERIFY(page->property("folder").toString().isEmpty());
+    QVERIFY(item("selectTrackFolder-Trips")->property("checked").toBool());
+    QVERIFY(!item("trackFolderStatistics")->isVisible());
+    QVERIFY(item("selectedTracksOptions")->isEnabled());
+    tap("selectAllTracks");
+    QTRY_COMPARE(page->property("selectionCount").toInt(), 3);
+    QVERIFY(item("selectAllTracks")->property("checked").toBool());
+    tap("selectAllTracks");
+    QTRY_COMPARE(page->property("selectionCount").toInt(), 0);
+    tap("selectTrackFolder-Trips");
+    tap("selectTrack-River.gpx");
+    QTRY_COMPARE(page->property("selectionCount").toInt(), 2);
+    saveScreenshot(window, QStringLiteral("phone-track-selection.png"));
+    trigger("backFromTracksAction");
+    QTRY_VERIFY(!page->property("selecting").toBool());
+    QCOMPARE(tracks.shownFiles(), QStringList{"Archive/River.gpx"});
+    trigger("selectTracksAction");
+    QTRY_VERIFY(page->property("selecting").toBool());
+    tap("selectTrackFolder-Trips");
+    tap("showSelectedTracks");
+    QTRY_VERIFY(!page->property("selecting").toBool());
+    QCOMPARE(tracks.shownFiles(), (QStringList{"Trips/Spring/River.gpx", "Archive/River.gpx"}));
+
+    trigger("selectTracksAction");
+    QTRY_VERIFY(page->property("selecting").toBool());
+    tap("selectTrackFolder-Trips");
+    tap("selectTrack-River.gpx");
+    QTRY_COMPARE(page->property("selectionCount").toInt(), 2);
+    auto *menu = window->findChild<QObject *>(QStringLiteral("selectedTracksMenu"));
+    QVERIFY(menu);
+    tap("selectedTracksOptions");
+    QTRY_VERIFY(menu->property("visible").toBool());
+    QTRY_VERIFY(item("moveSelectedTracks") && item("moveSelectedTracks")->isVisible());
+    tap("moveSelectedTracks");
+    auto *destination = item("trackFolderDestination");
+    QTRY_VERIFY(destination && destination->isVisible());
+    QCOMPARE(destination->property("count").toInt(), 2);
+    QVERIFY(destination->setProperty("currentIndex", 1));
+    QCOMPARE(destination->property("currentValue").toString(), QStringLiteral("Archive"));
+    tap("confirmTrackFolderMove");
+    QTRY_VERIFY(item("duplicateTrackMove") && item("duplicateTrackMove")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-track-move-conflict.png"));
+    tap("duplicateTrackMove");
+    QTRY_VERIFY(!page->property("selecting").toBool());
+    QVERIFY(tracks.folders().contains(QStringLiteral("Archive/Trips/Spring")));
+    QVERIFY(tracks.rowForFile(QStringLiteral("Archive/River (2).gpx")) >= 0);
+    QVERIFY(tracks.rowForFile(QStringLiteral("River.gpx")) < 0);
+    QVERIFY(tracks.rowForFile(QStringLiteral("Archive/River.gpx")) >= 0);
+
+    QVERIFY(tracks.importGpx(source));
+    trigger("selectTracksAction");
+    QTRY_VERIFY(page->property("selecting").toBool());
+    auto *files = item("trackFiles");
+    QVERIFY(files && QMetaObject::invokeMethod(files, "forceLayout"));
+    QVERIFY(QMetaObject::invokeMethod(files, "positionViewAtBeginning"));
+    tap("selectTrackFolder-Archive");
+    tap("selectTrack-River.gpx");
+    QTRY_COMPARE(page->property("selectionCount").toInt(), 2);
+    tap("selectedTracksOptions");
+    QTRY_VERIFY(item("deleteSelectedTracks") && item("deleteSelectedTracks")->isVisible());
+    tap("deleteSelectedTracks");
+    QTRY_VERIFY(item("confirmDeleteSelectedTracks") && item("confirmDeleteSelectedTracks")->isVisible());
+    QTRY_VERIFY(item("deleteSelectedTracksConfirmationText"));
+    QCOMPARE(item("deleteSelectedTracksConfirmationText")->property("text").toString(),
+             QStringLiteral("You are about to delete 2 item(s). Continue?"));
+    saveScreenshot(window, QStringLiteral("phone-track-delete-selected.png"));
+    tap("confirmDeleteSelectedTracks");
+    QTRY_VERIFY(!page->property("selecting").toBool());
+    QVERIFY(tracks.folders().isEmpty());
+    QCOMPARE(tracks.rowCount(), 0);
+}
+
+void MapViewTest::resolvesTrackMoveConflicts()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QDir root(directory.filePath("tracks"));
+    Tracks tracks(root.path());
+    QVERIFY(tracks.createFolder({}, "Archive"));
+    const auto source = QUrl::fromLocalFile(directory.filePath("River.gpx"));
+    QVERIFY(writeFile(source.toLocalFile(), waypointGroupGpx));
+    for (const auto &folder : QStringList{{}, "Archive"})
+        QVERIFY(tracks.importGpx(source, folder));
+    QVERIFY(tracks.importGpx(source, "Archive"));
+    QVERIFY(!tracks.hasMoveConflict("River.gpx", {}));
+    QVERIFY(tracks.hasMoveConflict("River.gpx", "Archive"));
+    QVERIFY(!tracks.moveTrack("River.gpx", "Archive"));
+    QVERIFY2(tracks.moveTrack("River.gpx", "Archive", Tracks::DuplicateTrack), qPrintable(tracks.error()));
+    QVERIFY(root.exists("Archive/River (3).gpx"));
+    QVERIFY(!root.exists("River.gpx"));
+
+    QVERIFY(tracks.importGpx(source));
+    const int row = tracks.rowForFile("River.gpx");
+    QVERIFY(tracks.setAppearance(row, "#ff123456", "12"));
+    QVERIFY(tracks.setShown(row, false));
+    QByteArray replacement = waypointGroupGpx;
+    replacement.replace("Walks", "Hikes");
+    const auto destination = root.filePath("Archive/River.gpx");
+    QVERIFY(writeFile(destination, replacement));
+    const auto settings = root.filePath("selection.ini");
+    QVERIFY(QFile::rename(settings, settings + ".saved"));
+    QVERIFY(QDir().mkdir(settings));
+    QVERIFY(!tracks.moveTrack("River.gpx", "Archive", Tracks::ReplaceTrack));
+    QCOMPARE(tracks.rowForFile("River.gpx"), row);
+    QVERIFY(root.exists("River.gpx"));
+    QFile destinationFile(destination);
+    QVERIFY(destinationFile.open(QIODevice::ReadOnly));
+    QCOMPARE(destinationFile.readAll(), replacement);
+    destinationFile.close();
+    QVERIFY(QDir().rmdir(settings));
+    QVERIFY(QFile::rename(settings + ".saved", settings));
+
+    QSignalSpy removed(&tracks, &Tracks::trackRemoved);
+    QSignalSpy relocated(&tracks, &Tracks::tracksRelocated);
+    QVERIFY2(tracks.moveTrack("River.gpx", "Archive", Tracks::ReplaceTrack), qPrintable(tracks.error()));
+    QCOMPARE(removed.size(), 1);
+    QCOMPARE(removed.first().first().toString(), QStringLiteral("Archive/River.gpx"));
+    QCOMPARE(relocated.size(), 1);
+    QCOMPARE(tracks.rowForFile("River.gpx"), -1);
+    QCOMPARE(tracks.rowCount(), 3);
+    Tracks reopened(root.path());
+    const int moved = reopened.rowForFile("Archive/River.gpx");
+    QVERIFY(moved >= 0);
+    QVERIFY(!reopened.isShown(moved));
+    QCOMPARE(reopened.appearance(moved), tracks.appearance(tracks.rowForFile("Archive/River.gpx")));
+    QVERIFY(!reopened.removeTrackFile("Missing.gpx"));
+    QCOMPARE(reopened.rowCount(), 3);
+}
+
+void MapViewTest::editsTrackActivityWithoutChangingOtherGpxData()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath("River.gpx");
+    const auto library = directory.filePath("tracks");
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"
+        xmlns:old="https://osmand.net" xmlns:custom="urn:custom">
+        <metadata><name>River</name><extensions>
+            <old:activity>hiking</old:activity><custom:activity>untouched</custom:activity>
+            <custom:data custom:kind="custom:example"><![CDATA[A < B]]></custom:data>
+        </extensions></metadata>
+        <trk><trkseg><trkpt lat="56" lon="24"/><trkpt lat="56.01" lon="24"/>
+        <extensions><old:activity>keep-segment-extension</old:activity></extensions>
+        </trkseg></trk></gpx>)";
+    QVERIFY(writeFile(source, gpx));
+    Tracks tracks(library);
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QCOMPARE(tracks.activity(0), QStringLiteral("hiking"));
+    QVERIFY(tracks.setShown(0, false));
+    QVERIFY(tracks.setAppearance(0, "#80665544", "12"));
+    QVERIFY(!tracks.setActivity("River.gpx", "unknown"));
+    QCOMPARE(tracks.activity(0), QStringLiteral("hiking"));
+    QSignalSpy changed(&tracks, &Tracks::dataChanged);
+    QVERIFY2(tracks.setActivity("River.gpx", "car"), qPrintable(tracks.error()));
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(tracks.overview(0).value("activity").toString(), QStringLiteral("Car"));
+    const auto managed = QDir(library).filePath("River.gpx");
+    QFile input(managed);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto contents = input.readAll();
+    input.close();
+    QVERIFY(contents.contains("xmlns:custom=\"urn:custom\""));
+    QVERIFY(contents.contains("<custom:activity>untouched</custom:activity>"));
+    QVERIFY(contents.contains("custom:kind=\"custom:example\""));
+    QVERIFY(contents.contains("<![CDATA[A < B]]>"));
+    QVERIFY(contents.contains("<old:activity>keep-segment-extension</old:activity>"));
+    QVERIFY(contents.contains("https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx"));
+    QVERIFY(!contents.contains(">hiking<"));
+    Tracks reopened(library);
+    QCOMPARE(reopened.activity(0), QStringLiteral("car"));
+    QCOMPARE(reopened.overview(0).value("distance"), tracks.overview(0).value("distance"));
+    QCOMPARE(reopened.appearance(0), tracks.appearance(0));
+    QVERIFY(!reopened.isShown(0));
+    QVERIFY(reopened.setActivity("River.gpx", {}));
+    QVERIFY(Tracks(library).activity(0).isEmpty());
+
+    const auto second = directory.filePath("Hill.gpx");
+    QVERIFY(writeFile(second, R"(<gpx><wpt lat="56" lon="24"><name>Hill</name></wpt></gpx>)"));
+    QVERIFY(reopened.importGpx(QUrl::fromLocalFile(second)));
+    QVERIFY(reopened.setActivity("Hill.gpx", "hiking"));
+    TrackList list;
+    list.setTracks(&reopened);
+    list.setSearching(true);
+    list.setOrganization({{"type", "ACTIVITY"}});
+    QCOMPARE(list.filesInGroups({"hiking"}), QStringList{"Hill.gpx"});
+    const auto hill = QDir(library).filePath("Hill.gpx");
+    const auto broken = QByteArrayLiteral("<gpx><metadata><extensions><activity>broken");
+    QVERIFY(writeFile(hill, broken));
+    QVERIFY(!reopened.setActivity("Hill.gpx", "car"));
+    QCOMPARE(reopened.activity(reopened.rowForFile("Hill.gpx")), QStringLiteral("hiking"));
+    QFile brokenFile(hill);
+    QVERIFY(brokenFile.open(QIODevice::ReadOnly));
+    QCOMPARE(brokenFile.readAll(), broken);
+
+    // Android also reads metadata after other root children. Updating it must
+    // not insert a second metadata element or disturb unrelated extensions.
+    const auto late = directory.filePath("late.gpx");
+    QVERIFY(writeFile(late, R"(<gpx xmlns="http://www.topografix.com/GPX/1/1" xmlns:x="urn:custom" xmlns:o="https://osmand.net"><wpt lat="1" lon="2"/><metadata><extensions><x:activity>keep</x:activity><o:activity>hiking</o:activity></extensions></metadata><extensions><x:data>root</x:data></extensions></gpx>)"));
+    QCOMPARE(TrackActivity::read(late), QStringLiteral("hiking"));
+    QVERIFY(TrackActivity::write(late, QStringLiteral("car")));
+    QCOMPARE(TrackActivity::read(late), QStringLiteral("car"));
+    QFile lateFile(late);
+    QVERIFY(lateFile.open(QIODevice::ReadOnly));
+    const auto lateContents = lateFile.readAll();
+    QCOMPARE(lateContents.count("<metadata>"), 1);
+    QVERIFY(lateContents.contains("<x:activity>keep</x:activity>"));
+    QVERIFY(lateContents.contains("<x:data>root</x:data>"));
+    lateFile.close();
+    QVERIFY(TrackActivity::write(late, {}));
+    QVERIFY(TrackActivity::read(late).isEmpty());
+}
+
+void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    const auto source = directory.filePath("River.gpx");
+    QVERIFY(writeFile(source, waypointGroupGpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Trips"));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"tracks", QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &position) {
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    const auto trigger = [window](const char *name) {
+        auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    };
+    trigger("tracksAction");
+    waitForLayers(window);
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QTRY_VERIFY(item("editTrackActivity") && item("editTrackActivity")->isVisible());
+    waitForLayers(window);
+    tap(sceneCenter(item("editTrackActivity")));
+    QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
+    QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Hiking")));
+    QTRY_VERIFY(item("trackActivity-hiking") && item("trackActivity-hiking")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-track-activity.png"));
+    tap(sceneCenter(item("trackActivity-hiking")));
+    QTRY_COMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("hiking"));
+    QCOMPARE(item("editTrackActivity")->property("text").toString(), QStringLiteral("Activity: Hiking"));
+    QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
+    trigger("closeTrackOverviewAction");
+    QTRY_VERIFY(!item("editTrackActivity") || !item("editTrackActivity")->isVisible());
+    waitForLayers(window);
+
+    trigger("selectTracksAction");
+    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("selectAllTracks"))));
+    window->grabWindow();
+    tap(sceneCenter(item("selectAllTracks")));
+    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(item("setSelectedTrackActivity") && item("setSelectedTrackActivity")->isVisible());
+    tap(sceneCenter(item("setSelectedTrackActivity")));
+    QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
+    QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Driving")));
+    QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible()
+                && window->contentItem()->contains(sceneCenter(item("trackActivity-car"))));
+    window->grabWindow();
+    tap(sceneCenter(item("trackActivity-car")));
+    QTRY_COMPARE(tracks.activity(tracks.rowForFile("Trips/River.gpx")), QStringLiteral("car"));
+    QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    trigger("selectTracksAction");
+    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+    tap(sceneCenter(item("selectAllTracks")));
+    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
+    tap(sceneCenter(item("setSelectedTrackAppearance")));
+    QTRY_VERIFY(item("batchTrackWidth") && item("batchTrackWidth")->isVisible());
+    tap(sceneCenter(item("batchTrackWidth")));
+    auto *combo = item("batchTrackWidth");
+    QTRY_VERIFY(item("batchTrackWidth-bold") && item("batchTrackWidth-bold")->isVisible());
+    window->grabWindow();
+    tap(sceneCenter(item("batchTrackWidth-bold")));
+    QTRY_COMPARE(combo->property("currentIndex").toInt(), 4);
+    saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
+    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    QTRY_COMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("width").toString(),
+                 QStringLiteral("bold"));
+    QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("width").toString(), QStringLiteral("bold"));
+}
+
+void MapViewTest::persistsTrackVisibilitySelection()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(root);
+    for (const auto &name : {QStringLiteral("River.gpx"), QStringLiteral("Coast.gpx")}) {
+        const auto source = directory.filePath(name);
+        QVERIFY(writeFile(source, waypointGroupGpx));
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    }
+
+    QSignalSpy changed(&tracks, &Tracks::visibilityChanged);
+    QVERIFY(!tracks.setShownFiles({"missing.gpx"}));
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(tracks.shownFiles().size(), 2);
+    const auto selection = QDir(root).filePath(QStringLiteral("selection.ini"));
+    QVERIFY(QDir().mkdir(selection));
+    QVERIFY(!tracks.setShownFiles({"River.gpx"}));
+    QVERIFY(!tracks.error().isEmpty());
+    QCOMPARE(changed.count(), 0);
+    QCOMPARE(tracks.shownFiles().size(), 2);
+    QVERIFY(QDir().rmdir(selection));
+    QVERIFY(tracks.setShownFiles({"River.gpx", "River.gpx"}));
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(tracks.shownFiles(), QStringList{"River.gpx"});
+    QVERIFY(tracks.setShownFiles({"River.gpx"}));
+    QCOMPARE(changed.count(), 1);
+    Tracks restarted(root);
+    QCOMPARE(restarted.shownFiles(), QStringList{"River.gpx"});
+}
+
+void MapViewTest::stagesTrackVisibilityWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto river = directory.filePath(QStringLiteral("River.gpx"));
+    const auto coast = directory.filePath(QStringLiteral("Coast.gpx"));
+    QVERIFY(writeFile(river, waypointGroupGpx));
+    QVERIFY(writeFile(coast, waypointGroupGpx));
+    QVERIFY(tracks.createFolder({}, "Hikes"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(river), "Hikes"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(coast)));
+    QVERIFY(tracks.setShownFiles({"Coast.gpx"}));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("tracksAction")), "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("tracksOnMap") && item("tracksOnMap")->isVisible());
+    waitForLayers(window);
+    tap("tracksOnMap");
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("trackVisibilityDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_COMPARE(item("visibilityTrackList")->property("count").toInt(), 1);
+    tap("stageAllTrackVisibility");
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+    tap("cancelTrackVisibility");
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+
+    tap("tracksOnMap");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    tap("allVisibilityTracksTab");
+    QTRY_COMPARE(item("visibilityTrackList")->property("count").toInt(), 2);
+    QTRY_VERIFY(item("stageTrackVisibility-Hikes/River.gpx"));
+    tap("stageTrackVisibility-Hikes/River.gpx");
+    tap("stageTrackVisibility-Coast.gpx");
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+    saveScreenshot(window, QStringLiteral("phone-tracks-on-map.png"));
+    tap("applyTrackVisibility");
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QCOMPARE(tracks.shownFiles(), QStringList{"Hikes/River.gpx"});
+
+    QVERIFY(tracks.setShownFiles({"Coast.gpx"}));
+    tap("trackFolder-Hikes");
+    tap("manageTrackFolders");
+    QTRY_VERIFY(item("showTrackFolderOnMap") && item("showTrackFolderOnMap")->isVisible());
+    tap("showTrackFolderOnMap");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_COMPARE(item("visibilityTrackList")->property("count").toInt(), 1);
+    QTRY_VERIFY(item("stageTrackVisibility-Hikes/River.gpx")
+                && item("stageTrackVisibility-Hikes/River.gpx")->property("checked").toBool());
+    QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
+    tap("applyTrackVisibility");
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QCOMPARE(tracks.shownFiles().size(), 2);
+}

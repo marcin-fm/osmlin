@@ -1,0 +1,74 @@
+#include "offline-maps/LiveUpdateSchedule.h"
+
+#include <QTest>
+#include <QTimeZone>
+
+class LiveUpdateScheduleTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void normalizesPreferences();
+    void preservesLocalTimeAcrossDaylightSaving();
+    void retriesTwiceWithoutMovingRegularAlarm();
+    void hourlyFailureWaitsForRegularAlarm();
+};
+
+using namespace LiveUpdateSchedule;
+
+void LiveUpdateScheduleTest::normalizesPreferences()
+{
+    const auto invalid = readPreferences(99, -1, true);
+    QCOMPARE(invalid.frequency, Off);
+    QCOMPARE(invalid.timeOfDay, Night);
+    QVERIFY(invalid.wifiOnly);
+    const auto valid = readPreferences(Daily, Morning, false);
+    QCOMPARE(valid.frequency, Daily);
+    QCOMPARE(valid.timeOfDay, Morning);
+    QVERIFY(!valid.wifiOnly);
+}
+
+void LiveUpdateScheduleTest::preservesLocalTimeAcrossDaylightSaving()
+{
+    const QTimeZone zone("Europe/Warsaw");
+    QVERIFY(zone.isValid());
+    const QDateTime now(QDate(2026, 3, 28), QTime(8, 0), zone);
+    const auto daily = nextRegularCheck(now, {Daily, Morning, false});
+    QCOMPARE(daily, QDateTime(QDate(2026, 3, 29), QTime(8, 0), zone));
+    QCOMPARE(now.secsTo(daily), 23 * 60 * 60);
+    QCOMPARE(nextRegularCheck(now, {Weekly, Night, false}),
+             QDateTime(QDate(2026, 4, 4), QTime(21, 0), zone));
+}
+
+void LiveUpdateScheduleTest::retriesTwiceWithoutMovingRegularAlarm()
+{
+    const QDateTime now(QDate(2026, 12, 1), QTime(21, 0), QTimeZone::UTC);
+    const Preferences preferences{Daily, Night, false};
+    const auto first = afterAttempt(now, preferences, {}, false);
+    const auto tomorrow = now.addDays(1);
+    QCOMPARE(first.next, tomorrow);
+    QCOMPARE(nextAttempt(first), now.addSecs(3600));
+    QCOMPARE(first.retries, 1);
+    const auto second = afterAttempt(first.retry, preferences, first, false);
+    QCOMPARE(second.next, tomorrow);
+    QCOMPARE(nextAttempt(second), now.addSecs(7200));
+    QCOMPARE(second.retries, 2);
+    const auto exhausted = afterAttempt(second.retry, preferences, second, false);
+    QCOMPARE(nextAttempt(exhausted), tomorrow);
+    QVERIFY(!exhausted.retry.isValid());
+    const auto recovered = afterAttempt(first.retry, preferences, first, true);
+    QCOMPARE(nextAttempt(recovered), tomorrow);
+    QCOMPARE(recovered.retries, 0);
+}
+
+void LiveUpdateScheduleTest::hourlyFailureWaitsForRegularAlarm()
+{
+    const auto now = QDateTime::currentDateTime();
+    const auto hourly = afterAttempt(now, {Hourly}, {}, false);
+    QCOMPARE(nextAttempt(hourly), now.addSecs(3600));
+    QVERIFY(!hourly.retry.isValid());
+    QVERIFY(!nextAttempt(afterAttempt(now, {Off}, hourly, false)).isValid());
+}
+
+QTEST_APPLESS_MAIN(LiveUpdateScheduleTest)
+#include "LiveUpdateScheduleTest.moc"

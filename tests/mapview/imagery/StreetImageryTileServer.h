@@ -1,0 +1,55 @@
+#pragma once
+
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QUrl>
+#include <QHash>
+
+#include <utility>
+
+class StreetImageryTileServer : public QTcpServer
+{
+public:
+    explicit StreetImageryTileServer(QByteArray tile, const QString &path = QStringLiteral("/api/map/2/"))
+        : m_path(path), m_tile(std::move(tile))
+    {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            while (hasPendingConnections()) {
+                auto *socket = nextPendingConnection();
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, socket, [this, socket, header = QByteArray()]() mutable {
+                    header += socket->readAll();
+                    if (!header.contains("\r\n\r\n"))
+                        return;
+                    const QByteArray target = header.split(' ').value(1);
+                    requests.append(target);
+                    const bool photo = target.startsWith(m_path.toUtf8() + "photo?");
+                    const bool sequence = target.startsWith("/api/collections/") || target.startsWith("/api/images?");
+                    const QByteArray body = sequence ? sequenceBodies.value(target, sequenceBody) : photo ? photoBody : malformed ? QByteArray("\x0a", 1)
+                        : selectedPath.isEmpty() || target == selectedPath ? m_tile : QByteArray();
+                    socket->write("HTTP/1.1 200 OK\r\nContent-Type: "
+                                   + QByteArray(sequence ? "application/json" : photo ? "image/png" : "application/vnd.mapbox-vector-tile") + "\r\n"
+                                  "Connection: close\r\nContent-Length: " + QByteArray::number(body.size())
+                                  + "\r\n\r\n" + body);
+                    socket->disconnectFromHost();
+                });
+            }
+        });
+    }
+
+    QUrl endpoint() const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1").arg(serverPort()) + m_path);
+    }
+
+    QList<QByteArray> requests;
+    QByteArray selectedPath;
+    QByteArray photoBody;
+    QByteArray sequenceBody;
+    QHash<QByteArray, QByteArray> sequenceBodies;
+    bool malformed = false;
+
+private:
+    const QString m_path;
+    const QByteArray m_tile;
+};

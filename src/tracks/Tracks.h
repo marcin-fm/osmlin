@@ -1,0 +1,228 @@
+#pragma once
+
+#include "SmartTrackFolders.h"
+
+#include <QAbstractListModel>
+#include <QFutureWatcher>
+#include <QGeoRectangle>
+#include <QHash>
+#include <QMap>
+#include <QPointF>
+#include <QSet>
+#include <QUrl>
+#include <QtQmlIntegration>
+
+#include <memory>
+
+namespace OsmAnd { class GpxDocument; class IObfsCollection; class SimpleQueryController; }
+
+class Tracks : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by the application")
+    Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
+    Q_PROPERTY(SortMode sortMode READ sortMode NOTIFY sortModeChanged FINAL)
+    Q_PROPERTY(QStringList folders READ folders NOTIFY foldersChanged FINAL)
+    Q_PROPERTY(SmartTrackFolders *smartFolders READ smartFolders CONSTANT FINAL)
+    Q_PROPERTY(QStringList shownFiles READ shownFiles NOTIFY visibilityChanged FINAL)
+    Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
+
+public:
+    enum SortMode {
+        Nearest, NearestToMapCenter, LastModified, NameAscending, NameDescending,
+        DateAscending, DateDescending, DistanceDescending, DistanceAscending,
+        DurationDescending, DurationAscending, ValueDescending, ValueAscending
+    };
+    Q_ENUM(SortMode)
+
+    enum class SortScope { Tracks, OrganizedByName, OrganizedByValue };
+    Q_ENUM(SortScope)
+
+    struct Segment {
+        QList<QPointF> points;
+        quint32 color;
+        QString width;
+        QList<double> speeds;
+        QList<quint32> colors;
+        QList<double> elevations;
+    };
+
+    struct Waypoint {
+        int index;
+        QString name;
+        QString category;
+        QPointF location;
+        bool passed;
+        qint64 createdAt;
+        qint64 visitedAt;
+    };
+
+    struct WaypointPin {
+        QPointF location;
+        QString fileName;
+        QVariantMap waypoint;
+    };
+
+    explicit Tracks(const QString &directory, QObject *parent = nullptr);
+    ~Tracks() override;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    int count() const { return rowCount(); }
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    QString error() const;
+    QList<Segment> visibleSegments() const;
+    QList<WaypointPin> visibleWaypointPins() const;
+    QGeoRectangle bounds(int row) const;
+    std::shared_ptr<const OsmAnd::GpxDocument> document(int row) const;
+    Q_INVOKABLE int rowForFile(const QString &fileName) const;
+    Q_INVOKABLE QString fileName(int row) const;
+    QList<Waypoint> waypoints(int row) const;
+    bool isShown(int row) const;
+    QStringList shownFiles() const;
+    void setMapCollection(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection);
+    bool setWaypointVisitedAt(int row, int waypoint, qint64 visitedAt);
+    Q_INVOKABLE bool addWaypoint(const QString &fileName, const QPointF &location,
+                                 const QString &name, const QString &category, const QString &description,
+                                 const QVariantMap &appearance = {});
+    Q_INVOKABLE bool updateWaypoint(const QString &fileName, const QVariantMap &original,
+                                    const QString &name, const QString &category, const QString &description,
+                                    const QVariantMap &appearance = {});
+    Q_INVOKABLE bool removeWaypoint(const QString &fileName, const QVariantMap &original);
+    Q_INVOKABLE QVariantList waypointGroups(int row) const;
+    Q_INVOKABLE bool setWaypointGroupVisible(const QString &fileName, const QString &group, bool visible);
+    Q_INVOKABLE bool updateWaypointGroup(const QString &fileName, const QString &group,
+                                         const QVariantMap &changes);
+    Q_INVOKABLE bool removeSegment(const QString &fileName, const QVariantMap &choice);
+    bool saveRecording(const OsmAnd::GpxDocument &document, const QString &fileName);
+    bool saveRoute(const OsmAnd::GpxDocument &document, const QString &name, bool shown);
+    int saveWaypoints(OsmAnd::GpxDocument &document, const QString &name);
+    int saveGeneratedTrack(OsmAnd::GpxDocument &document, const QString &name);
+    static bool canImportGpx(const QString &path);
+    static bool isValidWidth(const QString &width);
+    static QVariantMap routeChart(const OsmAnd::GpxDocument *document);
+
+    SortMode sortMode() const { return m_sortMode; }
+    Q_INVOKABLE bool setSortMode(SortMode mode);
+    Q_INVOKABLE SortMode folderSortMode(const QString &folder) const;
+    Q_INVOKABLE bool setFolderSortMode(const QString &folder, SortMode mode);
+    Q_INVOKABLE bool setSubfolderSortMode(const QString &folder, SortMode mode);
+    QStringList folders() const;
+    SmartTrackFolders *smartFolders() { return &m_smartFolders; }
+    Q_INVOKABLE int countInFolder(const QString &folder) const;
+    Q_INVOKABLE QStringList filesInFolders(const QStringList &folders) const;
+    Q_INVOKABLE bool createFolder(const QString &parent, const QString &name);
+    Q_INVOKABLE bool renameFolder(const QString &folder, const QString &name);
+    Q_INVOKABLE bool moveFolder(const QString &folder, const QString &destination);
+    Q_INVOKABLE bool removeFolder(const QString &folder);
+    enum MoveConflict { RefuseConflict, DuplicateTrack, ReplaceTrack };
+    Q_ENUM(MoveConflict)
+    Q_INVOKABLE bool hasMoveConflict(const QString &fileName, const QString &destination) const;
+    Q_INVOKABLE bool moveTrack(const QString &fileName, const QString &destination,
+                               MoveConflict conflict = RefuseConflict);
+    Q_INVOKABLE QString suggestedRouteName() const;
+    Q_INVOKABLE QString name(int row) const;
+    Q_INVOKABLE QVariantMap overview(int row) const;
+    Q_INVOKABLE QVariantList activityOptions() const;
+    Q_INVOKABLE QString activity(int row) const;
+    Q_INVOKABLE bool setActivity(const QString &fileName, const QString &activity);
+    Q_INVOKABLE QVariantMap chart(int row) const;
+    Q_INVOKABLE QVariantMap gpsFilterLimits(const QString &fileName) const;
+    Q_INVOKABLE QVariantMap previewGpsFilter(const QString &fileName, const QVariantMap &options) const;
+    Q_INVOKABLE bool saveFilteredTrack(const QString &fileName, const QString &name, const QVariantMap &options);
+    Q_INVOKABLE QVariantMap splitOptions(int row) const;
+    Q_INVOKABLE QVariantMap intervals(int row) const;
+    Q_INVOKABLE bool setSplitOptions(int row, const QString &type, double interval);
+    Q_INVOKABLE bool setJoinSegments(int row, bool joined);
+    Q_INVOKABLE QVariantMap appearance(int row) const;
+    Q_INVOKABLE bool setAppearance(int row, const QString &color, const QString &width);
+    Q_INVOKABLE bool setGradientAppearance(int row, const QString &color, const QString &width, const QString &coloring);
+    Q_INVOKABLE bool setBatchAppearance(const QStringList &files, const QVariantMap &changes);
+    Q_INVOKABLE bool importGpx(const QUrl &file, const QString &destination = {});
+    Q_INVOKABLE bool exportGpx(const QString &fileName, const QUrl &destination);
+    Q_INVOKABLE QString renameTrack(int row, const QString &name);
+    Q_INVOKABLE bool removeTrack(int row);
+    Q_INVOKABLE bool removeTrackFile(const QString &fileName);
+    Q_INVOKABLE bool setShown(int row, bool shown);
+    Q_INVOKABLE bool showFiles(const QStringList &files);
+    Q_INVOKABLE bool setShownFiles(const QStringList &files);
+    Q_INVOKABLE bool toggleAllShown();
+
+signals:
+    void countChanged();
+    void errorChanged();
+    void sortModeChanged();
+    void foldersChanged();
+    void visibilityChanged();
+    void waypointsChanged();
+    void tracksRelocated(const QMap<QString, QString> &paths);
+    void trackRemoved(const QString &fileName);
+
+private:
+    friend class TrackList;
+    friend class PlaceBackup;
+    enum Role { Name = Qt::UserRole + 1, Shown, Start, FileName, Modified, Created, Distance, Duration };
+
+    struct Track {
+        QString file;
+        QString name;
+        QString activity;
+        QSet<QString> hiddenWaypointGroups;
+        QList<Segment> segments;
+        QList<Waypoint> waypoints;
+        QGeoRectangle bounds;
+        QPointF start;
+        QGeoCoordinate analysisStart;
+        qint64 modified = 0;
+        qint64 created = 0;
+        qint64 fileSize = 0;
+        QVariantMap overview;
+        QVariantMap appearance;
+        QVariantMap importedSplit;
+        QVariantMap splitOverride;
+        bool canJoinSegments = false;
+        bool joinSegments = false;
+        bool shown = true;
+    };
+
+    static Track load(const QString &file, QVariantMap *chart = nullptr,
+                      const QVariantMap *split = nullptr, QVariantMap *intervals = nullptr,
+                      bool joinSegments = false);
+    static bool hasContent(const Track &track);
+    static bool isSortModeAllowed(SortMode mode, SortScope scope);
+    static SortMode defaultSortMode(const QString &folder, SortScope scope);
+    SortMode smartSortMode(const QString &folder, SortScope scope, const QString &organization,
+                           const QString &group) const;
+    bool setSmartSortMode(const QString &folder, SortScope scope, const QString &organization,
+                          const QString &group, SortMode mode);
+    QString folderPath(const QString &folder) const;
+    QString managedFilePath(const QString &fileName) const;
+    bool relocateFolder(const QString &folder, const QString &parent, const QString &name);
+    bool relocateTrack(int row, const QString &fileName, bool replace = false);
+    bool ensureFolder(const QString &folder, QStringList &created);
+    bool removeEmptyFolder(const QString &folder);
+    void removeEntry(int row);
+    bool editWaypoint(const QString &fileName, const QVariantMap &original, const QVariantMap &replacement);
+    bool writeGpx(const OsmAnd::GpxDocument &document, const QString &path);
+    void addTrack(Track track);
+    void setError(const QString &error);
+    void saveSettings(int excludedRow = -1);
+    void requestNearestCities();
+    void resolveNearestCities();
+
+    Q_SIGNAL void nearestCitiesChanged();
+
+    QString m_directory;
+    SmartTrackFolders m_smartFolders;
+    QStringList m_folders;
+    QList<Track> m_tracks;
+    QString m_error;
+    SortMode m_sortMode = LastModified;
+    QMap<QString, SortMode> m_folderSortModes;
+    std::shared_ptr<const OsmAnd::IObfsCollection> m_mapCollection;
+    std::shared_ptr<OsmAnd::SimpleQueryController> m_cityQuery;
+    QFutureWatcher<QHash<QGeoCoordinate, QString>> m_cityWorker;
+    QHash<QGeoCoordinate, QString> m_nearestCities;
+    bool m_nearestCitiesRequested = false;
+};

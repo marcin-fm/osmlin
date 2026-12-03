@@ -1,0 +1,834 @@
+#include "CloudBackup.h"
+
+#include "CloudGpx.h"
+#include "PlaceBackup.h"
+
+#include <QHttpMultiPart>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocale>
+#include <QMap>
+#include <QNetworkReply>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QSysInfo>
+#include <QUrlQuery>
+#include <QUuid>
+
+#include <algorithm>
+#include <utility>
+
+namespace {
+constexpr qsizetype inventoryLimit = 8 * 1024 * 1024;
+constexpr qsizetype accountLimit = 64 * 1024;
+
+QString stringField(const QJsonValue &value)
+{
+    if (value.isDouble())
+        return QString::number(value.toInteger());
+    return value.toString();
+}
+
+QVariantMap inventoryEntry(const QJsonObject &file)
+{
+    const auto type = file.value(QStringLiteral("type")).toString();
+    const auto name = file.value(QStringLiteral("name")).toString();
+    bool validSize = false;
+    bool validTime = false;
+    const auto size = stringField(file.value(QStringLiteral("filesize"))).toLongLong(&validSize);
+    const auto updated = stringField(file.value(QStringLiteral("updatetimems"))).toLongLong(&validTime);
+    if (type.isEmpty() || name.isEmpty() || !validSize || !validTime || updated <= 0)
+        return {};
+    return {{"type", type}, {"name", name}, {"size", size}, {"updated", updated}, {"deleted", size < 0},
+            {"metadata", name.endsWith(QLatin1String(".info"))}};
+}
+}
+
+CloudBackup::CloudBackup(QSettings &settings, QUrl endpoint)
+    : m_settings(settings)
+    , m_endpoint(std::move(endpoint))
+    , m_nativeDevice(settings.value(QStringLiteral("cloud/deviceId")).toString())
+{
+    if (m_nativeDevice.isEmpty()) {
+        m_nativeDevice = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        settings.setValue(QStringLiteral("cloud/deviceId"), m_nativeDevice);
+    }
+    m_syncTimer.setSingleShot(true);
+    connect(&m_syncTimer, &QTimer::timeout, this, &CloudBackup::syncNow);
+}
+
+QString CloudBackup::syncKey() const
+{
+    return QStringLiteral("cloud/sync/") + QString::fromLatin1(
+        QCryptographicHash::hash(m_email.toCaseFolded().toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+bool CloudBackup::autoSync() const { return m_settings.value(syncKey() + "/enabled", false).toBool(); }
+qint64 CloudBackup::lastSyncTime() const { return m_settings.value(syncKey() + "/lastSuccess", 0).toLongLong(); }
+
+bool CloudBackup::syncCategoryEnabled(const QString &type) const
+{
+    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY")
+        return false;
+    return m_settings.value(syncKey() + "/categories/" + type, false).toBool();
+}
+
+void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
+{
+    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY")
+        return;
+    m_settings.setValue(syncKey() + "/categories/" + type, enabled);
+    scheduleSync();
+    emit changed();
+}
+
+void CloudBackup::setAutoSync(bool enabled)
+{
+    if (m_state != SignedIn)
+        return;
+    m_settings.setValue(syncKey() + "/enabled", enabled);
+    if (enabled)
+        scheduleSync(20000);
+    else
+        m_syncTimer.stop();
+    emit changed();
+}
+
+void CloudBackup::scheduleSync(int delay)
+{
+    if (m_state == SignedIn && autoSync() && !m_syncTimer.isActive())
+        m_syncTimer.start(delay);
+}
+
+void CloudBackup::syncNow()
+{
+    if (m_state != SignedIn || !autoSync() || !m_backup)
+        return;
+    if (busy() || m_syncing) {
+        scheduleSync();
+        return;
+    }
+    m_syncTimer.stop();
+    m_syncing = true;
+    m_settings.setValue(syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch());
+    listFiles(SyncList);
+}
+
+qint64 CloudBackup::currentVersion(const QString &type, const QString &name) const
+{
+    for (const auto &file : m_files) {
+        const auto row = file.toMap();
+        if (row.value("type").toString() == type && row.value("name").toString() == name
+            && row.value("current").toBool())
+            return row.value("updated").toLongLong();
+    }
+    return 0;
+}
+
+void CloudBackup::stopSync(const QString &message)
+{
+    m_syncing = false;
+    m_syncItems.clear();
+    m_error = message;
+    scheduleSync(60 * 60 * 1000);
+    emit changed();
+}
+
+void CloudBackup::nextSyncItem()
+{
+    if (!m_syncing || !autoSync() || m_state != SignedIn || !m_backup) {
+        m_syncing = false;
+        return;
+    }
+    while (!m_syncItems.isEmpty()) {
+        const auto row = m_syncItems.takeFirst().toMap();
+        const auto type = row.value("type").toString();
+        if (!syncCategoryEnabled(type))
+            continue;
+        const auto item = m_backup->prepareCloudItem(type, row.value("key").toString());
+        if (item.data.isEmpty()) {
+            stopSync(m_backup->error());
+            return;
+        }
+        const auto hash = QCryptographicHash::hash(item.data + '\0' + item.info, QCryptographicHash::Sha256).toHex();
+        const auto key = syncKey() + "/items/" + QString::fromLatin1(
+            QCryptographicHash::hash((type + QChar(0) + item.name).toUtf8(), QCryptographicHash::Sha256).toHex());
+        const auto remote = currentVersion(type, item.name);
+        const auto sidecar = currentVersion(type, item.name + ".info");
+        const auto known = m_settings.value(key + "/remote", 0).toLongLong();
+        const auto knownInfo = m_settings.value(key + "/info", 0).toLongLong();
+        if (remote != known || sidecar != knownInfo) {
+            stopSync(tr("Cloud sync conflict for %1. Review the cloud versions before backing up.").arg(item.name));
+            return;
+        }
+        if (sidecar && item.info.isEmpty()) {
+            stopSync(tr("Cloud appearance settings for %1 need manual review.").arg(item.name));
+            return;
+        }
+        if (m_settings.value(key + "/hash").toByteArray() == hash)
+            continue;
+        const auto gzip = CloudGpx::encodeGzip(item.data);
+        const auto info = CloudGpx::encodeGzip(item.info);
+        if (gzip.isEmpty() || (!item.info.isEmpty() && info.isEmpty())) {
+            stopSync(tr("Could not compress the backup."));
+            return;
+        }
+        m_syncHash = hash;
+        m_syncName = item.name;
+        m_syncType = type;
+        m_syncUploadedVersion = 0;
+        m_syncUploadedInfoVersion = 0;
+        m_uploading = {item.type, item.name, item.modified, info};
+        sendUpload(UploadFile, item.name, gzip);
+        return;
+    }
+    m_settings.setValue(syncKey() + "/lastSuccess", QDateTime::currentMSecsSinceEpoch());
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) {
+        stopSync(tr("Could not save cloud sync state."));
+        return;
+    }
+    m_syncing = false;
+    m_result = tr("Cloud backup is up to date.");
+    scheduleSync(60 * 60 * 1000);
+    emit changed();
+}
+
+void CloudBackup::begin(const QString &email, bool signIn)
+{
+    if (busy() || m_state == SignedIn)
+        return;
+    static const QRegularExpression address(QStringLiteral(R"(^[^\s@]+@[^\s@]+\.[^\s@]+$)"));
+    const auto candidate = email.trimmed();
+    if (candidate.size() > 254 || !address.match(candidate).hasMatch()) {
+        m_error = tr("Enter a valid email address.");
+        emit changed();
+        return;
+    }
+    m_email = candidate;
+    m_signIn = signIn;
+    m_state = SignedOut;
+    registerDevice({}, Probe);
+}
+
+void CloudBackup::verify(const QString &code)
+{
+    if (busy() || m_state != CodeRequired)
+        return;
+    const auto candidate = code.trimmed();
+    if (candidate.isEmpty() || candidate.size() > 128) {
+        m_error = tr("Enter the code from your email.");
+        emit changed();
+        return;
+    }
+    registerDevice(candidate, VerifyCode);
+}
+
+void CloudBackup::resend()
+{
+    if (!busy() && m_state == CodeRequired)
+        requestCode();
+}
+
+void CloudBackup::refresh()
+{
+    if (busy() || m_state != SignedIn)
+        return;
+    listFiles(ListFiles);
+}
+
+void CloudBackup::listFiles(Operation operation)
+{
+    send(operation, QStringLiteral("list-files"), {{"deviceid", m_device}, {"accessToken", m_token},
+                                                   {"allVersions", QStringLiteral("true")}});
+}
+
+void CloudBackup::signOut()
+{
+    m_syncTimer.stop();
+    m_syncing = false;
+    m_syncItems.clear();
+    if (auto *reply = std::exchange(m_reply, nullptr)) {
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+    }
+    m_response.clear();
+    m_device.clear();
+    m_token.clear();
+    m_email.clear();
+    m_error.clear();
+    m_result.clear();
+    m_files.clear();
+    m_lastBackupTime = 0;
+    m_restoring.clear();
+    m_downloadedGpx.clear();
+    m_uploading = {};
+    m_trashInfoName.clear();
+    m_state = SignedOut;
+    emit changed();
+}
+
+void CloudBackup::setLocalBackup(PlaceBackup &backup)
+{
+    if (m_backup == &backup)
+        return;
+    if (m_backup)
+        disconnect(m_backup, nullptr, this, nullptr);
+    m_backup = &backup;
+    connect(m_backup, &PlaceBackup::cloudItemsChanged, this, &CloudBackup::localItemsChanged);
+    connect(m_backup, &PlaceBackup::cloudItemsChanged, this, [this] { scheduleSync(); });
+    emit localItemsChanged();
+}
+
+QVariantList CloudBackup::localItems() const
+{
+    return m_backup ? m_backup->cloudItems() : QVariantList{};
+}
+
+void CloudBackup::upload(const QString &type, const QString &key)
+{
+    if (busy() || m_state != SignedIn || !m_backup)
+        return;
+    m_result.clear();
+    auto item = m_backup->prepareCloudItem(type, key);
+    if (item.data.isEmpty()) {
+        m_error = m_backup->error();
+        emit changed();
+        return;
+    }
+    auto gzip = CloudGpx::encodeGzip(item.data);
+    auto info = CloudGpx::encodeGzip(item.info);
+    if (gzip.isEmpty() || (!item.info.isEmpty() && info.isEmpty())) {
+        m_error = tr("Could not compress the backup.");
+        emit changed();
+        return;
+    }
+    m_uploading = {std::move(item.type), std::move(item.name), item.modified, std::move(info)};
+    sendUpload(UploadFile, m_uploading.name, gzip);
+}
+
+void CloudBackup::sendUpload(Operation operation, const QString &name, const QByteArray &gzip)
+{
+    send(operation, QStringLiteral("upload-file"),
+         {{"deviceid", m_device}, {"accessToken", m_token}, {"type", m_uploading.type}, {"name", name},
+          {"clienttime", QString::number(m_uploading.modified)}, {"autoSync", m_syncing ? QStringLiteral("true") : QStringLiteral("false")}},
+         gzip);
+}
+
+bool CloudBackup::canRestore(const QVariantMap &version) const
+{
+    const auto type = version.value(QStringLiteral("type")).toString();
+    const auto name = version.value(QStringLiteral("name")).toString();
+    return m_backup && m_state == SignedIn
+        && (((type == u"GPX" || type == u"FAVOURITES") && name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
+            || (type == u"SEARCH_HISTORY" && name == u"search_history.json" && m_backup->supportsSearchHistory()))
+        && !version.value(QStringLiteral("deleted")).toBool();
+}
+
+void CloudBackup::restore(const QVariantMap &version)
+{
+    if (busy() || m_state != SignedIn)
+        return;
+    const auto row = knownVersion(version);
+    if (!canRestore(row))
+        return;
+    m_restoring = row;
+    sendDownload(DownloadFile, row.value(QStringLiteral("name")).toString(),
+                 row.value(QStringLiteral("type")).toString(), row.value(QStringLiteral("updated")).toLongLong());
+}
+
+QVariantMap CloudBackup::knownVersion(const QVariantMap &version) const
+{
+    // Use the canonical server row, including its 64-bit timestamp.
+    const auto type = version.value(QStringLiteral("type"));
+    const auto name = version.value(QStringLiteral("name"));
+    const auto updated = version.value(QStringLiteral("updated")).toLongLong();
+    for (const auto &file : std::as_const(m_files)) {
+        const auto row = file.toMap();
+        if (row.value(QStringLiteral("type")) == type && row.value(QStringLiteral("name")) == name
+            && row.value(QStringLiteral("updated")).toLongLong() == updated)
+            return row;
+    }
+    return {};
+}
+
+void CloudBackup::deleteVersion(const QVariantMap &version)
+{
+    if (busy() || m_state != SignedIn)
+        return;
+    const auto row = knownVersion(version);
+    if (row.isEmpty() || row.value(QStringLiteral("deleted")).toBool())
+        return;
+    send(DeleteVersion, QStringLiteral("delete-file-version"),
+         {{"deviceid", m_device}, {"accessToken", m_token},
+          {"name", row.value(QStringLiteral("name")).toString()},
+          {"type", row.value(QStringLiteral("type")).toString()},
+          {"updatetime", QString::number(row.value(QStringLiteral("updated")).toLongLong())}});
+}
+
+bool CloudBackup::canRestoreFromTrash(const QVariantMap &version) const
+{
+    const auto row = knownVersion(version);
+    if (m_state != SignedIn || row.isEmpty() || !row.value(QStringLiteral("deleted")).toBool()
+        || !row.value(QStringLiteral("current")).toBool() || row.value(QStringLiteral("metadata")).toBool())
+        return false;
+    for (const auto &file : m_files) {
+        const auto old = file.toMap();
+        if (old.value(QStringLiteral("type")) == row.value(QStringLiteral("type"))
+            && old.value(QStringLiteral("name")) == row.value(QStringLiteral("name"))
+            && !old.value(QStringLiteral("deleted")).toBool()
+            && old.value(QStringLiteral("updated")).toLongLong() < row.value(QStringLiteral("updated")).toLongLong())
+            return true;
+    }
+    return false;
+}
+
+void CloudBackup::restoreFromTrash(const QVariantMap &version)
+{
+    if (busy() || !canRestoreFromTrash(version))
+        return;
+    const auto row = knownVersion(version);
+    send(RestoreTrash, QStringLiteral("delete-file-version"),
+         {{"deviceid", m_device}, {"accessToken", m_token},
+          {"name", row.value(QStringLiteral("name")).toString()},
+          {"type", row.value(QStringLiteral("type")).toString()},
+          {"updatetime", QString::number(row.value(QStringLiteral("updated")).toLongLong())}});
+}
+
+bool CloudBackup::canMoveToTrash(const QVariantMap &version) const
+{
+    const auto row = knownVersion(version);
+    if (m_state != SignedIn || row.isEmpty() || row.value(QStringLiteral("deleted")).toBool()
+        || row.value(QStringLiteral("metadata")).toBool())
+        return false;
+    for (const auto &file : m_files) {
+        const auto other = file.toMap();
+        if (other.value(QStringLiteral("type")) == row.value(QStringLiteral("type"))
+            && other.value(QStringLiteral("name")) == row.value(QStringLiteral("name"))
+            && (other.value(QStringLiteral("updated")).toLongLong() > row.value(QStringLiteral("updated")).toLongLong()
+                || (other.value(QStringLiteral("updated")) == row.value(QStringLiteral("updated"))
+                    && other.value(QStringLiteral("deleted")).toBool())))
+            return false;
+    }
+    return true;
+}
+
+void CloudBackup::moveToTrash(const QVariantMap &version)
+{
+    if (busy() || !canMoveToTrash(version))
+        return;
+    const auto row = knownVersion(version);
+    m_trashInfoName = latestAppearanceVersion(row) > 0
+        ? row.value(QStringLiteral("name")).toString() + QStringLiteral(".info") : QString();
+    send(TrashFile, QStringLiteral("delete-file"),
+         {{"deviceid", m_device}, {"accessToken", m_token},
+          {"name", row.value(QStringLiteral("name")).toString()},
+          {"type", row.value(QStringLiteral("type")).toString()}});
+}
+
+void CloudBackup::sendDownload(Operation operation, const QString &name, const QString &type, qint64 updated)
+{
+    send(operation, QStringLiteral("download-file"),
+         {{"deviceid", m_device}, {"accessToken", m_token}, {"name", name}, {"type", type},
+          {"updatetime", QString::number(updated)}, {"autoSync", QStringLiteral("false")}});
+}
+
+qint64 CloudBackup::latestAppearanceVersion(const QVariantMap &track) const
+{
+    const auto name = track.value(QStringLiteral("name")).toString();
+    if (track.value(QStringLiteral("type")).toString() != u"GPX" || !CloudGpx::validPath(name))
+        return 0;
+    const auto infoName = name + QStringLiteral(".info");
+    const auto updated = track.value(QStringLiteral("updated")).toLongLong();
+    qint64 latestInfo = 0;
+    bool infoDeleted = false;
+    for (const auto &file : m_files) {
+        const auto row = file.toMap();
+        if (row.value(QStringLiteral("type")).toString() != u"GPX")
+            continue;
+        const auto fileName = row.value(QStringLiteral("name")).toString();
+        const auto version = row.value(QStringLiteral("updated")).toLongLong();
+        const bool deleted = row.value(QStringLiteral("deleted")).toBool();
+        // Android associates one current sidecar with an item. Version history has no such pairing.
+        if (fileName == name && (version > updated || (version == updated && deleted)))
+            return 0;
+        if (fileName == infoName && (version > latestInfo || (version == latestInfo && deleted))) {
+            latestInfo = version;
+            infoDeleted = deleted;
+        }
+    }
+    return infoDeleted ? 0 : latestInfo;
+}
+
+void CloudBackup::registerDevice(const QString &code, Operation operation)
+{
+    send(operation, QStringLiteral("device-register"),
+         {{"email", m_email}, {"deviceid", m_nativeDevice}, {"token", code},
+          {"brand", QStringLiteral("Linux")}, {"model", QSysInfo::productType()},
+          {"lang", QLocale().name().section(u'_', 0, 0)}});
+}
+
+void CloudBackup::requestCode()
+{
+    send(RequestCode, QStringLiteral("user-register"), {{"email", m_email}, {"deviceid", m_nativeDevice},
+         {"login", m_signIn ? QStringLiteral("true") : QStringLiteral("false")},
+         {"lang", QLocale().name().section(u'_', 0, 0)}});
+}
+
+void CloudBackup::send(Operation operation, const QString &path, const Form &fields, const QByteArray &gzip)
+{
+    QByteArray encoded;
+    for (const auto &[name, value] : fields) {
+        if (!encoded.isEmpty())
+            encoded += '&';
+        encoded += QUrl::toPercentEncoding(name) + '=' + QUrl::toPercentEncoding(value);
+    }
+    auto url = m_endpoint.resolved(QUrl(path));
+    const bool download = operation == DownloadFile || operation == DownloadInfo;
+    const bool get = download || operation == ListFiles || operation == ListAfterChange || operation == SyncList || operation == SyncAfterUpload;
+    if (get || !gzip.isEmpty())
+        url.setQuery(QString::fromLatin1(encoded), QUrl::StrictMode);
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("OsmAnd"));
+    if (download)
+        request.setRawHeader("Accept-Encoding", "deflate, gzip");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    request.setTransferTimeout(30000);
+    if (get) {
+        m_reply = m_network.get(request);
+    } else if (gzip.isEmpty()) {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/x-www-form-urlencoded;charset=UTF-8"));
+        m_reply = m_network.post(request, encoded);
+    } else {
+        const auto name = QUrlQuery(url).queryItemValue(QStringLiteral("name"), QUrl::FullyDecoded);
+        auto filename = name.toUtf8();
+        filename.replace('"', "%22");
+        auto *multipart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+        QHttpPart part;
+        part.setRawHeader("Content-Disposition", "form-data; name=\"file\"; filename=\"" + filename + ".gz\"");
+        part.setRawHeader("Content-Type", "application/octet-stream");
+        part.setBody(gzip);
+        multipart->append(part);
+        m_reply = m_network.post(request, multipart);
+        multipart->setParent(m_reply);
+    }
+    if (operation != ListAfterChange) {
+        m_error.clear();
+        m_result.clear();
+    }
+    m_response.clear();
+    m_reply->setReadBufferSize(64 * 1024);
+    const auto limit = operation == DownloadFile ? CloudGpx::downloadLimit
+        : operation == DownloadInfo ? CloudGpx::appearanceLimit : get ? inventoryLimit : accountLimit;
+    connect(m_reply, &QNetworkReply::readyRead, this, [this, limit] {
+        m_response += m_reply->readAll();
+        if (m_response.size() > limit)
+            m_reply->abort();
+    });
+    connect(m_reply, &QNetworkReply::finished, this, [this, operation, limit] {
+        auto *reply = std::exchange(m_reply, nullptr);
+        m_response += reply->readAll();
+        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool ok = reply->error() == QNetworkReply::NoError;
+        auto response = std::exchange(m_response, {});
+        reply->deleteLater();
+        const bool downloaded = status == 200 && ok && response.size() <= limit;
+        if (operation == DownloadInfo) {
+            completeDownload(std::exchange(m_downloadedGpx, {}), downloaded ? response : QByteArray{}, true);
+            return;
+        }
+        if (operation == DownloadFile && downloaded) {
+            const auto infoVersion = latestAppearanceVersion(m_restoring);
+            if (infoVersion > 0) {
+                m_downloadedGpx = std::move(response);
+                sendDownload(DownloadInfo, m_restoring.value(QStringLiteral("name")).toString() + QStringLiteral(".info"),
+                             QStringLiteral("GPX"), infoVersion);
+                return;
+            }
+            completeDownload(response);
+            return;
+        }
+        m_restoring.clear();
+        const auto body = response.size() <= limit && (ok || status >= 400)
+            ? QJsonDocument::fromJson(response).object() : QJsonObject{};
+        complete(operation, status, body);
+    });
+    emit changed();
+}
+
+void CloudBackup::complete(Operation operation, int status, const QJsonObject &body)
+{
+    const auto error = body.value(QStringLiteral("error")).toObject();
+    const auto code = stringField(error.value(QStringLiteral("errorCode"))).toInt();
+    if (operation == SyncList || operation == SyncAfterUpload) {
+        if (status != 200 || !error.isEmpty() || !readFiles(body)) {
+            stopSync(tr("Could not refresh the cloud file list; sync will retry."));
+            return;
+        }
+        if (operation == SyncAfterUpload) {
+            const auto version = currentVersion(m_syncType, m_syncName);
+            if (!version || version != m_syncUploadedVersion
+                || (m_syncUploadedInfoVersion && currentVersion(m_syncType, m_syncName + ".info") != m_syncUploadedInfoVersion)) {
+                stopSync(tr("The uploaded item changed or is missing from the cloud list; sync needs review."));
+                return;
+            }
+            const auto key = syncKey() + "/items/" + QString::fromLatin1(
+                QCryptographicHash::hash((m_syncType + QChar(0) + m_syncName).toUtf8(), QCryptographicHash::Sha256).toHex());
+            m_settings.setValue(key + "/hash", m_syncHash);
+            m_settings.setValue(key + "/remote", version);
+            m_settings.setValue(key + "/info", currentVersion(m_syncType, m_syncName + ".info"));
+            m_settings.sync();
+            if (m_settings.status() != QSettings::NoError) {
+                stopSync(tr("Could not save cloud sync state."));
+                return;
+            }
+        } else {
+            m_syncItems = localItems();
+        }
+        nextSyncItem();
+        return;
+    }
+    if (operation == UploadFile || operation == UploadInfo) {
+        completeUpload(operation, code, status, body);
+        return;
+    }
+    if (operation == ListAfterChange) {
+        if (status != 200 || !error.isEmpty() || !readFiles(body)) {
+            if (!m_error.isEmpty())
+                m_error += u' ';
+            m_error += tr("Could not refresh the cloud file list.");
+        }
+        emit changed();
+        return;
+    }
+    if (operation == TrashInfo) {
+        m_trashInfoName.clear();
+        if (status >= 200 && status < 300 && error.isEmpty()
+            && body.value(QStringLiteral("status")).toString() == u"ok") {
+            m_result = tr("Moved the cloud file and its appearance settings to trash.");
+        } else {
+            setServiceError(code, status);
+            m_error = tr("The cloud file was moved to trash, but its appearance settings were not. %1").arg(m_error);
+        }
+        listFiles(ListAfterChange);
+        return;
+    }
+    if (operation == Probe && code == (m_signIn ? 104 : 103)) {
+        requestCode();
+        return;
+    }
+
+    bool success = false;
+    if (status >= 200 && status < 300 && error.isEmpty()) {
+        switch (operation) {
+        case Probe:
+        case VerifyCode:
+            success = setDevice(body);
+            if (success) {
+                refresh();
+                return;
+            }
+            break;
+        case RequestCode:
+            success = body.value(QStringLiteral("status")).toString() == u"ok";
+            if (success)
+                m_state = CodeRequired;
+            break;
+        case ListFiles:
+            success = readFiles(body);
+            if (success)
+                scheduleSync(20000);
+            break;
+        case DeleteVersion:
+        case RestoreTrash:
+        case TrashFile:
+            if (body.value(QStringLiteral("status")).toString() == u"ok") {
+                if (operation == TrashFile && !m_trashInfoName.isEmpty()) {
+                    send(TrashInfo, QStringLiteral("delete-file"),
+                         {{"deviceid", m_device}, {"accessToken", m_token},
+                          {"name", m_trashInfoName}, {"type", QStringLiteral("GPX")}});
+                    return;
+                }
+                m_result = operation == TrashFile ? tr("Moved the cloud file to trash.")
+                    : operation == RestoreTrash ? tr("Restored the cloud file from trash.")
+                                                : tr("Deleted the selected cloud version.");
+                listFiles(ListAfterChange);
+                return;
+            }
+            break;
+        case DownloadFile:
+        case DownloadInfo:
+        case UploadFile:
+        case UploadInfo:
+        case TrashInfo:
+        case ListAfterChange:
+        case SyncList:
+        case SyncAfterUpload:
+            break;
+        }
+    }
+    if (!success) {
+        if (operation == TrashFile)
+            m_trashInfoName.clear();
+        setServiceError(code, status);
+    }
+    emit changed();
+}
+
+void CloudBackup::completeUpload(Operation operation, int code, int status, const QJsonObject &body)
+{
+    if (status != 200 || body.value(QStringLiteral("status")).toString() != u"ok"
+        || !body.value(QStringLiteral("error")).toObject().isEmpty()) {
+        m_uploading = {};
+        setServiceError(code, status);
+        if (m_syncing) {
+            stopSync(tr("Cloud sync upload failed. %1").arg(m_error));
+            return;
+        }
+        if (operation == UploadInfo) {
+            m_error = tr("The GPX file was uploaded, but its appearance settings were not backed up. %1").arg(m_error);
+            listFiles(ListAfterChange);
+        } else {
+            emit changed();
+        }
+        return;
+    }
+    if (m_syncing && !autoSync()) {
+        stopSync(tr("Automatic backup was stopped. Review the cloud item before retrying."));
+        return;
+    }
+    if (m_syncing) {
+        bool ok = false;
+        const auto version = stringField(body.value(QStringLiteral("updatetime"))).toLongLong(&ok);
+        if (!ok || version <= 0) {
+            stopSync(tr("The cloud did not confirm the uploaded version; sync needs review."));
+            return;
+        }
+        if (operation == UploadFile)
+            m_syncUploadedVersion = version;
+        else
+            m_syncUploadedInfoVersion = version;
+    }
+    if (operation == UploadFile && !m_uploading.info.isEmpty()) {
+        sendUpload(UploadInfo, m_uploading.name + QStringLiteral(".info"), m_uploading.info);
+        return;
+    }
+    if (m_syncing) {
+        m_uploading = {};
+        listFiles(SyncAfterUpload);
+        return;
+    }
+    m_result = tr("Backed up %1 to OsmAnd Cloud.").arg(m_uploading.name);
+    m_uploading = {};
+    listFiles(ListAfterChange);
+}
+
+void CloudBackup::completeDownload(const QByteArray &body, const QByteArray &info, bool expectedInfo)
+{
+    const auto row = std::exchange(m_restoring, {});
+    if (!m_backup) {
+        m_error = tr("Local backup storage is no longer available.");
+        emit changed();
+        return;
+    }
+    const auto name = row.value(QStringLiteral("name")).toString();
+    if (row.value(QStringLiteral("type")).toString() == u"SEARCH_HISTORY") {
+        const auto data = CloudGpx::decodeGzip(body, CloudGpx::downloadLimit);
+        if (data.isEmpty())
+            m_error = tr("The cloud download is not complete compressed search history.");
+        else if (!m_backup->importCloudHistory(data))
+            m_error = m_backup->error();
+        else
+            m_result = tr("Merged search history from OsmAnd Cloud.");
+        emit changed();
+        return;
+    }
+    const auto appearance = expectedInfo ? CloudGpx::decodeAppearance(name, info) : std::nullopt;
+    bool appearanceSaved = true;
+    m_error = CloudGpx::restore(row.value(QStringLiteral("type")).toString(), name, body,
+                                appearance.value_or(CloudGpx::Appearance{}), *m_backup, appearanceSaved);
+    if (m_error.isEmpty()) {
+        m_result = expectedInfo && (!appearance || !appearanceSaved)
+            ? tr("Restored the GPX track, but its appearance settings were unavailable.")
+            : tr("Restored a local copy from OsmAnd Cloud.");
+    }
+    emit changed();
+}
+
+bool CloudBackup::setDevice(const QJsonObject &body)
+{
+    const auto device = stringField(body.value(QStringLiteral("id")));
+    const auto token = body.value(QStringLiteral("accesstoken")).toString();
+    if (device.isEmpty() || token.isEmpty())
+        return false;
+    m_device = device;
+    m_token = token;
+    m_state = SignedIn;
+    return true;
+}
+
+bool CloudBackup::readFiles(const QJsonObject &body)
+{
+    const auto inventory = body.value(QStringLiteral("allFiles"));
+    if (!inventory.isArray())
+        return false;
+    QVariantList files;
+    qint64 lastBackupTime = 0;
+    for (const auto &file : inventory.toArray()) {
+        auto entry = inventoryEntry(file.toObject());
+        if (entry.isEmpty())
+            return false;
+        if (!entry.value(QStringLiteral("deleted")).toBool())
+            lastBackupTime = std::max(lastBackupTime, entry.value(QStringLiteral("updated")).toLongLong());
+        files.append(std::move(entry));
+    }
+    // list-files returns every version in no guaranteed order. A deletion marker
+    // wins ties so a file cannot appear current when it is in the cloud trash.
+    QMap<QPair<QString, QString>, QPair<qint64, bool>> latest;
+    for (const auto &file : std::as_const(files)) {
+        const auto row = file.toMap();
+        const auto key = qMakePair(row.value(QStringLiteral("type")).toString(),
+                                   row.value(QStringLiteral("name")).toString());
+        const auto version = qMakePair(row.value(QStringLiteral("updated")).toLongLong(),
+                                       row.value(QStringLiteral("deleted")).toBool());
+        if (!latest.contains(key) || latest.value(key) < version)
+            latest.insert(key, version);
+    }
+    for (auto &file : files) {
+        auto row = file.toMap();
+        const auto key = qMakePair(row.value(QStringLiteral("type")).toString(),
+                                   row.value(QStringLiteral("name")).toString());
+        const auto version = qMakePair(row.value(QStringLiteral("updated")).toLongLong(),
+                                       row.value(QStringLiteral("deleted")).toBool());
+        row.insert(QStringLiteral("current"), latest.value(key) == version);
+        file = row;
+    }
+    m_files = std::move(files);
+    m_lastBackupTime = lastBackupTime;
+    return true;
+}
+
+void CloudBackup::setServiceError(int code, int status)
+{
+    switch (code) {
+    case 101: m_error = tr("OsmAnd Cloud did not accept this email address."); break;
+    case 102:
+    case 110: m_error = tr("This account needs a valid OsmAnd Cloud subscription."); break;
+    case 103: m_error = tr("This email is not registered. Create an account to continue."); break;
+    case 104:
+    case 105: m_error = tr("The code or session has expired or is invalid."); break;
+    case 106: m_error = tr("This cloud file is no longer available. Refresh the file list."); break;
+    case 107: m_error = tr("OsmAnd Cloud only accepts gzip-compressed uploads."); break;
+    case 108: m_error = tr("The OsmAnd Cloud storage limit has been reached."); break;
+    case 109: m_error = tr("This subscription is already linked to another account."); break;
+    case 111: m_error = tr("This email is already registered. Sign in to continue."); break;
+    default:
+        m_error = status == 0 || status >= 500 ? tr("Could not reach OsmAnd Cloud.")
+                                             : tr("OsmAnd Cloud did not return the expected response.");
+        break;
+    }
+}

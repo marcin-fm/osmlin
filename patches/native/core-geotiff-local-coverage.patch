@@ -1,0 +1,35 @@
+diff --git a/src/GeoTiffCollection_P.cpp b/src/GeoTiffCollection_P.cpp
+--- a/src/GeoTiffCollection_P.cpp
++++ b/src/GeoTiffCollection_P.cpp
+@@ -1011,7 +1011,7 @@
+             {
+                 available = true;
+                 const int zoomShift = zoom - minZoom;
+-                bool tileFound = true;
++                bool hasOverscaledTile = true;
+                 if (zoomShift >= 0 && minZoom > MinZoomLevel)
+                 {
+                     // Make sure if tile can be represented by any overscaled one
+@@ -1047,10 +1047,11 @@
+                     lowerRight31Overscaled.x = static_cast<int>(lowerRight64.x - 1);
+                     lowerRight31Overscaled.y = static_cast<int>(lowerRight64.y - 1);
+                     if (!containsTile(tiffProperties.region31, AreaI(upperLeft31Overscaled, lowerRight31Overscaled)))
+-                        tileFound = false;
++                        hasOverscaledTile = false;
+                 }
+ 
+-                if (tileFound)
++                // Imported elevation files can cover the requested tile without covering its low-zoom ancestor.
++                if (hasOverscaledTile || procParameters)
+                 {
+                     int specification;
+                     // Check one time if data is available in cache file
+@@ -1271,7 +1272,7 @@
+                                         isDataPresent(pByteBuffer + bandSize - side, dataType, noData);
+                                 }
+                                 // Check value in the center of top overscaled tile
+-                                if (result && zoomShift > 0 && minZoom > MinZoomLevel)
++                                if (result && hasOverscaledTile && zoomShift > 0 && minZoom > MinZoomLevel)
+                                 {
+                                     upperLeft = Utilities::metersFrom31(upperLeftOverscaled);
+                                     lowerRight = Utilities::metersFrom31(lowerRightOverscaled);

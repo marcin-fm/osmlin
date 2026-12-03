@@ -1,0 +1,1287 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "plugins/BundledPlugins.h"
+#include "settings/ApplicationProfiles.h"
+#include "fixtures/MapDownloadFixtures.h"
+#include "offline-maps/MapDownloads.h"
+#include "search/MapSearch.h"
+#include "map/MapSession.h"
+#include "map/MapView.h"
+#include "map/OnlineRasterSources.h"
+#include "plugins/PluginPackages.h"
+#include "routing/RouteProvider.h"
+#include "weather/WeatherForecast.h"
+
+#include <QCryptographicHash>
+#include <QFile>
+#include <QLocale>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace MapViewTestSupport;
+
+namespace {
+const auto packageManifest = QByteArrayLiteral(
+    R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.poi","version":2,)"
+    R"("name":{"":"Offline points","de":"Offline-Punkte"},)"
+    R"("description":{"":"A <b>sample</b> package."},"regionsJson":[]},)"
+    R"({"type":"FILE","pluginId":"example.poi","subtype":"other","file":"/styles/source.txt"}]})");
+const auto renderManifest = QByteArrayLiteral(
+    R"({"version":3,"items":[)"
+    R"({"type":"FILE","pluginId":"example.styles","name":"/rendering/valley.render.xml"},)"
+    R"({"type":"PLUGIN","pluginId":"example.styles","name":{"":"Valley styles"}},)"
+    R"({"type":"DOWNLOADS","pluginId":"example.styles"},)"
+    R"({"type":"FILE","pluginId":"example.styles","subtype":"rendering_style","file":"resources/ridge.render.xml"},)"
+    R"({"type":"FILE","pluginId":"another","subtype":"rendering_style","file":"rendering/unowned.render.xml"}]})");
+const auto valleyStyle = QByteArrayLiteral(R"(<renderingStyle name="Valley" depends="default"/>)");
+const auto ridgeStyle = QByteArrayLiteral(R"(<renderingStyle name="Ridge" depends="valley"/>)");
+
+bool writeBytes(const QString &path, const QByteArray &bytes)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.flush();
+}
+}
+
+void MapViewTest::persistsBundledPlugins()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("settings.ini"));
+    const auto weatherId = QStringLiteral("osmand.weather");
+    {
+        QSettings settings(path, QSettings::IniFormat);
+        settings.setValue(QStringLiteral("plugins/unknown/enabled"), true);
+        BundledPlugins plugins(settings);
+        const auto catalogSize = plugins.catalog().size();
+        QVERIFY(!plugins.activeIds().contains(QStringLiteral("osmand.audionotes")));
+        QVERIFY(!plugins.activeIds().contains(QStringLiteral("osmand.accessibility")));
+        QCOMPARE(plugins.activeIds(), QStringList({
+            QStringLiteral("osmand.monitoring"),
+            QStringLiteral("osmand.parking.position"),
+            weatherId,
+            QStringLiteral("osm.editing"),
+            QStringLiteral("osmand.rastermaps"),
+            QStringLiteral("osmand.wikipedia"),
+            QStringLiteral("osmand.srtm.paid"),
+        }));
+
+        QSignalSpy changes(&plugins, &BundledPlugins::activeIdsChanged);
+        QVERIFY(!plugins.setEnabled(QStringLiteral("unknown"), true));
+        QVERIFY(plugins.setEnabled(weatherId, true));
+        QCOMPARE(changes.size(), 0);
+        QVERIFY(plugins.setEnabled(weatherId, false));
+        QCOMPARE(changes.size(), 1);
+        QVERIFY(!plugins.activeIds().contains(weatherId));
+        QCOMPARE(plugins.catalog().size(), catalogSize);
+    }
+    {
+        QSettings settings(path, QSettings::IniFormat);
+        BundledPlugins plugins(settings);
+        QVERIFY(!plugins.activeIds().contains(weatherId));
+        QVERIFY(!plugins.activeIds().contains(QStringLiteral("unknown")));
+        QVERIFY(plugins.setEnabled(weatherId, true));
+    }
+    QSettings settings(path, QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    QVERIFY(plugins.activeIds().contains(weatherId));
+}
+
+void MapViewTest::skiPluginProfileLifecycle()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
+    MapView map;
+    MapSession session(map, settings, &profiles);
+    const auto id = QStringLiteral("skimaps.plugin");
+    const auto skiAvailable = [&] {
+        for (const auto &entry : profiles.profiles()) {
+            const auto profile = entry.toMap();
+            if (profile.value("id").toString() == QLatin1String("ski"))
+                return profile.value("available").toBool();
+        }
+        return false;
+    };
+    QVERIFY(!plugins.activeIds().contains(id));
+    QVERIFY(!skiAvailable());
+    QVERIFY(plugins.setEnabled(id, true));
+    QVERIFY(skiAvailable());
+    profiles.setActive(QStringLiteral("ski"));
+    QCOMPARE(profiles.routingProfile(), QStringLiteral("ski"));
+    QCOMPARE(map.mapStyle(), QStringLiteral("skimap"));
+    QVERIFY(map.setMapAppearance(QStringLiteral("default"), 100, 100));
+    QVERIFY(plugins.setEnabled(id, false));
+    QVERIFY(!skiAvailable());
+    QVERIFY(profiles.active() != QLatin1String("ski"));
+    QVERIFY(profiles.setAvailable(QStringLiteral("ski"), true));
+    QVERIFY(plugins.setEnabled(id, true));
+    profiles.setActive(QStringLiteral("ski"));
+    QCOMPARE(map.mapStyle(), QStringLiteral("default"));
+    settings.setValue(QStringLiteral("map/appearance/ski/style"), QStringLiteral("missing-style"));
+    profiles.setActive(QStringLiteral("default"));
+    profiles.setActive(QStringLiteral("ski"));
+    QCOMPARE(map.mapStyle(), QStringLiteral("skimap"));
+    QVERIFY(plugins.setEnabled(id, false));
+    QVERIFY(skiAvailable());
+}
+
+void MapViewTest::nauticalPluginProfileLifecycle()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto id = QStringLiteral("nauticalPlugin.plugin");
+    const auto boat = QStringLiteral("boat");
+    settings.setValue(QStringLiteral("plugins/nauticalPlugin.plugin/enabled"), true);
+    {
+        ApplicationProfiles profiles(settings);
+        BundledPlugins plugins(settings, &profiles);
+        QVERIFY(plugins.activeIds().contains(id));
+        profiles.setActive(boat);
+        QCOMPARE(profiles.routingProfile(), boat);
+    }
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
+    MapView map;
+    MapSession session(map, settings, &profiles);
+    profiles.setActive(boat);
+    QCOMPARE(profiles.routingProfile(), boat);
+    QCOMPARE(map.mapStyle(), QStringLiteral("nautical"));
+    QVERIFY(map.setRenderAttribute(QStringLiteral("depthContours"), QStringLiteral("true")));
+    QVERIFY(map.setRenderAttribute(QStringLiteral("depthContourWidth"), QStringLiteral("thick")));
+    QVERIFY(!map.setRenderAttribute(QStringLiteral("depthContourWidth"), QStringLiteral("invalid")));
+    QVERIFY(plugins.setEnabled(id, false));
+    profiles.setActive(boat);
+    QVERIFY(profiles.active() != boat);
+
+    QVERIFY(profiles.setAvailable(boat, true));
+    QVERIFY(plugins.setEnabled(id, true));
+    QVERIFY(plugins.setEnabled(id, false));
+    profiles.setActive(boat);
+    QCOMPARE(profiles.active(), boat);
+    QCOMPARE(map.mapStyle(), QStringLiteral("nautical"));
+    QCOMPARE(map.renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
+    QCOMPARE(map.renderAttributes().value(QStringLiteral("depthContourWidth")).toString(), QStringLiteral("thick"));
+    MapView reopened;
+    MapSession reopenedSession(reopened, settings, &profiles);
+    QCOMPARE(reopened.mapStyle(), QStringLiteral("nautical"));
+    QCOMPARE(reopened.renderAttributes().value(QStringLiteral("depthContourWidth")).toString(), QStringLiteral("thick"));
+}
+
+void MapViewTest::togglesBundledPluginsWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    WeatherForecast weather(settings, directory.filePath(QStringLiteral("weather")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("weather"), QVariant::fromValue(&weather)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *weatherAction = window->findChild<QObject *>(QStringLiteral("weatherAction"));
+    auto *pluginsAction = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+    QVERIFY(map && weatherAction && pluginsAction);
+    QCOMPARE(map->weather(), &weather);
+    QVERIFY(weatherAction->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(pluginsAction, "trigger"));
+    waitForLayers(window);
+
+    const auto weatherSwitch = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("plugin-osmand.weather"));
+    };
+    QTRY_VERIFY(weatherSwitch() && weatherSwitch()->isVisible());
+    QTRY_VERIFY(weatherSwitch()->property("checked").toBool());
+    auto *touch = QTest::createTouchDevice();
+    const auto tapSwitch = [&] {
+        const auto point = sceneCenter(weatherSwitch());
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    window->grabWindow();
+    tapSwitch();
+    QTRY_VERIFY(!weatherSwitch()->property("checked").toBool());
+    QVERIFY(!weatherAction->property("visible").toBool());
+    QVERIFY(!map->weather());
+    saveScreenshot(window, QStringLiteral("phone-plugins.png"));
+
+    tapSwitch();
+    QTRY_VERIFY(weatherSwitch()->property("checked").toBool());
+    QVERIFY(weatherAction->property("visible").toBool());
+    QCOMPARE(map->weather(), &weather);
+}
+
+void MapViewTest::storesAndroidPluginPackages()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source.osf"));
+    const auto storage = directory.filePath(QStringLiteral("packages"));
+    const auto archive = MapDownloadFixtures::archiveBytes({{"bundle.osf/items.json", packageManifest},
+                                                           {"bundle.osf/styles/source.txt", "Android resource"}});
+    QVERIFY(!archive.isEmpty());
+    QFile input(source);
+    QVERIFY(input.open(QIODevice::WriteOnly));
+    QCOMPARE(input.write(archive), archive.size());
+    input.close();
+    const auto originalLocale = QLocale();
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(originalLocale); });
+    QLocale::setDefault(QLocale(QStringLiteral("de_DE")));
+    QString key;
+    {
+        PluginPackages plugins(storage);
+        QSignalSpy changes(&plugins, &PluginPackages::packagesChanged);
+        QVERIFY2(plugins.importPackage(QUrl::fromLocalFile(source)), qPrintable(plugins.error()));
+        QCOMPARE(changes.size(), 1);
+        QCOMPARE(plugins.packages().size(), 1);
+        const auto package = plugins.packages().first().toMap();
+        QCOMPARE(package.value(QStringLiteral("name")).toString(), QStringLiteral("Offline-Punkte"));
+        QCOMPARE(package.value(QStringLiteral("description")).toString(), QStringLiteral("A <b>sample</b> package."));
+        key = package.value(QStringLiteral("key")).toString();
+        QVERIFY(!key.isEmpty());
+        QVERIFY(!plugins.importPackage(QUrl::fromLocalFile(source)));
+        QVERIFY(!plugins.error().isEmpty());
+        QVERIFY(!plugins.exportPackage(key, QUrl::fromLocalFile(QDir(storage).filePath(key))));
+        QCOMPARE(changes.size(), 1);
+        QVERIFY(QFile::remove(source));
+        QVERIFY(!QFile::exists(QDir(storage).filePath(QStringLiteral("styles/source.txt"))));
+    }
+
+    QLocale::setDefault(QLocale::c());
+    PluginPackages restored(storage);
+    QCOMPARE(restored.packages().size(), 1);
+    QCOMPARE(restored.packages().first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Offline points"));
+    QVERIFY(restored.exportPackage(key, QUrl::fromLocalFile(source)));
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    QCOMPARE(input.readAll(), archive);
+    input.close();
+    const auto invalid = directory.filePath(QStringLiteral("invalid.osf"));
+    QVERIFY(writeBytes(invalid, QByteArrayLiteral("not a package")));
+    QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(invalid)));
+    QVERIFY(restored.exportPackage(key, QUrl::fromLocalFile(source)));
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    QCOMPARE(input.readAll(), archive);
+    input.close();
+    auto updatedManifest = packageManifest;
+    updatedManifest.replace("Offline points", "Updated points");
+    const auto updated = MapDownloadFixtures::archiveBytes({{"items.json", updatedManifest}});
+    QVERIFY(writeBytes(invalid, updated));
+    QVERIFY(restored.updatePackage(key, QUrl::fromLocalFile(invalid)));
+    QCOMPARE(restored.packages().first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Updated points"));
+    QCOMPARE(PluginPackages(storage).packages().first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Updated points"));
+    QVERIFY(!restored.removePackage(QStringLiteral("../source.osf")));
+    QVERIFY(restored.removePackage(key));
+    QVERIFY(restored.error().isEmpty());
+    QVERIFY(PluginPackages(storage).packages().isEmpty());
+}
+
+void MapViewTest::activatesAndroidPluginStyles()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto storage = directory.filePath(QStringLiteral("packages"));
+    const auto styles = directory.filePath(QStringLiteral("styles"));
+    const auto archive = MapDownloadFixtures::archiveBytes({
+        {"bundle.osf/items.json", renderManifest},
+        {"bundle.osf/rendering/valley.render.xml", valleyStyle},
+        {"bundle.osf/resources/ridge.render.xml", ridgeStyle},
+        {"bundle.osf/rendering/unowned.render.xml", valleyStyle}
+    });
+    const auto file = directory.filePath(QStringLiteral("valley.osf"));
+    const auto duplicate = QUrl::fromLocalFile(directory.filePath(QStringLiteral("valley.render.xml")));
+    const auto dependent = QUrl::fromLocalFile(directory.filePath(QStringLiteral("manual.render.xml")));
+    const auto independent = QUrl::fromLocalFile(directory.filePath(QStringLiteral("local.render.xml")));
+    QVERIFY(writeBytes(file, archive));
+    QVERIFY(writeBytes(duplicate.toLocalFile(), valleyStyle));
+    QVERIFY(writeBytes(dependent.toLocalFile(), ridgeStyle));
+    QVERIFY(writeBytes(independent.toLocalFile(), valleyStyle));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto id = QStringLiteral("example.styles");
+    const auto valley = QStringLiteral("valley");
+    const auto ridge = QStringLiteral("ridge");
+    QString key;
+    {
+        MapView map;
+        map.setMapStyleDirectory(styles);
+        PluginPackages packages(storage);
+        packages.restoreEnabledStyles(map, settings);
+        QVERIFY(packages.importPackage(QUrl::fromLocalFile(file)));
+        key = packages.packages().first().toMap().value(QStringLiteral("key")).toString();
+        QVERIFY(!map.setMapAppearance(valley, 140, 115));
+        QCOMPARE(map.importMapStyle(independent), QStringLiteral("local"));
+        QVERIFY2(packages.setStylePluginEnabled(id, true), qPrintable(packages.error()));
+        QVERIFY(map.setMapAppearance(ridge, 140, 115));
+        const auto installed = styles + QStringLiteral("/local.render.xml");
+        QFile installedBeforeFailure(installed);
+        QVERIFY(installedBeforeFailure.open(QIODevice::ReadOnly));
+        const auto installedBytesBeforeFailure = installedBeforeFailure.readAll();
+        installedBeforeFailure.close();
+        // Failed operations that collide with installed plugin styles must not
+        // overwrite the independently imported user style on disk.
+        QVERIFY(map.importMapStyle(duplicate).isEmpty());
+        QFile installedAfterFailure(installed);
+        QVERIFY(installedAfterFailure.open(QIODevice::ReadOnly));
+        QCOMPARE(installedAfterFailure.readAll(), installedBytesBeforeFailure);
+        QVERIFY(!map.setMapAppearance(QStringLiteral("unowned"), 140, 115));
+        QVERIFY(!map.isExternalMapStyle(valley));
+        QVERIFY(!map.removeMapStyle(valley));
+        QVERIFY(map.importMapStyle(duplicate).isEmpty());
+        QVERIFY(map.importMapStyle(dependent).isEmpty());
+        QVERIFY(!packages.removePackage(key));
+        QVERIFY(!packages.updatePackage(key, QUrl::fromLocalFile(file)));
+        QVERIFY(map.setMapAppearance(ridge, 140, 115));
+        QVERIFY(settings.value(QStringLiteral("plugins/customRendering")).toStringList().contains(id));
+        QCOMPARE(QDir(styles).entryList(QDir::Files), QStringList{QStringLiteral("local.render.xml")});
+    }
+
+    MapView map;
+    map.setMapStyleDirectory(styles);
+    PluginPackages restored(storage);
+    restored.restoreEnabledStyles(map, settings);
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    QVERIFY(map.setMapAppearance(ridge, 140, 115));
+    QVERIFY(restored.setStylePluginEnabled(id, false));
+    QCOMPARE(map.mapStyle(), QStringLiteral("default"));
+    QCOMPARE(map.mapMagnifier(), 140);
+    QCOMPARE(map.mapTextScale(), 115);
+    QVERIFY(!map.setMapAppearance(ridge, 140, 115));
+    const auto brokenUpdate = directory.filePath(QStringLiteral("broken-update.osf"));
+    QVERIFY(writeBytes(brokenUpdate, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
+        {"rendering/valley.render.xml", valleyStyle}})));
+    QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(brokenUpdate)));
+    QVERIFY(writeBytes(brokenUpdate, MapDownloadFixtures::archiveBytes({{"items.json",
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.styles"}]})"}})));
+    QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(brokenUpdate)));
+    QVERIFY(restored.setStylePluginEnabled(id, true));
+    QVERIFY(map.setMapAppearance(ridge, 140, 115));
+    QVERIFY(restored.setStylePluginEnabled(id, false));
+    QVERIFY(restored.updatePackage(key, QUrl::fromLocalFile(file)));
+    QVERIFY(restored.setStylePluginEnabled(id, true));
+    QVERIFY(map.setMapAppearance(ridge, 140, 115));
+    QVERIFY(restored.setStylePluginEnabled(id, false));
+    QCOMPARE(map.importMapStyle(duplicate), valley);
+    // A replacement may not take over a personal style with the same ID.
+    QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(file)));
+    QVERIFY(!restored.setStylePluginEnabled(id, true));
+    QVERIFY(!map.setMapAppearance(ridge, 140, 115));
+    QVERIFY(map.isExternalMapStyle(valley));
+    QVERIFY(restored.removePackage(key));
+    QVERIFY(restored.packages().isEmpty());
+}
+
+void MapViewTest::activatesAndroidPluginProfiles()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto storage = directory.filePath(QStringLiteral("packages"));
+    const auto file = directory.filePath(QStringLiteral("winter.osf"));
+    const auto manifest = QByteArrayLiteral(R"json({"version":3,"items":[
+        {"type":"PLUGIN","pluginId":"example.winter","name":{"":"Winter routes"}},
+        {"type":"FILE","pluginId":"example.winter","subtype":"routing_config","file":"/routing/winter.xml"},
+        {"type":"PROFILE","pluginId":"example.winter","file":"/profile_winter.json",
+         "appMode":{"stringKey":"winter_bike","userProfileName":"Winter bike","parent":"bicycle","routingProfile":"winter.xml/bicycle"}},
+        {"type":"POI_UI_FILTERS","pluginId":"example.winter","items":[
+         {"filterId":"winter_shops","name":"Winter shops","filterByName":"ski","acceptedTypes":"{\"shop\":null}"},
+         {"filterId":"bad","name":"Unsupported","acceptedTypes":"{\"nonexistent_category\":null}"}]},
+        {"type":"POI_UI_FILTERS","pluginId":"example.winter","file":"missing-pois.json"},
+        {"type":"QUICK_ACTIONS","pluginId":"example.winter","buttonState":{"id":"winter","enabled":true},
+         "items":[{"name":"Find winter shops","actionType":"search.view.showhide","params":"{}"},
+                  {"name":"Unsupported","actionType":"unsupported"}]},
+        {"type":"QUICK_ACTIONS","pluginId":"example.winter","buttonState":{"id":"hidden","enabled":false},
+         "items":[{"type":50}]},
+        {"type":"POI_UI_FILTERS","pluginId":"example.other","items":[
+         {"filterId":"unowned","name":"Unowned","acceptedTypes":"{\"shop\":null}"}]},
+        {"type":"PROFILE","pluginId":"example.other","appMode":{"stringKey":"unowned"}}
+    ]})json");
+    const auto router = QByteArrayLiteral(R"xml(
+        <osmand_routing_config defaultProfile="bicycle">
+            <routingProfile name="bicycle" baseProfile="bicycle">
+                <parameter id="avoid_ice" name="Avoid ice" type="boolean" default="true"/>
+                <way attribute="access"><select value="1"/></way>
+                <way attribute="speed"><select value="15" type="speed"/></way>
+            </routingProfile>
+        </osmand_routing_config>)xml");
+    QVERIFY(RouteProvider::validatePluginRouters({{QStringLiteral("winter.xml"), router}}));
+    QVERIFY(!RouteProvider::validatePluginRouters({
+        {QStringLiteral("winter.xml"), QByteArrayLiteral(
+            "<osmand_routing_config><parameter id=\"invalid\"/></osmand_routing_config>")}}));
+    QVERIFY(writeBytes(file, MapDownloadFixtures::archiveBytes({
+        {"winter.osf/items.json", manifest},
+        {"winter.osf/routing/winter.xml", router},
+        {"winter.osf/profile_winter.json", R"json({"default_metric_system":"MILES_AND_FEET"})json"}
+    })));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto owner = QStringLiteral("example.winter");
+    const auto routingId = QStringLiteral("plugin:example.winter/winter.xml/bicycle");
+    const auto profileId = QStringLiteral("winter_bike");
+    const auto filterId = QStringLiteral("plugin:example.winter/winter_shops");
+    const auto hasFilter = [&filterId](const MapSearch &search) {
+        const auto categories = search.categories();
+        return std::any_of(categories.cbegin(), categories.cend(), [&filterId](const QVariant &entry) {
+            const auto category = entry.toMap();
+            return category.value(QStringLiteral("key")).toString() == filterId
+                && category.value(QStringLiteral("title")).toString() == QStringLiteral("Winter shops");
+        });
+    };
+    const auto entries = [](const ApplicationProfiles &profiles, const QString &id) {
+        const auto allProfiles = profiles.profiles();
+        return std::count_if(allProfiles.cbegin(), allProfiles.cend(), [&id](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("id")).toString() == id;
+        });
+    };
+    {
+        ApplicationProfiles profiles(settings);
+        PluginPackages packages(storage);
+        QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("startupMaps"), QVariantList{
+                                      QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}},
+                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        packages.restoreEnabledStyles(*map, settings, nullptr, &profiles);
+        QVERIFY(packages.importPackage(QUrl::fromLocalFile(file)));
+        QCOMPARE(entries(profiles, profileId), 0);
+        QVERIFY(!hasFilter(*map->search()));
+        QVERIFY(packages.quickActions().isEmpty());
+
+        auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+        const auto button = [window] {
+            return sceneItem(window->contentItem(), QStringLiteral("stylePlugin-example.winter"));
+        };
+        auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+        QVERIFY(page);
+        auto *scroll = page->property("flickable").value<QQuickItem *>();
+        QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
+        window->grabWindow();
+        const auto bottom = scroll->property("originY").toReal() + scroll->property("contentHeight").toReal()
+            + scroll->property("bottomMargin").toReal() - scroll->height();
+        QVERIFY(scroll->setProperty("contentY", bottom));
+        QTRY_VERIFY(button() && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(button())));
+        auto *touch = QTest::createTouchDevice();
+        const auto point = sceneCenter(button());
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_COMPARE(entries(profiles, profileId), 1);
+        QCOMPARE(entries(profiles, QStringLiteral("unowned")), 0);
+        QVERIFY(hasFilter(*map->search()));
+        map->search()->setCategory(QStringLiteral("plugin:example.other/unowned"));
+        QVERIFY(map->search()->category().isEmpty());
+        map->search()->setCategory(filterId);
+        QCOMPARE(map->search()->category(), filterId);
+        saveScreenshot(window, QStringLiteral("phone-plugin-app-profiles.png"));
+
+        QCOMPARE(packages.quickActions().size(), 1);
+        auto *pageStack = window->property("pageStack").value<QObject *>();
+        QVERIFY(pageStack);
+        auto *layers = pageStack->property("layers").value<QObject *>();
+    QVERIFY(layers && QMetaObject::invokeMethod(layers, "clear"));
+    waitForLayers(window);
+    QTRY_VERIFY(map->mapAvailable());
+    const auto tap = [window, touch](QQuickItem *target) {
+        const auto position = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto *quickActions = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
+    QTRY_VERIFY(quickActions && quickActions->isVisible() && quickActions->isEnabled());
+    tap(quickActions);
+    auto *menu = window->findChild<QObject *>(QStringLiteral("quickActionsMenu"));
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    const auto packageAction = [content] {
+        return sceneItem(content, QStringLiteral("quickActionRun-plugin:example.winter/winter/0"));
+    };
+    QTRY_VERIFY(packageAction() && packageAction()->isVisible());
+    tap(packageAction());
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    waitForLayers(window);
+    auto *currentPage = layers->property("currentItem").value<QObject *>();
+    QVERIFY(currentPage);
+    QCOMPARE(currentPage->property("search").value<MapSearch *>(), map->search());
+
+        profiles.setActive(profileId);
+        profiles.setStartup(profileId);
+        QCOMPARE(profiles.active(), profileId);
+        QCOMPARE(profiles.routingProfile(), routingId);
+        const auto parameters = RouteProvider::availableParameters(routingId);
+        QCOMPARE(parameters.size(), 1);
+        QCOMPARE(parameters.first().id, QStringLiteral("avoid_ice"));
+        QVERIFY(parameters.first().enabledByDefault);
+        const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+        const QPointF start(24.159547, 56.92607);
+        const QPointF end(24.169659, 56.923128);
+        const auto route = RouteProvider::calculate({fixture}, start, end, routingId);
+        QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+        QVERIFY(route.points.size() > 2);
+        QVERIFY(QLineF(route.points.first(), start).length() < 0.001);
+        QVERIFY(QLineF(route.points.last(), end).length() < 0.001);
+        QVERIFY(route.distance > 0 && route.duration > 0);
+        QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
+        profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    }
+
+    // A damaged package must not disable previously stored profile settings.
+    const auto stored = QDir(storage).entryList({QStringLiteral("*.osf")}, QDir::Files);
+    QCOMPARE(stored.size(), 1);
+    const auto storedPath = QDir(storage).filePath(stored.first());
+    QFile storedFile(storedPath);
+    QVERIFY(storedFile.open(QIODevice::ReadOnly));
+    const auto savedPackage = storedFile.readAll();
+    storedFile.close();
+    QVERIFY(writeBytes(storedPath, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    {
+        MapView failedMap;
+        ApplicationProfiles failedProfiles(settings);
+        PluginPackages failedRestore(storage);
+        failedRestore.restoreEnabledStyles(failedMap, settings, nullptr, &failedProfiles);
+        QVERIFY(!failedRestore.error().isEmpty());
+        QCOMPARE(entries(failedProfiles, profileId), 1);
+        QCOMPARE(failedProfiles.active(), profileId);
+        QCOMPARE(failedProfiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    }
+    QVERIFY(writeBytes(storedPath, savedPackage));
+
+    MapView map;
+    ApplicationProfiles profiles(settings);
+    PluginPackages restored(storage);
+    restored.restoreEnabledStyles(map, settings, nullptr, &profiles);
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    QCOMPARE(entries(profiles, profileId), 1);
+    QCOMPARE(profiles.active(), profileId);
+    QCOMPARE(profiles.routingProfile(), routingId);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    QVERIFY(hasFilter(*map.search()));
+    QCOMPARE(restored.quickActions().size(), 1);
+    map.search()->setCategory(filterId);
+    QCOMPARE(map.search()->category(), filterId);
+    QVERIFY(restored.setStylePluginEnabled(owner, false));
+    QVERIFY(restored.quickActions().isEmpty());
+    QVERIFY(!RouteProvider::supportsProfile(routingId));
+    QVERIFY(!hasFilter(*map.search()));
+    QVERIFY(map.search()->category().isEmpty());
+    QCOMPARE(entries(profiles, profileId), 0);
+    QVERIFY(profiles.active() != profileId);
+    QVERIFY(profiles.startup() != profileId);
+    QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QCOMPARE(entries(profiles, profileId), 1);
+    profiles.setActive(profileId);
+    QCOMPARE(profiles.active(), profileId);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    QVERIFY(profiles.setAvailable(profileId, false));
+    QVERIFY(restored.setStylePluginEnabled(owner, false));
+    QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QCOMPARE(entries(profiles, profileId), 1);
+    profiles.setActive(profileId);
+    QVERIFY(profiles.active() != profileId);
+    const auto key = restored.packages().first().toMap().value(QStringLiteral("key")).toString();
+    QVERIFY(restored.setStylePluginEnabled(owner, false));
+    QVERIFY(restored.updatePackage(key, QUrl::fromLocalFile(file)));
+    QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QCOMPARE(entries(profiles, profileId), 1);
+    QVERIFY(profiles.setAvailable(profileId, true));
+    profiles.setActive(profileId);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    QVERIFY(restored.setStylePluginEnabled(owner, false));
+    QVERIFY(restored.removePackage(key));
+    QVERIFY(!RouteProvider::supportsProfile(routingId));
+    QVERIFY(!hasFilter(*map.search()));
+    QVERIFY(restored.quickActions().isEmpty());
+    // Reinstalling the same package reuses the disabled profile and its settings.
+    QVERIFY(restored.importPackage(QUrl::fromLocalFile(file)));
+    QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QCOMPARE(entries(profiles, profileId), 1);
+    profiles.setActive(profileId);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+}
+
+void MapViewTest::activatesAndroidPluginRasterSources()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto storage = directory.filePath(QStringLiteral("packages"));
+    const auto styles = directory.filePath(QStringLiteral("styles"));
+    const auto sourcesFile = directory.filePath(QStringLiteral("sources.xml"));
+    const auto cache = directory.filePath(QStringLiteral("cache"));
+    const auto package = directory.filePath(QStringLiteral("raster.osf"));
+    QVERIFY(writeBytes(sourcesFile, QByteArrayLiteral(
+        R"(<tile_sources><tile_source name="Valley" url_template="https://example.org/{z}/{x}/{y}.png"/></tile_sources>)")));
+    const auto manifest = QByteArrayLiteral(
+        R"({"version":3,"items":[)"
+        R"({"type":"PLUGIN","pluginId":"example.layers","name":{"":"Valley layers"}},)"
+        R"({"type":"FILE","pluginId":"example.layers","subtype":"rendering_style","file":"rendering/valley.render.xml"},)"
+        R"({"type":"MAP_SOURCES","pluginId":"example.layers","file":"map_sources.json"},)"
+        R"({"type":"MAP_SOURCES","pluginId":"example.layers","file":"missing-sources.json"},)"
+        R"({"type":"MAP_SOURCES","pluginId":"example.layers","items":[)"
+        R"({"name":"Contours","url":"https://example.net/{0}/{1}/{2}.png","minZoom":2,"maxZoom":16}]}]})");
+    const auto raster = QByteArrayLiteral(
+        R"({"items":[{"name":"Unsupported database","sql":true},)"
+        R"({"name":"Valley","url":"https://example.net/{0}/{1}/{2}.png","minZoom":3,"maxZoom":17,"tileSize":256},)"
+        R"({"name":"Invalid","url":"file:///bad"}]})");
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"map_sources.json", raster}, {"rendering/valley.render.xml", valleyStyle}})));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto plugin = QStringLiteral("example.layers");
+    const auto valley = QStringLiteral("Valley");
+    const auto pluginValley = QStringLiteral("plugin:example.layers/Valley");
+    const auto pluginContours = QStringLiteral("plugin:example.layers/Contours");
+    {
+        MapView map;
+        map.setMapStyleDirectory(styles);
+        OnlineRasterSources sources(sourcesFile, cache);
+        PluginPackages packages(storage);
+        packages.restoreEnabledStyles(map, settings, &sources);
+        QVERIFY(sources.provider(valley));
+        QVERIFY2(packages.importPackage(QUrl::fromLocalFile(package)), qPrintable(packages.error()));
+        QCOMPARE(sources.rowCount(), 1);
+        QVERIFY(!sources.provider(pluginValley));
+        QVERIFY2(packages.setStylePluginEnabled(plugin, true), qPrintable(packages.error()));
+        QCOMPARE(sources.rowCount(), 3);
+        QVERIFY(sources.provider(pluginValley));
+        QVERIFY(sources.provider(pluginContours));
+        QVERIFY(sources.provider(pluginValley) != sources.provider(valley));
+        QVERIFY(map.setMapAppearance(QStringLiteral("valley"), 100, 100));
+    }
+
+    OnlineRasterSources sources(sourcesFile, cache, QUrl::fromLocalFile(sourcesFile));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&sources)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->setMapStyleDirectory(styles);
+    PluginPackages restored(storage);
+    restored.restoreEnabledStyles(*map, settings, &sources);
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    QCOMPARE(sources.rowCount(), 3);
+    auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const QString &name) {
+        return sceneItem(window->contentItem(), name);
+    };
+    const auto tap = [window, touch](QQuickItem *control, int id) {
+        const auto center = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(id, center, window);
+        QTest::touchEvent(window, touch).release(id, center, window);
+    };
+    const auto baseRow = QStringLiteral("onlineRasterSource");
+    const auto pluginRow = QStringLiteral("onlineRasterSource-") + pluginValley;
+    QTRY_VERIFY(item(baseRow) && item(baseRow)->isVisible());
+    tap(item(baseRow), 0);
+    QTRY_VERIFY(item(pluginRow) && item(pluginRow)->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-plugin-raster-sources.png"));
+    tap(item(pluginRow), 1);
+    QTRY_COMPARE(map->mapSource(), MapView::OnlineRaster);
+    QCOMPARE(map->onlineRasterSource(MapView::BaseRaster), pluginValley);
+    QCOMPARE(map->onlineBaseTitle(), valley);
+    QVERIFY(map->setOnlineRasterSource(MapView::OverlayRaster, &sources, pluginContours));
+    QVERIFY(map->setOnlineRasterSource(MapView::UnderlayRaster, &sources, valley));
+    QVERIFY(restored.setStylePluginEnabled(plugin, false));
+    QCOMPARE(map->mapSource(), MapView::OfflineVector);
+    QVERIFY(map->onlineRasterSource(MapView::BaseRaster).isEmpty());
+    QVERIFY(map->onlineRasterSource(MapView::OverlayRaster).isEmpty());
+    QCOMPARE(map->onlineRasterSource(MapView::UnderlayRaster), valley);
+    QCOMPARE(sources.rowCount(), 1);
+    QVERIFY(!sources.provider(pluginValley));
+    QVERIFY(sources.provider(valley));
+}
+
+void MapViewTest::downloadsAndroidPluginMapWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(testMap().toLocalFile());
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const auto obf = source.readAll();
+    const auto archive = MapDownloadFixtures::archiveBytes("Harbor_2.obf", obf, false);
+    QVERIFY(!archive.isEmpty());
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QList<QByteArray> requests;
+    bool malformedFeed = true;
+    bool offlineFeed = false;
+    bool holdFeed = false;
+    bool holdMap = false;
+    QPointer<QTcpSocket> heldFeed;
+    QPointer<QTcpSocket> heldMap;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            const auto request = socket->readLine().trimmed();
+            requests.append(request);
+            socket->readAll();
+            if (request.startsWith("GET /index.json ") && offlineFeed) {
+                socket->disconnectFromHost();
+                return;
+            }
+            if (request.startsWith("GET /index.json ") && holdFeed) {
+                heldFeed = socket;
+                return;
+            }
+            if (request.startsWith("GET /harbor.zip ") && holdMap) {
+                heldMap = socket;
+                return;
+            }
+            const auto feed = QByteArrayLiteral(R"({"maps":[{"file":"Outer_harbor_2.obf.zip","title":"Outer harbor survey","bytes":"123","url":")")
+                + QByteArray("http://127.0.0.1:") + QByteArray::number(server.serverPort())
+                + "/outer.zip\"}]}";
+            const auto body = request.startsWith("GET /index.json ")
+                ? (malformedFeed ? QByteArrayLiteral("invalid JSON") : feed) : archive;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n");
+            socket->write(body);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto catalogPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalogPath, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions/>", true)));
+    const auto pluginFile = directory.filePath(QStringLiteral("harbor.osf"));
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.harbor","name":{"":"Harbor maps"},"regionsJson":[)"
+        R"({"path":"harbor","name":{"":"Harbor"},"type":"map",)"
+        R"("items-url":{"url":"http://127.0.0.1:%1/index.json","format":"json","items-path":"maps",)"
+        R"("mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url","containerSize":"@bytes"}},"items":[)"
+        R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},)"
+        R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]}]}]})")
+        .arg(server.serverPort()).arg(archive.size()).arg(obf.size());
+    QVERIFY(writeBytes(pluginFile, MapDownloadFixtures::archiveBytes({{"items.json", manifest.toUtf8()}})));
+
+    const auto storage = directory.filePath(QStringLiteral("packages"));
+    const auto mapDirectory = directory.filePath(QStringLiteral("maps"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(mapDirectory, QUrl::fromLocalFile(catalogPath));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto plugin = QStringLiteral("example.harbor");
+    const auto harbor = QStringLiteral("Harbor");
+    {
+        PluginPackages packages(storage);
+        packages.restoreEnabledStyles(*map, settings, nullptr, nullptr, &downloads);
+        QVERIFY2(packages.importPackage(QUrl::fromLocalFile(pluginFile)), qPrintable(packages.error()));
+        QCOMPARE(downloads.rowCount(), 0);
+        QVERIFY2(packages.setStylePluginEnabled(plugin, true), qPrintable(packages.error()));
+        QTRY_VERIFY(requests.contains(QByteArrayLiteral("GET /index.json HTTP/1.1")));
+        QCOMPARE(downloads.rowCount(), 1);
+        const auto staticFile = QStringLiteral("plugin-%1-Harbor_2.obf")
+            .arg(QString::fromLatin1(QCryptographicHash::hash(
+                QByteArrayLiteral("plugin:example.harbor/harbor/Harbor_2.obf.zip"),
+                QCryptographicHash::Sha256).toHex().left(24)));
+        holdMap = true;
+        downloads.download(staticFile);
+        QTRY_VERIFY(heldMap);
+        QVERIFY(packages.setStylePluginEnabled(plugin, false));
+        if (heldMap) {
+            heldMap->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                           + QByteArray::number(archive.size()) + "\r\n\r\n" + archive);
+            heldMap->disconnectFromHost();
+        }
+        QTRY_VERIFY(!downloads.canCancel());
+        QVERIFY(downloads.installedMaps().isEmpty());
+        holdMap = false;
+        offlineFeed = true;
+        const auto beforeOffline = requests.size();
+        QVERIFY(packages.setStylePluginEnabled(plugin, true));
+        QTRY_VERIFY(requests.size() > beforeOffline);
+        QCOMPARE(downloads.rowCount(), 1);
+        QVERIFY(packages.setStylePluginEnabled(plugin, false));
+        offlineFeed = false;
+        holdFeed = true;
+        QVERIFY(packages.setStylePluginEnabled(plugin, true));
+        QTRY_VERIFY(heldFeed);
+        QVERIFY(packages.setStylePluginEnabled(plugin, false));
+        const auto late = QByteArrayLiteral(R"({"maps":[{"file":"Late_2.obf.zip","title":"Late","url":"http://127.0.0.1/late.zip"}]})");
+        if (heldFeed) {
+            heldFeed->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                            + QByteArray::number(late.size()) + "\r\n\r\n" + late);
+            heldFeed->disconnectFromHost();
+        }
+        QCoreApplication::processEvents();
+        QCOMPARE(downloads.rowCount(), 0);
+        holdFeed = false;
+        QVERIFY(packages.setStylePluginEnabled(plugin, true));
+    }
+
+    malformedFeed = false;
+    PluginPackages restored(storage);
+    restored.restoreEnabledStyles(*map, settings, nullptr, nullptr, &downloads);
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    auto *open = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
+    waitForLayers(window);
+    const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tapRow = [&](int id) {
+        QVERIFY(row() && row()->isEnabled() && row()->isVisible());
+        const auto position = sceneCenter(row());
+        QTest::touchEvent(window, touch).press(id, position, window);
+        QTest::touchEvent(window, touch).release(id, position, window);
+    };
+    QTRY_VERIFY(row() && row()->property("mapTitle").toString() == harbor);
+    tapRow(0);
+    QTRY_COMPARE(downloads.regionTitle(), harbor);
+    QTRY_COMPARE(downloads.rowCount(), 2);
+    const auto outerFile = QStringLiteral("plugin-%1-Outer_harbor_2.obf")
+        .arg(QString::fromLatin1(QCryptographicHash::hash(
+            QByteArrayLiteral("plugin:example.harbor/harbor/Outer_harbor_2.obf.zip"),
+            QCryptographicHash::Sha256).toHex().left(24)));
+    QTRY_COMPARE(downloads.itemDetails(outerFile).value(QStringLiteral("downloadSize")).toString(),
+                 QLocale().formattedDataSize(123));
+    QTRY_VERIFY(row() && row()->property("mapTitle").toString() == QStringLiteral("Harbor survey"));
+    saveScreenshot(window, QStringLiteral("phone-plugin-downloads.png"));
+    tapRow(1);
+    QTRY_COMPARE(downloads.installedMaps().size(), 1);
+    QVERIFY(requests.contains(QByteArrayLiteral("GET /harbor.zip HTTP/1.1")));
+    const auto installed = downloads.installedMaps().constFirst();
+    const auto fileName = QFileInfo(installed.toLocalFile()).fileName();
+    QVERIFY(fileName.startsWith(QStringLiteral("plugin-")));
+    QVERIFY(fileName.endsWith(QStringLiteral("-Harbor_2.obf")));
+    QTRY_VERIFY(map->openedMaps().contains(installed));
+    QVERIFY(restored.setStylePluginEnabled(plugin, false));
+    QVERIFY(downloads.regionTitle().isEmpty());
+    QVERIFY(downloads.itemDetails(fileName).isEmpty());
+    QCOMPARE(downloads.installedMaps(), QList<QUrl>{installed});
+}
+
+void MapViewTest::rejectsUnusablePluginStyles_data()
+{
+    QTest::addColumn<QByteArray>("archive");
+    using MapDownloadFixtures::archiveBytes;
+    QTest::newRow("missing") << archiveBytes({{"items.json", renderManifest},
+                                               {"rendering/valley.render.xml", valleyStyle}});
+    QTest::newRow("invalid") << archiveBytes({{"items.json", renderManifest},
+                                               {"rendering/valley.render.xml", valleyStyle},
+                                               {"resources/ridge.render.xml", "<broken/>"}});
+    QTest::newRow("oversized") << archiveBytes({{"items.json", renderManifest},
+                                                 {"rendering/valley.render.xml", valleyStyle},
+                                                 {"resources/ridge.render.xml", QByteArray(MapStyles::maxStyleBytes + 1, ' ')}});
+    auto collision = renderManifest;
+    collision.replace("resources/ridge.render.xml", "resources/VALLEY.render.xml");
+    QTest::newRow("duplicate-name") << archiveBytes({{"items.json", collision},
+                                                     {"rendering/valley.render.xml", valleyStyle},
+                                                     {"resources/VALLEY.render.xml", valleyStyle}});
+}
+
+void MapViewTest::rejectsUnusablePluginStyles()
+{
+    QFETCH(QByteArray, archive);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = directory.filePath(QStringLiteral("invalid.osf"));
+    QVERIFY(!archive.isEmpty());
+    QVERIFY(writeBytes(file, archive));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapView map;
+    map.setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
+    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
+    packages.restoreEnabledStyles(map, settings);
+    QVERIFY(packages.importPackage(QUrl::fromLocalFile(file)));
+    QVERIFY(!packages.setStylePluginEnabled(QStringLiteral("example.styles"), true));
+    QVERIFY(!packages.error().isEmpty());
+    QVERIFY(!map.setMapAppearance(QStringLiteral("valley"), 100, 100));
+    QVERIFY(settings.allKeys().isEmpty());
+}
+
+void MapViewTest::rejectsMalformedPluginPackages_data()
+{
+    QTest::addColumn<QByteArray>("archive");
+    using MapDownloadFixtures::archiveBytes;
+    QTest::newRow("non-zip") << QByteArray("not a ZIP");
+    QTest::newRow("no-plugin") << archiveBytes({{"items.json", R"({"version":3,"items":[{"type":"GPX"}]})"}});
+    QTest::newRow("duplicate-plugin") << archiveBytes({{"items.json",
+        R"({"items":[{"type":"PLUGIN","pluginId":"duplicate"},{"type":"PLUGIN","pluginId":"duplicate"}]})"}});
+    QTest::newRow("future-version") << archiveBytes({{"items.json",
+        R"({"version":4,"items":[{"type":"PLUGIN","pluginId":"example"}]})"}});
+    QTest::newRow("invalid-id") << archiveBytes({{"items.json",
+        R"({"items":[{"type":"PLUGIN","pluginId":"../example"}]})"}});
+    QTest::newRow("bad-entry-path") << archiveBytes({{"items.json", packageManifest}, {"../outside.txt", "outside"}});
+    QTest::newRow("aliased-manifest") << archiveBytes({{"items.json", packageManifest}, {"/items.json", packageManifest}});
+}
+
+void MapViewTest::rejectsMalformedPluginPackages()
+{
+    QFETCH(QByteArray, archive);
+    QVERIFY(!archive.isEmpty());
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath(QStringLiteral("invalid.osf")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(archive), archive.size());
+    file.close();
+    const auto storage = directory.filePath(QStringLiteral("packages"));
+    PluginPackages plugins(storage);
+    QVERIFY(!plugins.importPackage(QUrl::fromLocalFile(file.fileName())));
+    QVERIFY(!plugins.error().isEmpty());
+    QVERIFY(plugins.packages().isEmpty());
+    QVERIFY(QDir(storage).entryList(QDir::Files | QDir::Hidden).isEmpty());
+    QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("outside.txt"))));
+}
+
+void MapViewTest::opensPluginPackageWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
+    QFile input(directory.filePath(QStringLiteral("example.osf")));
+    const auto archive = MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
+                                                            {"rendering/valley.render.xml", valleyStyle},
+                                                            {"resources/ridge.render.xml", ridgeStyle}});
+    QVERIFY(input.open(QIODevice::WriteOnly));
+    QCOMPARE(input.write(archive), archive.size());
+    input.close();
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
+    packages.restoreEnabledStyles(*map, settings);
+    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *picker = window->findChild<QObject *>(QStringLiteral("importPluginPackagePicker"));
+    QVERIFY(picker);
+    constexpr int dontUseNativeDialog = 0x00000008;
+    QVERIFY(picker->setProperty("options", dontUseNativeDialog));
+    QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [touch](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
+        auto *target = control->window();
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(target, touch).press(0, point, target);
+        QTest::touchEvent(target, touch).release(0, point, target);
+    };
+    auto *page = item("pluginsPage");
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
+    QTRY_VERIFY(item("importPluginPackage"));
+    window->grabWindow();
+    const qreal bottom = scroll->property("originY").toReal()
+        + scroll->property("contentHeight").toReal() + scroll->property("bottomMargin").toReal()
+        - scroll->height();
+    QVERIFY(scroll->setProperty("contentY", bottom));
+    const auto buttonIsInViewport = [&] {
+        const auto *button = item("importPluginPackage");
+        const QRectF viewport = scroll->mapRectToScene(scroll->boundingRect());
+        return button && button->isVisible()
+            && viewport.contains(button->mapRectToScene(button->boundingRect()));
+    };
+    QTRY_VERIFY(buttonIsInViewport());
+    QTRY_VERIFY(!scroll->property("moving").toBool());
+    tap(item("importPluginPackage"));
+    QTRY_VERIFY(picker->property("visible").toBool());
+    const auto itemWithText = [](auto &find, QQuickItem *root, const QString &text) -> QQuickItem * {
+        if (root->isVisible() && root->property("text").toString() == text)
+            return root;
+        for (auto *child : root->childItems())
+            if (auto *result = find(find, child, text))
+                return result;
+        return nullptr;
+    };
+    const auto entry = [&] {
+        for (auto *topLevel : QGuiApplication::topLevelWindows())
+            if (auto *quick = qobject_cast<QQuickWindow *>(topLevel); quick && quick->isVisible())
+                if (auto *found = itemWithText(itemWithText, quick->contentItem(), QStringLiteral("example.osf")))
+                    return found;
+        return static_cast<QQuickItem *>(nullptr);
+    };
+    QTRY_VERIFY(entry());
+    auto *pickerWindow = entry()->window();
+    pickerWindow->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(pickerWindow));
+    tap(entry());
+    QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(input.fileName()));
+    auto *open = itemWithText(itemWithText, pickerWindow->contentItem(), QStringLiteral("Open"));
+    QTRY_VERIFY(open && open->isEnabled());
+    tap(open);
+    QTRY_VERIFY2(packages.packages().size() == 1, qPrintable(packages.error()));
+    QTRY_VERIFY(!picker->property("visible").toBool());
+    QTRY_VERIFY(item("storedPluginName"));
+    QCOMPARE(item("storedPluginName")->property("text").toString(), QStringLiteral("Valley styles"));
+    saveScreenshot(window, QStringLiteral("phone-stored-plugin.png"));
+}
+
+void MapViewTest::opensPluginUpdateWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
+    const auto path = directory.filePath(QStringLiteral("example.osf"));
+    QVERIFY(writeBytes(path, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
+                                                                 {"rendering/valley.render.xml", valleyStyle},
+                                                                 {"resources/ridge.render.xml", ridgeStyle}})));
+    const auto invalid = directory.filePath(QStringLiteral("broken.osf"));
+    QVERIFY(writeBytes(invalid, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest}})));
+    const auto local = directory.filePath(QStringLiteral("local.render.xml"));
+    QVERIFY(writeBytes(local, valleyStyle));
+    QVERIFY(packages.importPackage(QUrl::fromLocalFile(path)));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
+    QCOMPARE(map->importMapStyle(QUrl::fromLocalFile(local)), QStringLiteral("local"));
+    packages.restoreEnabledStyles(*map, settings);
+    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("updatePluginPackage") && item("updatePluginPackage")->isVisible()
+                && item("updatePluginPackage")->isEnabled());
+    auto *page = item("pluginsPage");
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
+    window->grabWindow();
+    const qreal updateBottom = scroll->property("originY").toReal()
+        + scroll->property("contentHeight").toReal() + scroll->property("bottomMargin").toReal()
+        - scroll->height();
+    QVERIFY(scroll->setProperty("contentY", updateBottom));
+    QTRY_VERIFY(!scroll->property("moving").toBool());
+    QTRY_VERIFY(scroll->mapRectToScene(scroll->boundingRect()).contains(
+        item("updatePluginPackage")->mapRectToScene(item("updatePluginPackage")->boundingRect())));
+    auto *updatePicker = window->findChild<QObject *>(QStringLiteral("updatePluginPackagePicker"));
+    QVERIFY(updatePicker);
+    constexpr int dontUseNativeDialog = 0x00000008;
+    QVERIFY(updatePicker->setProperty("options", dontUseNativeDialog));
+    QVERIFY(updatePicker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
+    saveScreenshot(window, QStringLiteral("phone-stored-plugin-update.png"));
+    auto *updateButton = item("updatePluginPackage");
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [touch](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
+        auto *target = control->window();
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(target, touch).press(0, point, target);
+        QTest::touchEvent(target, touch).release(0, point, target);
+    };
+    const auto findText = [](auto &find, QQuickItem *root, const QString &text) -> QQuickItem * {
+        if (root->isVisible() && root->property("text").toString() == text)
+            return root;
+        for (auto *child : root->childItems())
+            if (auto *found = find(find, child, text))
+                return found;
+        return nullptr;
+    };
+    const auto visibleText = [&](const QString &text) -> QQuickItem * {
+        for (auto *top : QGuiApplication::topLevelWindows())
+            if (auto *quick = qobject_cast<QQuickWindow *>(top); quick && quick->isVisible())
+                if (auto *found = findText(findText, quick->contentItem(), text))
+                    return found;
+        return nullptr;
+    };
+    const auto selectFile = [&](QObject *picker, const QString &name) {
+        QTRY_VERIFY(visibleText(name));
+        auto *pickerWindow = visibleText(name)->window();
+        QVERIFY(QTest::qWaitForWindowExposed(pickerWindow));
+        tap(visibleText(name));
+        QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(directory.filePath(name)));
+        QTRY_VERIFY(visibleText(QStringLiteral("Open")));
+        tap(visibleText(QStringLiteral("Open")));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QTRY_VERIFY(!QGuiApplication::modalWindow());
+    };
+    const auto bottom = [&] {
+        QVERIFY(scroll->setProperty("contentY", scroll->property("originY").toReal()
+            + scroll->property("contentHeight").toReal() + scroll->property("bottomMargin").toReal()
+            - scroll->height()));
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+    };
+    tap(updateButton);
+    QTRY_VERIFY(updatePicker->property("visible").toBool());
+    QTRY_VERIFY(visibleText(QStringLiteral("Cancel")));
+    tap(visibleText(QStringLiteral("Cancel")));
+    QTRY_VERIFY(!updatePicker->property("visible").toBool());
+    QTRY_VERIFY(!QGuiApplication::modalWindow());
+    QTest::qWait(500);
+    bottom();
+    QCOMPARE(packages.packages().size(), 1);
+    tap(item("updatePluginPackage"));
+    QTRY_VERIFY(updatePicker->property("visible").toBool());
+    selectFile(updatePicker, QStringLiteral("broken.osf"));
+    QVERIFY(!packages.error().isEmpty());
+    QTest::qWait(500);
+    bottom();
+    tap(item("updatePluginPackage"));
+    QTRY_VERIFY(updatePicker->property("visible").toBool());
+    selectFile(updatePicker, QStringLiteral("example.osf"));
+    QVERIFY2(packages.error().isEmpty(), qPrintable(packages.error()));
+    saveScreenshot(window, QStringLiteral("phone-plugin-update-applied.png"));
+    QTest::qWait(500);
+    bottom();
+    QTRY_VERIFY(item("stylePlugin-example.styles"));
+    tap(item("stylePlugin-example.styles"));
+    QTRY_VERIFY(map->setMapAppearance(QStringLiteral("ridge"), 100, 100));
+    QVERIFY(!item("updatePluginPackage")->isEnabled());
+    QVERIFY(!item("removePluginPackage")->isEnabled());
+    tap(item("stylePlugin-example.styles"));
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
+    tap(item("stylePlugin-example.styles"));
+    QTRY_VERIFY(map->setMapAppearance(QStringLiteral("ridge"), 100, 100));
+    tap(item("stylePlugin-example.styles"));
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("default"));
+    tap(item("removePluginPackage"));
+    auto *removeDialog = window->findChild<QObject *>(QStringLiteral("removePluginPackageDialog"));
+    QVERIFY(removeDialog);
+    QTRY_VERIFY(removeDialog->property("visible").toBool());
+    QTRY_VERIFY(visibleText(QStringLiteral("OK")));
+    saveScreenshot(window, QStringLiteral("phone-plugin-remove-confirm.png"));
+    tap(visibleText(QStringLiteral("OK")));
+    QTRY_VERIFY(packages.packages().isEmpty());
+    QVERIFY(map->isExternalMapStyle(QStringLiteral("local")));
+    bottom();
+    auto *importPicker = window->findChild<QObject *>(QStringLiteral("importPluginPackagePicker"));
+    QVERIFY(importPicker);
+    QVERIFY(importPicker->setProperty("options", dontUseNativeDialog));
+    QVERIFY(importPicker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
+    tap(item("importPluginPackage"));
+    QTRY_VERIFY(importPicker->property("visible").toBool());
+    selectFile(importPicker, QStringLiteral("example.osf"));
+    QTRY_COMPARE(packages.packages().size(), 1);
+    QTest::qWait(500);
+    bottom();
+    tap(item("stylePlugin-example.styles"));
+    QTRY_VERIFY(map->setMapAppearance(QStringLiteral("ridge"), 100, 100));
+    QVERIFY(map->isExternalMapStyle(QStringLiteral("local")));
+    saveScreenshot(window, QStringLiteral("phone-plugin-reinstalled.png"));
+}
+
+void MapViewTest::togglesPluginStylesWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
+    QFile input(directory.filePath(QStringLiteral("example.osf")));
+    const auto archive = MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
+                                                            {"rendering/valley.render.xml", valleyStyle},
+                                                            {"resources/ridge.render.xml", ridgeStyle}});
+    QVERIFY(input.open(QIODevice::WriteOnly));
+    QCOMPARE(input.write(archive), archive.size());
+    input.close();
+    QVERIFY2(packages.importPackage(QUrl::fromLocalFile(input.fileName())), qPrintable(packages.error()));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
+    packages.restoreEnabledStyles(*map, settings);
+    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto enableButton = "stylePlugin-example.styles";
+    QTRY_VERIFY(item(enableButton));
+    auto *page = item("pluginsPage");
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll && QMetaObject::invokeMethod(scroll, "cancelFlick"));
+    window->grabWindow();
+    const qreal bottom = scroll->property("originY").toReal()
+        + scroll->property("contentHeight").toReal() + scroll->property("bottomMargin").toReal()
+        - scroll->height();
+    QVERIFY(scroll->setProperty("contentY", bottom));
+    QTRY_VERIFY(!scroll->property("moving").toBool());
+    const auto buttonIsInViewport = [&] {
+        const auto *button = item(enableButton);
+        const QRectF viewport = scroll->mapRectToScene(scroll->boundingRect());
+        return button && button->isVisible()
+            && viewport.contains(button->mapRectToScene(button->boundingRect()));
+    };
+    QTRY_VERIFY(buttonIsInViewport());
+    auto *touch = QTest::createTouchDevice();
+    const auto tapStyleSwitch = [&] {
+        const auto point = sceneCenter(item(enableButton));
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tapStyleSwitch();
+    QTRY_COMPARE(item(enableButton)->property("text").toString(), QStringLiteral("Disable map styles"));
+    QVERIFY(map->setMapAppearance(QStringLiteral("ridge"), 100, 100));
+    saveScreenshot(window, QStringLiteral("phone-plugin-map-styles.png"));
+    window->grabWindow();
+    QTRY_VERIFY(buttonIsInViewport());
+    tapStyleSwitch();
+    QTRY_COMPARE(item(enableButton)->property("text").toString(), QStringLiteral("Enable map styles"));
+    QCOMPARE(map->mapStyle(), QStringLiteral("default"));
+}

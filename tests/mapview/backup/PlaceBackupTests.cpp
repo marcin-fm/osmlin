@@ -1,0 +1,1012 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "settings/ApplicationProfiles.h"
+#include "places/Favorites.h"
+#include "tracks/Tracks.h"
+#include "backup/PlaceBackup.h"
+#include "search/SearchHistory.h"
+#include "fixtures/MapDownloadFixtures.h"
+#include "backup/OsfArchive.h"
+
+#include <QByteArray>
+#include <QBuffer>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <algorithm>
+
+using namespace MapViewTestSupport;
+
+namespace {
+const auto androidBackupManifest = QByteArrayLiteral(R"({"version":3,"items":[
+    {"type":"FAVOURITES","file":"favorites-Walks.gpx"},
+    {"type":"GPX","file":"/tracks/Trips.osf/River.gpx","subtype":"gpx","color":"#80665544","width":"12"},
+    {"type":"GLOBAL","file":"general_settings.json"}
+]})");
+
+const auto androidFavoriteGpx = QByteArrayLiteral(
+    "<gpx version=\"1.1\"><wpt lat=\"56.93\" lon=\"24.15\">"
+    "<name>Bridge</name><type>Walks</type></wpt></gpx>");
+}
+
+void MapViewTest::preservesBackupMetadata()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    const auto source = directory.filePath("source.osf");
+    const QByteArray gpx = "<gpx version=\"1.1\"><wpt lat=\"1\" lon=\"2\"><name>x</name><extensions><custom>opaque</custom></extensions></wpt></gpx>";
+    QVERIFY(writeFile(source, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"GLOBAL","file":"general_settings.json"},{"type":"GPX","file":"/tracks/test.gpx","subtype":"gpx","future":{"flag":7}}]})"},
+        {"general_settings.json", R"({"future_global":{"nested":true}})"},
+        {"tracks/test.gpx", gpx}
+    })));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setMetadataFile(directory.filePath("metadata.json"));
+    QVERIFY2(backup.importSelected(QUrl::fromLocalFile(source), false, true, true), qPrintable(backup.error()));
+    QCOMPARE(tracks.rowCount(), 1);
+    const auto exported = directory.filePath("export.osf");
+    QVERIFY2(backup.exportSelected(QUrl::fromLocalFile(exported), false, true, true), qPrintable(backup.error()));
+    const auto items = OsfArchive::readManifest(exported).value("items").toArray();
+    bool foundTrack = false;
+    for (const auto &value : items) {
+        const auto item = value.toObject();
+        if (item.value("type") == "GPX") {
+            foundTrack = true;
+            QCOMPARE(item.value("future").toObject().value("flag").toInt(), 7);
+        }
+    }
+    QVERIFY(foundTrack);
+    auto zip = OsfArchive::openZip(exported);
+    QVERIFY(zip);
+    archive_entry *header = nullptr;
+    bool foundGlobal = false;
+    bool foundGpx = false;
+    while (archive_read_next_header(zip.get(), &header) == ARCHIVE_OK) {
+        const auto name = OsfArchive::zipEntryPath(header);
+        if (name != "general_settings.json" && name != "tracks/test.gpx")
+            continue;
+        QByteArray bytes;
+        QBuffer output(&bytes);
+        QVERIFY(output.open(QIODevice::WriteOnly));
+        QVERIFY(OsfArchive::extract(zip.get(), output, 1024 * 1024));
+        if (name == "general_settings.json") {
+            foundGlobal = true;
+            QVERIFY(QJsonDocument::fromJson(bytes).object().value("future_global").toObject().value("nested").toBool());
+        } else {
+            foundGpx = true;
+            QCOMPARE(bytes, gpx);
+        }
+    }
+    QVERIFY(foundGlobal && foundGpx);
+    QVERIFY(backup.importSelected(QUrl::fromLocalFile(source), false, true, false));
+    QCOMPARE(tracks.rowCount(), 2);
+    const auto conflict = directory.filePath("conflict.osf");
+    QVERIFY(backup.exportSelected(QUrl::fromLocalFile(conflict), false, true, false));
+    const auto conflictItems = OsfArchive::readManifest(conflict).value("items").toArray();
+    QCOMPARE(conflictItems.size(), 2);
+    for (const auto &item : conflictItems)
+        QCOMPARE(item.toObject().value("future").toObject().value("flag").toInt(), 7);
+    QVERIFY(writeFile(directory.filePath("tracks/test.gpx"), gpx + "\n"));
+    const auto changed = directory.filePath("changed.osf");
+    QVERIFY(backup.exportSelected(QUrl::fromLocalFile(changed), false, true, false));
+    for (const auto &item : OsfArchive::readManifest(changed).value("items").toArray()) {
+        const auto object = item.toObject();
+        if (object.value("file").toString() == "/tracks/test.gpx")
+            QVERIFY(!object.contains("future"));
+    }
+}
+
+void MapViewTest::recoversInterruptedBackupResources()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    const auto maps = directory.filePath("maps");
+    const auto styles = directory.filePath("styles");
+    QVERIFY(QDir().mkpath(maps));
+    QVERIFY(QDir().mkpath(styles));
+    const QByteArray content("installed map");
+    const auto digest = QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
+    const auto journal = directory.filePath("restore.json");
+    const auto record = QJsonDocument(QJsonObject{{"version", 1}, {"resources", QJsonArray{
+        QJsonObject{{"kind", "map"}, {"name", "test.obf"}, {"sha256", digest}},
+        QJsonObject{{"kind", "style"}, {"name", "absent.render.xml"}, {"sha256", digest}}}}}).toJson();
+    QVERIFY(writeFile(journal, record));
+    QVERIFY(writeFile(maps + "/test.obf", content));
+    QVERIFY(PlaceBackup::recoverResources(journal, maps, styles));
+    QVERIFY(!QFileInfo::exists(maps + "/test.obf"));
+    QVERIFY(!QFileInfo::exists(journal));
+    QVERIFY(writeFile(journal, record));
+    QVERIFY(writeFile(maps + "/test.obf", "changed externally"));
+    QVERIFY(!PlaceBackup::recoverResources(journal, maps, styles));
+    QVERIFY(QFileInfo::exists(maps + "/test.obf"));
+    QVERIFY(QFileInfo::exists(journal));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setMetadataFile(directory.filePath("metadata.json"));
+    QVERIFY(writeFile(directory.filePath("metadata.json.restore"), record));
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(directory.filePath("anything.osf")), false, true, false));
+    QVERIFY(backup.error().contains("recovery"));
+}
+
+void MapViewTest::roundTripsBackupSearchHistory()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory history(directory.filePath("history.json"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setSearchHistory(&history);
+    QVERIFY(history.record("Bridge", "Riga", {24.15, 56.93}));
+    const auto archive = QUrl::fromLocalFile(directory.filePath("history.osf"));
+    QVERIFY2(backup.exportSelected(archive, false, false, false, false, true), qPrintable(backup.error()));
+    const auto items = OsfArchive::readManifest(archive.toLocalFile()).value("items").toArray();
+    QCOMPARE(items.size(), 1);
+    QCOMPARE(items.first().toObject().value("type").toString(), QStringLiteral("SEARCH_HISTORY"));
+    SearchHistory restoredHistory(directory.filePath("restored/history.json"));
+    Favorites restoredFavorites(directory.filePath("restored/favorites.gpx"));
+    Tracks restoredTracks(directory.filePath("restored/tracks"));
+    PlaceBackup restored(restoredFavorites, restoredTracks);
+    restored.setSearchHistory(&restoredHistory);
+    QVERIFY2(restored.importSelected(archive, false, false, false, false, true), qPrintable(restored.error()));
+    QCOMPARE(restoredHistory.count(), 1);
+    QCOMPARE(restoredHistory.matching("bridge").first().toMap().value("detail").toString(), QStringLiteral("Riga"));
+    QVERIFY(restored.importSelected(archive, false, false, false, false, true));
+    QCOMPARE(restoredHistory.count(), 1);
+    const auto bad = directory.filePath("bad.osf");
+    QVERIFY(writeFile(bad, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"UNSUPPORTED","file":"missing"}]})"},
+        {"search_history.json", R"({"items":[{"latitude":999,"longitude":24,"pointDescription":"location#Bad","lastAccessedTime":1}]})"}
+    })));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(bad), false, false, false, false, true));
+    QCOMPARE(restoredHistory.count(), 1);
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(bad), false, true, false, false, false));
+    QCOMPARE(restoredHistory.count(), 1);
+}
+
+void MapViewTest::roundTripsBackupStyles()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto sourceDir = directory.filePath("source/rendering");
+    QVERIFY(QDir().mkpath(sourceDir));
+    const auto style = QByteArrayLiteral("<renderingStyle name=\"custom\" depends=\"default\"/>");
+    QVERIFY(writeFile(sourceDir + "/custom.render.xml", style));
+    Favorites favorites(directory.filePath("source/favorites.gpx"));
+    Tracks tracks(directory.filePath("source/tracks"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setStyleDirectory(sourceDir);
+    const auto archive = QUrl::fromLocalFile(directory.filePath("styles.osf"));
+    QVERIFY2(backup.exportSelected(archive, false, false, false, false, false, true), qPrintable(backup.error()));
+    const auto item = OsfArchive::readManifest(archive.toLocalFile()).value("items").toArray().first().toObject();
+    QCOMPARE(item.value("subtype").toString(), QStringLiteral("rendering_style"));
+    Favorites targetFavorites(directory.filePath("target/favorites.gpx"));
+    Tracks targetTracks(directory.filePath("target/tracks"));
+    PlaceBackup target(targetFavorites, targetTracks);
+    const auto targetDir = directory.filePath("target/rendering");
+    target.setStyleDirectory(targetDir);
+    QVERIFY(!target.importSelected(archive, false, true, false));
+    QVERIFY(!QFileInfo::exists(targetDir + "/custom.render.xml"));
+    QVERIFY2(target.importSelected(archive, false, false, false, false, false, true), qPrintable(target.error()));
+    QFile imported(targetDir + "/custom.render.xml");
+    QVERIFY(imported.open(QIODevice::ReadOnly));
+    QCOMPARE(imported.readAll(), style);
+    QVERIFY(!target.importSelected(archive, false, false, false, false, false, true));
+    QCOMPARE(imported.size(), style.size());
+    const auto dependencies = directory.filePath("dependencies.osf");
+    QVERIFY(writeFile(dependencies, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"rendering_style","file":"rendering/child.render.xml"},{"type":"FILE","subtype":"rendering_style","file":"rendering/parent.render.xml"}]})"},
+        {"rendering/child.render.xml", "<renderingStyle name=\"child\" depends=\"parent\"/>"},
+        {"rendering/parent.render.xml", "<renderingStyle name=\"parent\" depends=\"default\"/>"}
+    })));
+    QVERIFY2(target.importSelected(QUrl::fromLocalFile(dependencies), false, false, false, false, false, true), qPrintable(target.error()));
+    QVERIFY(QFileInfo::exists(targetDir + "/parent.render.xml"));
+    QVERIFY(QFileInfo::exists(targetDir + "/child.render.xml"));
+}
+
+void MapViewTest::roundTripsBackupMaps()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto sourceDir = directory.filePath("source/maps");
+    QVERIFY(QDir().mkpath(sourceDir));
+    QVERIFY(QFile::copy(QStringLiteral(OSMLIN_TEST_MAP), sourceDir + "/Region.obf"));
+    Favorites favorites(directory.filePath("source/favorites.gpx"));
+    Tracks tracks(directory.filePath("source/tracks"));
+    PlaceBackup source(favorites, tracks);
+    source.setMapDirectory(sourceDir);
+    const auto archive = QUrl::fromLocalFile(directory.filePath("maps.osf"));
+    QVERIFY2(source.exportSelected(archive, false, false, false, false, false, false, true), qPrintable(source.error()));
+    Favorites targetFavorites(directory.filePath("target/favorites.gpx"));
+    Tracks targetTracks(directory.filePath("target/tracks"));
+    PlaceBackup target(targetFavorites, targetTracks);
+    const auto targetDir = directory.filePath("target/maps");
+    target.setMapDirectory(targetDir);
+    QVERIFY(!target.importSelected(archive, false, true, false));
+    QVERIFY(!QFileInfo::exists(targetDir + "/Region.obf"));
+    QVERIFY2(target.importSelected(archive, false, false, false, false, false, false, true), qPrintable(target.error()));
+    QVERIFY(QFileInfo::exists(targetDir + "/Region.obf"));
+    QVERIFY(!target.importSelected(archive, false, false, false, false, false, false, true));
+    const auto mixed = directory.filePath("mixed.osf");
+    QFile mapFile(sourceDir + "/Region.obf");
+    QVERIFY(mapFile.open(QIODevice::ReadOnly));
+    QVERIFY(writeFile(mixed, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"FILE","subtype":"obf_map","file":"/New.obf"}]})"},
+        {"New.obf", mapFile.readAll()},
+        {"favorites.gpx", androidFavoriteGpx}
+    })));
+    QVERIFY(targetFavorites.add("Existing", "Kept", {24.15, 56.93}));
+    const auto existingMap = targetDir + "/Region.obf";
+    QFile beforeMap(existingMap);
+    QVERIFY(beforeMap.open(QIODevice::ReadOnly));
+    const auto existingBytes = beforeMap.readAll();
+    beforeMap.close();
+    QVERIFY(!target.importSelected(QUrl::fromLocalFile(mixed), true, false, false, false, false, false, true));
+    QVERIFY(target.error().contains("separately"));
+    QVERIFY(!QFileInfo::exists(targetDir + "/New.obf"));
+    QCOMPARE(targetFavorites.rowCount(), 1);
+    QFile afterMap(existingMap);
+    QVERIFY(afterMap.open(QIODevice::ReadOnly));
+    QCOMPARE(afterMap.readAll(), existingBytes);
+    const auto bad = directory.filePath("bad.osf");
+    QVERIFY(writeFile(bad, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"FILE","subtype":"obf_map","file":"/Bad.obf"}]})"},
+        {"Bad.obf", "not a map"},
+        {"favorites.gpx", androidFavoriteGpx}
+    })));
+    QVERIFY(!target.importSelected(QUrl::fromLocalFile(bad), true, false, false, false, false, false, true));
+    QVERIFY(!QFileInfo::exists(targetDir + "/Bad.obf"));
+    QCOMPARE(targetFavorites.rowCount(), 1);
+}
+
+void MapViewTest::roundTripsAndroidPlaceBackup()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = directory.filePath(QStringLiteral("android.osf"));
+    QVERIFY(writeFile(archive, archiveBytes({
+        {"android.osf/items.json", androidBackupManifest},
+        {"android.osf/tracks/Trips.osf/River.gpx", waypointGroupGpx},
+        {"android.osf/favorites-Walks.gpx", androidFavoriteGpx},
+        {"android.osf/general_settings.json", "{}"}
+    })));
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    const auto trackDirectory = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(trackDirectory);
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(favorites.add(QStringLiteral("Old bridge"), QStringLiteral("Walks"), {24.15, 56.93}));
+    const auto trackPath = directory.filePath(QStringLiteral("River.gpx"));
+    QVERIFY(writeFile(trackPath, waypointGroupGpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(trackPath)));
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Trips.osf")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(trackPath), QStringLiteral("Trips.osf")));
+    QVERIFY2(backup.importArchive(QUrl::fromLocalFile(archive)), qPrintable(backup.error()));
+    QCOMPARE(favorites.rowCount(), 2);
+    QVERIFY(favorites.groups().contains(QStringLiteral("Walks (1)")));
+    QCOMPARE(tracks.rowCount(), 3);
+    QCOMPARE(tracks.fileName(2), QStringLiteral("Trips.osf/River (2).gpx"));
+    QCOMPARE(tracks.appearance(2).value(QStringLiteral("color")).toString(), QStringLiteral("#80665544"));
+    QCOMPARE(tracks.appearance(2).value(QStringLiteral("width")).toString(), QStringLiteral("12"));
+    QFile imported(QDir(trackDirectory).filePath(tracks.fileName(2)));
+    QVERIFY(imported.open(QIODevice::ReadOnly));
+    QCOMPARE(imported.readAll(), waypointGroupGpx);
+
+    const auto target = QUrl::fromLocalFile(directory.filePath(QStringLiteral("roundtrip.osf")));
+    QVERIFY2(backup.exportArchive(target), qPrintable(backup.error()));
+    Favorites restoredFavorites(directory.filePath(QStringLiteral("restored/favorites.gpx")));
+    Tracks restoredTracks(directory.filePath(QStringLiteral("restored/tracks")));
+    PlaceBackup restored(restoredFavorites, restoredTracks);
+    QVERIFY2(restored.importArchive(target), qPrintable(restored.error()));
+    QCOMPARE(restoredFavorites.rowCount(), 2);
+    QCOMPARE(restoredFavorites.groups(), favorites.groups());
+    QCOMPARE(restoredTracks.rowCount(), 3);
+    QCOMPARE(restoredTracks.folders(), QStringList{QStringLiteral("Trips.osf")});
+    QCOMPARE(restoredTracks.appearance(restoredTracks.rowForFile(tracks.fileName(2))), tracks.appearance(2));
+    const auto selected = QUrl::fromLocalFile(directory.filePath(QStringLiteral("favorites-only.osf")));
+    QVERIFY(favorites.add("Nested", "Trips/River", {24.15, 56.93}));
+    QVERIFY(favorites.add("Literal", "Trips_%_River", {24.15, 56.93}));
+    QVERIFY2(backup.exportSelected(selected, true, false, false), qPrintable(backup.error()));
+    const auto items = OsfArchive::readManifest(selected.toLocalFile()).value("items").toArray();
+    QCOMPARE(items.size(), 4);
+    QSet<QString> paths;
+    for (const auto &item : items) {
+        QCOMPARE(item.toObject().value("type").toString(), QStringLiteral("FAVOURITES"));
+        paths.insert(item.toObject().value("file").toString());
+    }
+    QCOMPARE(paths.size(), items.size());
+    QVERIFY(paths.contains("favorites-Trips_%_River.gpx"));
+    QVERIFY(paths.contains("favorites-Walks.gpx"));
+    QVERIFY(paths.contains("favorites-Walks (1).gpx"));
+    Favorites selectedFavorites(directory.filePath(QStringLiteral("selected/favorites.gpx")));
+    Tracks selectedTracks(directory.filePath(QStringLiteral("selected/tracks")));
+    PlaceBackup selection(selectedFavorites, selectedTracks);
+    QVERIFY(selectedFavorites.add("Local", "Walks", {24.15, 56.93}));
+    QVERIFY2(selection.importArchive(selected), qPrintable(selection.error()));
+    QCOMPARE(selectedFavorites.rowCount(), 5);
+    QCOMPARE(selectedFavorites.groups(), (QStringList{"Trips/River", "Trips_%_River", "Walks", "Walks (1)", "Walks (2)"}));
+    const auto findName = [&selectedFavorites](const QString &group) {
+        for (int row = 0; row < selectedFavorites.rowCount(); ++row) {
+            const auto details = selectedFavorites.favoriteDetails(row);
+            if (details.value("group").toString() == group)
+                return details.value("name").toString();
+        }
+        return QString{};
+    };
+    QCOMPARE(findName("Walks (1)"), QStringLiteral("Bridge"));
+    QCOMPARE(findName("Walks (2)"), QStringLiteral("Old bridge"));
+    QCOMPARE(findName("Trips/River"), QStringLiteral("Nested"));
+    QCOMPARE(findName("Trips_%_River"), QStringLiteral("Literal"));
+    QCOMPARE(selectedTracks.rowCount(), 0);
+    QVERIFY2(selection.importSelected(QUrl::fromLocalFile(archive), false, true, false), qPrintable(selection.error()));
+    QCOMPARE(selectedFavorites.rowCount(), 5);
+    QCOMPARE(selectedTracks.rowCount(), 1);
+    QVERIFY(!selection.importSelected(selected, false, false, false));
+    QVERIFY(!selection.exportSelected(selected, false, false, false));
+    const auto blockedPath = directory.filePath(QStringLiteral("existing.osf"));
+    QVERIFY(writeFile(blockedPath, "keep"));
+    QVERIFY(QFile::remove(imported.fileName()));
+    QVERIFY(!backup.exportArchive(QUrl::fromLocalFile(blockedPath)));
+    QFile blocked(blockedPath);
+    QVERIFY(blocked.open(QIODevice::ReadOnly));
+    QCOMPARE(blocked.readAll(), QByteArray("keep"));
+
+    // Android detects groups from waypoint types even without points_groups.
+    // Identity is name + category, not coordinates; duplicate names within an
+    // incoming group are ignored, while a conflicting group gets a fresh name.
+    const auto conflicts = directory.filePath(QStringLiteral("conflicts.osf"));
+    const auto conflictGpx = QByteArrayLiteral(R"(<gpx version="1.1" xmlns:osmand="https://osmand.net">
+        <wpt lat="1" lon="2"><name>Same</name><type>Walks</type></wpt>
+        <wpt lat="3" lon="4"><name>Same</name><type>Walks</type></wpt>
+        <wpt lat="5" lon="6"><name>Other</name><type>Walks (1)</type></wpt>
+        <wpt lat="7" lon="8"><name>Default</name></wpt>
+        <wpt lat="9" lon="10"><name>home</name><type>personal</type><extensions>
+          <osmand:point_type>home</osmand:point_type></extensions></wpt>
+        </gpx>)");
+    QVERIFY(writeFile(conflicts, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"}]})"},
+        {"favorites.gpx", conflictGpx}
+    })));
+    Favorites identity(directory.filePath(QStringLiteral("identity/favorites.gpx")));
+    Tracks identityTracks(directory.filePath(QStringLiteral("identity/tracks")));
+    PlaceBackup identityBackup(identity, identityTracks);
+    QVERIFY(identity.add("Local", "Walks", {2, 1}));
+    QVERIFY(identity.add("Local default", {}, {2, 1}));
+    QVERIFY(identity.add("Old personal", "personal", {2, 1}));
+    QVERIFY2(identityBackup.importArchive(QUrl::fromLocalFile(conflicts)), qPrintable(identityBackup.error()));
+    QCOMPARE(identity.rowCount(), 6);
+    QVERIFY(identity.groups().contains("Walks (1)"));
+    QVERIFY(identity.groups().contains("Walks (2)"));
+    QVERIFY(identity.groups().contains(" (1)"));
+    Favorites reopenedIdentity(directory.filePath(QStringLiteral("identity/favorites.gpx")));
+    QCOMPARE(reopenedIdentity.rowCount(), 6);
+    QCOMPARE(reopenedIdentity.groups(), identity.groups());
+    int sameCount = 0;
+    for (int row = 0; row < reopenedIdentity.rowCount(); ++row) {
+        const auto details = reopenedIdentity.favoriteDetails(row);
+        QVERIFY(details.value("name").toString() != "Old personal");
+        if (details.value("name").toString() == "Same") {
+            ++sameCount;
+            QCOMPARE(details.value("group").toString(), QStringLiteral("Walks (2)"));
+            QCOMPARE(details.value("location").toPointF(), QPointF(2, 1));
+        }
+    }
+    QCOMPARE(sameCount, 1);
+}
+
+void MapViewTest::roundTripsProfilesInPlaceBackup()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("export.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setActive("car");
+    profiles.setDistanceUnit(UnitFormatter::MilesFeet);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks, &profiles);
+    QVERIFY(favorites.add("Bridge", "Walks", {24.15, 56.93}));
+    auto destination = QUrl::fromLocalFile(directory.filePath("complete.osf"));
+    QVERIFY2(backup.exportSelected(destination, true, false, false, true), qPrintable(backup.error()));
+    const auto exported = ProfileArchive::read(destination.toLocalFile());
+    QVERIFY(exported);
+    QCOMPARE(exported->size(), 1);
+    QCOMPARE(exported->first().preferences.value("default_metric_system").toString(),
+             QStringLiteral("MILES_AND_FEET"));
+
+    QSettings restoredSettings(directory.filePath("import.ini"), QSettings::IniFormat);
+    ApplicationProfiles restoredProfiles(restoredSettings);
+    restoredProfiles.setActive("car");
+    restoredProfiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    Favorites restoredFavorites(directory.filePath("restored/favorites.gpx"));
+    Tracks restoredTracks(directory.filePath("restored/tracks"));
+    PlaceBackup restore(restoredFavorites, restoredTracks, &restoredProfiles);
+
+    auto broken = QUrl::fromLocalFile(directory.filePath("broken-profile.osf"));
+    QVERIFY(writeFile(broken.toLocalFile(), archiveBytes({
+        {"items.json", R"({"version":3,"items":[
+            {"type":"FAVOURITES","file":"favorites.gpx"},
+            {"type":"PROFILE","file":"profile_car.json","appMode":{"stringKey":"car"}}
+        ]})"},
+        {"favorites.gpx", androidFavoriteGpx},
+        {"profile_car.json", "[]"}
+    })));
+    QVERIFY(!restore.importSelected(broken, true, false, false, true));
+    QCOMPARE(restoredFavorites.rowCount(), 0);
+    QVERIFY2(restore.importSelected(broken, true, false, false), qPrintable(restore.error()));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+
+    QVERIFY2(restore.importSelected(destination, false, false, false, true), qPrintable(restore.error()));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    QCOMPARE(restoredProfiles.active(), QStringLiteral("car"));
+    QCOMPARE(restoredProfiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    restoredProfiles.setActive("car_1");
+    QCOMPARE(restoredProfiles.active(), QStringLiteral("car_1"));
+    QCOMPARE(restoredProfiles.distanceUnit(), UnitFormatter::MilesFeet);
+
+    // Older mixed archives may omit the manifest version. Unselected broken
+    // categories must not prevent a profile-only restore.
+    const auto older = QUrl::fromLocalFile(directory.filePath("older.osf.zip"));
+    QVERIFY(writeFile(older.toLocalFile(), archiveBytes({
+        {"items.json", R"({"items":[
+            {"type":"FAVOURITES","file":"missing.gpx"},
+            {"type":"PROFILE","appMode":{"stringKey":"old","userProfileName":"DRIVING"},
+             "prefs":{"future":{"nested":[1,true]}}}
+        ]})"}
+    })));
+    restoredSettings.setValue("units/old_1/distance", 4);
+    QVERIFY(!restore.importSelected(older, true, false, false, true));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    QVERIFY2(restore.importSelected(older, false, false, false, true), qPrintable(restore.error()));
+    QCOMPARE(restoredSettings.value("units/old_1/distance").toInt(), 4);
+    restoredProfiles.setActive("old_2");
+    QCOMPARE(restoredProfiles.active(), QStringLiteral("old_2"));
+    const auto roundTripPath = directory.filePath("older-roundtrip.osf");
+    QVERIFY(restoredProfiles.exportProfile(QUrl::fromLocalFile(roundTripPath)).isEmpty());
+    const auto roundTrip = ProfileArchive::read(roundTripPath);
+    QVERIFY(roundTrip && roundTrip->size() == 1);
+    QCOMPARE(roundTrip->first().preferences.value("future").toObject()
+                 .value("nested").toArray(), (QJsonArray{1, true}));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+}
+
+void MapViewTest::roundTripsAndroidSmartFolderBackup()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = QUrl::fromLocalFile(directory.filePath(QStringLiteral("android.osf")));
+    const auto records = R"({
+        "track_filters_settings_pref":"[{\"folderName\":\"River walks\",\"creationTime\":1715850761874,\"filters\":[{\"filterType\":\"NAME\",\"value\":\"river\"},{\"filterType\":\"FOLDER\",\"selectedItems\":[\"Trips\"],\"isSelectAllItemsSelected\":false},{\"filterType\":\"LENGTH\",\"minValue\":0.0,\"maxValue\":700000.0,\"valueFrom\":1000.0,\"valueTo\":700000.0},{\"filterType\":\"DURATION\",\"minValue\":0,\"maxValue\":18000000,\"valueFrom\":0,\"valueTo\":7200000},{\"filterType\":\"MAX_ALTITUDE\",\"minValue\":0,\"maxValue\":12000,\"valueFrom\":100,\"valueTo\":3000},{\"filterType\":\"OTHER\",\"selectedParams\":[\"VISIBLE_ON_MAP\",\"WITH_WAYPOINTS\"]}]},{\"folderName\":\"Vehicle tracks\",\"creationTime\":1715850761874,\"organizeByParams\":{\"type\":\"LENGTH\",\"stepSize\":2000},\"filters\":[{\"filterType\":\"OTHER\",\"selectedParams\":[\"HAS_VEHICLE_METRICS\"]}]}]",
+        "unrelated_android_setting":true
+    })";
+    const auto globalManifest = R"({"version":3,"items":[{"type":"GLOBAL","file":"general_settings.json"}]})";
+    QVERIFY(writeFile(source.toLocalFile(), archiveBytes({
+        {"android.osf/items.json", globalManifest}, {"android.osf/general_settings.json", records}
+    })));
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(root);
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(tracks.smartFolders()->save({}, "River walks", {{"name", "local"}}));
+    QVERIFY2(backup.importArchive(source), qPrintable(backup.error()));
+    QCOMPARE(tracks.smartFolders()->names(), (QStringList{"River walks", "River walks (2)", "Vehicle tracks"}));
+    const QVariantMap expected{{"name", "river"}, {"folder", "Trips"}, {"minDistance", 1000.0},
+        {"maxDuration", 7200.0}, {"minAltitude", 100.0}, {"maxAltitude", 3000.0},
+        {"visible", true}, {"waypoints", true}};
+    QCOMPARE(tracks.smartFolders()->criteria("River walks (2)"), expected);
+    QVERIFY(tracks.smartFolders()->isSupported("River walks (2)"));
+    const QVariantMap vehicleCriteria{{"vehicleMetrics", true}};
+    QVERIFY(tracks.smartFolders()->isSupported("Vehicle tracks"));
+    QCOMPARE(tracks.smartFolders()->criteria("Vehicle tracks"), vehicleCriteria);
+    QVERIFY(tracks.smartFolders()->save({}, "Local date range",
+        {{"from", "2024-06-02"}, {"to", "2024-07-07"}, {"minDuration", 0.0}, {"maxAltitude", -75.0}}));
+
+    Tracks restarted(root);
+    QCOMPARE(restarted.smartFolders()->criteria("Vehicle tracks"), vehicleCriteria);
+    PlaceBackup reopened(favorites, restarted);
+    const auto output = QUrl::fromLocalFile(directory.filePath(QStringLiteral("export.osf")));
+    QVERIFY2(reopened.exportArchive(output), qPrintable(reopened.error()));
+    Tracks restored(directory.filePath(QStringLiteral("restored")));
+    PlaceBackup restore(favorites, restored);
+    QVERIFY2(restore.importArchive(output), qPrintable(restore.error()));
+    QCOMPARE(restored.smartFolders()->names(), restarted.smartFolders()->names());
+    QCOMPARE(restored.smartFolders()->criteria("River walks (2)"), expected);
+    QCOMPARE(restored.smartFolders()->criteria("Local date range"), restarted.smartFolders()->criteria("Local date range"));
+    QCOMPARE(restored.smartFolders()->criteria("Vehicle tracks"), vehicleCriteria);
+
+    QFile persisted(QDir(directory.filePath(QStringLiteral("restored"))).filePath("smart-folders.json"));
+    QVERIFY(persisted.open(QIODevice::ReadOnly));
+    const auto archived = QJsonDocument::fromJson(persisted.readAll()).object()
+        .value("Vehicle tracks").toObject().value("android").toObject();
+    const auto original = QJsonDocument::fromJson(QJsonDocument::fromJson(records).object()
+        .value("track_filters_settings_pref").toString().toUtf8()).array().at(1).toObject();
+    QCOMPARE(archived, original);
+
+// Android sub-day endpoints remain exact through edits, restart and export.
+    const QJsonObject partialDate{{"folderName", "Partial day"},
+        {"filters", QJsonArray{QJsonObject{{"filterType", "DATE_CREATION"},
+            {"valueFrom", 1388586638305.0}, {"valueTo", 1420036231189.0}}}},
+        {"futureMetadata", QJsonObject{{"version", 7}}}};
+    const QJsonObject extended{{"folderName", "Extended"},
+        {"filters", QJsonArray{QJsonObject{{"filterType", "NAME"}, {"value", "river"},
+            {"futureMetadata", QJsonObject{{"color", "blue"}}}}}}};
+    const QJsonDocument extraSettings(QJsonObject{{"track_filters_settings_pref",
+        QString::fromUtf8(QJsonDocument(QJsonArray{partialDate, extended}).toJson(QJsonDocument::Compact))}});
+    const auto extraSource = QUrl::fromLocalFile(directory.filePath(QStringLiteral("extra.osf")));
+    QVERIFY(writeFile(extraSource.toLocalFile(), archiveBytes({
+        {"items.json", globalManifest}, {"general_settings.json", extraSettings.toJson()}
+    })));
+    QVERIFY2(restore.importArchive(extraSource), qPrintable(restore.error()));
+QVERIFY(restored.smartFolders()->isSupported("Partial day"));
+auto partialCriteria = restored.smartFolders()->criteria("Partial day");
+QCOMPARE(partialCriteria.value("fromMillis").toLongLong(), qint64(1388586638305));
+QCOMPARE(partialCriteria.value("toMillis").toLongLong(), qint64(1420036231189));
+partialCriteria.insert("name", "walk");
+QVERIFY(restored.smartFolders()->save("Partial day", "Partial day", partialCriteria));
+    QVERIFY(restored.smartFolders()->save("Extended", "Extended", {{"name", "lake"}}));
+
+    Tracks extensionRestart(directory.filePath(QStringLiteral("restored")));
+QVERIFY(extensionRestart.smartFolders()->isSupported("Partial day"));
+QCOMPARE(extensionRestart.smartFolders()->criteria("Partial day"), partialCriteria);
+    QCOMPARE(extensionRestart.smartFolders()->criteria("Extended").value("name").toString(),
+             QStringLiteral("lake"));
+    persisted.close();
+    QVERIFY(persisted.open(QIODevice::ReadOnly));
+    const auto folders = QJsonDocument::fromJson(persisted.readAll()).object();
+const auto partialSaved = folders.value("Partial day").toObject().value("android").toObject();
+QCOMPARE(partialSaved.value("futureMetadata"), partialDate.value("futureMetadata"));
+const auto partialFilters = partialSaved.value("filters").toArray();
+QVERIFY(std::any_of(partialFilters.begin(), partialFilters.end(), [](const QJsonValue &item) {
+    const auto filter = item.toObject();
+    return filter.value("filterType").toString() == "DATE_CREATION"
+        && filter.value("valueFrom").toInteger() == qint64(1388586638305)
+        && filter.value("valueTo").toInteger() == qint64(1420036231189);
+}));
+    const auto filters = folders.value("Extended").toObject().value("android").toObject()
+        .value("filters").toArray();
+    QCOMPARE(filters.size(), 1);
+    const auto filter = filters.first().toObject();
+    QCOMPARE(filter.value("value").toString(), QStringLiteral("lake"));
+    const QJsonObject expectedMetadata{{"color", "blue"}};
+    QCOMPARE(filter.value("futureMetadata").toObject(), expectedMetadata);
+}
+
+void MapViewTest::rejectsInvalidSmartFolderBackup()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = QUrl::fromLocalFile(directory.filePath(QStringLiteral("android.osf")));
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(root);
+    PlaceBackup backup(favorites, tracks);
+    const auto manifest = R"({"version":3,"items":[{"type":"GLOBAL","file":"general_settings.json"},
+        {"type":"GPX","file":"/tracks/Hikes/River.gpx","subtype":"gpx"}]})";
+    QVERIFY(writeFile(source.toLocalFile(), archiveBytes({
+        {"items.json", manifest}, {"general_settings.json", R"({"track_filters_settings_pref":[{}]})"},
+        {"tracks/Hikes/River.gpx", waypointGroupGpx}
+    })));
+    QVERIFY(!backup.importArchive(source));
+    QVERIFY(backup.error().contains("smart folder"));
+    QCOMPARE(tracks.rowCount(), 0);
+    QVERIFY(tracks.folders().isEmpty());
+
+    // An unselected GLOBAL item must not prevent restoring the selected track.
+    QVERIFY(writeFile(source.toLocalFile(), archiveBytes({
+        {"items.json", manifest}, {"tracks/Hikes/River.gpx", waypointGroupGpx}
+    })));
+    QVERIFY2(backup.importSelected(source, false, true, false), qPrintable(backup.error()));
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(tracks.removeTrack(0));
+    QVERIFY(tracks.removeFolder(QStringLiteral("Hikes")));
+
+    const auto records = R"({"track_filters_settings_pref":"[{\"folderName\":\"Hikes\",\"filters\":[]}]"})";
+    QVERIFY(writeFile(source.toLocalFile(), archiveBytes({
+        {"items.json", manifest}, {"general_settings.json", records}, {"tracks/Hikes/River.gpx", waypointGroupGpx}
+    })));
+    const auto settings = QDir(root).filePath("smart-folders.json");
+    QVERIFY(QDir().mkpath(settings));
+    QVERIFY(!backup.importArchive(source));
+    QVERIFY(backup.error().contains("smart folders"));
+    QCOMPARE(tracks.rowCount(), 0);
+    QVERIFY(tracks.folders().isEmpty());
+    QVERIFY(tracks.smartFolders()->names().isEmpty());
+}
+
+void MapViewTest::rejectsBrokenPlaceBackup_data()
+{
+    using namespace MapDownloadFixtures;
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::newRow("non-zip") << QByteArray("invalid");
+    QTest::newRow("duplicate manifest") << archiveBytes({
+        {"items.json", androidBackupManifest}, {"items.json", androidBackupManifest},
+        {"favorites-Walks.gpx", androidFavoriteGpx}, {"tracks/Trips.osf/River.gpx", waypointGroupGpx},
+        {"general_settings.json", "{}"}
+    });
+    auto truncated = archiveBytes({
+        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", androidFavoriteGpx},
+        {"tracks/Trips.osf/River.gpx", waypointGroupGpx}, {"general_settings.json", "{}"}
+    });
+    truncated.truncate(truncated.lastIndexOf(QByteArrayLiteral("PK\x05\x06")));
+    QTest::newRow("interrupted archive") << truncated;
+    QTest::newRow("missing track") << archiveBytes({
+        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", androidFavoriteGpx}
+    });
+    QTest::newRow("missing selected global settings") << archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"GLOBAL","file":"general_settings.json"},
+            {"type":"GPX","file":"/tracks/River.gpx","subtype":"gpx"}]})"},
+        {"tracks/River.gpx", waypointGroupGpx}
+    });
+    QTest::newRow("duplicate track") << archiveBytes({
+        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", androidFavoriteGpx},
+        {"tracks/Trips.osf/River.gpx", waypointGroupGpx}, {"tracks/Trips.osf/River.gpx", waypointGroupGpx}
+    });
+    QTest::newRow("traversal") << archiveBytes({
+        {"items.json", R"({"items":[{"type":"GPX","file":"/tracks/../../River.gpx"}]})"},
+        {"tracks/../../River.gpx", waypointGroupGpx}
+    });
+    QTest::newRow("invalid favorites") << archiveBytes({
+        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", "<gpx><wpt><name>Broken"},
+        {"tracks/Trips.osf/River.gpx", waypointGroupGpx}
+    });
+    QTest::newRow("invalid GPX structure") << archiveBytes({
+        {"items.json", androidBackupManifest}, {"favorites-Walks.gpx", androidFavoriteGpx},
+        {"tracks/Trips.osf/River.gpx", "<gpx><wpt><wpt/></wpt></gpx>"}
+    });
+}
+
+void MapViewTest::rejectsBrokenPlaceBackup()
+{
+    QFETCH(QByteArray, bytes);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(favorites.add(QStringLiteral("Keep me"), {}, {24.15, 56.93}));
+    const auto archive = directory.filePath(QStringLiteral("broken.osf"));
+    QVERIFY(MapDownloadFixtures::writeFile(archive, bytes));
+    QVERIFY(!backup.importArchive(QUrl::fromLocalFile(archive)));
+    QVERIFY(!backup.error().isEmpty());
+    QCOMPARE(favorites.rowCount(), 1);
+    QCOMPARE(tracks.rowCount(), 0);
+}
+
+void MapViewTest::reportsUnsupportedBackupContents()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("partial.osf");
+    QVERIFY(writeFile(path, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"GPX","file":"/tracks/a.gpx","subtype":"gpx","splitType":"distance"},{"type":"GLOBAL","file":"general_settings.json"},{"type":"ACTIVE_MARKERS","file":"missing.json"}]})"},
+        {"favorites.gpx", androidFavoriteGpx}, {"tracks/a.gpx", waypointGroupGpx},
+        {"general_settings.json", R"({"future_setting":123})"}
+    })));
+    Favorites favorites(directory.filePath("favorites-local.gpx"));
+    Tracks tracks(directory.filePath("tracks-local"));
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY2(backup.importSelected(QUrl::fromLocalFile(path), true, true, true), qPrintable(backup.error()));
+    QCOMPARE(favorites.rowCount(), 1);
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(backup.result().contains("ACTIVE_MARKERS"));
+    QVERIFY(backup.result().contains("splitType"));
+    QVERIFY(backup.result().contains("future_setting"));
+}
+
+void MapViewTest::rollsBackPlaceBackupWhenFavoritesCannotBeSaved()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = directory.filePath(QStringLiteral("android.osf"));
+    QVERIFY(writeFile(archive, archiveBytes({
+        {"items.json", androidBackupManifest},
+        {"tracks/Trips.osf/River.gpx", waypointGroupGpx},
+        {"favorites-Walks.gpx", androidFavoriteGpx},
+        {"general_settings.json", "{}"}
+    })));
+    const auto favoritesPath = directory.filePath(QStringLiteral("favorites.gpx"));
+    Favorites favorites(favoritesPath);
+    const QDir tracksDirectory(directory.filePath(QStringLiteral("tracks")));
+    Tracks tracks(tracksDirectory.path());
+    PlaceBackup backup(favorites, tracks);
+    const auto existingTrack = directory.filePath(QStringLiteral("Existing.gpx"));
+    QVERIFY(writeFile(existingTrack, waypointGroupGpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(existingTrack)));
+    QVERIFY(QDir().mkdir(favoritesPath)); // Make the atomic GPX replacement fail.
+
+    QVERIFY(!backup.importArchive(QUrl::fromLocalFile(archive)));
+    QCOMPARE(backup.error(), favorites.error());
+    QCOMPARE(favorites.rowCount(), 0);
+    QCOMPARE(tracks.rowCount(), 1);
+    QCOMPARE(tracks.fileName(0), QStringLiteral("Existing.gpx"));
+    QVERIFY(tracks.folders().isEmpty());
+    QCOMPARE(tracksDirectory.entryList({QStringLiteral("*.gpx")}, QDir::Files),
+             QStringList{QStringLiteral("Existing.gpx")});
+
+    // History is written before favorites, and must be restored if favorites fail.
+    const auto historyArchive = directory.filePath(QStringLiteral("history-and-favorites.osf"));
+    QVERIFY(writeFile(historyArchive, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"SEARCH_HISTORY","file":"history.json"}]})"},
+        {"favorites.gpx", androidFavoriteGpx},
+        {"history.json", R"({"items":[{"latitude":56.93,"longitude":24.15,"pointDescription":"location#Imported","lastAccessedTime":1}]})"}
+    })));
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    QVERIFY(history.record(QStringLiteral("Existing"), QStringLiteral("Local"), {24.15, 56.93}));
+    backup.setSearchHistory(&history);
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(historyArchive), true, false, false, false, true));
+    QCOMPARE(history.count(), 1);
+    QVERIFY(history.matching(QStringLiteral("Imported")).isEmpty());
+    SearchHistory reloaded(directory.filePath(QStringLiteral("history.json")));
+    QCOMPARE(reloaded.count(), 1);
+    QVERIFY(reloaded.matching(QStringLiteral("Existing")).size() == 1);
+
+    // A history write failure must not leave the earlier track import behind.
+    const auto trackArchive = directory.filePath(QStringLiteral("history-and-track.osf"));
+    QVERIFY(writeFile(trackArchive, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"GPX","file":"tracks/New.gpx"},{"type":"SEARCH_HISTORY","file":"history.json"}]})"},
+        {"tracks/New.gpx", waypointGroupGpx},
+        {"history.json", R"({"items":[{"latitude":56.93,"longitude":24.15,"pointDescription":"location#Imported","lastAccessedTime":1}]})"}
+    })));
+    const auto blockedHistoryPath = directory.filePath(QStringLiteral("blocked-history.json"));
+    SearchHistory blockedHistory(blockedHistoryPath);
+    QVERIFY(QDir().mkdir(blockedHistoryPath));
+    backup.setSearchHistory(&blockedHistory);
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(trackArchive), false, true, false, false, true));
+    QCOMPARE(tracks.rowCount(), 1);
+    QCOMPARE(tracks.fileName(0), QStringLiteral("Existing.gpx"));
+QCOMPARE(blockedHistory.count(), 0);
+
+    QFile sourceMap(QStringLiteral(OSMLIN_TEST_MAP));
+    QVERIFY(sourceMap.open(QIODevice::ReadOnly));
+    const auto mapArchive = directory.filePath(QStringLiteral("map-and-favorites.osf"));
+    QVERIFY(writeFile(mapArchive, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"obf_map","file":"Region.obf"},{"type":"FAVOURITES","file":"favorites.gpx"}]})"},
+        {"Region.obf", sourceMap.readAll()},
+        {"favorites.gpx", androidFavoriteGpx}
+    })));
+    const auto mapDir = directory.filePath("maps");
+    backup.setMapDirectory(mapDir);
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(mapArchive), true, false, false, false, false, false, true));
+    QVERIFY(!QFileInfo::exists(mapDir + "/Region.obf"));
+    QCOMPARE(favorites.rowCount(), 0);
+}
+
+void MapViewTest::opensPlaceBackupWithTouch_data()
+{
+    QTest::addColumn<bool>("import");
+    QTest::newRow("export") << false;
+    QTest::newRow("import") << true;
+}
+
+void MapViewTest::importsExternalBackupWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites source(directory.filePath(QStringLiteral("source.gpx")));
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    PlaceBackup exporter(source, tracks);
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(source.add(QStringLiteral("River walk"), QStringLiteral("Walks"), {24.15, 56.93}));
+    const auto original = directory.filePath(QStringLiteral("source.osf"));
+    const auto path = directory.filePath(QStringLiteral("River # walk.OSF.ZIP"));
+    QVERIFY(exporter.exportArchive(QUrl::fromLocalFile(original)));
+    QVERIFY(QFile::rename(original, path));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
+    QVERIFY(dialog);
+    const auto openBackup = [window](const QString &filePath) {
+        return QMetaObject::invokeMethod(window, "openExternalBackup",
+            Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(filePath))),
+            Q_ARG(QVariant, QVariant(QFileInfo(filePath).fileName())));
+    };
+    QVERIFY(openBackup(path));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *description = sceneItem(window->contentItem(), QStringLiteral("backupFileDescription"));
+    QVERIFY(description);
+    QVERIFY(description->property("text").toString().contains(QStringLiteral("River # walk.OSF.ZIP")));
+    QCOMPARE(favorites.rowCount(), 0);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(dialog->property("externalName").toString().isEmpty());
+    QCOMPARE(favorites.rowCount(), 0);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto tapImport = [window, touch] {
+        auto *button = sceneItem(window->contentItem(), QStringLiteral("importPlaceBackup"));
+        QVERIFY(button && button->isVisible() && button->isEnabled());
+        const auto point = sceneCenter(button);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QVERIFY(openBackup(directory.filePath(QStringLiteral("missing.osf"))));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    window->grabWindow();
+    tapImport();
+    QTRY_VERIFY(!backup.error().isEmpty());
+    QCOMPARE(favorites.rowCount(), 0);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(openBackup(path));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-external-backup.png"));
+    tapImport();
+    QTRY_COMPARE(favorites.rowCount(), 1);
+    QVERIFY(backup.error().isEmpty());
+    QVERIFY(dialog->property("externalName").toString().isEmpty());
+}
+
+void MapViewTest::opensPlaceBackupWithTouch()
+{
+    QFETCH(bool, import);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    PlaceBackup backup(favorites, tracks);
+    backup.setStyleDirectory(directory.filePath(QStringLiteral("rendering")));
+    backup.setMapDirectory(directory.filePath(QStringLiteral("maps")));
+    QVERIFY(favorites.add(QStringLiteral("River walk"), QStringLiteral("Walks"), {24.15, 56.93}));
+    const auto target = directory.filePath(QStringLiteral("walk.osf"));
+    if (import) {
+        QVERIFY2(backup.exportArchive(QUrl::fromLocalFile(target)), qPrintable(backup.error()));
+        QCOMPARE(favorites.rowCount(), 1);
+    }
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
+    auto *action = window->findChild<QObject *>(QStringLiteral("placeBackupAction"));
+    QVERIFY(dialog && action && action->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    waitForLayers(window);
+    auto *category = sceneItem(window->contentItem(), QStringLiteral("backupTracks"));
+    QVERIFY(category && category->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, sceneCenter(category), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(category), window);
+    QTRY_VERIFY(!category->property("checked").toBool());
+    auto *favoriteCategory = sceneItem(window->contentItem(), QStringLiteral("backupFavorites"));
+    auto *smartCategory = sceneItem(window->contentItem(), QStringLiteral("backupSmartFolders"));
+    auto *importButton = sceneItem(window->contentItem(), QStringLiteral("importPlaceBackup"));
+    auto *exportButton = sceneItem(window->contentItem(), QStringLiteral("exportPlaceBackup"));
+    QVERIFY(favoriteCategory && smartCategory && importButton && exportButton);
+    for (auto *item : {favoriteCategory, smartCategory}) {
+        QTest::touchEvent(window, touch).press(0, sceneCenter(item), window);
+        QTest::touchEvent(window, touch).release(0, sceneCenter(item), window);
+        QTRY_VERIFY(!item->property("checked").toBool());
+    }
+    QVERIFY(!importButton->isEnabled());
+    QVERIFY(!exportButton->isEnabled());
+    auto *styleCategory = sceneItem(window->contentItem(), QStringLiteral("backupStyles"));
+    QVERIFY(styleCategory && styleCategory->isVisible());
+    QTest::touchEvent(window, touch).press(0, sceneCenter(styleCategory), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(styleCategory), window);
+    QTRY_VERIFY(styleCategory->property("checked").toBool());
+    QVERIFY(importButton->isEnabled());
+    QVERIFY(exportButton->isEnabled());
+    QTest::touchEvent(window, touch).press(0, sceneCenter(styleCategory), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(styleCategory), window);
+    QTRY_VERIFY(!styleCategory->property("checked").toBool());
+    auto *mapCategory = sceneItem(window->contentItem(), QStringLiteral("backupMaps"));
+    QVERIFY(mapCategory && mapCategory->isVisible());
+    QTest::touchEvent(window, touch).press(0, sceneCenter(mapCategory), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(mapCategory), window);
+    QTRY_VERIFY(mapCategory->property("checked").toBool());
+    QVERIFY(importButton->isEnabled());
+    QTest::touchEvent(window, touch).press(0, sceneCenter(mapCategory), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(mapCategory), window);
+    QTRY_VERIFY(!mapCategory->property("checked").toBool());
+    QTest::touchEvent(window, touch).press(0, sceneCenter(favoriteCategory), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(favoriteCategory), window);
+    QTRY_VERIFY(favoriteCategory->property("checked").toBool());
+    if (!import)
+        saveScreenshot(window, QStringLiteral("phone-place-backup.png"));
+
+    const auto name = import ? QStringLiteral("importPlaceBackup") : QStringLiteral("exportPlaceBackup");
+    auto *picker = dialog->findChild<QObject *>(name + QStringLiteral("Picker"));
+    QVERIFY(picker);
+    constexpr int dontUseNativeDialog = 0x00000008;
+    QVERIFY(picker->setProperty("options", dontUseNativeDialog));
+    QVERIFY(picker->setProperty("currentFolder", QUrl::fromLocalFile(directory.path())));
+    auto *button = sceneItem(window->contentItem(), name);
+    QVERIFY(button && button->isVisible() && button->isEnabled());
+    const auto point = sceneCenter(button);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(picker->property("visible").toBool());
+
+    const auto visibleItem = [](const auto &find) -> QQuickItem * {
+        for (auto *topLevel : QGuiApplication::topLevelWindows()) {
+            if (auto *quick = qobject_cast<QQuickWindow *>(topLevel); quick && quick->isVisible()) {
+                if (auto *item = find(quick->contentItem()); item && item->isVisible())
+                    return item;
+            }
+        }
+        return nullptr;
+    };
+    const auto controlWithText = [](auto &search, QQuickItem *item, const QString &text) -> QQuickItem * {
+        if (item->isVisible() && item->property("text").toString() == text)
+            return item;
+        for (auto *child : item->childItems()) {
+            if (auto *control = search(search, child, text))
+                return control;
+        }
+        return nullptr;
+    };
+    if (import) {
+        const auto fileEntry = [&](QQuickItem *root) {
+            return controlWithText(controlWithText, root, QStringLiteral("walk.osf"));
+        };
+        QTRY_VERIFY(visibleItem(fileEntry));
+        auto *entry = visibleItem(fileEntry);
+        auto *importWindow = entry->window();
+        importWindow->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(importWindow));
+        QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
+        QTRY_COMPARE(picker->property("selectedFile").toUrl(), QUrl::fromLocalFile(target));
+        auto *open = controlWithText(controlWithText, importWindow->contentItem(), QStringLiteral("Open"));
+        QVERIFY(open);
+        QTRY_VERIFY(open->isEnabled());
+        QTest::mouseClick(importWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(open));
+        QTRY_VERIFY2(favorites.rowCount() == 2, qPrintable(backup.error()));
+    } else {
+        const auto fileNameField = [](QQuickItem *root) {
+            return sceneItem(root, QStringLiteral("fileNameTextField"));
+        };
+        QTRY_VERIFY(visibleItem(fileNameField));
+        auto *field = visibleItem(fileNameField);
+        auto *exportWindow = field->window();
+        exportWindow->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(exportWindow));
+        field->forceActiveFocus();
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(exportWindow, Qt::Key_A, Qt::ControlModifier);
+        for (const auto key : {Qt::Key_W, Qt::Key_A, Qt::Key_L, Qt::Key_K,
+                               Qt::Key_Period, Qt::Key_O, Qt::Key_S, Qt::Key_F})
+            QTest::keyClick(exportWindow, key);
+        QCOMPARE(field->property("text").toString(), QStringLiteral("walk.osf"));
+        auto *save = controlWithText(controlWithText, exportWindow->contentItem(), QStringLiteral("Save"));
+        QVERIFY(save);
+        QTRY_VERIFY(save->isEnabled());
+        QTest::mouseClick(exportWindow, Qt::LeftButton, Qt::NoModifier, sceneCenter(save));
+        QTRY_VERIFY2(QFile::exists(target), qPrintable(backup.error()));
+    }
+    QTRY_VERIFY(!picker->property("visible").toBool());
+}

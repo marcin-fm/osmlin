@@ -1,0 +1,24 @@
+diff --git a/include/OsmAndCore/GpxDocument.h b/include/OsmAndCore/GpxDocument.h
+--- a/include/OsmAndCore/GpxDocument.h
++++ b/include/OsmAndCore/GpxDocument.h
+@@ -149,6 +149,8 @@
+             QString segmentTime;
+             QString speed;
+             QString turnType;
++            QString skipTurn;
++            QString turnLanes;
+             QString turnAngle;
+             QString types;
+             QString pointTypes;
+diff --git a/src/GpxDocument.cpp b/src/GpxDocument.cpp
+--- a/src/GpxDocument.cpp
++++ b/src/GpxDocument.cpp
+@@ -597,6 +597,8 @@
+     segment->segmentTime = parser.attributes().value(QStringLiteral(""), QStringLiteral("segmentTime")).toString();
+     segment->speed = parser.attributes().value(QStringLiteral(""), QStringLiteral("speed")).toString();
+     segment->turnType = parser.attributes().value(QStringLiteral(""), QStringLiteral("turnType")).toString();
++    segment->skipTurn = parser.attributes().value(QStringLiteral(""), QStringLiteral("skipTurn")).toString();
++    segment->turnLanes = parser.attributes().value(QStringLiteral(""), QStringLiteral("turnLanes")).toString();
+     segment->turnAngle = parser.attributes().value(QStringLiteral(""), QStringLiteral("turnAngle")).toString();
+     segment->types = parser.attributes().value(QStringLiteral(""), QStringLiteral("types")).toString();
+     segment->pointTypes = parser.attributes().value(QStringLiteral(""), QStringLiteral("pointTypes")).toString();

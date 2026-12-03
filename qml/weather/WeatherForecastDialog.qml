@@ -1,0 +1,344 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.Dialog {
+    id: dialog
+    objectName: "weatherForecastDialog"
+    title: qsTr("Weather")
+    standardButtons: Kirigami.Dialog.Close
+    preferredWidth: Kirigami.Units.gridUnit * 22
+    property WeatherForecast forecast
+    property MapDownloads downloads
+    property point mapCenter
+    property var region: ({})
+    onAboutToShow: region = downloads?.weatherRegionAt(mapCenter) ?? ({})
+    onClosed: forecast?.stopPlayback()
+
+    function useForecast(file) {
+        return forecast.openForecast(file, forecast.ecmwfSelected)
+    }
+
+    FileDialog {
+        id: filePicker
+        title: qsTr("Open offline forecast")
+        nameFilters: [qsTr("OsmAnd weather forecast (*.tifsqlite)")]
+        onAccepted: dialog.useForecast(selectedFile)
+    }
+
+    QQC.Dialog {
+        id: removeConfirmation
+        objectName: "confirmRemoveWeatherForecast"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Remove forecast?")
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
+        property string regionId: ""
+        property string forecastTitle: ""
+        onAccepted: {
+            if (dialog.forecast && !dialog.forecast.busy
+                    && dialog.forecast.downloadedRegion === regionId
+                    && dialog.forecast.title === forecastTitle)
+                dialog.forecast.clear()
+        }
+        QQC.Label {
+            text: qsTr("Remove forecast %1?").arg(removeConfirmation.forecastTitle)
+            wrapMode: Text.Wrap
+        }
+    }
+
+    ColumnLayout {
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC.Label {
+            Layout.fillWidth: true
+            text: dialog.forecast?.title || qsTr("Download a forecast around the map center or open an offline forecast.")
+            wrapMode: Text.Wrap
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            enabled: !dialog.forecast?.busy
+
+            QQC.ComboBox {
+                id: modelPicker
+                objectName: "weatherModel"
+                Accessible.name: qsTr("Forecast model")
+                model: ["GFS", "ECMWF"]
+                currentIndex: dialog.forecast?.ecmwfSelected ? 1 : 0
+                onActivated: dialog.forecast.ecmwfSelected = currentIndex === 1
+            }
+
+            QQC.Button {
+                Layout.fillWidth: true
+                text: qsTr("Open forecast…")
+                onClicked: filePicker.open()
+            }
+        }
+
+        QQC.Button {
+            objectName: "downloadWeatherForecast"
+            Layout.fillWidth: true
+            text: qsTr("Download at map center")
+            enabled: !!dialog.forecast && !dialog.forecast.busy
+            onClicked: dialog.forecast.downloadAt(dialog.mapCenter, dialog.forecast.ecmwfSelected)
+        }
+
+        QQC.Button {
+            objectName: "downloadRegionalWeatherForecast"
+            Layout.fillWidth: true
+            visible: (dialog.region.bounds?.length ?? 0) > 0
+            enabled: !!dialog.forecast && !dialog.forecast.busy
+            text: qsTr("Download for %1").arg(dialog.region.title ?? "")
+            onClicked: dialog.forecast.downloadRegion(dialog.region.id, dialog.region.bounds,
+                                                       dialog.forecast.ecmwfSelected, dialog.region.title)
+        }
+
+        QQC.ComboBox {
+            id: installedRegionPicker
+            objectName: "installedWeatherRegions"
+            Layout.fillWidth: true
+            visible: count > 0
+            enabled: !dialog.forecast?.busy
+            Accessible.name: qsTr("Downloaded weather regions")
+            model: dialog.forecast?.installedRegions ?? []
+            textRole: "title"
+            valueRole: "id"
+            currentValue: dialog.forecast?.downloadedRegion ?? ""
+            displayText: currentIndex < 0 ? qsTr("Open downloaded region…") : currentText
+            onActivated: dialog.forecast.openRegion(currentValue)
+        }
+
+        QQC.Label {
+            objectName: "weatherRegionMetadata"
+            Layout.fillWidth: true
+            visible: installedRegionPicker.currentIndex >= 0
+                     && installedRegionPicker.currentValue === dialog.forecast?.downloadedRegion
+            property var metadata: visible ? installedRegionPicker.model[installedRegionPicker.currentIndex] : null
+            text: metadata ? (metadata.lastRefresh && !isNaN(metadata.lastRefresh.getTime())
+                    ? qsTr("Last updated: %1 · Size: %2")
+                        .arg(metadata.lastRefresh.toLocaleString(Qt.locale(), Locale.ShortFormat))
+                        .arg((metadata.size / (1024 * 1024)).toLocaleString(Qt.locale(), 'f', 1) + " MB")
+                    : qsTr("Size: %1").arg((metadata.size / (1024 * 1024)).toLocaleString(Qt.locale(), 'f', 1) + " MB")) : ""
+            wrapMode: Text.Wrap
+        }
+
+        QQC.Label {
+            Layout.fillWidth: true
+            visible: !!dialog.forecast?.downloadedRegion
+            text: qsTr("Update the downloaded region")
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !!dialog.forecast?.downloadedRegion
+            QQC.ComboBox {
+                objectName: "weatherUpdateInterval"
+                Accessible.name: qsTr("Regional forecast update interval")
+                model: [qsTr("Manually"), qsTr("Twice a day"), qsTr("Daily"), qsTr("Weekly")]
+                currentIndex: dialog.forecast?.updateInterval ?? 0
+                onActivated: dialog.forecast.updateInterval = currentIndex
+            }
+        }
+
+        QQC.CheckBox {
+            objectName: "weatherWifiOnly"
+            visible: !!dialog.forecast?.downloadedRegion
+            text: qsTr("Wi-Fi only")
+            checked: dialog.forecast?.wifiOnly ?? false
+            onToggled: dialog.forecast.wifiOnly = checked
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: dialog.forecast?.busy ?? false
+
+            QQC.BusyIndicator {
+                running: parent.visible
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: dialog.forecast?.downloading ? qsTr("Downloading forecast…") : qsTr("Opening forecast…")
+                wrapMode: Text.Wrap
+            }
+            QQC.Button {
+                objectName: "cancelWeatherDownload"
+                visible: dialog.forecast?.downloading ?? false
+                text: qsTr("Cancel")
+                onClicked: dialog.forecast.cancelDownload()
+            }
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Error
+            visible: text.length > 0
+            text: dialog.forecast?.error ?? ""
+        }
+
+        QQC.Label {
+            objectName: "weatherDownloadSummary"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: dialog.forecast?.downloadSummary ?? ""
+            wrapMode: Text.Wrap
+        }
+
+        Kirigami.InlineMessage {
+            objectName: "staleWeatherForecast"
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Warning
+            visible: dialog.forecast?.stale ?? false
+            text: qsTr("This forecast has expired. Update or download a new forecast for current weather.")
+        }
+
+        QQC.ComboBox {
+            Layout.fillWidth: true
+            objectName: "weatherBand"
+            Accessible.name: qsTr("Weather layer")
+            model: [qsTr("Off"), qsTr("Clouds"), qsTr("Temperature"), qsTr("Pressure"),
+                    qsTr("Wind speed"), qsTr("Precipitation")]
+            enabled: !!dialog.forecast?.title
+            currentIndex: dialog.forecast?.band ?? WeatherForecast.Off
+            onActivated: dialog.forecast.band = currentIndex
+        }
+
+        QQC.Label {
+            Layout.fillWidth: true
+            text: qsTr("Measurement unit")
+            visible: dialog.forecast && dialog.forecast.band !== WeatherForecast.Off
+        }
+
+        QQC.ComboBox {
+            id: unitPicker
+            objectName: "weatherUnit"
+            Layout.fillWidth: true
+            visible: dialog.forecast && dialog.forecast.band !== WeatherForecast.Off
+            Accessible.name: qsTr("Weather measurement unit")
+            property var units: {
+                if (!dialog.forecast)
+                    return []
+                // selectionChanged invalidates the band property and refreshes the choices.
+                const band = dialog.forecast.band
+                return ["auto"].concat(dialog.forecast.availableUnits(band))
+            }
+            model: units.map(unit => unit === "auto" ? qsTr("Automatic") : unit)
+            currentIndex: {
+                if (!dialog.forecast)
+                    return 0
+                const band = dialog.forecast.band
+                return Math.max(0, units.indexOf(dialog.forecast.unitChoice(band)))
+            }
+            onActivated: dialog.forecast.setUnitChoice(dialog.forecast.band, units[currentIndex])
+        }
+
+        QQC.Slider {
+            objectName: "weatherOpacity"
+            Layout.fillWidth: true
+            visible: dialog.forecast && dialog.forecast.band !== WeatherForecast.Off
+            Accessible.name: qsTr("Weather layer opacity")
+            from: 0
+            to: 1
+            stepSize: 0.01
+            value: dialog.forecast?.opacity ?? 0
+            onMoved: dialog.forecast.opacity = value
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !!dialog.forecast?.title
+
+            QQC.Button {
+                objectName: "toggleWeatherPlayback"
+                Accessible.name: dialog.forecast?.playing ? qsTr("Pause forecast playback") : qsTr("Play forecast playback")
+                text: dialog.forecast?.playing ? qsTr("Pause") : qsTr("Play")
+                enabled: !!dialog.forecast && (dialog.forecast.playing
+                         || (dialog.forecast.canPlay && !dialog.forecast.busy))
+                onClicked: dialog.forecast.togglePlayback()
+            }
+            QQC.Button {
+                objectName: "previousForecastTime"
+                Accessible.name: qsTr("Earlier forecast")
+                icon.name: "go-previous"
+                enabled: timePicker.currentIndex > 0
+                onClicked: dialog.forecast.selectedTime--
+            }
+            QQC.ComboBox {
+                id: timePicker
+                objectName: "weatherTime"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Forecast time")
+                model: (dialog.forecast?.times ?? []).map(time => time.toLocaleString(Qt.locale(), Locale.ShortFormat))
+                currentIndex: dialog.forecast?.selectedTime ?? -1
+                onActivated: dialog.forecast.selectedTime = currentIndex
+            }
+            QQC.Button {
+                objectName: "nextForecastTime"
+                Accessible.name: qsTr("Later forecast")
+                icon.name: "go-next"
+                enabled: timePicker.currentIndex + 1 < timePicker.count
+                onClicked: dialog.forecast.selectedTime++
+            }
+        }
+
+        QQC.Button {
+            objectName: "removeWeatherForecast"
+            text: qsTr("Remove forecast")
+            visible: !!dialog.forecast?.title
+            enabled: !dialog.forecast?.busy
+            onClicked: {
+                removeConfirmation.regionId = dialog.forecast.downloadedRegion
+                removeConfirmation.forecastTitle = dialog.forecast.title
+                removeConfirmation.open()
+            }
+        }
+
+        QQC.Label {
+            text: qsTr("Contour lines")
+            visible: !!dialog.forecast?.title
+        }
+
+        QQC.ComboBox {
+            objectName: "weatherContourBand"
+            Accessible.name: qsTr("Weather contour lines")
+            Layout.fillWidth: true
+            visible: !!dialog.forecast?.title
+            textRole: "label"
+            valueRole: "band"
+            model: {
+                if (!dialog.forecast)
+                    return []
+                const ecmwf = dialog.forecast.ecmwfSelected
+                const title = dialog.forecast.title
+                return [
+                    { label: qsTr("Off"), band: WeatherForecast.Off },
+                    { label: qsTr("Clouds"), band: WeatherForecast.Clouds },
+                    { label: qsTr("Temperature"), band: WeatherForecast.Temperature },
+                    { label: qsTr("Pressure"), band: WeatherForecast.Pressure },
+                    { label: qsTr("Wind speed"), band: WeatherForecast.Wind },
+                    { label: qsTr("Precipitation"), band: WeatherForecast.Precipitation }
+                ].filter(item => dialog.forecast.supportsContourBand(item.band))
+            }
+            currentValue: dialog.forecast?.contourBand ?? WeatherForecast.Off
+            onActivated: dialog.forecast.contourBand = currentValue
+        }
+
+        QQC.Slider {
+            objectName: "weatherContourOpacity"
+            Layout.fillWidth: true
+            visible: !!dialog.forecast?.title && dialog.forecast.contourBand !== WeatherForecast.Off
+            Accessible.name: qsTr("Weather contour opacity")
+            from: 0
+            to: 1
+            stepSize: 0.01
+            value: dialog.forecast?.contourOpacity ?? 0
+            onMoved: dialog.forecast.contourOpacity = value
+        }
+    }
+}

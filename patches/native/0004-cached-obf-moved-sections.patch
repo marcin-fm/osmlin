@@ -1,0 +1,31 @@
+diff --git a/src/CachedOsmandIndexes_P.cpp b/src/CachedOsmandIndexes_P.cpp
+--- a/src/CachedOsmandIndexes_P.cpp
++++ b/src/CachedOsmandIndexes_P.cpp
+@@ -246,12 +246,12 @@
+         mi->offset = (unsigned int) index.offset();
+         mi->name = QString::fromStdString(index.name());
+         mi->area31 = AreaI(index.top(), index.left(), index.bottom(), index.right());
+-        obfInfo->poiSections.push_back(qMove(mi));
+ 
+         if (globalBBox31.isSet())
+             globalBBox31->enlargeToInclude(mi->area31);
+         else
+             globalBBox31 = mi->area31;
++        obfInfo->poiSections.push_back(qMove(mi));
+     }
+ 
+     for (int i = 0; i < found->transportindex_size(); i++)
+@@ -270,12 +270,12 @@
+         stringTable.fileOffset = index.stringtableoffset();
+         stringTable.length = index.stringtablelength();
+         mi->_stringTable = stringTable;
+-        obfInfo->transportSections.push_back(qMove(mi));
+ 
+         if (globalBBox31.isSet())
+             globalBBox31->enlargeToInclude(mi->_area31);
+         else
+             globalBBox31 = mi->_area31;
++        obfInfo->transportSections.push_back(qMove(mi));
+     }
+ 
+     for (int i = 0; i < found->routingindex_size(); i++)

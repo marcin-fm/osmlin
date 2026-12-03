@@ -1,0 +1,72 @@
+#pragma once
+
+#include <QGeoPositionInfo>
+#include <QObject>
+#include <QString>
+#include <QList>
+#include <QtQmlIntegration>
+
+#include <limits>
+
+class QGeoPositionInfoSource;
+
+// MapViewTrackingUtilities / MyLocationButton on Linux.
+class MapLocation : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Provided by the application")
+    Q_PROPERTY(bool following READ following NOTIFY followingChanged FINAL)
+    Q_PROPERTY(QString message READ message NOTIFY messageChanged FINAL)
+    Q_PROPERTY(QGeoCoordinate coordinate READ coordinate NOTIFY fixChanged FINAL)
+    Q_PROPERTY(double displaySpeed READ displaySpeed NOTIFY displaySpeedChanged FINAL)
+
+public:
+    explicit MapLocation(QGeoPositionInfoSource *source = nullptr, QObject *parent = nullptr);
+
+    bool following() const;
+    QString message() const;
+    QGeoPositionInfo fix() const;
+    QGeoCoordinate coordinate() const { return m_fix.coordinate(); }
+    QGeoCoordinate deviceCoordinate() const { return m_deviceFix.coordinate(); }
+    double displaySpeed() const { return m_displaySpeed; }
+    Q_INVOKABLE double averageSpeed(qint64 now) const;
+
+    Q_INVOKABLE void recenter();
+    Q_INVOKABLE bool startUpdates();
+    void unlink();
+    void beginSimulation();
+    void setSimulatedFix(const QGeoPositionInfo &fix);
+    void setEstimatedFix(const QGeoPositionInfo &fix);
+    void clearEstimatedFix();
+    void endSimulation();
+
+signals:
+    void followingChanged();
+    void messageChanged();
+    void fixChanged();
+    void positionForNavigation(const QGeoPositionInfo &fix, bool estimated);
+    void displaySpeedChanged();
+    void deviceFixChanged(const QGeoPositionInfo &fix);
+    void deviceFixProcessed(const QGeoPositionInfo &fix, bool displayed);
+    void centerRequested(const QGeoCoordinate &coordinate, float minimumZoom);
+    void updatesStopped();
+
+private:
+    void connectSource();
+    void acceptFix(const QGeoPositionInfo &fix);
+    void displayFix(const QGeoPositionInfo &fix, bool estimated = false, bool updateNavigation = true);
+    void setMessage(const QString &message);
+
+    QGeoPositionInfoSource *m_source;
+    QGeoPositionInfo m_fix;
+    QGeoPositionInfo m_deviceFix;
+    QString m_message;
+    double m_displaySpeed = std::numeric_limits<double>::quiet_NaN();
+    bool m_following = false;
+    bool m_started = false;
+    bool m_returnPending = false;
+    bool m_simulating = false;
+    bool m_estimated = false;
+    QList<QPair<qint64, double>> m_speedSamples;
+};

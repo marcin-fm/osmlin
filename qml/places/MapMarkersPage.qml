@@ -1,0 +1,531 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls as QQC
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import Osmlin
+
+Kirigami.ScrollablePage {
+    id: page
+    objectName: "markersPage"
+
+    required property MapMarkers markers
+    property Favorites favorites
+    property Tracks tracks
+    property bool canPlanRoute: false
+    property bool canStartFromLocation: false
+    property var planRoute
+    signal markerChosen(point location, string title)
+    signal sortRequested(int order)
+    signal trackSaved(int row)
+    signal closeRequested()
+
+    title: qsTr("Map markers")
+    actions: [
+        Kirigami.Action {
+            objectName: "planMarkerRouteAction"
+            text: qsTr("Plan route")
+            icon.name: "map-globe"
+            visible: page.canPlanRoute
+            enabled: page.markers.hasActive
+            onTriggered: routeDialog.open()
+        },
+        Kirigami.Action {
+            text: qsTr("Back to map")
+            icon.name: "go-previous"
+            onTriggered: page.closeRequested()
+        },
+        Kirigami.Action {
+            objectName: "favoriteMarkerGroupsAction"
+            text: qsTr("Favorite groups")
+            icon.name: "bookmarks"
+            visible: page.favorites !== null
+            onTriggered: groupsDialog.open()
+        },
+        Kirigami.Action {
+            objectName: "waypointMarkerGroupsAction"
+            text: qsTr("Track waypoints")
+            icon.name: "document-multiple"
+            visible: page.markers.waypointTracks.length > 0
+            onTriggered: waypointDialog.open()
+        },
+        Kirigami.Action {
+            objectName: "sortMarkersAction"
+            text: qsTr("Sort by")
+            icon.name: "view-sort-ascending"
+            enabled: page.markers.hasActive
+            onTriggered: sortDialog.open()
+        },
+        Kirigami.Action {
+            objectName: "saveMarkersAsTrackAction"
+            text: qsTr("Save as new track")
+            icon.name: "document-save-as"
+            visible: page.tracks !== null
+            enabled: page.markers.hasActive
+            onTriggered: exportDialog.open()
+        },
+        Kirigami.Action {
+            objectName: "moveAllMarkersToHistoryAction"
+            text: qsTr("Move all to history")
+            icon.name: "view-history"
+            enabled: page.markers.hasActive
+            onTriggered: page.markers.moveActiveToHistory()
+        },
+        Kirigami.Action {
+            objectName: "clearStandaloneMarkerHistoryAction"
+            text: qsTr("Clear standalone marker history")
+            icon.name: "edit-delete"
+            onTriggered: clearHistoryDialog.open()
+        }
+    ]
+
+    header: ColumnLayout {
+        spacing: 0
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: page.markers.error.length > 0
+            text: page.markers.error
+            type: Kirigami.MessageType.Error
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: page.markers.canUndoMoveToHistory
+            text: qsTr("Markers moved to history")
+            actions: Kirigami.Action {
+                objectName: "undoMoveAllMarkersAction"
+                text: qsTr("Undo")
+                onTriggered: page.markers.undoMoveToHistory()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: clearHistoryDialog
+        objectName: "clearStandaloneMarkerHistoryDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Clear standalone marker history?")
+        standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
+        onAccepted: page.markers.clearStandaloneHistory()
+        contentItem: QQC.Label {
+            text: qsTr("Passed standalone markers will be removed. Favorite and track waypoint history will be kept.")
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    QQC.Dialog {
+        id: routeDialog
+        objectName: "planMarkerRouteDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Plan route")
+        standardButtons: QQC.Dialog.Cancel
+        property var choices: []
+        property var selected: []
+        property string error: ""
+
+        onAboutToShow: {
+            choices = page.markers.activeRouteChoices()
+            selected = []
+            fromLocation.checked = false
+            roundTrip.checked = false
+            error = ""
+        }
+
+        Connections {
+            target: page.markers
+            function onModelReset() {
+                if (routeDialog.visible) {
+                    routeDialog.choices = page.markers.activeRouteChoices()
+                    routeDialog.selected = []
+                    routeDialog.error = qsTr("Markers changed. Select them again.")
+                }
+            }
+        }
+
+        contentItem: ColumnLayout {
+            QQC.CheckBox {
+                id: fromLocation
+                objectName: "markerRouteFromLocation"
+                Layout.fillWidth: true
+                visible: page.canStartFromLocation
+                text: qsTr("Start from my location")
+            }
+            QQC.CheckBox {
+                id: roundTrip
+                objectName: "markerRouteRoundTrip"
+                Layout.fillWidth: true
+                text: qsTr("Make a round trip")
+            }
+            QQC.Button {
+                objectName: "markerRouteSelectAll"
+                text: routeDialog.selected.length === routeDialog.choices.length ? qsTr("Deselect all") : qsTr("Select all")
+                enabled: routeDialog.choices.length > 0
+                onClicked: routeDialog.selected = routeDialog.selected.length === routeDialog.choices.length
+                    ? [] : Array.from(routeDialog.choices, (choice, index) => index)
+            }
+            QQC.ScrollView {
+                id: routeChoices
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(routeRows.implicitHeight, page.height / 3)
+                contentWidth: availableWidth
+                Column {
+                    id: routeRows
+                    width: routeChoices.availableWidth
+                    Repeater {
+                        model: routeDialog.choices
+                        QQC.CheckDelegate {
+                            required property int index
+                            required property var modelData
+                            objectName: "markerRouteChoice" + index
+                            width: routeRows.width
+                            text: modelData.name || qsTr("%1, %2")
+                                .arg(modelData.location.y.toFixed(5)).arg(modelData.location.x.toFixed(5))
+                            checked: routeDialog.selected.includes(index)
+                            onToggled: {
+                                const selection = routeDialog.selected
+                                const row = index
+                                routeDialog.selected = checked ? [...selection, row]
+                                    : selection.filter(selectedRow => selectedRow !== row)
+                                routeDialog.error = ""
+                            }
+                        }
+                    }
+                }
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: routeDialog.error.length > 0
+                type: Kirigami.MessageType.Error
+                text: routeDialog.error
+            }
+            QQC.Button {
+                objectName: "navigateThroughMarkers"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Navigate")
+                enabled: routeDialog.selected.length >= (fromLocation.checked ? 1 : 2)
+                onClicked: {
+                    const error = page.planRoute(routeDialog.selected, fromLocation.checked, roundTrip.checked)
+                    if (error.length > 0) {
+                        routeDialog.error = error
+                        return
+                    }
+                    routeDialog.close()
+                    page.closeRequested()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: exportDialog
+        objectName: "saveMarkersAsTrackDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Save as new track")
+        standardButtons: QQC.Dialog.Cancel
+        onAboutToShow: {
+            exportName.text = qsTr("Markers_%1").arg(Qt.formatDate(new Date(), "yyyy-MM-dd"))
+            exportError.visible = false
+        }
+
+        function save() {
+            const row = page.markers.saveAsTrack(exportName.text)
+            if (row < 0) {
+                exportError.visible = true
+                return
+            }
+            close()
+            page.trackSaved(row)
+        }
+
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Save the active markers as GPX waypoints.")
+                wrapMode: Text.WordWrap
+            }
+            QQC.TextField {
+                id: exportName
+                objectName: "markerTrackName"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Track name")
+                onAccepted: if (saveButton.enabled) exportDialog.save()
+            }
+            Kirigami.InlineMessage {
+                id: exportError
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                text: page.tracks?.error || qsTr("Could not save markers.")
+            }
+            QQC.Button {
+                id: saveButton
+                objectName: "saveMarkerTrack"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Save")
+                enabled: exportName.text.trim().length > 0 && page.markers.hasActive
+                onClicked: exportDialog.save()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: sortDialog
+        objectName: "sortMarkersDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Sort active markers")
+        standardButtons: QQC.Dialog.Cancel
+
+        contentItem: ColumnLayout {
+            Repeater {
+                model: [
+                    { label: qsTr("Name"), order: MapMarkers.ByName },
+                    { label: qsTr("Nearest first"), order: MapMarkers.NearestFirst },
+                    { label: qsTr("Farthest first"), order: MapMarkers.FarthestFirst },
+                    { label: qsTr("Newest first"), order: MapMarkers.NewestFirst },
+                    { label: qsTr("Oldest first"), order: MapMarkers.OldestFirst }
+                ]
+                QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "markerSortOption" + modelData.order
+                    Layout.fillWidth: true
+                    text: modelData.label
+                    onClicked: {
+                        page.sortRequested(modelData.order)
+                        sortDialog.close()
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: waypointDialog
+        objectName: "waypointMarkerGroups"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Track waypoints")
+        standardButtons: QQC.Dialog.Cancel
+        property var categories: []
+        property var selected: []
+
+        function loadCategories() {
+            categories = page.markers.waypointCategories(trackPicker.currentText)
+            const saved = page.markers.selectedWaypointCategories(trackPicker.currentText)
+            selected = Array.from(saved.length > 0 ? saved : categories)
+        }
+
+        onAboutToShow: loadCategories()
+
+        contentItem: ColumnLayout {
+            QQC.ComboBox {
+                id: trackPicker
+                Layout.fillWidth: true
+                Accessible.name: qsTr("GPX track")
+                model: page.markers.waypointTracks
+                onCurrentTextChanged: waypointDialog.loadCategories()
+            }
+            QQC.ScrollView {
+                id: waypointScroll
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(waypointRows.implicitHeight, page.height / 2)
+                contentWidth: availableWidth
+                Column {
+                    id: waypointRows
+                    width: waypointScroll.availableWidth
+                    Repeater {
+                        model: waypointDialog.categories
+                        QQC.CheckDelegate {
+                            required property string modelData
+                            objectName: "waypointMarkerCategory"
+                            width: waypointRows.width
+                            text: modelData || qsTr("Waypoints")
+                            checked: waypointDialog.selected.includes(modelData)
+                            onToggled: {
+                                const selection = waypointDialog.selected
+                                waypointDialog.selected = checked ? [...selection, modelData]
+                                    : selection.filter(category => category !== modelData)
+                            }
+                        }
+                    }
+                }
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: page.markers.error.length > 0
+                text: page.markers.error
+                type: Kirigami.MessageType.Error
+            }
+            QQC.Button {
+                objectName: "applyWaypointMarkers"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Apply")
+                enabled: trackPicker.currentIndex >= 0
+                onClicked: {
+                    if (page.markers.setWaypointCategories(trackPicker.currentText, waypointDialog.selected))
+                        waypointDialog.close()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: groupsDialog
+        objectName: "favoriteMarkerGroups"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Favorite groups")
+        standardButtons: QQC.Dialog.Close
+
+        contentItem: ColumnLayout {
+            QQC.ScrollView {
+                id: favoriteScroll
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(groupRows.implicitHeight, page.height / 2)
+                visible: groups.count > 0
+                contentWidth: availableWidth
+
+                Column {
+                    id: groupRows
+                    width: favoriteScroll.availableWidth
+
+                    Repeater {
+                        id: groups
+                        model: page.favorites ? page.favorites.groups : []
+                        QQC.CheckDelegate {
+                            required property string modelData
+                            objectName: "favoriteMarkerGroup"
+                            width: groupRows.width
+                            text: modelData || qsTr("Favorites")
+                            checked: page.markers.favoriteGroups.includes(modelData)
+                            onToggled: {
+                                if (!page.markers.setFavoriteGroupEnabled(modelData, checked))
+                                    checked = Qt.binding(() => page.markers.favoriteGroups.includes(modelData))
+                            }
+                        }
+                    }
+                }
+            }
+            QQC.Label {
+                visible: groups.count === 0
+                text: qsTr("No favorite groups")
+            }
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: page.markers.error.length > 0
+                text: page.markers.error
+                type: Kirigami.MessageType.Error
+            }
+        }
+    }
+
+    ListView {
+        id: list
+        model: page.markers
+        clip: true
+        section.property: "markerPassed"
+        section.delegate: Kirigami.ListSectionHeader {
+            required property string section
+            width: ListView.view.width
+            text: section === "true" ? qsTr("History") : qsTr("Active")
+        }
+
+        delegate: QQC.ItemDelegate {
+            id: entry
+            required property int index
+            required property string markerName
+            required property point markerLocation
+            required property color markerColor
+            required property bool markerPassed
+            required property bool fromFavorite
+            required property string favoriteGroup
+            required property string trackFile
+
+            objectName: "mapMarkerEntry"
+            width: ListView.view.width
+            implicitHeight: Kirigami.Units.gridUnit * 2.5
+            rightPadding: controls.width + Kirigami.Units.largeSpacing
+            text: markerName || qsTr("%1, %2").arg(markerLocation.y.toFixed(5)).arg(markerLocation.x.toFixed(5))
+            onClicked: page.markerChosen(markerLocation, text)
+
+            contentItem: RowLayout {
+                Rectangle {
+                    Layout.preferredWidth: Kirigami.Units.largeSpacing
+                    Layout.preferredHeight: width
+                    radius: width / 2
+                    color: entry.markerColor
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 0
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: entry.text
+                        elide: Text.ElideRight
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        visible: entry.fromFavorite || entry.trackFile.length > 0
+                        text: entry.fromFavorite ? (entry.favoriteGroup || qsTr("Favorites")) : entry.trackFile
+                        font: Kirigami.Theme.smallFont
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            Row {
+                id: controls
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+
+                QQC.ToolButton {
+                    objectName: "toggleMarkerPassed"
+                    width: Kirigami.Units.gridUnit * 2.5
+                    height: width
+                    icon.name: entry.markerPassed ? "edit-undo" : "dialog-ok-apply"
+                    Accessible.name: entry.markerPassed ? qsTr("Restore marker") : qsTr("Mark as passed")
+                    onClicked: page.markers.setPassed(entry.index, !entry.markerPassed)
+                }
+                QQC.ToolButton {
+                    objectName: "markerActions"
+                    width: Kirigami.Units.gridUnit * 2.5
+                    height: width
+                    icon.name: "view-more-symbolic"
+                    Accessible.name: qsTr("Marker actions")
+                    onClicked: markerMenu.open()
+
+                    QQC.Menu {
+                        id: markerMenu
+                        QQC.MenuItem {
+                            text: qsTr("Move to top")
+                            enabled: !entry.markerPassed && entry.index > 0
+                            onTriggered: page.markers.moveToTop(entry.index)
+                        }
+                        QQC.MenuItem {
+                            text: qsTr("Remove")
+                            visible: !entry.fromFavorite && entry.trackFile.length === 0
+                            height: visible ? implicitHeight : 0
+                            onTriggered: page.markers.remove(entry.index)
+                        }
+                    }
+                }
+            }
+        }
+
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
+            visible: list.count === 0
+            text: qsTr("No map markers")
+            explanation: qsTr("Press and hold a location on the map to add a marker.")
+        }
+    }
+}

@@ -1,0 +1,67 @@
+diff --git a/include/OsmAndCore/GpxDocument.h b/include/OsmAndCore/GpxDocument.h
+--- a/include/OsmAndCore/GpxDocument.h
++++ b/include/OsmAndCore/GpxDocument.h
+@@ -225,3 +225,2 @@
+         static QMap<QString, QString> readTextMap(QXmlStreamReader &xmlReader, QString key);
+-        static QMap<QString, Ref<PointsGroup> > mergePointsGroups(QList< Ref<PointsGroup> > &groups, QList< Ref<WptPt> > &points);
+         static QString readText(QXmlStreamReader& xmlReader, QString key);
+@@ -237,3 +236,4 @@
+     public:
++        static QMap<QString, Ref<PointsGroup> > mergePointsGroups(QList< Ref<PointsGroup> > &groups, QList< Ref<WptPt> > &points);
+         GpxDocument();
+         virtual ~GpxDocument();
+diff --git a/src/GpxDocument.cpp b/src/GpxDocument.cpp
+--- a/src/GpxDocument.cpp
++++ b/src/GpxDocument.cpp
+@@ -185,10 +185,12 @@
+     if (!pointsGroups.isEmpty())
+     {
+         auto pointsGroupsExt = std::make_shared<GpxExtensions::GpxExtension>();
+         pointsGroupsExt->name = QStringLiteral("points_groups");
+-        for (auto it = pointsGroups.begin(); it != pointsGroups.end(); ++it)
++        auto groupNames = pointsGroups.keys();
++        groupNames.sort();
++        for (const auto& groupName : groupNames)
+         {
+-            const auto pointsGroup = it.value();
++            const auto pointsGroup = pointsGroups.value(groupName);
+             auto attrsExt = std::make_shared<GpxExtensions::GpxExtension>();
+             attrsExt->name = QStringLiteral("group");
+             attrsExt->attributes["name"] = pointsGroup->name;
+@@ -460,14 +462,25 @@
+     xmlWriter.writeEndElement();
+ }
+ 
++namespace
++{
++    void writeSortedAttributes(const QHash<QString, QString>& attributes, QXmlStreamWriter& xmlWriter)
++    {
++        // GPX bytes are used to detect changes between backup sessions.
++        auto keys = attributes.keys();
++        keys.sort();
++        for (const auto& key : keys)
++            xmlWriter.writeAttribute(key, attributes.value(key));
++    }
++}
++
+ void OsmAnd::GpxDocument::writeExtensions(const QList<Ref<GpxExtension>> &extensions, const QHash<QString, QString> &attributes, QXmlStreamWriter& xmlWriter)
+ {
+     if (extensions.count() == 0)
+         return;
+     // <extensions>
+     xmlWriter.writeStartElement(QStringLiteral("extensions"));
+-    for (const auto attributeEntry : rangeOf(constOf(attributes)))
+-        xmlWriter.writeAttribute(attributeEntry.key(), attributeEntry.value());
++    writeSortedAttributes(attributes, xmlWriter);
+ 
+     for (const auto& subextension : constOf(extensions))
+     {
+@@ -484,7 +497,6 @@
+     // <*>
+     QString extKey(extension->name);
+     xmlWriter.writeStartElement(namesp + extKey.replace(QStringLiteral(":"), QStringLiteral("_-_")));
+-    for (const auto attributeEntry : rangeOf(constOf(extension->attributes)))
+-        xmlWriter.writeAttribute(attributeEntry.key(), attributeEntry.value());
++    writeSortedAttributes(extension->attributes, xmlWriter);
+ 
+     if (!extension->value.isEmpty())

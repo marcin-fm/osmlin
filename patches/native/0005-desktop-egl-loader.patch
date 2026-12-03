@@ -1,0 +1,36 @@
+diff --git a/src/Map/OpenGL/OpenGL2plus/GPUAPI_OpenGL2plus.cpp b/src/Map/OpenGL/OpenGL2plus/GPUAPI_OpenGL2plus.cpp
+--- a/src/Map/OpenGL/OpenGL2plus/GPUAPI_OpenGL2plus.cpp
++++ b/src/Map/OpenGL/OpenGL2plus/GPUAPI_OpenGL2plus.cpp
+@@ -1,6 +1,9 @@
+ #include "GPUAPI_OpenGL2plus.h"
+ 
+ #include <cassert>
++#if defined(OSMAND_TARGET_OS_linux)
++#include <EGL/egl.h>
++#endif
+ 
+ #include "QtExtensions.h"
+ #include "ignore_warnings_on_external_includes.h"
+@@ -90,8 +93,20 @@
+     if (!ok)
+         return false;
+ 
+-    if (glewInit() != GLEW_NO_ERROR)
+-        return false;
++    const auto glewResult = glewInit();
++    if (glewResult != GLEW_OK)
++    {
++#if defined(OSMAND_TARGET_OS_linux)
++        // GL entry points are already loaded when GLEW's optional GLX probe
++        // reports no display. Qt's Wayland desktop-GL context is EGL, not GLX.
++        // Do not mask any other loader error or accept an absent/GLES context.
++        if (glewResult != GLEW_ERROR_NO_GLX_DISPLAY ||
++            eglGetCurrentContext() == EGL_NO_CONTEXT || eglQueryAPI() != EGL_OPENGL_API)
++            return false;
++#else
++        return false;
++#endif
++    }
+     // Silence OpenGL error here, it's inside GLEW, so it's not ours
+     (void)glGetError();
+ 

@@ -1,0 +1,18 @@
+Backport OsmAnd-core c953d8ee6f8f290649daa044ad42811c2dc1e2c3
+("Read postcodes written without city_type in address search (#1211)").
+
+diff --git a/src/Data/ObfAddressSectionReader_P.cpp b/src/Data/ObfAddressSectionReader_P.cpp
+--- a/src/Data/ObfAddressSectionReader_P.cpp
++++ b/src/Data/ObfAddressSectionReader_P.cpp
+@@ -257,6 +257,11 @@ void OsmAnd::ObfAddressSectionReader_P::readCityHeader(
+                 break;
+             case OBF::CityIndex::kNameFieldNumber:
+                 ObfReaderUtilities::readQString(cis, nativeName);
++                if (!outStreetGroup)
++                {
++                    type = ObfAddressStreetGroupSubtype::Postcode;
++                    outStreetGroup.reset(new StreetGroup(section));
++                }
+                 break;
+             case OBF::CityIndex::kNameEnFieldNumber:
+             {

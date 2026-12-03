@@ -1,0 +1,1891 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapViewTest.h"
+#include "mapview/TestSupport.h"
+#include "fixtures/MapDownloadFixtures.h"
+#include "map/MapView.h"
+#include "search/MapSearch.h"
+#include "routing/RouteProvider.h"
+#include "tracks/TrackStartPointFinder.h"
+
+#include <QByteArray>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocale>
+#include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTimeZone>
+#include <QUrlQuery>
+#include <QtTest>
+
+#include <OsmAndCore/GpxDocument.h>
+#include <algorithm>
+#include <cmath>
+
+using namespace MapViewTestSupport;
+
+void MapViewTest::preservesNativeLaneDirectionsInGpx_data()
+{
+    QTest::addColumn<QUrl>("map");
+    QTest::addColumn<QPointF>("start");
+    QTest::addColumn<QPointF>("end");
+    QTest::addColumn<QString>("profile");
+    QTest::addColumn<QString>("expectedTurn");
+
+    const QDir fixtures(QStringLiteral(OSMLIN_LANE_FIXTURES));
+    QFile corpus(fixtures.filePath(QStringLiteral("../test_turn_lanes.json")));
+    QVERIFY2(corpus.open(QIODevice::ReadOnly), qPrintable(corpus.errorString()));
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(corpus.readAll(), &error);
+    QVERIFY2(document.isArray(), qPrintable(error.errorString()));
+    const auto cases = document.array();
+    const auto entry = std::find_if(cases.cbegin(), cases.cend(), [](const QJsonValue &value) {
+        return value.toObject().value(QStringLiteral("testName")).toString()
+            == QStringLiteral("106. Frankfurter Straße Wiesbaden");
+    });
+    QVERIFY2(entry != cases.cend(), "Wiesbaden case missing from the pinned lane corpus");
+    const auto test = (*entry).toObject();
+    const auto params = test.value(QStringLiteral("params")).toObject();
+    QVERIFY(!params.contains(QStringLiteral("ignore")));
+    QVERIFY(!params.contains(QStringLiteral("ignoreNative")));
+    const auto mapPath = fixtures.filePath(params.value(QStringLiteral("map")).toString());
+    QVERIFY2(QFileInfo(mapPath).isFile(), qPrintable(mapPath));
+    const auto coordinate = [&](const QString &field) {
+        const auto point = test.value(field).toObject();
+        return QGeoCoordinate(point.value(QStringLiteral("latitude")).toDouble(qQNaN()),
+                              point.value(QStringLiteral("longitude")).toDouble(qQNaN()));
+    };
+    const auto start = coordinate(QStringLiteral("startPoint"));
+    const auto end = coordinate(QStringLiteral("endPoint"));
+    QVERIFY(start.isValid());
+    QVERIFY(end.isValid());
+    const QUrlQuery query(QUrl(test.value(QStringLiteral("url")).toString()));
+    const auto profile = query.queryItemValue(QStringLiteral("profile"));
+    QCOMPARE(profile, QStringLiteral("car"));
+    const auto expected = test.value(QStringLiteral("expectedResults")).toObject()
+        .value(QStringLiteral("39971314")).toString();
+    QVERIFY(!expected.isEmpty());
+    QTest::newRow("wiesbaden-106") << QUrl::fromLocalFile(mapPath)
+        << QPointF(start.longitude(), start.latitude()) << QPointF(end.longitude(), end.latitude())
+        << profile << expected;
+}
+
+void MapViewTest::preservesNativeLaneDirectionsInGpx()
+{
+    QFETCH(QUrl, map);
+    QFETCH(QPointF, start);
+    QFETCH(QPointF, end);
+    QFETCH(QString, profile);
+    QFETCH(QString, expectedTurn);
+    const auto route = RouteProvider::calculate({map}, start, end, profile);
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+
+    // The exported guidance exposes the complete turn signature, but not the Java test's road ID.
+    const auto verifyLanes = [&](const RouteProvider::Route &candidate) {
+        QStringList signatures;
+        for (const auto &step : candidate.steps) {
+            if (step.lanes.isEmpty())
+                continue;
+            QStringList lanes;
+            for (const auto &lane : step.lanes) {
+                const auto turns = lane.turns.join(QLatin1Char(','));
+                lanes.append(lane.recommended ? QLatin1Char('+') + turns : turns);
+            }
+            const auto signature = step.turn + QLatin1Char(':') + lanes.join(QLatin1Char('|'));
+            signatures.append(step.skipSpeech ? QStringLiteral("[MUTE] ") + signature : signature);
+        }
+        QCOMPARE_EQ(signatures.count(expectedTurn), 1);
+    };
+    verifyLanes(route);
+    QVERIFY(route.gpx);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("wiesbaden.gpx"));
+    QVERIFY(route.gpx->saveTo(path, QStringLiteral("OsmAndRouterV2")));
+    const auto document = OsmAnd::GpxDocument::loadFrom(path);
+    QVERIFY(document);
+    const auto restored = RouteProvider::followTrack({document}, {}, profile);
+    QVERIFY2(restored.error.isEmpty(), qPrintable(restored.error));
+    verifyLanes(restored);
+}
+
+void MapViewTest::previewsRouteWithSimulatedFixes()
+{
+    const QGeoCoordinate start(56.9, 24.15);
+    const auto middle = start.atDistanceAndAzimuth(120, 90);
+    const auto end = middle.atDistanceAndAzimuth(10, 0);
+    const auto point = [](const QGeoCoordinate &coordinate) {
+        return QPointF(coordinate.longitude(), coordinate.latitude());
+    };
+    const auto time = QDateTime::currentDateTimeUtc();
+    RouteSimulation preview;
+    QVERIFY(!preview.next(time).isValid());
+    preview.start({point(start), point(start), point(middle), point(end)});
+    const auto first = preview.next(time);
+    QCOMPARE(first.coordinate(), start);
+    QCOMPARE(first.attribute(QGeoPositionInfo::GroundSpeed), 0);
+    const auto second = preview.next(time.addMSecs(RouteSimulation::intervalMs));
+    QVERIFY(qAbs(second.coordinate().distanceTo(start) - 60) < 0.1);
+    QVERIFY(qAbs(second.attribute(QGeoPositionInfo::Direction) - 90) < 0.1);
+    QVERIFY(qAbs(second.attribute(QGeoPositionInfo::GroundSpeed) - 40) < 0.1);
+    QCOMPARE(second.attribute(QGeoPositionInfo::HorizontalAccuracy), 5);
+    QCOMPARE(preview.next(time).coordinate(), middle);
+    QCOMPARE(preview.next(time).coordinate(), end);
+    QVERIFY(!preview.next(time).isValid());
+
+    preview.start({point(start), point(middle), point(end)}, RouteSimulation::FixedSpeed, 36);
+    QCOMPARE(preview.next(time).coordinate(), start);
+    const auto fixed = preview.next(time);
+    QVERIFY(qAbs(fixed.coordinate().distanceTo(start) - 15) < 0.1);
+    QVERIFY(qAbs(fixed.attribute(QGeoPositionInfo::GroundSpeed) - 10) < 0.1);
+
+    preview.start({point(start), point(start), point(middle), point(end)},
+                  RouteSimulation::Realistic, 50, {1, 8, 3});
+    QCOMPARE(preview.next(time).coordinate(), start);
+    const auto realistic = preview.next(time);
+    QVERIFY(qAbs(realistic.coordinate().distanceTo(start) - 12) < 0.1);
+    QVERIFY(qAbs(realistic.attribute(QGeoPositionInfo::GroundSpeed) - 8) < 0.1);
+
+    // Realistic simulation stops for five further ticks at a traffic signal.
+    preview.start({point(start), point(end)}, RouteSimulation::Realistic, 50, {100}, {1});
+    QCOMPARE(preview.next(time).coordinate(), start);
+    QGeoPositionInfo light;
+    for (int i = 0; i < 10 && light.coordinate() != end; ++i)
+        light = preview.next(time);
+    QCOMPARE(light.coordinate(), end);
+    QCOMPARE(light.attribute(QGeoPositionInfo::GroundSpeed), 0);
+    QVERIFY(!light.hasAttribute(QGeoPositionInfo::Direction));
+    for (int i = 0; i < 5; ++i) {
+        const auto stopped = preview.next(time);
+        QCOMPARE(stopped.coordinate(), end);
+        QCOMPARE(stopped.attribute(QGeoPositionInfo::GroundSpeed), 0);
+    }
+    QVERIFY(!preview.next(time).isValid());
+    preview.start({point(start), point(end)}, RouteSimulation::FastPreview, 50, {}, {1});
+    preview.next(time);
+    QGeoPositionInfo fast;
+    for (int i = 0; i < 10 && fast.coordinate() != end; ++i)
+        fast = preview.next(time);
+    QCOMPARE(fast.coordinate(), end);
+    QVERIFY(!preview.next(time).isValid());
+    preview.start({point(start), point(end)}, RouteSimulation::Realistic, 50, {100}, {1});
+    preview.next(time);
+    for (int i = 0; i < 10; ++i) {
+        if (preview.next(time).coordinate() == end)
+            break;
+    }
+    // Restart clears a pending stop.
+    preview.start({}, RouteSimulation::Realistic);
+    QVERIFY(!preview.next(time).isValid());
+}
+
+void MapViewTest::simulatesNavigationWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF start(24.159547, 56.92607);
+    map->restoreMaps({fixture}, start, 17);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    auto *planner = map->routePlanner();
+    planner->begin();
+    planner->choosePoint(start);
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QVERIFY(!window->grabWindow().isNull());
+    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    tap(item("routeOptions"));
+    QTRY_VERIFY(item("simulateNavigationOption") && item("simulateNavigationOption")->isVisible());
+    waitForLayers(window);
+    tap(item("simulateNavigationOption"));
+    QTRY_VERIFY(map->simulateNavigation());
+    QTRY_VERIFY(item("navigationSimulationMode") && item("navigationSimulationMode")->isVisible());
+    auto *mode = item("navigationSimulationMode");
+    window->grabWindow();
+    tap(mode);
+    QTRY_VERIFY(item("navigationSimulationMode-1") && item("navigationSimulationMode-1")->isVisible());
+    window->grabWindow();
+    tap(item("navigationSimulationMode-1"));
+    QTRY_COMPARE(map->simulationMode(), MapView::FixedSpeed);
+    QTRY_VERIFY(item("navigationSimulationSpeed") && item("navigationSimulationSpeed")->isVisible());
+    QCOMPARE(mode->property("currentValue").toInt(), int(MapView::FixedSpeed));
+    map->setSimulationSpeed(1);
+    QCOMPARE(map->simulationSpeed(), RouteSimulation::minimumSpeedKmh);
+    map->setSimulationSpeed(901);
+    QCOMPARE(map->simulationSpeed(), RouteSimulation::maximumSpeedKmh);
+    map->setSimulationMode(MapView::FastPreview);
+    QTRY_VERIFY(!item("navigationSimulationSpeed")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeRouteOptions")), "trigger"));
+    QTRY_VERIFY(!item("routeOptionsPage"));
+    waitForLayers(window);
+
+    QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible());
+    tap(item("startGuidance"));
+    QTRY_VERIFY(planner->guiding() && location.fix().isValid());
+    QCOMPARE(source->starts, 0);
+    const auto initialFix = location.fix();
+    QTRY_COMPARE(item("startGuidance")->property("text").toString(), QStringLiteral("Stop simulation"));
+    QTRY_VERIFY(location.fix().coordinate() != initialFix.coordinate());
+    saveScreenshot(window, QStringLiteral("phone-navigation-simulation.png"));
+    tap(item("startGuidance"));
+    QTRY_VERIFY(!planner->guiding());
+    QVERIFY(!location.fix().isValid());
+
+    recorder.start();
+    QCOMPARE(recorder.state(), TrackRecorder::Recording);
+    source->report(start, 1);
+    QCOMPARE(recorder.pointCount(), 1);
+    const auto realFix = location.fix();
+    tap(item("startGuidance"));
+    QTRY_VERIFY(planner->guiding() && location.fix() != realFix);
+    const auto simulatedFix = location.fix();
+    source->report({24.15, 56.92}, 8);
+    QCOMPARE(recorder.pointCount(), 2);
+    QCOMPARE(location.fix(), simulatedFix);
+    // Drive the same timeout slot without waiting 1.5 s for each route vertex.
+    for (qsizetype i = 0; i <= 3 * planner->points().size() && planner->guiding(); ++i)
+        QVERIFY(QMetaObject::invokeMethod(map, "advanceSimulation", Qt::DirectConnection));
+    QVERIFY(!planner->guiding());
+    QCOMPARE(planner->guidance(), QStringLiteral("You have arrived."));
+    QCOMPARE(location.fix().timestamp().toSecsSinceEpoch(), 8);
+    QCOMPARE(recorder.pointCount(), 2);
+}
+
+void MapViewTest::findsSpeedAtMatchedRoadEdge()
+{
+    RouteProvider::Route route;
+    route.points = {{0, 0}, {0.005, 0}, {0.010, 0}, {0.015, 0}, {0.020, 0}};
+    route.roads = {{{}, 0, 1, 50.0 / 3.6}, {{}, 1, 2, 30.0 / 3.6}, {{}, 3, 4, 40}};
+    QCOMPARE(route.maximumSpeedAt(-1), 0);
+    QCOMPARE(route.maximumSpeedAt(4), 0);
+
+    RouteProgress progress;
+    progress.reset(route);
+    const QList<double> limits{50.0 / 3.6, 30.0 / 3.6, 0, 40};
+    for (qsizetype edge = 0; edge < limits.size(); ++edge) {
+        const auto middle = (route.points.at(edge) + route.points.at(edge + 1)) / 2;
+        const QGeoPositionInfo fix({middle.y(), middle.x()}, QDateTime::currentDateTimeUtc());
+        const auto update = progress.advance(fix, route, 20);
+        QVERIFY(!update.offRoute);
+        QCOMPARE(update.matchedEdge, edge);
+        QCOMPARE(route.maximumSpeedAt(update.matchedEdge), limits.at(edge));
+    }
+}
+
+void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto fixture = testMap();
+    const QPointF start(24.159547, 56.92607);
+    const QPointF destination(24.169659, 56.923128);
+    map->restoreMaps({fixture}, start, 17);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    auto *planner = map->routePlanner();
+    planner->setSettings(settings);
+    planner->begin();
+    planner->choosePoint(start);
+    planner->choosePoint(destination);
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+
+    const auto route = RouteProvider::calculate({fixture}, start, destination, QStringLiteral("car"));
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+    const auto road = std::find_if(route.roads.cbegin(), route.roads.cend(), [](const auto &span) {
+        return span.maximumSpeed > 0 && span.maximumSpeed != 40;
+    });
+    QVERIFY(road != route.roads.cend());
+    const auto position = (route.points.at(road->first) + route.points.at(road->first + 1)) / 2;
+    const auto limit = QLocale().toString(qRound(road->maximumSpeed * 3.6));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto alert = [planner] {
+        return planner->navigation().value(QStringLiteral("speedLimitAlert")).toString();
+    };
+    const auto signVisible = [&item] {
+        auto *sign = item("navigationSpeedLimit");
+        return sign && sign->isVisible();
+    };
+    QVERIFY(!window->grabWindow().isNull());
+    QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible());
+    tap(item("startGuidance"));
+    QTRY_VERIFY(planner->guiding());
+    QVERIFY(!planner->alwaysShowSpeedLimit());
+    source->report(position, 1, 5, -1, road->maximumSpeed);
+    QTRY_VERIFY(!signVisible());
+    QCOMPARE(alert(), QString());
+    source->report(position, 2, 5, -1, road->maximumSpeed + 3.0 / 3.6);
+    QTRY_COMPARE(alert(), QStringLiteral("warning"));
+    QVERIFY(!signVisible());
+    source->report(position, 3, 5, -1, road->maximumSpeed + 6.0 / 3.6);
+    QTRY_COMPARE(alert(), QStringLiteral("exceeded"));
+    QTRY_VERIFY(signVisible());
+    QCOMPARE(item("navigationSpeedLimit")->property("limit").toString(), limit);
+    saveScreenshot(window, QStringLiteral("phone-speed-limit.png"));
+
+    tap(item("startGuidance"));
+    QTRY_VERIFY(!planner->guiding());
+    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    tap(item("routeOptions"));
+    QTRY_VERIFY(item("alwaysShowSpeedLimitOption") && item("alwaysShowSpeedLimitOption")->isVisible());
+    waitForLayers(window);
+    tap(item("alwaysShowSpeedLimitOption"));
+    QTRY_VERIFY(planner->alwaysShowSpeedLimit());
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeRouteOptions")), "trigger"));
+    QTRY_VERIFY(!item("routeOptionsPage"));
+    waitForLayers(window);
+    tap(item("startGuidance"));
+    QTRY_VERIFY(planner->guiding());
+    source->report(position, 4, 5, -1, -1);
+    QTRY_VERIFY(signVisible());
+    QCOMPARE(alert(), QString());
+    source->report({24.1, 56.9}, 5, 5);
+    QTRY_VERIFY(!signVisible());
+
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QVERIFY(restored.alwaysShowSpeedLimit());
+    restored.setProfile(QStringLiteral("bicycle"));
+    QVERIFY(!restored.alwaysShowSpeedLimit());
+}
+
+void MapViewTest::selectsLinkedRoadSpeedByBearing()
+{
+    const RouteProvider::RoadSpeed road{{{24.16, 56.92}, {24.17, 56.92}}, 350, 50.0 / 3.6, 30.0 / 3.6};
+    QCOMPARE(road.forBearing(5), 50.0 / 3.6);
+    QCOMPARE(road.forBearing(175), 30.0 / 3.6);
+    QCOMPARE(road.forBearing(-1), 50.0 / 3.6);
+    QVERIFY(road.distanceTo({24.165, 56.92}) < 1);
+    QVERIFY(road.distanceTo({24.165, 56.93}) > 70);
+}
+
+void MapViewTest::showsLinkedRoadSpeedOnPhone()
+{
+    const QUrl fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const auto route = RouteProvider::calculate({fixture}, {24.159547, 56.92607}, {24.169659, 56.923128},
+                                                QStringLiteral("car"));
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+    QPointF position;
+    QString expected;
+    for (const auto &span : route.roads) {
+        if (span.maximumSpeed <= 0 || span.maximumSpeed == 40)
+            continue;
+        const auto candidate = (route.points.at(span.first) + route.points.at(span.first + 1)) / 2;
+        const auto road = RouteProvider::nearbyRoadSpeed({fixture}, candidate, QStringLiteral("car"));
+        if (road.forward == span.maximumSpeed && road.distanceTo(candidate) < 10) {
+            position = candidate;
+            expected = QStringLiteral("%1 km/h").arg(QLocale().toString(qRound(span.maximumSpeed * 3.6)));
+            break;
+        }
+    }
+    QVERIFY(!expected.isEmpty());
+
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{fixture}},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    const auto widget = [window] { return sceneItem(window->contentItem(), QStringLiteral("linkedSpeedLimit")); };
+    const auto button = sceneItem(window->contentItem(), QStringLiteral("myLocation"));
+    QVERIFY(button);
+    auto *touch = QTest::createTouchDevice();
+    const auto recenter = [&] {
+        const auto center = sceneCenter(button);
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+    };
+    recenter();
+    QTRY_VERIFY(location.following());
+    source->report(position, 1, 5);
+    QVERIFY(widget() && !widget()->isVisible());
+    map->routePlanner()->setAlwaysShowSpeedLimit(true);
+    QTRY_VERIFY(widget()->isVisible());
+    QCOMPARE(widget()->property("text").toString(), expected);
+    saveScreenshot(window, QStringLiteral("phone-linked-speed-limit.png"));
+
+    source->report(position, 2, 51);
+    QTRY_VERIFY(!widget()->isVisible());
+    source->report(position, 3, 5);
+    QTRY_VERIFY(widget()->isVisible());
+    map->beginGesture({125, 200});
+    map->moveGesture({155, 225});
+    map->endGesture();
+    QTRY_VERIFY(!location.following());
+    QVERIFY(!widget()->isVisible());
+    recenter();
+    QTRY_VERIFY(widget()->isVisible());
+    source->report({24.1, 56.9}, 4, 5);
+    QTRY_VERIFY(!widget()->isVisible());
+}
+
+void MapViewTest::showsSilentTurnLanesDuringGuidance()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath(QStringLiteral("lanes.gpx")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    const QByteArray gpx = R"(<gpx version="1.1" creator="OsmAndRouterV2"
+        xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
+        <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/>
+        <trkpt lat="0" lon="0.01"/><trkpt lat="0" lon="0.02"/><trkpt lat="0.02" lon="0.02"/>
+        <extensions><osmand:route>
+        <osmand:segment startTrkptIdx="1" length="3" segmentTime="60"
+            turnType="C" skipTurn="true" turnLanes="+C,TL,KR|+C|TR|TR"/>
+        <osmand:segment startTrkptIdx="3" length="2" segmentTime="60" turnType="TL"/>
+        </osmand:route></extensions></trkseg></trk></gpx>)";
+    QCOMPARE(file.write(gpx), gpx.size());
+    file.close();
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(file.fileName())));
+
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    QVERIFY(planner->followTrack(&tracks, 0, -1, -1, {}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    waitForLayers(window);
+    auto *guidance = sceneItem(window->contentItem(), QStringLiteral("startGuidance"));
+    QVERIFY(guidance && guidance->isVisible());
+    window->contentItem()->polish();
+    QVERIFY(!window->grabWindow().isNull());
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(guidance);
+    QVERIFY(window->geometry().size().isValid());
+    QVERIFY(QRect(QPoint(), window->size()).contains(position));
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(planner->guiding());
+
+    const auto lanes = [window] { return sceneItem(window->contentItem(), QStringLiteral("navigationLanes")); };
+    QVERIFY(lanes());
+    source->report({0.002, 0}, 1, 10, 90);
+    QTRY_COMPARE(planner->navigation().value(QStringLiteral("turn")).toString(), QStringLiteral("TL"));
+    QVERIFY(!lanes()->isVisible());
+    source->report({0.004, 0}, 2, 10, 90);
+    QTRY_VERIFY(lanes()->isVisible());
+    const auto directions = planner->navigation().value(QStringLiteral("lanes")).toList();
+    QCOMPARE(directions.size(), 4);
+    QCOMPARE(directions.first().toMap().value(QStringLiteral("turns")).toStringList(),
+             QStringList({QStringLiteral("C"), QStringLiteral("TL"), QStringLiteral("KR")}));
+    QCOMPARE(planner->navigation().value(QStringLiteral("turn")).toString(), QStringLiteral("TL"));
+    saveScreenshot(window, QStringLiteral("phone-lane-guidance.png"));
+    source->report({0.012, 0}, 3, 10, 90);
+    QTRY_VERIFY(!lanes()->isVisible());
+    QVERIFY(!planner->navigation().contains(QStringLiteral("lanes")));
+}
+
+void MapViewTest::tracksRouteProgress()
+{
+    RouteProvider::Route route{
+        {{0, 0}, {0.003, 0}, {0.003, 0.003}},
+        {{{0, 0}, QStringLiteral("Head east"), 334, 0},
+         {{0.003, 0}, QStringLiteral("Turn left"), 334, 1}}};
+    route.stopIndices = {1};
+    route.edgeTimes = {60, 300};
+    RouteProgress progress;
+    progress.reset(route);
+    auto fix = [](double lon, double lat, double bearing) {
+        QGeoPositionInfo result({lat, lon}, QDateTime::currentDateTimeUtc());
+        result.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+        result.setAttribute(QGeoPositionInfo::Direction, bearing);
+        return result;
+    };
+    const auto start = progress.advance(fix(0.001, 0, 90), route, 12);
+    QCOMPARE(start.instruction, QStringLiteral("Turn left"));
+    QVERIFY(start.nextTurn > 210 && start.nextTurn < 230);
+    QVERIFY(start.remaining > 550 && start.remaining < 570);
+    QVERIFY(std::abs(start.remainingSeconds - 340) < 1);
+    QCOMPARE(start.passedStops, 0);
+    QVERIFY(progress.advance(fix(0.001, -0.003, 90), route, 12).offRoute);
+    progress.reset(route);
+    QVERIFY(!progress.advance(fix(0.001, -0.0005, 90), route, 12).offRoute);
+    progress.reset(route);
+    QVERIFY(progress.advance(fix(0.001, -0.0005, 90), route, 12, 50).offRoute);
+    progress.reset(route);
+    QVERIFY(!progress.advance(fix(0.001, -0.0005, 90), route, 12, 100).offRoute);
+    progress.reset(route);
+    progress.advance(fix(0.001, 0, 90), route, 12);
+    const auto afterTurn = progress.advance(fix(0.003, 0.001, 0), route, 12);
+    QVERIFY(afterTurn.instruction.isEmpty());
+    QVERIFY(!afterTurn.offRoute);
+    QVERIFY(!afterTurn.arrived);
+    QVERIFY(afterTurn.remaining > 210 && afterTurn.remaining < 230);
+    QVERIFY(std::abs(afterTurn.remainingSeconds - 200) < 1);
+    QCOMPARE(afterTurn.passedStops, 1);
+    QVERIFY(progress.advance(fix(0.003, 0.00295, 0), route, 12).arrived);
+
+    // Exercise the planner transitions, not just the geometry counter.
+    RoutePlanner planner;
+    planner.m_route = route;
+    planner.m_stops = {{0.003, 0}};
+    planner.m_destinationSet = true;
+    planner.m_state = RoutePlanner::Ready;
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    QSignalSpy stopped(&planner, &RoutePlanner::stopSpeaking);
+    planner.startGuidance();
+    planner.updatePosition(fix(0.003, 0.001, 0));
+    QCOMPARE(speech.count(), 1);
+    QCOMPARE(speech.last().first().toString(), QStringLiteral("Intermediate destination reached."));
+    QVERIFY(planner.guiding());
+    QVERIFY(planner.stops().isEmpty());
+    QCOMPARE(planner.nextTarget(), QGeoCoordinate(0, 0)); // Destination not supplied by this fixture.
+    planner.updatePosition(fix(0.003, 0.0011, 0));
+    QCOMPARE(speech.count(), 2);
+    QVERIFY(speech.last().first().toString().startsWith(QStringLiteral("Destination in ")));
+    planner.updatePosition(fix(0.003, 0.00295, 0));
+    QCOMPARE(speech.count(), 3);
+    QCOMPARE(speech.last().first().toString(), QStringLiteral("You have arrived."));
+    QCOMPARE(stopped.count(), 2); // Start and destination; no stop after arrival speech.
+    planner.updatePosition(fix(0.003, 0.00295, 0));
+    QCOMPARE(speech.count(), 3);
+    planner.finishArrival();
+    QCOMPARE(speech.count(), 3);
+
+    RoutePlanner muted;
+    muted.m_route = route;
+    muted.m_stops = {{0.003, 0}};
+    muted.m_destinationSet = true;
+    muted.m_state = RoutePlanner::Ready;
+    muted.setVoiceMuted(true);
+    QSignalSpy mutedSpeech(&muted, &RoutePlanner::speak);
+    muted.startGuidance();
+    muted.updatePosition(fix(0.003, 0.001, 0));
+    muted.updatePosition(fix(0.003, 0.00295, 0));
+    QCOMPARE(mutedSpeech.count(), 0);
+    QVERIFY(!muted.guiding());
+
+    RoutePlanner disabled;
+    disabled.m_route = route;
+    disabled.m_stops = {{0.003, 0}};
+    disabled.m_destinationSet = true;
+    disabled.m_state = RoutePlanner::Ready;
+    disabled.setVoiceProvider(QStringLiteral("disabled"));
+    QSignalSpy disabledSpeech(&disabled, &RoutePlanner::speak);
+    disabled.startGuidance();
+    disabled.updatePosition(fix(0.003, 0.001, 0));
+    disabled.updatePosition(fix(0.003, 0.00295, 0));
+    QCOMPARE(disabledSpeech.count(), 0);
+    QVERIFY(disabled.arrivalPending());
+}
+
+void MapViewTest::advisesTurnAroundAfterSustainedWrongDirection()
+{
+    RoutePlanner planner;
+    planner.setOffRouteRecalculation(false);
+    planner.setWrongDirectionRecalculation(false);
+    planner.m_route.points = {{0, 0}, {0, 0.02}};
+    planner.m_state = RoutePlanner::Ready;
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    planner.startGuidance();
+
+    const auto report = [&](int seconds, double direction) {
+        QGeoPositionInfo fix({0.005, 0}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+        fix.setAttribute(QGeoPositionInfo::Direction, direction);
+        planner.updatePosition(fix);
+    };
+    const auto turnAround = QStringLiteral("Make a U-turn when possible.");
+    report(1, 180);
+    report(11, 180);
+    QVERIFY(speech.isEmpty());
+    report(12, 180);
+    QCOMPARE(speech.count(), 1);
+    QCOMPARE(speech.takeFirst().first().toString(), turnAround);
+    report(13, 180);
+    QVERIFY(speech.isEmpty());
+
+    report(14, 0);
+    QVERIFY(planner.guidance() != turnAround);
+    speech.clear();
+    report(15, 180);
+    report(21, 100);
+    report(22, 180);
+    report(32, 180);
+    QVERIFY(speech.isEmpty());
+    report(33, 180);
+    QCOMPARE(speech.count(), 1);
+    QCOMPARE(speech.takeFirst().first().toString(), turnAround);
+}
+
+void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
+{
+    RoutePlanner planner;
+    planner.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.002}, {0, 0.004}};
+    planner.m_route.alarms = {{RouteProvider::AlarmType::Tunnel, 1, 2}};
+    planner.m_route.roads = {{{}, 1, 2, 10}};
+    planner.m_state = RoutePlanner::Ready;
+    planner.startGuidance();
+
+    QGeoPositionInfo fix({0.0011, 0, 25}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC));
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 18);
+    fix.setAttribute(QGeoPositionInfo::Direction, 0);
+    planner.updatePosition(fix);
+    QVERIFY(!planner.estimateTunnelPosition(1999).isValid());
+    const auto estimate = planner.estimateTunnelPosition(2000);
+    QVERIFY(estimate.isValid());
+    QCOMPARE(estimate.attribute(QGeoPositionInfo::GroundSpeed), 10.0);
+    QCOMPARE(estimate.coordinate().altitude(), 25.0);
+    QVERIFY(std::abs(estimate.coordinate().distanceTo(fix.coordinate()) - 20) < 0.1);
+    QVERIFY(!planner.estimateTunnelPosition(21'000).isValid());
+    planner.updatePosition(estimate, true);
+    QVERIFY(planner.progressForFix(estimate));
+    QCOMPARE(planner.estimateTunnelPosition(2000), estimate);
+
+    MapView map;
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    map.setLocation(&location);
+    auto *navigation = map.routePlanner();
+    navigation->m_route = planner.m_route;
+    navigation->m_state = RoutePlanner::Ready;
+    QSignalSpy recordedFixes(&location, &MapLocation::deviceFixProcessed);
+    QSignalSpy navigableFixes(&location, &MapLocation::positionForNavigation);
+    navigation->startGuidance();
+    source->report({0, 0.0011}, 1, 10, 0, 18);
+    QTRY_VERIFY_WITH_TIMEOUT(navigableFixes.size() >= 2, 3500);
+    QVERIFY(navigableFixes.last().at(1).toBool());
+    QCOMPARE(recordedFixes.size(), 1);
+    QCOMPARE(location.deviceCoordinate().latitude(), 0.0011);
+    QVERIFY(location.coordinate().latitude() > 0.0011);
+
+    source->report({0, 0.0029}, 3, 10, 0, 18);
+    QCOMPARE(recordedFixes.size(), 2);
+    QVERIFY(!navigableFixes.last().at(1).toBool());
+    QCOMPARE(location.coordinate(), location.deviceCoordinate());
+    navigation->stopGuidance();
+    QVERIFY(!navigation->estimateTunnelPosition(2000).isValid());
+}
+
+void MapViewTest::timesSpokenManeuvers()
+{
+    using Prompt = RouteAnnouncements;
+    const auto car = QStringLiteral("car");
+    const auto bicycle = QStringLiteral("bicycle");
+    const auto pedestrian = QStringLiteral("pedestrian");
+    RouteAnnouncements voice;
+    QCOMPARE(voice.update(0, 1700, 12.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(0, 1550, 12.5, car, false), Prompt::Continue);
+    QCOMPARE(voice.update(0, 1400, 12.5, car, false), Prompt::Prepare);
+    QCOMPARE(voice.update(0, 1350, 12.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(0, 500, 25, car, false), Prompt::Approach);
+    QCOMPARE(voice.update(0, 170, 12.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(0, 50, 2.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(0, 15, 2.5, car, false), Prompt::Now);
+    QCOMPARE(voice.update(0, 8, 2.5, car, false), Prompt::None);
+    QCOMPARE(voice.update(1, 1200, 12.5, car, true), Prompt::None);
+    QCOMPARE(voice.update(1, 210, 12.5, car, true), Prompt::Approach);
+
+    voice.reset();
+    QCOMPARE(voice.update(0, 300, 2.77, bicycle, false), Prompt::Prepare);
+    QCOMPARE(voice.update(0, 45, 2.77, bicycle, false), Prompt::Approach);
+    QCOMPARE(voice.update(0, 12, 2.77, bicycle, false), Prompt::Now);
+
+    voice.reset();
+    QCOMPARE(voice.update(0, 113, 1.11, pedestrian, false), Prompt::None);
+    QCOMPARE(voice.update(0, 15, 1.11, pedestrian, false), Prompt::None);
+    QCOMPARE(voice.update(0, 10, 1.11, pedestrian, false), Prompt::Now);
+
+    QVERIFY(Prompt::includesFollowingTurn(Prompt::Now, 187, 25, car));
+    QVERIFY(!Prompt::includesFollowingTurn(Prompt::Now, 188, 25, car));
+    QVERIFY(Prompt::includesFollowingTurn(Prompt::Approach, 374, 25, car));
+    QVERIFY(!Prompt::includesFollowingTurn(Prompt::Approach, 374, 12.5, car));
+    QVERIFY(!Prompt::includesFollowingTurn(Prompt::Prepare, 1, 25, car));
+}
+
+void MapViewTest::measuresDistanceToFollowingTurn()
+{
+    RouteProvider::Route route;
+    route.points = {{0, 0}, {0.003, 0}, {0.003, 0.001}, {0.003, 0.003}, {0.001, 0.003}};
+    route.steps = {
+        {{0.003, 0}, QStringLiteral("Turn left"), 0, 1},
+        {{0.003, 0}, QStringLiteral("Duplicate turn"), 0, 1},
+        {{0.003, 0.001}, QStringLiteral("Keep straight"), 0, 2},
+        {{0.003, 0.003}, QStringLiteral("Turn left again"), 0, 3}
+    };
+    route.steps[2].skipSpeech = true;
+    RouteProgress progress;
+    progress.reset(route);
+    auto fix = [](double lon, double lat) {
+        return QGeoPositionInfo({lat, lon}, QDateTime::currentDateTimeUtc());
+    };
+
+    const auto first = progress.advance(fix(0.001, 0), route, 12);
+    QCOMPARE(first.spokenStep, 0);
+    QCOMPARE(first.followingStep, 3);
+    QVERIFY(first.followingDistance > 330 && first.followingDistance < 340);
+    const auto second = progress.advance(fix(0.003, 0.002), route, 12);
+    QCOMPARE(second.spokenStep, 3);
+    QCOMPARE(second.followingStep, -1);
+    QCOMPARE(second.followingDistance, 0);
+}
+
+void MapViewTest::spokenStreetNames()
+{
+    QTemporaryDir voiceDir;
+    QVERIFY(voiceDir.isValid());
+    QSettings voiceSettings(voiceDir.filePath(QStringLiteral("voice.ini")), QSettings::IniFormat);
+    RoutePlanner voicePlanner;
+    voicePlanner.setSettings(voiceSettings);
+    voicePlanner.setAvailableVoiceEngines({QStringLiteral("mock")});
+    QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("auto"));
+    voicePlanner.setVoiceMuted(true);
+    voicePlanner.setVoiceProvider(QStringLiteral("disabled"));
+    QVERIFY(voicePlanner.voiceMuted());
+    voicePlanner.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("auto"));
+    voicePlanner.setVoiceProvider(QStringLiteral("mock"));
+    voicePlanner.setVoiceProvider(QStringLiteral("unknown"));
+    QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("mock"));
+    RoutePlanner voiceRestored;
+    voiceRestored.setSettings(voiceSettings);
+    QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("disabled"));
+    QVERIFY(voiceRestored.voiceMuted());
+    voiceRestored.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("mock"));
+    QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("value")).toString(),
+             QStringLiteral("mock"));
+    QCOMPARE(RouteAnnouncements::spokenStreet(QStringLiteral("SR-12"), QStringLiteral("Main Dr."),
+                                               QStringLiteral("en_US")),
+             QStringLiteral("S R 12; Main Dr"));
+    QCOMPARE(RouteAnnouncements::spokenStreet(QString(), QStringLiteral("Straße/West"),
+                                               QStringLiteral("en")),
+             QStringLiteral("Strasse, West"));
+    QCOMPARE(RouteAnnouncements::spokenStreet(QStringLiteral("St 5"), QStringLiteral("Straße"),
+                                               QStringLiteral("de")),
+             QStringLiteral("S T 5, Straße"));
+    QVERIFY(RouteAnnouncements::spokenStreet({}, {}, QStringLiteral("en")).isEmpty());
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    QVERIFY(planner.speakStreetNames());
+    planner.setSpeakStreetNames(false);
+    planner.setProfile(QStringLiteral("bicycle"));
+    QVERIFY(planner.speakStreetNames());
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QVERIFY(!restored.speakStreetNames());
+    restored.setProfile(QStringLiteral("bicycle"));
+    QVERIFY(restored.speakStreetNames());
+}
+
+void MapViewTest::speaksNamedRouteTurns()
+{
+    RoutePlanner planner;
+    planner.m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
+         QStringLiteral("Main Street"), QStringLiteral("A12")}
+    };
+    planner.m_progress.reset(planner.m_route);
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    fix.setAttribute(QGeoPositionInfo::Direction, 90);
+    auto progress = planner.m_progress.advance(fix, planner.m_route, 12);
+    QCOMPARE(progress.spokenStep, 0);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    const auto spoken = speech.takeFirst().first().toString();
+    QVERIFY(spoken.contains(QStringLiteral("Turn left")));
+    QVERIFY(spoken.contains(QStringLiteral("A12")));
+    QVERIFY(spoken.contains(QStringLiteral("Main Street")));
+
+    planner.m_announcements.reset();
+    planner.setSpeakStreetNames(false);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    const auto withoutStreet = speech.takeFirst().first().toString();
+    QVERIFY(withoutStreet.contains(QStringLiteral("Turn left")));
+    QVERIFY(!withoutStreet.contains(QStringLiteral("Main Street")));
+    QVERIFY(!withoutStreet.contains(QStringLiteral("A12")));
+
+    planner.m_announcements.reset();
+    planner.setSpeakStreetNames(true);
+    planner.setVoiceMuted(true);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+}
+
+void MapViewTest::speaksRouteWarnings()
+{
+    RouteAnnouncements speeding;
+    QVERIFY(!speeding.speedingWarningDue(0));
+    QVERIFY(!speeding.speedingWarningDue(5'000));
+    QVERIFY(speeding.speedingWarningDue(5'001));
+    QVERIFY(!speeding.speedingWarningDue(125'001));
+    QVERIFY(!speeding.speedingWarningDue(125'002));
+    QVERIFY(!speeding.speedingWarningDue(155'003));
+    QVERIFY(!speeding.speedingWarningDue(155'004));
+    QVERIFY(speeding.speedingWarningDue(160'005));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("warnings.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    const int routeEvents = RoutePlanner::RouteRecalculation | RoutePlanner::RouteDeviation;
+    QCOMPARE(planner.spokenWarnings(), RoutePlanner::TrafficWarnings | routeEvents);
+    using enum RouteProvider::AlarmType;
+    planner.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.0015, 0}, {0.005, 0}};
+    planner.m_route.alarms = {{Stop, 1, 1}, {SpeedCamera, 2, 2}, {Tunnel, 3, 4}};
+    planner.m_progress.reset(planner.m_route);
+
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    QGeoPositionInfo fix({0, 0}, QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
+    const auto progress = planner.m_progress.advance(fix, planner.m_route, 12);
+    planner.announceWarnings(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(Stop)));
+    planner.announceWarnings(progress, fix);
+    QVERIFY(speech.isEmpty());
+
+    planner.setSpokenWarning(RoutePlanner::Cameras, true);
+    planner.setSpokenWarning(RoutePlanner::TrafficWarnings, false);
+    planner.setSpokenWarning(RoutePlanner::Tunnels, true);
+    planner.resetRouteWarnings();
+    planner.announceWarnings(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(SpeedCamera)));
+
+    planner.setVoiceMuted(true);
+    planner.announceWarnings(progress, fix);
+    QVERIFY(speech.isEmpty());
+
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QCOMPARE(restored.spokenWarnings(), RoutePlanner::Cameras | RoutePlanner::Tunnels | routeEvents);
+    restored.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(restored.spokenWarnings(), RoutePlanner::TrafficWarnings | routeEvents);
+
+    // Speed tolerance is in km/h, is profile-specific, and uses a strict threshold.
+    planner.setProfile(QStringLiteral("car"));
+    planner.setSpeedLimitTolerance(10);
+    QCOMPARE(planner.speedLimitTolerance(), 10.0);
+    planner.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(planner.speedLimitTolerance(), 5.0);
+    planner.setSpeedLimitTolerance(-100);
+    QCOMPARE(planner.speedLimitTolerance(), planner.minimumSpeedLimitTolerance());
+    RoutePlanner toleranceRestored;
+    toleranceRestored.setSettings(settings);
+    toleranceRestored.setProfile(QStringLiteral("car"));
+    QCOMPARE(toleranceRestored.speedLimitTolerance(), 10.0);
+    toleranceRestored.setProfile(QStringLiteral("bicycle"));
+    QCOMPARE(toleranceRestored.speedLimitTolerance(), planner.minimumSpeedLimitTolerance());
+    toleranceRestored.setProfile(QStringLiteral("car"));
+    QVERIFY(toleranceRestored.voiceMuted());
+    toleranceRestored.setVoiceMuted(false);
+    toleranceRestored.setSpokenWarning(RoutePlanner::SpeedLimit, true);
+    toleranceRestored.m_route.points = {{0, 0}, {0.01, 0}};
+    toleranceRestored.m_route.roads = {{ {}, 0, 1, 10.0 }};
+    toleranceRestored.m_progress.reset(toleranceRestored.m_route);
+    QSignalSpy speedSpeech(&toleranceRestored, &RoutePlanner::speak);
+    QGeoPositionInfo speedFix({0, 0}, QDateTime::fromMSecsSinceEpoch(1000, QTimeZone::UTC));
+    speedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 10.0 + 10.0 / 3.6);
+    const auto speedProgress = toleranceRestored.m_progress.advance(speedFix, toleranceRestored.m_route, 12);
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    speedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(7001, QTimeZone::UTC));
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    QVERIFY(speedSpeech.isEmpty());
+    speedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 13);
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    speedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(12002, QTimeZone::UTC));
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    QCOMPARE(speedSpeech.count(), 1);
+    toleranceRestored.announceWarnings(speedProgress, speedFix);
+    QCOMPARE(speedSpeech.count(), 1);
+
+    // All alarms reached in the same fix are announced together, not lost
+    // when the next position jumps beyond the remaining alarm.
+    planner.setProfile(QStringLiteral("car"));
+    planner.setVoiceMuted(false);
+    planner.setSpokenWarning(RoutePlanner::TrafficWarnings, true);
+    planner.m_route.alarms = {{Stop, 1, 1}, {SpeedCamera, 2, 2}, {Tunnel, 3, 4}};
+    planner.resetRouteWarnings();
+    planner.announceWarnings(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    const auto combined = speech.takeFirst().first().toString();
+    QVERIFY(combined.contains(RouteProvider::alarmName(Stop)));
+    QVERIFY(combined.contains(RouteProvider::alarmName(SpeedCamera)));
+    QVERIFY(combined.contains(RouteProvider::alarmName(Tunnel)));
+    planner.announceWarnings(progress, fix);
+    QVERIFY(speech.isEmpty());
+
+    // Invalid native alarm boundaries must not prevent later valid warnings.
+    planner.m_route.alarms = {{Hazard, -1, 1}, {Hazard, 2, 99}, {Stop, 1, 1}};
+    planner.resetRouteWarnings();
+    planner.announceWarnings(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(Stop)));
+
+    // Close hazards of the same kind are deduplicated; a different kind is not.
+    planner.m_route.alarms = {{Hazard, 1, 1}, {Hazard, 2, 2}, {TrafficCalming, 2, 2}};
+    planner.resetRouteWarnings();
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 40);
+    planner.announceWarnings(progress, fix);
+    QCOMPARE(speech.count(), 1);
+    const auto closeWarnings = speech.takeFirst().first().toString();
+    QCOMPARE(closeWarnings.count(RouteProvider::alarmName(Hazard)), 1);
+    QVERIFY(closeWarnings.contains(RouteProvider::alarmName(TrafficCalming)));
+    planner.announceWarnings(progress, fix);
+    QVERIFY(speech.isEmpty());
+}
+
+void MapViewTest::speaksRouteChanges()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("navigation/spokenWarnings/car"), int(RoutePlanner::Cameras));
+
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setProfile(QStringLiteral("car"));
+    planner.setOffRouteRecalculation(false);
+    planner.m_route.points = {{0, 0}, {0.01, 0}};
+    planner.m_route.distance = 1112;
+    planner.m_route.duration = 90;
+    planner.m_state = RoutePlanner::Ready;
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    planner.startGuidance();
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.takeFirst().first().toString().startsWith(QStringLiteral("Route calculated.")));
+
+    const auto report = [&](double latitude, int seconds) {
+        planner.updatePosition({{latitude, 0.001}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC)});
+    };
+    report(0.01, 1);
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("off route.")));
+    report(0.01, 61);
+    QVERIFY(speech.isEmpty());
+    report(0.01, 62);
+    QCOMPARE(speech.count(), 1);
+    speech.clear();
+    report(0, 63);
+    QVERIFY(!speech.isEmpty());
+    QCOMPARE(speech.takeFirst().first().toString(), QStringLiteral("You are back on the route."));
+    speech.clear();
+    report(0.01, 64);
+    QCOMPARE(speech.count(), 1);
+    speech.clear();
+
+    auto route = planner.m_route;
+    route.points = {{0, 0.01}, {0.01, 0.01}};
+    planner.m_latestFix = {{0.01, 0}, QDateTime::fromSecsSinceEpoch(64, QTimeZone::UTC)};
+    planner.finishReroute(route);
+    QVERIFY(!speech.isEmpty());
+    QVERIFY(speech.first().first().toString().startsWith(QStringLiteral("Route recalculated.")));
+    speech.clear();
+    planner.setSpokenWarning(RoutePlanner::RouteRecalculation, false);
+    planner.setSpokenWarning(RoutePlanner::RouteDeviation, false);
+    planner.finishReroute(route);
+    report(0.01, 65);
+    QVERIFY(speech.isEmpty());
+
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    restored.setProfile(QStringLiteral("car"));
+    QCOMPARE(restored.spokenWarnings(), int(RoutePlanner::Cameras));
+}
+
+void MapViewTest::spacesRecalculationAnnouncements()
+{
+    RoutePlanner planner;
+    planner.setOffRouteRecalculation(false);
+    planner.setWrongDirectionRecalculation(false);
+    planner.setSpokenWarning(RoutePlanner::RouteDeviation, false);
+    planner.m_route.points = {{0, 0}, {0, 0.02}};
+    planner.m_route.distance = 2224;
+    planner.m_route.duration = 180;
+    planner.m_state = RoutePlanner::Ready;
+    planner.startGuidance();
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    const auto position = [](int seconds, double direction) {
+        QGeoPositionInfo fix({0.005, 0}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::Direction, direction);
+        return fix;
+    };
+    const auto reroute = [&](int seconds, double direction) {
+        planner.m_latestFix = position(seconds, direction);
+        planner.finishReroute(planner.m_route);
+    };
+
+    reroute(100, 180);
+    reroute(115, 180);
+    QVERIFY(speech.isEmpty());
+    reroute(116, 180);
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.first().first().toString().startsWith(QStringLiteral("Route recalculated.")));
+    reroute(120, 0);
+    QCOMPARE(speech.count(), 1);
+    reroute(121, 0);
+    QCOMPARE(speech.count(), 2);
+    reroute(126, 0);
+    QCOMPARE(speech.count(), 2);
+    planner.updatePosition(position(135, 0));
+    reroute(137, 0);
+    QCOMPARE(speech.count(), 3);
+}
+
+void MapViewTest::announcesTrackTurns()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile source(directory.filePath(QStringLiteral("corner.gpx")));
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.003"/>
+        <trkpt lat="0.003" lon="0.003"/></trkseg></trk></gpx>)";
+    QCOMPARE(source.write(gpx), gpx.size());
+    source.close();
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    QVERIFY(planner.followTrack(&tracks, 0, -1, -1, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    QSignalSpy stops(&planner, &RoutePlanner::stopSpeaking);
+    const auto report = [&](double longitude, double latitude, int time) {
+        QGeoPositionInfo fix({latitude, longitude}, QDateTime::fromSecsSinceEpoch(time, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+        fix.setAttribute(QGeoPositionInfo::Direction, latitude == 0 ? 90 : 0);
+        planner.updatePosition(fix);
+    };
+    planner.startGuidance();
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.takeFirst().first().toString().startsWith(QStringLiteral("Route calculated.")));
+    report(0.001, 0, 1);
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.first().first().toString().contains(QStringLiteral("Turn left")));
+    QCOMPARE(planner.navigation().value(QStringLiteral("turn")).toString(), QStringLiteral("TL"));
+    QVERIFY(!planner.navigation().contains(QStringLiteral("streetName")));
+    QVERIFY(!planner.navigation().value(QStringLiteral("arrival")).toString().isEmpty());
+    planner.setShowArrivalTime(false);
+    report(0.0011, 0, 2);
+    QCOMPARE(speech.count(), 1);
+    planner.setVoiceMuted(true);
+    QCOMPARE(stops.count(), 2);
+    report(0.0025, 0, 3);
+    QCOMPARE(speech.count(), 1);
+
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QVERIFY(restored.voiceMuted());
+    QVERIFY(!restored.showArrivalTime());
+    restored.setProfile(QStringLiteral("bicycle"));
+    QVERIFY(!restored.voiceMuted());
+    QVERIFY(restored.showArrivalTime());
+
+    planner.setVoiceMuted(false);
+    report(0.003, 0.001, 4);
+    report(0.003, 0.00295, 5);
+    QVERIFY(!planner.guiding());
+    QVERIFY(planner.navigation().isEmpty());
+    QVERIFY(planner.arrivalPending());
+    QCOMPARE(speech.last().first().toString(), QStringLiteral("You have arrived."));
+    planner.continueAfterArrival();
+    QVERIFY(!planner.arrivalPending());
+    planner.startGuidance();
+    report(0.003, 0.00295, 6);
+    QVERIFY(planner.arrivalPending());
+    planner.recalculateAfterArrival();
+    QTRY_VERIFY(planner.guiding());
+    report(0.003, 0.00295, 7);
+    QVERIFY(planner.arrivalPending());
+    planner.finishArrival();
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+}
+
+void MapViewTest::resumesActiveNavigation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
+    const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    {
+        RoutePlanner planner;
+        planner.setSettings(settings);
+        planner.setProfile(RouteProvider::aircraftProfile);
+        planner.beginTo({0.02, 0.01}, fix);
+        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+        planner.startGuidance();
+        QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+    }
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    restored.restoreNavigation(nullptr, {});
+    QVERIFY(!restored.guiding());
+    QVERIFY(restored.resumePending());
+    QVERIFY(!restored.resumeProblem().isEmpty());
+    restored.restoreNavigation(nullptr, fix);
+    QTRY_VERIFY(restored.guiding());
+    QCOMPARE(restored.profile(), RouteProvider::aircraftProfile);
+    QCOMPARE(restored.nextTarget(), QGeoCoordinate(0.01, 0.02));
+    restored.stopGuidance();
+    QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+    RoutePlanner stopped;
+    stopped.setSettings(settings);
+    stopped.restoreNavigation(nullptr, fix);
+    QVERIFY(!stopped.guiding());
+
+    // A normal route keeps its destination available for the arrival actions.
+    restored.startGuidance();
+    const QGeoPositionInfo arrival(QGeoCoordinate(0.01, 0.01995), QDateTime::currentDateTimeUtc());
+    restored.updatePosition(arrival);
+    QVERIFY(!restored.guiding());
+    QVERIFY(restored.arrivalPending());
+    restored.continueAfterArrival();
+    QVERIFY(!restored.arrivalPending());
+    QCOMPARE(restored.state(), RoutePlanner::Ready);
+    restored.recalculateAfterArrival(); // No pending confirmation: no action.
+    QCOMPARE(restored.state(), RoutePlanner::Ready);
+    restored.startGuidance();
+    restored.updatePosition(arrival);
+    QVERIFY(restored.arrivalPending());
+    restored.finishArrival();
+    QCOMPARE(restored.state(), RoutePlanner::Idle);
+    QVERIFY(!restored.arrivalPending());
+
+    // Recalculation always resumes, including after a prior paused restore.
+    restored.beginTo({0.02, 0.01}, fix);
+    QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
+    restored.startGuidance();
+    restored.updatePosition(arrival);
+    QVERIFY(restored.arrivalPending());
+    restored.m_restorePaused = true;
+    restored.recalculateAfterArrival();
+    QTRY_VERIFY(restored.guiding());
+    QVERIFY(!restored.guidancePaused());
+    restored.updatePosition(arrival);
+    QVERIFY(restored.arrivalPending());
+    restored.recalculateAfterArrival();
+    restored.clear();
+    restored.m_worker.waitForFinished();
+    QCoreApplication::processEvents();
+    QCOMPARE(restored.state(), RoutePlanner::Idle);
+    QVERIFY(!restored.guiding());
+    QVERIFY(!restored.arrivalPending());
+    QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+}
+
+void MapViewTest::savedNavigationTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
+                                  {QStringLiteral("destination"), QPointF(0.02, 0.01)},
+                                  {QStringLiteral("paused"), true}});
+    planner->setSettings(settings);
+    planner->restoreNavigation(nullptr, {});
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *resume = sceneItem(window->contentItem(), QStringLiteral("resumeSavedNavigation"));
+    QTRY_VERIFY(resume && resume->isVisible());
+    window->grabWindow();
+    planner->restoreNavigation(nullptr, fix);
+    QTRY_VERIFY(planner->guidancePaused());
+    QVERIFY(!planner->guiding());
+    planner->stopGuidance();
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
+                                  {QStringLiteral("track"), QStringLiteral("missing.gpx")},
+                                  {QStringLiteral("segment"), -1}, {QStringLiteral("route"), -1}});
+    planner->setSettings(settings);
+    planner->restoreNavigation(nullptr, fix);
+    QTRY_VERIFY(resume->isVisible());
+    window->grabWindow();
+    tap(resume);
+    QVERIFY(planner->resumePending());
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+    auto *discard = sceneItem(window->contentItem(), QStringLiteral("discardSavedNavigation"));
+    QTRY_VERIFY(discard && discard->isVisible());
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-navigation-recovery.png"));
+    tap(discard);
+    QTRY_VERIFY(!planner->resumePending());
+    QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+}
+
+void MapViewTest::arrivalParkingTouch()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->beginTo({0.02, 0.01}, {});
+    planner->setArrivalPending(true);
+    auto *button = sceneItem(window->contentItem(), QStringLiteral("findParkingAfterArrival"));
+    QTRY_VERIFY(button && button->isVisible());
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-arrival-parking.png"));
+    auto *touch = QTest::createTouchDevice();
+    const auto point = sceneCenter(button);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_COMPARE(map->search()->category(), QStringLiteral("parking"));
+    QVERIFY(!planner->arrivalPending());
+}
+
+void MapViewTest::rejectsInvalidNavigationResume()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("resume.ini")), QSettings::IniFormat);
+    const QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), QStringLiteral("invalid")},
+                                  {QStringLiteral("destination"), QPointF(0, 0)}});
+    RoutePlanner invalid;
+    invalid.setSettings(settings);
+    invalid.restoreNavigation(nullptr, fix);
+    QVERIFY(invalid.resumePending());
+    QVERIFY(!invalid.resumeProblem().isEmpty());
+    invalid.discardSavedNavigation();
+    QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
+                                  {QStringLiteral("track"), QStringLiteral("missing.gpx")},
+                                  {QStringLiteral("segment"), -1}, {QStringLiteral("route"), -1}});
+    RoutePlanner missing;
+    missing.setSettings(settings);
+    missing.restoreNavigation(nullptr, fix);
+    QVERIFY(!missing.guiding());
+    QVERIFY(missing.resumePending());
+    QVERIFY(!missing.resumeProblem().isEmpty());
+    missing.resumeSavedNavigation();
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+    missing.discardSavedNavigation();
+    QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), QStringLiteral("car")},
+                                  {QStringLiteral("destination"), QPointF(0.02, 0.01)}});
+    RoutePlanner noMaps;
+    noMaps.setSettings(settings);
+    noMaps.restoreNavigation(nullptr, fix);
+    QVERIFY(noMaps.resumePending());
+    QVERIFY(!noMaps.resumeProblem().isEmpty());
+    noMaps.resumeSavedNavigation();
+    QVERIFY(!noMaps.guiding());
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+    noMaps.setMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))});
+    noMaps.restoreNavigation(nullptr, fix);
+    QVERIFY(noMaps.resumePending());
+    noMaps.setMaps({});
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+    noMaps.discardSavedNavigation();
+
+    QFile source(directory.filePath(QStringLiteral("track.gpx")));
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg></trk></gpx>)";
+    QCOMPARE(source.write(gpx), gpx.size());
+    source.close();
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+    {
+        RoutePlanner planner;
+        planner.setSettings(settings);
+        planner.setProfile(QStringLiteral("bicycle"));
+        QVERIFY(planner.followTrack(&tracks, 0, 0, -1, fix));
+        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+        planner.reverse();
+        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+        planner.setTrackFromBeginning(true);
+        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+        planner.setTrackRouteConnections(false);
+        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+        planner.startGuidance();
+        planner.pauseGuidance();
+        QVERIFY(planner.guidancePaused());
+    }
+    {
+        RoutePlanner restored;
+        restored.setSettings(settings);
+        restored.restoreNavigation(&tracks, fix);
+        QTRY_VERIFY(restored.guidancePaused());
+        QCOMPARE(restored.profile(), QStringLiteral("bicycle"));
+        QVERIFY(restored.followingTrack());
+        QVERIFY(restored.m_track.reverse);
+        QCOMPARE(restored.m_track.segment, 0);
+        QVERIFY(restored.trackFromBeginning());
+        QVERIFY(!restored.trackRouteConnections());
+        restored.startGuidance();
+        QVERIFY(restored.guiding());
+        restored.stopGuidance();
+        QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+    }
+    // Missing maps do not prevent reopening a track: failed connectors use
+    // the same straight-line fallback as the original calculation.
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), QStringLiteral("bicycle")},
+                                   {QStringLiteral("track"), tracks.fileName(0)},
+                                   {QStringLiteral("segment"), 0}, {QStringLiteral("route"), -1},
+                                   {QStringLiteral("routeConnections"), true},
+                                   {QStringLiteral("connectRoutePointsStraight"), true},
+                                   {QStringLiteral("remaining"), 500.0}});
+    {
+        RoutePlanner restored;
+        restored.setSettings(settings);
+        QSignalSpy straightChanged(&restored, &RoutePlanner::trackConnectRoutePointsStraightChanged);
+        restored.restoreNavigation(&tracks, fix);
+        QTRY_VERIFY(restored.guiding());
+        QVERIFY(restored.followingTrack());
+        QVERIFY(restored.trackRouteConnections());
+        QVERIFY(restored.trackConnectRoutePointsStraight());
+        QVERIFY(!straightChanged.isEmpty());
+        restored.stopGuidance();
+    }
+    // An existing file with a no-longer-valid selection fails calculation;
+    // retain it rather than silently deleting the saved journey.
+    settings.setValue(QStringLiteral("navigation/activeRoute"),
+                      QVariantMap{{QStringLiteral("profile"), QStringLiteral("bicycle")},
+                                   {QStringLiteral("track"), tracks.fileName(0)},
+                                   {QStringLiteral("segment"), 99}, {QStringLiteral("route"), -1},
+                                   {QStringLiteral("routeConnections"), false}});
+    RoutePlanner failed;
+    failed.setSettings(settings);
+    failed.restoreNavigation(&tracks, fix);
+    QTRY_COMPARE(failed.state(), RoutePlanner::Failed);
+    QVERIFY(settings.contains(QStringLiteral("navigation/activeRoute")));
+    failed.stopGuidance();
+    QVERIFY(!settings.contains(QStringLiteral("navigation/activeRoute")));
+    QVERIFY(source.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    const QByteArray routes = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <rte><rtept lat="0" lon="0"/><rtept lat="0" lon="0.01"/></rte>
+        <rte><rtept lat="0" lon="0"/><rtept lat="0" lon="0.04"/></rte></gpx>)";
+    QCOMPARE(source.write(routes), routes.size());
+    source.close();
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+    const int row = tracks.rowCount() - 1;
+    const QPointF destination(0.04, 0);
+    {
+        RoutePlanner planner;
+        planner.setSettings(settings);
+        planner.setProfile(RouteProvider::aircraftProfile);
+        QVERIFY(planner.followTrack(&tracks, row, -1, 1, fix));
+        QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+        QCOMPARE(planner.m_route.points.constLast(), destination);
+        planner.startGuidance();
+        planner.pauseGuidance();
+        QVERIFY(planner.guidancePaused());
+    }
+    {
+        RoutePlanner restored;
+        restored.setSettings(settings);
+        restored.restoreNavigation(&tracks, fix);
+        QTRY_VERIFY(restored.guidancePaused());
+        QCOMPARE(restored.m_track.route, 1);
+        QCOMPARE(restored.m_route.points.constLast(), destination);
+    }
+    {
+        RoutePlanner restored;
+        restored.setSettings(settings);
+        restored.restoreNavigation(nullptr, fix);
+        QTRY_VERIFY(restored.guidancePaused());
+        QVERIFY(!restored.followingTrack());
+        QCOMPARE(restored.m_route.points.constLast(), destination);
+        const auto saved = settings.value(QStringLiteral("navigation/activeRoute")).toMap();
+        QCOMPARE(saved.value(QStringLiteral("destination")).toPointF(), destination);
+        QVERIFY(!saved.contains(QStringLiteral("track")));
+    }
+}
+
+void MapViewTest::selectsTrackPass()
+{
+    const QList<QPointF> path{{0, 0}, {0.005, 0}, {0.01, 0}, {0.01, 0.0001},
+                              {0.005, 0.0001}, {0, 0.0001}};
+    const auto fixAt = [](double lon, double lat, double bearing, double speed = 5) {
+        QGeoPositionInfo fix({lat, lon}, QDateTime::currentDateTimeUtc());
+        fix.setAttribute(QGeoPositionInfo::Direction, bearing);
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, speed);
+        return fix;
+    };
+    const auto westbound = fixAt(0.005, 0.00008, 270);
+    QCOMPARE(TrackStartPointFinder::find(path, westbound), 4);
+    QCOMPARE(TrackStartPointFinder::find(path, fixAt(0.005, 0.00008, 90)), 1);
+    QCOMPARE(TrackStartPointFinder::find(path, fixAt(0.005, 0.00008, 270, 0)), 1);
+    QCOMPARE(TrackStartPointFinder::find(path, westbound, -1, true), 1);
+    const auto closure = fixAt(0.00005, 0.0001, 270);
+    QCOMPARE(TrackStartPointFinder::find(path, closure), 0);
+    QCOMPARE(TrackStartPointFinder::find(path, closure, 50), 5);
+    auto loop = std::make_shared<OsmAnd::GpxDocument>();
+    auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const auto &point : path) {
+        auto entry = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        entry->position = {point.y(), point.x()};
+        segment->points.append(entry);
+    }
+    track->segments.append(segment);
+    loop->tracks.append(track);
+    RouteProvider::TrackApproach resume{closure, 50, true, false};
+    const auto remaining = RouteProvider::followTrack({loop}, {}, QStringLiteral("bicycle"), resume);
+    QVERIFY(remaining.error.isEmpty());
+    QVERIFY(!remaining.points.contains(path.at(1)));
+    QCOMPARE(remaining.points.constLast(), path.constLast());
+    QCOMPARE(TrackStartPointFinder::find({}, closure), 0);
+    QCOMPARE(TrackStartPointFinder::find(path, {}), 0);
+}
+
+void MapViewTest::rejoinsTrackWithoutRestartingLoop()
+{
+    using Document = OsmAnd::GpxDocument;
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    const QList<QPointF> path{{0, 0}, {0.005, 0}, {0.01, 0}, {0.01, 0.005}, {0.01, 0.01},
+                             {0.005, 0.01}, {0, 0.01}, {0, 0.005}, {0, 0.001}, {0, 0.0001}};
+    for (const auto &point : path) {
+        auto entry = std::make_shared<Document::WptPt>();
+        entry->position = {point.y(), point.x()};
+        segment->points.append(entry);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    const auto fixAt = [](const QPointF &point, double bearing) {
+        QGeoPositionInfo fix({point.y(), point.x()}, QDateTime::currentDateTimeUtc());
+        fix.setAttribute(QGeoPositionInfo::Direction, bearing);
+        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+        return fix;
+    };
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("routing.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    QVERIFY(!planner.trackFromBeginning());
+    QVERIFY(planner.followTrack({document}, fixAt(path.at(3), 0)));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.points(), path.sliced(3));
+    planner.setTrackFromBeginning(true);
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.points().sliced(1), path);
+
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QVERIFY(restored.trackFromBeginning());
+    QVERIFY(restored.followTrack({document}, {}));
+    QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
+    QCOMPARE(restored.points(), path);
+    restored.startGuidance();
+    restored.updatePosition(fixAt(path.constFirst(), 90));
+    for (int index = 1; index < 9; ++index) {
+        const auto &previous = path.at(index - 1);
+        const auto &point = path.at(index);
+        const QGeoCoordinate from(previous.y(), previous.x());
+        const QGeoCoordinate to(point.y(), point.x());
+        restored.updatePosition(fixAt(point, from.azimuthTo(to)));
+    }
+    QVERIFY(restored.guiding());
+    const QPointF detour(-0.002, 0.0002);
+    restored.updatePosition(fixAt(detour, 270));
+    QCOMPARE(restored.guidance(), QStringLiteral("Recalculating route…"));
+    QTRY_COMPARE(restored.points().constFirst(), detour);
+    QCOMPARE(restored.points().constLast(), path.constLast());
+    QVERIFY(restored.points().size() <= 3);
+    restored.updatePosition(fixAt(path.constLast(), 90));
+    QVERIFY(!restored.guiding());
+    QCOMPARE(restored.guidance(), QStringLiteral("You have arrived."));
+}
+
+void MapViewTest::joinsSavedGpxRouteAhead()
+{
+    using Document = OsmAnd::GpxDocument;
+    auto waypointDocument = std::make_shared<Document>();
+    auto waypointRoute = std::make_shared<Document::Route>();
+    for (const QPointF point : {QPointF(0, 0), QPointF(0.001, 0), QPointF(0.002, 0)}) {
+        auto entry = std::make_shared<Document::WptPt>();
+        entry->position = {point.y(), point.x()};
+        waypointRoute->points.append(entry);
+    }
+    waypointDocument->routes.append(waypointRoute);
+    RouteProvider::TrackSelection waypointSelection{waypointDocument};
+    waypointSelection.connectRoutePointsStraight = true;
+    const auto straight = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"));
+    QVERIFY2(straight.error.isEmpty(), qPrintable(straight.error));
+    QCOMPARE(straight.points, (QList<QPointF>{{0, 0}, {0.001, 0}, {0.002, 0}}));
+    QCOMPARE(straight.stopIndices, (QList<qsizetype>{1}));
+    const QPointF closeStart(0.0001, 0);
+    RouteProvider::TrackApproach waypointApproach;
+    waypointApproach.fromBeginning = true;
+    waypointApproach.position = {{closeStart.y(), closeStart.x()}, QDateTime::currentDateTimeUtc()};
+    const auto joinedWaypoints = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"), waypointApproach);
+    QCOMPARE(joinedWaypoints.points.constFirst(), closeStart);
+    QCOMPARE(joinedWaypoints.stopIndices, (QList<qsizetype>{1, 2}));
+    waypointSelection.reverse = true;
+    const auto reverse = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"));
+    QCOMPARE(reverse.points, (QList<QPointF>{{0.002, 0}, {0.001, 0}, {0, 0}}));
+    waypointSelection.connectRoutePointsStraight = false;
+    QVERIFY(!RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car")).error.isEmpty());
+
+    auto document = std::make_shared<Document>();
+    document->creator = QStringLiteral("OsmAndRouterV2");
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    const QList<QPointF> path{{0, 0}, {0.003, 0}, {0.004, 0}, {0.004, 0.001},
+                              {0.006, 0.001}, {0.009, 0.001}};
+    for (const auto &point : path) {
+        auto entry = std::make_shared<Document::WptPt>();
+        entry->position = {point.y(), point.x()};
+        segment->points.append(entry);
+    }
+    auto saved = std::make_shared<Document::RouteSegment>();
+    saved->startTrackPointIndex = QStringLiteral("0");
+    saved->length = QString::number(path.size());
+    saved->segmentTime = QStringLiteral("120");
+    segment->routeSegments.append(saved);
+    track->segments.append(segment);
+    document->tracks.append(track);
+    const QPointF origin(0.003, -0.00025);
+    const QGeoPositionInfo fix({origin.y(), origin.x()}, QDateTime::currentDateTimeUtc());
+    RouteProvider::TrackSelection selection{document};
+    RouteProvider::TrackApproach approach{fix};
+    const auto follow = [&] {
+        return RouteProvider::followTrack(selection, {}, QStringLiteral("car"), approach);
+    };
+
+    auto route = follow();
+    QVERIFY2(route.error.isEmpty(), qPrintable(route.error));
+    QVERIFY(!route.warning.isEmpty());
+    QCOMPARE(route.points, (QList<QPointF>{origin, path.at(4), path.at(5)}));
+    QCOMPARE(route.edgeTimes.size(), route.points.size() - 1);
+    QVERIFY(route.duration > 0);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("routing.ini")), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    QVERIFY(planner.trackRouteConnections());
+    QVERIFY(planner.followTrack(selection, fix));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.points(), route.points);
+    planner.setTrackRouteConnections(false);
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QVERIFY(planner.routeWarning().isEmpty());
+    auto expected = path.sliced(1);
+    expected.prepend(origin);
+    QCOMPARE(planner.points(), expected);
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QVERIFY(!restored.trackRouteConnections());
+
+    approach.fromBeginning = true;
+    QCOMPARE(follow().points.sliced(1), path);
+    approach.routeConnections = false;
+    QCOMPARE(follow().points, path);
+
+    approach.fromBeginning = false;
+    approach.routeConnections = true;
+    approach.position = {{0.001, 0.008}, QDateTime::currentDateTimeUtc()};
+    QCOMPARE(follow().points, (QList<QPointF>{{0.008, 0.001}, path.constLast()}));
+
+    approach.position = fix;
+    selection.reverse = true;
+    QCOMPARE(follow().points, (QList<QPointF>{path.at(1), path.at(0)}));
+    selection.reverse = false;
+    segment->routeSegments.clear();
+    QCOMPARE(follow().points, path.sliced(1));
+
+    auto split = std::make_shared<Document>();
+    auto splitTrack = std::make_shared<Document::Track>();
+    for (const QList<QPointF> points : {QList<QPointF>{{0, 0}}, QList<QPointF>{{0.002, 0}, {0.003, 0}}}) {
+        auto part = std::make_shared<Document::TrkSegment>();
+        for (const auto &point : points) {
+            auto entry = std::make_shared<Document::WptPt>();
+            entry->position = {point.y(), point.x()};
+            part->points.append(entry);
+        }
+        splitTrack->segments.append(part);
+    }
+    split->tracks.append(splitTrack);
+    RouteProvider::TrackApproach whole;
+    whole.fromBeginning = true;
+    const auto withGap = RouteProvider::followTrack({split}, {}, QStringLiteral("car"), whole);
+    QCOMPARE(withGap.points, (QList<QPointF>{{0, 0}, {0.002, 0}, {0.003, 0}}));
+    QVERIFY(!withGap.warning.isEmpty());
+    whole.routeConnections = false;
+    const auto straightGap = RouteProvider::followTrack({split}, {}, QStringLiteral("car"), whole);
+    QCOMPARE(straightGap.points, withGap.points);
+    QVERIFY(straightGap.warning.isEmpty());
+}
+
+void MapViewTest::announcesConsecutiveTrackTurns_data()
+{
+    QTest::addColumn<double>("secondLatitude");
+    QTest::addColumn<bool>("combined");
+    QTest::newRow("close turns") << 0.0007 << true;
+    QTest::newRow("separate turns") << 0.003 << false;
+}
+
+void MapViewTest::announcesConsecutiveTrackTurns()
+{
+    QFETCH(double, secondLatitude);
+    QFETCH(bool, combined);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("two-turns.gpx"));
+    const auto gpx = QStringLiteral(R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/>
+        <trkpt lat="%1" lon="0.004"/><trkpt lat="%1" lon="0.008"/></trkseg></trk></gpx>)")
+                         .arg(secondLatitude).toUtf8();
+    QVERIFY(MapDownloadFixtures::writeFile(source, gpx));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+
+    RoutePlanner planner;
+    QVERIFY(planner.followTrack(&tracks, 0, -1, -1, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    const auto position = [&](double longitude, int time) {
+        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(time, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+        fix.setAttribute(QGeoPositionInfo::Direction, 90);
+        planner.updatePosition(fix);
+    };
+
+    planner.startGuidance();
+    QCOMPARE(speech.count(), 1);
+    QVERIFY(speech.takeFirst().first().toString().startsWith(QStringLiteral("Route calculated.")));
+    position(0.002, 1); // Approach, about 222 m before the first turn.
+    QCOMPARE(speech.count(), 1);
+    const auto approach = speech.takeFirst().first().toString();
+    QVERIFY2(approach.contains(QStringLiteral("Turn left")), qPrintable(approach));
+    QCOMPARE(approach.contains(QStringLiteral("Then bear right")), combined);
+    position(0.0035, 2); // Turn now, about 56 m before the first turn.
+    QCOMPARE(speech.count(), 1);
+    const auto now = speech.takeFirst().first().toString();
+    QVERIFY2(now.startsWith(QStringLiteral("Turn left")), qPrintable(now));
+    QCOMPARE(now.contains(QStringLiteral("Then in ")), combined);
+    QCOMPARE(now.contains(QStringLiteral("Turn right")), combined);
+    position(0.0036, 3);
+    QVERIFY(speech.isEmpty());
+}
+
+void MapViewTest::snapToRoadProjection()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("snap.ini")), QSettings::IniFormat);
+    const auto source = directory.filePath(QStringLiteral("route.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(source, QByteArrayLiteral(
+        R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/></trkseg></trk></gpx>)")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    QVERIFY(planner.snapToRoad());
+    planner.setProfile(QStringLiteral("boat"));
+    QVERIFY(!planner.snapToRoad());
+    planner.setProfile(QStringLiteral("car"));
+    QVERIFY(planner.followTrack(&tracks, 0, -1, -1, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QGeoPositionInfo fix({0.0001, 0.005}, QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    QCOMPARE(planner.displayPosition(fix), fix);
+    planner.startGuidance();
+    planner.updatePosition(fix);
+    const auto snapped = planner.displayPosition(fix);
+    QVERIFY(snapped.coordinate().distanceTo(fix.coordinate()) > 10);
+    QVERIFY(std::abs(snapped.coordinate().latitude()) < 0.000001);
+    QCOMPARE(snapped.attribute(QGeoPositionInfo::HorizontalAccuracy), 10.0);
+    planner.setSnapToRoad(false);
+    QCOMPARE(planner.displayPosition(fix), fix);
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QVERIFY(!restored.snapToRoad());
+    restored.setProfile(QStringLiteral("bicycle"));
+    QVERIFY(restored.snapToRoad());
+    planner.setSnapToRoad(true);
+    planner.setOffRouteRecalculation(false);
+    QGeoPositionInfo far({0.003, 0.005}, fix.timestamp().addSecs(1));
+    far.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    planner.updatePosition(far);
+    QCOMPARE(planner.guidance(), QStringLiteral("Off route"));
+    QCOMPARE(planner.displayPosition(far), far);
+    planner.stopGuidance();
+    QCOMPARE(planner.displayPosition(fix), fix);
+}
+
+void MapViewTest::recalculatesWrongDirectionIndependently()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("reverse.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(source, QByteArrayLiteral(
+        R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/></trkseg></trk></gpx>)")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    RoutePlanner planner;
+    QVERIFY(planner.followTrack(&tracks, 0, -1, -1, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    planner.setOffRouteRecalculation(false);
+    planner.setWrongDirectionRecalculation(false);
+    QGeoPositionInfo fix({0, 0.005}, QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    fix.setAttribute(QGeoPositionInfo::Direction, 89);
+    planner.updatePosition(fix);
+    fix.setAttribute(QGeoPositionInfo::Direction, 270);
+    planner.updatePosition(fix);
+    QVERIFY(planner.guidance() != QStringLiteral("Recalculating route…"));
+    planner.setWrongDirectionRecalculation(true);
+    fix.setAttribute(QGeoPositionInfo::Direction, 90);
+    planner.updatePosition(fix);
+    QVERIFY(planner.guidance() != QStringLiteral("Recalculating route…"));
+    fix.setAttribute(QGeoPositionInfo::Direction, 270);
+    planner.updatePosition(fix);
+    QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
+}
+
+void MapViewTest::recalculatesAnOfflineRoute()
+{
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QPointF start(24.159547, 56.92607);
+    const QPointF end(24.169659, 56.923128);
+    RoutePlanner planner;
+    planner.setMaps({fixture});
+    planner.begin();
+    planner.choosePoint(start);
+    planner.choosePoint(end);
+    QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
+    const auto original = planner.points();
+    planner.startGuidance();
+
+    QGeoPositionInfo offRoute({56.96, 24.15}, QDateTime::currentDateTimeUtc());
+    offRoute.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    planner.setOffRouteRecalculation(false);
+    planner.updatePosition(offRoute);
+    QCOMPARE(planner.guidance(), QStringLiteral("Off route"));
+    QCOMPARE(planner.points(), original);
+    planner.setOffRouteRecalculation(true);
+    planner.updatePosition(offRoute);
+    QCOMPARE(planner.state(), RoutePlanner::Ready);
+    QVERIFY(planner.guiding());
+    QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
+    QCOMPARE(planner.points(), original);
+    QTRY_COMPARE_WITH_TIMEOUT(planner.guidance(), QStringLiteral("Off route"), 15000);
+    QCOMPARE(planner.points(), original);
+
+    planner.stopGuidance();
+    planner.startGuidance();
+    planner.updatePosition(offRoute);
+    QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
+    planner.clear();
+    QCOMPARE(planner.state(), RoutePlanner::Idle);
+    QVERIFY(!planner.guiding());
+    QVERIFY(planner.points().isEmpty());
+    planner.begin();
+    planner.choosePoint(end);
+    planner.choosePoint(start);
+    QTRY_COMPARE_WITH_TIMEOUT(planner.state(), RoutePlanner::Ready, 15000);
+    QVERIFY(QLineF(planner.points().constLast(), start).length() < 0.001);
+}

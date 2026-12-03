@@ -1,0 +1,45 @@
+diff --git a/native/src/renderRules.h b/native/src/renderRules.h
+--- a/native/src/renderRules.h
++++ b/native/src/renderRules.h
+@@ -14,7 +14,7 @@
+     #endif
+ #endif
+ 
+-#ifndef _IOS_BUILD
++#if !defined(_IOS_BUILD) && !defined(OSMAND_TARGET_OS_linux)
+ #	include "commonRendering.h"
+ #else
+ #	include "CommonCollections.h"
+@@ -681,4 +681,4 @@
+-#ifndef _IOS_BUILD
++#if !defined(_IOS_BUILD) && !defined(OSMAND_TARGET_OS_linux)
+ float getDensityValue(RenderingContext* rc, RenderingRuleSearchRequest* render, RenderingRuleProperty* prop, float defValue);
+ float getDensityValue(RenderingContext* rc, RenderingRuleSearchRequest* render, RenderingRuleProperty* prop) ;
+ #endif
+diff --git a/native/src/renderRules.cpp b/native/src/renderRules.cpp
+--- a/native/src/renderRules.cpp
++++ b/native/src/renderRules.cpp
+@@ -11,7 +11,7 @@
+ #include "Logging.h"
+ #include "commonOsmAndCore.h"
+ 
+-#ifndef _IOS_BUILD
++#if !defined(_IOS_BUILD) && !defined(OSMAND_TARGET_OS_linux)
+ float getDensityValue(RenderingContext* rc, RenderingRuleSearchRequest* render, RenderingRuleProperty* prop,
+ 					  float defValue) {
+ 	return rc->getDensityValue(render->getFloatPropertyValue(prop, 0), render->getIntPropertyValue(prop, defValue));
+diff --git a/native/src/binaryRead.cpp b/native/src/binaryRead.cpp
+--- a/native/src/binaryRead.cpp
++++ b/native/src/binaryRead.cpp
+@@ -8,7 +8,11 @@
+ #include <algorithm>
+ 
+ #include "Logging.h"
+ #include "google/protobuf/io/zero_copy_stream_impl.h"
++#ifdef OSMAND_TARGET_OS_linux
++#include "google/protobuf/wire_format_lite_inl.h"
++#else
+ #include "google/protobuf/wire_format_lite.cc"
++#endif
+ #include "google/protobuf/wire_format_lite.h"
+ #include "proto/OBF.pb.h"

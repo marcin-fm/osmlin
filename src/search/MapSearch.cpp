@@ -1,0 +1,1645 @@
+#include <OsmAndCore/QtExtensions.h>
+
+#include "MapSearch.h"
+#include "places/Favorites.h"
+#include "editing/OsmPoiEdits.h"
+#include "CoordinateFormats.h"
+#include "ProjectedCoordinates.h"
+#include "routing/RoutePoiCorridor.h"
+#include "SearchHistory.h"
+
+#include <OsmAndCore.h>
+#include <OsmAndCore/Data/Amenity.h>
+#include <OsmAndCore/Data/Building.h>
+#include <OsmAndCore/Data/ObfAddressSectionInfo.h>
+#include <OsmAndCore/Data/Street.h>
+#include <OsmAndCore/Data/StreetGroup.h>
+#include <OsmAndCore/ICoreResourcesProvider.h>
+#include <OsmAndCore/ObfDataInterface.h>
+#include <OsmAndCore/Search/AddressesByNameSearch.h>
+#include <OsmAndCore/Search/AmenitiesByNameSearch.h>
+#include <OsmAndCore/Search/AmenitiesInAreaSearch.h>
+#include <OsmAndCore/SimpleQueryController.h>
+#include <OsmAndCore/Utilities.h>
+#include <GeographicLib/DMS.hpp>
+#include <GeographicLib/GeoCoords.hpp>
+
+#include <QLocale>
+#include <QCollator>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
+#include <QSet>
+#include <QSettings>
+#include <QXmlStreamReader>
+#include <QtConcurrentRun>
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <vector>
+
+namespace {
+constexpr qsizetype maxResults = 80;
+constexpr qsizetype nearestCityLimit = 15;
+const QRegularExpression addressSeparators(QStringLiteral(R"([\s,;]+)"));
+
+OsmAnd::AreaI localBox(int radius, const OsmAnd::PointI &origin)
+{
+    const auto area = OsmAnd::Utilities::boundingBox31FromAreaInMeters(radius, origin);
+    constexpr auto edge = qint64(std::numeric_limits<int>::max());
+    const auto clip = [edge](qint64 value) { return int(std::clamp(value, qint64(0), edge)); };
+    return {clip(area.top()), clip(area.left()), clip(area.bottom()), clip(area.right())};
+}
+
+QString searchLanguage()
+{
+    return QLocale().bcp47Name().section(QLatin1Char('-'), 0, 0);
+}
+
+using PoiCategories = QHash<QString, QStringList>;
+
+bool matchesPoi(const OsmAnd::Amenity &poi, bool checkName,
+                const QString &name,
+                const PoiConditions &conditions, const QDateTime &now)
+{
+    const bool matchesName = !checkName || OsmPoiEdits::matchesName(poi, name);
+    return matchesName && conditions.matches(poi, now);
+}
+struct PoiFilter {
+    QString key;
+    QString title;
+    PoiCategories categories;
+};
+
+struct PoiCatalog {
+    QList<PoiFilter> filters;
+    PoiCategories types;
+    QSet<QString> globalGroups;
+    QHash<QString, QStringList> excludedGroups;
+    QHash<QString, QHash<QString, QSet<QString>>> groupsByType;
+    QHash<QString, QList<PoiCondition>> conditions;
+};
+
+QString poiTitle(QString key)
+{
+    if (key == QStringLiteral("sustenance"))
+        return MapSearch::tr("Food and drink");
+    if (key == QStringLiteral("shop"))
+        return MapSearch::tr("Shopping");
+    if (key == QStringLiteral("cafe_and_restaurant"))
+        return MapSearch::tr("Cafés and restaurants");
+    if (key == QStringLiteral("accomodation"))
+        return MapSearch::tr("Accommodation");
+    if (key == QStringLiteral("osmwiki") || key == QStringLiteral("wiki_place"))
+        return MapSearch::tr("Wikipedia");
+    key.replace(QLatin1Char('_'), QLatin1Char(' '));
+    if (!key.isEmpty())
+        key.front() = key.front().toUpper();
+    return key;
+}
+
+// MapPoiTypes.getTopVisibleFilters() lists top categories, filters and types.
+const PoiCatalog &poiCatalog()
+{
+    static const auto catalog = [] {
+        PoiCatalog result;
+        auto &filters = result.filters;
+        const auto resources = OsmAnd::getCoreResourcesProvider();
+        if (!resources)
+            return result;
+        QXmlStreamReader xml(resources->getResource(QStringLiteral("poi/poi_types.xml")));
+        QString category;
+        QString type;
+        QString additionalGroup;
+        QSet<QString> categoryGroups;
+        QSet<QString> filterGroups;
+        bool inFilter = false;
+        std::optional<qsizetype> filter;
+        QHash<QString, QString> typeCategories;
+        QHash<QString, QStringList> references;
+        const auto attributes = [&](QStringView name) {
+            return xml.attributes().value(name).toString().split(u',', Qt::SkipEmptyParts);
+        };
+        const auto groups = [&](QSet<QString> inherited) {
+            for (const auto &name : attributes(u"poi_additional_category"))
+                inherited.insert(name);
+            for (const auto &name : attributes(u"excluded_poi_additional_category"))
+                inherited.remove(name);
+            return inherited;
+        };
+        while (!xml.atEnd()) {
+            xml.readNext();
+            const auto element = xml.name();
+            if (xml.isEndElement()) {
+                if (element == u"poi_category") {
+                    category.clear();
+                    categoryGroups.clear();
+                    filterGroups.clear();
+                } else if (element == u"poi_filter") {
+                    filter.reset();
+                    inFilter = false;
+                    filterGroups = categoryGroups;
+                } else if (element == u"poi_type") {
+                    type.clear();
+                } else if (element == u"poi_additional_category") {
+                    additionalGroup.clear();
+                }
+                continue;
+            }
+            if (!xml.isStartElement())
+                continue;
+            const auto name = xml.attributes().value(u"name").toString();
+            const bool top = xml.attributes().value(u"top") == u"true";
+            if (element == u"poi_category") {
+                category = name;
+                categoryGroups = groups({});
+                filterGroups = categoryGroups;
+                result.excludedGroups.insert(category, attributes(u"excluded_poi_additional_category"));
+                if (top || category == QStringLiteral("osmwiki"))
+                    filters.append({category, poiTitle(category), {{category, {}}}});
+            } else if (element == u"poi_filter") {
+                inFilter = true;
+                filterGroups = groups(categoryGroups);
+                if (top) {
+                    filter = filters.size();
+                    filters.append({name, poiTitle(name), {}});
+                }
+            } else if (element == u"poi_type" && !category.isEmpty()) {
+                type = name;
+                typeCategories.insert(name, category);
+                result.groupsByType[category].insert(type, groups(filterGroups));
+                const bool hidden = xml.attributes().value(u"hidden") == u"true";
+                if (!hidden && !xml.attributes().hasAttribute(u"deprecated_of"))
+                    result.types[category].append(name);
+                if (filter)
+                    filters[*filter].categories[category].append(name);
+                // Android's destination-reached action opens the standard parking filter.
+                if ((top || name == QStringLiteral("parking")) && !hidden)
+                    filters.append({name, poiTitle(name), {{category, {name}}}});
+            } else if (element == u"poi_reference" && !category.isEmpty()) {
+                references[category].append(name);
+                if (filter)
+                    references[filters[*filter].key].append(name);
+            } else if (element == u"poi_additional_category") {
+                additionalGroup = name;
+                if (category.isEmpty())
+                    result.globalGroups.insert(name);
+                else if (!type.isEmpty())
+                    result.groupsByType[category][type].insert(name);
+                else {
+                    if (!inFilter)
+                        categoryGroups.insert(name);
+                    filterGroups.insert(name);
+                }
+            } else if (element == u"poi_additional" && !additionalGroup.isEmpty()
+                       && xml.attributes().value(u"hidden") != u"true") {
+                const auto tag = xml.attributes().value(u"tag").toString();
+                const auto value = xml.attributes().value(u"value").toString().trimmed();
+                if (!name.isEmpty() && !tag.isEmpty() && !value.isEmpty())
+                    result.conditions[additionalGroup].append({name, tag, value});
+            }
+        }
+        if (xml.hasError())
+            return PoiCatalog{};
+        for (auto &types : result.types) {
+            types.removeDuplicates();
+            std::sort(types.begin(), types.end());
+        }
+        for (auto it = result.types.cbegin(); it != result.types.cend(); ++it) {
+            for (const auto &reference : references.value(it.key())) {
+                const auto source = typeCategories.value(reference);
+                if (!source.isEmpty() && source != it.key())
+                    result.groupsByType[it.key()][reference] = result.groupsByType.value(source).value(reference);
+            }
+        }
+        for (auto &entry : filters) {
+            for (const auto &name : references.value(entry.key)) {
+                const auto categoryKey = typeCategories.value(name);
+                if (categoryKey.isEmpty())
+                    continue;
+                auto types = entry.categories.find(categoryKey);
+                if (types == entry.categories.end())
+                    entry.categories.insert(categoryKey, {name});
+                else if (!types->isEmpty() && !types->contains(name))
+                    types->append(name);
+            }
+        }
+        filters.erase(std::remove_if(filters.begin(), filters.end(), [](const auto &entry) {
+            return entry.categories.isEmpty();
+        }), filters.end());
+        std::stable_sort(filters.begin(), filters.end(), [](const auto &a, const auto &b) {
+            return a.title.localeAwareCompare(b.title) < 0;
+        });
+        return result;
+    }();
+    return catalog;
+}
+
+QVariantMap exportCategories(const PoiCategories &categories)
+{
+    QVariantMap result;
+    for (auto entry = categories.cbegin(); entry != categories.cend(); ++entry)
+        result.insert(entry.key(), entry.value().isEmpty() ? QVariant::fromValue(nullptr) : QVariant(entry.value()));
+    return result;
+}
+
+PoiCategories validatedCategories(const QVariantMap &categories)
+{
+    PoiCategories result;
+    const auto &available = poiCatalog().types;
+    for (auto entry = categories.cbegin(); entry != categories.cend(); ++entry) {
+        const auto all = available.constFind(entry.key());
+        if (all == available.cend())
+            continue;
+        if (!entry.value().isValid() || entry.value().isNull()) {
+            result.insert(entry.key(), {});
+            continue;
+        }
+        auto types = entry.value().toStringList();
+        types.removeIf([&](const QString &type) { return !all->contains(type); });
+        types.removeDuplicates();
+        if (types.isEmpty())
+            continue;
+        std::sort(types.begin(), types.end());
+        result.insert(entry.key(), types == *all ? QStringList{} : types);
+    }
+    return result;
+}
+
+QSet<QString> availableConditionGroups(const PoiCategories &categories)
+{
+    const auto &catalog = poiCatalog();
+    QSet<QString> result;
+    for (auto category = categories.cbegin(); category != categories.cend(); ++category) {
+        auto available = catalog.globalGroups;
+        const auto groupsByType = catalog.groupsByType.constFind(category.key());
+        if (groupsByType != catalog.groupsByType.cend()) {
+            if (category->isEmpty()) {
+                for (const auto &groups : *groupsByType)
+                    available.unite(groups);
+            } else {
+                for (const auto &type : category.value())
+                    available.unite(groupsByType->value(type));
+            }
+        }
+        for (const auto &group : catalog.excludedGroups.value(category.key()))
+            available.remove(group);
+        result.unite(available);
+    }
+    return result;
+}
+
+PoiConditions validatedConditions(const PoiCategories &categories, const QVariantMap &conditions)
+{
+    PoiConditions result;
+    result.openNow = conditions.value(QStringLiteral("openNow")).toBool();
+    result.openAlways = conditions.value(QStringLiteral("openAlways")).toBool();
+    const auto selected = conditions.value(QStringLiteral("attributes")).toMap();
+    const auto available = availableConditionGroups(categories);
+    const auto &catalog = poiCatalog().conditions;
+    for (auto entry = selected.cbegin(); entry != selected.cend(); ++entry) {
+        if (!available.contains(entry.key()))
+            continue;
+        const auto keys = entry.value().toStringList();
+        for (const auto &condition : catalog.value(entry.key())) {
+            if (keys.contains(condition.key))
+                result.groups[entry.key()].append(condition);
+        }
+    }
+    return result;
+}
+
+QVariantMap exportConditions(const PoiConditions &conditions)
+{
+    QVariantMap attributes;
+    for (auto group = conditions.groups.cbegin(); group != conditions.groups.cend(); ++group) {
+        QStringList keys;
+        for (const auto &value : group.value())
+            keys.append(value.key);
+        attributes.insert(group.key(), keys);
+    }
+    return {{QStringLiteral("openNow"), conditions.openNow}, {QStringLiteral("openAlways"), conditions.openAlways},
+            {QStringLiteral("attributes"), attributes}};
+}
+
+// LocationParser normalizes decimal commas and rejects out-of-range points.
+// GeographicLib supplies the DMS, UTM and MGRS decoding used by the native core.
+std::optional<QPointF> parseLocation(QString query)
+{
+    static const QRegularExpression directionMarks(QStringLiteral("[\u200e\u200f\u061c]"));
+    static const QRegularExpression decimalComma(QStringLiteral("(?<=\\d),(?=\\d{3})"));
+    static const QRegularExpression separator(QStringLiteral("[,;\\s]+"));
+    static const QRegularExpression whitespace(QStringLiteral("\\s+"));
+    // GeographicLib's fractional component check accepts exactly 60.0.
+    static const QRegularExpression sixtySubdegrees(
+        QStringLiteral("(?<![\\d.])60\\.0*\\s*['′’\"″”]"));
+    query.remove(directionMarks);
+    query = query.trimmed();
+    if (query.startsWith(QLatin1Char('(')) && query.endsWith(QLatin1Char(')')))
+        query = query.sliced(1, query.size() - 2).trimmed();
+    if (query.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive))
+        query = query.sliced(4).section(QLatin1Char('?'), 0, 0).section(QLatin1Char(';'), 0, 0).trimmed();
+    if (query.startsWith(QStringLiteral("epsg:"), Qt::CaseInsensitive))
+        return ProjectedCoordinates::parse(query);
+    if (const auto grid = CoordinateFormats::parseGrid(query))
+        return grid;
+    if (query.isEmpty() || !std::any_of(query.cbegin(), query.cend(), [](QChar c) { return c.isDigit(); }))
+        return std::nullopt;
+    if (query.contains(sixtySubdegrees))
+        return std::nullopt;
+
+    auto commas = decimalComma.globalMatch(query);
+    if (commas.hasNext()) {
+        const auto first = commas.next().capturedStart();
+        if (commas.hasNext()) {
+            const auto second = commas.next().capturedStart();
+            query[first] = query[second] = QLatin1Char('.');
+        }
+    }
+
+    const auto parts = query.split(separator, Qt::SkipEmptyParts);
+    double latitude;
+    double longitude;
+    try {
+        if (parts.size() == 2) {
+            // GeoCoords normalizes longitude. Decode the angles directly so 181° is invalid.
+            GeographicLib::DMS::DecodeLatLon(parts[0].toStdString(), parts[1].toStdString(), latitude, longitude);
+        } else {
+            const auto coordinate = GeographicLib::GeoCoords(query.simplified().toStdString());
+            latitude = coordinate.Latitude();
+            longitude = coordinate.Longitude();
+        }
+    } catch (const GeographicLib::GeographicErr &) {
+        // Android also accepts spaces inside each angle, e.g. 56° 57' N, 24° 6' E.
+        const auto angles = query.split(QLatin1Char(','));
+        if (angles.size() != 2)
+            return std::nullopt;
+        try {
+            auto first = angles[0];
+            auto second = angles[1];
+            GeographicLib::DMS::DecodeLatLon(first.remove(whitespace).toStdString(),
+                                             second.remove(whitespace).toStdString(), latitude, longitude);
+        } catch (const GeographicLib::GeographicErr &) {
+            return std::nullopt;
+        }
+    }
+    if (!std::isfinite(latitude) || !std::isfinite(longitude)
+        || std::abs(latitude) > 90 || std::abs(longitude) > 180)
+        return std::nullopt;
+    return QPointF(longitude, latitude);
+}
+
+bool comesBefore(const MapSearch::Result &left, const MapSearch::Result &right)
+{
+    if (left.matchedWords != right.matchedWords)
+        return left.matchedWords > right.matchedWords;
+    if (left.addressMatch != right.addressMatch)
+        return left.addressMatch > right.addressMatch;
+    if (left.prefix != right.prefix)
+        return left.prefix;
+    if (left.distance != right.distance)
+        return left.distance < right.distance;
+    return left.title.localeAwareCompare(right.title) < 0;
+}
+
+QString regionFor(const OsmAnd::Address &address, const QList<std::shared_ptr<const OsmAnd::ObfFile>> &files)
+{
+    const auto info = address.obfSection->container.lock();
+    if (!info)
+        return {};
+    for (const auto &file : files) {
+        if (file->obfInfo == info)
+            return QFileInfo(file->filePath).fileName();
+    }
+    return {};
+}
+
+enum class HouseMatch { None, Interpolation, Partial, Exact };
+
+struct MatchedHouse {
+    HouseMatch match = HouseMatch::None;
+    QString title;
+    OsmAnd::PointI position;
+};
+
+MatchedHouse matchHouse(const OsmAnd::Building &building, const QString &number, const QString &language)
+{
+    const auto title = building.getName(language, false);
+    if (number.compare(building.nativeName, Qt::CaseInsensitive) == 0
+        || number.compare(title, Qt::CaseInsensitive) == 0)
+        return {HouseMatch::Exact, title, building.position31};
+
+    const auto integer = OsmAnd::Utilities::extractFirstInteger(number);
+    if (integer > 0 && integer == OsmAnd::Utilities::extractFirstInteger(building.nativeName)
+        && (number.startsWith(building.nativeName, Qt::CaseInsensitive)
+            || building.nativeName.startsWith(number, Qt::CaseInsensitive)))
+        return {HouseMatch::Partial, title, building.position31};
+
+    const auto fraction = building.evaluateInterpolation(number);
+    if (fraction >= 0) {
+        const auto &start = building.position31;
+        const auto &end = building.interpolationPosition31;
+        const OsmAnd::PointI position(qRound(start.x + (double(end.x) - start.x) * fraction),
+                                      qRound(start.y + (double(end.y) - start.y) * fraction));
+        return {HouseMatch::Interpolation, number, position};
+    }
+
+    return {};
+}
+
+bool matchesAddressWord(const OsmAnd::Address &address, const OsmAnd::CollatorStringMatcher &matcher)
+{
+    return matcher.matches(address.nativeName)
+        || std::any_of(address.localizedNames.cbegin(), address.localizedNames.cend(),
+                       [&](const auto &name) { return matcher.matches(name); });
+}
+
+// SpatialTextSearch combines street tokens, their parent settlement, and an optional house number.
+// The native index supplies the street candidates; each OBF street also carries its settlement.
+template <typename AddResult>
+void findStructuredAddresses(OsmAnd::ObfDataInterface &data, const QString &query, const QString &language,
+                             const OsmAnd::AreaI &box, const OsmAnd::PointI &origin,
+                             const std::shared_ptr<OsmAnd::SimpleQueryController> &controller,
+                             const AddResult &add)
+{
+    static const QRegularExpression housePattern(QStringLiteral(R"(^\d+\p{L}?(?:-\d+\p{L}?)?$)"),
+                                                  QRegularExpression::UseUnicodePropertiesOption);
+    auto words = query.split(addressSeparators, Qt::SkipEmptyParts);
+    if (words.size() < 2)
+        return;
+
+    QString number;
+    const auto house = std::find_if(words.begin(), words.end(), [](const auto &word) {
+        return housePattern.match(word).hasMatch();
+    });
+    if (house != words.end()) {
+        number = *house;
+        words.erase(house);
+    }
+
+    using Mode = OsmAnd::StringMatcherMode;
+    words.removeDuplicates();
+    std::vector<std::unique_ptr<const OsmAnd::CollatorStringMatcher>> matchers;
+    for (const auto &word : words)
+        matchers.push_back(std::make_unique<const OsmAnd::CollatorStringMatcher>(word, Mode::CHECK_STARTS_FROM_SPACE));
+
+    QList<std::shared_ptr<const OsmAnd::Street>> streets;
+    QSet<std::pair<const OsmAnd::ObfAddressSectionInfo *, uint32_t>> seen;
+    const auto visit = [&](const std::shared_ptr<const OsmAnd::Address> &address) {
+        if (address->addressType != OsmAnd::AddressType::Street)
+            return false;
+        auto street = std::static_pointer_cast<const OsmAnd::Street>(address);
+        const auto key = std::pair(street->obfSection.get(), street->offset);
+        if (seen.contains(key))
+            return false;
+        seen.insert(key);
+
+        bool matchesStreet = false;
+        bool matchesSettlement = false;
+        for (const auto &matcher : matchers) {
+            if (matchesAddressWord(*street, *matcher))
+                matchesStreet = true;
+            else if (matchesAddressWord(*street->streetGroup, *matcher))
+                matchesSettlement = true;
+            else
+                return false;
+        }
+        if (!matchesStreet)
+            return false;
+
+        const auto title = street->getName(language, false);
+        const auto settlement = street->streetGroup->getName(language, false);
+        add(title, settlement, street->position31, street, matchesSettlement ? 1 : 0);
+        if (!number.isEmpty())
+            streets.append(std::move(street));
+        return false;
+    };
+
+    for (const auto &word : words) {
+        if (controller->isAborted())
+            return;
+        data.scanAddressesByName(word, Mode::CHECK_STARTS_FROM_SPACE, nullptr, &box,
+                                 OsmAnd::fullObfAddressStreetGroupTypesMask(), true, false, visit, controller);
+    }
+    if (streets.isEmpty() || controller->isAborted())
+        return;
+
+    QHash<const OsmAnd::Street *, MatchedHouse> houses;
+    data.loadBuildingsFromStreets(streets, nullptr, nullptr, [&](const auto &building) {
+        auto match = matchHouse(*building, number, language);
+        if (match.match == HouseMatch::None)
+            return false;
+
+        auto &best = houses[building->street.get()];
+        if (match.match > best.match || (match.match == best.match
+                && OsmAnd::Utilities::distance31(origin, match.position)
+                    < OsmAnd::Utilities::distance31(origin, best.position)))
+            best = std::move(match);
+        return false;
+    }, controller);
+
+    for (const auto &street : streets) {
+        const auto houseMatch = houses.constFind(street.get());
+        if (houseMatch == houses.cend())
+            continue;
+        const auto streetName = street->getName(language, false);
+        const auto settlement = street->streetGroup->getName(language, false);
+        add(houseMatch->title, MapSearch::tr("%1, %2").arg(streetName, settlement),
+            houseMatch->position, nullptr, 1 + int(houseMatch->match));
+    }
+}
+
+QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
+                                   const QString &query, const QPointF &center, const QString &language,
+                                   const PoiCategories &categoryFilter, const QString &savedName,
+                                    const PoiConditions &conditions, int searchRadius,
+                                   MapSearch::AddressMode addressMode,
+                                   const MapSearch::AddressSources &addressSources,
+                                   const std::optional<MapSearch::LastCity> &lastCity,
+                                    const std::shared_ptr<OsmAnd::SimpleQueryController> &controller)
+{
+    QList<MapSearch::Result> results;
+    const auto location = lastCity ? lastCity->location : center;
+    const auto origin = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
+    const auto addressScope = addressSources.isEmpty() ? nullptr : addressSources.constFirst();
+    const bool nearestCities = addressMode == MapSearch::Address && query.isEmpty() && !addressScope;
+    const auto limit = nearestCities ? nearestCityLimit : maxResults;
+    QCollator collator;
+    collator.setNumericMode(true);
+    const bool sortByName = addressScope || addressMode == MapSearch::City || addressMode == MapSearch::Postcode;
+    const auto compare = [&](const auto &left, const auto &right) {
+        return sortByName ? collator.compare(left.title, right.title) < 0 : comesBefore(left, right);
+    };
+    const auto add = [&](QString title, QString detail, const OsmAnd::PointI &coordinate,
+                          std::shared_ptr<const OsmAnd::Address> address = nullptr, bool wikipedia = false,
+                          int addressMatch = 0, QVariantMap osmPoi = {},
+                          MapSearch::Result::Source source = MapSearch::Result::Source::Address,
+                          int nameMatches = -1) {
+        if (title.isEmpty())
+            return;
+
+        const auto location = OsmAnd::Utilities::convert31ToLatLon(coordinate);
+        const QPointF point(location.longitude, location.latitude);
+        const auto duplicate = std::find_if(results.begin(), results.end(), [&](const auto &result) {
+            return result.sameSourcePlace(source, point, title);
+        });
+        if (duplicate != results.end()) {
+            // Copies of a city in an OBF may contain different streets (or no streets).
+            if (address && !duplicate->addressSources.contains(address))
+                duplicate->addressSources.append(std::move(address));
+            duplicate->wikipedia |= wikipedia;
+            if (duplicate->osmPoi.isEmpty())
+                duplicate->osmPoi = std::move(osmPoi);
+            return;
+        }
+
+        const bool prefix = !query.isEmpty() && title.startsWith(query, Qt::CaseInsensitive);
+        MapSearch::Result result{std::move(title), std::move(detail), point,
+                                 OsmAnd::Utilities::distance31(origin, coordinate), prefix, {}, wikipedia, addressMatch,
+                                 std::move(osmPoi)};
+        result.source = source;
+        const auto words = query.split(addressSeparators, Qt::SkipEmptyParts);
+        for (const auto &word : words) {
+            const OsmAnd::CollatorStringMatcher matcher(word, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
+            if (matcher.matches(result.title) || matcher.matches(result.detail))
+                ++result.matchedWords;
+        }
+        if (nameMatches >= 0)
+            result.matchedWords = std::max(result.matchedWords, nameMatches);
+        if (address)
+            result.addressSources.append(std::move(address));
+        const auto position = std::lower_bound(results.begin(), results.end(), result, compare);
+        if (position == results.end() && results.size() == limit)
+            return;
+        results.insert(position, std::move(result));
+        if (results.size() > limit)
+            results.removeLast();
+    };
+
+    // PoiUIFilter matches saved display names with CHECK_STARTS_FROM_SPACE.
+    const auto now = QDateTime::currentDateTime();
+    const auto addPoi = [&](const OsmAnd::Amenity &poi) {
+        if (!matchesPoi(poi, !savedName.isEmpty(), savedName, conditions, now))
+            return;
+        const auto categories = poi.getDecodedCategories();
+        const auto detail = categories.isEmpty() ? MapSearch::tr("Point of interest")
+                                                 : poiTitle(categories.first().subcategory);
+        auto title = poi.getName(language, false);
+        if (title.isEmpty() && query.isEmpty())
+            title = detail;
+        const auto wikipedia = std::any_of(categories.cbegin(), categories.cend(), [](const auto &category) {
+            return category.category == QLatin1String("osmwiki");
+        }) || !poi.getDecodedValue(QStringLiteral("wikipedia")).isEmpty();
+        int nameMatches = 0;
+        for (const auto &word : query.split(addressSeparators, Qt::SkipEmptyParts))
+            if (OsmPoiEdits::matchesName(poi, word))
+                ++nameMatches;
+        add(title, detail == title ? QString() : detail, poi.position31, nullptr, wikipedia, 0,
+             OsmPoiEdits::details(poi), MapSearch::Result::Source::Poi, nameMatches);
+    };
+
+    if (!categoryFilter.isEmpty()) {
+        // SearchAmenityByTypeAPI starts with a 10 km search around the map center.
+        const auto box = localBox(searchRadius, origin);
+        if (query.isEmpty()) {
+            OsmAnd::AmenitiesInAreaSearch::Criteria criteria;
+            criteria.bbox31 = box;
+            criteria.obfInfoAreaFilter = box;
+            criteria.categoriesFilter = categoryFilter;
+            OsmAnd::AmenitiesInAreaSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
+                addPoi(*static_cast<const OsmAnd::AmenitiesInAreaSearch::ResultEntry &>(entry).amenity);
+            }, controller);
+        } else {
+            OsmAnd::AmenitiesByNameSearch::Criteria criteria;
+            criteria.name = query;
+            criteria.xy31 = origin;
+            criteria.bbox31 = box;
+            criteria.obfInfoAreaFilter = box;
+            criteria.categoriesFilter = categoryFilter;
+            OsmAnd::AmenitiesByNameSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
+                addPoi(*static_cast<const OsmAnd::AmenitiesByNameSearch::ResultEntry &>(entry).amenity);
+            }, controller);
+        }
+        return results;
+    }
+
+    // The POI-by-name and address-by-name sources used by Android quick search.
+    if (addressMode == MapSearch::Everywhere) {
+        OsmAnd::AmenitiesByNameSearch::Criteria poiCriteria;
+        poiCriteria.name = query;
+        poiCriteria.xy31 = origin;
+        // Android's name source begins at 500 km and expands with the
+        // same radius level as the type and address sources.
+        const auto box = localBox(std::min(20'000'000, 500'000 * (searchRadius / 10'000)), origin);
+        poiCriteria.bbox31 = box;
+        poiCriteria.obfInfoAreaFilter = box;
+        OsmAnd::AmenitiesByNameSearch(collection).performSearch(poiCriteria, [&](const auto &, const auto &entry) {
+            addPoi(*static_cast<const OsmAnd::AmenitiesByNameSearch::ResultEntry &>(entry).amenity);
+        }, controller);
+    }
+
+    if (controller->isAborted())
+        return {};
+
+    const auto addAddress = [&](const std::shared_ptr<const OsmAnd::Address> &address) {
+        QString detail = MapSearch::tr("Place");
+        std::shared_ptr<const OsmAnd::Address> next;
+        if (address->addressType == OsmAnd::AddressType::StreetGroup) {
+            const auto &group = static_cast<const OsmAnd::StreetGroup &>(*address);
+            detail = group.type == OsmAnd::ObfAddressStreetGroupSubtype::Postcode
+                ? MapSearch::tr("Postcode") : MapSearch::tr("Settlement");
+            if (addressMode != MapSearch::Everywhere)
+                next = address;
+        } else if (address->addressType == OsmAnd::AddressType::Street) {
+            const auto &street = static_cast<const OsmAnd::Street &>(*address);
+            detail = street.streetGroup->getName(language, false);
+            if (addressScope && addressScope->addressType == OsmAnd::AddressType::Street)
+                detail = MapSearch::tr("Intersection with %1").arg(addressScope->getName(language, false));
+            else if (addressMode != MapSearch::Everywhere)
+                next = address;
+        } else if (address->addressType == OsmAnd::AddressType::Building) {
+            const auto &building = static_cast<const OsmAnd::Building &>(*address);
+            if (building.street)
+                detail = building.street->getName(language, false);
+        }
+        int nameMatches = 0;
+        for (const auto &word : query.split(addressSeparators, Qt::SkipEmptyParts)) {
+            const OsmAnd::CollatorStringMatcher matcher(word, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
+            if (matchesAddressWord(*address, matcher))
+                ++nameMatches;
+        }
+        add(address->getName(language, false), detail, address->position31, std::move(next),
+            false, 0, {}, MapSearch::Result::Source::Address, nameMatches);
+    };
+
+    using GroupType = OsmAnd::ObfAddressStreetGroupType;
+    const auto cities = OsmAnd::ObfAddressStreetGroupTypesMask().set(GroupType::CityOrTown);
+    if (!addressScope && (nearestCities || addressMode == MapSearch::City || lastCity)) {
+        // SearchAddressByNameAPI searches for city/town blocks within five address radii.
+        const auto box = localBox(std::min(20'000'000, 200'000 * (searchRadius / 10'000)), origin);
+        const auto data = collection->obtainDataInterface(&box, OsmAnd::MinZoomLevel, OsmAnd::MaxZoomLevel,
+                                                          OsmAnd::ObfDataTypesMask().set(OsmAnd::ObfDataType::Address));
+        const auto files = lastCity ? collection->getObfFiles() : QList<std::shared_ptr<const OsmAnd::ObfFile>>{};
+        const OsmAnd::CollatorStringMatcher nameMatcher(query, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
+        data->loadStreetGroups(nullptr, &box, cities, [&](const auto &group) {
+            if (lastCity) {
+                if (group->id.id == lastCity->id && regionFor(*group, files) == lastCity->region)
+                    addAddress(group);
+            } else if (query.isEmpty() || nameMatcher.matches(group->nativeName)
+                || std::any_of(group->localizedNames.cbegin(), group->localizedNames.cend(),
+                               [&](const auto &name) { return nameMatcher.matches(name); }))
+                addAddress(group);
+            return false;
+        }, controller);
+        return results;
+    }
+
+    OsmAnd::AddressesByNameSearch::Criteria criteria;
+    criteria.name = query;
+    if (!addressScope) {
+        const auto box = localBox(std::min(20'000'000, 200'000 * (searchRadius / 10'000)), origin);
+        criteria.bbox31 = box;
+        criteria.obfInfoAreaFilter = box;
+    }
+    if (!addressScope && query.contains(addressSeparators)
+        && (addressMode == MapSearch::Everywhere || addressMode == MapSearch::Address)) {
+        const auto box = localBox(std::min(20'000'000, 400'000 * (searchRadius / 10'000)), origin);
+        const auto data = collection->obtainDataInterface(&box, OsmAnd::MinZoomLevel, OsmAnd::MaxZoomLevel,
+                                                          OsmAnd::ObfDataTypesMask().set(OsmAnd::ObfDataType::Address));
+        findStructuredAddresses(*data, query, language, box, origin, controller,
+                                [&](QString title, QString detail, const auto &position,
+                                    const std::shared_ptr<const OsmAnd::Address> &street, int rank) {
+            add(std::move(title), std::move(detail), position,
+                addressMode == MapSearch::Address ? street : nullptr, false, rank);
+        });
+    }
+    if (addressScope && addressScope->addressType == OsmAnd::AddressType::Street
+        && !query.isEmpty() && query.front().isDigit()) {
+        QList<std::shared_ptr<const OsmAnd::Street>> streets;
+        for (const auto &address : addressSources)
+            streets.append(std::static_pointer_cast<const OsmAnd::Street>(address));
+        const auto data = collection->obtainDataInterface(nullptr, OsmAnd::MinZoomLevel, OsmAnd::MaxZoomLevel,
+                                                          OsmAnd::ObfDataTypesMask().set(OsmAnd::ObfDataType::Address));
+        const OsmAnd::CollatorStringMatcher nameMatcher(query, criteria.matcherMode);
+        const auto streetName = addressScope->getName(language, false);
+        data->loadBuildingsFromStreets(streets, nullptr, nullptr, [&](const auto &building) {
+            const auto match = matchHouse(*building, query, language);
+            if (match.match != HouseMatch::None)
+                add(match.title, streetName, match.position);
+            else if (matchesAddressWord(*building, nameMatcher))
+                addAddress(building);
+            return false;
+        }, controller);
+        return results;
+    }
+
+    if (!addressScope && addressMode == MapSearch::Postcode) {
+        criteria.streetGroupTypesMask = OsmAnd::ObfAddressStreetGroupTypesMask().set(GroupType::Postcode);
+        criteria.includeStreets = false;
+    }
+    const OsmAnd::AddressesByNameSearch search(collection);
+    const auto run = [&] {
+        search.performSearch(criteria, [&](const auto &, const auto &entry) {
+            addAddress(static_cast<const OsmAnd::AddressesByNameSearch::ResultEntry &>(entry).address);
+        }, controller);
+    };
+    if (addressSources.isEmpty()) {
+        run();
+    } else {
+        for (const auto &address : addressSources) {
+            if (controller->isAborted())
+                break;
+            criteria.addressFilter = address;
+            run();
+        }
+    }
+    return results;
+}
+}
+
+QList<RouteProximity::Match> MapSearch::PoiQuery::alongRoute(const QList<QPointF> &route, int radius,
+    const std::shared_ptr<OsmAnd::SimpleQueryController> &controller) const
+{
+    if (!collection || categories.isEmpty() || route.size() < 2)
+        return {};
+
+    const RoutePoiCorridor corridor(route, radius);
+    const auto now = QDateTime::currentDateTime();
+    QList<RouteProximity::Place> places;
+    QSet<quint64> seen;
+    OsmAnd::AmenitiesInAreaSearch::Criteria criteria;
+    criteria.categoriesFilter = categories;
+    criteria.tileFilter = [&corridor](const OsmAnd::TileId &tile, OsmAnd::ZoomLevel zoom) {
+        return corridor.containsTile(tile.x, tile.y, zoom);
+    };
+    OsmAnd::AmenitiesInAreaSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
+        const auto &poi = *static_cast<const OsmAnd::AmenitiesInAreaSearch::ResultEntry &>(entry).amenity;
+        if (controller->isAborted() || !matchesPoi(poi, !name.isEmpty(), name, conditions, now))
+            return;
+        const auto types = poi.getDecodedCategories();
+        const auto detail = types.isEmpty() ? MapSearch::tr("Point of interest") : poiTitle(types.first().subcategory);
+        const auto title = poi.getName(language, false);
+        const auto location = OsmAnd::Utilities::convert31ToLatLon(poi.position31);
+        // Generated IDs may be file-local, so do not deduplicate them across maps.
+        if (poi.id.isOsmId()) {
+            if (seen.contains(poi.id.id))
+                return;
+            seen.insert(poi.id.id);
+        }
+        places.append({title.isEmpty() ? detail : title, detail, {location.longitude, location.latitude}});
+    }, controller);
+    return controller->isAborted() ? QList<RouteProximity::Match>{}
+                                   : RouteProximity::find(route, places, radius);
+}
+
+MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
+{
+    m_debounce.setSingleShot(true);
+    m_debounce.setInterval(250);
+    connect(&m_debounce, &QTimer::timeout, this, &MapSearch::startSearch);
+    connect(&m_worker, &QFutureWatcherBase::finished, this, [this] {
+        const bool finishedCurrentQuery = !m_controller->isAborted();
+        m_controller.reset();
+        if (finishedCurrentQuery) {
+            if (m_openingLastCity) {
+                const auto results = m_worker.result();
+                if (!results.isEmpty()) {
+                    enterAddressSources(results.constFirst().addressSources);
+                } else {
+                    browseAddresses(City);
+                    setQuery(m_lastCity->name);
+                }
+                return;
+            }
+            auto results = localResults();
+            results.append(m_worker.result());
+            setResults(std::move(results));
+            setBusy(false);
+        }
+        if (m_queued && !m_debounce.isActive())
+            startSearch();
+    });
+}
+
+MapSearch::~MapSearch()
+{
+    if (m_controller)
+        m_controller->abort();
+    m_worker.waitForFinished();
+}
+
+int MapSearch::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_results.size();
+}
+
+QVariant MapSearch::data(const QModelIndex &index, int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
+        return {};
+    const auto &result = m_results.at(index.row());
+    switch (role) {
+    case Title: return result.title;
+    case Detail: return result.detail;
+    case Location: return result.location;
+    case CanEnterAddress: return !result.addressSources.isEmpty();
+    case FavoriteGroupResult: return result.favoriteGroup.has_value();
+    case CategorySuggestion: return !result.categorySuggestion.isEmpty();
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> MapSearch::roleNames() const
+{
+    return {{Title, "placeTitle"}, {Detail, "placeDetail"}, {Location, "placeLocation"},
+            {CanEnterAddress, "canEnterAddress"}, {FavoriteGroupResult, "favoriteGroupResult"},
+            {CategorySuggestion, "categorySuggestion"}};
+}
+
+QString MapSearch::query() const
+{
+    return m_query;
+}
+
+bool MapSearch::hasWikipedia(int row) const
+{
+    return row >= 0 && row < m_results.size() && m_results.at(row).wikipedia;
+}
+
+QVariantMap MapSearch::osmPoi(int row) const
+{
+    return row >= 0 && row < m_results.size() ? m_results.at(row).osmPoi : QVariantMap{};
+}
+
+void MapSearch::setQuery(const QString &query)
+{
+    if (m_query == query)
+        return;
+    m_query = query;
+    resetSearchRadius();
+    emit queryChanged();
+    queueSearch();
+}
+
+QVariant MapSearch::coordinateLocation(const QString &text) const
+{
+    const auto location = parseLocation(text);
+    return location ? QVariant::fromValue(*location) : QVariant();
+}
+
+bool MapSearch::busy() const
+{
+    return m_busy;
+}
+
+int MapSearch::searchRadius() const
+{
+    int radius = 10000;
+    for (int i = 0; i < m_radiusLevel - 1; ++i)
+        radius *= i % 2 == 0 ? 2 : 3;
+    return radius;
+}
+
+bool MapSearch::canSearchMore() const
+{
+    const bool namedSearch = m_query.trimmed().size() >= 2 && !m_favoriteGroup
+        && m_addressPath.isEmpty() && m_addressMode == Everywhere && !parseLocation(m_query);
+    return m_collection && (!m_category.isEmpty() || namedSearch) && !m_busy && m_radiusLevel < 7;
+}
+
+void MapSearch::searchMore()
+{
+    if (!canSearchMore())
+        return;
+    ++m_radiusLevel;
+    emit searchRadiusChanged();
+    queueSearch(false, true);
+}
+
+void MapSearch::enterCategorySuggestion(int row)
+{
+    if (row < 0 || row >= m_results.size() || m_results.at(row).categorySuggestion.isEmpty())
+        return;
+    const auto category = m_results.at(row).categorySuggestion;
+    if (!poiQuery(category))
+        return;
+    clearQuery();
+    selectCategory(category);
+}
+
+void MapSearch::resetSearchRadius()
+{
+    if (m_radiusLevel == 1)
+        return;
+    m_radiusLevel = 1;
+    emit searchRadiusChanged();
+}
+
+QVariantList MapSearch::categories() const
+{
+    QVariantList result;
+    for (auto entry = m_customFilters.cbegin(); entry != m_customFilters.cend(); ++entry)
+        result.append(QVariantMap{{QStringLiteral("key"), entry.key()}, {QStringLiteral("title"), entry->title},
+                                  {QStringLiteral("custom"), true}});
+    for (const auto &filters : m_pluginFilters) {
+        for (auto entry = filters.cbegin(); entry != filters.cend(); ++entry)
+            result.append(QVariantMap{{QStringLiteral("key"), entry.key()}, {QStringLiteral("title"), entry->title}});
+    }
+    for (const auto &entry : poiCatalog().filters)
+        result.append(QVariantMap{{QStringLiteral("key"), entry.key}, {QStringLiteral("title"), entry.title}});
+    return result;
+}
+
+QVariantList MapSearch::recentCategories() const
+{
+    QVariantList result;
+    const auto available = categories();
+    for (const auto &key : m_recentCategories) {
+        for (const auto &value : available) {
+            if (value.toMap().value(QStringLiteral("key")).toString() == key) {
+                result.append(value);
+                break;
+            }
+        }
+    }
+    return result;
+}
+
+void MapSearch::selectCategory(const QString &category)
+{
+    setCategory(category);
+    if (category.isEmpty() || m_category != category
+        || (m_settings && !m_settings->value(QStringLiteral("search/historyEnabled"), true).toBool()))
+        return;
+    auto recent = m_recentCategories;
+    recent.removeAll(category);
+    recent.prepend(category);
+    while (recent.size() > 10)
+        recent.removeLast();
+    saveRecentCategories(recent);
+}
+
+void MapSearch::removeRecentCategory(const QString &category)
+{
+    auto recent = m_recentCategories;
+    if (!recent.removeAll(category))
+        return;
+    saveRecentCategories(recent);
+}
+
+void MapSearch::clearRecentCategories()
+{
+    if (m_recentCategories.isEmpty())
+        return;
+    saveRecentCategories({});
+}
+
+bool MapSearch::clearSearchHistory(SearchHistory *history)
+{
+    if (!history)
+        return false;
+    const auto previous = m_recentCategories;
+    if (!previous.isEmpty() && !saveRecentCategories({}))
+        return false;
+    if (history->clear())
+        return true;
+    if (!previous.isEmpty() && !saveRecentCategories(previous))
+        setFilterError(tr("Could not restore recent POI filters after clearing history failed."));
+    return false;
+}
+
+bool MapSearch::saveRecentCategories(const QStringList &categories)
+{
+    setFilterError({});
+    if (m_settings) {
+        const auto key = QStringLiteral("search/recentPoiFilters");
+        const auto previous = m_settings->value(key);
+        const bool existed = m_settings->contains(key);
+        m_settings->setValue(key, categories);
+        m_settings->sync();
+        if (m_settings->status() != QSettings::NoError) {
+            if (existed)
+                m_settings->setValue(key, previous);
+            else
+                m_settings->remove(key);
+            setFilterError(tr("Could not save recent POI filters."));
+            return false;
+        }
+    }
+    m_recentCategories = categories;
+    emit categoriesChanged();
+    return true;
+}
+
+QVariantList MapSearch::filterableCategories() const
+{
+    const auto &catalog = poiCatalog().types;
+    QVariantList result;
+    auto keys = catalog.keys();
+    std::sort(keys.begin(), keys.end(), [](const auto &a, const auto &b) {
+        return poiTitle(a).localeAwareCompare(poiTitle(b)) < 0;
+    });
+    for (const auto &key : keys) {
+        QVariantList types;
+        auto subtypes = catalog.value(key);
+        std::sort(subtypes.begin(), subtypes.end(), [](const auto &a, const auto &b) {
+            return poiTitle(a).localeAwareCompare(poiTitle(b)) < 0;
+        });
+        for (const auto &type : subtypes)
+            types.append(QVariantMap{{QStringLiteral("key"), type}, {QStringLiteral("title"), poiTitle(type)}});
+        result.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("title"), poiTitle(key)},
+                                  {QStringLiteral("types"), types}});
+    }
+    return result;
+}
+
+QVariantList MapSearch::filterableConditions(const QVariantMap &categories) const
+{
+    QVariantList result;
+    const auto available = availableConditionGroups(validatedCategories(categories));
+    const auto &conditions = poiCatalog().conditions;
+    for (const auto &group : available) {
+        QVariantList values;
+        const auto groupTitle = poiTitle(group);
+        for (const auto &value : conditions.value(group)) {
+            values.append(QVariantMap{{QStringLiteral("key"), value.key},
+                                      {QStringLiteral("title"), poiTitle(value.key)}});
+        }
+        if (!values.isEmpty())
+            result.append(QVariantMap{{QStringLiteral("key"), group}, {QStringLiteral("title"), groupTitle},
+                                     {QStringLiteral("values"), values}});
+    }
+    std::sort(result.begin(), result.end(), [](const QVariant &left, const QVariant &right) {
+        const auto title = QStringLiteral("title");
+        return left.toMap().value(title).toString().localeAwareCompare(right.toMap().value(title).toString()) < 0;
+    });
+    return result;
+}
+
+QVariantMap MapSearch::customFilter(const QString &id) const
+{
+    const auto filter = m_customFilters.constFind(id);
+    if (filter == m_customFilters.cend())
+        return {};
+    return {{QStringLiteral("title"), filter->title}, {QStringLiteral("name"), filter->name},
+            {QStringLiteral("categories"), exportCategories(filter->categories)},
+            {QStringLiteral("conditions"), exportConditions(filter->conditions)}};
+}
+
+std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilters(const QString &owner,
+                                                                                 const QJsonArray &items)
+{
+    QMap<QString, CustomFilter> filters;
+    for (const auto &value : items) {
+        const auto item = value.toObject();
+        const auto id = item.value(QStringLiteral("filterId")).toString();
+        const auto title = item.value(QStringLiteral("name")).toString().simplified();
+        const auto key = QStringLiteral("plugin:%1/%2").arg(owner, id);
+        if (id.isEmpty() || id.size() > 256 || title.isEmpty() || filters.contains(key))
+            continue;
+        const auto accepted = QJsonDocument::fromJson(item.value(QStringLiteral("acceptedTypes")).toString().toUtf8());
+        const auto categories = validatedCategories(accepted.object().toVariantMap());
+        if (categories.isEmpty())
+            continue;
+        filters.insert(key, {title, item.value(QStringLiteral("filterByName")).toString().simplified(),
+                             categories, {}});
+    }
+    return filters;
+}
+
+void MapSearch::setPluginFilters(const QString &owner, QMap<QString, CustomFilter> filters)
+{
+    const bool active = m_pluginFilters.value(owner).contains(m_category);
+    if (filters.isEmpty())
+        m_pluginFilters.remove(owner);
+    else
+        m_pluginFilters.insert(owner, std::move(filters));
+    if (active) {
+        if (poiQuery(m_category))
+            queueSearch();
+        else
+            setCategory({});
+    } else if (m_addressMode == Everywhere && m_category.isEmpty() && !m_query.trimmed().isEmpty())
+        queueSearch();
+    emit categoriesChanged();
+}
+
+QString MapSearch::saveCustomFilter(const QString &id, const QString &title, const QString &name,
+                                    const QVariantMap &categories, const QVariantMap &conditions)
+{
+    setFilterError({});
+    const auto checked = validatedCategories(categories);
+    if (checked.isEmpty()) {
+        setFilterError(tr("Select at least one POI category or type."));
+        return {};
+    }
+    const auto label = title.simplified();
+    if (label.isEmpty()) {
+        setFilterError(tr("Enter a name for the filter."));
+        return {};
+    }
+    if (!id.isEmpty() && !m_customFilters.contains(id)) {
+        setFilterError(tr("This POI filter no longer exists."));
+        return {};
+    }
+    // PoiUIFilter derives the ID when creating a filter and keeps it when editing.
+    const auto key = id.isEmpty() ? QStringLiteral("user_") + QString(label).replace(u' ', u'_').toLower() : id;
+    if (key == QStringLiteral("user_custom_id") || key == QStringLiteral("user_by_name")) {
+        setFilterError(tr("Choose another filter name."));
+        return {};
+    }
+    if (id.isEmpty() && m_customFilters.contains(key)) {
+        setFilterError(tr("A POI filter with this name already exists."));
+        return {};
+    }
+    const auto previous = m_customFilters;
+    m_customFilters.insert(key, {label, name.simplified(), checked, validatedConditions(checked, conditions)});
+    if (!saveCustomFilters()) {
+        m_customFilters = previous;
+        return {};
+    }
+    emit categoriesChanged();
+    if (m_category == key)
+        queueSearch();
+    return key;
+}
+
+bool MapSearch::removeCustomFilter(const QString &id)
+{
+    setFilterError({});
+    const auto filter = m_customFilters.constFind(id);
+    if (filter == m_customFilters.cend())
+        return false;
+    const auto previous = *filter;
+    m_customFilters.remove(id);
+    if (!saveCustomFilters()) {
+        m_customFilters.insert(id, previous);
+        return false;
+    }
+    if (m_category == id)
+        setCategory({});
+    auto recent = m_recentCategories;
+    recent.removeAll(id);
+    if (recent != m_recentCategories)
+        saveRecentCategories(recent);
+    emit categoriesChanged();
+    return true;
+}
+
+void MapSearch::setFilterError(const QString &error)
+{
+    if (m_filterError == error)
+        return;
+    m_filterError = error;
+    emit filterErrorChanged();
+}
+
+bool MapSearch::saveCustomFilters()
+{
+    if (!m_settings)
+        return true;
+    QVariantMap saved;
+    for (auto entry = m_customFilters.cbegin(); entry != m_customFilters.cend(); ++entry)
+        saved.insert(entry.key(), customFilter(entry.key()));
+    const auto key = QStringLiteral("search/poiFilters");
+    const auto previous = m_settings->value(key);
+    const bool existed = m_settings->contains(key);
+    m_settings->setValue(key, saved);
+    m_settings->sync();
+    if (m_settings->status() == QSettings::NoError)
+        return true;
+    if (existed)
+        m_settings->setValue(key, previous);
+    else
+        m_settings->remove(key);
+    setFilterError(tr("Could not save POI filters."));
+    return false;
+}
+
+QString MapSearch::category() const
+{
+    return m_category;
+}
+
+void MapSearch::setCategory(const QString &category)
+{
+    if (m_category == category || (!category.isEmpty() && !poiQuery(category)))
+        return;
+    m_category = category;
+    resetSearchRadius();
+    if (!category.isEmpty() && m_favoriteGroup) {
+        m_favoriteGroup.reset();
+        m_favoriteGroupQuery.clear();
+        clearQuery();
+        emit favoriteScopeChanged();
+    }
+    if (!category.isEmpty() && m_addressMode != Everywhere) {
+        m_addressMode = Everywhere;
+        m_addressPath.clear();
+        emit addressScopeChanged();
+    }
+    emit categoryChanged();
+    emit searchRadiusChanged();
+    queueSearch();
+}
+
+QString MapSearch::addressScope() const
+{
+    return m_addressPath.isEmpty() ? QString()
+        : m_addressPath.constLast().constFirst()->getName(searchLanguage(), false);
+}
+
+void MapSearch::clearQuery()
+{
+    resetSearchRadius();
+    if (m_query.isEmpty())
+        return;
+    m_query.clear();
+    emit queryChanged();
+}
+
+void MapSearch::browseAddresses(AddressMode mode)
+{
+    if (m_addressMode == mode && m_addressPath.isEmpty() && m_category.isEmpty() && !m_favoriteGroup)
+        return;
+    resetSearchRadius();
+    if (m_favoriteGroup) {
+        m_favoriteGroup.reset();
+        m_favoriteGroupQuery.clear();
+        clearQuery();
+        emit favoriteScopeChanged();
+    }
+    m_addressMode = mode;
+    m_addressPath.clear();
+    if (!m_category.isEmpty()) {
+        m_category.clear();
+        emit categoryChanged();
+    }
+    if (mode != Everywhere)
+        clearQuery();
+    emit addressScopeChanged();
+    queueSearch();
+}
+
+bool MapSearch::enterAddress(int row)
+{
+    if (row < 0 || row >= m_results.size() || m_results.at(row).addressSources.isEmpty())
+        return false;
+    const auto &result = m_results.at(row);
+    const auto &address = *result.addressSources.constFirst();
+    if (address.addressType == OsmAnd::AddressType::StreetGroup) {
+        const auto type = static_cast<const OsmAnd::StreetGroup &>(address).type;
+        if (type == OsmAnd::ObfAddressStreetGroupSubtype::City || type == OsmAnd::ObfAddressStreetGroupSubtype::Town) {
+            const auto region = regionFor(address, m_collection->getObfFiles());
+            if (!region.isEmpty() && (!m_lastCity || m_lastCity->region != region || m_lastCity->id != address.id.id)) {
+                m_lastCity = LastCity{result.title, region, address.id.id, result.location};
+                if (m_settings) {
+                    m_settings->setValue(QStringLiteral("search/lastCity"), QVariantMap{
+                        {QStringLiteral("name"), result.title}, {QStringLiteral("region"), region},
+                        {QStringLiteral("id"), QVariant::fromValue(m_lastCity->id)},
+                        {QStringLiteral("location"), result.location}});
+                }
+                emit lastCityChanged();
+            }
+        }
+    }
+    enterAddressSources(result.addressSources);
+    return true;
+}
+
+QString MapSearch::favoriteScope() const
+{
+    if (!m_favoriteGroup)
+        return {};
+    return m_favoriteGroup->isEmpty() ? tr("Favorites") : *m_favoriteGroup;
+}
+
+bool MapSearch::canEnterFavoriteGroup(int row) const
+{
+    return row >= 0 && row < m_results.size() && m_results.at(row).favoriteGroup.has_value();
+}
+
+bool MapSearch::enterFavoriteGroup(int row)
+{
+    if (!canEnterFavoriteGroup(row))
+        return false;
+    m_favoriteGroup = m_results.at(row).favoriteGroup;
+    m_favoriteGroupQuery = m_query;
+    clearQuery();
+    emit favoriteScopeChanged();
+    queueSearch();
+    return true;
+}
+
+void MapSearch::leaveFavoriteGroup()
+{
+    if (!m_favoriteGroup)
+        return;
+    m_favoriteGroup.reset();
+    emit favoriteScopeChanged();
+    const auto query = std::exchange(m_favoriteGroupQuery, {});
+    if (m_query != query)
+        setQuery(query);
+    else
+        queueSearch();
+}
+
+void MapSearch::enterAddressSources(AddressSources sources)
+{
+    m_addressPath.append(std::move(sources));
+    clearQuery();
+    emit addressScopeChanged();
+    queueSearch();
+}
+
+QString MapSearch::lastCityName() const
+{
+    return m_lastCity ? m_lastCity->name : QString();
+}
+
+void MapSearch::setSettings(QSettings &settings)
+{
+    m_settings = &settings;
+    const auto filters = settings.value(QStringLiteral("search/poiFilters")).toMap();
+    const bool hadCustomFilter = m_customFilters.contains(m_category);
+    m_customFilters.clear();
+    for (auto entry = filters.cbegin(); entry != filters.cend(); ++entry) {
+        const auto filter = entry.value().toMap();
+        const auto title = filter.value(QStringLiteral("title")).toString().simplified();
+        const auto categories = validatedCategories(filter.value(QStringLiteral("categories")).toMap());
+        if (entry.key().startsWith(QStringLiteral("user_")) && entry.key() != QStringLiteral("user_custom_id")
+            && entry.key() != QStringLiteral("user_by_name") && !title.isEmpty() && !categories.isEmpty()) {
+            const auto conditions = validatedConditions(categories, filter.value(QStringLiteral("conditions")).toMap());
+            m_customFilters.insert(entry.key(), {title, filter.value(QStringLiteral("name")).toString().simplified(),
+                                                categories, conditions});
+        }
+    }
+    m_recentCategories.clear();
+    const auto savedRecent = settings.value(QStringLiteral("search/recentPoiFilters")).toStringList();
+    for (const auto &key : savedRecent) {
+        if (m_recentCategories.size() >= 10)
+            break;
+        if (m_recentCategories.contains(key))
+            continue;
+        if (!key.isEmpty() && (poiQuery(key) || key.startsWith(QStringLiteral("plugin:"))))
+            m_recentCategories.append(key);
+    }
+    if (hadCustomFilter && !m_customFilters.contains(m_category))
+        setCategory({});
+    else if (hadCustomFilter)
+        queueSearch();
+    emit categoriesChanged();
+    const auto saved = settings.value(QStringLiteral("search/lastCity")).toMap();
+    const auto previousCity = m_lastCity;
+    m_lastCity.reset();
+    if (!saved.value(QStringLiteral("name")).toString().isEmpty()) {
+        m_lastCity = LastCity{saved.value(QStringLiteral("name")).toString(), saved.value(QStringLiteral("region")).toString(),
+                             saved.value(QStringLiteral("id")).toULongLong(), saved.value(QStringLiteral("location")).toPointF()};
+        emit lastCityChanged();
+    } else if (previousCity)
+        emit lastCityChanged();
+}
+
+void MapSearch::enterLastCity()
+{
+    if (!m_lastCity || !m_collection || m_addressMode != Address || !m_addressPath.isEmpty())
+        return;
+    clearQuery();
+    queueSearch(true);
+}
+
+void MapSearch::leaveAddress()
+{
+    if (m_addressPath.isEmpty()) {
+        browseAddresses(Address);
+        return;
+    }
+    m_addressPath.removeLast();
+    clearQuery();
+    emit addressScopeChanged();
+    queueSearch();
+}
+
+void MapSearch::setCenter(const QPointF &center)
+{
+    m_center = center;
+}
+
+void MapSearch::setFavorites(Favorites *favorites)
+{
+    if (m_favorites == favorites)
+        return;
+    if (m_favorites)
+        disconnect(m_favorites, nullptr, this, nullptr);
+    m_favorites = favorites;
+    if (favorites) {
+        connect(favorites, &Favorites::locationsChanged, this, [this] { queueSearch(); });
+        connect(favorites, &QObject::destroyed, this, [this] { queueSearch(); });
+    }
+    queueSearch();
+}
+
+void MapSearch::setCollection(std::shared_ptr<const OsmAnd::IObfsCollection> collection)
+{
+    const bool changed = m_collection != collection;
+    if (changed && !m_addressPath.isEmpty()) {
+        m_addressPath.clear();
+        clearQuery();
+        emit addressScopeChanged();
+    }
+    m_collection = std::move(collection);
+    queueSearch();
+    if (changed)
+        emit collectionChanged();
+    if (changed)
+        emit searchRadiusChanged();
+}
+
+std::optional<MapSearch::PoiQuery> MapSearch::poiQuery(const QString &category) const
+{
+    const auto custom = m_customFilters.constFind(category);
+    if (custom != m_customFilters.cend())
+        return PoiQuery{m_collection, custom->categories, custom->name, searchLanguage(), custom->conditions};
+    for (const auto &filters : m_pluginFilters) {
+        const auto filter = filters.constFind(category);
+        if (filter != filters.cend())
+            return PoiQuery{m_collection, filter->categories, filter->name, searchLanguage(), filter->conditions};
+    }
+
+    const auto &filters = poiCatalog().filters;
+    const auto selected = std::find_if(filters.cbegin(), filters.cend(),
+                                       [&category](const auto &entry) { return entry.key == category; });
+    if (selected == filters.cend())
+        return std::nullopt;
+    return PoiQuery{m_collection, selected->categories, {}, searchLanguage(), {}};
+}
+
+QList<MapSearch::Result> MapSearch::favoriteResults() const
+{
+    const auto query = m_query.simplified();
+    if (!m_favorites || m_addressMode != Everywhere || !m_category.isEmpty()
+        || (!m_favoriteGroup && query.isEmpty()))
+        return {};
+
+    using Mode = OsmAnd::StringMatcherMode;
+    const OsmAnd::CollatorStringMatcher nameMatcher(query, Mode::CHECK_CONTAINS);
+    const auto firstWord = query.section(QLatin1Char(' '), 0, 0);
+    const OsmAnd::CollatorStringMatcher groupMatcher(firstWord, Mode::CHECK_STARTS_FROM_SPACE);
+    QMap<QString, QList<Favorites::SearchPoint>> groups;
+    for (const auto &point : m_favorites->searchPoints())
+        groups[point.group].append(point);
+
+    QList<Result> results;
+    for (auto group = groups.cbegin(); group != groups.cend(); ++group) {
+        if (m_favoriteGroup && group.key() != *m_favoriteGroup)
+            continue;
+        const auto title = group.key().isEmpty() ? tr("Favorites") : group.key();
+        const bool groupMatch = !m_favoriteGroup && groupMatcher.matches(title);
+        if (groupMatch && group->size() >= 5) {
+            Result result{title, tr("Favorite group"), {}, 0, true};
+            result.favoriteGroup = group.key();
+            results.append(std::move(result));
+        }
+        for (const auto &point : *group) {
+            if (query.size() <= 1 || (groupMatch && group->size() < 5) || nameMatcher.matches(point.name))
+                results.append({point.name, title, point.location, 0, true});
+        }
+    }
+    return results;
+}
+
+QList<MapSearch::Result> MapSearch::localResults() const
+{
+    QList<Result> results;
+    const auto query = m_query.simplified();
+    if (m_addressMode == Everywhere && m_category.isEmpty() && !m_favoriteGroup && query.size() >= 2) {
+        const OsmAnd::CollatorStringMatcher matcher(query, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
+        for (const auto &item : categories()) {
+            const auto entry = item.toMap();
+            const auto title = entry.value(QStringLiteral("title")).toString();
+            if (!matcher.matches(title))
+                continue;
+            Result result{title, tr("POI category"), {}, 0, true};
+            result.categorySuggestion = entry.value(QStringLiteral("key")).toString();
+            results.append(std::move(result));
+        }
+    }
+    results.append(favoriteResults());
+    return results;
+}
+
+void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
+{
+    m_openingLastCity = openingLastCity;
+    if (m_controller)
+        m_controller->abort();
+    // SearchLocationAndUrlAPI gives a complete coordinate priority over names.
+    const auto location = !m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
+        && (m_addressMode == Everywhere || m_addressMode == Address) ? parseLocation(m_query) : std::nullopt;
+    if (location) {
+        m_queued = false;
+        m_debounce.stop();
+        setResults({{QStringLiteral("%1, %2").arg(location->y(), 0, 'f', 6)
+                         .arg(location->x(), 0, 'f', 6),
+                     tr("Coordinates"), *location, 0, true}});
+        setBusy(false);
+        return;
+    }
+    if (!preserveResults)
+        setResults(localResults());
+    const auto querySize = m_query.trimmed().size();
+    m_queued = !m_favoriteGroup && m_collection
+        && (!m_category.isEmpty() || !m_addressPath.isEmpty() || m_addressMode == Address
+        || m_addressMode == City || (m_addressMode == Postcode ? querySize > 0 : querySize >= 2));
+    setBusy(m_queued);
+    if (m_queued)
+        m_debounce.start();
+    else
+        m_debounce.stop();
+}
+
+void MapSearch::startSearch()
+{
+    if (m_controller || !m_queued)
+        return;
+    m_queued = false;
+    PoiCategories categoryFilter;
+    QString savedName;
+    PoiConditions conditions;
+    if (!m_category.isEmpty()) {
+        const auto filter = poiQuery(m_category);
+        if (!filter) {
+            setBusy(false);
+            return;
+        }
+        categoryFilter = filter->categories;
+        savedName = filter->name;
+        conditions = filter->conditions;
+    }
+    m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
+    const auto scope = m_addressPath.isEmpty() ? AddressSources{} : m_addressPath.constLast();
+    m_worker.setFuture(QtConcurrent::run(findPlaces, m_collection, m_query.simplified(), m_center,
+         searchLanguage(), categoryFilter, savedName, conditions, searchRadius(), m_addressMode, scope,
+         m_openingLastCity ? m_lastCity : std::nullopt, m_controller));
+}
+
+void MapSearch::setBusy(bool busy)
+{
+    if (m_busy == busy)
+        return;
+    m_busy = busy;
+    emit busyChanged();
+    emit searchRadiusChanged();
+}
+
+void MapSearch::setResults(QList<Result> results)
+{
+    if (m_results.isEmpty() && results.isEmpty())
+        return;
+    beginResetModel();
+    m_results = std::move(results);
+    endResetModel();
+}

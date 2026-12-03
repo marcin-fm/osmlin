@@ -1,0 +1,34 @@
+#pragma once
+
+#include <QString>
+#include <optional>
+
+class RouteAnnouncements
+{
+public:
+    enum Prompt { None, Continue, Prepare, Approach, Now };
+
+    void reset();
+    Prompt update(qsizetype maneuver, double distance, double groundSpeed, const QString &profile,
+                  bool keep);
+    static bool includesFollowingTurn(Prompt prompt, double distance, double groundSpeed,
+                                      const QString &profile);
+    static QString spokenStreet(const QString &ref, const QString &name, const QString &language);
+    bool speedingWarningDue(qint64 timestamp);
+    void resetSpeedWarning();
+    bool recalculationDue(qint64 timestamp, bool againstMovement);
+    void observeRouteFollowing(qint64 timestamp, bool following);
+    void resetRecalculation();
+
+private:
+    qsizetype m_maneuver = -1;
+    Prompt m_stage = None;
+    double m_continueAt = 0;
+    std::optional<qint64> m_speedWarningStarted;
+    std::optional<qint64> m_lastSpeedWarning;
+    std::optional<qint64> m_firstSuppressedRecalculation;
+    qint64 m_lastSuppressedRecalculation = 0;
+    qint64 m_lastRecalculationPrompt = 0;
+    qint64 m_recalculationPromptInterval = 0;
+    std::optional<qint64> m_followingSince;
+};
