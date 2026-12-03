@@ -184,6 +184,7 @@ private slots:
     void colorsTracksByElevationWithTouch();
     void sortsSavedTracksWithTouch();
     void managesPhysicalTrackFolders();
+    void importsKmlAndKmzTracks();
     void summarizesTrackFolders();
     void managesTrackFoldersWithTouch();
     void exportsSelectedTracks();

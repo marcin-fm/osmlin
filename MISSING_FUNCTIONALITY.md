@@ -252,6 +252,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
+    - [x] Import KML and KMZ waypoints and tracks as GPX from the track library or desktop launcher.
     - [x] Forward launcher activation tokens and recover after an interrupted desktop activation.
     - [ ] Verify launcher activation and file associations on physical Phosh.
   - [ ] Handle missing location/compass services and suspend/resume during navigation and recording.

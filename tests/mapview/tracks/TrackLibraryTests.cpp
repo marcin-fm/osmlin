@@ -1,14 +1,17 @@
 #include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/GpxDocument.h>
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "backup/PlaceBackup.h"
+#include "backup/OsfArchive.h"
 #include "tracks/TrackList.h"
 #include "tracks/TrackActivity.h"
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QByteArray>
+#include <QBuffer>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -20,6 +23,65 @@
 #include <QtTest>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::importsKmlAndKmzTracks()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray kml = R"(<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:g="http://www.google.com/kml/ext/2.2">
+        <Document><name>Weekend</name><Folder><name>Trips</name>
+          <Placemark><name>Cabin</name><description>Near the lake &amp; forest</description>
+            <Point><coordinates>24.1,56.9,42</coordinates></Point></Placemark>
+          <Placemark><name>Walk</name><MultiGeometry>
+            <LineString><coordinates>24.1,56.9 24.2,57</coordinates></LineString>
+            <g:Track><when>2026-01-02T03:04:05Z</when><when>2026-01-02T03:14:05Z</when>
+              <g:coord>24.2 57 16</g:coord><g:coord>24.3 57.1 18</g:coord></g:Track>
+          </MultiGeometry></Placemark>
+        </Folder></Document></kml>)";
+    const auto kmlPath = directory.filePath(QStringLiteral("Weekend.KML"));
+    QVERIFY(MapDownloadFixtures::writeFile(kmlPath, kml));
+    const auto kmzPath = directory.filePath(QStringLiteral("Weekend.kmz"));
+    {
+        QFile output(kmzPath);
+        QVERIFY(output.open(QIODevice::WriteOnly));
+        auto zip = OsfArchive::openZipWriter(output);
+        QVERIFY(zip);
+        QBuffer input;
+        input.setData(kml);
+        QVERIFY(input.open(QIODevice::ReadOnly));
+        QVERIFY(OsfArchive::writeEntry(zip.get(), QStringLiteral("doc.kml"), input));
+        QCOMPARE(archive_write_close(zip.get()), ARCHIVE_OK);
+    }
+
+    const auto library = directory.filePath(QStringLiteral("tracks"));
+    Tracks tracks(library);
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(kmlPath)));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(kmzPath)));
+    QCOMPARE(tracks.rowCount(), 2);
+    const QDir root(library);
+    for (const auto &name : {QStringLiteral("Weekend.gpx"), QStringLiteral("Weekend (2).gpx")}) {
+        const auto document = OsmAnd::GpxDocument::loadFrom(root.filePath(name));
+        QVERIFY(document);
+        QCOMPARE(document->points.size(), 1);
+        const auto point = document->points.first();
+        QCOMPARE(point->name, QStringLiteral("Cabin"));
+        QCOMPARE(point->description, QStringLiteral("Near the lake & forest"));
+        QCOMPARE(point->type, QStringLiteral("Trips"));
+        QCOMPARE(point->position.latitude, 56.9);
+        QCOMPARE(point->elevation, 42.0);
+        QCOMPARE(document->tracks.size(), 1);
+        QCOMPARE(document->tracks.first()->segments.size(), 2);
+        const auto timed = document->tracks.first()->segments.last()->points;
+        QCOMPARE(timed.size(), 2);
+        QCOMPARE(timed.first()->timestamp, QDateTime::fromString(QStringLiteral("2026-01-02T03:04:05Z"), Qt::ISODate));
+    }
+    const auto invalid = directory.filePath(QStringLiteral("Invalid.kml"));
+    QVERIFY(MapDownloadFixtures::writeFile(invalid, QByteArrayLiteral("<kml><Placemark><Point>")));
+    QVERIFY(!tracks.importGpx(QUrl::fromLocalFile(invalid)));
+    QCOMPARE(tracks.rowCount(), 2);
+    QVERIFY(!root.exists(QStringLiteral("Invalid.gpx")));
+    QCOMPARE(Tracks(library).rowCount(), 2);
+}
 
 void MapViewTest::elevationGradientPersistence()
 {

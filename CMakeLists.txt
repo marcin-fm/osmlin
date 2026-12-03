@@ -166,6 +166,7 @@ set(osmlin_shared_sources
     src/places/MapMarkers.h
     src/tracks/Tracks.cpp
     src/tracks/Tracks.h
+    src/tracks/KmlImport.cpp
     src/tracks/TrackActivity.cpp
     src/tracks/TrackActivity.h
     src/tracks/TrackWaypoints.cpp

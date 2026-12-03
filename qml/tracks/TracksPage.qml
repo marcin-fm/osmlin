@@ -221,7 +221,7 @@ Kirigami.ScrollablePage {
         },
         Kirigami.Action {
             objectName: "importTrackAction"
-            text: qsTr("Import GPX…")
+            text: qsTr("Import tracks…")
             icon.name: "document-import"
             visible: !page.selecting && !page.filtering
             onTriggered: picker.open()
@@ -393,7 +393,7 @@ Kirigami.ScrollablePage {
         objectName: "importTrackPicker"
         title: qsTr("Import track")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("GPX files (*.gpx *.GPX)")]
+        nameFilters: [qsTr("Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)")]
         onAccepted: {
             const failed = []
             for (const file of selectedFiles) {

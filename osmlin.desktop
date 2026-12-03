@@ -7,7 +7,7 @@ Icon=osmlin
 Terminal=false
 X-Purism-FormFactor=Workstation;Mobile;
 Categories=Education;Maps;Geography;
-MimeType=x-scheme-handler/geo;application/gpx+xml;application/x-osmand-obf;application/x-osmand-travel-obf;application/x-osmand-backup;
+MimeType=x-scheme-handler/geo;application/gpx+xml;application/vnd.google-earth.kml+xml;application/vnd.google-earth.kmz;application/x-osmand-obf;application/x-osmand-travel-obf;application/x-osmand-backup;
 Actions=search;my-places;navigate-to;navigate-to-home;navigate-to-work;start-recording;
 
 [Desktop Action search]

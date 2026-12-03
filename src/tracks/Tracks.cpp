@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "Tracks.h"
+#include "KmlImport.h"
 #include "TrackWaypoints.h"
 #include "TrackSegments.h"
 #include "TrackFilter.h"
@@ -2273,7 +2274,20 @@ bool Tracks::hasContent(const Track &track)
 
 bool Tracks::importGpx(const QUrl &file, const QString &destination)
 {
-    auto track = load(file.toLocalFile());
+    const auto source = file.toLocalFile();
+    const auto suffix = QFileInfo(source).suffix().toLower();
+    const bool convert = suffix == u"kml" || suffix == u"kmz";
+    QTemporaryDir converted;
+    auto input = source;
+    if (convert) {
+        const auto document = KmlImport::load(source);
+        input = converted.filePath(QFileInfo(source).completeBaseName() + QStringLiteral(".gpx"));
+        if (!converted.isValid() || !document || !document->saveTo(input, QStringLiteral("osmlin"))) {
+            setError(tr("Could not import the KML or KMZ file."));
+            return false;
+        }
+    }
+    auto track = load(input);
     if (!hasContent(track)) {
         setError(tr("The GPX file contains no valid waypoints or track geometry."));
         return false;
@@ -2289,7 +2303,7 @@ bool Tracks::importGpx(const QUrl &file, const QString &destination)
     for (int copy = 2; folder.exists(track.file) || QFileInfo(folder.filePath(track.file)).isSymLink(); ++copy)
         track.file = QStringLiteral("%1 (%2).gpx").arg(base).arg(copy);
 
-    if (!copyGpx(file.toLocalFile(), folder.filePath(track.file))) {
+    if (!copyGpx(input, folder.filePath(track.file))) {
         setError(tr("Could not copy the GPX file into the tracks directory."));
         return false;
     }
