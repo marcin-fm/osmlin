@@ -134,7 +134,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
     - [x] Install and manage downloadable terrain, raster, font, and star resources.
     - [x] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
-    - [ ] Back up and restore GPX tracks together with their linked markers, including collision and recovery handling; backup currently refuses to move a linked track.
+    - [x] Back up and restore downloaded GPX tracks together with their linked markers, including collision and interrupted-operation recovery.
     - [x] Install and manage regional forecast packages, including safe replacement of an open forecast.
     - [ ] Complete recorded navigation prompts.
       - [x] Install recorded-voice packages, persist the selected provider, and play supported single-turn prompts.
@@ -183,7 +183,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [x] Complete bulk move to marker history with undo and preserved ordering.
     - [x] Restore one linked marker from History without leaving its source waypoint changed if the marker store rejects the write.
     - [x] Recover linked marker history and ordering after interrupted writes across the marker store and source GPX files.
-  - [ ] Preserve linked marker identity when [backing up or restoring a downloaded GPX](#map-resources-and-widgets), including after an interruption.
+  - [x] Preserve linked marker identity when [backing up or restoring a downloaded GPX](#map-resources-and-widgets), including after an interruption.
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [ ] Complete Android track appearance options and batch operations not already available.
     - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
