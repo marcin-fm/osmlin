@@ -650,6 +650,98 @@ void MapViewTest::opensVideoCaptureWithoutCamera()
     opensCameraCaptureWithoutCamera(true);
 }
 
+void MapViewTest::autoplaysAudioLibraryRowWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    QByteArray wave;
+    QDataStream out(&wave, QIODevice::WriteOnly);
+    out.setByteOrder(QDataStream::LittleEndian);
+    constexpr quint32 dataSize = 16000 * 30;
+    out.writeRawData("RIFF", 4);
+    out << quint32(36 + dataSize);
+    out.writeRawData("WAVEfmt ", 8);
+    out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
+        << quint32(16000) << quint16(2) << quint16(16);
+    out.writeRawData("data", 4);
+    out << dataSize;
+    wave.append(QByteArray(dataSize, '\0'));
+    const auto source = directory.filePath(QStringLiteral("A.wav"));
+    QVERIFY(writeFixture(source, wave));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+    const auto corrupt = directory.filePath(QStringLiteral("C.wav"));
+    const auto missing = directory.filePath(QStringLiteral("D.wav"));
+    QVERIFY(writeFixture(corrupt, "not audio"));
+    QVERIFY(writeFixture(missing, wave));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(corrupt)));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(missing)));
+    const auto video = directory.filePath(QStringLiteral("B.webm"));
+    QVERIFY(QFile::copy(QFINDTESTDATA("../../fixtures/media-details.webm"), video));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(video)));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        revealControl(control);
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    tap("mediaNote-0");
+    QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
+    saveScreenshot(window, QStringLiteral("phone-media-audio-autoplay.png"));
+    tap("nextMediaNote");
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+    tap("previousMediaNote");
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+    tap("openMediaNote");
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
+    tap("showAllMediaNotes");
+    QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
+    tap("mediaNote-2");
+    QTRY_VERIFY(item("mediaPlaybackError") && item("mediaPlaybackError")->isVisible());
+    QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
+    tap("showAllMediaNotes");
+    QTRY_VERIFY(item("mediaNote-3") && item("mediaNote-3")->isVisible());
+    QVERIFY(QFile::remove(QDir(directory.filePath(QStringLiteral("avnotes"))).filePath(QStringLiteral("D.wav"))));
+    tap("mediaNote-3");
+    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
+    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
+    QTest::qWait(1000);
+    saveScreenshot(window, QStringLiteral("phone-media-audio-error.png"));
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    tap("mediaNote-0");
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
+    tap("openMediaNote");
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+    QTRY_VERIFY(!item("mediaPlaybackError")->isVisible());
+}
+
 void MapViewTest::reportsPartialMediaDeletionWithTouch()
 {
     QTemporaryDir directory;

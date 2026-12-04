@@ -510,6 +510,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Error
                 visible: player.error !== MediaPlayer.NoError && player.source.toString().length > 0
+                objectName: "mediaPlaybackError"
                 text: player.errorString
             }
             QQC.Button {
@@ -772,8 +773,13 @@ Kirigami.ScrollablePage {
                                 onClicked: {
                                     if (page.selecting)
                                         page.toggleSelection(modelData.id)
-                                    else
-                                        page.noteId = modelData.id
+                                    else {
+                                        if (modelData.type === "Photo" || page.mediaNotes.localUrl(modelData.id).toString().length > 0) {
+                                            page.noteId = modelData.id
+                                            if (modelData.type === "Audio")
+                                                player.play()
+                                        }
+                                    }
                                 }
                             }
                         }
