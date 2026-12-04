@@ -666,7 +666,10 @@ void MapViewTest::opensCoordinateResultWithTouch()
     auto *tilt = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
     QVERIFY(zoomIn && zoomIn->isVisible());
     QVERIFY(zoomOut && zoomOut->isVisible());
-    QVERIFY(tilt && !tilt->isVisible());
+QVERIFY(tilt && !tilt->isVisible());
+    QVERIFY(sceneItem(window->contentItem(), QStringLiteral("compactMapTopActions"))->isVisible());
+    QVERIFY(sceneItem(window->contentItem(), QStringLiteral("mapCompass"))->isVisible());
+    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
     QVERIFY(zoomPanel->mapToScene(QPointF(0, zoomPanel->height())).y()
             <= panel->mapToScene(QPointF()).y());
     saveScreenshot(window, QStringLiteral("phone-place-hud.png"));

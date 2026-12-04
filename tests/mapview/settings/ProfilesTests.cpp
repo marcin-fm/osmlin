@@ -1790,7 +1790,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(!configureProfile->isVisible());
     window->resize(390, 720);
     QTRY_VERIFY(!drawer->property("isMenu").toBool());
-    auto *compactConfigure = sceneItem(window->contentItem(), QStringLiteral("compactAction-configureMapAction"));
+    auto *compactConfigure = sceneItem(window->contentItem(), QStringLiteral("compactConfigureMap"));
     QVERIFY(compactConfigure && compactConfigure->isVisible());
     auto *compactTouch = QTest::createTouchDevice();
     const auto compactPoint = sceneCenter(compactConfigure);
@@ -1799,16 +1799,6 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *compactConfigPage = sceneItem(window->contentItem(), QStringLiteral("configureMapPage"));
     QTRY_VERIFY(compactConfigPage && compactConfigPage->isVisible());
     QVERIFY(QMetaObject::invokeMethod(compactConfigPage, "closeRequested"));
-    waitForLayers(window);
-    auto *compactPlaces = sceneItem(window->contentItem(), QStringLiteral("compactAction-myPlacesAction"));
-    QVERIFY(compactPlaces && compactPlaces->isVisible());
-    const auto placesPoint = sceneCenter(compactPlaces);
-    QTest::touchEvent(window, compactTouch).press(0, placesPoint, window);
-    QTest::touchEvent(window, compactTouch).release(0, placesPoint, window);
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoritesPage")));
-    auto *compactPlacesPage = sceneItem(window->contentItem(), QStringLiteral("favoritesPage"));
-    QVERIFY(compactPlacesPage->isVisible());
-    QVERIFY(QMetaObject::invokeMethod(compactPlacesPage, "closeRequested"));
     waitForLayers(window);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.16, 56.93}, 16);
     QTRY_VERIFY(map->mapAvailable());
@@ -2047,8 +2037,7 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QCOMPARE(reopened.dashboardEntry(), QStringLiteral("dashboard"));
     QVERIFY(QMetaObject::invokeMethod(item("dashboardPage"), "closeRequested"));
     waitForLayers(window);
-    QTRY_VERIFY(item("compactAction-dashboardAction") && item("compactAction-dashboardAction")->isVisible());
-    tap(item("compactAction-dashboardAction"));
+    QVERIFY(QMetaObject::invokeMethod(dashboard, "trigger"));
     QTRY_VERIFY(item("dashboardPage") && item("dashboardPage")->isVisible());
     waitForLayers(window);
     auto *map = window->findChild<MapView *>();

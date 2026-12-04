@@ -90,6 +90,16 @@ void MapViewTest::browsesHelpWithTouch()
     auto *compactSearch = item("compactAction-searchAction");
     QVERIFY(compactSearch && compactSearch->isVisible());
     QVERIFY(compactSearch->width() >= 48 && compactSearch->height() >= 48);
+    auto *compactConfigure = item("compactConfigureMap");
+    auto *compass = item("mapCompass");
+    auto *compactRoute = item("compactAction-routeAction");
+    QVERIFY(compactConfigure && compactConfigure->isVisible());
+    QVERIFY(compass && compass->isVisible());
+    QVERIFY(compactRoute && compactRoute->isVisible());
+    QVERIFY(sceneCenter(compactConfigure).y() < sceneCenter(compass).y());
+    QVERIFY(sceneCenter(compactSearch).x() > sceneCenter(compactConfigure).x());
+    QVERIFY(sceneCenter(compactRoute).x() > sceneCenter(compactMenu).x());
+    QVERIFY(sceneCenter(compactRoute).y() > window->height() / 2);
     tap(sceneCenter(compactSearch));
     QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
     auto *searchPage = item("searchAddress");
