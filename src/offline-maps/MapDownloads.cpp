@@ -613,6 +613,16 @@ void MapDownloads::selectStandardMapAt(const QPointF &location, const QString &s
     selectMapAt(location, search, MapCatalog::Type::Standard);
 }
 
+bool MapDownloads::selectNearbyStandardMaps(const QPointF &location)
+{
+    selectMapAt(location, {}, MapCatalog::Type::Standard);
+    if (m_wikipediaRegions.isEmpty()) {
+        browseStandardMaps();
+        return false;
+    }
+    return true;
+}
+
 void MapDownloads::browseStandardMaps()
 {
     m_rememberBrowsePath = false;

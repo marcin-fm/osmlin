@@ -110,6 +110,27 @@ void MapViewTest::firstRunLocationDeniedAndRetry()
     QTRY_COMPARE(downloads.rowCount(), 2);
     QTRY_VERIFY(!window->property("firstRunNearby").toBool());
     QVERIFY(window->property("firstRun").toBool());
+    downloads.setRegions({});
+    QVERIFY(QMetaObject::invokeMethod(window, "openFirstRunMaps", Q_ARG(QVariant, true)));
+    QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+    QVERIFY(!window->property("firstRunNearby").toBool());
+    QTRY_COMPARE(downloads.rowCount(), 2);
+    auto *fallback = sceneItem(window->contentItem(), "firstRunNearbyFallback");
+    QTRY_VERIFY(fallback && fallback->isVisible());
+    QVERIFY(fallback->property("text").toString().contains(QStringLiteral("not necessarily nearby")));
+    downloads.setRegions({{QStringLiteral("france"), {}, QStringLiteral("France"),
+                           QStringLiteral("France_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    QVERIFY(QMetaObject::invokeMethod(window, "openFirstRunMaps", Q_ARG(QVariant, true)));
+    QTRY_VERIFY(window->property("firstRunNearby").toBool());
+    auto *filter = sceneItem(window->contentItem(), "regionFilter");
+    QTRY_VERIFY(filter && filter->isVisible());
+    filter->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_G);
+    QTRY_VERIFY(!window->property("firstRunNearby").toBool());
+    QTRY_COMPARE(downloads.filter(), QStringLiteral("g"));
+    resetFirstRunSettings();
 }
 
 void MapViewTest::firstRunRestoreNavigation()
@@ -332,6 +353,28 @@ void MapViewTest::firstRunResumesMapSelection()
         QSettings settings;
         settings.sync();
         QVERIFY(settings.value(QStringLiteral("firstRun/completed")).toBool());
+    }
+    {
+        QSettings settings;
+        settings.setValue(QStringLiteral("firstRun/completed"), false);
+        settings.setValue(QStringLiteral("firstRun/stage"), QStringLiteral("maps"));
+        settings.setValue(QStringLiteral("firstRun/nearby"), true);
+        settings.setValue(QStringLiteral("firstRun/latitude"), 48.0);
+        settings.setValue(QStringLiteral("firstRun/longitude"), 2.0);
+        settings.sync();
+        downloads.setRegions({});
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                     {QStringLiteral("firstRun"), true},
+                                     {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+        QVERIFY(!window->property("firstRunNearby").toBool());
+        settings.sync();
+        QVERIFY(!settings.value(QStringLiteral("firstRun/nearby")).toBool());
     }
     resetFirstRunSettings();
 }

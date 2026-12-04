@@ -121,6 +121,7 @@ public:
     Q_INVOKABLE void selectWikipedia();
     Q_INVOKABLE void selectWikipediaAt(const QPointF &location, const QString &search);
     Q_INVOKABLE void selectStandardMapAt(const QPointF &location, const QString &search);
+    Q_INVOKABLE bool selectNearbyStandardMaps(const QPointF &location);
     Q_INVOKABLE void browseStandardMaps();
     Q_INVOKABLE void openBrowser();
     Q_INVOKABLE QVariantMap neededTravelMaps(const QVariantList &articles) const;

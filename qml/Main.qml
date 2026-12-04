@@ -23,6 +23,7 @@ Kirigami.ApplicationWindow {
     property bool firstRunStorageFromMaps: false
     property bool firstRunMapsVisited: false
     property bool firstRunNearby: false
+    property bool firstRunNearbyFallback: false
     signal firstRunCompleted
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
@@ -2569,12 +2570,18 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
     function openFirstRunMaps(useLocation) {
         firstRunLocating = false
         firstRunLocationTimer.stop()
+        const wasNearby = firstRunNearby
         firstRunNearby = useLocation && location && location.coordinate.isValid
+        if (firstRunNearby || !firstRunMapsVisited)
+            firstRunNearbyFallback = false
         if (firstRunNearby) {
             firstRunSettings.setValue("latitude", location.coordinate.latitude)
             firstRunSettings.setValue("longitude", location.coordinate.longitude)
-            downloads.selectStandardMapAt(Qt.point(location.coordinate.longitude, location.coordinate.latitude), "")
-        } else if (!firstRunMapsVisited)
+            if (!downloads.selectNearbyStandardMaps(Qt.point(location.coordinate.longitude, location.coordinate.latitude))) {
+                firstRunNearby = false
+                firstRunNearbyFallback = true
+            }
+        } else if (!firstRunMapsVisited || wasNearby)
             downloads.browseStandardMaps()
         firstRunMapsVisited = true
         firstRunSettings.setValue("stage", "maps")
@@ -2714,10 +2721,15 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             Qt.callLater(function() {
                 if (firstRunSettings.value("stage", "welcome") === "maps") {
                     root.firstRunNearby = firstRunSettings.value("nearby", false)
-                    if (root.firstRunNearby)
-                        downloads.selectStandardMapAt(Qt.point(firstRunSettings.value("longitude", 0),
-                                                               firstRunSettings.value("latitude", 0)), "")
-                    else
+                    if (root.firstRunNearby) {
+                        if (!downloads.selectNearbyStandardMaps(Qt.point(firstRunSettings.value("longitude", 0),
+                                                                         firstRunSettings.value("latitude", 0)))) {
+                            root.firstRunNearby = false
+                            root.firstRunNearbyFallback = true
+                            firstRunSettings.setValue("nearby", false)
+                            firstRunSettings.sync()
+                        }
+                    } else
                         downloads.browseStandardMaps()
                     root.firstRunMapsVisited = true
                     root.pageStack.layers.push(offlineMapsPage)
@@ -2740,10 +2752,12 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             downloads: root.downloads
             firstRun: root.firstRun
             nearbyOffer: root.firstRunNearby
+            nearbyFallback: root.firstRunNearbyFallback
             storageAvailable: root.storageLocation !== null
             onBrowseAllRequested: {
                 root.downloads.browseStandardMaps()
                 root.firstRunNearby = false
+                root.firstRunNearbyFallback = false
                 firstRunSettings.setValue("nearby", false)
                 firstRunSettings.sync()
             }
