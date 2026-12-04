@@ -542,6 +542,15 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://evil-osmand.net/map?pin=56.95,24.1")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?pin=91,24")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?pin=56,24&pin=1,2")).isValid());
+    const auto latLonLink = map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&pin=1,2"));
+    QVERIFY(latLonLink.isValid());
+    QCOMPARE(latLonLink.toPointF(), QPointF(24.1, 56.95));
+    const auto pastedLatLon = map->search()->coordinateLocation(QStringLiteral("Place\nhttps://osmand.net/map?lat=56.95&lon=24.1"));
+    QVERIFY(pastedLatLon.isValid());
+    QCOMPARE(pastedLatLon.toPointF(), QPointF(24.1, 56.95));
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?lat=56&lat=57&lon=24")).isValid());
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?lat=91&lon=24&pin=1,2")).isValid());
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://osmand.net/map?lat=56&pin=1,2")).isValid());
     const auto coarse = map->search()->coordinateLocation(QStringLiteral("849V0000+"));
     QVERIFY(coarse.isValid());
     QCOMPARE(coarse.toPointF(), QPointF(-122.5, 37.5));
