@@ -448,14 +448,29 @@ Kirigami.ScrollablePage {
             }
             Item {
                 id: photoViewport
+                objectName: "mediaPhotoViewport"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 12
                 visible: page.note?.type === "Photo"
                 clip: true
                 property real zoom: 1
+                property real panX: 0
+                property real panY: 0
+                readonly property real maxPanX: Math.max(0, (photoPreview.paintedWidth * zoom - width) / 2)
+                readonly property real maxPanY: Math.max(0, (photoPreview.paintedHeight * zoom - height) / 2)
+                function clampPan() {
+                    panX = Math.max(-maxPanX, Math.min(maxPanX, panX))
+                    panY = Math.max(-maxPanY, Math.min(maxPanY, panY))
+                }
+                onMaxPanXChanged: clampPan()
+                onMaxPanYChanged: clampPan()
                 Connections {
                     target: page
-                    function onNoteIdChanged() { photoViewport.zoom = 1 }
+                    function onNoteIdChanged() {
+                        photoViewport.zoom = 1
+                        photoViewport.panX = 0
+                        photoViewport.panY = 0
+                    }
                 }
                 Image {
                     id: photoPreview
@@ -465,6 +480,7 @@ Kirigami.ScrollablePage {
                     asynchronous: true
                     cache: false
                     scale: photoViewport.zoom
+                    transform: Translate { x: photoViewport.panX; y: photoViewport.panY }
                     source: photoViewport.visible ? page.mediaNotes.localUrl(page.noteId) : ""
                 }
                 PinchHandler {
@@ -474,6 +490,22 @@ Kirigami.ScrollablePage {
                     property real startZoom: 1
                     onActiveChanged: if (active) startZoom = photoViewport.zoom
                     onUpdated: photoViewport.zoom = Math.max(1, Math.min(3, startZoom * activeScale))
+                }
+                DragHandler {
+                    target: null
+                    enabled: photoPreview.status === Image.Ready && photoViewport.zoom > 1
+                    grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
+                    property real startX: 0
+                    property real startY: 0
+                    onActiveChanged: if (active) {
+                        startX = photoViewport.panX
+                        startY = photoViewport.panY
+                    }
+                    onTranslationChanged: {
+                        photoViewport.panX = startX + translation.x
+                        photoViewport.panY = startY + translation.y
+                        photoViewport.clampPan()
+                    }
                 }
             }
             Kirigami.InlineMessage {
