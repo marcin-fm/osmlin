@@ -430,6 +430,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Expose track-folder creation and rename errors as named screen-reader alerts.
     - [x] Expose live-monitoring URL errors as named screen-reader alerts.
     - [x] Expose waypoint-group appearance errors as named screen-reader alerts.
+    - [x] Expose track rename errors as named screen-reader alerts.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
