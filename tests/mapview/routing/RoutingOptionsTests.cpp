@@ -723,15 +723,22 @@ void MapViewTest::appliesRoutingOptions()
     planner->pauseGuidance();
     QVERIFY(planner->guidancePaused());
     const auto saved = settings.value(QStringLiteral("navigation/activeRoute"));
+    QCOMPARE(planner->routingProvider(), QStringLiteral("offline"));
+    planner->setRoutingProvider(QStringLiteral("osrm"));
     planner->setRoutingSwitch(optionId, true);
     planner->setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("driving_style_balance"));
     planner->setRoutingDimension(QStringLiteral("width"), 2.5);
     QVERIFY(planner->guidancePaused());
+    QCOMPARE(planner->routingProvider(), QStringLiteral("offline"));
     QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")), saved);
     QVERIFY(!settings.contains(QStringLiteral("routing/switches/car/short_way")));
     QVERIFY(!item()->isEnabled());
+    auto *providerControl = sceneItem(window->contentItem(), QStringLiteral("routingProvider"));
+    QVERIFY(providerControl);
+    QVERIFY(!providerControl->isEnabled());
     planner->stopGuidance();
     QTRY_VERIFY(item()->isEnabled());
+    QTRY_VERIFY(providerControl->isEnabled());
 }
 
 void MapViewTest::appliesVehicleWidth_data()

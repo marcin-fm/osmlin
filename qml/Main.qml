@@ -3840,7 +3840,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     QQC.ComboBox {
                         objectName: "routingProvider"
                         visible: !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "id"
