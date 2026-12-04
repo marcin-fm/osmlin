@@ -154,7 +154,18 @@ void MapViewTest::recordsTrackWithTouch()
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_max_speed")) && widget(QStringLiteral("trip_recording_max_speed"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_avg_speed")) && widget(QStringLiteral("trip_recording_avg_speed"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_moving_time")) && widget(QStringLiteral("trip_recording_moving_time"))->isVisible());
-    QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("1 s")));
+    QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("0:01 min")));
+    auto *widgetPanel = sceneItem(window->contentItem(), QStringLiteral("deviceWidgetPanel"));
+    QVERIFY(widgetPanel);
+    const auto checkMovingTime = [widgetPanel](double seconds, const QString &expected) {
+        QVariant result;
+        QVERIFY(QMetaObject::invokeMethod(widgetPanel, "movingTimeDuration",
+                                          Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, seconds)));
+        QCOMPARE(result.toString(), expected);
+    };
+    checkMovingTime(59.9, QStringLiteral("0:59 min"));
+    checkMovingTime(60, QStringLiteral("1:00 min"));
+    checkMovingTime(3601, QStringLiteral("1:00:01 min"));
     QVERIFY(widget(QStringLiteral("trip_recording_avg_speed"))->property("text").toString().contains(QStringLiteral("km/h")));
     QCOMPARE(recorder.maximumSpeed(), 2.5);
     QVERIFY(widget(QStringLiteral("trip_recording_max_speed"))->property("text").toString().contains(QStringLiteral("9")));
