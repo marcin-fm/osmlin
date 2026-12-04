@@ -52,8 +52,9 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     app.setOrganizationName(QStringLiteral("osmlin-tests"));
     app.setOrganizationDomain(QStringLiteral("osmlin-tests.invalid"));
-    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsDirectory.path());
-    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
+    const auto settingsPath = qEnvironmentVariable("OSMLIN_TEST_SETTINGS_DIR", settingsDirectory.path());
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsPath);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsPath);
     qmlRegisterType<MapView>("Osmlin", 1, 0, "MapView");
     qmlRegisterType<SolarWidgets>("Osmlin", 1, 0, "SolarWidgets");
     qmlRegisterType<Astronomy>("Osmlin", 1, 0, "Astronomy");

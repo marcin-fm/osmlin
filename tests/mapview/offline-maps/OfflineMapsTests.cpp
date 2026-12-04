@@ -470,6 +470,76 @@ void MapViewTest::firstRunDownloadCancelAndStorage()
     QVERIFY(window->property("firstRun").toBool());
 }
 
+void MapViewTest::firstRunNearbyProcessRestart()
+{
+    const auto phase = qEnvironmentVariable("OSMLIN_TEST_RESTART_PHASE");
+    const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
+    const auto directory = qEnvironmentVariable("OSMLIN_TEST_RESTART_DIR");
+    if (phase.isEmpty() || fixture.isEmpty() || directory.isEmpty()
+        || qEnvironmentVariableIsEmpty("OSMLIN_TEST_SETTINGS_DIR"))
+        QSKIP("Requires private restart directories, phase and regions fixture");
+    QVERIFY(phase == QStringLiteral("write") || phase == QStringLiteral("read"));
+    const auto index = directory + QStringLiteral("/index.gz");
+    QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+        "index.xml", "<osmand_regions><region type=\"map\" name=\"Angola_africa_2.obf.zip\"/></osmand_regions>", true)));
+    qputenv("OSMLIN_REGIONS_FILE", (directory + QStringLiteral("/regions.ocbf")).toUtf8());
+    MapDownloads downloads(directory, QUrl::fromLocalFile(index));
+    downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixture));
+    downloads.refresh();
+    QTRY_COMPARE(downloads.rowCount(), 1);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+    if (phase == QStringLiteral("write"))
+        resetFirstRunSettings();
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->setMapDownloads(&downloads);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        revealControl(item);
+        const auto point = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    if (phase == QStringLiteral("write")) {
+        auto *button = sceneItem(window->contentItem(), "firstRunLocation");
+        QTRY_VERIFY(button && button->isVisible());
+        tap(button);
+        source->report(QPointF(17.0, -12.0), 1);
+        QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+        QSettings settings;
+        settings.sync();
+        QVERIFY(settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+        return;
+    }
+    QSettings settings;
+    QVERIFY(settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+    QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+    waitForLayers(window);
+    auto *button = sceneItem(window->contentItem(), "downloadRegionBoundaries");
+    QTRY_VERIFY(button && button->isVisible());
+    tap(button);
+    QTRY_VERIFY_WITH_TIMEOUT(downloads.regionBoundariesAvailable(), 30000);
+    QTRY_VERIFY(window->property("firstRunNearby").toBool());
+    QTRY_COMPARE(downloads.rowCount(), 1);
+    const auto archiveRole = downloads.roleNames().key(QByteArrayLiteral("archiveName"), -1);
+    QVERIFY(archiveRole >= 0);
+    QVERIFY(downloads.data(downloads.index(0), archiveRole).toString().contains(
+        QStringLiteral("Angola"), Qt::CaseInsensitive));
+    settings.sync();
+    QVERIFY(!settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+    saveScreenshot(window, QStringLiteral("phone-nearby-process-restart.png"));
+}
+
 void MapViewTest::firstRunResumesMapSelection()
 {
     resetFirstRunSettings();
