@@ -1120,6 +1120,17 @@ Kirigami.ApplicationWindow {
                         root.globalDrawer.choosingProfile = false
                     }
                 }
+            },
+            QQC.ItemDelegate {
+                objectName: "drawerManageProfiles"
+                Layout.fillWidth: true
+                visible: root.globalDrawer.choosingProfile
+                text: qsTr("Manage")
+                Accessible.name: text
+                onClicked: {
+                    root.globalDrawer.close()
+                    root.pageStack.layers.push(profilesPage)
+                }
             }
         ]
         handleClosedIcon.name: ""
