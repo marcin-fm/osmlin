@@ -177,6 +177,11 @@ void MapViewTest::onlineRoutingProvider()
     uiPlanner->pauseGuidance();
     QVERIFY(uiPlanner->guidancePaused());
     const auto saved = settings.value(QStringLiteral("navigation/activeRoute"));
+    const auto pausedPoints = uiPlanner->points();
+    uiPlanner->setRouteAlternativeIndex(0);
+    QCOMPARE(uiPlanner->routeAlternativeIndex(), 1);
+    QCOMPARE(uiPlanner->points(), pausedPoints);
+    QVERIFY(!alternative()->isEnabled());
     const auto originalUrl = uiPlanner->onlineRoutingUrl();
     const auto originalVehicle = uiPlanner->onlineRoutingVehicle();
     uiPlanner->setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:9/route/"));

@@ -167,7 +167,7 @@ QQC.Pane {
         QQC.ComboBox {
             objectName: "routeAlternative"
             Layout.fillWidth: true
-            visible: panel.planner.state === RoutePlanner.Ready && !panel.planner.guiding
+            visible: panel.planner.state === RoutePlanner.Ready && !panel.planner.guiding && !panel.planner.guidancePaused
                      && panel.planner.routeAlternatives.length > 1
             Accessible.name: qsTr("Alternative route")
             textRole: "label"
