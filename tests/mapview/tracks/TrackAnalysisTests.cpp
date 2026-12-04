@@ -161,11 +161,13 @@ void MapViewTest::analyzesTrackSections()
     QCOMPARE(firstElevation.first().toMap().value(QStringLiteral("timestamp")).toLongLong(),
              QDateTime::fromString(QStringLiteral("2026-11-30T12:00:00Z"), Qt::ISODate).toMSecsSinceEpoch());
     QCOMPARE(afterGap.first().toMap().value(QStringLiteral("timestamp")).toLongLong(),
-             QDateTime::fromString(QStringLiteral("2026-11-30T12:00:30Z"), Qt::ISODate).toMSecsSinceEpoch());
-    // A clock correction must not be rewritten as elapsed time.
-    QVERIFY(afterGap.first().toMap().value(QStringLiteral("timestamp")).toLongLong()
-            < mixed.value(QStringLiteral("endTimestamp")).toLongLong());
+             QDateTime::fromString(QStringLiteral("2026-11-30T12:01:00Z"), Qt::ISODate).toMSecsSinceEpoch());
+    // A backward correction contributes no time, and the entirely untimed
+    // final section must not invent a boundary or point timestamp.
+    QCOMPARE(afterGap.first().toMap().value(QStringLiteral("timestamp")).toLongLong(),
+             mixed.value(QStringLiteral("endTimestamp")).toLongLong());
     QVERIFY(!secondElevation.first().toMap().contains(QStringLiteral("timestamp")));
+    QVERIFY(!secondElevation.last().toMap().contains(QStringLiteral("timestamp")));
     QCOMPARE(mixed.value(QStringLiteral("endTimestamp")).toLongLong()
                  - mixed.value(QStringLiteral("startTimestamp")).toLongLong(), 60000);
     QCOMPARE(secondElevation.first().toMap().value(QStringLiteral("distance")),

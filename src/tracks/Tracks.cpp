@@ -524,9 +524,6 @@ struct TrackAnalysis {
         QVariantList elevationSections;
         QVariantList slopeSections;
         QVariantList speedSections;
-        const bool timedFinalSection = sections.size() > 1
-            && std::any_of(sections.last().cbegin(), sections.last().cend(),
-                           [](const Sample &sample) { return sample.timestamp > 0; });
         bool distinctElevations = false;
         double firstElevationDistance = -1;
         for (const auto &section : sections) {
@@ -610,7 +607,7 @@ struct TrackAnalysis {
                 // time coordinate. Break the line there, but resume using
                 // only known adjacent deltas rather than Android's epoch delta.
                 if ((completeChartTimes || (sections.size() == 1 && !chartTimeAfterMissing)
-                     || (sample.timestamp > 0 && (chartTimeAfterMissing || timedFinalSection)))
+                     || (sample.timestamp > 0 && (chartTimeAfterMissing || sections.size() > 1)))
                     && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid())
                     value.insert(QStringLiteral("timestamp"), firstTime.toMSecsSinceEpoch() + sample.chartMillis);
                 if (std::isfinite(sample.elevation)) {
@@ -658,7 +655,7 @@ struct TrackAnalysis {
             {QStringLiteral("slopeTimeSpan"), firstTime.isValid() && lastTime.isValid()
                  ? firstTime.msecsTo(lastTime) / 1000.0 : 0},
             {QStringLiteral("startTimestamp"), firstTime.isValid() ? firstTime.toMSecsSinceEpoch() : 0},
-            {QStringLiteral("endTimestamp"), (completeChartTimes || sections.size() == 1 || chartTimeAfterMissing || timedFinalSection)
+            {QStringLiteral("endTimestamp"), (completeChartTimes || sections.size() == 1 || chartTimeAfterMissing || chartIncludeSectionGaps)
                  && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid()
                  ? firstTime.toMSecsSinceEpoch() + chartMillis : lastTime.isValid() ? lastTime.toMSecsSinceEpoch() : 0},
             {QStringLiteral("elevation"), elevationSections},
