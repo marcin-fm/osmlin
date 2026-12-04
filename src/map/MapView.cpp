@@ -1488,16 +1488,25 @@ private:
                 for (const auto color : track->wallColors)
                     mapping.append(OsmAnd::FColorARGB(color));
                 builder.setOutlineColorizationMapping(mapping).setColorizationScheme(solidColors ? 2 : 1);
+            } else if ((wall == QStringLiteral("upward_gradient") || wall == QStringLiteral("downward_gradient"))
+                       && colors.size() == points.size()) {
+                QList<OsmAnd::FColorARGB> mapping;
+                for (const auto value : colors)
+                    mapping.append(OsmAnd::FColorARGB(value));
+                builder.setOutlineColorizationMapping(mapping);
             }
             const float nearAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("upward_gradient") ? 0 : alpha;
             const float farAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("downward_gradient") ? 0 : alpha;
+            const bool mappedWall = track->wallColors.size() == points.size()
+                || ((wall == QStringLiteral("upward_gradient") || wall == QStringLiteral("downward_gradient"))
+                    && colors.size() == points.size());
             builder.setHeights(heights)
                 .setElevationScaleFactor(track->exaggeration)
                 .setElevatedLineVisibility(track->linePosition != QStringLiteral("bottom"))
                 .setSurfaceLineVisibility(track->linePosition != QStringLiteral("top"))
                 .setOutlineWidth(width * lineScale / 2)
-                .setNearOutlineColor(OsmAnd::FColorARGB(nearAlpha, color.redF(), color.greenF(), color.blueF()))
-                .setFarOutlineColor(OsmAnd::FColorARGB(farAlpha, color.redF(), color.greenF(), color.blueF()));
+                .setNearOutlineColor(OsmAnd::FColorARGB(nearAlpha, mappedWall ? 1 : color.redF(), mappedWall ? 1 : color.greenF(), mappedWall ? 1 : color.blueF()))
+                .setFarOutlineColor(OsmAnd::FColorARGB(farAlpha, mappedWall ? 1 : color.redF(), mappedWall ? 1 : color.greenF(), mappedWall ? 1 : color.blueF()));
         }
         builder.buildAndAddToCollection(collection);
     }

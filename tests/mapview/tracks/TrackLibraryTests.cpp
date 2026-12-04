@@ -356,6 +356,11 @@ void MapViewTest::rendersImportedRouteInfo()
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"visualization", "fixed_height"}}));
     QTest::qWait(1500);
     saveScreenshot(window, QStringLiteral("track-route-raised-wall.png"));
+    QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"wallColor", "upward_gradient"}}));
+    QTest::qWait(1500);
+    const auto gradientWall = mapImage(window);
+    QVERIFY(gradientWall != raisedRoute);
+    saveScreenshot(window, QStringLiteral("track-route-gradient-wall.png"));
     map->restoreTilt(0, 0);
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"visualization", ""}, {"wallColor", "none"}}));
     const auto customPath = directory.filePath("route-style.render.xml");
