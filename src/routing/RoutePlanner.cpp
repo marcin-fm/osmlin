@@ -2760,7 +2760,10 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         if (distance > longRadius)
             break;
         const bool shortWarning = alarm.type == AlarmType::TrafficCalming || alarm.type == AlarmType::Hazard;
-        if (shortWarning && distance > shortRadius)
+        const bool roundaboutPedestrian = alarm.type == AlarmType::PedestrianCrossing && index > 0
+            && progress.immediateStep >= 0 && progress.immediateStep < m_route.steps.size()
+            && m_route.steps.at(progress.immediateStep).turn.startsWith(QLatin1String("RNDB"));
+        if ((shortWarning || roundaboutPedestrian) && distance > shortRadius)
             continue;
         m_seenAlarms.insert(index);
 
