@@ -1887,13 +1887,42 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_tracktype"));
         QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
     }
+    trigger("selectTracksAction");
+    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+    tap(sceneCenter(item("selectAllTracks")));
+    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
+    tap(sceneCenter(item("setSelectedTrackAppearance")));
+    QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring")));
+    QTRY_VERIFY(item("batchTrackColoring-routeInfo_winter_ice_road")
+                && item("batchTrackColoring-routeInfo_winter_ice_road")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring-routeInfo_winter_ice_road")));
+    QTRY_COMPARE(item("batchTrackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_winter_ice_road"));
+    saveScreenshot(window, QStringLiteral("phone-batch-track-winter.png"));
+    auto *winterScroll = item("batchTrackAppearanceScroll");
+    QVERIFY(winterScroll);
+    auto *winterFlick = winterScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(winterFlick);
+    winterFlick->setProperty("contentY", winterFlick->property("contentHeight").toReal() - winterFlick->height());
+    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
+    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
+                 QStringLiteral("routeInfo_winter_ice_road"));
+    Tracks winterReopened(directory.filePath("tracks"));
+    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
+        const auto appearance = winterReopened.appearance(winterReopened.rowForFile(file));
+        QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_winter_ice_road"));
+        QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
+    }
     QVERIFY(QFile::remove(directory.filePath("tracks/selection.ini")));
     QVERIFY(QDir().mkdir(directory.filePath("tracks/selection.ini")));
     QVERIFY(!tracks.setBatchAppearance({"River.gpx", "Trips/River.gpx"}, {{"coloring", "routeInfo_surface"}}));
     QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
-             QStringLiteral("routeInfo_tracktype"));
+             QStringLiteral("routeInfo_winter_ice_road"));
     QCOMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("coloring").toString(),
-             QStringLiteral("routeInfo_tracktype"));
+             QStringLiteral("routeInfo_winter_ice_road"));
 }
 
 void MapViewTest::persistsTrackVisibilitySelection()
