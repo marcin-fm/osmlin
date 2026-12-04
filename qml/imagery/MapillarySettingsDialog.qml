@@ -80,6 +80,11 @@ QQC.Dialog {
         property date chosen: new Date()
         property int shownYear: chosen.getFullYear()
         property int shownMonth: chosen.getMonth()
+        function monthDate(year, month) {
+            const date = new Date(2000, 0, 1)
+            date.setFullYear(year, month, 1)
+            return date
+        }
         function pick(from) {
             targetFrom = from
             const existing = dialog.toDate(from ? fromDate.text : throughDate.text)
@@ -99,7 +104,7 @@ QQC.Dialog {
                     text: "‹"
                     Accessible.name: qsTr("Previous month")
                     onClicked: {
-                        const d = new Date(datePicker.shownYear, datePicker.shownMonth - 1, 1)
+                        const d = datePicker.monthDate(datePicker.shownYear, datePicker.shownMonth - 1)
                         datePicker.shownYear = d.getFullYear()
                         datePicker.shownMonth = d.getMonth()
                     }
@@ -107,14 +112,15 @@ QQC.Dialog {
                 QQC.Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    text: Qt.formatDate(new Date(datePicker.shownYear, datePicker.shownMonth, 1), "MMMM yyyy")
+                    objectName: "imageryMonthHeading"
+                    text: Qt.formatDate(datePicker.monthDate(datePicker.shownYear, datePicker.shownMonth), "MMMM yyyy")
                 }
                 QQC.Button {
                     objectName: "imageryNextMonth"
                     text: "›"
                     Accessible.name: qsTr("Next month")
                     onClicked: {
-                        const d = new Date(datePicker.shownYear, datePicker.shownMonth + 1, 1)
+                        const d = datePicker.monthDate(datePicker.shownYear, datePicker.shownMonth + 1)
                         datePicker.shownYear = d.getFullYear()
                         datePicker.shownMonth = d.getMonth()
                     }

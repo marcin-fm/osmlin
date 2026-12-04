@@ -364,6 +364,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Retain and apply long Panoramax contributor display names without truncation.
     - [x] Explain when a Panoramax contributor search exceeds the supported query length.
     - [x] Provide date pickers for imagery filters.
+    - [x] Preserve early calendar years when navigating imagery filter date pickers.
     - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
     - [x] Apply Mapillary picture date filters in the local time zone.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
