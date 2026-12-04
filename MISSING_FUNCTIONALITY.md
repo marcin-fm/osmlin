@@ -89,6 +89,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
     - [x] Decode padded full Plus Codes as the center of their represented area.
     - [x] Decode eight-digit full Plus Codes ending at the separator.
+    - [x] Recover short Plus Codes ending at the separator near the map center.
     - [x] Recover short Plus Codes relative to the map center.
     - [x] Resolve coordinate queries in geo links without treating textual searches as the zero-coordinate placeholder.
     - [x] Expand offline named address, city and postcode searches and reset the search radius when the query changes.
