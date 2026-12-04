@@ -2,6 +2,8 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
 <context><name>RouteProvider</name>
+<message><source>Moped</source><translation>Cyclomoteur</translation></message>
+<message><source>Train</source><translation>Train</translation></message>
 <message><source>Boat</source><translation>Bateau</translation></message>
 </context>
 <context><name>Main</name>
