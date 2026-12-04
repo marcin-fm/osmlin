@@ -377,6 +377,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Match the order of primary actions in the portrait drawer.
     - [x] Open the active profile settings from a portrait drawer shortcut and return to the map.
     - [ ] Finish matching the Android profile header layout.
+      - [x] Group the active profile name and icon above an indented configure-profile shortcut in the portrait drawer.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [x] Complete dashboard card configuration and links to their owning screens.

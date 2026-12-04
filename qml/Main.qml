@@ -1049,19 +1049,51 @@ Kirigami.ApplicationWindow {
         isMenu: root.width >= Kirigami.Units.gridUnit * 36
         width: Math.min(280, parent ? parent.width * 0.8 : 280)
         onOpened: contentItem.forceActiveFocus()
-        topContent: [
-            QQC.Button {
+        header: ColumnLayout {
+            spacing: 0
+            readonly property var activeProfile: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                Layout.topMargin: 12
+                Layout.bottomMargin: 8
+                spacing: 16
+                Kirigami.Icon {
+                    objectName: "drawerProfileIcon"
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
+                    source: root.globalDrawer.titleIcon
+                    color: parent.parent.activeProfile?.color ?? Kirigami.Theme.textColor
+                }
+                QQC.Label {
+                    objectName: "drawerProfileName"
+                    Layout.fillWidth: true
+                    text: root.globalDrawer.title
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+            }
+            QQC.ItemDelegate {
                 objectName: "drawerConfigureProfile"
                 Layout.fillWidth: true
                 visible: !root.globalDrawer.isMenu && root.profiles !== null
                 text: qsTr("Configure profile")
+                leftPadding: 68
+                rightPadding: 12
                 Accessible.name: text
                 onClicked: {
                     root.globalDrawer.close()
                     root.pageStack.layers.push(profilesPage)
                 }
             }
-        ]
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 2
+                visible: !root.globalDrawer.isMenu && root.profiles !== null
+                color: parent.activeProfile?.color ?? Kirigami.Theme.highlightColor
+            }
+        }
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
         actions: (isMenu
