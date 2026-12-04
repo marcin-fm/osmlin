@@ -320,6 +320,7 @@ struct TrackAnalysis {
         double elevation;
         double speed;
         qint64 edgeSeconds = 0;
+        qint64 timestamp = 0;
     };
 
     struct Statistics {
@@ -476,7 +477,8 @@ struct TrackAnalysis {
         addSensors(point);
         const Sample sample{{position.longitude, position.latitude}, distance, elapsed,
                             point.elevation, speed,
-                            timeSpecified ? std::abs(previousTime.msecsTo(point.timestamp) / 1000) : 0};
+                            timeSpecified ? std::abs(previousTime.msecsTo(point.timestamp) / 1000) : 0,
+                            point.timestamp.isValid() ? point.timestamp.toMSecsSinceEpoch() : 0};
         elevationSection.append(sample);
         if (collectSamples)
             sections.last().append(sample);
@@ -521,6 +523,8 @@ struct TrackAnalysis {
                     {QStringLiteral("location"), sample.location},
                     {QStringLiteral("distance"), sample.distance},
                     {QStringLiteral("elapsed"), sample.elapsed}};
+                if (sample.timestamp > 0)
+                    value.insert(QStringLiteral("timestamp"), sample.timestamp);
                 if (std::isfinite(sample.elevation)) {
                     value.insert(QStringLiteral("value"), sample.elevation);
                     elevations.append(value);
@@ -542,6 +546,8 @@ struct TrackAnalysis {
         return {
             {QStringLiteral("distance"), distance},
             {QStringLiteral("elapsed"), elapsed},
+            {QStringLiteral("startTimestamp"), firstTime.isValid() ? firstTime.toMSecsSinceEpoch() : 0},
+            {QStringLiteral("endTimestamp"), lastTime.isValid() ? lastTime.toMSecsSinceEpoch() : 0},
             {QStringLiteral("elevation"), elevationSections},
             {QStringLiteral("slope"), slopeSections},
             {QStringLiteral("speed"), hasSpeed ? speedSections : QVariantList{}}};
@@ -752,9 +758,11 @@ struct TrackAnalysis {
 
         QList<double> elevations;
         QList<double> times;
+        QList<qint64> timestamps;
         QList<const Sample *> nearest;
         elevations.reserve(count);
         times.reserve(count);
+        timestamps.reserve(count);
         nearest.reserve(count);
         qsizetype right = 1;
         for (int index = 0; index < count; ++index) {
@@ -766,6 +774,12 @@ struct TrackAnalysis {
             const double fraction = (distance - a.distance) / (b.distance - a.distance);
             elevations.append(a.elevation + (b.elevation - a.elevation) * fraction);
             times.append(a.elapsed + (b.elapsed - a.elapsed) * fraction);
+            // A missing or decreasing clock cannot support interpolation, but
+            // an exact endpoint still has its own known time.
+            timestamps.append(fraction == 0 ? a.timestamp
+                              : fraction == 1 ? b.timestamp
+                              : a.timestamp > 0 && b.timestamp >= a.timestamp
+                                    ? a.timestamp + qint64((b.timestamp - a.timestamp) * fraction) : 0);
             nearest.append(fraction < 0.5 ? &a : &b);
         }
 
@@ -780,11 +794,14 @@ struct TrackAnalysis {
                 rise = 0.5 * elevations.at(index - 2) - 2 * elevations.at(index - 1) + 1.5 * h;
             else
                 rise = (elevations.at(index + 2) - elevations.at(index - 2)) / 4;
-            result.append(QVariantMap{
+            QVariantMap sample{
                 {QStringLiteral("location"), nearest.at(index)->location},
                 {QStringLiteral("distance"), start + step * index},
                 {QStringLiteral("elapsed"), times.at(index)},
-                {QStringLiteral("value"), 100 * rise / step}});
+                {QStringLiteral("value"), 100 * rise / step}};
+            if (timestamps.at(index) > 0)
+                sample.insert(QStringLiteral("timestamp"), timestamps.at(index));
+            result.append(sample);
         }
         return result;
     }
