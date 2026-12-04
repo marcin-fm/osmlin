@@ -876,7 +876,10 @@ Kirigami.ScrollablePage {
 
             width: ListView.view.width
             text: placeTitle
+            Accessible.role: Accessible.Button
+            Accessible.name: placeTitle
             Accessible.description: placeDetail
+            Accessible.onPressAction: row.clicked()
             onClicked: {
                 if (page.showingHistory && page.selectingHistory) {
                     const rows = page.selectedHistoryRows.slice()
