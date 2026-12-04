@@ -73,6 +73,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Restart the speeding-warning delay after changing the spoken speed-warning preference.
     - [x] Restart a pending speeding-warning delay after changing speed tolerance without resetting an existing cooldown.
     - [x] Restart a pending speeding-warning delay after changing voice mute without resetting an existing cooldown.
+    - [x] Restart a pending speeding-warning delay after changing voice provider without resetting an existing cooldown.
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
     - [x] Defer non-terminal tunnel-span warnings until the current route node reaches the entrance.
     - [x] Warn on approach to a terminal tunnel and suppress stale warnings after its start node.
