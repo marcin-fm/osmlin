@@ -1969,6 +1969,37 @@ void MapViewTest::announcesTrackTurns()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QFile leftSource(directory.filePath(QStringLiteral("left-roundabout.gpx")));
+    QVERIFY(leftSource.open(QIODevice::WriteOnly));
+    const QByteArray leftGpx = R"(<gpx version="1.1" creator="OsmAndRouterV2"
+        xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
+        <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.003"/>
+        <trkpt lat="0.003" lon="0.003"/><extensions><osmand:route>
+        <osmand:segment startTrkptIdx="1" length="2" segmentTime="60" turnType="RNLB2"/>
+        </osmand:route></extensions></trkseg></trk></gpx>)";
+    QCOMPARE(leftSource.write(leftGpx), leftGpx.size());
+    leftSource.close();
+    Tracks leftTracks(directory.filePath(QStringLiteral("left-tracks")));
+    QVERIFY(leftTracks.importGpx(QUrl::fromLocalFile(leftSource.fileName())));
+    RoutePlanner leftPlanner;
+    QVERIFY(leftPlanner.followTrack(&leftTracks, 0, -1, -1, {}));
+    QTRY_COMPARE(leftPlanner.state(), RoutePlanner::Ready);
+    auto leftStep = std::find_if(leftPlanner.m_route.steps.cbegin(), leftPlanner.m_route.steps.cend(),
+                                 [](const auto &step) { return step.turn == QStringLiteral("RNLB2"); });
+    QVERIFY(leftStep != leftPlanner.m_route.steps.cend());
+    leftPlanner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+    leftPlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    QSignalSpy leftCommands(&leftPlanner, &RoutePlanner::speakCommands);
+    RouteProgress::Update leftProgress;
+    leftProgress.spokenStep = std::distance(leftPlanner.m_route.steps.cbegin(), leftStep);
+    leftProgress.spokenDistance = 10;
+    QGeoPositionInfo leftFix({0, 0.0029}, QDateTime::currentDateTimeUtc());
+    leftFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    leftPlanner.announce(leftProgress, leftFix);
+    QCOMPARE(leftCommands.size(), 1);
+    const auto leftCommand = leftCommands.first().at(1).toList().first().toMap();
+    QCOMPARE(leftCommand.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+    QCOMPARE(leftCommand.value(QStringLiteral("args")).toList().at(2).toInt(), 2);
     QFile source(directory.filePath(QStringLiteral("corner.gpx")));
     QVERIFY(source.open(QIODevice::WriteOnly));
     const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
