@@ -1050,11 +1050,16 @@ Kirigami.ApplicationWindow {
         onOpened: contentItem.forceActiveFocus()
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
-        actions: [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
-                  measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
-                  openMapsAction, weatherAction, travelAction, astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
+        actions: (isMenu
+                  ? [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
+                     measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
+                     openMapsAction, weatherAction, travelAction]
+                  : [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
+                     downloadsAction, travelAction, measureRouteAction, weatherAction,
+                     dashboardAction, parkingAction, recordAction, openMapsAction])
+                  .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
                   placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
-                  obd2AdapterAction, aisReceiverAction, profilesAction, pluginsAction, storageAction, languageAction, helpAction]
+                  obd2AdapterAction, aisReceiverAction, profilesAction, pluginsAction, storageAction, languageAction, helpAction])
     }
 
     Kirigami.Action {
