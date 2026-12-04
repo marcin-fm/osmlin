@@ -87,6 +87,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show alternate names and related offline articles where supplied by the data.
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
+    - [x] Resolve coordinate queries in geo links without treating textual searches as the zero-coordinate placeholder.
     - [x] Expand offline named address, city and postcode searches and reset the search radius when the query changes.
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).

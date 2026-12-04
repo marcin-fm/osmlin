@@ -2,6 +2,7 @@
 
 #include "MapSearch.h"
 #include "places/Favorites.h"
+#include "desktop/GeoLink.h"
 #include "editing/OsmPoiEdits.h"
 #include "CoordinateFormats.h"
 #include "ProjectedCoordinates.h"
@@ -348,8 +349,12 @@ std::optional<QPointF> parseLocation(QString query)
     query = query.trimmed();
     if (query.startsWith(QLatin1Char('(')) && query.endsWith(QLatin1Char(')')))
         query = query.sliced(1, query.size() - 2).trimmed();
-    if (query.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive))
-        query = query.sliced(4).section(QLatin1Char('?'), 0, 0).section(QLatin1Char(';'), 0, 0).trimmed();
+    if (query.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive)) {
+        const auto link = GeoLink::parse(query);
+        if (!link || !link->query.isEmpty())
+            return std::nullopt;
+        return QPointF(link->position.longitude(), link->position.latitude());
+    }
     if (query.startsWith(QStringLiteral("epsg:"), Qt::CaseInsensitive))
         return ProjectedCoordinates::parse(query);
     if (const auto grid = CoordinateFormats::parseGrid(query))
