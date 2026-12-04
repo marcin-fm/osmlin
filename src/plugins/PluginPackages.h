@@ -89,7 +89,8 @@ private:
     };
 
     static Package inspect(const QString &path);
-    static bool readAssets(const QString &path, const QStringList &paths, QMap<QString, QByteArray> &assets);
+    static bool readAssets(const QString &path, const QStringList &paths, QMap<QString, QByteArray> &assets,
+                           bool *found = nullptr);
     bool hasConflictingIds(const Package &package) const;
     bool applyStyles(const Package &package, Plugin &plugin, bool enabled, QString &error, bool validateOnly = false);
     void startDownloadFeeds(Plugin &plugin);

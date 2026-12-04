@@ -406,8 +406,11 @@ PluginPackages::Package PluginPackages::inspect(const QString &path)
     return status == ARCHIVE_EOF && entries.contains(OsfArchive::manifestName) ? package : Package{};
 }
 
-bool PluginPackages::readAssets(const QString &path, const QStringList &paths, QMap<QString, QByteArray> &assets)
+bool PluginPackages::readAssets(const QString &path, const QStringList &paths, QMap<QString, QByteArray> &assets,
+                                bool *found)
 {
+    if (found)
+        *found = false;
     if (paths.isEmpty())
         return true;
     auto reader = OsfArchive::openZip(path);
@@ -427,6 +430,8 @@ bool PluginPackages::readAssets(const QString &path, const QStringList &paths, Q
         const auto name = OsfArchive::zipEntryPath(header);
         if (!expected.contains(name))
             continue;
+        if (found)
+            *found = true;
         if (!remaining.remove(name) || !OsfArchive::regularFile(header))
             return false;
         QByteArray data;
@@ -570,7 +575,8 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
         // styles, filters or sources elsewhere in the package.
         for (const auto &path : plugin.rasterPaths + plugin.poiPaths) {
             QMap<QString, QByteArray> optionalAsset;
-            if (readAssets(m_directory.filePath(package.key), {path}, optionalAsset)) {
+            bool found = false;
+            if (readAssets(m_directory.filePath(package.key), {path}, optionalAsset, &found)) {
                 if (validateOnly) {
                     QJsonParseError parseError;
                     const auto document = QJsonDocument::fromJson(optionalAsset.value(path), &parseError);
@@ -581,6 +587,9 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
                     }
                 }
                 assets.insert(path, optionalAsset.value(path));
+            } else if (validateOnly && found) {
+                error = tr("Could not read a resource list in this plugin.");
+                return false;
             }
         }
         for (const auto &button : plugin.actionButtons) {
