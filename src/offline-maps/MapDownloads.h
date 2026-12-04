@@ -34,7 +34,9 @@ class MapDownloads : public QAbstractListModel
     Q_PROPERTY(QString regionTitle READ regionTitle NOTIFY regionChanged FINAL)
     Q_PROPERTY(QString regionDescription READ regionDescription NOTIFY regionChanged FINAL)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY regionChanged FINAL)
-    Q_PROPERTY(bool regionBoundariesAvailable READ regionBoundariesAvailable CONSTANT FINAL)
+    Q_PROPERTY(bool regionBoundariesAvailable READ regionBoundariesAvailable NOTIFY regionBoundariesChanged FINAL)
+    Q_PROPERTY(bool regionDownloadActive READ regionDownloadActive NOTIFY regionDownloadChanged FINAL)
+    Q_PROPERTY(QString regionDownloadError READ regionDownloadError NOTIFY regionDownloadChanged FINAL)
     Q_PROPERTY(QStringList browsePath READ browsePath NOTIFY regionChanged FINAL)
     Q_PROPERTY(QString recoverableDownload READ recoverableDownload NOTIFY stateChanged FINAL)
     Q_PROPERTY(QString regionBoundariesPath READ regionBoundariesPath CONSTANT FINAL)
@@ -93,6 +95,10 @@ public:
     QString regionDescription() const;
     bool canGoBack() const;
     bool regionBoundariesAvailable() const { return m_regionBoundariesAvailable; }
+    bool regionDownloadActive() const { return m_regionReply != nullptr; }
+    QString regionDownloadError() const { return m_regionDownloadError; }
+    void setRegionDownloadUrl(const QUrl &url) { m_regionDownloadUrl = url; }
+    Q_INVOKABLE void downloadRegionBoundaries();
     QString regionBoundariesPath() const { return m_regionBoundariesPath; }
     void setRegions(const QList<Region> &regions);
     void setPluginCatalog(const QString &owner, PluginCatalog catalog);
@@ -148,6 +154,8 @@ signals:
     void automaticLiveUpdatesChanged();
     void liveUpdateScheduleChanged();
     void regionChanged();
+    void regionBoundariesChanged();
+    void regionDownloadChanged();
     void downloadedRegionsChanged();
     void mapInstalled(const QUrl &file);
     void transferFinished(const QString &error);
@@ -164,6 +172,11 @@ private:
     bool m_weatherReplacementPending = false;
     QString m_regionBoundariesPath;
     bool m_regionBoundariesAvailable = false;
+    QNetworkReply *m_regionReply = nullptr;
+    QUrl m_regionDownloadUrl{QStringLiteral("https://builder.osmand.net/basemap/regions.ocbf")};
+    QString m_regionDownloadError;
+    QByteArray m_regionDownloadData;
+    void loadRegionBoundaries();
     enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,
                  LiveAvailable, IsRegion, RegionId, SubName, LocalGroup, SourceName };
     struct Row {

@@ -2619,6 +2619,21 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
     Connections {
         target: root.downloads
+        function onRegionBoundariesChanged() {
+            if (!root.firstRun || !root.firstRunNearbyFallback || !root.downloads.regionBoundariesAvailable)
+                return
+            const point = Qt.point(firstRunSettings.value("longitude", 0), firstRunSettings.value("latitude", 0))
+            if (root.downloads.selectNearbyStandardMaps(point)) {
+                root.firstRunNearby = true
+                root.firstRunNearbyFallback = false
+                firstRunSettings.setValue("nearby", true)
+                firstRunSettings.sync()
+            }
+        }
+    }
+
+    Connections {
+        target: root.downloads
         function onMapInstalled(file) {
             if (root.firstRun && file.toString().toLowerCase().endsWith(".obf"))
                 root.finishFirstRun()

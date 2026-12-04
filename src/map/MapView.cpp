@@ -5532,6 +5532,8 @@ void MapView::setMapDownloads(MapDownloads *downloads)
     };
     if (downloads) {
         connect(downloads, &MapDownloads::downloadedRegionsChanged, this, refresh);
+        connect(downloads, &MapDownloads::regionBoundariesChanged,
+                this, &MapView::downloadedRegionsAvailableChanged);
         connect(downloads, &QObject::destroyed, this, [this, refresh] {
             refresh();
             emit downloadedRegionsAvailableChanged();
