@@ -1647,12 +1647,13 @@ private:
             auto colors = segment.colors;
             bool solidColors = false;
             if (!segment.routeInfoAttribute.isEmpty() && !segment.routeInfo.isEmpty()
-                && segment.originalIndices.size() == segment.points.size()) {
+                && segment.originalIndices.size() == segment.points.size()
+                && segment.originalFirstIndices.size() == segment.points.size()) {
                 QList<quint32> routeColors;
                 bool complete = true;
                 for (qsizetype i = 0; i + 1 < segment.originalIndices.size(); ++i) {
                     const int first = segment.originalIndices.at(i);
-                    const int last = segment.originalIndices.at(i + 1);
+                    const int last = segment.originalFirstIndices.at(i + 1);
                     const RouteInfoRange *matched = nullptr;
                     for (const auto &range : segment.routeInfo) {
                         if (range.firstEdge <= first && range.endEdge >= last) {

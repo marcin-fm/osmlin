@@ -849,6 +849,7 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
     QList<double> elevations;
     QMap<QString, QList<double>> sensorValues;
     QList<int> originalIndices;
+    QList<int> originalFirstIndices;
     analysis.startSection();
     for (qsizetype pointIndex = 0; pointIndex < points.size(); ++pointIndex) {
         const auto &point = points.at(pointIndex);
@@ -857,12 +858,14 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
             if (path.size() > 1) {
                 segments.append({path, color, width, speeds, {}, elevations, sensorValues});
                 segments.last().originalIndices = originalIndices;
+                segments.last().originalFirstIndices = originalFirstIndices;
             }
             path.clear();
             speeds.clear();
             elevations.clear();
             sensorValues.clear();
             originalIndices.clear();
+            originalFirstIndices.clear();
             analysis.startSection();
             continue;
         }
@@ -872,6 +875,7 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
         if (path.isEmpty() || path.last() != coordinate) {
             path.append(coordinate);
             originalIndices.append(int(pointIndex));
+            originalFirstIndices.append(int(pointIndex));
             speeds.append(analysis.elevationSection.last().speed);
             elevations.append(point->elevation);
             const auto values = point->getValues();
@@ -897,6 +901,7 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
     if (path.size() > 1) {
         segments.append({path, color, width, speeds, {}, elevations, sensorValues});
         segments.last().originalIndices = originalIndices;
+        segments.last().originalFirstIndices = originalFirstIndices;
     }
 }
 }
