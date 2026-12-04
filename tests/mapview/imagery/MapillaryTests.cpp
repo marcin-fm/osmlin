@@ -127,12 +127,14 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QTRY_COMPARE(layer.sequenceNeighbor(first, 1).value(QStringLiteral("id")).toString(),
                  QStringLiteral("offscreen"));
     QVERIFY(server.requests.contains("/api/images?after=next-page"));
+    QVERIFY(layer.sequenceStatus(QStringLiteral("missing")).contains(QStringLiteral("no longer")));
 
     layer.clearCache();
     QTRY_COMPARE(layer.features().pictures.size(), 2);
     server.sequenceBody = R"({"data":[],"paging":{"next":"https://elsewhere.invalid/api/images?after=next"}})";
     layer.loadSequence(first);
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
+    QVERIFY(layer.sequenceStatus(QStringLiteral("missing")).contains(QStringLiteral("no longer")));
     QVERIFY(layer.sequenceNeighbor(first, 1).value(QStringLiteral("id")).toString() != QStringLiteral("offscreen"));
 }
 

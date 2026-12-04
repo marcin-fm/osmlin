@@ -429,11 +429,14 @@ QVariantMap StreetImageryLayer::sequenceNeighbor(const QString &pictureId, int d
 
 QString StreetImageryLayer::sequenceStatus(const QString &pictureId) const
 {
-    if (m_sequenceLoading)
+    const auto details = pictureDetails(pictureId);
+    const bool currentSequence = !m_sequenceId.isEmpty()
+        && details.value(QStringLiteral("sequenceId")).toString() == m_sequenceId;
+    if (currentSequence && m_sequenceLoading)
         return tr("Loading sequence pictures…");
-    if (!m_sequenceError.isEmpty())
+    if (currentSequence && !m_sequenceError.isEmpty())
         return m_sequenceError;
-    if (!m_sequenceId.isEmpty()) {
+    if (currentSequence) {
         if (!sequenceNeighbor(pictureId, -1).isEmpty() || !sequenceNeighbor(pictureId, 1).isEmpty())
             return tr("Sequence pictures loaded.");
         return tr("No other pictures in this sequence match the filters.");
