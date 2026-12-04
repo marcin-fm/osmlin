@@ -494,6 +494,15 @@ void TrackRecorder::startDraft(const QDateTime &time)
     }
 }
 
+double TrackRecorder::tripAverageSpeed() const
+{
+    if (m_segments.isEmpty())
+        return 0;
+    const auto elapsed = m_segments.first().first().position.timestamp().msecsTo(
+        m_segments.last().last().position.timestamp());
+    return elapsed > 0 ? m_distance * 1000 / elapsed : 0;
+}
+
 void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> heartRate,
                               const CyclingSample &cycling, bool newSegment)
 {

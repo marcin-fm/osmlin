@@ -29,6 +29,7 @@ class TrackRecorder : public QObject
     Q_PROPERTY(double distance READ distance NOTIFY pointsChanged FINAL)
     Q_PROPERTY(double duration READ duration NOTIFY pointsChanged FINAL)
     Q_PROPERTY(double maximumSpeed READ maximumSpeed NOTIFY pointsChanged FINAL)
+    Q_PROPERTY(double tripAverageSpeed READ tripAverageSpeed NOTIFY pointsChanged FINAL)
     Q_PROPERTY(bool segmentPending READ segmentPending NOTIFY pointsChanged FINAL)
     Q_PROPERTY(int interval READ interval NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int minimumDistance READ minimumDistance NOTIFY optionsChanged FINAL)
@@ -61,6 +62,7 @@ public:
     double distance() const { return m_distance; }
     double duration() const { return m_durationMs / 1000.0; }
     double maximumSpeed() const { return m_maximumSpeed; }
+    double tripAverageSpeed() const;
     bool segmentPending() const { return m_segmentPending; }
     int interval() const { return m_interval; }
     int minimumDistance() const { return m_minimumDistance; }

@@ -30,6 +30,7 @@ void MapViewTest::recordsTrackWithTouch()
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("monitoring"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_time"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_max_speed"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_avg_speed"), true));
     QVERIFY(profiles.moveWidget(QStringLiteral("trip_recording_time"), -1));
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
@@ -140,6 +141,7 @@ void MapViewTest::recordsTrackWithTouch()
     QVERIFY(recorder.canSave());
     QVERIFY(recorder.distance() > 100 && recorder.distance() < 120);
     QCOMPARE(recorder.duration(), 1.0);
+    QVERIFY(std::abs(recorder.tripAverageSpeed() - recorder.distance()) < 0.001);
     auto *recordingDialog = window->findChild<QObject *>(QStringLiteral("recordingDialog"));
     QVERIFY(recordingDialog && QMetaObject::invokeMethod(recordingDialog, "close"));
     const auto widget = [window](const QString &id) {
@@ -148,6 +150,8 @@ void MapViewTest::recordsTrackWithTouch()
     QTRY_VERIFY(widget(QStringLiteral("monitoring")) && widget(QStringLiteral("monitoring"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_time")) && widget(QStringLiteral("trip_recording_time"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_max_speed")) && widget(QStringLiteral("trip_recording_max_speed"))->isVisible());
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_avg_speed")) && widget(QStringLiteral("trip_recording_avg_speed"))->isVisible());
+    QVERIFY(widget(QStringLiteral("trip_recording_avg_speed"))->property("text").toString().contains(QStringLiteral("km/h")));
     QCOMPARE(recorder.maximumSpeed(), 2.5);
     QVERIFY(widget(QStringLiteral("trip_recording_max_speed"))->property("text").toString().contains(QStringLiteral("9")));
     QVERIFY(widget(QStringLiteral("trip_recording_time"))->property("text").toString().contains(QStringLiteral("1 s")));
@@ -165,6 +169,7 @@ void MapViewTest::recordsTrackWithTouch()
     tap(QStringLiteral("continueRecording"));
     QTRY_COMPARE(recorder.pointCount(), 0);
     QCOMPARE(recorder.maximumSpeed(), 0.0);
+    QCOMPARE(recorder.tripAverageSpeed(), 0.0);
     QCOMPARE(tracks.rowCount(), 1);
     source->report(first, 6);
     source->report(second, 7);
@@ -274,6 +279,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
         source->report(second, 12, 20, -1, 8.0);
         QCOMPARE(recorder.pointCount(), 2);
         QCOMPARE(recorder.maximumSpeed(), 8.0);
+        QVERIFY(std::abs(recorder.tripAverageSpeed() - recorder.distance() / 7.0) < 0.001);
         QCOMPARE(recorder.duration(), 7.0);
         QVERIFY(recorder.startNewSegment());
         QVERIFY(!recorder.startNewSegment());
@@ -296,6 +302,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     QVERIFY(recorder.segmentPending());
     QCOMPARE(recorder.duration(), 7.0);
     QCOMPARE(recorder.maximumSpeed(), 8.0);
+    QVERIFY(std::abs(recorder.tripAverageSpeed() - recorder.distance() / 7.0) < 0.001);
     const double distance = recorder.distance();
     recorder.start();
     source->report(second, 12); // Duplicate timestamp must not consume the boundary.
@@ -308,6 +315,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     QCOMPARE(recorder.pointCount(), 3);
     QCOMPARE(recorder.distance(), distance);
     QCOMPARE(recorder.duration(), 7.0);
+    QVERIFY(std::abs(recorder.tripAverageSpeed() - distance / 13.0) < 0.001);
     QVERIFY(recorder.setOptions(0, 0, 0, -1));
     source->report(first, 19, -1, -1, 0.0);
     QCOMPARE(recorder.pointCount(), 3);
@@ -316,6 +324,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     QCOMPARE(recorder.visibleSegments().size(), 2);
     QVERIFY(recorder.finish());
     QCOMPARE(recorder.maximumSpeed(), 0.0);
+    QCOMPARE(recorder.tripAverageSpeed(), 0.0);
     QCOMPARE(tracks.activity(0), QStringLiteral("hiking"));
 }
 
