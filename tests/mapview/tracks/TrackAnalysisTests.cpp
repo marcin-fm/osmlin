@@ -913,6 +913,102 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-chart-point.png"));
 }
 
+void MapViewTest::selectsCombinedSlopeOnlyWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile input(directory.filePath(QStringLiteral("missing.gpx")));
+    QVERIFY(input.open(QIODevice::WriteOnly));
+    const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk>
+      <trkseg><trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T00:59:00Z</time></trkpt>
+      <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:00:00Z</time></trkpt></trkseg>
+      <trkseg><trkpt lat="0" lon="0.002"><ele>3</ele></trkpt>
+      <trkpt lat="0" lon="0.003"><ele>4</ele><time>2026-12-01T01:01:00Z</time></trkpt></trkseg></trk></gpx>)";
+    QCOMPARE(input.write(gpx), gpx.size());
+    input.close();
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(input.fileName())));
+    const int row = tracks.rowForFile(QStringLiteral("missing.gpx"));
+    QVERIFY(row >= 0);
+    tracks.setShown(row, false);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    QCOMPARE(item("trackEntry")->property("fileName").toString(), QStringLiteral("missing.gpx"));
+    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QTRY_VERIFY(item("openTrackAnalysis") && item("openTrackAnalysis")->isVisible());
+    waitForLayers(window);
+    tap(sceneCenter(item("openTrackAnalysis")));
+    QTRY_VERIFY(item("trackChartPlot") && item("trackChartPlot")->isVisible());
+    waitForLayers(window);
+    auto *page = item("trackAnalysisPage");
+    QCOMPARE(page->property("trackRow").toInt(), row);
+    auto *plot = item("trackChartPlot");
+    tap(sceneCenter(item("trackChartCombined")));
+    QTRY_VERIFY(page->property("combined").toBool());
+    tap(sceneCenter(item("trackChartTimeOfDay")));
+    QTRY_COMPARE(page->property("axis").toString(), QStringLiteral("timestamp"));
+    const auto sections = page->property("sections").toList();
+    const auto slopeSections = page->property("slopeSections").toList();
+    QVERIFY(!sections.isEmpty() && !slopeSections.isEmpty());
+    const auto elevation = sections.first().toList();
+    QVERIFY(elevation.size() >= 2);
+    const auto a = elevation.first().toMap().value(QStringLiteral("timestamp")).toDouble();
+    const auto b = elevation.last().toMap().value(QStringLiteral("timestamp")).toDouble();
+    QVERIFY(b > a);
+    const auto slope = slopeSections.first().toList();
+    const double overlap = (a + b) / 2;
+    QVERIFY(overlap > slope.first().toMap().value(QStringLiteral("timestamp")).toDouble());
+    QVERIFY(overlap < slope.last().toMap().value(QStringLiteral("timestamp")).toDouble());
+    const double origin = page->property("axisStart").toDouble();
+    const double extent = page->property("extent").toDouble();
+    const double inset = plot->property("inset").toDouble();
+    const auto tapTime = [&](double value) {
+        const double x = inset + (value - origin) / extent * (plot->width() - 2 * inset);
+        tap(plot->mapToScene(QPointF(x, plot->height() / 2)).toPoint());
+    };
+    tapTime(overlap);
+    QTRY_VERIFY(!page->property("selected").isNull());
+    QVERIFY(!page->property("selectedSlope").toBool());
+    const double lastElevation = elevation.last().toMap().value(QStringLiteral("timestamp")).toDouble();
+    const double lastSlope = slope.last().toMap().value(QStringLiteral("timestamp")).toDouble();
+    QVERIFY(lastSlope > lastElevation);
+    tapTime((lastSlope + lastElevation) / 2);
+    QTRY_VERIFY(page->property("selectedSlope").toBool());
+    const auto selected = page->property("selected").toMap();
+    const auto location = selected.value(QStringLiteral("location")).toPointF();
+    QVERIFY(location.x() >= 0.002);
+    const auto text = item("trackChartSelection")->property("text").toString();
+    QVERIFY(text.contains(QStringLiteral("Elevation unavailable")));
+    QVERIFY(text.contains(QStringLiteral("Slope ") + QLocale().toString(selected.value(QStringLiteral("value")).toDouble(), 'f', 1) + QStringLiteral("%")));
+    saveScreenshot(window, QStringLiteral("track-analysis-combined-slope-only.png"));
+    auto *show = item("showTrackChartPoint");
+    QVERIFY(show && show->isEnabled());
+    tap(sceneCenter(show));
+    QTRY_VERIFY(tracks.isShown(row));
+    QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
+    QTRY_VERIFY(!item("trackAnalysisPage"));
+    QTRY_VERIFY(item("placePanel")->isVisible());
+}
+
 void MapViewTest::joinsSinglePointTrackSegments()
 {
     const QTemporaryDir directory;
