@@ -147,6 +147,20 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(findCommand(QStringLiteral("and_arrive_waypoint")));
     QVERIFY(findCommand(QStringLiteral("and_arrive_favorite")));
     QVERIFY(findCommand(QStringLiteral("and_arrive_poi")));
+    bool checkedApproachDistance = false;
+    for (const auto &event : recorded) {
+        const auto commands = event.at(1).toList();
+        if (commands.size() != 2 || commands.at(1).toMap().value(QStringLiteral("name")).toString()
+                != QStringLiteral("and_arrive_waypoint"))
+            continue;
+        const double actual = commands.first().toMap().value(QStringLiteral("args")).toList().first().toDouble();
+        const QGeoCoordinate position(0, 0.001), waypoint(0.0001, 0.005);
+        const double deviation = RouteProximity::find(planner.points(),
+            {{QStringLiteral("Rest"), {}, {0.005, 0.0001}}}, 100).first().deviation;
+        QVERIFY(qAbs(actual - (position.distanceTo(waypoint) + deviation)) < 0.1);
+        checkedApproachDistance = true;
+    }
+    QVERIFY(checkedApproachDistance);
     recorded.clear();
     report(0.0045, 9);
     QVERIFY(findCommand(QStringLiteral("reached_waypoint")));

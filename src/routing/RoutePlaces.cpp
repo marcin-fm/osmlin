@@ -323,11 +323,12 @@ void RoutePlaces::resetForRoute()
     rebuild();
 }
 
-void RoutePlaces::announcePoints(double speed)
+void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
 {
     if (!m_planner || !m_planner->guiding())
         return;
     const bool audible = !m_planner->voiceMuted() && m_planner->voiceProvider() != QStringLiteral("disabled");
+    const double speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     const auto announce = [&](const QList<RouteProximity::Match> &matches, Kind kind, bool enabled) {
         if (!enabled)
             return;
@@ -361,7 +362,9 @@ void RoutePlaces::announcePoints(double speed)
                 state = 1;
                 if (approach.isEmpty()) {
                     approach.append(place.title);
-                    approachDistance = distance + match.deviation;
+                    const QGeoCoordinate location(place.location.y(), place.location.x());
+                    approachDistance = fix.coordinate().isValid() && location.isValid()
+                        ? fix.coordinate().distanceTo(location) + match.deviation : distance + match.deviation;
                 }
             }
         }
