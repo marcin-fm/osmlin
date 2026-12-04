@@ -1672,9 +1672,22 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         QTRY_VERIFY(requests.size() > beforeOffline);
         QTRY_VERIFY(!packages.feedError().isEmpty());
         QCOMPARE(downloads.rowCount(), 1);
+        offlineFeed = false;
+        malformedFeed = false;
+        const auto beforeRetry = requests.size();
+        packages.retryDownloadFeeds();
+        QTRY_VERIFY(requests.size() > beforeRetry);
+        QTRY_VERIFY(packages.feedError().isEmpty());
+        const auto dynamicFile = QStringLiteral("plugin-%1-Outer_harbor_2.obf")
+            .arg(QString::fromLatin1(QCryptographicHash::hash(
+                QByteArrayLiteral("plugin:example.harbor/harbor/Outer_harbor_2.obf.zip"),
+                QCryptographicHash::Sha256).toHex().left(24)));
+        QTRY_VERIFY(!downloads.itemDetails(dynamicFile).isEmpty());
+        QVERIFY(!downloads.itemDetails(staticFile).isEmpty());
         QVERIFY(packages.setStylePluginEnabled(plugin, false));
         QVERIFY(packages.feedError().isEmpty());
         offlineFeed = false;
+        malformedFeed = true;
         holdFeed = true;
         QVERIFY(packages.setStylePluginEnabled(plugin, true));
         QTRY_VERIFY(heldFeed);

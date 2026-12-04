@@ -794,14 +794,16 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
     return true;
 }
 
-void PluginPackages::startDownloadFeeds(Plugin &plugin)
+void PluginPackages::startDownloadFeeds(Plugin &plugin, bool retry)
 {
-    plugin.activeDownloadRegions = plugin.downloadRegions;
+    if (!retry)
+        plugin.activeDownloadRegions = plugin.downloadRegions;
     for (qsizetype index = 0; index < plugin.downloadRegions.size(); ++index) {
         const auto region = plugin.downloadRegions.at(index).toObject();
         const auto feed = region.value(QStringLiteral("items-url")).toObject();
         const auto url = downloadFeedUrl(feed);
-        if (url.isEmpty() || region.value(QStringLiteral("dynamic-items")).isArray())
+        if (url.isEmpty() || region.value(QStringLiteral("dynamic-items")).isArray()
+            || (retry && !m_feedErrors.contains(plugin.id + u'/' + QString::number(index))))
             continue;
 
         auto *reply = m_network.get(QNetworkRequest(url));
@@ -862,6 +864,14 @@ void PluginPackages::startDownloadFeeds(Plugin &plugin)
             }
         });
     }
+}
+
+void PluginPackages::retryDownloadFeeds()
+{
+    for (auto &package : m_packages)
+        for (auto &plugin : package.plugins)
+            if (plugin.enabled && !m_downloadFeeds.contains(plugin.id))
+                startDownloadFeeds(plugin, true);
 }
 
 void PluginPackages::stopDownloadFeeds(const QString &owner)

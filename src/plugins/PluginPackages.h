@@ -45,6 +45,7 @@ public:
     Q_INVOKABLE bool exportPackage(const QString &key, const QUrl &destination);
     Q_INVOKABLE bool removePackage(const QString &key);
     Q_INVOKABLE bool setStylePluginEnabled(const QString &id, bool enabled);
+    Q_INVOKABLE void retryDownloadFeeds();
 
 signals:
     void packagesChanged();
@@ -95,7 +96,7 @@ private:
                            bool *found = nullptr);
     bool hasConflictingIds(const Package &package) const;
     bool applyStyles(const Package &package, Plugin &plugin, bool enabled, QString &error, bool validateOnly = false);
-    void startDownloadFeeds(Plugin &plugin);
+    void startDownloadFeeds(Plugin &plugin, bool retry = false);
     void stopDownloadFeeds(const QString &owner);
     bool finish(const QString &error = {});
 
