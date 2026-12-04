@@ -618,9 +618,11 @@ void MapViewTest::uploadsOsmGpxWithTouch()
     QVERIFY(directory.isValid());
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("River.gpx"))));
+    QVERIFY(importTrace(tracks, directory.filePath(QStringLiteral("Coast.gpx"))));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     PoiServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.traceStatuses = {"422 Unprocessable Entity", "200 OK"};
     OsmAccount account(QStringLiteral("test-client"), server.url(QStringLiteral("/oauth2/authorize")),
                        server.url(QStringLiteral("/oauth2/token")));
     server.signIn(account);
@@ -658,10 +660,21 @@ void MapViewTest::uploadsOsmGpxWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, QStringLiteral("phone-upload-osm-gpx.png"));
     tap("confirmOsmGpxUpload");
-    QTRY_COMPARE(server.requests.size(), 1);
+    QTRY_COMPARE(server.requests.size(), 2);
     QTRY_VERIFY(!upload.uploading());
     QTRY_VERIFY(item("osmGpxUploadStatus") && item("osmGpxUploadStatus")->isVisible());
     QCOMPARE(item("osmGpxUploadStatus")->property("text").toString(),
-             QStringLiteral("1 of 1 tracks uploaded to OpenStreetMap."));
+             QStringLiteral("1 of 2 tracks uploaded to OpenStreetMap."));
+    auto *status = QAccessible::queryAccessibleInterface(item("osmGpxUploadStatus"));
+    QVERIFY(status);
+    QCOMPARE(status->role(), QAccessible::StaticText);
+    QCOMPARE(status->text(QAccessible::Name), upload.status());
+    auto *failures = item("osmGpxUploadFailures");
+    QTRY_VERIFY(failures && failures->isVisible());
+    auto *accessibleFailures = QAccessible::queryAccessibleInterface(failures);
+    QVERIFY(accessibleFailures);
+    QCOMPARE(accessibleFailures->role(), QAccessible::AlertMessage);
+    QVERIFY(!upload.failures().isEmpty());
+    QCOMPARE(accessibleFailures->text(QAccessible::Name), upload.failures().join("\n"));
 #endif
 }

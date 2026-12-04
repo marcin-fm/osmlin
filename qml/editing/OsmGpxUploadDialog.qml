@@ -145,6 +145,8 @@ QQC.Dialog {
             visible: text.length > 0
             text: dialog.uploader?.status ?? ""
             wrapMode: Text.Wrap
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
         }
         QQC.ScrollView {
             Layout.fillWidth: true
@@ -152,10 +154,13 @@ QQC.Dialog {
             visible: dialog.submitted && failureText.text.length > 0
             QQC.TextArea {
                 id: failureText
+                objectName: "osmGpxUploadFailures"
                 readOnly: true
                 textFormat: TextEdit.PlainText
                 text: (dialog.uploader?.failures ?? []).join("\n")
                 wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
         }
     }
