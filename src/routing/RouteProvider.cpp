@@ -2302,7 +2302,7 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
     const auto finalGap = geoCoordinate(join).distanceTo(geoCoordinate(destination));
     if (finalGap > 60) {
         auto connector = approach.routeConnections && usesOfflineRouter(profile)
-            ? calculate(maps, join, destination, profile, {}, options)
+            ? calculateRoadRoute(maps, join, destination, profile, {}, options)
             : calculateStraightRoute(join, destination, {}, profileSpeed(profile));
         if (!connector.error.isEmpty()) {
             connector = calculateStraightRoute(join, destination, {}, profileSpeed(profile));
