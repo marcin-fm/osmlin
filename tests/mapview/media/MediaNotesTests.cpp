@@ -718,6 +718,11 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     tap("selectAllMediaNotes");
     QTRY_COMPARE(selectAllClicked.size(), 1);
     QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
+    const auto third = directory.filePath(QStringLiteral("C.jpg"));
+    QVERIFY(writeFixture(third, "photo"));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(third)));
+    QCOMPARE(notes.notes().size(), 3);
+    QVERIFY(!item("mediaNote-2") || !item("mediaNote-2")->isVisible());
     QVERIFY(QFile::remove(QDir(library).filePath(QStringLiteral("A.jpg"))));
     tap("deleteMediaSelection");
     QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
@@ -739,6 +744,10 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     QTRY_VERIFY(!item("deleteMediaSelection") || !item("deleteMediaSelection")->isVisible());
     QCOMPARE(back->property("text").toString(), QStringLiteral("Back to map"));
     QVERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    QCOMPARE(notes.notes().size(), 1);
+    QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("C.jpg"));
+    QCOMPARE(item("mediaNote-0")->property("text").toString(), QStringLiteral("C"));
     saveScreenshot(window, QStringLiteral("phone-media-selection-back.png"));
 }
 

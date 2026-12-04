@@ -18,6 +18,8 @@ Kirigami.ScrollablePage {
     property string noteId: ""
     property bool selecting: false
     property var selectedIds: []
+    property var selectionNotes: []
+    readonly property var libraryNotes: selecting ? selectionNotes : mediaNotes.notes
     property string selectionDeleteError: ""
     property var favoriteSummaries: ({})
     property var collapsedGroups: []
@@ -28,7 +30,7 @@ Kirigami.ScrollablePage {
         || (gridPortrait ? 4 : 7)
     readonly property var mediaTypes: ["Photo", "Video", "Audio"]
     readonly property var visibleNotes: {
-        const notes = mediaNotes.notes
+        const notes = libraryNotes
         if (!grouped)
             return notes
         let ordered = []
@@ -41,8 +43,8 @@ Kirigami.ScrollablePage {
     readonly property var viewerNotes: visibleNotes.some(item => item.id === noteId)
         ? visibleNotes : mediaNotes.notes
     readonly property int viewerIndex: viewerNotes.findIndex(item => item.id === noteId)
-    readonly property bool allNotesSelected: mediaNotes.notes.length > 0
-        && mediaNotes.notes.every(note => selectedIds.includes(note.id))
+    readonly property bool allNotesSelected: libraryNotes.length > 0
+        && libraryNotes.every(note => selectedIds.includes(note.id))
     function toggleSelection(id) {
         selectedIds = selectedIds.includes(id) ? selectedIds.filter(item => item !== id)
                                                 : selectedIds.concat([id])
@@ -50,6 +52,7 @@ Kirigami.ScrollablePage {
     function exitSelection() {
         selecting = false
         selectedIds = []
+        selectionNotes = []
         selectionDeleteError = ""
     }
     readonly property var note: {
@@ -213,12 +216,15 @@ Kirigami.ScrollablePage {
                 onClicked: {
                     const failed = []
                     const errors = []
+                    const deleted = []
                     for (const id of page.selectedIds) {
                         if (!page.mediaNotes.removeNote(id)) {
                             failed.push(id)
                             errors.push(qsTr("%1: %2").arg(id).arg(page.mediaNotes.error))
-                        }
+                        } else
+                            deleted.push(id)
                     }
+                    page.selectionNotes = page.selectionNotes.filter(note => !deleted.includes(note.id))
                     page.selectedIds = failed
                     page.selectionDeleteError = errors.join("\n")
                     if (!failed.length)
@@ -644,17 +650,19 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         if (page.selecting)
                             page.exitSelection()
-                        else
+                        else {
+                            page.selectionNotes = page.mediaNotes.notes
                             page.selecting = true
+                        }
                     }
                 }
                 QQC.Button {
                     objectName: "selectAllMediaNotes"
                     visible: page.selecting
-                    enabled: page.mediaNotes.notes.length > 0
+                    enabled: page.libraryNotes.length > 0
                     text: page.allNotesSelected ? qsTr("Deselect all") : qsTr("Select all")
                     onClicked: page.selectedIds = page.allNotesSelected
-                        ? [] : page.mediaNotes.notes.map(note => note.id)
+                        ? [] : page.libraryNotes.map(note => note.id)
                 }
                 QQC.Button {
                     objectName: "shareMediaSelection"
@@ -680,7 +688,7 @@ Kirigami.ScrollablePage {
 
             QQC.Label {
                 Layout.fillWidth: true
-                visible: page.mediaNotes.notes.length === 0
+                visible: page.libraryNotes.length === 0
                 wrapMode: Text.Wrap
                 text: qsTr("No audio, video, or photo notes.")
             }
@@ -691,7 +699,7 @@ Kirigami.ScrollablePage {
                     id: mediaGroup
                     required property string modelData
                     Layout.fillWidth: true
-                    readonly property var entries: page.mediaNotes.notes.filter(
+                    readonly property var entries: page.libraryNotes.filter(
                         note => !modelData.length || note.type === modelData)
                     readonly property bool collapsed: page.collapsedGroups.includes(modelData)
 
@@ -776,12 +784,12 @@ Kirigami.ScrollablePage {
             QQC.Label {
                 objectName: "mediaLibrarySummary"
                 Layout.fillWidth: true
-                visible: page.mediaNotes.notes.length > 0
+                visible: page.libraryNotes.length > 0
                 wrapMode: Text.Wrap
                 text: {
                     const counts = { Photo: 0, Video: 0, Audio: 0 }
                     let bytes = 0
-                    for (const note of page.mediaNotes.notes) {
+                    for (const note of page.libraryNotes) {
                         counts[note.type] += 1
                         bytes += note.size
                     }
