@@ -138,10 +138,13 @@ QQC.Dialog {
                 wrapMode: Text.Wrap
             }
             Kirigami.InlineMessage {
+                objectName: "osmPoiEditorError"
                 Layout.fillWidth: true
                 visible: editor.error.length > 0
                 type: Kirigami.MessageType.Error
                 text: editor.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
         }
     }

@@ -7,6 +7,7 @@
 #include "editing/OsmPoiEdits.h"
 #include "tracks/Tracks.h"
 
+#include <QAccessible>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -312,6 +313,13 @@ void MapViewTest::draftsOsmPoiWithTouch()
     QVERIFY(item("osmPoiTags")->setProperty("text", QStringLiteral("missing separator")));
     tap("saveOsmPoiDraft");
     QCOMPARE(edits.drafts().size(), 0);
+    auto *error = item("osmPoiEditorError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QVERIFY(!error->property("text").toString().isEmpty());
+    QCOMPARE(accessibleError->text(QAccessible::Name), error->property("text").toString());
     QVERIFY(item("osmPoiTags")->setProperty("text", QStringLiteral("amenity=cafe")));
     saveScreenshot(window, QStringLiteral("phone-osm-poi-editor.png"));
     tap("saveOsmPoiDraft");
