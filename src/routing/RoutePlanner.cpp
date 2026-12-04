@@ -835,7 +835,7 @@ bool RoutePlanner::planAvoidedRoads(const QJsonArray &items, QStringList &unsupp
         error = tr("Avoided roads must be restored on their owning thread.");
         return false;
     }
-    if (!m_settings || m_guiding || m_roadLookupPending || m_completingRoadLookup) {
+    if (!m_settings || m_guiding || m_guidancePaused || m_roadLookupPending || m_completingRoadLookup) {
         error = tr("Avoided roads cannot be restored while navigation or a road lookup is active, or settings are unavailable.");
         return false;
     }
