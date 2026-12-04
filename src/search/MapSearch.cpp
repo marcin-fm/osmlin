@@ -347,6 +347,19 @@ std::optional<QPointF> parseOsmAndMapLink(const QString &text)
         || !url.userInfo().isEmpty() || (url.path() != u"/map" && !url.path().startsWith(u"/map/")))
         return {};
     const QUrlQuery query(url);
+    const auto latitudes = query.allQueryItemValues(QStringLiteral("lat"), QUrl::FullyDecoded);
+    const auto longitudes = query.allQueryItemValues(QStringLiteral("lon"), QUrl::FullyDecoded);
+    if (!latitudes.isEmpty() || !longitudes.isEmpty()) {
+        if (latitudes.size() != 1 || longitudes.size() != 1)
+            return {};
+        bool latitudeOk = false, longitudeOk = false;
+        const double latitude = latitudes.first().toDouble(&latitudeOk);
+        const double longitude = longitudes.first().toDouble(&longitudeOk);
+        if (!latitudeOk || !longitudeOk || !std::isfinite(latitude) || !std::isfinite(longitude)
+            || std::abs(latitude) > 90 || std::abs(longitude) > 180)
+            return {};
+        return QPointF(longitude, latitude);
+    }
     const auto pins = query.allQueryItemValues(QStringLiteral("pin"), QUrl::FullyDecoded);
     if (pins.size() != 1)
         return {};
