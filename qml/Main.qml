@@ -5604,6 +5604,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             placement: "left"
             anchors.left: parent.left
             anchors.top: parent.top
+            anchors.topMargin: page.compactMapChrome && compass.visible
+                ? compass.y + compass.height + Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing
             anchors.margins: Kirigami.Units.largeSpacing
         }
         PlacedDeviceWidgets {
