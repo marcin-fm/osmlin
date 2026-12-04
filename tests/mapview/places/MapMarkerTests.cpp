@@ -755,7 +755,11 @@ void MapViewTest::enablesFavoriteMarkersWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
-    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")), &favorites);
+    const auto markerFolder = directory.filePath(QStringLiteral("marker-store"));
+    QFile blocker(markerFolder);
+    QVERIFY(blocker.open(QIODevice::WriteOnly));
+    blocker.close();
+    MapMarkers markers(markerFolder + QStringLiteral("/markers.json"), &favorites);
     QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Walks"), {24.15, 56.93}));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
@@ -787,6 +791,17 @@ void MapViewTest::enablesFavoriteMarkersWithTouch()
         QTest::touchEvent(window, touch).press(0, center, window);
         QTest::touchEvent(window, touch).release(0, center, window);
     };
+    tap(group());
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("favoriteMarkerGroupsError"));
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), markers.error());
+    QVERIFY(markers.activeMarkers().isEmpty());
+    QVERIFY(!group()->property("checked").toBool());
+    QVERIFY(blocker.remove());
+    QVERIFY(QDir().mkpath(markerFolder));
     tap(group());
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     saveScreenshot(window, QStringLiteral("phone-favorite-marker-groups.png"));

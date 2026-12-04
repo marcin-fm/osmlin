@@ -425,10 +425,13 @@ Kirigami.ScrollablePage {
                 text: qsTr("No favorite groups")
             }
             Kirigami.InlineMessage {
+                objectName: "favoriteMarkerGroupsError"
                 Layout.fillWidth: true
                 visible: page.markers.error.length > 0
                 text: page.markers.error
                 type: Kirigami.MessageType.Error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
         }
     }

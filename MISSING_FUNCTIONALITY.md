@@ -435,6 +435,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Expose track rename errors as named screen-reader alerts.
     - [x] Expose favorite-group editing errors as named screen-reader alerts.
     - [x] Expose marker-to-track export errors as named screen-reader alerts.
+    - [x] Expose favorite-marker group persistence errors as named screen-reader alerts.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
