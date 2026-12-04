@@ -27,9 +27,14 @@ bool RouteAnnouncements::speedingWarningDue(qint64 timestamp)
     return false;
 }
 
-void RouteAnnouncements::resetSpeedWarning()
+void RouteAnnouncements::clearPendingSpeedWarning()
 {
     m_speedWarningStarted.reset();
+}
+
+void RouteAnnouncements::resetSpeedWarning()
+{
+    clearPendingSpeedWarning();
     m_lastSpeedWarning.reset();
 }
 
