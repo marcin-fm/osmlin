@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QPdfWriter>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QSet>
 #include <QSettings>
 #include <QTextDocument>
@@ -757,7 +758,7 @@ bool RoutePlanner::canAvoidRoad() const
 
 void RoutePlanner::avoidRoad(const QPointF &point, double routeSearchRadius)
 {
-    if (!canAvoidRoad() || !QGeoCoordinate(point.y(), point.x()).isValid())
+    if (m_changingAvoidedRoads || !canAvoidRoad() || !QGeoCoordinate(point.y(), point.x()).isValid())
         return;
     if (const auto road = RouteProvider::roadOnRoute(m_route, point, routeSearchRadius)) {
         addAvoidedRoad(*road);
@@ -771,6 +772,9 @@ void RoutePlanner::avoidRoad(const QPointF &point, double routeSearchRadius)
 
 void RoutePlanner::addAvoidedRoad(const RouteProvider::Road &road)
 {
+    if (m_changingAvoidedRoads)
+        return;
+    QScopedValueRollback changing(m_changingAvoidedRoads, true);
     auto &roads = m_routingOptions[m_profile].avoidedRoads;
     if (std::any_of(roads.cbegin(), roads.cend(), [&road](const auto &item) { return item.id == road.id; })) {
         emit roadAvoidanceFailed(tr("This road is already avoided for this profile."));
@@ -782,6 +786,9 @@ void RoutePlanner::addAvoidedRoad(const RouteProvider::Road &road)
 
 void RoutePlanner::removeAvoidedRoad(int index)
 {
+    if (m_changingAvoidedRoads)
+        return;
+    QScopedValueRollback changing(m_changingAvoidedRoads, true);
     auto options = m_routingOptions.find(m_profile);
     if (m_guiding || options == m_routingOptions.end() || index < 0 || index >= options->avoidedRoads.size())
         return;
@@ -881,6 +888,11 @@ bool RoutePlanner::planAvoidedRoads(const QJsonArray &items, QStringList &unsupp
 
 bool RoutePlanner::restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error)
 {
+    if (m_changingAvoidedRoads) {
+        error = tr("Avoided roads are already being changed.");
+        return false;
+    }
+    QScopedValueRollback changing(m_changingAvoidedRoads, true);
     AvoidedRoadsPlan plan;
     if (!planAvoidedRoads(items, unsupported, error, plan))
         return false;
