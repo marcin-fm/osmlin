@@ -3404,7 +3404,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         objectName: "configureMapAction"
 
         text: qsTr("Configure map")
-        icon.name: "configure"
+        icon.name: root.globalDrawer.isMenu ? "configure" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-configure-dark.svg") : Qt.resolvedUrl("drawer-configure-light.svg")
         onTriggered: root.pageStack.layers.push(configureMapPage)
     }
 
