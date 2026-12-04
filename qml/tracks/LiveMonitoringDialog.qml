@@ -81,10 +81,13 @@ QQC.Dialog {
             editable: true
         }
         Kirigami.InlineMessage {
+            objectName: "liveMonitoringError"
             Layout.fillWidth: true
             visible: text.length > 0
             type: Kirigami.MessageType.Error
             text: dialog.monitoring?.error ?? ""
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
     }
 }
