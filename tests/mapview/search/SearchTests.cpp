@@ -694,7 +694,8 @@ void MapViewTest::searchesFavoritesWithTouch()
     QVERIFY(directory.isValid());
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     const QPointF location(24.15, 56.93);
-    QVERIFY(favorites.add(QStringLiteral("River walk"), QStringLiteral("Travel"), location));
+    QVERIFY(favorites.addFavorite(QStringLiteral("River walk"), QStringLiteral("Travel"), location,
+                                  QStringLiteral("Riverside"), QStringLiteral("12 River Road"), {}));
     QVERIFY(favorites.add(QStringLiteral("Hidden river"), QStringLiteral("Hidden"), location));
     QVERIFY(favorites.editGroup(QStringLiteral("Hidden"), QStringLiteral("Hidden"),
                                QStringLiteral("#123abc"), false, false));
@@ -761,6 +762,23 @@ void MapViewTest::searchesFavoritesWithTouch()
     tap("searchResult");
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("River walk"));
+    QVERIFY(item("placePanel")->property("saved").toBool());
+    QCOMPARE(item("placePanel")->property("placeAddress").toString(), QStringLiteral("12 River Road"));
+    QVERIFY(item("favoritePlace") && !item("favoritePlace")->isVisible());
+    waitForLayers(window);
+    revealControl(item("sharePlace"));
+    QVERIFY(!window->grabWindow().isNull());
+    tap("sharePlace");
+    auto *shareDialog = window->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
+    QTRY_VERIFY(shareDialog && shareDialog->property("opened").toBool());
+    tap("copyPlaceAddress");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("12 River Road"));
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("placeQuery"));
+    search->setQuery(QStringLiteral("river"));
+    QTRY_COMPARE(search->rowCount(), 1);
+    QVERIFY(favorites.remove(0));
+    QTRY_COMPARE(search->rowCount(), 0);
 }
 
 void MapViewTest::showsPoiNamesWithTouch()

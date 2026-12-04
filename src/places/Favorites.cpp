@@ -470,7 +470,7 @@ QList<Favorites::SearchPoint> Favorites::searchPoints() const
             continue;
         const auto name = isSpecialPoint(*point, parkingType) ? tr("Parking position") : point->name;
         if (!name.isEmpty())
-            result.append({name, point->type, location});
+            result.append({name, point->type, location, values.value(addressKey).toString()});
     }
     return result;
 }

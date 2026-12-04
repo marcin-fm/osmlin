@@ -1040,6 +1040,11 @@ QString MapSearch::resultAddress(int row) const
     return m_results.at(row).shareAddress;
 }
 
+bool MapSearch::resultFavorite(int row) const
+{
+    return row >= 0 && row < m_results.size() && m_results.at(row).favorite;
+}
+
 void MapSearch::setQuery(const QString &query)
 {
     if (m_query == query)
@@ -1772,8 +1777,12 @@ QList<MapSearch::Result> MapSearch::favoriteResults() const
             results.append(std::move(result));
         }
         for (const auto &point : *group) {
-            if (query.size() <= 1 || (groupMatch && group->size() < 5) || nameMatcher.matches(point.name))
-                results.append({point.name, title, point.location, 0, true});
+            if (query.size() <= 1 || (groupMatch && group->size() < 5) || nameMatcher.matches(point.name)) {
+                Result result{point.name, title, point.location, 0, true};
+                result.favorite = true;
+                result.shareAddress = point.address;
+                results.append(std::move(result));
+            }
         }
     }
     return results;

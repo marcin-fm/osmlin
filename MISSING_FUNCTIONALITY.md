@@ -104,6 +104,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Add Android-style recent POI filters alongside saved filters, including ordering and removal.
     - [x] Clear place history and recent filters together without losing either if a save fails.
   - [ ] Fill remaining search result details and actions.
+    - [x] Open a searched favorite as saved, retaining its address for sharing.
     - [x] Search saved favorites by name and select them from the results.
     - [x] Show alternate names and related offline articles where supplied by the data.
     - [x] Preserve context when opening linked Wikipedia or travel articles.
