@@ -729,7 +729,17 @@ void MapViewTest::opensMediaNotePinWithTouch()
     tap(sceneCenter(item("showMediaNoteOnMap")));
     waitForLayers(window);
     map->clearSelectedPlace();
-    QTRY_VERIFY_WITH_TIMEOUT(showsMediaPin(window), 10000);
+    // Grabbing a frame synchronously competes with the map's symbol updates.
+    // Let the renderer process updates between captures.
+    const QDeadlineTimer pinDeadline(10000);
+    bool pinVisible = showsMediaPin(window);
+    while (!pinVisible && !pinDeadline.hasExpired()) {
+        QTest::qWait(100);
+        pinVisible = showsMediaPin(window);
+    }
+    if (!pinVisible)
+        saveScreenshot(window, QStringLiteral("phone-media-note-pin-missing.png"));
+    QVERIFY(pinVisible);
     QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 10000);
     saveScreenshot(window, QStringLiteral("phone-media-note-pin.png"));
     QSignalSpy selection(map, &MapView::mediaNoteSelected);
