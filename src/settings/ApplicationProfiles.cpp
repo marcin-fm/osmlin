@@ -514,10 +514,17 @@ QVariantList ApplicationProfiles::profiles() const
         profile.insert(QStringLiteral("available"), m_available.contains(id));
         profile.insert(QStringLiteral("custom"), true);
         const auto routing = profile.value(QStringLiteral("routingProfile")).toString();
-        const bool localRoute = profile.value(QStringLiteral("pluginId")).toString().isEmpty()
-            && !m_settings.contains(QStringLiteral("profiles/androidPreferences/%1").arg(id))
-            && !m_settings.contains(QStringLiteral("profiles/androidModeMetadata/%1").arg(id));
-        profile.insert(QStringLiteral("subtitleRoutingProfile"), localRoute ? routing : QString());
+        const auto prefsKey = QStringLiteral("profiles/androidPreferences/%1").arg(id);
+        const auto modeKey = QStringLiteral("profiles/androidModeMetadata/%1").arg(id);
+        const bool localRoute = !m_settings.contains(prefsKey) && !m_settings.contains(modeKey);
+        const auto preferences = QJsonDocument::fromJson(m_settings.value(prefsKey).toByteArray()).object();
+        const auto originalRouting = metadata.value(QStringLiteral("routingProfile")).toString().toLower();
+        const auto derived = preferences.value(QStringLiteral("derived_profile"));
+        const bool matchingImportedRoute = derived.isString() && derived.toString() == QLatin1String("default")
+            && !originalRouting.isEmpty() && originalRouting == routing;
+        const bool supported = profile.value(QStringLiteral("pluginId")).toString().isEmpty()
+            && (localRoute || matchingImportedRoute);
+        profile.insert(QStringLiteral("subtitleRoutingProfile"), supported ? routing : QString());
         result.append(profile);
     }
     return result;
