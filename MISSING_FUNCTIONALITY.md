@@ -61,6 +61,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Delay repeated speeding warnings and suppress duplicate road warnings and muted speech.
     - [x] Pass Android's speed-unit-specific limit and metres-per-second speed to recorded speeding prompts, retaining text fallback when a clip is unavailable.
     - [x] Play supported recorded approach and arrival prompts for followed-track waypoints, with text fallback.
+    - [x] Play supported recorded approach and arrival prompts for nearby favorites, with text fallback.
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
     - [x] Defer non-terminal tunnel-span warnings until the current route node reaches the entrance.
     - [x] Warn on approach to a terminal tunnel and suppress stale warnings after its start node.
