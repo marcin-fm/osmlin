@@ -22,6 +22,7 @@ Kirigami.ScrollablePage {
     property bool combined: false
     property string axis: "distance"
     property var selected: null
+    property bool selectedSlope: false
     readonly property var sections: {
         const source = analysis[metric] ?? []
         if (axis !== "timestamp")
@@ -310,7 +311,16 @@ Kirigami.ScrollablePage {
                 let closest = null
                 let distanceX = Infinity
                 let distanceY = Infinity
-                for (const section of page.sections) {
+                let useSlope = false
+                if (page.combined) {
+                    const covered = page.sections.some(section => section.length
+                        && position.x >= plotX(section[0][page.axis])
+                        && position.x <= plotX(section[section.length - 1][page.axis]))
+                    useSlope = !covered && page.slopeSections.some(section => section.length
+                        && position.x >= plotX(section[0][page.axis])
+                        && position.x <= plotX(section[section.length - 1][page.axis]))
+                }
+                for (const section of useSlope ? page.slopeSections : page.sections) {
                     // Find the adjacent x positions and distinguish coincident samples by height.
                     const right = lowerBound(section, position.x)
                     const start = right > 0 ? lowerBound(section, plotX(section[right - 1][page.axis])) : 0
@@ -319,7 +329,7 @@ Kirigami.ScrollablePage {
                         const dx = Math.abs(plotX(sample[page.axis]) - position.x)
                         if (dx > distanceX && index >= right)
                             break
-                        const dy = Math.abs(plotY(sample.value) - position.y)
+                        const dy = Math.abs((useSlope ? slopeY(sample.value) : plotY(sample.value)) - position.y)
                         if (dx < distanceX || (dx === distanceX && dy < distanceY)) {
                             closest = sample
                             distanceX = dx
@@ -327,6 +337,7 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
+                page.selectedSlope = useSlope && closest !== null
                 page.selected = closest
             }
 
@@ -387,7 +398,7 @@ Kirigami.ScrollablePage {
                     ctx.lineTo(px, height - inset)
                     ctx.stroke()
                     ctx.beginPath()
-                    ctx.arc(px, plotY(page.selected.value), 4, 0, 2 * Math.PI)
+                    ctx.arc(px, page.selectedSlope && page.combined ? slopeY(page.selected.value) : plotY(page.selected.value), 4, 0, 2 * Math.PI)
                     ctx.fill()
                 }
             }
@@ -447,7 +458,11 @@ Kirigami.ScrollablePage {
             objectName: "trackChartSelection"
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: page.selected ? qsTr("%1 · %2")
+            text: page.selected && page.combined && page.selectedSlope
+                ? qsTr("%1 · Elevation unavailable · Slope %2%")
+                    .arg(page.formatAxis(page.selected[page.axis]))
+                    .arg(page.selected.value.toLocaleString(Qt.locale(), "f", 1))
+                : page.selected ? qsTr("%1 · %2")
                 .arg(page.formatAxis(page.selected[page.axis]))
                 .arg(page.formatPlotValue(page.plotValue(page.selected.value)))
                 + (page.combined
