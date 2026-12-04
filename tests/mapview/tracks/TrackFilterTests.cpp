@@ -6,6 +6,7 @@
 #include "tracks/TrackFilter.h"
 #include "tracks/Tracks.h"
 
+#include <QAccessible>
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -131,6 +132,13 @@ void MapViewTest::filtersTrackWithTouch()
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
+    QVERIFY(!tracks.importGpx(QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gpx")))));
+    auto *error = item("tracksError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), tracks.error());
     const auto tap = [&](const QPoint &position) {
         QVERIFY(QRect(QPoint(), window->size()).contains(position));
         QTest::touchEvent(window, touch).press(0, position, window);
