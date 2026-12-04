@@ -36,6 +36,8 @@ class TrackRecorder : public QObject
     Q_PROPERTY(double descent READ descent NOTIFY pointsChanged FINAL)
     Q_PROPERTY(int lastUphillSlope READ lastUphillSlope NOTIFY pointsChanged FINAL)
     Q_PROPERTY(int lastDownhillSlope READ lastDownhillSlope NOTIFY pointsChanged FINAL)
+    Q_PROPERTY(double lastUphillMovingTime READ lastUphillMovingTime NOTIFY pointsChanged FINAL)
+    Q_PROPERTY(double lastDownhillMovingTime READ lastDownhillMovingTime NOTIFY pointsChanged FINAL)
     Q_PROPERTY(bool segmentPending READ segmentPending NOTIFY pointsChanged FINAL)
     Q_PROPERTY(int interval READ interval NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int minimumDistance READ minimumDistance NOTIFY optionsChanged FINAL)
@@ -74,6 +76,8 @@ public:
     double descent() const { return m_descent; }
     int lastUphillSlope() const { return m_lastUphillSlope.percent(); }
     int lastDownhillSlope() const { return m_lastDownhillSlope.percent(); }
+    double lastUphillMovingTime() const { return m_lastUphillSlope.movingTimeMs / 1000.0; }
+    double lastDownhillMovingTime() const { return m_lastDownhillSlope.movingTimeMs / 1000.0; }
     bool segmentPending() const { return m_segmentPending; }
     int interval() const { return m_interval; }
     int minimumDistance() const { return m_minimumDistance; }

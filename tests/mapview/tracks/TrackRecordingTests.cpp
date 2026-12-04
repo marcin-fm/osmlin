@@ -201,7 +201,15 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(recorder.descent(), 20.0);
     QVERIFY(recorder.lastUphillSlope() > 0);
     QVERIFY(recorder.lastDownhillSlope() > 0);
+    QCOMPARE(recorder.lastUphillMovingTime(), 4.0);
+    QCOMPARE(recorder.lastDownhillMovingTime(), 4.0);
     QVERIFY(QMetaObject::invokeMethod(recordingDialog, "close"));
+    tap(QStringLiteral("mapWidget-trip_recording_moving_time"));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("Last downhill moving time")));
+    QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("0:04 min")));
+    tap(QStringLiteral("mapWidget-trip_recording_moving_time"));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("Last uphill moving time")));
+    QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("0:04 min")));
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_slope")) && widget(QStringLiteral("trip_recording_slope"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_slope"))->property("text").toString().contains(QString::number(recorder.lastUphillSlope()) + QStringLiteral(" %")));
     tap(QStringLiteral("mapWidget-trip_recording_slope"));
@@ -220,6 +228,8 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(recorder.descent(), 0.0);
     QCOMPARE(recorder.lastUphillSlope(), 0);
     QCOMPARE(recorder.lastDownhillSlope(), 0);
+    QCOMPARE(recorder.lastUphillMovingTime(), 0.0);
+    QCOMPARE(recorder.lastDownhillMovingTime(), 0.0);
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_uphill"))->property("text").toString().contains(QStringLiteral("0 m")));
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_downhill"))->property("text").toString().contains(QStringLiteral("0 m")));
     source->report(first, 16);
@@ -446,8 +456,10 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
             elevationSource->report(QPointF(0.001 * i, 0), i + 1, 20, -1, 2, 100 + 10 * i);
         QCOMPARE(elevation.ascent(), 40.0);
         QCOMPARE(elevation.descent(), 0.0);
+        QCOMPARE(elevation.lastUphillMovingTime(), 4.0);
         elevationSource->report(QPointF(0.005, 0), 6, 20, -1, 2, 139);
         QVERIFY(elevation.ascent() >= 40.0); // Android retains the greatest observed value.
+        QCOMPARE(elevation.lastUphillMovingTime(), 5.0);
         elevation.pause();
         elevation.start();
         for (int i = 0; i < 5; ++i)
@@ -466,6 +478,8 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
         QCOMPARE(elevation.descent(), 40.0);
         QVERIFY(elevation.lastUphillSlope() > 0);
         QVERIFY(elevation.lastDownhillSlope() > 0);
+        QCOMPARE(elevation.lastUphillMovingTime(), 5.0);
+        QCOMPARE(elevation.lastDownhillMovingTime(), 4.0);
         elevation.discard();
         QCOMPARE(elevation.ascent(), 0.0);
         QCOMPARE(elevation.descent(), 0.0);
