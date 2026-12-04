@@ -1569,6 +1569,7 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QVERIFY(server.listen(QHostAddress::LocalHost));
     QList<QByteArray> requests;
     bool malformedFeed = true;
+    bool wrongSuffixFeed = false;
     bool offlineFeed = false;
     bool holdFeed = false;
     bool holdSecond = false;
@@ -1603,9 +1604,10 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
             const auto feed = QByteArrayLiteral(R"({"maps":[{"file":"Outer_harbor_2.obf.zip","title":"Outer harbor survey","bytes":"123","url":")")
                 + QByteArray("http://127.0.0.1:") + QByteArray::number(server.serverPort())
                 + "/outer.zip\"}]}";
+            const auto wrongSuffix = QByteArrayLiteral(R"({"maps":[{"file":"invalid.gpx","url":"http://127.0.0.1/invalid.gpx"}]})");
             const auto body = request.startsWith("GET /second.json ") ? QByteArrayLiteral(R"({"maps":[]})")
                 : request.startsWith("GET /index.json ")
-                ? (malformedFeed ? QByteArrayLiteral("invalid JSON") : feed) : archive;
+                ? (malformedFeed ? QByteArrayLiteral("invalid JSON") : wrongSuffixFeed ? wrongSuffix : feed) : archive;
             socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
                           + QByteArray::number(body.size()) + "\r\n\r\n");
             socket->write(body);
@@ -1686,6 +1688,13 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         QCOMPARE(downloads.rowCount(), 1);
         offlineFeed = false;
         malformedFeed = false;
+        wrongSuffixFeed = true;
+        QSignalSpy failedRetry(&packages, &PluginPackages::feedErrorChanged);
+        packages.retryDownloadFeeds();
+        QTRY_VERIFY(!failedRetry.isEmpty());
+        QTRY_VERIFY(!packages.feedError().isEmpty());
+        QVERIFY(!downloads.itemDetails(staticFile).isEmpty());
+        wrongSuffixFeed = false;
         const auto beforeRetry = requests.size();
         auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));

@@ -206,7 +206,15 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                     || *type == MapCatalog::Type::Sqlite;
                 const bool direct = raster || *type == MapCatalog::Type::Gpx || *type == MapCatalog::Type::GeoTiff;
                 const auto member = direct ? name : name.chopped(*type == MapCatalog::Type::StarMap ? 3 : 4);
+                const bool validSuffix = raster ? name.endsWith(QStringLiteral(".sqlitedb"))
+                    : *type == MapCatalog::Type::Gpx ? name.endsWith(QStringLiteral(".gpx"))
+                    : *type == MapCatalog::Type::GeoTiff ? name.endsWith(QStringLiteral(".tif"))
+                    : *type == MapCatalog::Type::StarMap ? name.endsWith(QStringLiteral(".stardb.gz"))
+                    : *type == MapCatalog::Type::Weather ? name.endsWith(QStringLiteral(".tifsqlite.zip"))
+                    : *type == MapCatalog::Type::Font ? name.endsWith(QStringLiteral(".otf.zip"))
+                    : name.endsWith(QStringLiteral(".obf.zip"));
                 if (!archiveName.match(name).hasMatch()
+                    || !validSuffix
                     || (direct ? MapCatalog::fileType(member) != (raster ? MapCatalog::Type::Sqlite : *type)
                                : MapCatalog::fileType(member) != *type)
                     || !isWebUrl(url))
