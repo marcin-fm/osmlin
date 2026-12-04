@@ -864,6 +864,11 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     const auto invalidUpdate = directory.filePath(QStringLiteral("invalid-update.osf"));
     QVERIFY(writeBytes(invalidUpdate, QByteArrayLiteral("invalid package")));
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(invalidUpdate)));
+    const auto invalidList = directory.filePath(QStringLiteral("invalid-list.osf"));
+    QVERIFY(writeBytes(invalidList, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"map_sources.json", QByteArrayLiteral("{invalid")},
+        {"rendering/valley.render.xml", valleyStyle}})));
+    QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(invalidList)));
     QVERIFY(restored.setStylePluginEnabled(plugin, true));
     QVERIFY(sources.provider(pluginDatabase));
     QVERIFY(restored.setStylePluginEnabled(plugin, false));
