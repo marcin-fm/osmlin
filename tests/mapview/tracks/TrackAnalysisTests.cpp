@@ -147,6 +147,33 @@ void MapViewTest::analyzesTrackSections()
         QCOMPARE(sample.value(QStringLiteral("elapsed")).toDouble(), 120.0 * i / leadingSlopes.size());
     }
 
+    QVERIFY(import(QStringLiteral("trailing-elevation-gap"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><ele>10</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>20</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.002"><time>2026-12-01T01:02:00Z</time></trkpt>
+        </trkseg></trk>)"));
+    const auto trailingElevation = tracks.chart(tracks.rowForFile(QStringLiteral("trailing-elevation-gap.gpx")));
+    const auto trailingElevationSlopes = trailingElevation.value(QStringLiteral("slope")).toList().first().toList();
+    const auto trailingElevationOrigin = trailingElevation.value(QStringLiteral("startTimestamp")).toLongLong();
+    QVERIFY(trailingElevationSlopes.size() > 5);
+    const double trailingSlopeValue = trailingElevationSlopes.first().toMap().value(QStringLiteral("value")).toDouble();
+    QVERIFY(trailingSlopeValue > 0);
+    for (qsizetype i = 0; i < trailingElevationSlopes.size(); ++i) {
+        const auto sample = trailingElevationSlopes.at(i).toMap();
+        QCOMPARE(sample.value(QStringLiteral("distance")).toDouble(), 5.0 * i);
+        QVERIFY(std::abs(sample.value(QStringLiteral("value")).toDouble() - trailingSlopeValue) < 1e-8);
+        QCOMPARE(sample.value(QStringLiteral("timestamp")).toLongLong(),
+                 trailingElevationOrigin + qint64(120000.0 * i / trailingElevationSlopes.size()));
+    }
+    const auto lastSlopeDistance = trailingElevationSlopes.last().toMap().value(QStringLiteral("distance")).toDouble();
+    qInfo() << "Trailing elevation slope grid:" << trailingElevationSlopes.size()
+            << "samples, last" << lastSlopeDistance
+            << "m, track" << trailingElevation.value(QStringLiteral("distance")).toDouble() << "m";
+    QCOMPARE(trailingElevationSlopes.size(), 45);
+    QCOMPARE(lastSlopeDistance, 220.0);
+    QVERIFY(trailingElevation.value(QStringLiteral("distance")).toDouble() > lastSlopeDistance);
+
     QVERIFY(import(QStringLiteral("trailing-missing"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
