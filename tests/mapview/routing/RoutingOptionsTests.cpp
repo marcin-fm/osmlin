@@ -173,6 +173,19 @@ void MapViewTest::onlineRoutingProvider()
     QTRY_COMPARE(uiPlanner->routeAlternativeIndex(), 1);
     QCOMPARE(uiPlanner->points().size(), 3);
     saveScreenshot(window, QStringLiteral("phone-online-route-alternatives.png"));
+    uiPlanner->startGuidance();
+    uiPlanner->pauseGuidance();
+    QVERIFY(uiPlanner->guidancePaused());
+    const auto saved = settings.value(QStringLiteral("navigation/activeRoute"));
+    const auto originalUrl = uiPlanner->onlineRoutingUrl();
+    const auto originalVehicle = uiPlanner->onlineRoutingVehicle();
+    uiPlanner->setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:9/route/"));
+    uiPlanner->setOnlineRoutingVehicle(originalVehicle == QStringLiteral("car")
+                                      ? QStringLiteral("bike") : QStringLiteral("car"));
+    QCOMPARE(uiPlanner->onlineRoutingUrl(), originalUrl);
+    QCOMPARE(uiPlanner->onlineRoutingVehicle(), originalVehicle);
+    QVERIFY(uiPlanner->guidancePaused());
+    QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")), saved);
 }
 
 void MapViewTest::onlineRoutingEngines()

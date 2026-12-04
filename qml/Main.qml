@@ -3891,7 +3891,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     QQC.TextField {
                         objectName: "onlineRoutingUrl"
                         visible: map.routePlanner.routingProvider !== "offline" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         Layout.fillWidth: true
                         placeholderText: qsTr("Server URL")
                         text: map.routePlanner.onlineRoutingUrl
@@ -3901,7 +3901,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         objectName: "onlineRoutingVehicle"
                         visible: map.routePlanner.routingProvider !== "offline" && map.routePlanner.routingProvider !== "gpx"
                                  && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         Layout.fillWidth: true
                         textRole: "label"
                         valueRole: "id"
