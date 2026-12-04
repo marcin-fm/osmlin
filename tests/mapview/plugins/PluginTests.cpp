@@ -33,6 +33,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimeZone>
+#include <QTranslator>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
@@ -399,6 +400,24 @@ void MapViewTest::activatesAndroidPluginStyles()
 
 void MapViewTest::activatesAndroidPluginProfiles()
 {
+    class FrenchTokens final : public QTranslator {
+    public:
+        QString translate(const char *context, const char *source, const char *, int) const override {
+            if (QByteArray(context) != "PluginPoiTokens")
+                return {};
+            if (QByteArray(source) == "Open now")
+                return QStringLiteral("Ouvert");
+            if (QByteArray(source) == "Open 24/7")
+                return QStringLiteral("Ouvert 24/7");
+            return {};
+        }
+        bool isEmpty() const override { return false; }
+    } translator;
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+    struct RemoveTranslator {
+        QTranslator *translator;
+        ~RemoveTranslator() { QCoreApplication::removeTranslator(translator); }
+    } removeTranslator{&translator};
     // Android serializes acceptedTypes as a JSON string and combines the
     // opening-hours tokens with ordinary name words in filterByName.
     const auto parsed = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
@@ -412,6 +431,15 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(filter.name, QStringLiteral("coffee"));
     QVERIFY(filter.conditions.openNow);
     QVERIFY(filter.conditions.openAlways);
+    const auto localized = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+        QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("localized")},
+                               {QStringLiteral("name"), QStringLiteral("Localized")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                               {QStringLiteral("filterByName"), QStringLiteral("coffee OUVERT ouvert_24/7 unrelated")}}});
+    QVERIFY(localized && localized->size() == 1);
+    QCOMPARE(localized->first().name, QStringLiteral("coffee unrelated"));
+    QVERIFY(localized->first().conditions.openNow);
+    QVERIFY(localized->first().conditions.openAlways);
     const auto attributes = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
         QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("access")},
                                {QStringLiteral("name"), QStringLiteral("Accessible")},
@@ -464,7 +492,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
         {"type":"PROFILE","pluginId":"example.winter","file":"/profile_winter.json",
          "appMode":{"stringKey":"winter_bike","userProfileName":"Winter bike","parent":"bicycle","routingProfile":"winter.xml/bicycle"}},
         {"type":"POI_UI_FILTERS","pluginId":"example.winter","items":[
-         {"filterId":"winter_shops","name":"Winter shops","filterByName":"ski wheelchair:yes open_now","acceptedTypes":"{\"sustenance\":[\"biergarten\"]}"},
+         {"filterId":"winter_shops","name":"Winter shops","filterByName":"ski wheelchair:yes ouvert","acceptedTypes":"{\"sustenance\":[\"biergarten\"]}"},
          {"filterId":"bad","name":"Unsupported","acceptedTypes":"{\"nonexistent_category\":null}"}]},
         {"type":"POI_UI_FILTERS","pluginId":"example.winter","file":"missing-pois.json"},
         {"type":"QUICK_ACTIONS","pluginId":"example.winter","buttonState":{"id":"winter","enabled":true},
@@ -576,6 +604,9 @@ void MapViewTest::activatesAndroidPluginProfiles()
         candidate.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
         candidate.decodedValuesOverride.insert(QStringLiteral("wheelchair"), QStringLiteral("yes"));
         QVERIFY(query->matches(candidate));
+        candidate.decodedValuesOverride[QStringLiteral("opening_hours")] = QStringLiteral("off");
+        QVERIFY(!query->matches(candidate));
+        candidate.decodedValuesOverride[QStringLiteral("opening_hours")] = QStringLiteral("24/7");
         candidate.decodedValuesOverride[QStringLiteral("wheelchair")] = QStringLiteral("no");
         QVERIFY(!query->matches(candidate));
         candidate.decodedValuesOverride[QStringLiteral("wheelchair")] = QStringLiteral("yes");

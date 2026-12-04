@@ -1280,16 +1280,19 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
         const auto categories = validatedCategories(accepted.object().toVariantMap());
         if (categories.isEmpty())
             continue;
-        // Android stores opening-hours predicates alongside name words in filterByName.
-        // These are the English tokens produced by its default resource strings.
+        // Android derives these tokens from the current locale's resource strings.
+        auto openToken = QCoreApplication::translate("PluginPoiTokens", "Open now").toLower().replace(u' ', u'_');
+        auto alwaysToken = QCoreApplication::translate("PluginPoiTokens", "Open 24/7").toLower().replace(u' ', u'_');
         PoiConditions conditions;
         QStringList nameWords;
         const auto available = availableConditionGroups(categories);
         const auto words = item.value(QStringLiteral("filterByName")).toString().simplified().split(u' ', Qt::SkipEmptyParts);
         for (const auto &word : words) {
-            if (word.compare(QLatin1String("open_now"), Qt::CaseInsensitive) == 0)
+            if (word.compare(QLatin1String("open_now"), Qt::CaseInsensitive) == 0
+                || word.compare(openToken, Qt::CaseInsensitive) == 0)
                 conditions.openNow = true;
-            else if (word.compare(QLatin1String("open_24/7"), Qt::CaseInsensitive) == 0)
+            else if (word.compare(QLatin1String("open_24/7"), Qt::CaseInsensitive) == 0
+                     || word.compare(alwaysToken, Qt::CaseInsensitive) == 0)
                 conditions.openAlways = true;
             else {
                 // Android's stable additional key spelling replaces underscores
