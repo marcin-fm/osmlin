@@ -301,6 +301,19 @@ void MapViewTest::analyzesTrackSections()
     QCOMPARE(timedSections.first().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 60000);
     QCOMPARE(timedSections.last().toList().first().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 60000);
     QCOMPARE(timedSections.last().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 180000);
+    const auto generalSlopes = timedSegments.value(QStringLiteral("slope")).toList();
+    QCOMPARE(generalSlopes.size(), 1);
+    const auto generalSamples = generalSlopes.first().toList();
+    QVERIFY(generalSamples.size() > 5);
+    for (qsizetype i = 0; i < generalSamples.size(); ++i) {
+        const auto sample = generalSamples.at(i).toMap();
+        QCOMPARE(sample.value(QStringLiteral("timestamp")).toLongLong(),
+                 origin + qint64(120000.0 * i / generalSamples.size()));
+        QCOMPARE(sample.value(QStringLiteral("elapsed")).toDouble(),
+                 120.0 * i / generalSamples.size());
+    }
+    QCOMPARE(generalSamples.first().toMap().value(QStringLiteral("location")).toPointF(), QPointF(0, 0));
+    QCOMPARE(generalSamples.last().toMap().value(QStringLiteral("location")).toPointF(), QPointF(1.001, 1));
     const int timedRow = tracks.rowForFile(QStringLiteral("timed-segments.gpx"));
     QVERIFY(tracks.setJoinSegments(timedRow, true));
     const auto joinedChart = tracks.chart(timedRow);
