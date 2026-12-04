@@ -2,6 +2,7 @@
 
 #include "settings/ApplicationProfiles.h"
 #include "tracks/LiveMonitoring.h"
+#include <QAccessible>
 #include "location/MapLocation.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
@@ -200,6 +201,12 @@ void MapViewTest::configuresLiveMonitoringWithTouch()
     tap(QStringLiteral("enableLiveMonitoring"));
     tap(QStringLiteral("applyLiveMonitoring"));
     QTRY_VERIFY(!monitoring.error().isEmpty());
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("liveMonitoringError"));
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), monitoring.error());
     QVERIFY(!monitoring.enabled());
     const auto endpoint = QStringLiteral("https://example.org/track?lat={0}&lon={1}");
     tap(QStringLiteral("liveMonitoringUrl"));
