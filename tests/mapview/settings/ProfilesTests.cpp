@@ -1788,6 +1788,48 @@ void MapViewTest::opensProfilesAndLauncherActions()
     window->resize(1200, 720);
     QTRY_VERIFY(drawer->property("isMenu").toBool());
     QVERIFY(!configureProfile->isVisible());
+    auto *desktopAction = window->findChild<QObject *>(QStringLiteral("desktopProfileAction"));
+    QVERIFY(desktopAction);
+    std::function<QQuickItem *(QQuickItem *)> findMenuHandle = [&](QQuickItem *parent) -> QQuickItem * {
+        if (parent->isVisible() && parent->isEnabled()
+            && parent->property("drawer").value<QObject *>() == drawer
+            && parent->property("menu").value<QObject *>()
+            && parent->width() > 0 && parent->height() > 0)
+            return parent;
+        for (auto *child : parent->childItems())
+            if (auto *found = findMenuHandle(child))
+                return found;
+        return nullptr;
+    };
+    QQuickItem *menuHandle = nullptr;
+    QTRY_VERIFY((menuHandle = findMenuHandle(window->contentItem())));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(menuHandle));
+    auto *toolbarMenu = menuHandle->property("menu").value<QObject *>();
+    QVERIFY(toolbarMenu);
+    QTRY_VERIFY(toolbarMenu->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("desktop-toolbar-menu.png"));
+    QQuickItem *switchItem = nullptr;
+    std::function<QQuickItem *(QQuickItem *)> findSwitch = [&](QQuickItem *parent) -> QQuickItem * {
+        if (parent->isVisible() && parent->property("text").toString() == desktopAction->property("text").toString())
+            return parent;
+        for (auto *child : parent->childItems())
+            if (auto *found = findSwitch(child))
+                return found;
+        return nullptr;
+    };
+    QTRY_VERIFY((switchItem = findSwitch(window->contentItem())));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(switchItem));
+    auto *desktopMenu = window->findChild<QObject *>(QStringLiteral("desktopProfileMenu"));
+    QVERIFY(desktopMenu);
+    QTRY_VERIFY(desktopMenu->property("opened").toBool());
+    auto *desktopCar = sceneItem(window->contentItem(), QStringLiteral("desktopProfile-car"));
+    QTRY_VERIFY(desktopCar && desktopCar->isVisible());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(desktopCar));
+    QTRY_COMPARE(profiles.active(), QStringLiteral("car"));
+    QTRY_VERIFY(!desktopMenu->property("opened").toBool());
+    QVERIFY(desktopAction->property("text").toString().contains(profileLabel()));
+    saveScreenshot(window, QStringLiteral("desktop-drawer-profile-selected.png"));
+    profiles.setActive(QStringLiteral("pedestrian"));
     window->resize(390, 720);
     QTRY_VERIFY(!drawer->property("isMenu").toBool());
     auto *compactConfigure = sceneItem(window->contentItem(), QStringLiteral("compactConfigureMap"));

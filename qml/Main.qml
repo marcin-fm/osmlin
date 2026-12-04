@@ -1250,7 +1250,7 @@ Kirigami.ApplicationWindow {
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
         actions: choosingProfile ? [] : (isMenu
-                  ? [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
+                  ? [desktopProfileAction, dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
                      measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
                      openMapsAction, weatherAction, travelAction]
                   : [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
@@ -1259,6 +1259,35 @@ Kirigami.ApplicationWindow {
                   .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
                   placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
                   obd2AdapterAction, aisReceiverAction, profilesAction, pluginsAction, storageAction, languageAction, helpAction])
+    }
+
+    Kirigami.Action {
+        id: desktopProfileAction
+        objectName: "desktopProfileAction"
+        text: qsTr("Switch profile: %1").arg(root.globalDrawer.title)
+        enabled: root.profiles !== null
+        onTriggered: desktopProfileMenu.open()
+    }
+
+    QQC.Menu {
+        id: desktopProfileMenu
+        objectName: "desktopProfileMenu"
+        parent: root.contentItem
+        x: 0
+        y: Kirigami.Units.gridUnit * 2
+        Instantiator {
+            model: root.profiles?.profiles.filter(profile => profile.available) ?? []
+            delegate: QQC.MenuItem {
+                required property var modelData
+                objectName: "desktopProfile-" + modelData.id
+                text: modelData.label
+                checkable: true
+                checked: root.profiles.active === modelData.id
+                onTriggered: root.profiles.active = modelData.id
+            }
+            onObjectAdded: (index, object) => desktopProfileMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => desktopProfileMenu.removeItem(object)
+        }
     }
 
     Kirigami.Action {
