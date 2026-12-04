@@ -3036,14 +3036,26 @@ QUrl MapView::localRasterSource(RasterRole role) const
 {
     if (role < BaseRaster || role > UnderlayRaster || !m_localRasterSources[role])
         return {};
-    return QUrl::fromLocalFile(m_localRasterSources[role]->path());
+    return m_localRasterIdentities[role];
 }
 
 bool MapView::setLocalRasterSource(RasterRole role, const QUrl &path)
 {
-    if (role < BaseRaster || role > UnderlayRaster || (!path.isEmpty() && !path.isLocalFile()))
+    if (role < BaseRaster || role > UnderlayRaster)
         return false;
-    auto source = path.isEmpty() ? nullptr : LocalRasterSource::open(path.toLocalFile());
+    QString file = path.toLocalFile();
+    if (!path.isEmpty() && !path.isLocalFile()) {
+        for (const auto &row : pluginRasterSources()) {
+            const auto entry = row.toMap();
+            if (entry.value(QStringLiteral("url")).toUrl() == path) {
+                file = entry.value(QStringLiteral("path")).toString();
+                break;
+            }
+        }
+        if (file.isEmpty())
+            return false;
+    }
+    auto source = path.isEmpty() ? nullptr : LocalRasterSource::open(file);
     if (!path.isEmpty() && !source)
         return false;
     const bool clearOnline = role != BaseRaster && m_onlineRasterSources[role];
@@ -3052,6 +3064,7 @@ bool MapView::setLocalRasterSource(RasterRole role, const QUrl &path)
         m_onlineRasterNames[role].clear();
     }
     m_localRasterSources[role] = std::move(source);
+    m_localRasterIdentities[role] = path;
     if (role == BaseRaster && path.isEmpty() && m_mapSource == LocalRaster)
         setMapSource(OfflineVector);
     update();
@@ -3059,6 +3072,27 @@ bool MapView::setLocalRasterSource(RasterRole role, const QUrl &path)
     if (clearOnline)
         emit onlineRasterSourcesChanged();
     return true;
+}
+
+QVariantList MapView::pluginRasterSources() const
+{
+    QVariantList result;
+    for (const auto &sources : m_pluginRasterSources)
+        result.append(sources);
+    return result;
+}
+
+void MapView::setPluginRasterSources(const QString &owner, const QVariantList &sources)
+{
+    const auto previous = m_pluginRasterSources.take(owner);
+    for (const auto &entry : previous) {
+        const auto id = entry.toMap().value(QStringLiteral("url")).toUrl();
+        for (auto role : {BaseRaster, OverlayRaster, UnderlayRaster})
+            if (m_localRasterIdentities[role] == id)
+                setLocalRasterSource(role, {});
+    }
+    if (!sources.isEmpty())
+        m_pluginRasterSources.insert(owner, sources);
 }
 
 QString MapView::onlineBaseTitle() const
@@ -3092,8 +3126,10 @@ bool MapView::setOnlineRasterSource(RasterRole role, OnlineRasterSources *catalo
     if (!name.isEmpty() && !source)
         return false;
     const bool clearLocal = role != BaseRaster && source && m_localRasterSources[role];
-    if (clearLocal)
+    if (clearLocal) {
         m_localRasterSources[role].reset();
+        m_localRasterIdentities[role] = QUrl();
+    }
     m_onlineRasterSources[role] = std::move(source);
     m_onlineRasterNames[role] = name;
     if (role == BaseRaster && name.isEmpty() && m_mapSource == OnlineRaster)

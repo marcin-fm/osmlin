@@ -1,3 +1,5 @@
+#include <OsmAndCore/QtExtensions.h>
+
 #include "PluginPackages.h"
 #include "search/MapSearch.h"
 
@@ -5,6 +7,7 @@
 #include "offline-maps/MapDownloads.h"
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
+#include "map/LocalRasterSource.h"
 #include "backup/OsfArchive.h"
 #include "routing/RouteProvider.h"
 
@@ -24,6 +27,8 @@
 #include <QUuid>
 
 #include <optional>
+#include <memory>
+#include <vector>
 
 namespace {
 constexpr qint64 maxPackageBytes = 1024 * 1024 * 1024;
@@ -371,6 +376,13 @@ PluginPackages::Package PluginPackages::inspect(const QString &path)
         const auto file = item.value(QStringLiteral("file")).toString(
             item.value(QStringLiteral("name")).toString());
         const auto path = OsfArchive::entryPath(file);
+        if (subtype == QStringLiteral("tiles_map") && path.startsWith(QStringLiteral("tiles/"))
+            && path.endsWith(QStringLiteral(".sqlitedb"), Qt::CaseInsensitive)) {
+            if (path.mid(6).contains(u'/') || plugin.tileDatabasePaths.contains(path))
+                return {};
+            plugin.tileDatabasePaths.append(path);
+            continue;
+        }
         if (subtype == QStringLiteral("rendering_style")
             || (subtype.isEmpty() && path.startsWith(QStringLiteral("rendering/"))
                 && file.endsWith(QStringLiteral(".render.xml"), Qt::CaseInsensitive))) {
@@ -539,6 +551,8 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
     QMap<QString, MapSearch::CustomFilter> filters;
     QVariantList quickActions;
     MapDownloads::PluginCatalog downloads;
+    QVariantList tileSources;
+    std::vector<std::pair<QString, std::unique_ptr<QTemporaryFile>>> tileStages;
     if (enabled) {
         if (!plugin.downloadRegions.isEmpty()) {
             auto imported = readDownloadRegions(plugin.id, plugin.name, plugin.downloadRegions);
@@ -673,9 +687,56 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
             }
             if (m_rasterSources)
                 rasterSources = OnlineRasterSources::readPluginSources(plugin.id, items);
+            for (const auto &path : plugin.tileDatabasePaths) {
+                const auto filename = QFileInfo(path).fileName();
+                const auto basename = filename.left(filename.size() - QStringLiteral(".sqlitedb").size());
+                const bool associated = std::any_of(items.cbegin(), items.cend(), [&basename](const QJsonValue &value) {
+                    const auto item = value.toObject();
+                    return item.value(QStringLiteral("sql")).toBool()
+                        && item.value(QStringLiteral("name")).toString() == basename;
+                });
+                if (!associated)
+                    continue;
+                auto reader = OsfArchive::openZip(m_directory.filePath(package.key));
+                if (!reader) {
+                    error = tr("Could not read the plugin tile database.");
+                    return false;
+                }
+                auto stage = std::make_unique<QTemporaryFile>(m_directory.filePath(QStringLiteral(".raster-XXXXXX.sqlitedb")));
+                if (!stage->open()) {
+                    error = tr("Could not stage the plugin tile database.");
+                    return false;
+                }
+                bool found = false;
+                archive_entry *header = nullptr;
+                while (archive_read_next_header(reader.get(), &header) == ARCHIVE_OK) {
+                    if (OsfArchive::zipEntryPath(header) != path)
+                        continue;
+                    found = OsfArchive::regularFile(header)
+                        && OsfArchive::extract(reader.get(), *stage, maxPackageBytes);
+                    break;
+                }
+                if (!found || !stage->flush() || !LocalRasterSource::open(stage->fileName())) {
+                    error = tr("Could not read the plugin tile database.");
+                    return false;
+                }
+                if (validateOnly) {
+                    tileSources.append(QVariantMap{});
+                    continue;
+                }
+                const auto digest = QCryptographicHash::hash((plugin.id + u'/' + path).toUtf8(),
+                                                               QCryptographicHash::Sha256).toHex();
+                const auto destination = m_directory.filePath(QStringLiteral("raster-%1.sqlitedb").arg(QString::fromLatin1(digest)));
+                QUrl identity;
+                identity.setScheme(QStringLiteral("plugin-raster"));
+                identity.setPath(plugin.id + u'/' + basename);
+                tileSources.append(QVariantMap{{QStringLiteral("title"), basename},
+                    {QStringLiteral("url"), identity}, {QStringLiteral("path"), destination}});
+                tileStages.emplace_back(destination, std::move(stage));
+            }
         }
         if (styles.isEmpty() && routing.isEmpty() && profiles.isEmpty() && quickActions.isEmpty()
-            && downloads.entries.isEmpty() && filters.isEmpty() && rasterSources.isEmpty()
+            && downloads.entries.isEmpty() && filters.isEmpty() && rasterSources.isEmpty() && tileSources.isEmpty()
             && plugin.downloadRegions.isEmpty()) {
             error = tr("This plugin contains no supported resources.");
             return false;
@@ -683,8 +744,34 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
     }
     if (validateOnly)
         return plugin.renderingPaths.isEmpty() || m_map->validatePluginMapStyles(plugin.id, styles, error);
-    if (!plugin.renderingPaths.isEmpty() && !m_map->setPluginMapStyles(plugin.id, styles, error))
+    if (enabled && !plugin.renderingPaths.isEmpty()
+        && !m_map->validatePluginMapStyles(plugin.id, styles, error))
         return false;
+    for (auto &[destination, stage] : tileStages) {
+        QSaveFile output(destination);
+        if (!stage->seek(0) || !output.open(QIODevice::WriteOnly)
+            || !copyFile(*stage, output) || !output.commit()) {
+            for (const auto &entry : tileStages)
+                QFile::remove(entry.first);
+            error = tr("Could not store the plugin tile database.");
+            return false;
+        }
+    }
+    if (!plugin.renderingPaths.isEmpty() && !m_map->setPluginMapStyles(plugin.id, styles, error)) {
+        for (const auto &entry : tileStages)
+            QFile::remove(entry.first);
+        return false;
+    }
+    if (!plugin.tileDatabasePaths.isEmpty()) {
+        m_map->setPluginRasterSources(plugin.id, tileSources);
+        if (!enabled) {
+            for (const auto &path : plugin.tileDatabasePaths) {
+                const auto digest = QCryptographicHash::hash((plugin.id + u'/' + path).toUtf8(),
+                                                               QCryptographicHash::Sha256).toHex();
+                QFile::remove(m_directory.filePath(QStringLiteral("raster-%1.sqlitedb").arg(QString::fromLatin1(digest))));
+            }
+        }
+    }
     if (m_rasterSources && (!plugin.rasterPaths.isEmpty() || !plugin.rasterItems.isEmpty())) {
         if (!enabled) {
             for (const auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {

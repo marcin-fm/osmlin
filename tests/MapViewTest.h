@@ -296,6 +296,7 @@ private slots:
     void storesAndroidPluginPackages();
     void activatesAndroidPluginStyles();
     void activatesAndroidPluginRasterSources();
+    void managesPackagedSqliteRasterSources();
     void activatesAndroidPluginProfiles();
     void downloadsAndroidPluginMapWithTouch();
     void rejectsUnusablePluginStyles_data();

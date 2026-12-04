@@ -186,19 +186,22 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         const auto name = m_settings.value(onlineSourceKeys[role]).toString();
         const auto path = m_settings.value(rasterSourceKeys[role]).toString();
         if (!path.isEmpty())
-            m_map.setLocalRasterSource(role, QUrl::fromLocalFile(path));
+            m_map.setLocalRasterSource(role, path.startsWith(QStringLiteral("plugin-raster:"))
+                ? QUrl(path) : QUrl::fromLocalFile(path));
         if (onlineRasterSources && !name.isEmpty())
             m_map.setOnlineRasterSource(role, onlineRasterSources, name);
     }
     std::array<QString, 3> localSources;
     std::array<QString, 3> onlineSources;
     for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {
-        localSources[role] = m_map.localRasterSource(role).toLocalFile();
+        const auto url = m_map.localRasterSource(role);
+        localSources[role] = url.isLocalFile() ? url.toLocalFile() : url.toString();
         onlineSources[role] = m_map.onlineRasterSource(role);
     }
     connect(&m_map, &MapView::localRasterSourcesChanged, this, [this, rasterSourceKeys, localSources]() mutable {
         for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {
-            const auto source = m_map.localRasterSource(role).toLocalFile();
+            const auto url = m_map.localRasterSource(role);
+            const auto source = url.isLocalFile() ? url.toLocalFile() : url.toString();
             if (source != localSources[role]) {
                 localSources[role] = source;
                 m_settings.setValue(rasterSourceKeys[role], source);

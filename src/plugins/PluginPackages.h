@@ -64,6 +64,7 @@ private:
         QString description;
         QStringList renderingPaths;
         QStringList rasterPaths;
+        QStringList tileDatabasePaths;
         QJsonArray rasterItems;
         QStringList routingPaths;
         QStringList poiPaths;
@@ -77,7 +78,7 @@ private:
 
         bool hasSupportedResources() const
         {
-            return hasProfiles || !renderingPaths.isEmpty() || !rasterPaths.isEmpty()
+            return hasProfiles || !renderingPaths.isEmpty() || !rasterPaths.isEmpty() || !tileDatabasePaths.isEmpty()
                 || !rasterItems.isEmpty() || !routingPaths.isEmpty() || !poiPaths.isEmpty() || !poiItems.isEmpty()
                 || !actionButtons.isEmpty() || !downloadRegions.isEmpty();
         }

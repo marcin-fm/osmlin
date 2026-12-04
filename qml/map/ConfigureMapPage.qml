@@ -497,7 +497,8 @@ Kirigami.ScrollablePage {
         function choose(role) {
             rasterSourceDialog.role = role
             sourceError = ""
-            downloadedSources = page.downloads ? page.downloads.installedRasterSources() : []
+            downloadedSources = (page.downloads ? page.downloads.installedRasterSources() : [])
+                .concat(page.mapView.pluginRasterSources())
             open()
         }
 

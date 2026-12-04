@@ -185,6 +185,8 @@ public:
     QString localUnderlayTitle() const;
     Q_INVOKABLE QUrl localRasterSource(RasterRole role) const;
     Q_INVOKABLE bool setLocalRasterSource(RasterRole role, const QUrl &path);
+    Q_INVOKABLE QVariantList pluginRasterSources() const;
+    void setPluginRasterSources(const QString &owner, const QVariantList &sources);
     QString onlineBaseTitle() const;
     QString onlineOverlayTitle() const;
     QString onlineUnderlayTitle() const;
@@ -646,6 +648,8 @@ private:
     bool m_mapAvailable = false;
     MapSource m_mapSource = OfflineVector;
     std::array<std::shared_ptr<LocalRasterSource>, UnderlayRaster + 1> m_localRasterSources;
+    std::array<QUrl, UnderlayRaster + 1> m_localRasterIdentities;
+    QMap<QString, QVariantList> m_pluginRasterSources;
     std::array<std::shared_ptr<OsmAnd::OnlineRasterMapLayerProvider>, UnderlayRaster + 1> m_onlineRasterSources;
     std::array<QString, UnderlayRaster + 1> m_onlineRasterNames;
     RasterLayers m_rasterLayers;
