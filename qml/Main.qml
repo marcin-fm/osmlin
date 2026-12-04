@@ -1113,19 +1113,20 @@ Kirigami.ApplicationWindow {
                     required property var modelData
                     readonly property url profileIconSource: modelData.icon
                     readonly property string profileSubtitle: {
-                        if (modelData.custom)
-                            return ""
-                        if (modelData.id === "default")
+                        const profileId = modelData.custom ? (modelData.subtitleRoutingProfile ?? "") : modelData.id
+                        if (profileId === "default" && !modelData.custom)
                             return qsTr("OsmAnd profile")
-                        if (modelData.id === "pedestrian")
+                        if (profileId === "pedestrian")
                             return qsTr("Type: %1").arg(qsTr("On foot"))
-                        if (modelData.id === "ski")
+                        if (profileId === "ski")
                             return qsTr("Type: %1").arg(qsTr("Ski"))
-                        if (modelData.id === "aircraft")
+                        if (profileId === "aircraft")
                             return qsTr("Type: %1").arg(qsTr("Straight line"))
-                        if (!["car", "bicycle", "public_transport", "boat", "moped", "train", "horse", "truck", "motorcycle"].includes(modelData.id))
+                        if (modelData.custom && ["truck", "motorcycle"].includes(profileId))
                             return ""
-                        const routing = map.routePlanner.profiles.find(profile => profile.id === modelData.id)
+                        if (!["car", "bicycle", "public_transport", "boat", "moped", "train", "horse", "truck", "motorcycle"].includes(profileId))
+                            return ""
+                        const routing = map.routePlanner.profiles.find(profile => profile.id === profileId)
                         return routing ? qsTr("Type: %1").arg(routing.name) : ""
                     }
                     objectName: "drawerProfile-" + modelData.id
@@ -4808,6 +4809,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
             DragHandler {
                 id: drag
+                enabled: !root.globalDrawer.opened
 
                 target: null
                 onActiveChanged: {

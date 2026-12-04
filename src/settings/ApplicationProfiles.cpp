@@ -513,6 +513,11 @@ QVariantList ApplicationProfiles::profiles() const
         setProfileAppearance(profile, parent ? *parent : builtIn[0], metadata);
         profile.insert(QStringLiteral("available"), m_available.contains(id));
         profile.insert(QStringLiteral("custom"), true);
+        const auto routing = profile.value(QStringLiteral("routingProfile")).toString();
+        const bool localRoute = profile.value(QStringLiteral("pluginId")).toString().isEmpty()
+            && !m_settings.contains(QStringLiteral("profiles/androidPreferences/%1").arg(id))
+            && !m_settings.contains(QStringLiteral("profiles/androidModeMetadata/%1").arg(id));
+        profile.insert(QStringLiteral("subtitleRoutingProfile"), localRoute ? routing : QString());
         result.append(profile);
     }
     return result;
