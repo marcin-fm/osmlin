@@ -2920,8 +2920,10 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         if (!audible || !(warnings & preference))
             continue;
         if (shortWarning) {
-            const auto prior = m_recentAlarms.constFind(alarm.type);
-            if (prior != m_recentAlarms.cend()) {
+            auto prior = m_recentAlarms.find(alarm.type);
+            if (prior != m_recentAlarms.end()) {
+                if (timestamp < prior->second)
+                    prior->second = timestamp;
                 const auto [point, time] = *prior;
                 const auto location = m_route.points.at(alarm.first);
                 const auto previous = m_route.points.at(point);
