@@ -3431,7 +3431,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         objectName: "routeAction"
 
         text: qsTr("Directions")
-        icon.name: "map-globe"
+        icon.name: root.globalDrawer.isMenu ? "map-globe" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-directions-dark.svg") : Qt.resolvedUrl("drawer-directions-light.svg")
         enabled: map.mapAvailable && root.pageStack.layers.depth === 1
         onTriggered: {
             placePanel.dismiss()
