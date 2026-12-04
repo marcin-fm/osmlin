@@ -778,6 +778,7 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Cancel
         property var pendingFiles: []
         onAboutToShow: {
+            batchAppearanceScroll.contentItem.contentY = 0
             batchColor.currentIndex = 0
             batchWidth.currentIndex = 0
             batchColoring.currentIndex = 0
@@ -797,6 +798,7 @@ Kirigami.ScrollablePage {
             batchCustomWidth.value = 6
         }
         contentItem: QQC.ScrollView {
+          id: batchAppearanceScroll
           objectName: "batchTrackAppearanceScroll"
           implicitHeight: Math.min(page.height * 0.72, batchAppearanceContent.implicitHeight)
           clip: true
