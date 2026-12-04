@@ -528,6 +528,14 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QCOMPARE(geoPoint.toPointF(), QPointF(24.1, 56.95));
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0?q=Riga")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0;u=bad")).isValid());
+    const auto coarse = map->search()->coordinateLocation(QStringLiteral("849V0000+"));
+    QVERIFY(coarse.isValid());
+    QCOMPARE(coarse.toPointF(), QPointF(-122.5, 37.5));
+    const auto coarser = map->search()->coordinateLocation(QStringLiteral("84000000+"));
+    QVERIFY(coarser.isValid());
+    QCOMPARE(coarser.toPointF(), QPointF(-130.0, 40.0));
+    QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("849V0000+22")));
+    QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("849V0020+")));
     const QPointF reference(24.1, 56.95);
     map->search()->setCenter(reference);
     const auto fullCode = CoordinateFormats::format(QStringLiteral("builtin:olc"), reference);
