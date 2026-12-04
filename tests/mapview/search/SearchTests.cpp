@@ -536,6 +536,10 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QCOMPARE(coarser.toPointF(), QPointF(-130.0, 40.0));
     QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("849V0000+22")));
     QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("849V0020+")));
+    const auto eightDigits = CoordinateFormats::parseGrid(QStringLiteral("849VCWC8+"));
+    QVERIFY(eightDigits);
+    QVERIFY(QLineF(*eightDigits, QPointF(-122.08375, 37.42125)).length() < 0.000001);
+    QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("849VCWC8+R")));
     const QPointF reference(24.1, 56.95);
     map->search()->setCenter(reference);
     const auto fullCode = CoordinateFormats::format(QStringLiteral("builtin:olc"), reference);
