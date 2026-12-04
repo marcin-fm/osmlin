@@ -673,6 +673,49 @@ QString WeatherForecast::localRemovalError(const QUrl &file) const
     return {};
 }
 
+std::function<QString(const QString &)> WeatherForecast::beginCatalogReplacement(const QUrl &file)
+{
+    if (!file.isLocalFile() || m_forecast.path.isEmpty()
+        || QFileInfo(file.toLocalFile()).absoluteFilePath() != QFileInfo(m_forecast.path).absoluteFilePath())
+        return {};
+    if (busy())
+        return [](const QString &) { return tr("Wait for the weather forecast to finish loading before updating it."); };
+    m_busy = true;
+    emit busyChanged();
+    const bool ecmwf = m_forecast.ecmwf;
+    const int requested = m_forecast.requestedTimes;
+    m_catalogReplacement = std::make_shared<Forecast>();
+    const auto replacement = m_catalogReplacement;
+    return [replacement, ecmwf, requested](const QString &staged) {
+        *replacement = load(staged, ecmwf);
+        replacement->requestedTimes = requested;
+        return replacement->resources ? QString()
+            : tr("The update does not contain a readable forecast for the selected weather model.");
+    };
+}
+
+void WeatherForecast::finishCatalogReplacement(bool installed)
+{
+    if (!m_catalogReplacement)
+        return;
+    if (installed && m_catalogReplacement->resources) {
+        const auto path = m_forecast.path;
+        const auto time = m_forecast.times.value(m_selectedTime);
+        stopPlayback();
+        m_forecast = std::move(*m_catalogReplacement);
+        m_forecast.path = path;
+        applyUnits();
+        m_selectedTime = qMax(0, m_forecast.times.indexOf(time));
+        setError({});
+        emit forecastChanged();
+        emit selectionChanged();
+        emit updatesChanged();
+    }
+    m_catalogReplacement.reset();
+    m_busy = false;
+    emit busyChanged();
+}
+
 void WeatherForecast::localFileRemoved(const QUrl &file)
 {
     if (!file.isLocalFile() || m_forecast.path.isEmpty()

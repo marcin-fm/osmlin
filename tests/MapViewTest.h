@@ -264,6 +264,7 @@ private slots:
     void managesOfflineWeatherForecast();
     void separatesWeatherPackageSources();
     void importsCatalogWeatherAfterRestart();
+    void replacesOpenCatalogWeatherSafely();
     void managesOpenCatalogWeatherLifecycle();
     void opensCatalogWeatherAndRejectsBadUpdateWithTouch();
     void playsOfflineWeatherForecast();

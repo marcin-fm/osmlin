@@ -740,6 +740,11 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
     } else if (!entry.incremental && installedTimestamp(stagedPath) <= 0)
         return tr("The archive does not contain a readable OsmAnd map.");
 
+    if (control && control->validateStaged) {
+        const auto error = control->validateStaged(stagedPath);
+        if (!error.isEmpty())
+            return error;
+    }
     // Both files live in the same directory. Linux rename replaces the target atomically.
     const auto targetPath = destination.filePath(entry.fileName);
     std::unique_lock<std::mutex> lock;

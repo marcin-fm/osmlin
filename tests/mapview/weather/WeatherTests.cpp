@@ -920,6 +920,89 @@ void MapViewTest::importsCatalogWeatherAfterRestart()
     QCOMPARE(restored.times().size(), 2);
 }
 
+void MapViewTest::replacesOpenCatalogWeatherSafely()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto maps = directory.filePath(QStringLiteral("maps"));
+    QVERIFY(QDir().mkpath(maps));
+    const auto index = directory.filePath(QStringLiteral("index.gz"));
+    const auto archive = directory.filePath(QStringLiteral("weather.zip"));
+    const auto name = QStringLiteral("Weather_Test_country.tifsqlite.zip");
+    const auto member = QByteArray("Weather_Test_country.tifsqlite");
+    const auto installed = QDir(maps).filePath(QStringLiteral("Test_country.tifsqlite"));
+    QFile fixture(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    const auto original = fixture.readAll();
+    QVERIFY(writeFile(index, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"weather\" name=\"Weather_Test_country.tifsqlite.zip\"/></osmand_regions>", true)));
+    QVERIFY(writeFile(archive, archiveBytes(member, original, false)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    {
+        MapDownloads downloads(maps, QUrl::fromLocalFile(index), QUrl::fromLocalFile(archive));
+        downloads.setSettings(settings);
+        WeatherForecast weather(settings);
+        downloads.setWeatherReplacementHooks([&](const QUrl &file) { return weather.beginCatalogReplacement(file); },
+                                             [&](bool installedOk) { weather.finishCatalogReplacement(installedOk); });
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        downloads.download(name);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QVERIFY(weather.openForecast(QUrl::fromLocalFile(installed), false));
+        QTRY_VERIFY(!weather.busy());
+        QCOMPARE(weather.times().size(), 2);
+
+        const auto candidate = directory.filePath(QStringLiteral("candidate.tifsqlite"));
+        QVERIFY(writeFile(candidate, original));
+        {
+            const auto connection = QStringLiteral("weather-replacement-fixture");
+            const auto remove = qScopeGuard([&] { QSqlDatabase::removeDatabase(connection); });
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+            db.setDatabaseName(candidate);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("ALTER TABLE tiles ADD COLUMN source TEXT")));
+            QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET source='ecmwf'")));
+        }
+        QFile bad(candidate);
+        QVERIFY(bad.open(QIODevice::ReadOnly));
+        QVERIFY(writeFile(archive, archiveBytes(member, bad.readAll(), false)));
+        downloads.download(name);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QCOMPARE(weather.times().size(), 2);
+        QFile preserved(installed);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(), original);
+        preserved.close();
+
+        {
+            const auto connection = QStringLiteral("weather-success-fixture");
+            const auto remove = qScopeGuard([&] { QSqlDatabase::removeDatabase(connection); });
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+            db.setDatabaseName(candidate);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET source='gfs'")));
+            QVERIFY(query.exec(QStringLiteral("DELETE FROM tiles WHERE forecastdate=(SELECT MAX(forecastdate) FROM tiles)")));
+        }
+        QFile good(candidate);
+        QVERIFY(good.open(QIODevice::ReadOnly));
+        QVERIFY(writeFile(archive, archiveBytes(member, good.readAll(), false)));
+        downloads.download(name);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(weather.times().size(), 1);
+        QCOMPARE(settings.value(QStringLiteral("weather/file")).toString(), QFileInfo(installed).canonicalFilePath());
+    }
+    WeatherForecast restored(settings);
+    QTRY_VERIFY(!restored.busy());
+    QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    QCOMPARE(restored.times().size(), 1);
+}
+
 void MapViewTest::separatesWeatherPackageSources()
 {
     QTemporaryDir directory;

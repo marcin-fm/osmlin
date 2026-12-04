@@ -6,6 +6,7 @@
 #include <QUrl>
 #include <memory>
 #include <mutex>
+#include <functional>
 
 namespace MapCatalog {
 
@@ -14,6 +15,7 @@ struct InstallControl {
     bool cancelled = false;
     bool committed = false;
     bool protectTrack = false;
+    std::function<QString(const QString &)> validateStaged;
     bool cancel();
     bool isCancelled();
 };

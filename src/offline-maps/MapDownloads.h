@@ -106,6 +106,9 @@ public:
     void setWifiConnectionProvider(std::function<bool()> provider);
     void setMeteredConnectionProvider(std::function<bool()> provider);
     void setLocalOperationGuard(std::function<QString(const QUrl &)> guard);
+    using StagedValidator = std::function<QString(const QString &)>;
+    void setWeatherReplacementHooks(std::function<StagedValidator(const QUrl &)> begin,
+                                    std::function<void(bool)> finish);
     QStringList browsePath() const { return m_regionPath; }
     Q_INVOKABLE bool restoreBrowsePath(const QStringList &path);
     QString recoverableDownload() const;
@@ -153,6 +156,9 @@ signals:
 
 private:
     std::function<QString(const QUrl &)> m_localOperationGuard;
+    std::function<StagedValidator(const QUrl &)> m_beginWeatherReplacement;
+    std::function<void(bool)> m_finishWeatherReplacement;
+    bool m_weatherReplacementPending = false;
     QString m_regionBoundariesPath;
     bool m_regionBoundariesAvailable = false;
     enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,

@@ -91,6 +91,10 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
         auto error = m_installer.result();
         if (m_cancelled)
             error.clear();
+        if (m_weatherReplacementPending) {
+            m_finishWeatherReplacement(error.isEmpty() && !m_cancelled);
+            m_weatherReplacementPending = false;
+        }
         if (error.isEmpty() && !m_cancelled) {
             if (!m_installing.incremental) {
                 rememberInstalledSource(m_installing);
@@ -1173,6 +1177,13 @@ void MapDownloads::setLocalOperationGuard(std::function<QString(const QUrl &)> g
     m_localOperationGuard = std::move(guard);
 }
 
+void MapDownloads::setWeatherReplacementHooks(std::function<StagedValidator(const QUrl &)> begin,
+                                               std::function<void(bool)> finish)
+{
+    m_beginWeatherReplacement = std::move(begin);
+    m_finishWeatherReplacement = std::move(finish);
+}
+
 void MapDownloads::publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation)
 {
     checkInstalledMaps();
@@ -1680,6 +1691,10 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry)
         m_activity = tr("Installing %1…").arg(m_installing.title);
         m_installControl = std::make_shared<MapCatalog::InstallControl>();
         m_installControl->protectTrack = m_installing.type == MapCatalog::Type::Gpx;
+        if (m_installing.type == MapCatalog::Type::Weather && m_beginWeatherReplacement && m_finishWeatherReplacement) {
+            m_installControl->validateStaged = m_beginWeatherReplacement(QUrl::fromLocalFile(localPath(m_installing)));
+            m_weatherReplacementPending = bool(m_installControl->validateStaged);
+        }
         m_installer.setFuture(QtConcurrent::run(MapCatalog::installArchive,
             m_archive->fileName(), m_installing, directory, m_installControl));
         emit stateChanged();

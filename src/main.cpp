@@ -463,6 +463,8 @@ int main(int argc, char **argv)
         HelpContent helpContent(dataDir.filePath(QStringLiteral("help-cache")));
         WeatherForecast weather(settings, dataDir.filePath(QStringLiteral("weather")), {}, nullptr, &profiles);
         downloads.setLocalOperationGuard([&weather](const QUrl &file) { return weather.localRemovalError(file); });
+        downloads.setWeatherReplacementHooks([&weather](const QUrl &file) { return weather.beginCatalogReplacement(file); },
+                                             [&weather](bool installed) { weather.finishCatalogReplacement(installed); });
         QObject::connect(&downloads, &MapDownloads::mapRemoved, &weather, &WeatherForecast::localFileRemoved);
         HeartRateSensor heartRateSensor(settings, profiles);
         AntHeartRateSensor antHeartRateSensor;
