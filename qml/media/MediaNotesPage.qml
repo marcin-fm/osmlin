@@ -49,6 +49,14 @@ Kirigami.ScrollablePage {
         selectedIds = selectedIds.includes(id) ? selectedIds.filter(item => item !== id)
                                                 : selectedIds.concat([id])
     }
+    function longPressNote(id) {
+        if (!selecting) {
+            selectionNotes = mediaNotes.notes
+            selectedIds = []
+            selecting = true
+        }
+        toggleSelection(id)
+    }
     function exitSelection() {
         selecting = false
         selectedIds = []
@@ -781,6 +789,7 @@ Kirigami.ScrollablePage {
                                         }
                                     }
                                 }
+                                onPressAndHold: page.longPressNote(modelData.id)
                             }
                         }
                     }

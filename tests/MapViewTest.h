@@ -358,6 +358,7 @@ private slots:
     void opensMediaNotePinWithTouch();
     void reportsPartialMediaDeletionWithTouch();
     void autoplaysAudioLibraryRowWithTouch();
+    void selectsMediaWithLongPress();
     void showsOfflineWeatherWithTouch();
     void switchesPrimaryMapSourceWithTouch();
     void opensLocalRasterSources();
