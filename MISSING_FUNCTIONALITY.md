@@ -235,6 +235,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Complete Android's combined elevation and slope chart alongside the existing metrics.
       - [x] Display elevation and slope together with independent scales and chart-to-map selection.
       - [x] Show both elevation and slope values at the selected chart position, indicating unavailable slope outside its coverage.
+      - [x] Keep both series visible on a shared elapsed or time-of-day axis when their time spans differ.
+      - [ ] Support selecting slope-only portions of the combined chart when elevation has no point there.
+      - [ ] Clear or remap a selected point when the displayed analysis changes.
 - [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
   - [x] Handle Android profile conflicts without overwriting personal profiles.
   - [x] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.

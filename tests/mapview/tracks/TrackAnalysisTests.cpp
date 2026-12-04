@@ -881,6 +881,22 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     missingTimeFile.close();
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(missingTimeFile.fileName())));
     QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("segments-missing-time.gpx")))));
+    QVERIFY(analysisPage->property("combined").toBool());
+    QCOMPARE(analysisPage->property("extent").toDouble(), 120000.0);
+    const auto combinedOrigin = analysisPage->property("axisStart").toDouble();
+    QVariant lateSlope;
+    QVERIFY(QMetaObject::invokeMethod(analysisPage, "slopeAt", Q_RETURN_ARG(QVariant, lateSlope),
+                                      Q_ARG(double, combinedOrigin + 90000.0)));
+    QVERIFY(!lateSlope.isNull());
+    saveScreenshot(window, QStringLiteral("track-analysis-combined-missing-time.png"));
+    tap(sceneCenter(item("trackChartTime")));
+    QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("elapsed"));
+    QCOMPARE(analysisPage->property("extent").toDouble(), 120.0);
+    QVERIFY(QMetaObject::invokeMethod(analysisPage, "slopeAt", Q_RETURN_ARG(QVariant, lateSlope),
+                                      Q_ARG(double, 90.0)));
+    QVERIFY(!lateSlope.isNull());
+    tap(sceneCenter(item("trackChartTimeOfDay")));
+    QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("timestamp"));
     tap(sceneCenter(item("trackChartSlope")));
     QTRY_COMPARE(analysisPage->property("metric").toString(), QStringLiteral("slope"));
     QCOMPARE(analysisPage->property("extent").toDouble(), 120000.0);
