@@ -781,6 +781,7 @@ Kirigami.ScrollablePage {
             batchColor.currentIndex = 0
             batchWidth.currentIndex = 0
             batchColoring.currentIndex = 0
+            batchPalette.currentIndex = 0
             batchArrows.currentIndex = 0
             batchLineStyle.currentIndex = 0
             batchSplit.currentIndex = 0
@@ -808,6 +809,12 @@ Kirigami.ScrollablePage {
                 objectName: "batchTrackColoring"
                 Layout.fillWidth: true
                 textRole: "name"; valueRole: "value"
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "batchTrackColoring-" + modelData.value
+                    width: batchColoring.width
+                    text: modelData.name
+                }
                 model: [
                     { name: qsTr("Unchanged"), value: "unchanged" },
                     { name: qsTr("Solid color"), value: "" },
@@ -817,6 +824,25 @@ Kirigami.ScrollablePage {
                 onActivated: {
                     if (currentValue === "speed" || currentValue === "elevation")
                         batchLineStyle.currentIndex = 1
+                }
+            }
+            QQC.Label {
+                visible: batchPalette.visible
+                text: qsTr("Gradient palette")
+            }
+            QQC.ComboBox {
+                id: batchPalette
+                objectName: "batchTrackPalette"
+                Layout.fillWidth: true
+                visible: batchColoring.currentValue === "speed" || batchColoring.currentValue === "elevation"
+                textRole: "name"; valueRole: "value"
+                model: [{ name: qsTr("Unchanged"), value: "unchanged" }].concat(
+                           page.tracks.gradientPalettes(batchColoring.currentValue ?? ""))
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "batchTrackPalette-" + modelData.value
+                    width: batchPalette.width
+                    text: modelData.name
                 }
             }
             QQC.Label { text: qsTr("Color") }
@@ -1024,6 +1050,8 @@ Kirigami.ScrollablePage {
                         changes.color = batchColor.currentValue
                     if (batchColoring.currentValue !== "unchanged")
                         changes.coloring = batchColoring.currentValue
+                    if (batchPalette.visible && batchPalette.currentValue !== "unchanged")
+                        changes.gradientPalette = batchPalette.currentValue
                     if (batchArrows.currentValue !== "unchanged")
                         changes.showArrows = batchArrows.currentValue === "show"
                     if (batchLineStyle.currentValue !== "unchanged")
