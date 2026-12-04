@@ -123,6 +123,14 @@ void MapViewTest::analyzesTrackSections()
              trailingPoints.at(1).toMap().value(QStringLiteral("timestamp")).toLongLong());
     QCOMPARE(trailing.value(QStringLiteral("endTimestamp")).toLongLong(),
              trailingPoints.last().toMap().value(QStringLiteral("timestamp")).toLongLong());
+    const auto trailingSlope = trailing.value(QStringLiteral("slope")).toList().first().toList();
+    const auto trailingOrigin = trailing.value(QStringLiteral("startTimestamp")).toLongLong();
+    for (qsizetype i = 0; i < trailingSlope.size(); ++i) {
+        const double offset = 60000.0 * i / trailingSlope.size();
+        QCOMPARE(trailingSlope.at(i).toMap().value(QStringLiteral("timestamp")).toLongLong(),
+                 trailingOrigin + qint64(offset));
+        QCOMPARE(trailingSlope.at(i).toMap().value(QStringLiteral("elapsed")).toDouble(), offset / 1000.0);
+    }
 
     QVERIFY(import(QStringLiteral("clock"), R"(
         <trk><trkseg>
