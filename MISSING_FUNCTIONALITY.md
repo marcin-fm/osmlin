@@ -212,6 +212,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
       - [x] Space slope samples uniformly over the recorded time span for fully timed single segments with continuous elevation.
       - [x] Apply slope time-span spacing to single segments with continuous elevation and some missing timestamps.
       - [x] Interpolate slope across missing elevation samples within a single segment and use the segment's time span.
+      - [x] Apply slope time-span spacing when fully timed track segments are joined.
       - [ ] Match Android's separate slope time-span calculation for general tracks and elevation gaps.
       - [ ] Handle a timed point after a missing timestamp: Android subtracts zero, producing an epoch-scale delta; avoid presenting that as a plausible chart time.
     - [ ] Complete Android's combined elevation and slope chart alongside the existing metrics.

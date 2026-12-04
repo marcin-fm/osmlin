@@ -197,6 +197,19 @@ void MapViewTest::analyzesTrackSections()
     QCOMPARE(timedSections.first().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 60000);
     QCOMPARE(timedSections.last().toList().first().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 60000);
     QCOMPARE(timedSections.last().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 180000);
+    const int timedRow = tracks.rowForFile(QStringLiteral("timed-segments.gpx"));
+    QVERIFY(tracks.setJoinSegments(timedRow, true));
+    const auto joinedChart = tracks.chart(timedRow);
+    const auto joinedSlopes = joinedChart.value(QStringLiteral("slope")).toList();
+    QCOMPARE(joinedSlopes.size(), 1);
+    const auto joinedSamples = joinedSlopes.first().toList();
+    QVERIFY(joinedSamples.size() > 5);
+    for (qsizetype i = 0; i < joinedSamples.size(); ++i) {
+        const double offset = 120000.0 * i / joinedSamples.size();
+        const auto sample = joinedSamples.at(i).toMap();
+        QCOMPARE(sample.value(QStringLiteral("timestamp")).toLongLong(), origin + qint64(offset));
+        QCOMPARE(sample.value(QStringLiteral("elapsed")).toDouble(), offset / 1000.0);
+    }
 
     QVERIFY(import(QStringLiteral("clock-correction"), R"(
         <trk><trkseg>
