@@ -2,11 +2,13 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
 <context><name>RouteProvider</name>
+<message><source>Horseback riding</source><translation>Reiten</translation></message>
 <message><source>Moped</source><translation>Mofa</translation></message>
 <message><source>Train</source><translation>Zug</translation></message>
 <message><source>Boat</source><translation>Boot</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Ski</source><translation>Ski</translation></message>
 <message><source>On foot</source><translation>Zu Fuß</translation></message>
 <message><source>Type: %1</source><translation>Typ: %1</translation></message>
 <message><source>Search</source><translation>Suchen</translation></message>
