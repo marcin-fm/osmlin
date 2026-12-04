@@ -228,6 +228,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
         - [x] Include the trailing distance without elevation in timed single-segment slope sampling.
         - [ ] Handle general-track slope timing.
           - [x] Use a shared time span for fully timed, continuous-elevation unjoined general tracks.
+          - [x] Include missing global endpoint elevations in fully timed unjoined general-track slope sampling when sufficient elevation data exists.
+          - [ ] Reconcile general-track slope timing with missing timestamps.
       - [x] Handle a timed point after a missing timestamp in a single segment without presenting Android's epoch-scale delta as a plausible chart time.
       - [x] Handle missing timestamps followed by timed points across general-track segments without inventing time across missing points.
     - [ ] Complete Android's combined elevation and slope chart alongside the existing metrics.
