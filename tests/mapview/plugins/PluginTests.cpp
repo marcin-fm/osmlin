@@ -1571,8 +1571,10 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     bool malformedFeed = true;
     bool offlineFeed = false;
     bool holdFeed = false;
+    bool holdSecond = false;
     bool holdMap = false;
     QPointer<QTcpSocket> heldFeed;
+    QPointer<QTcpSocket> heldSecond;
     QPointer<QTcpSocket> heldMap;
     connect(&server, &QTcpServer::newConnection, &server, [&] {
         auto *socket = server.nextPendingConnection();
@@ -1582,6 +1584,10 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
             const auto request = socket->readLine().trimmed();
             requests.append(request);
             socket->readAll();
+            if (request.startsWith("GET /second.json ") && holdSecond) {
+                heldSecond = socket;
+                return;
+            }
             if (request.startsWith("GET /index.json ") && offlineFeed) {
                 socket->disconnectFromHost();
                 return;
@@ -1597,7 +1603,8 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
             const auto feed = QByteArrayLiteral(R"({"maps":[{"file":"Outer_harbor_2.obf.zip","title":"Outer harbor survey","bytes":"123","url":")")
                 + QByteArray("http://127.0.0.1:") + QByteArray::number(server.serverPort())
                 + "/outer.zip\"}]}";
-            const auto body = request.startsWith("GET /index.json ")
+            const auto body = request.startsWith("GET /second.json ") ? QByteArrayLiteral(R"({"maps":[]})")
+                : request.startsWith("GET /index.json ")
                 ? (malformedFeed ? QByteArrayLiteral("invalid JSON") : feed) : archive;
             socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
                           + QByteArray::number(body.size()) + "\r\n\r\n");
@@ -1615,7 +1622,9 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         R"("items-url":{"url":"http://127.0.0.1:%1/index.json","format":"json","items-path":"maps",)"
         R"("mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url","containerSize":"@bytes"}},"items":[)"
         R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},"firstsubname":{"":"Coast"},"secondsubname":{"":"Survey"},"description":{"text":{"":"Local chart"}},)"
-        R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]}]}]})")
+        R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]},)"
+        R"({"path":"harbor/second","name":{"":"Second"},"type":"map","items-url":{"url":"http://127.0.0.1:%1/second.json",)"
+        R"("format":"json","items-path":"maps","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
         .arg(server.serverPort()).arg(archive.size()).arg(obf.size());
     QVERIFY(writeBytes(pluginFile, MapDownloadFixtures::archiveBytes({{"items.json", manifest.toUtf8()}})));
 
@@ -1624,8 +1633,10 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(mapDirectory, QUrl::fromLocalFile(catalogPath));
     downloads.setSettings(settings);
+    PluginPackages packages(storage);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)},
                                  {QStringLiteral("startupMaps"), QVariantList{testMap()}},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -1639,7 +1650,6 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     const auto plugin = QStringLiteral("example.harbor");
     const auto harbor = QStringLiteral("Harbor");
     {
-        PluginPackages packages(storage);
         packages.restoreEnabledStyles(*map, settings, nullptr, nullptr, &downloads);
         QVERIFY2(packages.importPackage(QUrl::fromLocalFile(pluginFile)), qPrintable(packages.error()));
         QCOMPARE(downloads.rowCount(), 0);
@@ -1667,14 +1677,46 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         QVERIFY(downloads.installedMaps().isEmpty());
         holdMap = false;
         offlineFeed = true;
+        holdSecond = true;
         const auto beforeOffline = requests.size();
         QVERIFY(packages.setStylePluginEnabled(plugin, true));
         QTRY_VERIFY(requests.size() > beforeOffline);
+        QTRY_VERIFY(heldSecond);
         QTRY_VERIFY(!packages.feedError().isEmpty());
         QCOMPARE(downloads.rowCount(), 1);
+        offlineFeed = false;
+        malformedFeed = false;
+        const auto beforeRetry = requests.size();
+        auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+        const auto retry = [window] { return sceneItem(window->contentItem(), QStringLiteral("retryPluginFeeds")); };
+        QTRY_VERIFY(retry() && retry()->isVisible());
+        saveScreenshot(window, QStringLiteral("phone-plugin-feed-retry.png"));
+        auto *touch = QTest::createTouchDevice();
+        const auto point = sceneCenter(retry());
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_VERIFY(requests.size() > beforeRetry);
+        QTRY_VERIFY(packages.feedError().isEmpty());
+        auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+        QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+        waitForLayers(window);
+        const auto dynamicFile = QStringLiteral("plugin-%1-Outer_harbor_2.obf")
+            .arg(QString::fromLatin1(QCryptographicHash::hash(
+                QByteArrayLiteral("plugin:example.harbor/harbor/Outer_harbor_2.obf.zip"),
+                QCryptographicHash::Sha256).toHex().left(24)));
+        QTRY_VERIFY(!downloads.itemDetails(dynamicFile).isEmpty());
+        QVERIFY(!downloads.itemDetails(staticFile).isEmpty());
+        QVERIFY(heldSecond);
+        heldSecond->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 11\r\n\r\n{\"maps\":[]}");
+        heldSecond->disconnectFromHost();
+        heldSecond.clear();
+        holdSecond = false;
         QVERIFY(packages.setStylePluginEnabled(plugin, false));
         QVERIFY(packages.feedError().isEmpty());
         offlineFeed = false;
+        malformedFeed = true;
         holdFeed = true;
         QVERIFY(packages.setStylePluginEnabled(plugin, true));
         QTRY_VERIFY(heldFeed);

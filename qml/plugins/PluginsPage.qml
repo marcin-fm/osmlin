@@ -142,6 +142,12 @@ Kirigami.ScrollablePage {
             text: page.pluginPackages?.feedError ?? ""
             visible: text.length > 0
         }
+        QQC.Button {
+            objectName: "retryPluginFeeds"
+            visible: (page.pluginPackages?.feedError ?? "").length > 0
+            text: qsTr("Retry")
+            onClicked: page.pluginPackages.retryDownloadFeeds()
+        }
 
         Repeater {
             model: page.pluginPackages?.packages ?? []
