@@ -1006,6 +1006,17 @@ void MapViewTest::selectsMediaWithLongPress()
         QTest::touchEvent(window, touch).release(0, point, window);
     };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    auto *description = item("mediaNoteDescription-0");
+    QVERIFY(description && description->isVisible());
+    const auto dateFirst = description->property("text").toString();
+    QVERIFY(dateFirst.contains(QStringLiteral(" • ")));
+    notes.setSortMode(MediaNotes::SizeAscending);
+    QTRY_VERIFY(item("mediaNoteDescription-0"));
+    description = item("mediaNoteDescription-0");
+    const auto pieces = dateFirst.split(QStringLiteral(" • "));
+    QCOMPARE(pieces.size(), 2);
+    QTRY_COMPARE(description->property("text").toString(), pieces.at(1) + QStringLiteral(" • ") + pieces.at(0));
+    saveScreenshot(window, QStringLiteral("phone-media-list-description.png"));
     gesture("mediaNote-0", true);
     QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isVisible());
     QVERIFY(item("deleteMediaSelection")->isEnabled());
