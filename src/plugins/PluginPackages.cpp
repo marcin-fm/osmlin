@@ -153,7 +153,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
 {
     const auto prefix = QStringLiteral("plugin:") + owner + u'/';
     const QRegularExpression regionPath(QStringLiteral(R"(\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z)"));
-    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:\.obf\.zip|\.sqlitedb|\.gpx|\.tif|\.stardb\.gz|\.tifsqlite\.zip)\z)"));
+    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:\.obf\.zip|\.sqlitedb|\.gpx|\.tif|\.stardb\.gz|\.tifsqlite\.zip|\.otf\.zip)\z)"));
     const QHash<QString, MapCatalog::Type> types{
         {QStringLiteral("map"), MapCatalog::Type::Standard},
         {QStringLiteral("road_map"), MapCatalog::Type::Roads},
@@ -169,6 +169,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
         {QStringLiteral("geotiff"), MapCatalog::Type::GeoTiff},
         {QStringLiteral("starmap"), MapCatalog::Type::StarMap},
         {QStringLiteral("weather"), MapCatalog::Type::Weather},
+        {QStringLiteral("fonts"), MapCatalog::Type::Font},
     };
     MapDownloads::PluginCatalog result;
     QSet<QString> regionIds;

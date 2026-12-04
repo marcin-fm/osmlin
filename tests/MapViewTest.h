@@ -307,6 +307,7 @@ private slots:
     void downloadsPluginFeedGeoTiff();
     void downloadsPluginFeedStarMap();
     void downloadsPluginFeedWeather();
+    void downloadsPluginFeedFont();
     void rejectsUnusablePluginStyles_data();
     void rejectsUnusablePluginStyles();
     void rejectsMalformedPluginPackages_data();
