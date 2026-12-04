@@ -22,6 +22,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Open an already installed offline map directly from first-run setup.
 - [ ] **Port data-location controls** — Android [data storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/datastorage/), [media storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/mediastorage/).
   - [ ] Choose a persistent location, including removable storage where supported.
+    - [x] Choose an existing folder on internal or mounted removable storage and persist the new location.
+    - [ ] Confirm mounted removable storage remains accessible after restart and remount on supported systems, including sandbox permissions where applicable.
   - [x] Migrate existing data to the chosen location.
     - [x] Copy installed maps, retain the original files, and reopen the new location after restart.
     - [x] Cancel a copy without removing the original files.
@@ -231,7 +233,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 
 - [ ] **Extend custom plugins** — Android [custom plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/custom/); osmlin [PluginPackages](src/plugins/PluginPackages.cpp).
   - [ ] Support additional package item types, including currently unsupported POI filter and online map source variants.
-  - [ ] Complete dynamic download-feed field mappings and retain static entries when a feed fails.
+  - [ ] Complete dynamic download-feed field mappings.
+    - [x] Map JSON feed fields, including nested objects, and retain static entries when a feed fails.
+    - [ ] Support remaining Android download item and field variants beyond the catalog types accepted by osmlin.
   - [ ] Complete resource cleanup and settings retention on package update, disable and removal.
 - [ ] **Complete weather and terrain** — Android [weather](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/weather/); osmlin [WeatherForecast](src/weather/WeatherForecast.cpp), [WeatherForecastDialog](qml/weather/WeatherForecastDialog.qml).
   - [x] Download the named region and its outlying subregions rather than only a map-center area.
@@ -284,7 +288,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete heading alignment feedback for next maneuver and destination.
     - [x] Follow the next maneuver during guidance and the destination otherwise; reset alignment when the target changes.
     - [x] Provide usable feedback when location, compass or speech is unavailable.
-    - [ ] Integrate physical vibration on Phosh where supported.
+    - [x] Request direction haptics through the feedback service, with a themed-event fallback.
+    - [ ] Verify and, if necessary, adapt physical direction vibration on Phosh with a supported feedback service and hardware.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
     - [x] Name the search field for screen readers and let keyboard users move between the query and results and open a result.
     - [x] Reach and activate Search further from the keyboard when the result list is empty, with the empty-state explanation available to screen readers.
@@ -314,7 +319,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Port navigation screen-wake controls — Android [TurnScreenOnFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/TurnScreenOnFragment.java).
     - [x] Set keep-awake versus system timeout per profile.
     - [x] Offer display inhibition on navigation instructions and configurable duration where supported.
-    - [ ] Verify waking a sleeping display on Phosh if the platform exposes a supported API.
+    - [ ] Identify a supported Phosh API for waking an already sleeping display; implement and verify it if available.
     - [x] Release inhibition when navigation stops.
     - [x] Release inhibition on exit and continue when inhibition is refused.
     - [ ] Verify the actual compositor inhibition lifecycle on a Phosh device.
@@ -327,8 +332,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Provide installable desktop and Phosh packages with required native libraries, resources and Qt/Kirigami dependencies.
     - [x] Build an x86-64 Fedora RPM with native libraries, runtime dependencies, and desktop and MIME integration.
     - [x] Build AMD64 and ARM64 Flatpaks and publish both to the signed development update repository.
+    - [x] Install and launch the ARM64 Flatpak on Phosh to the initial offline-map prompt.
     - [ ] Verify the ARM64 Flatpak's map rendering, touch controls, GPS, and compass on physical Phosh.
-    - [ ] Verify discovery and installation of a subsequent signed update through GNOME Software on Phosh.
+    - [ ] Publish a subsequent signed update and verify its discovery and installation through GNOME Software on Phosh.
   - [x] Preserve user data when reinstalling or removing the Fedora RPM.
   - [x] Verify user data survives an upgrade between different package versions.
 - [ ] **Add missing external controls and dashboard actions** — Android [key commands](../OsmAnd/OsmAnd/src/net/osmand/plus/keyevent/commands/), [dashboard](../OsmAnd/OsmAnd/src/net/osmand/plus/dashboard/); osmlin [DashboardPage](qml/widgets/DashboardPage.qml).
