@@ -802,11 +802,17 @@ void PluginPackages::startDownloadFeeds(Plugin &plugin, bool retry)
         const auto region = plugin.downloadRegions.at(index).toObject();
         const auto feed = region.value(QStringLiteral("items-url")).toObject();
         const auto url = downloadFeedUrl(feed);
+        const auto feedKey = plugin.id + u'/' + QString::number(index);
+        const auto pending = m_downloadFeeds.values(plugin.id);
+        const bool inFlight = std::any_of(pending.cbegin(), pending.cend(), [&feedKey](QNetworkReply *reply) {
+            return reply->property("pluginFeedKey").toString() == feedKey;
+        });
         if (url.isEmpty() || region.value(QStringLiteral("dynamic-items")).isArray()
-            || (retry && !m_feedErrors.contains(plugin.id + u'/' + QString::number(index))))
+            || inFlight || (retry && !m_feedErrors.contains(feedKey)))
             continue;
 
         auto *reply = m_network.get(QNetworkRequest(url));
+        reply->setProperty("pluginFeedKey", feedKey);
         reply->setReadBufferSize(maxFeedBytes + 1);
         m_downloadFeeds.insert(plugin.id, reply);
         connect(reply, &QNetworkReply::readyRead, this, [reply] {
@@ -870,7 +876,7 @@ void PluginPackages::retryDownloadFeeds()
 {
     for (auto &package : m_packages)
         for (auto &plugin : package.plugins)
-            if (plugin.enabled && !m_downloadFeeds.contains(plugin.id))
+            if (plugin.enabled)
                 startDownloadFeeds(plugin, true);
 }
 

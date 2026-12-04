@@ -1571,8 +1571,10 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     bool malformedFeed = true;
     bool offlineFeed = false;
     bool holdFeed = false;
+    bool holdSecond = false;
     bool holdMap = false;
     QPointer<QTcpSocket> heldFeed;
+    QPointer<QTcpSocket> heldSecond;
     QPointer<QTcpSocket> heldMap;
     connect(&server, &QTcpServer::newConnection, &server, [&] {
         auto *socket = server.nextPendingConnection();
@@ -1582,6 +1584,10 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
             const auto request = socket->readLine().trimmed();
             requests.append(request);
             socket->readAll();
+            if (request.startsWith("GET /second.json ") && holdSecond) {
+                heldSecond = socket;
+                return;
+            }
             if (request.startsWith("GET /index.json ") && offlineFeed) {
                 socket->disconnectFromHost();
                 return;
@@ -1597,7 +1603,8 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
             const auto feed = QByteArrayLiteral(R"({"maps":[{"file":"Outer_harbor_2.obf.zip","title":"Outer harbor survey","bytes":"123","url":")")
                 + QByteArray("http://127.0.0.1:") + QByteArray::number(server.serverPort())
                 + "/outer.zip\"}]}";
-            const auto body = request.startsWith("GET /index.json ")
+            const auto body = request.startsWith("GET /second.json ") ? QByteArrayLiteral(R"({"maps":[]})")
+                : request.startsWith("GET /index.json ")
                 ? (malformedFeed ? QByteArrayLiteral("invalid JSON") : feed) : archive;
             socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
                           + QByteArray::number(body.size()) + "\r\n\r\n");
@@ -1615,7 +1622,9 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         R"("items-url":{"url":"http://127.0.0.1:%1/index.json","format":"json","items-path":"maps",)"
         R"("mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url","containerSize":"@bytes"}},"items":[)"
         R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},"firstsubname":{"":"Coast"},"secondsubname":{"":"Survey"},"description":{"text":{"":"Local chart"}},)"
-        R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]}]}]})")
+        R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]},)"
+        R"({"path":"harbor/second","name":{"":"Second"},"type":"map","items-url":{"url":"http://127.0.0.1:%1/second.json",)"
+        R"("format":"json","items-path":"maps","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
         .arg(server.serverPort()).arg(archive.size()).arg(obf.size());
     QVERIFY(writeBytes(pluginFile, MapDownloadFixtures::archiveBytes({{"items.json", manifest.toUtf8()}})));
 
@@ -1667,9 +1676,11 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         QVERIFY(downloads.installedMaps().isEmpty());
         holdMap = false;
         offlineFeed = true;
+        holdSecond = true;
         const auto beforeOffline = requests.size();
         QVERIFY(packages.setStylePluginEnabled(plugin, true));
         QTRY_VERIFY(requests.size() > beforeOffline);
+        QTRY_VERIFY(heldSecond);
         QTRY_VERIFY(!packages.feedError().isEmpty());
         QCOMPARE(downloads.rowCount(), 1);
         offlineFeed = false;
@@ -1684,6 +1695,11 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
                 QCryptographicHash::Sha256).toHex().left(24)));
         QTRY_VERIFY(!downloads.itemDetails(dynamicFile).isEmpty());
         QVERIFY(!downloads.itemDetails(staticFile).isEmpty());
+        QVERIFY(heldSecond);
+        heldSecond->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 11\r\n\r\n{\"maps\":[]}");
+        heldSecond->disconnectFromHost();
+        heldSecond.clear();
+        holdSecond = false;
         QVERIFY(packages.setStylePluginEnabled(plugin, false));
         QVERIFY(packages.feedError().isEmpty());
         offlineFeed = false;
