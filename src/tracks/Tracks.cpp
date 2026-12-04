@@ -2278,7 +2278,8 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
                                      && coloring != QStringLiteral("elevation")
                                      && coloring != QStringLiteral("routeInfo_surface")
                                      && coloring != QStringLiteral("routeInfo_roadClass")
-                                     && coloring != QStringLiteral("routeInfo_smoothness"))) {
+                                     && coloring != QStringLiteral("routeInfo_smoothness")
+                                     && coloring != QStringLiteral("routeInfo_tracktype"))) {
         setError(tr("Choose a supported track appearance."));
         return false;
     }
@@ -2438,10 +2439,13 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
         importedColoring = QStringLiteral("routeInfo_roadClass");
     else if (importedColoring == QStringLiteral("route_info_smoothness"))
         importedColoring = QStringLiteral("routeInfo_smoothness");
+    else if (importedColoring == QStringLiteral("route_info_tracktype"))
+        importedColoring = QStringLiteral("routeInfo_tracktype");
     if (importedColoring == QStringLiteral("speed") || importedColoring == QStringLiteral("altitude")
         || importedColoring == QStringLiteral("routeInfo_surface")
         || importedColoring == QStringLiteral("routeInfo_roadClass")
-        || importedColoring == QStringLiteral("routeInfo_smoothness"))
+        || importedColoring == QStringLiteral("routeInfo_smoothness")
+        || importedColoring == QStringLiteral("routeInfo_tracktype"))
         result.appearance.insert(QStringLiteral("coloring"), importedColoring == QStringLiteral("altitude")
                                  ? QStringLiteral("elevation") : importedColoring);
     else if (importedColoring.startsWith(QStringLiteral("route_info_"))

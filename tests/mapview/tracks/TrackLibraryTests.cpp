@@ -265,10 +265,10 @@ void MapViewTest::rendersImportedRouteInfo()
     QVERIFY(directory.isValid());
     const QByteArray gpx = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type><osmand:width>bold</osmand:width></extensions><trk><trkseg>
       <trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/>
-      <extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1,2"/>
-      <osmand:segment startTrkptIdx="1" length="2" types="4,5,3"/></osmand:route>
+      <extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1,2,6"/>
+      <osmand:segment startTrkptIdx="1" length="2" types="4,5,3,7"/></osmand:route>
       <osmand:types><osmand:type t="highway" v="residential"/><osmand:type t="smoothness" v="good"/>
-      <osmand:type t="surface" v="gravel"/><osmand:type t="surface" v="asphalt"/><osmand:type t="highway" v="primary"/><osmand:type t="smoothness" v="bad"/></osmand:types>
+      <osmand:type t="surface" v="gravel"/><osmand:type t="surface" v="asphalt"/><osmand:type t="highway" v="primary"/><osmand:type t="smoothness" v="bad"/><osmand:type t="tracktype" v="grade1"/><osmand:type t="tracktype" v="grade5"/></osmand:types>
       </extensions></trkseg></trk></gpx>)";
     QVERIFY(QDir().mkpath(directory.filePath("tracks")));
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("tracks/route.gpx"), gpx));
@@ -281,7 +281,7 @@ void MapViewTest::rendersImportedRouteInfo()
     QCOMPARE(segments.first().routeInfo.size(), 2);
     QCOMPARE(segments.first().routeInfoAttribute, QStringLiteral("routeInfo_surface"));
     QByteArray malformed = gpx;
-    malformed.replace("types=\"4,5,3\"", "types=\"4,5,999\"");
+    malformed.replace("types=\"4,5,3,7\"", "types=\"4,5,999,7\"");
     QVERIFY(QDir().mkpath(directory.filePath("bad")));
     QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("bad/bad.gpx"), malformed));
     Tracks bad(directory.filePath("bad"));
@@ -342,6 +342,15 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), road->color));
     QTRY_VERIFY(showsTrack(mapImage(window), secondRoad->color));
     saveScreenshot(window, QStringLiteral("track-route-road-type.png"));
+    QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_tracktype"}}));
+    const auto firm = RouteInfoClassifier::classify(style, style, "routeInfo_tracktype",
+                                                     segments.first().routeInfo[0].tags, false);
+    const auto soft = RouteInfoClassifier::classify(style, style, "routeInfo_tracktype",
+                                                     segments.first().routeInfo[1].tags, false);
+    QVERIFY(firm && soft && firm->color && soft->color && firm->color != soft->color);
+    QTRY_VERIFY(showsTrack(mapImage(window), firm->color));
+    QTRY_VERIFY(showsTrack(mapImage(window), soft->color));
+    saveScreenshot(window, QStringLiteral("track-route-firmness.png"));
 }
 
 void MapViewTest::selectsRouteSurfaceWithTouch()
@@ -404,6 +413,10 @@ void MapViewTest::selectsRouteSurfaceWithTouch()
     QTRY_VERIFY(item("trackColoring-routeInfo_smoothness") && item("trackColoring-routeInfo_smoothness")->isVisible());
     tap(sceneCenter(item("trackColoring-routeInfo_smoothness")));
     QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_smoothness"));
+    tap(sceneCenter(item("trackColoring")));
+    QTRY_VERIFY(item("trackColoring-routeInfo_tracktype") && item("trackColoring-routeInfo_tracktype")->isVisible());
+    tap(sceneCenter(item("trackColoring-routeInfo_tracktype")));
+    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_tracktype"));
     tap(sceneCenter(item("trackColoring")));
     QTRY_VERIFY(item("trackColoring-routeInfo_roadClass") && item("trackColoring-routeInfo_roadClass")->isVisible());
     tap(sceneCenter(item("trackColoring-routeInfo_roadClass")));
