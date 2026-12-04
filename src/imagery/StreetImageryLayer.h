@@ -117,6 +117,7 @@ private:
     void loadViewport();
     void requestNext();
     void collectFeatures();
+    bool acceptsPicture(const StreetImagery::Picture &picture) const;
     void stopRequest();
     void setStatus(bool loading, const QString &error = {});
     void requestSequencePage(const QUrl &url, int page);

@@ -410,7 +410,7 @@ QVariantMap StreetImageryLayer::sequenceNeighbor(const QString &pictureId, int d
     QSet<QString> seen;
     for (const auto &picture : pictures) {
         if (picture.sequenceId == current->sequenceId && picture.capturedAt.isValid()
-            && !seen.contains(picture.id) && m_filters.accepts(picture)
+            && !seen.contains(picture.id) && acceptsPicture(picture)
             && (m_provider != PanoramaxProvider || m_contributor.isEmpty() || picture.accountId == m_contributor)) {
             sequence.append(picture);
             seen.insert(picture.id);
@@ -701,6 +701,16 @@ void StreetImageryLayer::requestNext()
     });
 }
 
+bool StreetImageryLayer::acceptsPicture(const StreetImagery::Picture &picture) const
+{
+    if (m_provider != PanoramaxProvider)
+        return m_filters.accepts(picture);
+    const auto date = picture.capturedAt.toLocalTime().date();
+    return (!m_filters.panoramaOnly || picture.panorama)
+        && (!m_filters.from.isValid() || (date.isValid() && date >= m_filters.from))
+        && (!m_filters.through.isValid() || (date.isValid() && date <= m_filters.through));
+}
+
 void StreetImageryLayer::collectFeatures()
 {
     const bool hadFeatures = !m_features.pictures.isEmpty() || !m_features.sequences.isEmpty();
@@ -726,7 +736,7 @@ void StreetImageryLayer::collectFeatures()
         for (const auto &picture : tile->pictures) {
             if (visible.pictures.size() >= MaxVisiblePictures)
                 break;
-            if (pictureIds.contains(picture.id) || !m_filters.accepts(picture)
+            if (pictureIds.contains(picture.id) || !acceptsPicture(picture)
                 || (m_provider == PanoramaxProvider && !m_contributor.isEmpty()
                     && picture.accountId != m_contributor))
                 continue;

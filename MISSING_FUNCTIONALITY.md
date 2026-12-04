@@ -354,6 +354,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Find a Panoramax contributor by name and retain the selected account across restarts.
     - [x] Offer Panoramax contributor suggestions as the user types.
     - [x] Provide date pickers for imagery filters.
+    - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
     - [x] Collapse and expand groups by media type.

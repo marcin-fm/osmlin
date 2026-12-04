@@ -12,10 +12,12 @@
 
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrlQuery>
+#include <ctime>
 
 using namespace MapViewTestSupport;
 
@@ -32,7 +34,7 @@ void addProperty(Tile_Layer *layer, Tile_Feature *feature, const char *name, con
     layer->add_values()->set_string_value(text);
 }
 
-QByteArray sampleTile()
+QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02")
 {
     OsmAnd::VectorTile::Tile tile;
     auto *pictures = tile.add_layers();
@@ -45,7 +47,7 @@ QByteArray sampleTile()
     image->add_geometry(1024);
     image->add_geometry(1024);
     addProperty(pictures, image, "id", "sample-image");
-    addProperty(pictures, image, "ts", "2024-07-18 07:48:24.248987+02");
+    addProperty(pictures, image, "ts", timestamp);
     addProperty(pictures, image, "type", "equirectangular");
     addProperty(pictures, image, "first_sequence", "sample-sequence");
     addProperty(pictures, image, "account_id", "sample-account");
@@ -352,6 +354,24 @@ void MapViewTest::loadsPanoramaxViewport()
     QTRY_COMPARE(layer.sequenceNeighbor(QStringLiteral("sample-image"), 1).value(QStringLiteral("id")).toString(),
                  QStringLiteral("offscreen"));
     QVERIFY(layer.sequenceNeighbor(QStringLiteral("offscreen"), 1).isEmpty());
+    {
+        const auto previousTimezone = qgetenv("TZ");
+        const auto restoreTimezone = qScopeGuard([&] {
+            if (previousTimezone.isNull())
+                qunsetenv("TZ");
+            else
+                qputenv("TZ", previousTimezone);
+            tzset();
+        });
+        qputenv("TZ", "America/Los_Angeles");
+        tzset();
+        QVERIFY(layer.setFilters(QDate(2024, 7, 17), QDate(2024, 7, 17), false));
+        QCOMPARE(layer.sequenceNeighbor(QStringLiteral("sample-image"), 1).value(QStringLiteral("id")).toString(),
+                 QStringLiteral("offscreen"));
+        QVERIFY(layer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 18), false));
+        QVERIFY(layer.sequenceNeighbor(QStringLiteral("sample-image"), 1).isEmpty());
+        QVERIFY(layer.setFilters({}, {}, false));
+    }
     QVERIFY(layer.setContributor(QStringLiteral("other")));
     QVERIFY(layer.sequenceNeighbor(QStringLiteral("sample-image"), 1).isEmpty());
     QVERIFY(layer.setContributor({}));
@@ -421,4 +441,61 @@ void MapViewTest::loadsPanoramaxViewport()
     QVERIFY(server.requests.contains("/api/map/2/17/0/65536.mvt"));
     QTRY_VERIFY(!layer.loading());
     QCOMPARE(layer.features().pictures.size(), 1);
+
+    // The image was captured at 05:48 UTC, still July 17 in Los Angeles.
+    // Sequence dates have no time zone and remain July 18 calendar dates.
+    const auto previousTimezone = qgetenv("TZ");
+    const auto restoreTimezone = qScopeGuard([&] {
+        if (previousTimezone.isNull())
+            qunsetenv("TZ");
+        else
+            qputenv("TZ", previousTimezone);
+        tzset();
+    });
+    qputenv("TZ", "America/Los_Angeles");
+    tzset();
+    const auto unfilteredSequenceCount = layer.features().sequences.size();
+    QVERIFY(unfilteredSequenceCount > 0);
+    QVERIFY(layer.setFilters(QDate(2024, 7, 17), QDate(2024, 7, 17), false));
+    QCOMPARE(layer.features().pictures.size(), 1);
+    QVERIFY(layer.features().sequences.isEmpty());
+    QVERIFY(layer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 18), false));
+    QVERIFY(layer.features().pictures.isEmpty());
+    QCOMPARE(layer.features().sequences.size(), unfilteredSequenceCount);
+    Mapillary::Filters mapillary;
+    mapillary.from = QDate(2024, 7, 18);
+    mapillary.through = mapillary.from;
+    QVERIFY(mapillary.accepts(Panoramax::decodeTile(sampleTile(), 17, 65536, 65536)->pictures.first()));
+
+    // The local date uses the daylight-saving offset at the capture instant,
+    // not the current offset.
+    StreetImageryTileServer winterServer(sampleTile("2024-01-18 07:30:00+00"));
+    QVERIFY(winterServer.listen(QHostAddress::LocalHost));
+    QSettings winterSettings(directory.filePath(QStringLiteral("winter.ini")), QSettings::IniFormat);
+    ApplicationProfiles winterProfiles(winterSettings);
+    StreetImageryLayer winter(winterSettings, &winterProfiles, winterServer.endpoint());
+    winter.setViewport(bounds, 17);
+    winter.setShowOnMap(true);
+    winter.setEnabled(true);
+    QTRY_COMPARE(winter.features().pictures.size(), 1);
+    QVERIFY(winter.setFilters(QDate(2024, 1, 17), QDate(2024, 1, 17), false));
+    QCOMPARE(winter.features().pictures.size(), 1);
+    QVERIFY(winter.setFilters(QDate(2024, 1, 18), QDate(2024, 1, 18), false));
+    QVERIFY(winter.features().pictures.isEmpty());
+
+    StreetImageryTileServer invalidServer(sampleTile("not-a-date"));
+    QVERIFY(invalidServer.listen(QHostAddress::LocalHost));
+    QSettings invalidSettings(directory.filePath(QStringLiteral("invalid.ini")), QSettings::IniFormat);
+    ApplicationProfiles invalidProfiles(invalidSettings);
+    StreetImageryLayer invalid(invalidSettings, &invalidProfiles, invalidServer.endpoint());
+    invalid.setViewport(bounds, 17);
+    invalid.setShowOnMap(true);
+    invalid.setEnabled(true);
+    QTRY_COMPARE(invalid.features().pictures.size(), 1);
+    QVERIFY(invalid.setFilters(QDate(2024, 1, 1), {}, false));
+    QVERIFY(invalid.features().pictures.isEmpty());
+    QVERIFY(invalid.setFilters({}, QDate(2024, 1, 1), false));
+    QVERIFY(invalid.features().pictures.isEmpty());
+    QVERIFY(invalid.setFilters({}, {}, false));
+    QCOMPARE(invalid.features().pictures.size(), 1);
 }
