@@ -2514,6 +2514,8 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     int nonemptySegments = 0;
     int routeSegmentIndex = 0;
     QList<OsmAnd::Ref<Gpx::WptPt>> generalPoints;
+    QList<RouteInfoRange> joinedRouteInfo;
+    bool joinedRouteInfoComplete = true;
     // SelectedGpxFile uses track segments first and falls back to routes.
     for (const auto &track : document->tracks) {
         const auto trackColor = gpxColor(*track, color);
@@ -2530,7 +2532,8 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
                     routePointIndexes.append(ok ? index : -1);
                 }
             }
-            if (const auto routeInfo = RouteInfoSegments::decode(*segment, routePointIndexes)) {
+            const auto routeInfo = RouteInfoSegments::decode(*segment, routePointIndexes);
+            if (routeInfo) {
                 for (auto i = previousCount; i < result.segments.size(); ++i)
                     result.segments[i].routeInfo = *routeInfo;
             }
@@ -2538,8 +2541,26 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
                 ++routeSegmentIndex;
             if (analysis.coordinates.size() > previousPoints) {
                 ++nonemptySegments;
-                if (joinSegments)
+                if (joinSegments) {
+                    if (!generalPoints.isEmpty()) {
+                        const auto &previous = generalPoints.last()->position;
+                        const auto &next = segment->points.first()->position;
+                        if (previous.latitude != next.latitude || previous.longitude != next.longitude)
+                            joinedRouteInfoComplete = false;
+                    }
+                    if (!routeInfo || routeInfo->isEmpty() || routeInfo->first().firstEdge != 0
+                        || routeInfo->last().endEdge != segment->points.size() - 1) {
+                        joinedRouteInfoComplete = false;
+                    } else {
+                        const auto offset = generalPoints.size();
+                        for (auto range : *routeInfo) {
+                            range.firstEdge += offset;
+                            range.endEdge += offset;
+                            joinedRouteInfo.append(range);
+                        }
+                    }
                     generalPoints.append(segment->points);
+                }
                 if (includeSegmentChoices) {
                     segmentChoices.append(QVariantMap{
                         {QStringLiteral("label"), segment->name.isEmpty()
@@ -2584,6 +2605,9 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
         analysis.collectSamples = chart || intervals;
         result.segments.clear();
         appendSegments(result.segments, analysis, generalPoints, color, width);
+        if (joinedRouteInfoComplete)
+            for (auto &segment : result.segments)
+                segment.routeInfo = joinedRouteInfo;
     }
     if (useRoutes) {
         analysis = {};
