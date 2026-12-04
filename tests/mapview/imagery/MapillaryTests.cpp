@@ -173,6 +173,17 @@ void MapViewTest::navigatesLoadedImagerySequence()
     layer.retrySequence(first);
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QCOMPARE(server.requests.size() - beforeCycle, 3);
+    QJsonArray many;
+    for (int i = 0; i < 10001; ++i)
+        many.append(QJsonObject{{QStringLiteral("id"), QString::number(i)},
+            {QStringLiteral("sequence"), QStringLiteral("river")},
+            {QStringLiteral("captured_at"), 1721320000000.0},
+            {QStringLiteral("geometry"), QJsonObject{{QStringLiteral("coordinates"), QJsonArray{3, 48}}}}});
+    server.sequenceBody = QJsonDocument(QJsonObject{{QStringLiteral("data"), many}}).toJson(QJsonDocument::Compact);
+    layer.retrySequence(first);
+    QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
+    QVERIFY(!layer.pictureDetails(QStringLiteral("9999")).isEmpty());
+    QVERIFY(layer.pictureDetails(QStringLiteral("10000")).isEmpty());
 }
 
 void MapViewTest::retriesFailedImageryTile()
