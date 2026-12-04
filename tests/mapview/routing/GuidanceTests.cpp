@@ -1254,6 +1254,30 @@ void MapViewTest::speaksNamedRouteTurns()
 
 void MapViewTest::speaksRouteWarnings()
 {
+    RoutePlanner hazardClock;
+    hazardClock.m_route.points = {{0, 0}, {0.0005, 0}, {0.003, 0}, {0.006, 0}, {0.009, 0}};
+    hazardClock.m_route.alarms = {{RouteProvider::AlarmType::Hazard, 1, 1},
+                                 {RouteProvider::AlarmType::Hazard, 2, 2},
+                                 {RouteProvider::AlarmType::Hazard, 3, 3}};
+    hazardClock.m_progress.reset(hazardClock.m_route);
+    QSignalSpy hazardSpeech(&hazardClock, &RoutePlanner::speak);
+    QGeoPositionInfo hazardFix({0, 0}, QDateTime::fromMSecsSinceEpoch(100000));
+    hazardFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    auto hazardProgress = hazardClock.m_progress.advance(hazardFix, hazardClock.m_route, 12);
+    hazardClock.announceWarnings(hazardProgress, hazardFix);
+    QCOMPARE(hazardSpeech.size(), 1);
+    hazardSpeech.clear();
+    hazardFix.setCoordinate({0, 0.0026});
+    hazardFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(10000));
+    hazardProgress = hazardClock.m_progress.advance(hazardFix, hazardClock.m_route, 12);
+    hazardClock.announceWarnings(hazardProgress, hazardFix);
+    QVERIFY(hazardSpeech.isEmpty());
+    hazardFix.setCoordinate({0, 0.0056});
+    hazardFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(41000));
+    hazardProgress = hazardClock.m_progress.advance(hazardFix, hazardClock.m_route, 12);
+    hazardClock.announceWarnings(hazardProgress, hazardFix);
+    QCOMPARE(hazardSpeech.size(), 1);
+
     // Closely spaced cameras share one Android filter; rail crossings use
     // their own 50 m filter. Suppressed points must not become the reference.
     RoutePlanner duplicates;
