@@ -753,6 +753,9 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     BundledPlugins plugins(settings);
     QImage image(240, 240, QImage::Format_RGB32);
     image.fill(Qt::red);
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 120; x < image.width(); ++x)
+            image.setPixelColor(x, y, Qt::blue);
     for (const auto &name : {QStringLiteral("A.png"), QStringLiteral("B.png")}) {
         const auto path = directory.filePath(name);
         QVERIFY(image.save(path));
@@ -801,9 +804,27 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QTest::touchEvent(window, touch).release(0, center - QPoint(100, 0)).release(1, center + QPoint(100, 0));
     QTRY_VERIFY(photo->property("scale").toReal() > 1.1);
     QVERIFY(photo->property("scale").toReal() <= 3);
+    auto *viewport = item("mediaPhotoViewport");
+    QVERIFY(viewport);
+    const auto drag = [&](int delta) {
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::qWait(100);
+        QTest::touchEvent(window, touch).move(0, center + QPoint(0, delta / 2), window);
+        QTest::qWait(100);
+        QTest::touchEvent(window, touch).move(0, center + QPoint(0, delta), window);
+        QTest::qWait(100);
+        QTest::touchEvent(window, touch).release(0, center + QPoint(0, delta), window);
+    };
+    drag(120);
+    QTRY_VERIFY(viewport->property("panY").toReal() > 0);
+    QVERIFY(viewport->property("panY").toReal() <= viewport->property("maxPanY").toReal());
     saveScreenshot(window, QStringLiteral("phone-media-photo-zoom.png"));
+    drag(-120);
+    QTRY_VERIFY(viewport->property("panY").toReal() < 0);
+    QVERIFY(viewport->property("panY").toReal() >= -viewport->property("maxPanY").toReal());
     tap("nextMediaNote");
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
+    QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
     QTRY_COMPARE(photo->property("status").toInt(), 1);
 }
 
