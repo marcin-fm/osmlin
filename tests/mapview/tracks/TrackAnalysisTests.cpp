@@ -574,7 +574,15 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     tap(sceneCenter(item("trackChartCombined")));
     QTRY_VERIFY(item("trackAnalysisPage")->property("combined").toBool());
     QVERIFY(item("trackChartSlopeRange")->isVisible());
+    auto *analysisPage = item("trackAnalysisPage");
+    QVariant gap;
+    QVERIFY(QMetaObject::invokeMethod(analysisPage, "slopeAt", Q_RETURN_ARG(QVariant, gap),
+                                      Q_ARG(double, -1.0)));
+    QVERIFY(gap.isNull());
+    tap(plot->mapToScene(QPointF(plot->width() * 0.5, plot->height() / 2)).toPoint());
+    QTRY_VERIFY(item("trackChartSelection")->property("text").toString().contains(QStringLiteral("Slope ")));
     saveScreenshot(window, QStringLiteral("track-analysis-combined.png"));
+    tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() * 0.85)).toPoint());
     QVERIFY(show->isEnabled());
     tap(sceneCenter(item("trackChartTimeOfDay")));
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));

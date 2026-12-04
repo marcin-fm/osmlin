@@ -131,6 +131,24 @@ Kirigami.ScrollablePage {
             .arg(String(total % 60).padStart(2, "0"))
     }
 
+    function slopeAt(value: real): var {
+        for (const section of slopeSections) {
+            if (!section.length || value < section[0][axis] || value > section[section.length - 1][axis])
+                continue
+            for (let i = 0; i < section.length; ++i) {
+                const right = section[i]
+                if (right[axis] === value)
+                    return right.value
+                if (right[axis] > value && i > 0) {
+                    const left = section[i - 1]
+                    const span = right[axis] - left[axis]
+                    return span > 0 ? left.value + (right.value - left.value) * (value - left[axis]) / span : right.value
+                }
+            }
+        }
+        return null
+    }
+
     function selectMetric(next: string) {
         const previous = selected
         combined = false
@@ -425,6 +443,11 @@ Kirigami.ScrollablePage {
             text: page.selected ? qsTr("%1 · %2")
                 .arg(page.formatAxis(page.selected[page.axis]))
                 .arg(page.formatPlotValue(page.plotValue(page.selected.value)))
+                + (page.combined
+                   ? (page.slopeAt(page.selected[page.axis]) === null
+                      ? qsTr(" · Slope unavailable")
+                      : qsTr(" · Slope %1%").arg(page.slopeAt(page.selected[page.axis]).toLocaleString(Qt.locale(), "f", 1)))
+                   : "")
                 : page.routeMode ? qsTr("Touch the chart to select a route point.")
                                  : qsTr("Touch the chart to select a track point.")
         }
