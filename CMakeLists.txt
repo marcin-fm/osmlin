@@ -403,6 +403,11 @@ if(BUILD_TESTING)
 
     find_program(OSMLIN_NODE_EXECUTABLE node REQUIRED)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_test(NAME core-harfbuzz-exports COMMAND Python3::Interpreter
+            "${PROJECT_SOURCE_DIR}/tests/core/check_harfbuzz_exports.py"
+            $<TARGET_FILE:OsmAndCore_shared>)
+    endif()
     add_test(NAME help-catalog COMMAND "${OSMLIN_NODE_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/tests/help/HelpCatalogTest.js")
     add_test(NAME live-update-cli COMMAND Python3::Interpreter
