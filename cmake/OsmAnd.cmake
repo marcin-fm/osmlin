@@ -37,6 +37,12 @@ include("${OSMAND_ROOT}/build/utils/common.cmake")
 set(osmlin_saved_tar_options "$ENV{TAR_OPTIONS}")
 set(ENV{TAR_OPTIONS} "$ENV{TAR_OPTIONS} --no-same-owner")
 include("${OSMAND_ROOT}/core/core.cmake")
+# The bundled static HarfBuzz is private to the core. Exporting its hb_*
+# symbols lets platform libraries bind to a different HarfBuzz ABI.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(OsmAndCore_shared PRIVATE
+        "LINKER:--exclude-libs,$<TARGET_FILE_NAME:harfbuzz_static>")
+endif()
 # Android measures GPX distances on the WGS84 ellipsoid.
 target_sources(GeographicLib_STATIC PRIVATE
     "${OSMAND_ROOT}/core/externals/geographiclib/upstream.patched/src/Geodesic.cpp"
