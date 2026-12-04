@@ -10,6 +10,9 @@ find_package(ZLIB REQUIRED)
 qt_standard_project_setup(REQUIRES 6.5)
 
 option(OSMLIN_USE_GLES "Use the OsmAnd OpenGL ES 3 renderer" OFF)
+if(OSMLIN_USE_GLES)
+    message(FATAL_ERROR "OpenGL ES builds are not supported; configure with -DOSMLIN_USE_GLES=OFF")
+endif()
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(OSMLIN_ANT_USB QUIET IMPORTED_TARGET libusb-1.0)
@@ -408,6 +411,8 @@ if(BUILD_TESTING)
             "${PROJECT_SOURCE_DIR}/tests/core/check_harfbuzz_exports.py"
             $<TARGET_FILE:OsmAndCore_shared>)
     endif()
+    add_test(NAME flatpak-renderer COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/tests/desktop/flatpak_renderer_test.py")
     add_test(NAME help-catalog COMMAND "${OSMLIN_NODE_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/tests/help/HelpCatalogTest.js")
     add_test(NAME live-update-cli COMMAND Python3::Interpreter

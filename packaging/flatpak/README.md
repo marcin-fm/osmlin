@@ -55,7 +55,7 @@ flatpak install --user --bundle "./osmlin-$(flatpak --default-arch).flatpak"
 flatpak run io.github.marcin_fm.osmlin//development
 ```
 
-The ARM64 build uses OpenGL ES 3 for the phone; AMD64 uses desktop OpenGL. The bundle includes the native OsmAnd libraries and matching PROJ database. KDE Frameworks, Kirigami, and Qt come from the KDE 6.11 runtime.
+Both ARM64 and AMD64 builds use desktop OpenGL 3.3; a compatible driver is required, including on phones. The bundle includes the native OsmAnd libraries and matching PROJ database. KDE Frameworks, Kirigami, and Qt come from the KDE 6.11 runtime.
 
 ## Build locally
 
