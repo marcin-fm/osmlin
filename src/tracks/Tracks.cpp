@@ -2441,7 +2441,9 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     if (!importedPalette.isEmpty())
         result.appearance.insert(QStringLiteral("gradientPalette"), importedPalette);
     auto importedColoring = extensions.value(QStringLiteral("coloring_type")).toString();
-    if (importedColoring == QStringLiteral("route_info_roadClass"))
+    if (importedColoring == QStringLiteral("route_info_surface"))
+        importedColoring = QStringLiteral("routeInfo_surface");
+    else if (importedColoring == QStringLiteral("route_info_roadClass"))
         importedColoring = QStringLiteral("routeInfo_roadClass");
     else if (importedColoring == QStringLiteral("route_info_smoothness"))
         importedColoring = QStringLiteral("routeInfo_smoothness");
