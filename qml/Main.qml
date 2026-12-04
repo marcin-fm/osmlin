@@ -1110,11 +1110,14 @@ Kirigami.ApplicationWindow {
                 model: root.globalDrawer.choosingProfile ? root.profiles.profiles.filter(profile => profile.available) : []
                 delegate: QQC.ItemDelegate {
                     required property var modelData
+                    readonly property url profileIconSource: modelData.icon
                     objectName: "drawerProfile-" + modelData.id
                     Layout.fillWidth: true
                     text: modelData.label
                     highlighted: root.profiles.active === modelData.id
                     Accessible.name: text
+                    icon.source: profileIconSource
+                    icon.color: highlighted ? Kirigami.Theme.highlightedTextColor : modelData.color
                     onClicked: {
                         root.profiles.active = modelData.id
                         root.globalDrawer.choosingProfile = false

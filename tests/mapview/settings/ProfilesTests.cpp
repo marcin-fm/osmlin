@@ -1612,6 +1612,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(drawer->property("choosingProfile").toBool());
     auto *carEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-car"));
     QTRY_VERIFY(carEntry && carEntry->isVisible());
+    QVERIFY(!carEntry->property("profileIconSource").toUrl().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-switch.png"));
     const auto carPoint = sceneCenter(carEntry);
     QTest::touchEvent(window, drawerTouch).press(0, carPoint, window);
