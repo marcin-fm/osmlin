@@ -180,6 +180,17 @@ bool RecordedVoice::commands(const QString &provider, const QVariantList &items,
                 if (!result.isString())
                     break;
                 auto fragment = result.toString();
+                // A number of Android packages return only a generic attention
+                // clip for unknown alarm types. Prefer the descriptive text
+                // fallback instead of silently losing the specific warning.
+                if (name == QLatin1String("attention") && arguments.size() == 1) {
+                    const auto unknown = fn.call({QJSValue(QStringLiteral("__osmlin_unknown_alarm__"))});
+                    if (!unknown.isString() || engine.isInterrupted()
+                        || fragment.trimmed() == unknown.toString().trimmed()) {
+                        result = QJSValue(QJSValue::UndefinedValue);
+                        break;
+                    }
+                }
                 // Some upstream recorded packages return the speed limit as a
                 // bare number rather than the corresponding clip filename.
                 // Resolve only exact numeric speed tokens already in the archive.

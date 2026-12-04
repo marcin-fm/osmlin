@@ -95,7 +95,7 @@ void RecordedVoiceTest::commandSequences()
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(d,n,s){return 'a.ogg';} function then(){return 'b.ogg';} "
-                      "function bear_left(s){return 'c.ogg';} function attention(t){return 'a.ogg';}"},
+                      "function bear_left(s){return 'c.ogg';} function attention(t){return t==='STOP'?'a.ogg':'b.ogg';}"},
         {"a.ogg", audio}, {"b.ogg", audio}, {"c.ogg", audio}})));
     RecordedVoice voice(directory.path());
     const auto cmd = [](const QString &name, const QVariantList &args = {}) -> QVariant {
@@ -122,6 +122,7 @@ void RecordedVoiceTest::commandSequences()
     QTRY_COMPARE_WITH_TIMEOUT(done.size(), 2, 10000);
     QVERIFY(call({cmd("attention", {"STOP"})}));
     QTRY_COMPARE_WITH_TIMEOUT(done.size(), 3, 10000);
+    QVERIFY(!call({cmd("attention", {"UNKNOWN"})}));
     QVERIFY(!voice.dispatchCommands(QStringLiteral("recorded:en_0.voice.zip"), true, false,
                                     UnitFormatter::KilometersMeters, {cmd("attention", {"STOP"})}));
     QVERIFY(writeFile(path, archiveBytes({
@@ -145,7 +146,7 @@ void RecordedVoiceTest::realEnglishSequences()
                              "function turn(){return 'a.ogg';} function then(){return 'a.ogg';} "
                              "function roundabout(){return 'a.ogg';} "
                              "function reached_destination(){return 'a.ogg';} "
-                             "function attention(){return 'a.ogg';}"},
+                             "function attention(t){return t==='SPEED_CAMERA'?'a.ogg':'';}"},
             {"a.ogg", input.readAll()}
         })));
     } else {
@@ -188,6 +189,12 @@ void RecordedVoiceTest::realEnglishSequences()
         QCOMPARE(started.at(1).at(0).toString(), QStringLiteral("50.ogg"));
         QVERIFY(!call({cmd("speed_alarm", {987, 1000})}));
         QCOMPARE(started.size(), 2);
+        started.clear();
+        QVERIFY(call({cmd("attention", {"STOP"})}));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 7, 30000);
+        QVERIFY(started.size() >= 2);
+        QVERIFY(!call({cmd("attention", {"RED_LIGHT_CAMERA"})}));
+        QVERIFY(!call({cmd("attention", {"HAZARD"})}));
     }
     QCOMPARE(failed.size(), 0);
 }

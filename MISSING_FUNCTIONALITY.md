@@ -141,6 +141,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
       - [x] Install recorded-voice packages, persist the selected provider, and play supported single-turn prompts.
       - [x] Play recorded prompts for consecutive turns, roundabouts, arrivals, and supported alerts.
       - [x] Play recorded speed-limit warnings when the selected package supplies the announced numeric clip.
+      - [x] Fall back to descriptive speech when a recorded package returns only its generic attention prompt for a road warning.
       - [x] Announce numeric exits 1–17 with recorded prompts when supported by the selected provider.
       - [x] Follow a continue instruction with a supported recorded exit announcement.
       - [ ] Complete exit-specific recorded prompts and remaining Android maneuver and alert coverage.
