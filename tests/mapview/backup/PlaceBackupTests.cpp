@@ -26,6 +26,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <QtConcurrentRun>
 
 #include <algorithm>
 
@@ -92,6 +93,16 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     RoutePlanner planner;
     planner.setSettings(settings);
     const auto input = QJsonDocument::fromJson(roads).object().value("items").toArray();
+    auto otherThread = QtConcurrent::run([&planner, input] {
+        QStringList skipped;
+        QString error;
+        const bool restored = planner.restoreAvoidedRoads(input, skipped, error);
+        return !restored && !error.isEmpty();
+    });
+    otherThread.waitForFinished();
+    QVERIFY(otherThread.result());
+    QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
+    QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
     planner.m_roadLookupPending = true;
     QStringList pendingSkipped;
     QString pendingError;
