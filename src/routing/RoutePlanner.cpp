@@ -567,7 +567,7 @@ RoutePlanner::CalculationMethod RoutePlanner::calculationMethod() const
 
 void RoutePlanner::setCalculationMethod(CalculationMethod method)
 {
-    if (m_guiding || !supportsFastRouting() || method < Automatic || method > FastOnly
+    if (m_guiding || m_guidancePaused || !supportsFastRouting() || method < Automatic || method > FastOnly
         || method == calculationMethod())
         return;
     m_routingOptions[m_profile].calculationMethod = static_cast<RouteProvider::CalculationMethod>(method);
@@ -665,7 +665,7 @@ void RoutePlanner::setRouteRecalculationDistance(double distance)
 
 void RoutePlanner::setConsiderTemporaryLimitations(bool enabled)
 {
-    if (m_guiding || !usesOfflineRouter() || enabled == considerTemporaryLimitations())
+    if (m_guiding || m_guidancePaused || !usesOfflineRouter() || enabled == considerTemporaryLimitations())
         return;
     m_routingOptions[m_profile].considerTemporaryLimitations = enabled;
     if (m_settings)
