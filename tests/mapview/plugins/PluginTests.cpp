@@ -1109,6 +1109,85 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(sources.provider(valley));
 }
 
+void MapViewTest::downloadsPluginFeedGpx()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    QByteArray payload = good;
+    bool badFeed = false;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            const auto request = socket->readLine();
+            socket->readAll();
+            const auto feed = QByteArrayLiteral(R"({"tracks":[{"file":"walk.gpx","title":"Walk","url":"http://127.0.0.1:)")
+                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/walk.gpx"}]})");
+            const auto body = request.startsWith("GET /index.json ")
+                ? (badFeed ? QByteArrayLiteral("invalid") : feed) : payload;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.gpx","name":{"":"Tracks"},"regionsJson":[)"
+        R"({"path":"walks","name":{"":"Walks"},"type":"gpx","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
+        R"("format":"json","items-path":"tracks","mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url"}}}]}]})")
+        .arg(server.serverPort()).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    MapView map;
+    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
+    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true), qPrintable(plugins.error()));
+    downloads.setCatalogType(int(MapCatalog::Type::Gpx));
+    const auto name = QStringLiteral("plugin-%1-walk.gpx").arg(QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayLiteral("plugin:example.gpx/walks/walk.gpx"),
+                                 QCryptographicHash::Sha256).toHex().left(24)));
+    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    const auto installed = directory.filePath(QStringLiteral("tracks/") + name);
+    QFile file(installed);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), good);
+    file.close();
+    payload = "<gpx>broken";
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), good);
+    file.close();
+    const QByteArray edited("<gpx version=\"1.1\" creator=\"personal\"><wpt lat=\"49\" lon=\"12\"/></gpx>");
+    QVERIFY(writeBytes(installed, edited));
+    payload = good;
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), edited);
+    file.close();
+    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), false));
+    QVERIFY(QFile::exists(installed));
+    badFeed = true;
+    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true));
+    QTRY_VERIFY(!plugins.feedError().isEmpty());
+    QVERIFY(QFile::exists(installed));
+}
+
 void MapViewTest::downloadsAndroidPluginMapWithTouch()
 {
     const QTemporaryDir directory;
