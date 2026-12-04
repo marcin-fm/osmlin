@@ -416,6 +416,7 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-coordinate-search-test
         tests/search/CoordinateSearchTest.cpp
+        src/desktop/GeoLink.cpp
         src/search/MapSearch.cpp src/places/Favorites.cpp src/editing/OsmPoiEdits.cpp src/editing/OsmAccount.cpp
         src/search/CoordinateFormats.cpp src/search/ProjectedCoordinates.cpp src/routing/RoutePoiCorridor.cpp
         src/routing/RouteProximity.cpp src/search/SearchHistory.cpp src/search/PoiConditions.cpp
