@@ -570,8 +570,18 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
         // styles, filters or sources elsewhere in the package.
         for (const auto &path : plugin.rasterPaths + plugin.poiPaths) {
             QMap<QString, QByteArray> optionalAsset;
-            if (readAssets(m_directory.filePath(package.key), {path}, optionalAsset))
+            if (readAssets(m_directory.filePath(package.key), {path}, optionalAsset)) {
+                if (validateOnly) {
+                    QJsonParseError parseError;
+                    const auto document = QJsonDocument::fromJson(optionalAsset.value(path), &parseError);
+                    if (parseError.error != QJsonParseError::NoError || !document.isObject()
+                        || !document.object().value(QStringLiteral("items")).isArray()) {
+                        error = tr("This plugin contains an invalid resource list.");
+                        return false;
+                    }
+                }
                 assets.insert(path, optionalAsset.value(path));
+            }
         }
         for (const auto &button : plugin.actionButtons) {
             auto items = button.items;

@@ -260,6 +260,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Map JSON feed fields, including nested objects, and retain static entries when a feed fails.
     - [ ] Support remaining Android download item and field variants beyond the catalog types accepted by osmlin.
   - [ ] Complete resource cleanup and settings retention on package update, disable and removal.
+    - [x] Reject a package update with a malformed bundled online map source list while retaining the installed package.
 - [ ] **Complete weather and terrain** — Android [weather](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/weather/); osmlin [WeatherForecast](src/weather/WeatherForecast.cpp), [WeatherForecastDialog](qml/weather/WeatherForecastDialog.qml).
   - [x] Download the named region and its outlying subregions rather than only a map-center area.
   - [x] Add scheduled refresh and Wi-Fi-only options for regional forecasts.
