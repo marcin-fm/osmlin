@@ -524,6 +524,11 @@ struct TrackAnalysis {
         QVariantList elevationSections;
         QVariantList slopeSections;
         QVariantList speedSections;
+        const bool generalTimedSlope = sections.size() > 1 && completeChartTimes
+            && chartIncludeSectionGaps && firstTime.isValid() && lastTime.isValid()
+            && std::isfinite(sections.first().first().elevation)
+            && std::isfinite(sections.last().last().elevation);
+        QList<Sample> generalSlopeInput;
         for (const auto &section : sections) {
             QVariantList elevations;
             QVariantList speeds;
@@ -559,10 +564,19 @@ struct TrackAnalysis {
                         * (last.distance - b.distance) / (b.distance - a.distance);
                     slopeInput.append(last);
                 }
-                const auto slopes = slopeChart(slopeInput, timedSlope ? firstTime.toMSecsSinceEpoch() : 0,
-                                               timedSlope ? firstTime.msecsTo(lastTime) : 0);
-                if (!slopes.isEmpty())
-                    slopeSections.append(QVariant(slopes));
+                if (generalTimedSlope) {
+                    for (const auto &sample : slopeInput) {
+                        if (!generalSlopeInput.isEmpty() && generalSlopeInput.last().distance == sample.distance)
+                            generalSlopeInput.last() = sample;
+                        else
+                            generalSlopeInput.append(sample);
+                    }
+                } else {
+                    const auto slopes = slopeChart(slopeInput, timedSlope ? firstTime.toMSecsSinceEpoch() : 0,
+                                                   timedSlope ? firstTime.msecsTo(lastTime) : 0);
+                    if (!slopes.isEmpty())
+                        slopeSections.append(QVariant(slopes));
+                }
                 slopeInput.clear();
             };
             const auto finishSpeed = [&] {
@@ -603,6 +617,12 @@ struct TrackAnalysis {
             finishElevation();
             finishSlope();
             finishSpeed();
+        }
+        if (generalTimedSlope) {
+            const auto slopes = slopeChart(generalSlopeInput, firstTime.toMSecsSinceEpoch(),
+                                           firstTime.msecsTo(lastTime));
+            if (!slopes.isEmpty())
+                slopeSections.append(QVariant(slopes));
         }
         return {
             {QStringLiteral("distance"), distance},
