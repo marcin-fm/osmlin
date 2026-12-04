@@ -1289,6 +1289,8 @@ QVariantList ApplicationProfiles::widgets() const
             entry.insert(QStringLiteral("downhill"), m_settings.value(widgetKey(QStringLiteral("recordingSlopeDownhill")), false).toBool());
         if (id == QLatin1String("trip_recording_moving_time"))
             entry.insert(QStringLiteral("movingTimeMode"), qBound(0, m_settings.value(widgetKey(QStringLiteral("recordingMovingTimeMode")), 0).toInt(), 2));
+        if (id == QLatin1String("trip_recording_max_speed") || id == QLatin1String("trip_recording_avg_speed"))
+            entry.insert(QStringLiteral("speedMode"), qBound(0, m_settings.value(widgetKey(QStringLiteral("recordingSpeedMode/") + id), 0).toInt(), 2));
         if (QLatin1String(widget->panel) == QLatin1String("solar")) {
             entry.insert(QStringLiteral("timeLeft"),
                 m_settings.value(widgetKey(QStringLiteral("solar/timeLeft/") + id), true).toBool());
@@ -1538,6 +1540,15 @@ void ApplicationProfiles::cycleRecordingMovingTimeMode()
     emit widgetsChanged();
 }
 
+void ApplicationProfiles::cycleRecordingSpeedMode(const QString &id)
+{
+    if (id != QLatin1String("trip_recording_max_speed") && id != QLatin1String("trip_recording_avg_speed"))
+        return;
+    const auto key = widgetKey(QStringLiteral("recordingSpeedMode/") + id);
+    m_settings.setValue(key, (qBound(0, m_settings.value(key, 0).toInt(), 2) + 1) % 3);
+    emit widgetsChanged();
+}
+
 void ApplicationProfiles::resetWidgets()
 {
     m_settings.remove(widgetKey(QStringLiteral("order")));
@@ -1553,6 +1564,7 @@ void ApplicationProfiles::resetWidgets()
     m_settings.remove(widgetKey(QStringLiteral("zoomMapScale")));
     m_settings.remove(widgetKey(QStringLiteral("recordingSlopeDownhill")));
     m_settings.remove(widgetKey(QStringLiteral("recordingMovingTimeMode")));
+    m_settings.remove(widgetKey(QStringLiteral("recordingSpeedMode")));
     m_settings.remove(widgetKey(QStringLiteral("radiusRulerMode")));
     emit widgetsChanged();
 }

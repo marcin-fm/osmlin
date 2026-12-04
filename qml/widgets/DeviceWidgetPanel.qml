@@ -84,9 +84,9 @@ ColumnLayout {
         case "trip_recording_time":
             return recorder ? recordingDuration(recorder.duration) : "—"
         case "trip_recording_max_speed":
-            return recorder ? UnitFormatter.speed(recorder.maximumSpeed, profiles.speedUnit, false) : "—"
+            return recorder ? UnitFormatter.speed(widget.speedMode === 1 ? recorder.lastDownhillMaximumSpeed : widget.speedMode === 2 ? recorder.lastUphillMaximumSpeed : recorder.maximumSpeed, profiles.speedUnit, false) : "—"
         case "trip_recording_avg_speed":
-            return recorder ? UnitFormatter.speed(recorder.tripAverageSpeed, profiles.speedUnit, false) : "—"
+            return recorder ? UnitFormatter.speed(widget.speedMode === 1 ? recorder.lastDownhillAverageSpeed : widget.speedMode === 2 ? recorder.lastUphillAverageSpeed : recorder.tripAverageSpeed, profiles.speedUnit, false) : "—"
         case "trip_recording_moving_time":
             return recorder ? movingTimeDuration(widget.movingTimeMode === 1 ? recorder.lastDownhillMovingTime
                 : widget.movingTimeMode === 2 ? recorder.lastUphillMovingTime : recorder.movingTime) : "—"
@@ -199,12 +199,13 @@ ColumnLayout {
             readonly property bool isZoom: modelData.id === "dev_zoom_level"
             readonly property bool isRecording: modelData.id === "monitoring" || modelData.id === "trip_recording_time"
             readonly property bool isMovingTime: modelData.id === "trip_recording_moving_time"
+            readonly property bool isSpeed: modelData.id === "trip_recording_max_speed" || modelData.id === "trip_recording_avg_speed"
             readonly property bool isSlope: modelData.id === "trip_recording_slope"
             objectName: "mapWidget-" + modelData.id
             Layout.alignment: Qt.AlignRight
-            text: qsTr("%1 · %2").arg(isMovingTime && modelData.movingTimeMode === 1 ? qsTr("Last downhill moving time") : isMovingTime && modelData.movingTimeMode === 2 ? qsTr("Last uphill moving time") : isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
+            text: qsTr("%1 · %2").arg(isSpeed && modelData.speedMode === 1 ? qsTr("%1 (last downhill)").arg(modelData.label) : isSpeed && modelData.speedMode === 2 ? qsTr("%1 (last uphill)").arg(modelData.label) : isMovingTime && modelData.movingTimeMode === 1 ? qsTr("Last downhill moving time") : isMovingTime && modelData.movingTimeMode === 2 ? qsTr("Last uphill moving time") : isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
             Accessible.name: isBattery && panel.battery?.charging ? qsTr("%1, charging").arg(text) : text
-            Accessible.role: isMemory || isZoom || isRecording || isSlope || isMovingTime ? Accessible.Button : Accessible.StaticText
+            Accessible.role: isMemory || isZoom || isRecording || isSlope || isMovingTime || isSpeed ? Accessible.Button : Accessible.StaticText
             Accessible.onPressAction: {
                 if (isMemory)
                     panel.profiles.cycleMemoryWidgetMode()
@@ -216,9 +217,11 @@ ColumnLayout {
                     panel.profiles.cycleRecordingSlopeMode()
                 else if (isMovingTime)
                     panel.profiles.cycleRecordingMovingTimeMode()
+                else if (isSpeed)
+                    panel.profiles.cycleRecordingSpeedMode(modelData.id)
             }
             TapHandler {
-                enabled: widgetLabel.isMemory || widgetLabel.isZoom || widgetLabel.isRecording || widgetLabel.isSlope || widgetLabel.isMovingTime
+                enabled: widgetLabel.isMemory || widgetLabel.isZoom || widgetLabel.isRecording || widgetLabel.isSlope || widgetLabel.isMovingTime || widgetLabel.isSpeed
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 onTapped: {
                     if (widgetLabel.isMemory)
@@ -229,6 +232,8 @@ ColumnLayout {
                         panel.profiles.cycleRecordingSlopeMode()
                     else if (widgetLabel.isMovingTime)
                         panel.profiles.cycleRecordingMovingTimeMode()
+                    else if (widgetLabel.isSpeed)
+                        panel.profiles.cycleRecordingSpeedMode(widgetLabel.modelData.id)
                     else
                         panel.recordingRequested()
                 }

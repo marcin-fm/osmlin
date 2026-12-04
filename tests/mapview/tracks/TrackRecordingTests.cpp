@@ -201,9 +201,19 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(recorder.descent(), 20.0);
     QVERIFY(recorder.lastUphillSlope() > 0);
     QVERIFY(recorder.lastDownhillSlope() > 0);
+    QCOMPARE(recorder.lastUphillMaximumSpeed(), 2.0);
+    QCOMPARE(recorder.lastDownhillMaximumSpeed(), 2.0);
+    QVERIFY(recorder.lastUphillAverageSpeed() > 0);
+    QVERIFY(recorder.lastDownhillAverageSpeed() > 0);
     QCOMPARE(recorder.lastUphillMovingTime(), 4.0);
     QCOMPARE(recorder.lastDownhillMovingTime(), 4.0);
     QVERIFY(QMetaObject::invokeMethod(recordingDialog, "close"));
+    tap(QStringLiteral("mapWidget-trip_recording_max_speed"));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_max_speed"))->property("text").toString().contains(QStringLiteral("last downhill")));
+    tap(QStringLiteral("mapWidget-trip_recording_avg_speed"));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_avg_speed"))->property("text").toString().contains(QStringLiteral("last downhill")));
+    tap(QStringLiteral("mapWidget-trip_recording_avg_speed"));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_avg_speed"))->property("text").toString().contains(QStringLiteral("last uphill")));
     tap(QStringLiteral("mapWidget-trip_recording_moving_time"));
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("Last downhill moving time")));
     QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("0:04 min")));
@@ -434,6 +444,27 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     }
 
     const auto elevationDatabase = directory.filePath(QStringLiteral("elevation.sqlite"));
+    const auto missingSpeedDatabase = directory.filePath(QStringLiteral("slope-missing-speed.sqlite"));
+    {
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, missingSpeedDatabase, &settings, &profiles);
+        QVERIFY(recorder.setOptions(0, 0, 0, 0));
+        recorder.start();
+        for (int i = 0; i < 5; ++i)
+            source->report(QPointF(0.001 * i, 0), i + 1, 20, -1, 0, 100 + 10 * i);
+        QVERIFY(recorder.lastUphillMaximumSpeed() > 100);
+        source->report(QPointF(0.005, 0), 6, 20, -1, 2, 150);
+        QVERIFY(recorder.lastUphillMaximumSpeed() > 100); // Cached earlier derived maximum.
+    }
+    {
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, missingSpeedDatabase, &settings, &profiles);
+        QVERIFY(recorder.lastUphillMaximumSpeed() > 100);
+        recorder.discard();
+        QCOMPARE(recorder.lastUphillMaximumSpeed(), 0.0);
+    }
     {
         auto *noiseSource = new TestPositionSource;
         MapLocation noiseLocation(noiseSource);
@@ -480,6 +511,9 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
         QVERIFY(elevation.lastDownhillSlope() > 0);
         QCOMPARE(elevation.lastUphillMovingTime(), 5.0);
         QCOMPARE(elevation.lastDownhillMovingTime(), 4.0);
+        QCOMPARE(elevation.lastUphillMaximumSpeed(), 2.0);
+        QCOMPARE(elevation.lastDownhillMaximumSpeed(), 2.0);
+        QVERIFY(elevation.lastUphillAverageSpeed() > 0);
         elevation.discard();
         QCOMPARE(elevation.ascent(), 0.0);
         QCOMPARE(elevation.descent(), 0.0);
