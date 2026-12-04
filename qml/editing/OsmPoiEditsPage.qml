@@ -153,12 +153,17 @@ Kirigami.ScrollablePage {
             visible: text.length > 0
             type: page.edits.publishingId.length ? Kirigami.MessageType.Information : Kirigami.MessageType.Positive
             text: page.edits.publicationStatus
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
         }
         Kirigami.InlineMessage {
+            objectName: "osmPoiPublicationError"
             Layout.fillWidth: true
             visible: page.edits.error.length > 0
             type: Kirigami.MessageType.Error
             text: page.edits.error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         ColumnLayout {
             Layout.fillWidth: true

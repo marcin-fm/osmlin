@@ -496,11 +496,30 @@ void MapViewTest::publishesOsmPoiWithTouch()
     QTRY_COMPARE(item("osmPoiChangesetComment")->property("text").toString(), QStringLiteral("Surveyed the entrance"));
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, QStringLiteral("phone-publish-osm-poi.png"));
+    server.uploadStatus = "403 Forbidden";
     tap("confirmPublishOsmPoi");
-    QTRY_COMPARE(server.requests.size(), 3);
+    QTRY_VERIFY(!edits.error().isEmpty());
+    auto *error = item("osmPoiPublicationError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), edits.error());
+    QVERIFY(!edits.drafts().isEmpty());
+    server.uploadStatus = "200 OK";
+    tap("publishOsmPoiDraft");
+    QTRY_VERIFY(item("osmPoiChangesetComment") && item("osmPoiChangesetComment")->hasActiveFocus());
+    for (const char ch : QByteArray("Surveyed the entrance"))
+        QTest::keyClick(window, ch);
+    tap("confirmPublishOsmPoi");
+    QTRY_COMPARE(server.requests.size(), 5);
     QTRY_VERIFY(edits.drafts().isEmpty());
     QTRY_VERIFY(item("osmPoiPublicationStatus")->height() >= 20);
     QCOMPARE(item("osmPoiPublicationStatus")->property("text").toString(), QStringLiteral("Published to OpenStreetMap."));
+    auto *status = QAccessible::queryAccessibleInterface(item("osmPoiPublicationStatus"));
+    QVERIFY(status);
+    QCOMPARE(status->role(), QAccessible::StaticText);
+    QCOMPARE(status->text(QAccessible::Name), QStringLiteral("Published to OpenStreetMap."));
 #endif
 }
 
