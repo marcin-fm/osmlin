@@ -560,6 +560,14 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QVERIFY(QLineF(map->search()->data(map->search()->index(0), locationRole).toPointF(),
                    expectedCodeLocation).length() < 0.000001);
     QVERIFY(!map->search()->canSearchMore());
+    const QPointF distantReference(-122.084, 37.422);
+    map->search()->setCenter(distantReference);
+    const auto distantResult = CoordinateFormats::recoverShortPlusCode(shortCode, distantReference);
+    QVERIFY(distantResult);
+    QVERIFY(QLineF(map->search()->data(map->search()->index(0), locationRole).toPointF(),
+                   *distantResult).length() < 0.000001);
+    QVERIFY(QLineF(*distantResult, expectedCodeLocation).length() > 1);
+    map->search()->setCenter(reference);
     map->search()->setQuery(QString());
     QVERIFY(!CoordinateFormats::recoverShortPlusCode(QStringLiteral("ABC+DE"), reference));
     const QPointF acrossBoundary(24.0999, 56.9499);
