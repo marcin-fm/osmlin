@@ -1182,6 +1182,70 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(sources.provider(valley));
 }
 
+void MapViewTest::downloadsPluginFeedFont()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile input(QStringLiteral("/usr/share/fonts/urw-base35/URWBookman-Light.otf"));
+    QVERIFY2(input.open(QIODevice::ReadOnly), "The OpenType fixture is required.");
+    const auto good = input.readAll();
+    QByteArray payload = MapDownloadFixtures::archiveBytes("font.otf", good, false);
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            const auto request = socket->readLine();
+            socket->readAll();
+            const auto feed = QByteArrayLiteral(R"({"fonts":[{"file":"font.otf.zip","url":"http://127.0.0.1:)")
+                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/font.zip"}]})");
+            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.font","name":{"":"Fonts"},"regionsJson":[)"
+        R"({"path":"region","name":{"":"Region"},"type":"fonts","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
+        R"("format":"json","items-path":"fonts","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
+        .arg(server.serverPort()).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    MapView map;
+    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
+    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.font"), true), qPrintable(plugins.error()));
+    downloads.setCatalogType(int(MapCatalog::Type::Font));
+    const auto name = QStringLiteral("plugin-%1-font.otf").arg(QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayLiteral("plugin:example.font/region/font.otf.zip"),
+                                 QCryptographicHash::Sha256).toHex().left(24)));
+    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QFile installed(directory.filePath(QStringLiteral("maps/") + name));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), good);
+    installed.close();
+    payload = MapDownloadFixtures::archiveBytes("font.otf", "invalid", false);
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), good);
+    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.font"), false));
+    QVERIFY(QFile::exists(installed.fileName()));
+}
+
 void MapViewTest::downloadsPluginFeedWeather()
 {
     QTemporaryDir directory;
