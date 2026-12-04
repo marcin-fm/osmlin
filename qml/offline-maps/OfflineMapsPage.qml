@@ -88,6 +88,21 @@ Kirigami.ScrollablePage {
         }
 
         QQC.Button {
+            objectName: "downloadRegionBoundaries"
+            visible: !page.downloads.regionBoundariesAvailable
+            enabled: !page.downloads.regionDownloadActive
+            text: page.downloads.regionDownloadActive ? qsTr("Downloading region data…")
+                : qsTr("Download region data")
+            onClicked: page.downloads.downloadRegionBoundaries()
+        }
+        QQC.Label {
+            Layout.fillWidth: true
+            visible: page.downloads.regionDownloadError.length > 0
+            wrapMode: Text.Wrap
+            text: qsTr("Region data download failed: %1").arg(page.downloads.regionDownloadError)
+        }
+
+        QQC.Button {
             objectName: "firstRunBrowseAll"
             visible: page.firstRun && page.nearbyOffer
             text: qsTr("Choose another region")

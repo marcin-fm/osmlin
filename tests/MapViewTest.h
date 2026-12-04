@@ -20,6 +20,7 @@ private slots:
     void firstRunSkip();
     void firstRunOpensInstalledMap();
     void firstRunLocationDeniedAndRetry();
+    void firstRunDownloadsRegionsAndRetries();
     void firstRunWaitsForPositionUpdate();
     void firstRunRestoreNavigation();
     void firstRunContinueKeepsDownload();
