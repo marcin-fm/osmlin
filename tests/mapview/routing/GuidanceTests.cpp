@@ -1250,6 +1250,25 @@ void MapViewTest::speaksNamedRouteTurns()
     QVERIFY(recorded.isEmpty());
     QCOMPARE(speech.size(), 1);
     QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24A")));
+    planner.setKeepInforming(0);
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Continue straight"), 0, 1, QStringLiteral("C")},
+        {{0.003, 0.001}, QStringLiteral("Turn right"), 0, 2, QStringLiteral("TR")}
+    };
+    auto straight = progress;
+    straight.spokenStep = 0;
+    straight.spokenDistance = 10;
+    straight.followingStep = 1;
+    straight.followingDistance = 50;
+    planner.m_announcements.reset();
+    recorded.clear();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto straightCommands = recorded.takeFirst().at(1).toList();
+    QCOMPARE(straightCommands.size(), 3);
+    QCOMPARE(straightCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+    QCOMPARE(straightCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+    QCOMPARE(straightCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
 }
 
 void MapViewTest::speaksRouteWarnings()

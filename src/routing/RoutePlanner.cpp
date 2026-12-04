@@ -2766,6 +2766,8 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
                 return command(QStringLiteral("take_exit"),
                                {turns.value(code), metres, exitString, ok ? number : -1, QVariantMap{}});
             }
+            if (code == QLatin1String("C") && !prepare)
+                return command(QStringLiteral("go_ahead"), {metres, QVariantMap{}});
             if (turns.contains(code))
                 return command(prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn"),
                                {turns.value(code), metres, QVariantMap{}});
