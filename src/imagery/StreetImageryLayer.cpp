@@ -537,6 +537,7 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
         }
         const auto root = document.object();
         const auto entries = root.value(m_provider == PanoramaxProvider ? QStringLiteral("features") : QStringLiteral("data")).toArray();
+        bool truncated = false;
         for (const auto &entry : entries) {
             const auto obj = entry.toObject();
             const auto props = m_provider == PanoramaxProvider ? obj.value(QStringLiteral("properties")).toObject() : obj;
@@ -567,6 +568,10 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             }
             if (picture.id.isEmpty() || picture.id.size() > 128 || !picture.coordinate.isValid() || !picture.capturedAt.isValid())
                 continue;
+            if (m_sequencePictures.size() >= 10000) {
+                truncated = true;
+                break;
+            }
             const QUrl photo(obj.value(QStringLiteral("assets")).toObject().value(QStringLiteral("sd")).toObject().value(QStringLiteral("href")).toString());
             if (photo.scheme() == QStringLiteral("https")
                 || (url.host() == QStringLiteral("127.0.0.1") && photo.scheme() == QStringLiteral("http") && photo.host() == url.host()))
@@ -591,13 +596,14 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
         }
         if (!next.isEmpty() && next.scheme() == m_sequenceEndpoint.scheme()
             && next.host() == m_sequenceEndpoint.host() && next.port() == m_sequenceEndpoint.port()
-            && next.userInfo().isEmpty() && !m_sequencePages.contains(next) && page < 99 && m_sequencePictures.size() < 10000) {
+            && next.userInfo().isEmpty() && !m_sequencePages.contains(next) && page < 99
+            && !truncated && m_sequencePictures.size() < 10000) {
             emit sequenceChanged();
             requestSequencePage(next, page + 1);
             return;
         }
         m_sequenceLoading = false;
-        if (!next.isEmpty() || (m_provider == MapillaryProvider && entries.size() >= 2000))
+        if (truncated || !next.isEmpty() || (m_provider == MapillaryProvider && entries.size() >= 2000))
             m_sequenceError = tr("The sequence could not be loaded completely.");
         emit sequenceChanged();
     });
