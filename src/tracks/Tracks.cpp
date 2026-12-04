@@ -548,6 +548,17 @@ struct TrackAnalysis {
                     first.location = section.first().location;
                     slopeInput.prepend(first);
                 }
+                // Android extrapolates the last elevation pair through a
+                // trailing elevation gap up to the track's total distance.
+                if (timedSlope && slopeInput.size() >= 2
+                    && section.last().distance > slopeInput.last().distance) {
+                    const auto &a = slopeInput.at(slopeInput.size() - 2);
+                    const auto &b = slopeInput.last();
+                    auto last = section.last();
+                    last.elevation = b.elevation + (b.elevation - a.elevation)
+                        * (last.distance - b.distance) / (b.distance - a.distance);
+                    slopeInput.append(last);
+                }
                 const auto slopes = slopeChart(slopeInput, timedSlope ? firstTime.toMSecsSinceEpoch() : 0,
                                                timedSlope ? firstTime.msecsTo(lastTime) : 0);
                 if (!slopes.isEmpty())
