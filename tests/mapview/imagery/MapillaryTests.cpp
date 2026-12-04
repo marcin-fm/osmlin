@@ -128,6 +128,11 @@ void MapViewTest::navigatesLoadedImagerySequence()
                  QStringLiteral("offscreen"));
     QVERIFY(server.requests.contains("/api/images?after=next-page"));
     QVERIFY(layer.sequenceStatus(QStringLiteral("missing")).contains(QStringLiteral("no longer")));
+    const auto requestCount = server.requests.size();
+    layer.retrySequence(first);
+    QTRY_VERIFY(server.requests.size() > requestCount);
+    QTRY_COMPARE(layer.sequenceNeighbor(first, 1).value(QStringLiteral("id")).toString(),
+                 QStringLiteral("offscreen"));
 
     layer.clearCache();
     QTRY_COMPARE(layer.features().pictures.size(), 2);

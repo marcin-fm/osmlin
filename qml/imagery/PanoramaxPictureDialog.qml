@@ -121,7 +121,7 @@ QQC.Dialog {
             objectName: "retryImagerySequence"
             visible: dialog.layer !== null
             text: qsTr("Retry sequence")
-            onClicked: dialog.layer.loadSequence(dialog.picture.id ?? "")
+            onClicked: dialog.layer.retrySequence(dialog.picture.id ?? "")
         }
         RowLayout {
             QQC.Button {

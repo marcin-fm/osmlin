@@ -454,6 +454,12 @@ QString StreetImageryLayer::sequenceStatus(const QString &pictureId) const
                      : tr("No other pictures in this sequence are currently loaded.");
 }
 
+void StreetImageryLayer::retrySequence(const QString &pictureId)
+{
+    m_sequenceId.clear();
+    loadSequence(pictureId);
+}
+
 void StreetImageryLayer::loadSequence(const QString &pictureId)
 {
     const auto details = pictureDetails(pictureId);
