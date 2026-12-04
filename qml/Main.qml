@@ -1533,7 +1533,9 @@ Kirigami.ApplicationWindow {
         id: travelAction
         objectName: "travelGuideAction"
         text: qsTr("Travel guides")
-        icon.name: "help-contents"
+        icon.name: root.globalDrawer.isMenu ? "help-contents" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-travel-dark.svg") : Qt.resolvedUrl("drawer-travel-light.svg")
         visible: root.travelGuide !== null
         onTriggered: root.openTravelGuide()
     }
