@@ -76,6 +76,33 @@ void MapViewTest::browsesHelpWithTouch()
 
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
+    auto *mapPage = item("mainMapPage");
+    QVERIFY(mapPage);
+    QCOMPARE(mapPage->property("title").toString(), QString());
+    auto *compactMenu = item("compactMapMenu");
+    QVERIFY(compactMenu && compactMenu->isVisible());
+    QVERIFY(compactMenu->width() >= 48 && compactMenu->height() >= 48);
+    tap(sceneCenter(compactMenu));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTest::qWait(500);
+    auto *compactSearch = item("compactAction-searchAction");
+    QVERIFY(compactSearch && compactSearch->isVisible());
+    QVERIFY(compactSearch->width() >= 48 && compactSearch->height() >= 48);
+    tap(sceneCenter(compactSearch));
+    QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
+    auto *searchPage = item("searchAddress");
+    while (searchPage && searchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
+        searchPage = searchPage->parentItem();
+    QVERIFY(searchPage && QMetaObject::invokeMethod(searchPage, "closeRequested"));
+    QTRY_VERIFY(compactMenu->isVisible());
+    window->resize(1000, 720);
+    QTRY_VERIFY(!compactMenu->isVisible());
+    QCOMPARE(mapPage->property("title").toString(), QString());
+    saveScreenshot(window, QStringLiteral("desktop-map-chrome.png"));
+    window->resize(390, 720);
+    QTRY_VERIFY(compactMenu->isVisible());
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto originalCenter = map->center();
@@ -97,6 +124,14 @@ void MapViewTest::browsesHelpWithTouch()
     QCOMPARE(map->center(), originalCenter);
     const auto direction = QGuiApplication::layoutDirection();
     QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+    QTRY_VERIFY(compactMenu->isVisible());
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("rtl-map-chrome.png"));
+    tap(sceneCenter(compactMenu));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTest::qWait(500);
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
     QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));

@@ -4659,15 +4659,49 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
     pageStack.initialPage: Kirigami.Page {
         id: page
-
-        title: map.mapSource === MapView.OsmAndHd ? qsTr("OsmAnd HD")
-            : map.mapSource === MapView.LocalRaster ? map.localBaseTitle
-            : map.mapSource === MapView.OnlineRaster ? map.onlineBaseTitle
-            : map.mapName.length ? map.mapName : "osmlin"
+        objectName: "mainMapPage"
+        readonly property bool compactMapChrome: !root.globalDrawer.isMenu
+        title: ""
+        globalToolBarStyle: compactMapChrome ? Kirigami.ApplicationHeaderStyle.None
+                                            : Kirigami.ApplicationHeaderStyle.ToolBar
         padding: 0
         actions: root.profiles?.dashboardEntry === "dashboard"
             ? [dashboardAction, searchAction, routeAction, myPlacesAction, configureMapAction]
             : [searchAction, routeAction, myPlacesAction, configureMapAction]
+
+        RowLayout {
+            objectName: "compactMapActions"
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
+            visible: page.compactMapChrome && root.pageStack.layers.depth === 1
+                     && !placePanel.visible && !routePanel.visible && !root.measuring
+            z: 40
+            QQC.ToolButton {
+                objectName: "compactMapMenu"
+                text: "☰"
+                Accessible.name: qsTr("Menu")
+                Layout.preferredWidth: 48
+                Layout.preferredHeight: 48
+                font.pixelSize: 24
+                background: Rectangle { color: "white"; radius: 4 }
+                onClicked: root.globalDrawer.open()
+            }
+            Repeater {
+                model: page.actions
+                delegate: QQC.ToolButton {
+                    required property var modelData
+                    objectName: "compactAction-" + modelData.objectName
+                    action: modelData
+                    display: QQC.AbstractButton.IconOnly
+                    Accessible.name: modelData.text
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
+                    background: Rectangle { color: "white"; radius: 4 }
+                }
+            }
+        }
 
         PanoramaxPictureDialog {
             id: panoramaxPicture
