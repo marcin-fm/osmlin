@@ -2998,7 +2998,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         id: markersAction
         objectName: "markersAction"
         text: qsTr("Map markers")
-        icon.name: "flag"
+        icon.name: root.globalDrawer.isMenu ? "flag" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-marker-dark.svg") : Qt.resolvedUrl("drawer-marker-light.svg")
         visible: root.markers !== null
         onTriggered: root.pageStack.layers.push(markersPage)
     }
