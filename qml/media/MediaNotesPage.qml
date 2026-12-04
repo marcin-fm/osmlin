@@ -873,6 +873,21 @@ Kirigami.ScrollablePage {
                                         verticalAlignment: Text.AlignVCenter
                                     }
                                     QQC.Label {
+                                        objectName: "mediaNoteDescription-" + noteRow.index
+                                        Layout.fillWidth: true
+                                        visible: !page.mediaNotes.gridView
+                                        readonly property string dateText: noteRow.modelData.created
+                                            ? Qt.formatDate(noteRow.modelData.created, Qt.DefaultLocaleShortDate) : ""
+                                        readonly property string sizeText: noteRow.modelData.size > 0
+                                            ? Qt.locale().formattedDataSize(noteRow.modelData.size) : ""
+                                        text: (page.mediaNotes.sortMode === MediaNotes.SizeAscending
+                                               || page.mediaNotes.sortMode === MediaNotes.SizeDescending
+                                               ? [sizeText, dateText] : [dateText, sizeText])
+                                            .filter(value => value.length > 0).join(" • ")
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                    }
+                                    QQC.Label {
                                         objectName: "mediaNoteAttachment-" + noteRow.index
                                         Layout.fillWidth: true
                                         visible: !!noteRow.attachment
