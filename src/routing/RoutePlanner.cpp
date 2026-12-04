@@ -2657,7 +2657,7 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
 
 void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
 {
-    if (progress.spokenStep < 0)
+    if (progress.spokenStep < 0 || !std::isfinite(progress.spokenDistance) || progress.spokenDistance <= 0)
         return;
     const bool destination = progress.spokenStep == m_route.steps.size();
     const auto *step = destination ? nullptr : &m_route.steps.at(progress.spokenStep);

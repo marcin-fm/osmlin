@@ -1214,6 +1214,16 @@ void MapViewTest::speaksNamedRouteTurns()
     QCOMPARE(speech.count(), 0);
     planner.setKeepInforming(1);
     planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    auto invalidDistance = progress;
+    for (double value : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        invalidDistance.spokenDistance = value;
+        planner.announce(invalidDistance, fix);
+        QCOMPARE(speech.count(), 0);
+    }
+    planner.setVoiceMuted(true);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setVoiceMuted(false);
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 1);
     QVERIFY(speech.takeFirst().first().toString().startsWith(QStringLiteral("Continue for")));
