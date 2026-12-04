@@ -203,6 +203,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show recorded time of day on track charts and retain chart-to-map selection.
     - [ ] Match Android's accumulated-time axis semantics for missing timestamps, clock corrections and segment gaps.
       - [x] Accumulate nonnegative time deltas from the earliest timestamp for fully timed single-segment elevation and speed charts.
+      - [x] Include nonnegative time differences between fully timed general-track segments when gaps are included.
       - [ ] Match Android's separate slope time-span calculation and general-track gap and missing-timestamp behavior.
     - [ ] Complete Android's combined elevation and slope chart alongside the existing metrics.
       - [x] Display elevation and slope together with independent scales and chart-to-map selection.

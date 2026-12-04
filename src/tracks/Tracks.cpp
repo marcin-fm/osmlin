@@ -348,6 +348,8 @@ struct TrackAnalysis {
     double elapsed = 0;
     qint64 chartMillis = 0;
     bool completeChartTimes = true;
+    bool chartIncludeSectionGaps = false;
+    QDateTime previousChartTime;
     qint64 completedSectionMillis = 0;
     double expectedSeconds = 0;
     double minElevation = std::numeric_limits<double>::infinity();
@@ -465,7 +467,11 @@ struct TrackAnalysis {
         // points and general-track gap policy require separate handling.
         if (!point.timestamp.isValid() || point.timestamp.toMSecsSinceEpoch() <= 0)
             completeChartTimes = false;
-        chartMillis += intervalMillis;
+        if (previousTime.isValid())
+            chartMillis += intervalMillis;
+        else if (chartIncludeSectionGaps && previousChartTime.isValid() && point.timestamp.isValid())
+            chartMillis += std::max(qint64(0), previousChartTime.msecsTo(point.timestamp));
+        previousChartTime = point.timestamp;
         const double interval = intervalMillis / 1000.0;
         elapsed += interval;
         double speed = qQNaN();
@@ -535,7 +541,7 @@ struct TrackAnalysis {
                     {QStringLiteral("elapsed"), sample.elapsed}};
                 if (sample.timestamp > 0)
                     value.insert(QStringLiteral("timestamp"), sample.timestamp);
-                if (completeChartTimes && sections.size() == 1 && firstTime.isValid())
+                if (completeChartTimes && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid())
                     value.insert(QStringLiteral("timestamp"), firstTime.toMSecsSinceEpoch() + sample.chartMillis);
                 if (std::isfinite(sample.elevation)) {
                     value.insert(QStringLiteral("value"), sample.elevation);
@@ -559,7 +565,7 @@ struct TrackAnalysis {
             {QStringLiteral("distance"), distance},
             {QStringLiteral("elapsed"), elapsed},
             {QStringLiteral("startTimestamp"), firstTime.isValid() ? firstTime.toMSecsSinceEpoch() : 0},
-            {QStringLiteral("endTimestamp"), completeChartTimes && sections.size() == 1 && firstTime.isValid()
+            {QStringLiteral("endTimestamp"), completeChartTimes && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid()
                  ? firstTime.toMSecsSinceEpoch() + chartMillis : lastTime.isValid() ? lastTime.toMSecsSinceEpoch() : 0},
             {QStringLiteral("elevation"), elevationSections},
             {QStringLiteral("slope"), slopeSections},
@@ -2356,6 +2362,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
                                                  extensions.value(QStringLiteral("split_interval")).toDouble());
     TrackAnalysis analysis;
     analysis.collectSamples = chart || intervals;
+    analysis.chartIncludeSectionGaps = !joinSegments;
     QVariantList choices;
     QVariantList segmentChoices;
     int segmentIndex = 0;
