@@ -28,6 +28,8 @@ private slots:
     void firstRunResumesMapSelection();
     void firstRunNearbyProcessRestart();
     void firstRunManualNavigationCancelsNearby();
+    void firstRunManualAfterNearbyFallback();
+    void nearbyIgnoresRejectedDeviceFixes();
     void firstRunLowSpaceRecovery();
     void storageSettingsRestartWithTouch();
     void migratedStorageReopensLibraries();

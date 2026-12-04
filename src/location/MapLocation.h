@@ -59,7 +59,7 @@ signals:
 
 private:
     void connectSource();
-    void acceptFix(const QGeoPositionInfo &fix);
+    bool acceptFix(const QGeoPositionInfo &fix);
     void displayFix(const QGeoPositionInfo &fix, bool estimated = false, bool updateNavigation = true);
     void setMessage(const QString &message);
 

@@ -21,6 +21,27 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::nearbyIgnoresRejectedDeviceFixes()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    const QSignalSpy updates(&location, &MapLocation::devicePositionUpdated);
+    QVERIFY(location.startUpdates());
+    source->report(QPointF(1, 1), 2);
+    QCOMPARE(updates.size(), 1);
+    source->report(QPointF(2, 2), 1); // Valid but older than the accepted fix.
+    QCOMPARE(updates.size(), 1);
+    location.prepareForSleep(true);
+    source->report(QPointF(3, 3), 3);
+    QCOMPARE(updates.size(), 1);
+    location.prepareForSleep(false);
+    source->report(QPointF(4, 4), 2); // Same timestamp is not fresh after wake.
+    QCOMPARE(updates.size(), 1);
+    source->report(QPointF(5, 5), 3);
+    QCOMPARE(updates.size(), 2);
+    QCOMPARE(qvariant_cast<QGeoCoordinate>(updates.last().at(0)), QGeoCoordinate(5, 5, 35));
+}
+
 void MapViewTest::followsLocationWithTouch()
 {
     auto *source = new TestPositionSource;
