@@ -37,6 +37,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
+#include <QUrlQuery>
 #include <QXmlStreamReader>
 #include <QtConcurrentRun>
 #include <algorithm>
@@ -336,6 +337,31 @@ QVariantMap exportConditions(const PoiConditions &conditions)
 
 // LocationParser normalizes decimal commas and rejects out-of-range points.
 // GeographicLib supplies the DMS, UTM and MGRS decoding used by the native core.
+std::optional<QPointF> parseOsmAndMapLink(const QString &text)
+{
+    const QUrl url(text, QUrl::StrictMode);
+    const auto host = url.host().toLower();
+    if (!url.isValid() || (url.scheme() != u"http" && url.scheme() != u"https")
+        || (host != u"osmand.net" && host != u"www.osmand.net"
+            && host != u"test.osmand.net" && host != u"download.osmand.net")
+        || !url.userInfo().isEmpty() || (url.path() != u"/map" && !url.path().startsWith(u"/map/")))
+        return {};
+    const QUrlQuery query(url);
+    const auto pins = query.allQueryItemValues(QStringLiteral("pin"), QUrl::FullyDecoded);
+    if (pins.size() != 1)
+        return {};
+    const auto coordinates = pins.first().split(u',');
+    if (coordinates.size() != 2)
+        return {};
+    bool latitudeOk = false, longitudeOk = false;
+    const double latitude = coordinates[0].toDouble(&latitudeOk);
+    const double longitude = coordinates[1].toDouble(&longitudeOk);
+    if (!latitudeOk || !longitudeOk || !std::isfinite(latitude) || !std::isfinite(longitude)
+        || std::abs(latitude) > 90 || std::abs(longitude) > 180)
+        return {};
+    return QPointF(longitude, latitude);
+}
+
 std::optional<QPointF> parseLocation(QString query)
 {
     static const QRegularExpression directionMarks(QStringLiteral("[\u200e\u200f\u061c]"));
@@ -351,6 +377,8 @@ std::optional<QPointF> parseLocation(QString query)
         const auto lines = query.split(u'\n');
         for (const auto &line : lines) {
             const auto candidate = line.trimmed();
+            if (const auto point = parseOsmAndMapLink(candidate))
+                return point;
             if (!candidate.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive))
                 continue;
             const auto link = GeoLink::parse(candidate);
@@ -359,6 +387,8 @@ std::optional<QPointF> parseLocation(QString query)
         }
         return std::nullopt;
     }
+    if (const auto point = parseOsmAndMapLink(query))
+        return point;
     if (query.startsWith(QLatin1Char('(')) && query.endsWith(QLatin1Char(')')))
         query = query.sliced(1, query.size() - 2).trimmed();
     if (query.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive)) {

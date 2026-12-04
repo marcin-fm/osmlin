@@ -106,6 +106,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show alternate names and related offline articles where supplied by the data.
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
+    - [x] Find coordinates in an OsmAnd map pin link, including in a pasted multiline message.
     - [x] Find a valid geo URI on its own line in a pasted multiline message.
     - [x] Decode padded full Plus Codes as the center of their represented area.
     - [x] Decode eight-digit full Plus Codes ending at the separator.
