@@ -1527,7 +1527,13 @@ void MapSearch::leaveAddress()
 
 void MapSearch::setCenter(const QPointF &center)
 {
+    if (m_center == center)
+        return;
     m_center = center;
+    if (!m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
+        && (m_addressMode == Everywhere || m_addressMode == Address)
+        && CoordinateFormats::recoverShortPlusCode(m_query, m_center))
+        queueSearch();
 }
 
 void MapSearch::setFavorites(Favorites *favorites)
