@@ -2,6 +2,8 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
 <context><name>Main</name>
+<message><source>On foot</source><translation>Zu Fuß</translation></message>
+<message><source>Type: %1</source><translation>Typ: %1</translation></message>
 <message><source>Search</source><translation>Suchen</translation></message>
 <message><source>Configure map</source><translation>Karte konfigurieren</translation></message>
 <message><source>Open navigation view</source><translation>Navigationsansicht öffnen</translation></message>

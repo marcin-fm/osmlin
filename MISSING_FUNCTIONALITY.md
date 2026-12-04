@@ -402,6 +402,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Show profile icons in the expanded list, including a legible selected icon.
       - [ ] Match profile list subtitles, including other built-in, derived, custom and plugin profiles.
         - [x] Show subtitles for Browse map, Driving, Cycling and Public transport in the expanded profile list.
+        - [x] Show the Walking profile's localized “On foot” subtitle.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [x] Complete dashboard card configuration and links to their owning screens.

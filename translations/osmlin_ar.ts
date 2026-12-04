@@ -2,6 +2,8 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ar">
 <context><name>Main</name>
+<message><source>On foot</source><translation>سيرا على الأقدام</translation></message>
+<message><source>Type: %1</source><translation>النوع:%1</translation></message>
 <message><source>Search</source><translation>بحث</translation></message>
 <message><source>Configure map</source><translation>ضبط الخريطة</translation></message>
 <message><source>Open navigation view</source><translation>فتح عرض الملاحة</translation></message>
