@@ -111,7 +111,9 @@ struct TurnTiming {
     {
         const int distance = int(std::max(12.0, defaultSpeed * std::min(std::sqrt(defaultSpeed * 3.6), 8.0))
                                  * factor);
-        return std::max(12.0, speed / defaultSpeed * distance);
+        if (speed < defaultSpeed)
+            return std::max(12.0, speed / defaultSpeed * distance);
+        return std::max(double(distance), speed / defaultSpeed * distance);
     }
 
     double defaultSpeed;

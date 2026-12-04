@@ -880,6 +880,11 @@ void MapViewTest::timesSpokenManeuvers()
     QCOMPARE(voice.update(0, 100, 12.5, car, false, 1.5), Prompt::Now);
     voice.reset();
     QVERIFY(voice.update(0, 100, 12.5, car, false, 0.5) != Prompt::Now);
+    voice.reset();
+    QCOMPARE(voice.update(0, 10, 1.11, pedestrian, false, 0.5), Prompt::None);
+    QCOMPARE(voice.update(0, 6, 1.11, pedestrian, false, 0.5), Prompt::Now);
+    voice.reset();
+    QCOMPARE(voice.update(0, 10, 0.5, pedestrian, false, 0.5), Prompt::Now);
 }
 
 void MapViewTest::measuresDistanceToFollowingTurn()
@@ -1092,6 +1097,22 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
 void MapViewTest::speaksNamedRouteTurns()
 {
     RoutePlanner planner;
+    planner.setProfile(QStringLiteral("pedestrian"));
+    planner.setArrivalDistance(RoutePlanner::ArrivalLate);
+    auto turnProgress = RouteProgress::Update{};
+    turnProgress.spokenStep = 0;
+    turnProgress.spokenDistance = 10;
+    planner.m_route.steps = {{{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL")}};
+    QSignalSpy timingSpeech(&planner, &RoutePlanner::speak);
+    QGeoPositionInfo walkingFix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    walkingFix.setAttribute(QGeoPositionInfo::GroundSpeed, 1.11);
+    planner.announce(turnProgress, walkingFix);
+    QVERIFY(timingSpeech.isEmpty());
+    turnProgress.spokenDistance = 6;
+    planner.announce(turnProgress, walkingFix);
+    QCOMPARE(timingSpeech.size(), 1);
+    planner.setProfile(QStringLiteral("car"));
+    planner.m_announcements.reset();
     planner.m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
     planner.m_route.steps = {
         {{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
