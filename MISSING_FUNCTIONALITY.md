@@ -62,6 +62,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
     - [x] Defer non-terminal tunnel-span warnings until the current route node reaches the entrance.
     - [x] Warn on approach to a terminal tunnel and suppress stale warnings after its start node.
+    - [x] Speak only the first eligible road alarm per update, marking other simultaneously eligible alarms announced.
   - [x] Restore navigation across restart.
     - [x] Resume a saved destination using its saved routing profile once a position fix is available.
     - [x] Restore the selected GPX and its guidance state in supported cases.

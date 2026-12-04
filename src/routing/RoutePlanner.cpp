@@ -2798,8 +2798,13 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
                         .distanceTo({previous.y(), previous.x()}) <= shortRadius)
                     continue;
             }
-            m_recentAlarms.insert(alarm.type, {alarm.first, timestamp});
         }
+        // WaypointHelper marks all eligible alarms announced, then dispatches
+        // only the first approach alarm in this location update.
+        if (!messages.isEmpty())
+            continue;
+        if (shortWarning)
+            m_recentAlarms.insert(alarm.type, {alarm.first, timestamp});
         messages.append(tr("Attention: %1.").arg(RouteProvider::alarmName(alarm.type)));
         QString type;
         switch (alarm.type) {
