@@ -99,10 +99,14 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 
 - [ ] **Complete map configuration** — Android [configure map](../OsmAnd/OsmAnd/src/net/osmand/plus/configmap/); osmlin [ConfigureMapPage](qml/map/ConfigureMapPage.qml), [MapRenderAttributes](src/map/MapRenderAttributes.cpp).
   - [ ] Finish Android-style preview and Apply/Cancel behavior for map appearance settings.
+    - [x] Preview map mode and apply or cancel the selection.
+    - [x] Preview map style, magnification and text scale and apply or cancel the selection.
     - [x] Restore terrain palette, opacity and zoom limits when canceling a preview.
+  - [ ] Match Android's appearance and layout of the configuration previews and controls (visual parity).
   - [ ] Complete terrain appearance.
     - [x] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
+    - [ ] Adjust hillshade sun angle and azimuth as in Android.
   - [ ] Fill remaining route, POI, transport and map-detail layer controls.
     - [x] Select POIs displayed by custom filters and toggle their rendered labels per profile.
     - [x] Hide transport layers without discarding the selected stops and transport settings.
@@ -128,16 +132,19 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
     - [x] Install and manage downloadable terrain, raster, font, and star resources.
     - [x] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
-    - [ ] Support backing up and restoring GPX tracks with their linked markers; currently backup refuses to move a linked track.
+    - [ ] Back up and restore GPX tracks together with their linked markers, including collision and recovery handling; backup currently refuses to move a linked track.
     - [x] Install and manage regional forecast packages, including safe replacement of an open forecast.
     - [ ] Complete recorded navigation prompts.
       - [x] Install recorded-voice packages, persist the selected provider, and play supported single-turn prompts.
       - [x] Play recorded prompts for consecutive turns, roundabouts, arrivals, and supported alerts.
       - [ ] Complete exit-specific recorded prompts and remaining Android maneuver and alert coverage.
-    - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid.
+    - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid; this requires a positioning backend that exposes the altitude datum.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
+    - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer, including navigation, coordinates, markers and solar widgets.
+    - [ ] Add intermediate-destination distance and time, map-center altitude, relative and magnetic bearing, and maximum-speed widgets.
+    - [ ] Add trip-recording ascent, descent, slope, maximum and average speed, and moving-time widgets.
   - [x] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [x] Add remaining map style, orientation and layer actions.
