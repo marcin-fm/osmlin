@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 #include "MapMarkers.h"
+#include "LinkedGpxArchive.h"
 #include "settings/UnitFormatter.h"
 #include "Favorites.h"
 #include "tracks/Tracks.h"
@@ -58,7 +59,7 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
 {
     if (m_favorites) {
         connect(m_favorites, &Favorites::locationsChanged, this, [this] {
-            if (!m_changingHistory) {
+            if (!m_changingHistory && !m_refreshingLocalOperations) {
                 auto groups = m_favoriteGroups;
                 const auto changes = m_favorites->markerGroupChanges();
                 for (int i = qMin(m_favoriteGroupRevision, int(changes.size())); i < changes.size(); ++i) {
@@ -85,15 +86,19 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
     }
     if (m_tracks) {
         connect(m_tracks, &Tracks::visibilityChanged, this, [this] {
+            if (m_refreshingLocalOperations)
+                return;
             if (!m_trackGroups.isEmpty())
                 apply(synchronizedMarkers(m_favoriteGroups, m_trackGroups));
             emit waypointTracksChanged();
         });
         connect(m_tracks, &Tracks::waypointsChanged, this, [this] {
-            if (!m_changingHistory)
+            if (!m_changingHistory && !m_refreshingLocalOperations)
                 apply(synchronizedMarkers(m_favoriteGroups, m_trackGroups));
         });
         connect(m_tracks, &Tracks::tracksRelocated, this, [this](const QMap<QString, QString> &paths) {
+            if (m_refreshingLocalOperations)
+                return;
             auto groups = m_trackGroups;
             for (auto path = paths.cbegin(); path != paths.cend(); ++path) {
                 if (groups.contains(path.key()))
@@ -104,6 +109,8 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
             emit waypointTracksChanged();
         });
         connect(m_tracks, &Tracks::trackRemoved, this, [this](const QString &fileName) {
+            if (m_refreshingLocalOperations)
+                return;
             if (m_trackGroups.contains(fileName)) {
                 auto groups = m_trackGroups;
                 groups.remove(fileName);
@@ -113,7 +120,7 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
         });
     }
 
-    if (!recoverHistoryChange()) {
+    if (!LinkedGpxArchive::recover(path) || !recoverHistoryChange()) {
         m_loadFailed = true;
         return;
     }
@@ -122,6 +129,12 @@ MapMarkers::MapMarkers(const QString &path, Favorites *favorites, Tracks *tracks
         return;
     const auto document = file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()) : QJsonDocument();
     const auto root = document.object();
+    if (root.contains(QStringLiteral("archivedTracks")) && !root.value(QStringLiteral("archivedTracks")).isObject()) {
+        m_loadFailed = true;
+        fail(tr("Could not read saved map markers."));
+        return;
+    }
+    m_archivedTracks = root.value(QStringLiteral("archivedTracks")).toObject();
     const auto entries = document.isArray() ? QJsonValue(document.array()) : root.value(QStringLiteral("markers"));
     if (entries.isArray()) {
         for (const auto &value : root.value(QStringLiteral("favoriteGroups")).toArray()) {
@@ -545,7 +558,7 @@ bool MapMarkers::undoMoveToHistory()
 
 bool MapMarkers::saveHistoryChange(QList<Marker> markers, const QList<Marker> &changed, qint64 visitedAt)
 {
-    if (m_loadFailed || m_changingHistory)
+    if (m_loadFailed || m_changingHistory || QFileInfo::exists(m_path + QStringLiteral(".gpx-journal")))
         return false;
     // The marker store is the commit point. Until it contains this journal's
     // transaction ID, recovery restores the linked sources to their old state.
@@ -861,7 +874,7 @@ bool MapMarkers::save(QList<Marker> markers)
 
 bool MapMarkers::save(QList<Marker> markers, const QStringList &groups, const TrackGroups &trackGroups)
 {
-    if (m_loadFailed)
+    if (m_loadFailed || QFileInfo::exists(m_path + QStringLiteral(".gpx-journal")))
         return false;
     if (!QDir().mkpath(QFileInfo(m_path).absolutePath()))
         return fail(tr("Could not create the map markers directory."));
@@ -899,6 +912,7 @@ bool MapMarkers::save(QList<Marker> markers, const QStringList &groups, const Tr
         {QStringLiteral("favoriteGroups"), QJsonArray::fromStringList(groups)},
         {QStringLiteral("favoriteGroupRevision"), m_favorites ? int(m_favorites->markerGroupChanges().size()) : m_favoriteGroupRevision},
         {QStringLiteral("trackGroups"), tracks},
+        {QStringLiteral("archivedTracks"), m_archivedTracks},
         {QStringLiteral("historyTransaction"), m_historyTransaction},
         {QStringLiteral("historyUndo"), QJsonObject{{QStringLiteral("position"), m_lastHistoryPosition},
                                                      {QStringLiteral("ids"), undoIds}}}}).toJson();
@@ -919,6 +933,36 @@ bool MapMarkers::save(QList<Marker> markers, const QStringList &groups, const Tr
         emit errorChanged();
     }
     return true;
+}
+
+void MapMarkers::reloadAfterGpxMove()
+{
+    MapMarkers reloaded(m_path, m_favorites, m_tracks);
+    if (reloaded.m_loadFailed) {
+        m_refreshingLocalOperations = false;
+        m_loadFailed = true;
+        fail(tr("Could not read saved map markers."));
+        return;
+    }
+    const bool groupsChanged = m_favoriteGroups != reloaded.m_favoriteGroups;
+    m_favoriteGroups = reloaded.m_favoriteGroups;
+    m_trackGroups = reloaded.m_trackGroups;
+    m_archivedTracks = reloaded.m_archivedTracks;
+    m_favoriteGroupRevision = reloaded.m_favoriteGroupRevision;
+    m_lastHistoryMove = reloaded.m_lastHistoryMove;
+    m_lastHistoryPosition = reloaded.m_lastHistoryPosition;
+    m_loadFailed = false;
+    m_refreshingLocalOperations = false;
+    apply(reloaded.m_markers);
+    if (groupsChanged)
+        emit favoriteGroupsChanged();
+    emit waypointTracksChanged();
+    emit historyMoveChanged();
+}
+
+void MapMarkers::beginLocalOperationsRefresh()
+{
+    m_refreshingLocalOperations = true;
 }
 
 void MapMarkers::apply(QList<Marker> markers)

@@ -24,6 +24,9 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QInputMethodEvent>
 #include <QLocale>
 #include <QProcess>
@@ -1188,15 +1191,17 @@ void MapViewTest::protectsLinkedDownloadedTrackWithTouch()
     tap(QStringLiteral("localMapsTab"));
     QTRY_VERIFY(downloads.activity().isEmpty());
     tap(QStringLiteral("backupRestoreMapButton"));
-    QTRY_VERIFY(!downloads.error().isEmpty());
-    QFile input(track);
+    QTRY_VERIFY(!QFileInfo::exists(track));
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QFile input(directory.filePath(QStringLiteral("maps/backup/test.gpx")));
     QVERIFY(input.open(QIODevice::ReadOnly));
     QCOMPARE(input.readAll(), gpx);
     QFile markerFile(directory.filePath(QStringLiteral("markers.json")));
     QVERIFY(markerFile.open(QIODevice::ReadOnly));
-    QCOMPARE(markerFile.readAll(), markers);
+    const auto archived = QJsonDocument::fromJson(markerFile.readAll()).object();
+    QVERIFY(archived.value(QStringLiteral("archivedTracks")).toObject().contains(QStringLiteral("test.gpx")));
     QTest::qWait(500);
-    saveScreenshot(window, QStringLiteral("phone-linked-track-backup-refused.png"));
+    saveScreenshot(window, QStringLiteral("phone-linked-track-backup.png"));
     delete window;
     QCoreApplication::processEvents();
 }

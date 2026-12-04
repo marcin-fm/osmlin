@@ -2,6 +2,7 @@
 
 #include "offline-maps/MapDownloads.h"
 #include "fixtures/MapDownloadFixtures.h"
+#include "places/LinkedGpxArchive.h"
 
 #include <QDateTime>
 #include <QBuffer>
@@ -40,6 +41,7 @@ private slots:
     void managesRasterCatalog();
     void managesElevationCatalog();
     void managesGpxCatalog();
+    void linkedGpxArchiveTransaction();
     void managesWeatherCatalog();
     void managesRecordedVoiceCatalog();
     void managesTravelResources();
@@ -236,14 +238,16 @@ void MapDownloadsTest::managesGpxCatalog()
     const QByteArray linked("{\"markers\":[{\"trackFile\":\"test.gpx\"}],\"trackGroups\":{\"test.gpx\":[\"test\"]}}");
     QVERIFY(writeFile(markers, linked));
     downloads.changeLocalMap(QStringLiteral("test.gpx"), false, MapDownloads::Backup);
-    QVERIFY(!downloads.error().isEmpty());
-    QVERIFY(QFileInfo::exists(installed));
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(!QFileInfo::exists(installed));
     MapDownloads linkedReopened(maps, QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(source));
-    linkedReopened.changeLocalMap(QStringLiteral("test.gpx"), false, MapDownloads::Backup);
-    QVERIFY(!linkedReopened.error().isEmpty());
+    linkedReopened.changeLocalMap(QStringLiteral("test.gpx"), true, MapDownloads::Restore);
+    QVERIFY2(linkedReopened.error().isEmpty(), qPrintable(linkedReopened.error()));
     QFile markerFile(markers);
     QVERIFY(markerFile.open(QIODevice::ReadOnly));
-    QCOMPARE(markerFile.readAll(), linked);
+    const auto restoredMarkers = QJsonDocument::fromJson(markerFile.readAll()).object();
+    QCOMPARE(restoredMarkers.value(QStringLiteral("markers")).toArray().size(), 1);
+    QVERIFY(restoredMarkers.value(QStringLiteral("trackGroups")).toObject().contains(QStringLiteral("test.gpx")));
     markerFile.close();
     QVERIFY(QFile::remove(markers));
     QVERIFY(writeFile(markers, QByteArrayLiteral("{\"trackGroups\": []}")));
@@ -283,6 +287,79 @@ void MapDownloadsTest::initTestCase()
     const auto directory = QFile::encodeName(QCoreApplication::applicationDirPath() + QStringLiteral("/resources/proj"));
     const char *searchPaths[] = {directory.constData(), nullptr};
     OSRSetPROJSearchPaths(searchPaths);
+}
+
+void MapDownloadsTest::linkedGpxArchiveTransaction()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto store = directory.filePath(QStringLiteral("markers.json"));
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("tracks"))));
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("maps/backup"))));
+    const auto active = directory.filePath(QStringLiteral("tracks/active.gpx"));
+    const auto archived = directory.filePath(QStringLiteral("maps/backup/active.gpx"));
+    const auto name = QStringLiteral("active.gpx");
+    const QJsonObject marker{{QStringLiteral("trackFile"), name}, {QStringLiteral("id"), QStringLiteral("identity")},
+                             {QStringLiteral("passed"), true}, {QStringLiteral("visitedAt"), 123}};
+    const QJsonObject standalone{{QStringLiteral("id"), QStringLiteral("other")}};
+    const QJsonObject initial{{QStringLiteral("markers"), QJsonArray{standalone, marker}},
+                              {QStringLiteral("trackGroups"), QJsonObject{{name, QJsonArray{QStringLiteral("group")}}}}};
+    QVERIFY(writeFile(active, "original"));
+    QVERIFY(writeFile(store, QJsonDocument(initial).toJson()));
+    QString error;
+    QVERIFY(writeFile(archived, "collision"));
+    QVERIFY(!LinkedGpxArchive::operate(store, name, active, archived, 0, &error));
+    QJsonObject state;
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QCOMPARE(state, initial);
+    QVERIFY(QFile::remove(archived));
+    QVERIFY(LinkedGpxArchive::operate(store, name, active, archived, 0, &error));
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QCOMPARE(state.value(QStringLiteral("markers")).toArray(), QJsonArray{standalone});
+    QVERIFY(!state.value(QStringLiteral("trackGroups")).toObject().contains(name));
+    QVERIFY(writeFile(active, "new download"));
+    QVERIFY(!LinkedGpxArchive::operate(store, name, archived, active, 1, &error));
+    QVERIFY(QFile::remove(active));
+    QVERIFY(writeFile(archived, "changed"));
+    QVERIFY(!LinkedGpxArchive::operate(store, name, archived, active, 1, &error));
+    QVERIFY(writeFile(archived, "original"));
+    QVERIFY(LinkedGpxArchive::operate(store, name, archived, active, 1, &error));
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QCOMPARE(state.value(QStringLiteral("markers")).toArray(), (QJsonArray{standalone, marker}));
+    QCOMPARE(state.value(QStringLiteral("trackGroups")).toObject(), initial.value(QStringLiteral("trackGroups")).toObject());
+    QVERIFY(LinkedGpxArchive::operate(store, name, active, archived, 0, &error));
+    QVERIFY(LinkedGpxArchive::operate(store, name, archived, {}, 2, &error));
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QVERIFY(state.value(QStringLiteral("archivedTracks")).toObject().isEmpty());
+    QVERIFY(writeFile(active, "new download"));
+    QVERIFY(LinkedGpxArchive::operate(store, name, active, archived, 0, &error));
+    QVERIFY(LinkedGpxArchive::operate(store, name, archived, active, 1, &error));
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QCOMPARE(state.value(QStringLiteral("markers")).toArray(), QJsonArray{standalone});
+    const auto journal = store + QStringLiteral(".gpx-journal");
+    const QJsonObject before = state;
+    auto after = before;
+    after.insert(QStringLiteral("probe"), true);
+    const auto writeJournal = [&] {
+        return writeFile(journal, QJsonDocument(QJsonObject{
+            {QStringLiteral("source"), active}, {QStringLiteral("destination"), archived},
+            {QStringLiteral("hash"), QString::fromLatin1(LinkedGpxArchive::digest(active))},
+            {QStringLiteral("before"), before}, {QStringLiteral("after"), after}}).toJson());
+    };
+    QVERIFY(writeJournal());
+    QVERIFY(LinkedGpxArchive::recover(store));
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QCOMPARE(state, before);
+    QVERIFY(writeJournal());
+    QVERIFY(QFile::rename(active, archived));
+    QVERIFY(LinkedGpxArchive::recover(store));
+    QVERIFY(LinkedGpxArchive::read(store, &state));
+    QCOMPARE(state, after);
+    QVERIFY(QFile::rename(archived, active));
+    QVERIFY(writeFile(journal, "{broken"));
+    QVERIFY(!LinkedGpxArchive::recover(store));
+    QVERIFY(QFile::remove(journal));
 }
 
 void MapDownloadsTest::managesElevationCatalog()

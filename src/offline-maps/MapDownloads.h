@@ -151,6 +151,8 @@ signals:
     void mapInstalled(const QUrl &file);
     void transferFinished(const QString &error);
     void mapRemoved(const QUrl &file);
+    void gpxMetadataChanged();
+    void localOperationsRefreshing();
     void dueLiveUpdatesFinished();
     void meteredDownloadConfirmationRequested();
 
@@ -180,7 +182,7 @@ private:
     qint64 liveDataTimestamp(const QString &baseMap, const QString &region) const;
     static bool validLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
     QString applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation);
-    void publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation);
+    void publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation, bool gpxChanged);
     LiveUpdateSchedule::Preferences livePreferences(const QString &key) const;
     LiveUpdateSchedule::Check readLiveSchedule(const QString &key) const;
     void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);

@@ -2,6 +2,7 @@
 
 #include "MapDownloads.h"
 #include "NetworkConnection.h"
+#include "places/LinkedGpxArchive.h"
 
 #include <QDebug>
 #include <QDir>
@@ -1107,7 +1108,7 @@ void MapDownloads::changeLocalMap(const QString &name, bool backedUp, LocalOpera
         QList<QUrl> changedActiveMaps;
         if (operation == Restore || !backedUp)
             changedActiveMaps.append(QUrl::fromLocalFile(localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)})));
-        publishLocalOperations(changedActiveMaps, operation);
+        publishLocalOperations(changedActiveMaps, operation, MapCatalog::fileType(name) == MapCatalog::Type::Gpx);
     }
     emit stateChanged();
 }
@@ -1129,13 +1130,17 @@ bool MapDownloads::validLocalOperation(const QString &name, bool backedUp, Local
 QString MapDownloads::applyLocalOperation(const QString &name, bool backedUp, LocalOperation operation)
 {
     const QDir directory(m_directory);
+    if (MapCatalog::fileType(name) == MapCatalog::Type::Gpx
+        && (QFileInfo::exists(directory.filePath(QStringLiteral("../markers.json.gpx-journal")))
+            || QFileInfo(directory.filePath(QStringLiteral("../markers.json.gpx-journal"))).isSymLink()))
+        return tr("Could not recover linked map markers; the track was not changed.");
     if (!backedUp && m_localOperationGuard) {
         const auto path = localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)});
         const auto error = m_localOperationGuard(QUrl::fromLocalFile(path));
         if (!error.isEmpty())
             return error;
     }
-    if (!backedUp && MapCatalog::fileType(name) == MapCatalog::Type::Gpx) {
+    if (!backedUp && operation == Delete && MapCatalog::fileType(name) == MapCatalog::Type::Gpx) {
         QFile markers(directory.filePath(QStringLiteral("../markers.json")));
         if (markers.exists()) {
             if (!markers.open(QIODevice::ReadOnly))
@@ -1171,6 +1176,32 @@ QString MapDownloads::applyLocalOperation(const QString &name, bool backedUp, Lo
         return tr("Could not create the map backup folder.");
     if (operation == Restore && !QDir().mkpath(QFileInfo(activePath).absolutePath()))
         return tr("Could not create the resource directory.");
+    if (MapCatalog::fileType(name) == MapCatalog::Type::Gpx
+        && (operation != Delete || backedUp)) {
+        if (QFileInfo::exists(directory.filePath(QStringLiteral("../markers.json.history-journal"))))
+            return tr("Could not check linked map markers; the track was not changed.");
+        QString error;
+        const auto store = directory.filePath(QStringLiteral("../markers.json"));
+        if (!LinkedGpxArchive::operate(store, name, file.fileName(),
+                                       operation == Delete ? QString() : destination,
+                                       operation == Backup ? 0 : operation == Restore ? 1 : 2, &error)) {
+            if (QFileInfo::exists(store + QStringLiteral(".gpx-journal"))
+                && !QFileInfo::exists(file.fileName())) {
+                if (!LinkedGpxArchive::recover(store)) {
+                    emit gpxMetadataChanged();
+                    return error;
+                }
+                emit localOperationsRefreshing();
+                if (operation == Restore)
+                    emit mapInstalled(QUrl::fromLocalFile(activePath));
+                else if (!backedUp)
+                    emit mapRemoved(QUrl::fromLocalFile(activePath));
+                emit gpxMetadataChanged();
+            }
+            return error;
+        }
+        return {};
+    }
     if (!(operation == Delete ? file.remove() : file.rename(destination)))
         return file.errorString();
     return {};
@@ -1188,15 +1219,19 @@ void MapDownloads::setWeatherReplacementHooks(std::function<StagedValidator(cons
     m_finishWeatherReplacement = std::move(finish);
 }
 
-void MapDownloads::publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation)
+void MapDownloads::publishLocalOperations(const QList<QUrl> &changedActiveMaps, LocalOperation operation, bool gpxChanged)
 {
     checkInstalledMaps();
+    if (gpxChanged)
+        emit localOperationsRefreshing();
     for (const auto &url : changedActiveMaps) {
         if (operation == Restore)
             emit mapInstalled(url);
         else
             emit mapRemoved(url);
     }
+    if (gpxChanged)
+        emit gpxMetadataChanged();
     refreshLiveMaps();
 }
 
@@ -1205,6 +1240,7 @@ QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperat
     QVariantList failures;
     QVariantList succeeded;
     QList<QUrl> changedActiveMaps;
+    bool gpxChanged = false;
     const QDir directory(m_directory);
     for (const auto &item : items) {
         const auto map = item.toMap();
@@ -1218,6 +1254,7 @@ QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperat
         else
             error = applyLocalOperation(name, backedUp, operation);
         if (error.isEmpty()) {
+            gpxChanged |= MapCatalog::fileType(name) == MapCatalog::Type::Gpx;
             succeeded.append(item);
             if (operation == Restore || !backedUp)
                 changedActiveMaps.append(QUrl::fromLocalFile(localPath({{}, {}, name, 0, 0, 0, MapCatalog::fileType(name)})));
@@ -1229,7 +1266,7 @@ QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperat
     }
     if (!succeeded.isEmpty()) {
         m_error.clear();
-        publishLocalOperations(changedActiveMaps, operation);
+        publishLocalOperations(changedActiveMaps, operation, gpxChanged);
         emit stateChanged();
     }
     return {{QStringLiteral("succeeded"), succeeded}, {QStringLiteral("failures"), failures}};
@@ -1616,6 +1653,12 @@ void MapDownloads::updateAll()
 void MapDownloads::startDownload(const MapCatalog::Entry &entry)
 {
     m_cancelled = false;
+    if (entry.type == MapCatalog::Type::Gpx
+        && QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("../markers.json.gpx-journal")))) {
+        m_installing = entry;
+        finishDownload(tr("A linked track operation needs recovery before downloading."));
+        return;
+    }
     if (entry.type == MapCatalog::Type::Gpx && QFileInfo::exists(localPath(entry))) {
         m_installing = entry;
         finishDownload(tr("A track already has this name. Move or rename it before downloading."));
