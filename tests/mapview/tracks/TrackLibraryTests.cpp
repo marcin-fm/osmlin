@@ -1784,13 +1784,41 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
              QStringLiteral("routeInfo_roadClass"));
     QCOMPARE(typesReopened.appearance(typesReopened.rowForFile("Trips/River.gpx")).value("coloring").toString(),
              QStringLiteral("routeInfo_smoothness"));
+    trigger("selectTracksAction");
+    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+    tap(sceneCenter(item("selectAllTracks")));
+    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
+    tap(sceneCenter(item("setSelectedTrackAppearance")));
+    QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring")));
+    QTRY_VERIFY(item("batchTrackColoring-routeInfo_tracktype") && item("batchTrackColoring-routeInfo_tracktype")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring-routeInfo_tracktype")));
+    QTRY_COMPARE(item("batchTrackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_tracktype"));
+    saveScreenshot(window, QStringLiteral("phone-batch-track-firmness.png"));
+    auto *firmScroll = item("batchTrackAppearanceScroll");
+    QVERIFY(firmScroll);
+    auto *firmFlick = firmScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(firmFlick);
+    firmFlick->setProperty("contentY", firmFlick->property("contentHeight").toReal() - firmFlick->height());
+    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
+    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
+                 QStringLiteral("routeInfo_tracktype"));
+    Tracks firmReopened(directory.filePath("tracks"));
+    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
+        const auto appearance = firmReopened.appearance(firmReopened.rowForFile(file));
+        QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_tracktype"));
+        QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
+    }
     QVERIFY(QFile::remove(directory.filePath("tracks/selection.ini")));
     QVERIFY(QDir().mkdir(directory.filePath("tracks/selection.ini")));
     QVERIFY(!tracks.setBatchAppearance({"River.gpx", "Trips/River.gpx"}, {{"coloring", "routeInfo_surface"}}));
     QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(),
-             QStringLiteral("routeInfo_roadClass"));
+             QStringLiteral("routeInfo_tracktype"));
     QCOMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("coloring").toString(),
-             QStringLiteral("routeInfo_smoothness"));
+             QStringLiteral("routeInfo_tracktype"));
 }
 
 void MapViewTest::persistsTrackVisibilitySelection()
