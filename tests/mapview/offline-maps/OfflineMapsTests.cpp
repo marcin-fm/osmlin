@@ -205,11 +205,13 @@ void MapViewTest::firstRunRestoreNavigation()
     PlaceBackup backup(favorites, tracks);
     QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
     CloudBackup cloud(settings, QUrl("http://127.0.0.1:1/"));
+    StorageLocation storage(settings, directory.path());
     auto *source = new TestPositionSource;
     MapLocation location(source);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
                                  {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
                                  {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
                                  {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)},
                                  {QStringLiteral("firstRun"), true},
@@ -239,6 +241,19 @@ void MapViewTest::firstRunRestoreNavigation()
     QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(file() && file()->isVisible());
     QVERIFY(window->property("firstRun").toBool());
+    locate = sceneItem(window->contentItem(), "firstRunLocation");
+    QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
+    QVERIFY(window->property("firstRunLocating").toBool());
+    auto *storageButton = sceneItem(window->contentItem(), "firstRunStorage");
+    QVERIFY(storageButton && storageButton->isVisible());
+    tap(storageButton);
+    auto *storagePage = window->findChild<QObject *>("storageLocationPage");
+    QTRY_VERIFY(storagePage);
+    QVERIFY(!window->property("firstRunLocating").toBool());
+    source->report(QPointF(4.0, 48.0), 3);
+    QVERIFY(!sceneItem(window->contentItem(), "skipFirstRunDownload"));
+    QVERIFY(QMetaObject::invokeMethod(storagePage, "closeRequested"));
+    QTRY_VERIFY(file() && file()->isVisible());
     locate = sceneItem(window->contentItem(), "firstRunLocation");
     QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
     QVERIFY(window->property("firstRunLocating").toBool());
