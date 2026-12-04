@@ -31,7 +31,7 @@ Open the Flatpak installer:
 Or run:
 
 ```sh
-flatpak install --user https://marcin-fm.github.io/osmlin/osmlin.flatpakref
+flatpak install https://marcin-fm.github.io/osmlin/osmlin.flatpakref
 ```
 
 See the [Flatpak guide](packaging/flatpak/README.md) or
