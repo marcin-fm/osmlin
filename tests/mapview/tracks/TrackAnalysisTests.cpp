@@ -111,6 +111,19 @@ void MapViewTest::analyzesTrackSections()
     QCOMPARE(recorded.first().toMap().value(QStringLiteral("value")).toDouble(), 3.5);
     QVERIFY(!slope.at(0).toList().isEmpty());
 
+    QVERIFY(import(QStringLiteral("trailing-missing"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.002"><ele>3</ele></trkpt>
+        </trkseg></trk>)"));
+    const auto trailing = tracks.chart(tracks.rowForFile(QStringLiteral("trailing-missing.gpx")));
+    const auto trailingPoints = trailing.value(QStringLiteral("elevation")).toList().first().toList();
+    QCOMPARE(trailingPoints.last().toMap().value(QStringLiteral("timestamp")).toLongLong(),
+             trailingPoints.at(1).toMap().value(QStringLiteral("timestamp")).toLongLong());
+    QCOMPARE(trailing.value(QStringLiteral("endTimestamp")).toLongLong(),
+             trailingPoints.last().toMap().value(QStringLiteral("timestamp")).toLongLong());
+
     QVERIFY(import(QStringLiteral("clock"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-11-30T23:59:00Z</time></trkpt>
@@ -555,6 +568,31 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());
     auto *plot = item("trackChartPlot");
+    QFile trailingFile(directory.filePath(QStringLiteral("trailing.gpx")));
+    QVERIFY(trailingFile.open(QIODevice::WriteOnly));
+    const QByteArray trailingGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
+      <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+      <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+      <trkpt lat="0" lon="0.002"><ele>3</ele></trkpt>
+      </trkseg></trk></gpx>)";
+    QCOMPARE(trailingFile.write(trailingGpx), trailingGpx.size());
+    trailingFile.close();
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(trailingFile.fileName())));
+    auto *analysisPage = item("trackAnalysisPage");
+    const auto savedAnalysis = analysisPage->property("analysis");
+    QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("trailing.gpx")))));
+    tap(sceneCenter(item("trackChartTimeOfDay")));
+    QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("timestamp"));
+    tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() * 0.1)).toPoint());
+    QTRY_VERIFY(item("showTrackChartPoint")->isEnabled());
+    const auto trailingTime = QDateTime::fromString(QStringLiteral("2026-12-01T01:01:00Z"), Qt::ISODate).toLocalTime();
+    QVERIFY(item("trackChartSelection")->property("text").toString().contains(
+        QLocale().toString(trailingTime.time(), QLocale::LongFormat)));
+    QVERIFY(item("trackChartSelection")->property("text").toString().contains(QStringLiteral("3 m")));
+    saveScreenshot(window, QStringLiteral("track-analysis-trailing-missing.png"));
+    QVERIFY(analysisPage->setProperty("analysis", savedAnalysis));
+    tap(sceneCenter(item("trackChartDistance")));
+    QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("distance"));
     QFile segmentsFile(directory.filePath(QStringLiteral("segments.gpx")));
     QVERIFY(segmentsFile.open(QIODevice::WriteOnly));
     const QByteArray segmentsGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk>
@@ -566,8 +604,6 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QCOMPARE(segmentsFile.write(segmentsGpx), segmentsGpx.size());
     segmentsFile.close();
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(segmentsFile.fileName())));
-    auto *analysisPage = item("trackAnalysisPage");
-    const auto savedAnalysis = analysisPage->property("analysis");
     QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("segments.gpx")))));
     tap(sceneCenter(item("trackChartTimeOfDay")));
     QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("timestamp"));
