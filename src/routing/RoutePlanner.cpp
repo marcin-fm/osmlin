@@ -1300,6 +1300,7 @@ void RoutePlanner::setVoiceProvider(const QString &provider)
         return;
     if (provider == voiceProvider())
         return;
+    m_announcements.clearPendingSpeedWarning();
     m_voiceProviders.insert(autoFollowProfile(), provider);
     if (m_settings)
         m_settings->setValue(QStringLiteral("navigation/voiceProvider/") + autoFollowProfile(), provider);
