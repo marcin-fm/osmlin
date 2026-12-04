@@ -149,6 +149,28 @@ void MapViewTest::analyzesTrackSections()
         QCOMPARE(trailingSlope.at(i).toMap().value(QStringLiteral("elapsed")).toDouble(), offset / 1000.0);
     }
 
+    QVERIFY(import(QStringLiteral("resumed-time"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.002"><ele>3</ele></trkpt>
+            <trkpt lat="0" lon="0.003"><ele>4</ele><time>2026-12-01T01:10:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.004"><ele>5</ele><time>2026-12-01T01:12:00Z</time></trkpt>
+        </trkseg></trk>)"));
+    const auto resumed = tracks.chart(tracks.rowForFile(QStringLiteral("resumed-time.gpx")));
+    const auto resumedPoints = resumed.value(QStringLiteral("elevation")).toList().first().toList();
+    const auto resumedOrigin = resumed.value(QStringLiteral("startTimestamp")).toLongLong();
+    QCOMPARE(resumedPoints.size(), 5);
+    QCOMPARE(resumedPoints.at(1).toMap().value(QStringLiteral("timestamp")).toLongLong(), resumedOrigin + 60000);
+    QVERIFY(!resumedPoints.at(2).toMap().contains(QStringLiteral("timestamp")));
+    QCOMPARE(resumedPoints.at(3).toMap().value(QStringLiteral("timestamp")).toLongLong(), resumedOrigin + 60000);
+    QCOMPARE(resumedPoints.at(4).toMap().value(QStringLiteral("timestamp")).toLongLong(), resumedOrigin + 180000);
+    QCOMPARE(resumed.value(QStringLiteral("endTimestamp")).toLongLong(), resumedOrigin + 180000);
+    const auto resumedSpeeds = resumed.value(QStringLiteral("speed")).toList();
+    QCOMPARE(resumedSpeeds.size(), 2);
+    QCOMPARE(resumedSpeeds.last().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(),
+             resumedOrigin + 180000);
+
     QVERIFY(import(QStringLiteral("clock"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-11-30T23:59:00Z</time></trkpt>
@@ -684,7 +706,7 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     tap(sceneCenter(item("trackChartTimeOfDay")));
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
     QVERIFY(show->isEnabled());
-    const auto selectedTime = QDateTime::fromString(QStringLiteral("2026-11-30T12:01:00Z"), Qt::ISODate).toLocalTime();
+    const auto selectedTime = QDateTime::fromString(QStringLiteral("2026-11-30T12:00:30Z"), Qt::ISODate).toLocalTime();
     QVERIFY(item("trackChartSelection")->property("text").toString().contains(
         QLocale().toString(selectedTime.time(), QLocale::LongFormat)));
     saveScreenshot(window, QStringLiteral("track-analysis-time-of-day.png"));

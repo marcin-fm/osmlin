@@ -558,7 +558,11 @@ struct TrackAnalysis {
                     {QStringLiteral("elapsed"), sample.elapsed}};
                 if (sample.timestamp > 0)
                     value.insert(QStringLiteral("timestamp"), sample.timestamp);
-                if ((completeChartTimes || (sections.size() == 1 && !chartTimeAfterMissing))
+                // A missing point followed by a timed point has no reliable
+                // time coordinate. Break the line there, but resume using
+                // only known adjacent deltas rather than Android's epoch delta.
+                if ((completeChartTimes || (sections.size() == 1
+                                             && (!chartTimeAfterMissing || sample.timestamp > 0)))
                     && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid())
                     value.insert(QStringLiteral("timestamp"), firstTime.toMSecsSinceEpoch() + sample.chartMillis);
                 if (std::isfinite(sample.elevation)) {
@@ -584,7 +588,7 @@ struct TrackAnalysis {
             {QStringLiteral("distance"), distance},
             {QStringLiteral("elapsed"), elapsed},
             {QStringLiteral("startTimestamp"), firstTime.isValid() ? firstTime.toMSecsSinceEpoch() : 0},
-            {QStringLiteral("endTimestamp"), (completeChartTimes || (sections.size() == 1 && !chartTimeAfterMissing))
+            {QStringLiteral("endTimestamp"), (completeChartTimes || sections.size() == 1)
                  && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid()
                  ? firstTime.toMSecsSinceEpoch() + chartMillis : lastTime.isValid() ? lastTime.toMSecsSinceEpoch() : 0},
             {QStringLiteral("elevation"), elevationSections},
