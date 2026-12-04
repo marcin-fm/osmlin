@@ -233,6 +233,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 
 - [ ] **Extend custom plugins** — Android [custom plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/custom/); osmlin [PluginPackages](src/plugins/PluginPackages.cpp).
   - [ ] Support additional package item types, including currently unsupported POI filter and online map source variants.
+    - [x] Apply English Android open-now and open-24/7 tokens in plugin POI filters alongside their name and category restrictions.
+    - [ ] Support other Android POI filter tokens, including localized opening-hours and additional-attribute predicates.
   - [ ] Complete dynamic download-feed field mappings.
     - [x] Map JSON feed fields, including nested objects, and retain static entries when a feed fails.
     - [ ] Support remaining Android download item and field variants beyond the catalog types accepted by osmlin.
