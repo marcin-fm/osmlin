@@ -691,6 +691,18 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
     QTest::qWait(1000); // Let the inline message's reveal animation finish.
     saveScreenshot(window, QStringLiteral("phone-media-partial-delete.png"));
+    auto *back = window->findChild<QObject *>(QStringLiteral("mediaNotesBackAction"));
+    QVERIFY(back);
+    QCOMPARE(back->property("text").toString(), QStringLiteral("Cancel selection"));
+    // The kiosk capture is 720x1280 at scale 1.5: the toolbar action
+    // spans approximately x=470..620, y=0..70 physical pixels.
+    const QPoint toolbarPoint(window->width() * 3 / 4, 24);
+    QTest::touchEvent(window, touch).press(0, toolbarPoint, window);
+    QTest::touchEvent(window, touch).release(0, toolbarPoint, window);
+    QTRY_VERIFY(!item("deleteMediaSelection") || !item("deleteMediaSelection")->isVisible());
+    QCOMPARE(back->property("text").toString(), QStringLiteral("Back to map"));
+    QVERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-media-selection-back.png"));
 }
 
 void MapViewTest::opensMediaNotePinWithTouch()
