@@ -2797,7 +2797,7 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
             if (code == QLatin1String("TU") || code == QLatin1String("TRU"))
                 return command(prepare ? QStringLiteral("prepare_make_ut") : QStringLiteral("make_ut"),
                                {metres, QVariantMap{}});
-            if (code.startsWith(QLatin1String("RNDB"))) {
+            if (code.startsWith(QLatin1String("RNDB")) || code.startsWith(QLatin1String("RNLB"))) {
                 bool ok = false;
                 const int exit = code.mid(4).toInt(&ok);
                 if (ok && exit > 0)
@@ -2927,7 +2927,8 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         const bool shortWarning = alarm.type == AlarmType::TrafficCalming || alarm.type == AlarmType::Hazard;
         const bool roundaboutPedestrian = alarm.type == AlarmType::PedestrianCrossing && index > 0
             && progress.immediateStep >= 0 && progress.immediateStep < m_route.steps.size()
-            && m_route.steps.at(progress.immediateStep).turn.startsWith(QLatin1String("RNDB"));
+            && (m_route.steps.at(progress.immediateStep).turn.startsWith(QLatin1String("RNDB"))
+                || m_route.steps.at(progress.immediateStep).turn.startsWith(QLatin1String("RNLB")));
         if ((shortWarning || roundaboutPedestrian) && distance > shortRadius)
             continue;
         m_seenAlarms.insert(index);

@@ -1278,6 +1278,13 @@ void MapViewTest::speaksNamedRouteTurns()
     const auto roundabout = recorded.takeFirst().at(1).toList().first().toMap();
     QCOMPARE(roundabout.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
     QCOMPARE(roundabout.value(QStringLiteral("args")).toList().at(2).toInt(), 3);
+    planner.m_route.steps[0].turn = QStringLiteral("RNLB2");
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto leftRoundabout = recorded.takeFirst().at(1).toList().first().toMap();
+    QCOMPARE(leftRoundabout.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+    QCOMPARE(leftRoundabout.value(QStringLiteral("args")).toList().at(2).toInt(), 2);
     planner.m_route.steps[0].turn = QStringLiteral("RNDB");
     planner.m_announcements.reset();
     planner.announce(straight, fix);
@@ -1440,7 +1447,7 @@ void MapViewTest::speaksRouteWarnings()
     RoutePlanner roundabout;
     roundabout.m_route.points = {{0, 0}, {0.0001, 0}, {0.001, 0}, {0.003, 0}};
     roundabout.m_route.steps = {{{0.003, 0}, QStringLiteral("Roundabout"), 0, 3,
-                                QStringLiteral("RNDB1")}};
+                                QStringLiteral("RNLB1")}};
     roundabout.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
                                  {RouteProvider::AlarmType::PedestrianCrossing, 2, 2}};
     roundabout.m_state = RoutePlanner::Ready;
