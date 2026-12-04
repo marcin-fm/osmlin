@@ -65,6 +65,7 @@ private:
         QStringList renderingPaths;
         QStringList rasterPaths;
         QStringList tileDatabasePaths;
+        QStringList activeTileFiles;
         QJsonArray rasterItems;
         QStringList routingPaths;
         QStringList poiPaths;
