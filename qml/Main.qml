@@ -2527,7 +2527,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         objectName: "offlineMapsAction"
 
         text: qsTr("Offline maps")
-        icon.name: "folder-download"
+        icon.name: root.globalDrawer.isMenu ? "folder-download" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-download-dark.svg") : Qt.resolvedUrl("drawer-download-light.svg")
         visible: root.downloads !== null
         onTriggered: {
             root.downloads.openBrowser()
