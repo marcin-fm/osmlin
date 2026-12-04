@@ -10,6 +10,7 @@
 #include "LocalRasterSource.h"
 #include "OnlineRasterSources.h"
 #include "astronomy/SunriseSunset.h"
+#include "tracks/RouteInfoClassifier.h"
 
 #include <QCoreApplication>
 #include <QBuffer>
@@ -1428,7 +1429,7 @@ private:
     void addLine(const std::shared_ptr<OsmAnd::VectorLinesCollection> &collection,
                  const QList<QPointF> &path, quint32 fill, quint32 outline, double width, int order,
                  bool dashed = false, const QList<quint32> &colors = {}, bool arrows = false,
-                 const Tracks::Segment *track = nullptr)
+                 const Tracks::Segment *track = nullptr, bool solidColors = false)
     {
         QList<OsmAnd::PointI> points;
         points.reserve(path.size());
@@ -1465,7 +1466,7 @@ private:
             QList<OsmAnd::FColorARGB> mapping;
             for (const auto color : colors)
                 mapping.append(OsmAnd::FColorARGB(color));
-            builder.setColorizationMapping(mapping).setColorizationScheme(1);
+            builder.setColorizationMapping(mapping).setColorizationScheme(solidColors ? 2 : 1);
         }
         if (track && !track->visualization.isEmpty()) {
             QList<float> heights;
@@ -1632,13 +1633,55 @@ private:
         m_trackEndpoints = std::make_shared<OsmAnd::MapMarkersCollection>();
         int order = -50000;
         QHash<QString, QPair<quint32, float>> styles;
+        const auto fallbackStyle = m_styles->getResolvedStyleByName(QStringLiteral("default"));
+        QHash<QString, QString> renderSettings;
+        for (const auto &option : m_renderOptions)
+            renderSettings.insert(option, QStringLiteral("true"));
+        if (m_style)
+            MapRenderAttributes::apply(renderSettings, *m_style, m_renderAttributes);
         for (const auto &segment : std::as_const(m_tracks)) {
             auto style = styles.constFind(segment.width);
             if (style == styles.cend())
                 style = styles.insert(segment.width, trackStyle(segment.width, zoom));
             const auto [color, width] = style.value();
+            auto colors = segment.colors;
+            bool solidColors = false;
+            if (!segment.routeInfoAttribute.isEmpty() && !segment.routeInfo.isEmpty()
+                && segment.originalIndices.size() == segment.points.size()) {
+                QList<quint32> routeColors;
+                bool complete = true;
+                for (qsizetype i = 0; i + 1 < segment.originalIndices.size(); ++i) {
+                    const int first = segment.originalIndices.at(i);
+                    const int last = segment.originalIndices.at(i + 1);
+                    const RouteInfoRange *matched = nullptr;
+                    for (const auto &range : segment.routeInfo) {
+                        if (range.firstEdge <= first && range.endEdge >= last) {
+                            matched = &range;
+                            break;
+                        }
+                    }
+                    if (!matched) {
+                        complete = false;
+                        break;
+                    }
+                    const auto value = RouteInfoClassifier::classify(m_style, fallbackStyle,
+                        segment.routeInfoAttribute, matched->tags, m_night, renderSettings);
+                    if (!value) {
+                        complete = false;
+                        break;
+                    }
+                    // Android's ColorPalette.LIGHT_GREY is used per road when
+                    // the matched route-info attribute has no color.
+                    routeColors.append(value->color ? value->color : 0xffc8c8c8);
+                }
+                if (complete && !routeColors.isEmpty()) {
+                    routeColors.append(routeColors.last());
+                    colors = routeColors;
+                    solidColors = true;
+                }
+            }
             addLine(m_trackLines, segment.points, segment.color ? segment.color : color, 0, width, order++,
-                    false, segment.colors, segment.showArrows, &segment);
+                    false, colors, segment.showArrows, &segment, solidColors);
             if (!segment.points.isEmpty()) {
                 for (const bool start : {true, false}) {
                     if (!(start ? segment.start : segment.finish))
