@@ -15,6 +15,7 @@ public:
                                       const QString &profile, double arrivalFactor = 1.0);
     static QString spokenStreet(const QString &ref, const QString &name, const QString &language);
     bool speedingWarningDue(qint64 timestamp);
+    void clearPendingSpeedWarning();
     void resetSpeedWarning();
     bool recalculationDue(qint64 timestamp, bool againstMovement);
     void observeRouteFollowing(qint64 timestamp, bool following);

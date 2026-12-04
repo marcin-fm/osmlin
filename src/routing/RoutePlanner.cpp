@@ -1444,6 +1444,7 @@ void RoutePlanner::setSpeedLimitTolerance(double value)
     value = std::clamp(value, minimumSpeedLimitTolerance(), maximumSpeedLimitTolerance());
     if (qFuzzyCompare(value + 1, speedLimitTolerance() + 1))
         return;
+    m_announcements.clearPendingSpeedWarning();
     m_speedLimitTolerances.insert(autoFollowProfile(), value);
     if (m_settings)
         m_settings->setValue(QStringLiteral("navigation/speedLimitTolerance/") + autoFollowProfile(), value);
