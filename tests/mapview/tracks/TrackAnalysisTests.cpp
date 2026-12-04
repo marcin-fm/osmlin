@@ -192,17 +192,53 @@ void MapViewTest::analyzesTrackSections()
     QVERIFY(!clockSlope.first().toList().at(1).toMap().contains(QStringLiteral("timestamp")));
     QVERIFY(clockSlope.last().toList().first().toMap().contains(QStringLiteral("timestamp")));
     QCOMPARE(firstClock.at(2).toMap().value(QStringLiteral("timestamp")).toLongLong()
-                 - firstClock.at(0).toMap().value(QStringLiteral("timestamp")).toLongLong(), 120000);
+                 - firstClock.at(0).toMap().value(QStringLiteral("timestamp")).toLongLong(), 0);
     const auto secondClock = clockSections.last().toList();
     QCOMPARE(secondClock.first().toMap().value(QStringLiteral("timestamp")).toLongLong()
                  - firstClock.last().toMap().value(QStringLiteral("timestamp")).toLongLong(), 3540000);
     QCOMPARE(clock.value(QStringLiteral("endTimestamp")).toLongLong()
-                 - clock.value(QStringLiteral("startTimestamp")).toLongLong(), 3720000);
+                 - clock.value(QStringLiteral("startTimestamp")).toLongLong(), 3600000);
     const auto clockChoices = tracks.overview(clockRow).value(QStringLiteral("segmentChoices")).toList();
     QCOMPARE(clockChoices.size(), 2);
     const auto clockSegment = tracks.segmentChart(clockRow, clockChoices.last().toMap());
     QCOMPARE(clockSegment.value(QStringLiteral("endTimestamp")).toLongLong()
                  - clockSegment.value(QStringLiteral("startTimestamp")).toLongLong(), 60000);
+
+    QVERIFY(import(QStringLiteral("boundary-missing"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.002"><ele>3</ele></trkpt>
+        </trkseg><trkseg>
+            <trkpt lat="0" lon="0.003"><ele>4</ele><time>2026-12-01T01:10:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.004"><ele>5</ele><time>2026-12-01T01:12:00Z</time></trkpt>
+        </trkseg><trkseg>
+            <trkpt lat="0" lon="0.005"><ele>6</ele><time>2026-12-01T01:15:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.006"><ele>7</ele><time>2026-12-01T01:16:00Z</time></trkpt>
+        </trkseg></trk>)"));
+    const int boundaryRow = tracks.rowForFile(QStringLiteral("boundary-missing.gpx"));
+    const auto checkBoundary = [&tracks, boundaryRow](bool joined) {
+        const auto chart = tracks.chart(boundaryRow);
+        const auto sections = chart.value(QStringLiteral("elevation")).toList();
+        QCOMPARE(sections.size(), joined ? 1 : 3);
+        QVariantList points;
+        for (const auto &section : sections)
+            points.append(section.toList());
+        QCOMPARE(points.size(), 7);
+        const auto origin = chart.value(QStringLiteral("startTimestamp")).toLongLong();
+        const QList<qint64> offsets{0, 60000, -1, 60000, 180000, 360000, 420000};
+        for (qsizetype i = 0; i < offsets.size(); ++i) {
+            const auto point = points.at(i).toMap();
+            if (offsets.at(i) < 0)
+                QVERIFY(!point.contains(QStringLiteral("timestamp")));
+            else
+                QCOMPARE(point.value(QStringLiteral("timestamp")).toLongLong(), origin + offsets.at(i));
+        }
+        QCOMPARE(chart.value(QStringLiteral("endTimestamp")).toLongLong(), origin + 420000);
+    };
+    checkBoundary(false);
+    QVERIFY(tracks.setJoinSegments(boundaryRow, true));
+    checkBoundary(true);
 
     QVERIFY(import(QStringLiteral("timed-segments"), R"(
         <trk><trkseg>
