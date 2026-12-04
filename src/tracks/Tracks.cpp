@@ -1459,7 +1459,8 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
         }
         int segmentIndex = 0;
         for (auto segment : track.segments) {
-            const auto importedRouteInfo = track.appearance.value(QStringLiteral("unsupportedColoring")).toString();
+            const auto importedRouteInfo = track.appearance.value(QStringLiteral("coloring"),
+                track.appearance.value(QStringLiteral("unsupportedColoring"))).toString();
             if (importedRouteInfo.startsWith(QStringLiteral("route_info_")))
                 segment.routeInfoAttribute = QStringLiteral("routeInfo_") + importedRouteInfo.mid(11);
             else if (importedRouteInfo.startsWith(QStringLiteral("routeInfo_")))
@@ -2274,7 +2275,8 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
     const auto coloring = changes.value(QStringLiteral("coloring")).toString();
     if ((!color.isEmpty() && !QColor::isValidColorName(color))
         || !isValidWidth(width) || (!coloring.isEmpty() && coloring != QStringLiteral("speed")
-                                    && coloring != QStringLiteral("elevation"))) {
+                                     && coloring != QStringLiteral("elevation")
+                                     && coloring != QStringLiteral("routeInfo_surface"))) {
         setError(tr("Choose a supported track appearance."));
         return false;
     }
@@ -2430,7 +2432,8 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     if (!importedPalette.isEmpty())
         result.appearance.insert(QStringLiteral("gradientPalette"), importedPalette);
     const auto importedColoring = extensions.value(QStringLiteral("coloring_type")).toString();
-    if (importedColoring == QStringLiteral("speed") || importedColoring == QStringLiteral("altitude"))
+    if (importedColoring == QStringLiteral("speed") || importedColoring == QStringLiteral("altitude")
+        || importedColoring == QStringLiteral("routeInfo_surface"))
         result.appearance.insert(QStringLiteral("coloring"), importedColoring == QStringLiteral("altitude")
                                  ? QStringLiteral("elevation") : importedColoring);
     else if (importedColoring.startsWith(QStringLiteral("route_info_"))

@@ -330,7 +330,8 @@ Kirigami.ScrollablePage {
                 model: [
                     { name: qsTr("Solid color"), value: "" },
                     { name: qsTr("Speed"), value: "speed" },
-                    { name: qsTr("Elevation"), value: "elevation" }
+                    { name: qsTr("Elevation"), value: "elevation" },
+                    { name: qsTr("Surface"), value: "routeInfo_surface" }
                 ]
                 onActivated: {
                     appearanceDialog.coloringChanged = true

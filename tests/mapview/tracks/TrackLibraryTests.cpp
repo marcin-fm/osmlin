@@ -312,6 +312,75 @@ void MapViewTest::rendersImportedRouteInfo()
     saveScreenshot(window, QStringLiteral("track-route-info.png"));
 }
 
+void MapViewTest::selectsRouteSurfaceWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><trk><trkseg><trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/>
+      <extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1"/><osmand:segment startTrkptIdx="1" length="2" types="0,2"/></osmand:route>
+      <osmand:types><osmand:type t="highway" v="path"/><osmand:type t="surface" v="gravel"/><osmand:type t="surface" v="asphalt"/></osmand:types></extensions></trkseg></trk></gpx>)";
+    QVERIFY(QDir().mkpath(directory.filePath("tracks")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("tracks/route.gpx"), gpx));
+    Tracks tracks(directory.filePath("tracks"));
+    const int row = tracks.rowForFile("route.gpx");
+    QVERIFY(row >= 0);
+    tracks.setShown(row, true);
+    QVERIFY(!tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_nonexistent"}}));
+    QVERIFY(tracks.appearance(row).value("coloring").toString().isEmpty());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+        window->showMaximized();
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [&](const QPoint &position) {
+        QVERIFY(QRect(QPoint(), window->size()).contains(position));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    waitForLayers(window);
+    tap(item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint());
+    QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
+    waitForLayers(window);
+    tap(sceneCenter(item("trackAppearance")));
+    QTRY_VERIFY(item("trackColoring") && item("trackColoring")->isVisible());
+    tap(sceneCenter(item("trackColoring")));
+    QTRY_VERIFY(item("trackColoring-routeInfo_surface") && item("trackColoring-routeInfo_surface")->isVisible());
+    tap(sceneCenter(item("trackColoring-routeInfo_surface")));
+    QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_surface"));
+    saveScreenshot(window, QStringLiteral("track-route-surface-choice.png"));
+    auto *scroll = item("trackAppearanceScroll");
+    QVERIFY(scroll);
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick);
+    flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+    QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
+    tap(sceneCenter(item("saveTrackAppearance")));
+    QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
+    Tracks reopened(directory.filePath("tracks"));
+    QCOMPARE(reopened.appearance(reopened.rowForFile("route.gpx")).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
+    QCOMPARE(reopened.visibleSegments().first().routeInfoAttribute, QStringLiteral("routeInfo_surface"));
+    QVERIFY(QFile::remove(directory.filePath("tracks/selection.ini")));
+    QVERIFY(QDir().mkdir(directory.filePath("tracks/selection.ini")));
+    QVERIFY(!tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "speed"}}));
+    QCOMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
+    QVERIFY(!tracks.error().isEmpty());
+}
+
 void MapViewTest::colorsTracksByElevationWithTouch()
 {
     const QTemporaryDir directory;
