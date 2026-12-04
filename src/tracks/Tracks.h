@@ -153,6 +153,7 @@ public:
     Q_INVOKABLE bool setSplitOptions(int row, const QString &type, double interval);
     Q_INVOKABLE bool setJoinSegments(int row, bool joined);
     Q_INVOKABLE QVariantMap appearance(int row) const;
+    Q_INVOKABLE QVariantList gradientPalettes(const QString &coloring) const;
     Q_INVOKABLE bool setAppearance(int row, const QString &color, const QString &width);
     Q_INVOKABLE bool setGradientAppearance(int row, const QString &color, const QString &width, const QString &coloring);
     Q_INVOKABLE bool setBatchAppearance(const QStringList &files, const QVariantMap &changes);

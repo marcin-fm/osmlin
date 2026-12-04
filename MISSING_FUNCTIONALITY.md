@@ -197,6 +197,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Complete Android track appearance options and batch operations not already available.
     - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
     - [ ] Add Android gradient palette selection and route-info coloring to individual and batch track appearance.
+      - [x] Select an installed elevation gradient palette for an individual track, render it on the map, and retain it after reopening.
       - [x] Warn about imported route-info coloring and retain it when changing other track appearance settings.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
