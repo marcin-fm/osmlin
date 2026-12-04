@@ -282,6 +282,23 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     waitForLayers(window);
     QTRY_VERIFY(item(QStringLiteral("mapWidget-plain_time"))
                 && item(QStringLiteral("mapWidget-plain_time"))->isVisible());
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-average_speed"))
+                && item(QStringLiteral("mapWidget-average_speed"))->isVisible());
+    QTRY_VERIFY(item(QStringLiteral("mapCompass")) && item(QStringLiteral("mapCompass"))->isVisible());
+    auto *compass = item(QStringLiteral("mapCompass"));
+    auto *leftWidget = item(QStringLiteral("mapWidget-average_speed"));
+    auto *mapPage = item(QStringLiteral("mainMapPage"));
+    QVERIFY(mapPage && mapPage->property("compactMapChrome").toBool());
+    QTRY_VERIFY(leftWidget->mapToScene(QPointF(0, 0)).y()
+                >= compass->mapToScene(QPointF(0, compass->height())).y());
+    auto *placePanel = item(QStringLiteral("placePanel"));
+    QVERIFY(placePanel && placePanel->setProperty("opened", true));
+    QTRY_VERIFY(placePanel->isVisible());
+    QTRY_VERIFY(!leftWidget->isVisible());
+    QVERIFY(placePanel->setProperty("opened", false));
+    QTRY_VERIFY(leftWidget->isVisible());
+    QTRY_VERIFY(leftWidget->mapToScene(QPointF(0, 0)).y()
+                >= compass->mapToScene(QPointF(0, compass->height())).y());
     QTRY_VERIFY(item(QStringLiteral("mapWidget-plain_time"))->property("text").toString().contains(u':'));
     QTRY_VERIFY(item(QStringLiteral("mapWidget-battery")));
     QTRY_VERIFY(item(QStringLiteral("mapWidget-max_speed")));
