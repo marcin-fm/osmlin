@@ -931,7 +931,7 @@ bool RoutePlanner::restoreAvoidedRoads(const QJsonArray &items, QStringList &uns
 
 void RoutePlanner::setRoutingSwitch(const QString &id, bool enabled)
 {
-    if (m_guiding)
+    if (m_guiding || m_guidancePaused)
         return;
     const auto &options = availableParameters();
     const auto option = std::find_if(options.cbegin(), options.cend(),
@@ -954,7 +954,7 @@ void RoutePlanner::setRoutingSwitch(const QString &id, bool enabled)
 
 void RoutePlanner::setRoutingChoice(const QString &group, const QString &id)
 {
-    if (m_guiding || group.isEmpty())
+    if (m_guiding || m_guidancePaused || group.isEmpty())
         return;
     const auto &parameters = availableParameters();
     const auto numeric = std::find_if(parameters.cbegin(), parameters.cend(), [&group](const auto &entry) {
@@ -1004,7 +1004,7 @@ void RoutePlanner::setRoutingChoice(const QString &group, const QString &id)
 
 void RoutePlanner::setRoutingDimension(const QString &id, double value)
 {
-    if (m_guiding || !std::isfinite(value) || value < 0)
+    if (m_guiding || m_guidancePaused || !std::isfinite(value) || value < 0)
         return;
     const auto &parameters = availableParameters();
     const auto option = std::find_if(parameters.cbegin(), parameters.cend(),

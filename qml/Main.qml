@@ -4352,6 +4352,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     id: control
                     required property var modelData
                     width: optionsPage.availableWidth
+                    enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                     sourceComponent: modelData.kind === "switch" ? switchControl
                         : modelData.kind === "choice" ? choiceControl : dimensionControl
 
