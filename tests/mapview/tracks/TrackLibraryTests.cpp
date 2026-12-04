@@ -1424,6 +1424,14 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QVERIFY2(chooseFolderAction("newTrackFolderAction"), "newTrackFolderAction");
     QTRY_VERIFY(item("trackFolderName") && item("trackFolderName")->isVisible());
     tap("trackFolderName");
+    item("trackFolderName")->setProperty("text", QStringLiteral("../invalid"));
+    tap("saveTrackFolder");
+    auto *folderError = item("trackFolderError");
+    QTRY_VERIFY(folderError && folderError->isVisible());
+    auto *accessibleFolderError = QAccessible::queryAccessibleInterface(folderError);
+    QVERIFY(accessibleFolderError);
+    QCOMPARE(accessibleFolderError->role(), QAccessible::AlertMessage);
+    QVERIFY(!accessibleFolderError->text(QAccessible::Name).isEmpty());
     item("trackFolderName")->setProperty("text", QStringLiteral("Spring"));
     auto *nameDialog = window->findChild<QObject *>(QStringLiteral("trackFolderNameDialog"));
     QVERIFY(nameDialog);
