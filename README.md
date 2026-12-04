@@ -24,9 +24,15 @@ osmlin is in development. Features and device support are still evolving; the
 
 ## Get osmlin
 
-The [development Flatpak](packaging/flatpak/README.md) provides installation
-instructions for AMD64 and ARM64, including updates. You can also
-[build from source](docs/guide.md#build-and-run).
+Install the [development Flatpak](https://marcin-fm.github.io/osmlin/osmlin.flatpakref)
+with your software manager, or run:
+
+```sh
+flatpak install --user https://marcin-fm.github.io/osmlin/osmlin.flatpakref
+```
+
+Update with `flatpak update`. See the [Flatpak guide](packaging/flatpak/README.md)
+or [build from source](docs/guide.md#build-and-run).
 
 ## Documentation
 
