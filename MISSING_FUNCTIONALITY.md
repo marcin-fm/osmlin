@@ -127,7 +127,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Install and manage regional forecast packages, including safe replacement of an open forecast.
     - [ ] Complete recorded navigation prompts.
       - [x] Install recorded-voice packages, persist the selected provider, and play supported single-turn prompts.
-      - [ ] Play recorded prompts for consecutive turns, other maneuvers and alerts that currently use speech synthesis.
+      - [x] Play recorded prompts for consecutive turns, roundabouts, arrivals, and supported alerts.
+      - [ ] Complete exit-specific recorded prompts and remaining Android maneuver and alert coverage.
     - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
