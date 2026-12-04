@@ -1231,6 +1231,25 @@ void MapViewTest::speaksNamedRouteTurns()
     QVERIFY(speech.takeFirst().first().toString().startsWith(QStringLiteral("Continue for")));
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 0);
+    planner.setTurnByTurnDirections(true);
+    planner.setSpeakExitNumbers(true);
+    planner.m_route.steps[0].exitRef = QStringLiteral("12");
+    planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    recorded.clear();
+    planner.announce(progress, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto periodicCommands = recorded.takeFirst().at(1).toList();
+    QCOMPARE(periodicCommands.size(), 3);
+    QCOMPARE(periodicCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+    QCOMPARE(periodicCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+    QCOMPARE(periodicCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("take_exit"));
+    planner.m_route.steps[0].exitRef = QStringLiteral("24A");
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    planner.announce(progress, fix);
+    QVERIFY(recorded.isEmpty());
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24A")));
 }
 
 void MapViewTest::speaksRouteWarnings()
