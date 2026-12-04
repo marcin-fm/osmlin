@@ -1383,6 +1383,16 @@ void MapViewTest::showsImportedTrack()
     QCOMPARE(planner->points(), expectedPath);
     saveScreenshot(window, QStringLiteral("phone-track-straight-connection.png"));
 
+    planner->startGuidance();
+    QVERIFY(planner->guiding());
+    planner->pauseGuidance();
+    QVERIFY(planner->guidancePaused());
+    QTRY_VERIFY(!startMode->isVisible());
+    QTRY_VERIFY(!connectionMode->isVisible());
+    planner->stopGuidance();
+    QTRY_VERIFY(startMode->isVisible());
+    QTRY_VERIFY(connectionMode->isVisible());
+
     auto *reverse = sceneItem(window->contentItem(), QStringLiteral("reverseRoute"));
     QVERIFY(reverse && reverse->isVisible());
     tap(sceneCenter(reverse));

@@ -178,7 +178,7 @@ QQC.Pane {
 
         RowLayout {
             visible: panel.planner.followingTrack && panel.planner.trackReverse
-                     && panel.planner.trackHasSavedRoute && !panel.planner.guiding
+                     && panel.planner.trackHasSavedRoute && !panel.planner.guiding && !panel.planner.guidancePaused
             Layout.fillWidth: true
             QQC.Label {
                 text: qsTr("Reverse mode")
@@ -202,7 +202,7 @@ QQC.Pane {
         }
 
         RowLayout {
-            visible: panel.planner.followingTrack && !panel.planner.guiding
+            visible: panel.planner.followingTrack && !panel.planner.guiding && !panel.planner.guidancePaused
             Layout.fillWidth: true
 
             QQC.Label {
@@ -227,7 +227,8 @@ QQC.Pane {
         }
 
         RowLayout {
-            visible: panel.planner.followingTrack && panel.planner.usesOfflineRouter && !panel.planner.guiding
+            visible: panel.planner.followingTrack && panel.planner.usesOfflineRouter
+                     && !panel.planner.guiding && !panel.planner.guidancePaused
             Layout.fillWidth: true
 
             QQC.Label {
