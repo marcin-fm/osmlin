@@ -120,14 +120,13 @@ cmake --build build --target osmlin
 cpack --config build/CPackConfig.cmake -G RPM -B /path/to/package-output
 ```
 
-For Phosh hardware requiring OpenGL ES, configure a separate build with
-`-DOSMLIN_USE_GLES=ON`; use the desktop OpenGL build otherwise. Build on the
+Build on the
 target architecture with compatible distribution libraries; the generator does
 not cross-compile or bundle Qt/Kirigami. RPM automatically records ELF library
 dependencies, while the package declares QML, Wayland and icon/MIME runtime
 dependencies explicitly. Location additionally needs GeoClue, Bluetooth needs
 BlueZ, and speech needs a Qt speech backend and configured voice. A session
-and GPU driver supporting OpenGL 3.3 or OpenGL ES 3, respectively, is required.
+and GPU driver supporting desktop OpenGL 3.3 is required, including on Phosh.
 Desktop environments and distribution package triggers maintain MIME and icon
 caches; package creation does not update the host caches.
 
@@ -190,7 +189,7 @@ For the contour and offline Wikipedia integration tests, set `OSMLIN_TEST_MONACO
 
 For the microphone capture test, run `bash scripts/test-audio-headless.sh build` with `dbus-run-session`, PipeWire, `pipewire-pulse`, WirePlumber, and `pactl` installed. It creates a private synthetic microphone and runs the same suite under headless Wayland.
 
-The default renderer uses desktop OpenGL 3.3, including on Wayland. Configure with `-DOSMLIN_USE_GLES=ON` to use the native OpenGL ES 3 renderer. The phone-size tests run in headless Weston; a physical Phosh phone has not been tested yet.
+The renderer uses desktop OpenGL 3.3, including on Wayland and Phosh. Devices supporting only OpenGL ES cannot currently run the map renderer. The phone-size tests run in headless Weston.
 
 ### Background live map updates
 

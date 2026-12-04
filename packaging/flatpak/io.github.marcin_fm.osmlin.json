@@ -27,7 +27,6 @@
   "modules": [
     {
       "name": "glu",
-      "only-arches": ["x86_64"],
       "buildsystem": "meson",
       "config-opts": ["--libdir=lib", "-Dgl_provider=gl"],
       "sources": [
@@ -42,14 +41,10 @@
       "name": "osmlin",
       "buildsystem": "simple",
       "build-options": {
-        "build-args": ["--share=network"],
-        "arch": {
-          "aarch64": {"env": {"OSMLIN_FLATPAK_GLES": "ON"}},
-          "x86_64": {"env": {"OSMLIN_FLATPAK_GLES": "OFF"}}
-        }
+        "build-args": ["--share=network"]
       },
       "build-commands": [
-        "cmake -S . -B flatpak-build -G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DOSMAND_UPSTREAM=\"$PWD/upstream\" -DOSMLIN_USE_GLES=\"$OSMLIN_FLATPAK_GLES\"",
+        "cmake -S . -B flatpak-build -G Ninja -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF -DOSMAND_UPSTREAM=\"$PWD/upstream\" -DOSMLIN_USE_GLES=OFF",
         "cmake --build flatpak-build --target osmlin --parallel 2",
         "cmake --install flatpak-build --component Runtime",
         "bash packaging/flatpak/install-appstream.sh",
