@@ -126,8 +126,10 @@ QString graphhopperTurn(int sign, int exit)
     }
 }
 
-QString orsTurn(int type)
+QString orsTurn(int type, int exit)
 {
+    if (type == 7 && exit > 0)
+        return QStringLiteral("RNDB%1").arg(exit);
     static const QStringList turns{"TL", "TR", "TSHL", "TSHR", "TSLL", "TSLR", "C",
                                    "RNDB", "TR", "TU", "C", "KR", "KL", "KR"};
     return type >= 0 && type < turns.size() ? turns.at(type) : QStringLiteral("C");
@@ -386,7 +388,8 @@ RouteProvider::Route onlineRoute(const QPointF &start, const QPointF &end,
             if (index < 0 || index >= route.points.size()) continue;
             const auto name = step.value(provider == QLatin1String("ors") ? QStringLiteral("name") : QStringLiteral("street_name")).toString();
             const auto text = step.value(provider == QLatin1String("ors") ? QStringLiteral("instruction") : QStringLiteral("text")).toString();
-            const auto turn = provider == QLatin1String("ors") ? orsTurn(step.value(QStringLiteral("type")).toInt(-1))
+            const auto turn = provider == QLatin1String("ors") ? orsTurn(step.value(QStringLiteral("type")).toInt(-1),
+                                                                         step.value(QStringLiteral("exit_number")).toInt())
                 : graphhopperTurn(step.value(QStringLiteral("sign")).toInt(), step.value(QStringLiteral("exit_number")).toInt());
             route.steps.append({route.points.at(index), text, step.value(QStringLiteral("distance")).toDouble(), index, turn, false, {}, name});
         }

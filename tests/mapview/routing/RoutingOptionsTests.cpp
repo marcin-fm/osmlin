@@ -263,7 +263,7 @@ void MapViewTest::onlineRoutingEngines()
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const auto run = [&](const QString &provider, const QByteArray &body, const QByteArray &expected,
-                         bool success, bool credential = true) {
+                         bool success, bool credential = true, const QString &expectedTurn = QStringLiteral("TL")) {
         RouteProvider::Options options;
         options.onlineRouting = true;
         options.onlineProvider = provider;
@@ -304,7 +304,7 @@ void MapViewTest::onlineRoutingEngines()
         if (provider != QLatin1String("gpx")) {
             QCOMPARE(route.stopIndices.size(), 1);
             QCOMPARE(route.steps.size(), 1);
-            QCOMPARE(route.steps.first().turn, QStringLiteral("TL"));
+            QCOMPARE(route.steps.first().turn, expectedTurn);
             QCOMPARE(route.duration, 120.0);
         }
     };
@@ -314,6 +314,12 @@ void MapViewTest::onlineRoutingEngines()
     run(QStringLiteral("ors"),
         R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":0,"instruction":"Turn left","name":"Main","distance":100,"way_points":[1,2]}]}]}}]})",
         "POST /route/foot-hiking/geojson", true);
+    run(QStringLiteral("ors"),
+        R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":7,"exit_number":3,"instruction":"Take third exit","distance":100,"way_points":[1,2]}]}]}}]})",
+        "POST /route/foot-hiking/geojson", true, true, QStringLiteral("RNDB3"));
+    run(QStringLiteral("ors"),
+        R"({"features":[{"geometry":{"type":"LineString","coordinates":[[1,2],[2,3],[3,4]]},"properties":{"summary":{"distance":1000,"duration":120},"segments":[{"steps":[{"type":7,"instruction":"Roundabout","distance":100,"way_points":[1,2]}]}]}}]})",
+        "POST /route/foot-hiking/geojson", true, true, QStringLiteral("RNDB"));
     run(QStringLiteral("gpx"),
         R"(<?xml version="1.0"?><gpx version="1.1" creator="fixture" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="2" lon="1"><time>2026-01-01T00:00:00Z</time></trkpt><trkpt lat="3" lon="2"><time>2026-01-01T00:01:00Z</time></trkpt><trkpt lat="4" lon="3"><time>2026-01-01T00:02:00Z</time></trkpt></trkseg></trk></gpx>)",
         "point=2.000000,1.000000", true);
