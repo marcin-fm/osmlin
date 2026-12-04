@@ -16,6 +16,7 @@
 #include <QSet>
 #include <QSettings>
 #include <QTextDocument>
+#include <QThread>
 #include <QUuid>
 #include <QtConcurrentRun>
 
@@ -830,6 +831,10 @@ QJsonArray RoutePlanner::avoidedRoadsForBackup() const
 bool RoutePlanner::planAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error,
                                     AvoidedRoadsPlan &plan) const
 {
+    if (QThread::currentThread() != thread()) {
+        error = tr("Avoided roads must be restored on their owning thread.");
+        return false;
+    }
     if (!m_settings || m_guiding || m_roadLookupPending || m_completingRoadLookup) {
         error = tr("Avoided roads cannot be restored while navigation or a road lookup is active, or settings are unavailable.");
         return false;
@@ -890,6 +895,10 @@ bool RoutePlanner::planAvoidedRoads(const QJsonArray &items, QStringList &unsupp
 
 bool RoutePlanner::restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error)
 {
+    if (QThread::currentThread() != thread()) {
+        error = tr("Avoided roads must be restored on their owning thread.");
+        return false;
+    }
     if (m_changingAvoidedRoads) {
         error = tr("Avoided roads are already being changed.");
         return false;
