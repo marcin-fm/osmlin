@@ -379,6 +379,22 @@ void MapViewTest::rendersImportedRouteInfo()
     QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    const auto rasterStylePath = directory.filePath("raster-route.render.xml");
+    QVERIFY(MapDownloadFixtures::writeFile(rasterStylePath, R"(<renderingStyle name="Raster route" depends="default">
+      <renderingProperty attr="routeTestOption" type="boolean" category="details"/>
+      <renderingAttribute name="routeInfo_surface">
+        <case additional="surface=gravel" routeTestOption="true" attrColorValue="#1122dd" attrStringValue="enabled"/>
+        <case additional="surface=gravel" attrColorValue="#dd2211" attrStringValue="disabled"/>
+      </renderingAttribute></renderingStyle>)"));
+    const auto rasterStyle = map->importMapStyle(QUrl::fromLocalFile(rasterStylePath));
+    QVERIFY(!rasterStyle.isEmpty());
+    QVERIFY(map->setMapAppearance(rasterStyle, 100, 100));
+    map->setMapSource(MapView::OsmAndHd);
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xffdd2211));
+    QVERIFY(map->setRenderAttribute(QStringLiteral("routeTestOption"), QStringLiteral("true")));
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xff1122dd));
+    map->setMapSource(MapView::OfflineVector);
+    QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
     QVERIFY(legacy.setBatchAppearance({"legacy.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
     const auto legacyFirst = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness", legacy.visibleSegments().first().routeInfo[0].tags, false);
     const auto legacySecond = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness", legacy.visibleSegments().first().routeInfo[1].tags, false);
