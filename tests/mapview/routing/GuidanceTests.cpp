@@ -674,7 +674,9 @@ void MapViewTest::tracksRouteProgress()
     QVERIFY(afterTurn.remaining > 210 && afterTurn.remaining < 230);
     QVERIFY(std::abs(afterTurn.remainingSeconds - 200) < 1);
     QCOMPARE(afterTurn.passedStops, 1);
-    QVERIFY(progress.advance(fix(0.003, 0.00295, 0), route, 12).arrived);
+    const auto exactDestination = progress.advance(fix(0.003, 0.003, 0), route, 12);
+    QVERIFY(exactDestination.arrived);
+    QCOMPARE(exactDestination.spokenDistance, 0.0);
 
     // Exercise the planner transitions, not just the geometry counter.
     QTemporaryDir navigationDirectory;
@@ -717,7 +719,7 @@ void MapViewTest::tracksRouteProgress()
     planner.updatePosition(fix(0.003, 0.0011, 0));
     QCOMPARE(intermediate.count(), 1);
     QCOMPARE(speech.count(), 1);
-    planner.updatePosition(fix(0.003, 0.00295, 0));
+    planner.updatePosition(fix(0.003, 0.003, 0));
     QCOMPARE(speech.count(), 2);
     QCOMPARE(speech.last().first().toString(), QStringLiteral("You have arrived."));
     QVERIFY(!navigationSettings.contains(QStringLiteral("navigation/activeRoute")));
@@ -1214,6 +1216,16 @@ void MapViewTest::speaksNamedRouteTurns()
     QCOMPARE(speech.count(), 0);
     planner.setKeepInforming(1);
     planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    auto invalidDistance = progress;
+    for (double value : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        invalidDistance.spokenDistance = value;
+        planner.announce(invalidDistance, fix);
+        QCOMPARE(speech.count(), 0);
+    }
+    planner.setVoiceMuted(true);
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    planner.setVoiceMuted(false);
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 1);
     QVERIFY(speech.takeFirst().first().toString().startsWith(QStringLiteral("Continue for")));

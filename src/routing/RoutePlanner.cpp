@@ -2687,7 +2687,8 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
     const bool keep = step && (step->turn == QStringLiteral("KL") || step->turn == QStringLiteral("KR"));
     const double speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     const auto now = QDateTime::currentMSecsSinceEpoch();
-    if (keepInforming() > 0 && m_lastSpokenAt && now - *m_lastSpokenAt > qint64(keepInforming()) * 60'000
+    if (std::isfinite(progress.spokenDistance) && progress.spokenDistance > 0
+        && keepInforming() > 0 && m_lastSpokenAt && now - *m_lastSpokenAt > qint64(keepInforming()) * 60'000
         && !voiceMuted() && voiceProvider() != QStringLiteral("disabled")) {
         announceCommand(tr("Continue for %1.").arg(formatDistance(progress.spokenDistance)),
                         QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}});
