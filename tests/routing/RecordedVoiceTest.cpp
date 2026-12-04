@@ -96,7 +96,10 @@ void RecordedVoiceTest::commandSequences()
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(d,n,s){return 'a.ogg';} function then(){return 'b.ogg';} "
                       "function bear_left(s){return 'c.ogg';} function attention(t){return t==='STOP'?'a.ogg':'b.ogg';} "
-                      "function speed_alarm(limit,speed){return ''+limit;}"},
+                      "function speed_alarm(limit,speed){return ''+limit;} "
+                      "function go_ahead(){return 'a.ogg';} "
+                      "function and_arrive_waypoint(){return 'b.ogg';} "
+                      "function reached_waypoint(){return 'missing.ogg';}"},
         {"a.ogg", audio}, {"b.ogg", audio}, {"c.ogg", audio}, {"31.ogg", audio}})));
     RecordedVoice voice(directory.path());
     const auto cmd = [](const QString &name, const QVariantList &args = {}) -> QVariant {
@@ -132,6 +135,11 @@ void RecordedVoiceTest::commandSequences()
     const auto startedCount = started.size();
     QVERIFY(!call({cmd("speed_alarm", {50, 70.0 / 3.6})}));
     QCOMPARE(started.size(), startedCount);
+    QVERIFY(call({cmd("go_ahead", {50, QVariantMap{}}), cmd("and_arrive_waypoint", {"Rest"})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 5, 10000);
+    const auto afterWaypoint = started.size();
+    QVERIFY(!call({cmd("reached_waypoint", {"Rest"})}));
+    QCOMPARE(started.size(), afterWaypoint);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(){return 'a'.repeat(4096);}"},
