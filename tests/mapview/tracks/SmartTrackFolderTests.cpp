@@ -9,6 +9,7 @@
 #include "tracks/AndroidTrackFilters.h"
 #include "fixtures/MapDownloadFixtures.h"
 
+#include <QAccessible>
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
@@ -981,6 +982,12 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QVERIFY(item("filterTrackMinDistance")->setProperty("text", QStringLiteral("-1")));
     tap("applyTrackFilters");
     QTRY_VERIFY(!dialog->property("error").toString().isEmpty());
+    auto *error = item("trackFilterError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), dialog->property("error").toString());
     QVERIFY(item("filterTrackMinDistance")->setProperty("text", QString()));
     saveScreenshot(window, QStringLiteral("phone-track-filters.png"));
     tap("applyTrackFilters");
@@ -1001,6 +1008,7 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QTRY_COMPARE(item("trackFiles")->property("count").toInt(), 1);
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-smart-track-results.png"));
+    QTest::qWait(300);
     tap("filterTracks");
     QTRY_VERIFY(dialog->property("opened").toBool());
     QCOMPARE(item("filterTrackName")->property("text").toString(), QStringLiteral("river"));

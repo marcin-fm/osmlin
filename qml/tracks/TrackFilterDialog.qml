@@ -323,10 +323,13 @@ QQC.Dialog {
         }
 
         Kirigami.InlineMessage {
+            objectName: "trackFilterError"
             Layout.fillWidth: true
             type: Kirigami.MessageType.Error
             text: dialog.error
             visible: text.length > 0
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         QQC.TextField {
             id: folderName
