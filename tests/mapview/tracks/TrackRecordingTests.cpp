@@ -32,6 +32,8 @@ void MapViewTest::recordsTrackWithTouch()
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_max_speed"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_avg_speed"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_moving_time"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_uphill"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_downhill"), true));
     QVERIFY(profiles.moveWidget(QStringLiteral("trip_recording_time"), -1));
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
@@ -154,6 +156,8 @@ void MapViewTest::recordsTrackWithTouch()
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_max_speed")) && widget(QStringLiteral("trip_recording_max_speed"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_avg_speed")) && widget(QStringLiteral("trip_recording_avg_speed"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_moving_time")) && widget(QStringLiteral("trip_recording_moving_time"))->isVisible());
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_uphill")) && widget(QStringLiteral("trip_recording_uphill"))->isVisible());
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_downhill")) && widget(QStringLiteral("trip_recording_downhill"))->isVisible());
     QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("0:01 min")));
     auto *widgetPanel = sceneItem(window->contentItem(), QStringLiteral("deviceWidgetPanel"));
     QVERIFY(widgetPanel);
@@ -187,8 +191,24 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(recorder.tripAverageSpeed(), 0.0);
     QCOMPARE(recorder.movingTime(), 0.0);
     QCOMPARE(tracks.rowCount(), 1);
-    source->report(first, 6);
-    source->report(second, 7);
+    for (int i = 0; i < 5; ++i)
+        source->report(QPointF(first.x() + i * 0.001, first.y()), 6 + i, 20, -1, 2, 100 + 10 * i);
+    QVERIFY(recorder.startNewSegment());
+    for (int i = 0; i < 5; ++i)
+        source->report(QPointF(first.x() + i * 0.001, first.y()), 11 + i, 20, -1, 2, 100 - 5 * i);
+    QCOMPARE(recorder.ascent(), 40.0);
+    QCOMPARE(recorder.descent(), 20.0);
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_uphill"))->property("text").toString().contains(QStringLiteral("40 m")));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_downhill"))->property("text").toString().contains(QStringLiteral("20 m")));
+    saveScreenshot(window, QStringLiteral("phone-recording-elevation.png"));
+    tap(QStringLiteral("continueRecording"));
+    QTRY_COMPARE(recorder.pointCount(), 0);
+    QCOMPARE(recorder.ascent(), 0.0);
+    QCOMPARE(recorder.descent(), 0.0);
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_uphill"))->property("text").toString().contains(QStringLiteral("0 m")));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_downhill"))->property("text").toString().contains(QStringLiteral("0 m")));
+    source->report(first, 16);
+    source->report(second, 17);
     QTRY_COMPARE(recorder.pointCount(), 2);
 
     QVERIFY(QMetaObject::invokeMethod(recordingDialog, "close"));
@@ -224,11 +244,11 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(recorder.distance(), 0.0);
     QCOMPARE(recorder.duration(), 0.0);
     QCOMPARE(recorder.state(), TrackRecorder::Recording);
-    QCOMPARE(tracks.rowCount(), 2);
+    QCOMPARE(tracks.rowCount(), 3);
     QVERIFY(!window->isVisible());
 
-    source->report(first, 8);
-    source->report(second, 9);
+    source->report(first, 18);
+    source->report(second, 19);
     notificationAction(QStringLiteral("default"));
     QVERIFY(QTest::qWaitForWindowExposed(window));
     QTRY_VERIFY(recordingDialog->property("opened").toBool());
@@ -241,12 +261,12 @@ void MapViewTest::recordsTrackWithTouch()
     window->grabWindow();
     tap(QStringLiteral("saveRecording"));
     QTRY_COMPARE(recorder.state(), TrackRecorder::Idle);
-    QCOMPARE(tracks.rowCount(), 3);
+    QCOMPARE(tracks.rowCount(), 4);
     QTRY_VERIFY(showsTrack(mapImage(window), 0xffff0000));
 
     const QDir folder(path);
     const auto files = folder.entryList({QStringLiteral("*.gpx")}, QDir::Files);
-    QCOMPARE(files.size(), 3);
+    QCOMPARE(files.size(), 4);
     for (int row = 0; row < tracks.rowCount(); ++row)
         QCOMPARE(tracks.activity(row), QStringLiteral("hiking"));
     const auto saved = OsmAnd::GpxDocument::loadFrom(folder.filePath(files.first()));
@@ -386,6 +406,52 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
         fallbackSource->report(first, 9, 20, -1, 0);
         fallbackSource->report(second, 10, 20, -1, 0);
         QCOMPARE(fallback.movingTime(), 4.0);
+    }
+
+    const auto elevationDatabase = directory.filePath(QStringLiteral("elevation.sqlite"));
+    {
+        auto *noiseSource = new TestPositionSource;
+        MapLocation noiseLocation(noiseSource);
+        TrackRecorder noise(tracks, noiseLocation, directory.filePath(QStringLiteral("noise.sqlite")), &settings, &profiles);
+        QVERIFY(noise.setOptions(0, 0, 0, 0));
+        noise.start();
+        const double heights[] = {100, 101, 100, 101, 100};
+        for (int i = 0; i < 5; ++i)
+            noiseSource->report(QPointF(0.001 * i, 0), i + 1, 20, -1, 2, heights[i]);
+        QCOMPARE(noise.ascent(), 0.0);
+        QCOMPARE(noise.descent(), 0.0);
+    }
+    {
+        auto *elevationSource = new TestPositionSource;
+        MapLocation elevationLocation(elevationSource);
+        TrackRecorder elevation(tracks, elevationLocation, elevationDatabase, &settings, &profiles);
+        QVERIFY(elevation.setOptions(0, 0, 0, 0));
+        elevation.start();
+        for (int i = 0; i < 5; ++i)
+            elevationSource->report(QPointF(0.001 * i, 0), i + 1, 20, -1, 2, 100 + 10 * i);
+        QCOMPARE(elevation.ascent(), 40.0);
+        QCOMPARE(elevation.descent(), 0.0);
+        elevationSource->report(QPointF(0.005, 0), 6, 20, -1, 2, 139);
+        QVERIFY(elevation.ascent() >= 40.0); // Android retains the greatest observed value.
+        elevation.pause();
+        elevation.start();
+        for (int i = 0; i < 5; ++i)
+            elevationSource->report(QPointF(0.01 + 0.001 * i, 0), i + 7, 20, -1, 2, 100 - 10 * i);
+        QCOMPARE(elevation.descent(), 40.0);
+        elevationSource->report(QPointF(0.015, 0), 12, 20, -1, 2,
+                                std::numeric_limits<double>::quiet_NaN());
+        QCOMPARE(elevation.ascent(), 40.0);
+        QCOMPARE(elevation.descent(), 40.0);
+    }
+    {
+        auto *elevationSource = new TestPositionSource;
+        MapLocation elevationLocation(elevationSource);
+        TrackRecorder elevation(tracks, elevationLocation, elevationDatabase, &settings, &profiles);
+        QCOMPARE(elevation.ascent(), 40.0);
+        QCOMPARE(elevation.descent(), 40.0);
+        elevation.discard();
+        QCOMPARE(elevation.ascent(), 0.0);
+        QCOMPARE(elevation.descent(), 0.0);
     }
 }
 

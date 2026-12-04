@@ -4,6 +4,7 @@
 #include "settings/ApplicationProfiles.h"
 #include "location/MapLocation.h"
 #include "TrackActivity.h"
+#include "ElevationAnalysis.h"
 
 #include <OsmAndCore/GpxDocument.h>
 
@@ -468,7 +469,7 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
     query.addBindValue(m_segments.size() - (newSegment ? 0 : 1));
     query.addBindValue(coordinate.latitude());
     query.addBindValue(coordinate.longitude());
-    query.addBindValue(coordinate.altitude());
+    query.addBindValue(std::isfinite(coordinate.altitude()) ? QVariant(coordinate.altitude()) : QVariant());
     query.addBindValue(accuracy);
     query.addBindValue(speed);
     query.addBindValue(m_trackName);
@@ -512,6 +513,10 @@ void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> he
     if (std::isfinite(speed) && speed > 0)
         m_hasRecordedSpeed = true;
     if (newSegment) {
+        const auto [gain, loss] = ElevationAnalysis::differences(m_elevationSection);
+        m_completedAscent += gain;
+        m_completedDescent += loss;
+        m_elevationSection.clear();
         m_segments.append(QList<RecordedFix>());
     } else {
         const auto &last = m_segments.constLast().constLast().position;
@@ -525,6 +530,13 @@ void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> he
             m_movingTimeMs += elapsed;
     }
     m_segments.last().append({fix, heartRate, cycling});
+    const auto coordinate = fix.coordinate();
+    const double altitude = coordinate.altitude();
+    m_elevationSection.append({{coordinate.longitude(), coordinate.latitude()},
+                               std::isfinite(altitude) ? altitude : qQNaN()});
+    const auto [gain, loss] = ElevationAnalysis::differences(m_elevationSection);
+    m_ascent = std::max(m_ascent, m_completedAscent + gain);
+    m_descent = std::max(m_descent, m_completedDescent + loss);
     ++m_pointCount;
 }
 
@@ -726,6 +738,9 @@ bool TrackRecorder::clearDraft(State nextState)
     m_durationMs = 0;
     m_distance = 0;
     m_maximumSpeed = 0;
+    m_ascent = m_descent = 0;
+    m_completedAscent = m_completedDescent = 0;
+    m_elevationSection.clear();
     m_movingTimeMs = 0;
     m_hasRecordedSpeed = false;
     m_segmentPending = false;

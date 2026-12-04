@@ -157,7 +157,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show the maximum speed of the current trip recording.
     - [x] Show the trip-average speed of the current recording.
     - [x] Show total moving time of the current trip recording.
-    - [ ] Add trip-recording ascent, descent, slope, moving-time slope modes, and speed slope modes.
+    - [x] Show total trip-recording ascent and descent.
+    - [ ] Add trip-recording slope, moving-time slope modes, and speed slope modes.
   - [x] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [x] Add remaining map style, orientation and layer actions.

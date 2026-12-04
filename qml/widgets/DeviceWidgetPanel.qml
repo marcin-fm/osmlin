@@ -89,6 +89,10 @@ ColumnLayout {
             return recorder ? UnitFormatter.speed(recorder.tripAverageSpeed, profiles.speedUnit, false) : "—"
         case "trip_recording_moving_time":
             return recorder ? movingTimeDuration(recorder.movingTime) : "—"
+        case "trip_recording_uphill":
+            return recorder ? UnitFormatter.altitude(recorder.ascent, profiles.altitudeUnit) : "—"
+        case "trip_recording_downhill":
+            return recorder ? UnitFormatter.altitude(recorder.descent, profiles.altitudeUnit) : "—"
         case "fps":
             return Number(mapView.framesPerSecond).toLocaleString(Qt.locale(), "f", 1)
         case "memory": {
