@@ -242,7 +242,7 @@ QQC.Dialog {
             objectName: "panoramaxContributor"
             visible: dialog.panoramax
             Layout.fillWidth: true
-            maximumLength: 128
+            maximumLength: 256
             onTextEdited: {
                 dialog.contributorUnresolved = false
                 dialog.selectedContributorId = ""

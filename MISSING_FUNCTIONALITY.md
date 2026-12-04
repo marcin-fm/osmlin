@@ -360,6 +360,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Offer Panoramax contributor suggestions as the user types.
     - [x] Ignore invalid contributor suggestions when choosing a valid exact or fallback match.
     - [x] Keep Panoramax filters unchanged and prompt for a resolved contributor when lookup fails.
+    - [x] Retain and apply long Panoramax contributor display names without truncation.
     - [x] Provide date pickers for imagery filters.
     - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
     - [x] Apply Mapillary picture date filters in the local time zone.

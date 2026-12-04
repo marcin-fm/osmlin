@@ -267,6 +267,28 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     touchItem("applyPanoramaxFilters");
     QTRY_VERIFY(!settingsDialog->property("opened").toBool());
     QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
+    QVERIFY(QMetaObject::invokeMethod(settingsDialog, "open"));
+    QTRY_VERIFY(settingsDialog->property("opened").toBool());
+    const QString longLabel(200, u'L');
+    server.usersBody = QJsonDocument(QJsonObject{{QStringLiteral("features"), QJsonArray{
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("long-account")}, {QStringLiteral("label"), longLabel}}
+    }}}).toJson();
+    item("panoramaxContributor")->setProperty("text", QStringLiteral("long"));
+    touchItem("lookupPanoramaxContributor");
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("long-account"));
+    touchItem("selectPanoramaxContributor");
+    QCOMPARE(item("panoramaxContributor")->property("text").toString(), longLabel);
+    touchItem("applyPanoramaxFilters");
+    QTRY_VERIFY(!settingsDialog->property("opened").toBool());
+    QCOMPARE(layer.contributor(), QStringLiteral("long-account"));
+    QCOMPARE(layer.contributorLabel(), longLabel);
+    StreetImageryLayer longLabelRestored(settings, &profiles, server.endpoint());
+    QCOMPARE(longLabelRestored.contributorLabel(), longLabel);
+    QVERIFY(QMetaObject::invokeMethod(settingsDialog, "open"));
+    QTRY_VERIFY(settingsDialog->property("opened").toBool());
+    QCOMPARE(item("panoramaxContributor")->property("text").toString(), longLabel);
+    touchItem("applyPanoramaxFilters");
+    QTRY_VERIFY(!settingsDialog->property("opened").toBool());
     layer.setContributor({});
     layer.setFilters({}, {}, false);
     QVERIFY(QMetaObject::invokeMethod(settingsDialog, "close"));
