@@ -99,9 +99,10 @@ QQC.Pane {
                 objectName: "measurementRouting"
                 text: panel.editor.routingProfile.length ? qsTr("Snap to roads") : qsTr("Straight line")
                 onClicked: {
-                    profile.currentIndex = profile.indexOfValue(panel.editor.routingProfile)
-                    scope.currentIndex = panel.editor.points.length > 1 ? 1 : 0
-                    routingDialog.open()
+                    if (panel.editor.approximationWarningNeeded)
+                        snapWarning.open()
+                    else
+                        panel.openRouting()
                 }
             }
             QQC.Button {
@@ -166,6 +167,48 @@ QQC.Pane {
 
     readonly property bool ready: !editor.calculating && !editor.routingError.length
                                   && !editor.approximating && !editor.approximationPreview
+
+    function openRouting() {
+        profile.currentIndex = profile.indexOfValue(panel.editor.routingProfile)
+        scope.currentIndex = panel.editor.points.length > 1 ? 1 : 0
+        routingDialog.open()
+    }
+
+    QQC.Dialog {
+        id: snapWarning
+        objectName: "measurementSnapWarning"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        title: qsTr("Attach track to roads?")
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("This recorded track can be approximated to roads or connected with straight lines.")
+            }
+            QQC.Button {
+                objectName: "measurementAttachRoads"
+                Layout.fillWidth: true
+                text: qsTr("Attach to roads")
+                onClicked: {
+                    snapWarning.close()
+                    approximationProfile.currentIndex = 0
+                    approximationDialog.open()
+                }
+            }
+            QQC.Button {
+                objectName: "measurementConnectStraight"
+                Layout.fillWidth: true
+                text: qsTr("Connect with straight lines")
+                onClicked: {
+                    if (panel.editor.connectTrackStraight())
+                        snapWarning.close()
+                }
+            }
+        }
+    }
 
     QQC.Dialog {
         id: approximationDialog

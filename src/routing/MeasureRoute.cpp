@@ -115,6 +115,30 @@ double MeasureRoute::approximationProgress() const
     return m_approximationProgress->fraction.load();
 }
 
+bool MeasureRoute::approximationWarningNeeded() const
+{
+    if (!m_source || m_state.skipApproximationWarning || m_state.points.size() <= 2)
+        return false;
+    bool timestamp = false;
+    for (const auto &point : m_state.points) {
+        if (!point.profile.isEmpty())
+            return false;
+        if (point.source && point.source->waypoint && point.source->waypoint->timestamp.isValid())
+            timestamp = true;
+    }
+    return timestamp;
+}
+
+bool MeasureRoute::connectTrackStraight()
+{
+    if (!approximationWarningNeeded())
+        return false;
+    auto next = m_state;
+    next.skipApproximationWarning = true;
+    commit(std::move(next));
+    return true;
+}
+
 double MeasureRoute::routingProgress() const
 {
     return std::clamp(m_routingProgress + (m_calculating && m_routingControl

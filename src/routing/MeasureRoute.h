@@ -37,6 +37,7 @@ class MeasureRoute : public QObject
     Q_PROPERTY(bool approximationPreview READ approximationPreview NOTIFY changed)
     Q_PROPERTY(QString approximationError READ approximationError NOTIFY changed)
     Q_PROPERTY(double approximationProgress READ approximationProgress NOTIFY changed)
+    Q_PROPERTY(bool approximationWarningNeeded READ approximationWarningNeeded NOTIFY changed)
 
 public:
     explicit MeasureRoute(QObject *parent = nullptr);
@@ -70,6 +71,7 @@ public:
     bool approximationPreview() const { return !m_preview.isEmpty(); }
     QString approximationError() const { return m_approximationError; }
     double approximationProgress() const;
+    bool approximationWarningNeeded() const;
     void setSelectedIndex(int index);
 
     Q_INVOKABLE bool append(const QPointF &point);
@@ -91,6 +93,7 @@ public:
     Q_INVOKABLE bool previewApproximation(const QString &profile, double distance);
     Q_INVOKABLE void cancelApproximation();
     Q_INVOKABLE bool applyApproximation();
+    Q_INVOKABLE bool connectTrackStraight();
 
 signals:
     void changed();
@@ -114,6 +117,7 @@ private:
         bool startingSegment = false;
         QList<RouteProvider::Route> matchedSegments;
         QList<std::shared_ptr<const SavedSegment>> savedSegments;
+        bool skipApproximationWarning = false;
     };
 
     struct Leg {
