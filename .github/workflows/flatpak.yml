@@ -79,7 +79,7 @@ jobs:
   publish:
     name: Publish signed update repository
     needs: bundle
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/phase2.5/flatpak' && vars.FLATPAK_PUBLISH == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && vars.FLATPAK_PUBLISH == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
