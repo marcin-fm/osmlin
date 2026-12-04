@@ -86,6 +86,7 @@ public:
     void setSequenceEndpoint(const QUrl &endpoint) { m_sequenceEndpoint = endpoint; }
     void setContributorEndpoint(const QUrl &endpoint) { m_contributorEndpoint = endpoint; }
     Q_INVOKABLE void loadSequence(const QString &pictureId);
+    Q_INVOKABLE void retrySequence(const QString &pictureId);
 
 signals:
     void enabledChanged();
@@ -119,6 +120,7 @@ private:
     void stopRequest();
     void setStatus(bool loading, const QString &error = {});
     void requestSequencePage(const QUrl &url, int page);
+    void startSequence(const QString &pictureId, bool force);
 
     QSettings &m_settings;
     ApplicationProfiles *m_profiles;

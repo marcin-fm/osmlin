@@ -258,6 +258,11 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("nextImageryPicture") && item("nextImageryPicture")->isEnabled());
+    const auto sequenceRequests = server.requests.size();
+    touchItem("retryImagerySequence");
+    QTRY_VERIFY(server.requests.size() > sequenceRequests);
+    QTRY_VERIFY(item("nextImageryPicture") && item("nextImageryPicture")->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-panoramax-sequence-retry.png"));
     const QPoint next = sceneCenter(item("nextImageryPicture"));
     QTest::touchEvent(window, touch).press(0, next, window);
     QTest::touchEvent(window, touch).release(0, next, window);

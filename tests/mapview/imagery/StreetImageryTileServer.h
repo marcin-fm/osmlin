@@ -4,6 +4,7 @@
 #include <QTcpSocket>
 #include <QUrl>
 #include <QHash>
+#include <QPointer>
 
 #include <utility>
 
@@ -26,6 +27,10 @@ public:
                     const bool photo = target.startsWith(m_path.toUtf8() + "photo?");
                     const bool sequence = target.startsWith("/api/collections/") || target.startsWith("/api/images?");
                     const bool users = target.startsWith("/api/users/search?");
+                    if (sequence && holdSequence) {
+                        heldSequence = socket;
+                        return;
+                    }
                     const QByteArray body = users ? usersBody : sequence ? sequenceBodies.value(target, sequenceBody) : photo ? photoBody : malformed ? QByteArray("\x0a", 1)
                         : selectedPath.isEmpty() || target == selectedPath ? m_tile : QByteArray();
                     socket->write("HTTP/1.1 200 OK\r\nContent-Type: "
@@ -50,6 +55,8 @@ public:
     QByteArray usersBody;
     QHash<QByteArray, QByteArray> sequenceBodies;
     bool malformed = false;
+    bool holdSequence = false;
+    QPointer<QTcpSocket> heldSequence;
 
 private:
     const QString m_path;
