@@ -349,6 +349,28 @@ QQC.Pane {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: (panel.osmPoi.description ?? "").length > 0
+            QQC.Label {
+                id: poiDescription
+                objectName: "poiDescription"
+                Layout.fillWidth: true
+                text: panel.osmPoi.description ?? ""
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                TapHandler {
+                    onLongPressed: panel.copyRequested(poiDescription.text)
+                }
+            }
+            QQC.Button {
+                objectName: "copyPoiDescription"
+                text: qsTr("Copy")
+                Accessible.name: qsTr("Copy description")
+                onClicked: panel.copyRequested(poiDescription.text)
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
             visible: (panel.osmPoi.openingHours ?? "").length > 0
             QQC.Label {
                 id: openingHoursLabel
