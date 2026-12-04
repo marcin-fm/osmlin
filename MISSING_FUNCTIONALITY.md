@@ -369,7 +369,12 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [x] Preserve user data when reinstalling or removing the Fedora RPM.
   - [x] Verify user data survives an upgrade between different package versions.
 - [ ] **Add missing external controls and dashboard actions** — Android [key commands](../OsmAnd/OsmAnd/src/net/osmand/plus/keyevent/commands/), [dashboard](../OsmAnd/OsmAnd/src/net/osmand/plus/dashboard/); osmlin [DashboardPage](qml/widgets/DashboardPage.qml).
-  - [ ] Match the Android main drawer's profile header, action ordering, icons, and light/dark presentation; the current drawer uses desktop-style actions and lacks Android's profile configuration header.
+  - [ ] Match the Android main drawer.
+    - [x] Limit the narrow drawer width and dismiss it with Escape or outside touch without moving the map.
+    - [x] Show the active profile name and icon in the drawer header.
+    - [x] Match the order of primary actions in the portrait drawer.
+    - [ ] Add Android's profile configuration shortcut and finish matching the header layout.
+    - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [x] Complete dashboard card configuration and links to their owning screens.
     - [x] Show the destination and intermediate stops, and link to the map and route editor.
