@@ -721,6 +721,13 @@ void MapViewTest::showsImportedTrack()
     QVERIFY(!planner->canSaveTrack());
     const QList<QPointF> expectedPath{{24.1612, 56.92632}, {24.1624, 56.92665}};
     QCOMPARE(planner->points(), expectedPath);
+    // A stale selection through the same map entry point as the track page
+    // must not replace the route that is already prepared.
+    QVERIFY(!map->followTrack(0, 999, -1));
+    QVERIFY(!map->followTrack(999, -1, -1));
+    QVERIFY(planner->followingTrack());
+    QCOMPARE(planner->state(), RoutePlanner::Ready);
+    QCOMPARE(planner->points(), expectedPath);
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-follow-track.png"));

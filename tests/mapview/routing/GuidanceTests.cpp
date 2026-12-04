@@ -2236,6 +2236,18 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     QCOMPARE(restored.points(), path);
     restored.startGuidance();
     restored.updatePosition(fixAt(path.constFirst(), 90));
+    const auto activePoints = restored.points();
+    const auto activeTarget = restored.nextTarget();
+    const auto activeSaved = settings.value(QStringLiteral("navigation/activeRoute"));
+    QVERIFY(!restored.followTrack({document, 999, -1}, {}));
+    QVERIFY(!restored.followTrack({document, -1, 999}, {}));
+    QVERIFY(!restored.followTrack({document, -2, -1}, {}));
+    auto empty = std::make_shared<OsmAnd::GpxDocument>();
+    QVERIFY(!restored.followTrack({empty}, {}));
+    QVERIFY(restored.guiding());
+    QCOMPARE(restored.points(), activePoints);
+    QCOMPARE(restored.nextTarget(), activeTarget);
+    QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")), activeSaved);
     const QPointF changedEnd(-0.02, 0.0001);
     QVERIFY(restored.quickActionPoint(changedEnd, 2));
     QTRY_COMPARE(restored.state(), RoutePlanner::Ready);

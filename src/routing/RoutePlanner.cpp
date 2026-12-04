@@ -2283,6 +2283,50 @@ bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QG
 {
     if (!selection.document)
         return false;
+    // Reject stale or unusable selections before clear() discards the current
+    // destination and active guidance. The provider reports routing failures
+    // separately after a valid path has been selected.
+    const auto &document = *selection.document;
+    if (selection.segment < -1 || selection.route < -1
+        || (selection.segment >= 0 && selection.route >= 0))
+        return false;
+    QList<QPointF> points;
+    const auto append = [&points](const auto &entries) {
+        for (const auto &point : entries) {
+            if (!point || !QGeoCoordinate(point->position.latitude, point->position.longitude).isValid())
+                continue;
+            const QPointF coordinate(point->position.longitude, point->position.latitude);
+            if (points.isEmpty() || points.constLast() != coordinate)
+                points.append(coordinate);
+        }
+    };
+    if (selection.route >= 0) {
+        if (selection.route >= document.routes.size() || !document.routes.at(selection.route))
+            return false;
+        append(document.routes.at(selection.route)->points);
+    } else {
+        int index = 0;
+        bool found = false;
+        for (const auto &track : document.tracks) {
+            if (!track)
+                continue;
+            for (const auto &segment : track->segments) {
+                if ((selection.segment < 0 || selection.segment == index) && segment) {
+                    found = true;
+                    append(segment->points);
+                }
+                ++index;
+            }
+        }
+        if (selection.segment >= 0 && !found)
+            return false;
+        if (selection.segment < 0 && points.isEmpty())
+            for (const auto &route : document.routes)
+                if (route)
+                    append(route->points);
+    }
+    if (points.size() < 2)
+        return false;
     clear();
     if (publicTransport())
         setProfile(QStringLiteral("pedestrian"));
