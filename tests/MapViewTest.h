@@ -301,6 +301,7 @@ private slots:
     void downloadsAndroidPluginMapWithTouch();
     void downloadsPluginFeedGpx();
     void downloadsPluginFeedGeoTiff();
+    void downloadsPluginFeedStarMap();
     void rejectsUnusablePluginStyles_data();
     void rejectsUnusablePluginStyles();
     void rejectsMalformedPluginPackages_data();
