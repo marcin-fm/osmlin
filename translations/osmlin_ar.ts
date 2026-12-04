@@ -10,6 +10,7 @@
 <message><source>Boat</source><translation>قارب</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Straight line</source><translation>خط مستقيم</translation></message>
 <message><source>Ski</source><translation>تزلج</translation></message>
 <message><source>On foot</source><translation>سيرا على الأقدام</translation></message>
 <message><source>Type: %1</source><translation>النوع:%1</translation></message>

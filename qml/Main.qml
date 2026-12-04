@@ -1121,6 +1121,8 @@ Kirigami.ApplicationWindow {
                             return qsTr("Type: %1").arg(qsTr("On foot"))
                         if (modelData.id === "ski")
                             return qsTr("Type: %1").arg(qsTr("Ski"))
+                        if (modelData.id === "aircraft")
+                            return qsTr("Type: %1").arg(qsTr("Straight line"))
                         if (!["car", "bicycle", "public_transport", "boat", "moped", "train", "horse", "truck", "motorcycle"].includes(modelData.id))
                             return ""
                         const routing = map.routePlanner.profiles.find(profile => profile.id === modelData.id)

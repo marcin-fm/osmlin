@@ -1540,6 +1540,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(profiles.setAvailable(QStringLiteral("horse"), true));
     QVERIFY(profiles.setAvailable(QStringLiteral("truck"), true));
     QVERIFY(profiles.setAvailable(QStringLiteral("motorcycle"), true));
+    QVERIFY(profiles.setAvailable(QStringLiteral("aircraft"), true));
+    profiles.setActive(QStringLiteral("aircraft"));
+    QCOMPARE(profiles.routingProfile(), QStringLiteral("aircraft"));
     profiles.setActive(QStringLiteral("truck"));
     QCOMPARE(profiles.routingProfile(), QStringLiteral("truck"));
     profiles.setActive(QStringLiteral("motorcycle"));
@@ -1650,6 +1653,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(truckEntry && motorcycleEntry);
     QCOMPARE(truckEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Truck"));
     QCOMPARE(motorcycleEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Motorcycle"));
+    auto *aircraftEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-aircraft"));
+    QVERIFY(aircraftEntry);
+    QCOMPARE(aircraftEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Straight line"));
     QVERIFY(!carEntry->property("profileIconSource").toUrl().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-switch.png"));
     const auto carPoint = sceneCenter(carEntry);

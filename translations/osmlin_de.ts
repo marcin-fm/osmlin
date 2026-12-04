@@ -10,6 +10,7 @@
 <message><source>Boat</source><translation>Boot</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Straight line</source><translation>Direkte Verbindungslinie</translation></message>
 <message><source>Ski</source><translation>Ski</translation></message>
 <message><source>On foot</source><translation>Zu Fuß</translation></message>
 <message><source>Type: %1</source><translation>Typ: %1</translation></message>
