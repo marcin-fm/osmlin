@@ -1743,6 +1743,20 @@ void MapViewTest::speaksRouteChanges()
     report(0.01, 64);
     QCOMPARE(speech.count(), 1);
     speech.clear();
+    report(0.01, 10);
+    QVERIFY(speech.isEmpty());
+    report(0.01, 70);
+    QVERIFY(speech.isEmpty());
+    report(0.01, 71);
+    QCOMPARE(speech.count(), 1);
+    speech.clear();
+    report(0, 72);
+    QVERIFY(!speech.isEmpty());
+    QCOMPARE(speech.takeFirst().first().toString(), QStringLiteral("You are back on the route."));
+    speech.clear();
+    report(0.01, 73);
+    QCOMPARE(speech.count(), 1);
+    speech.clear();
 
     auto route = planner.m_route;
     route.points = {{0, 0.01}, {0.01, 0.01}};
