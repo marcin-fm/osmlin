@@ -11,5 +11,6 @@ public:
 
     // Ranges use the unfiltered GPX track-point indexes, with endEdge exclusive.
     // Reject malformed or overlapping metadata rather than miscoloring a road.
-    static std::optional<QList<Range>> decode(const OsmAnd::GpxDocument::TrkSegment &segment);
+    static std::optional<QList<Range>> decode(const OsmAnd::GpxDocument::TrkSegment &segment,
+                                               const QList<int> &routePointIndexes = {});
 };

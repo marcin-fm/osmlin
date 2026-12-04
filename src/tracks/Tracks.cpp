@@ -2501,6 +2501,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     QVariantList segmentChoices;
     int segmentIndex = 0;
     int nonemptySegments = 0;
+    int routeSegmentIndex = 0;
     QList<OsmAnd::Ref<Gpx::WptPt>> generalPoints;
     // SelectedGpxFile uses track segments first and falls back to routes.
     for (const auto &track : document->tracks) {
@@ -2509,10 +2510,21 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
             const auto previousCount = result.segments.size();
             const auto previousPoints = analysis.coordinates.size();
             appendSegments(result.segments, analysis, segment->points, gpxColor(*segment, trackColor), width);
-            if (const auto routeInfo = RouteInfoSegments::decode(*segment)) {
+            QList<int> routePointIndexes;
+            if (!segment->points.isEmpty() && routeSegmentIndex < document->routes.size()
+                && document->routes.at(routeSegmentIndex)) {
+                for (const auto &point : document->routes.at(routeSegmentIndex)->points) {
+                    bool ok = false;
+                    const int index = point ? point->getValues().value(QStringLiteral("trkpt_idx")).toInt(&ok) : -1;
+                    routePointIndexes.append(ok ? index : -1);
+                }
+            }
+            if (const auto routeInfo = RouteInfoSegments::decode(*segment, routePointIndexes)) {
                 for (auto i = previousCount; i < result.segments.size(); ++i)
                     result.segments[i].routeInfo = *routeInfo;
             }
+            if (!segment->points.isEmpty())
+                ++routeSegmentIndex;
             if (analysis.coordinates.size() > previousPoints) {
                 ++nonemptySegments;
                 if (joinSegments)
