@@ -4080,7 +4080,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         objectName: "temporaryLimitationsOption"
                         Layout.fillWidth: true
                         visible: map.routePlanner.usesOfflineRouter
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         text: qsTr("Consider temporary limitations")
                         checked: map.routePlanner.considerTemporaryLimitations
                         onToggled: map.routePlanner.considerTemporaryLimitations = checked
@@ -4099,6 +4099,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         QQC.ComboBox {
                             objectName: "routeCalculationMethod"
                             Layout.preferredWidth: optionsPage.availableWidth / 2
+                            enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                             model: [qsTr("Auto (Fastest available)"), qsTr("Standard only"), qsTr("Fast only")]
                             currentIndex: map.routePlanner.calculationMethod
                             Accessible.name: qsTr("Route calculation method")

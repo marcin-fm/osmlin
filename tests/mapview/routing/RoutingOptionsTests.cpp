@@ -743,11 +743,18 @@ void MapViewTest::appliesRoutingOptions()
     const auto saved = settings.value(QStringLiteral("navigation/activeRoute"));
     QCOMPARE(planner->routingProvider(), QStringLiteral("offline"));
     planner->setRoutingProvider(QStringLiteral("osrm"));
+    const auto originalMethod = planner->calculationMethod();
+    const auto originalLimitations = planner->considerTemporaryLimitations();
+    planner->setCalculationMethod(originalMethod == RoutePlanner::StandardOnly
+                                  ? RoutePlanner::Automatic : RoutePlanner::StandardOnly);
+    planner->setConsiderTemporaryLimitations(!originalLimitations);
     planner->setRoutingSwitch(optionId, true);
     planner->setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("driving_style_balance"));
     planner->setRoutingDimension(QStringLiteral("width"), 2.5);
     QVERIFY(planner->guidancePaused());
     QCOMPARE(planner->routingProvider(), QStringLiteral("offline"));
+    QCOMPARE(planner->calculationMethod(), originalMethod);
+    QCOMPARE(planner->considerTemporaryLimitations(), originalLimitations);
     QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")), saved);
     QVERIFY(!settings.contains(QStringLiteral("routing/switches/car/short_way")));
     QVERIFY(!item()->isEnabled());
