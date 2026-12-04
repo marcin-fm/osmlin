@@ -181,9 +181,11 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [x] Complete bulk move to marker history with undo and preserved ordering.
     - [x] Restore one linked marker from History without leaving its source waypoint changed if the marker store rejects the write.
     - [x] Recover linked marker history and ordering after interrupted writes across the marker store and source GPX files.
+  - [ ] Archive and restore a downloaded GPX with linked markers without losing or rebinding those markers; retain recovery across interrupted operations.
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [ ] Complete Android track appearance options and batch operations not already available.
     - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
+    - [ ] Add Android gradient palette selection and route-info coloring to individual and batch track appearance.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
   - [x] Complete smart-folder filter support.
@@ -191,6 +193,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
+    - [ ] Add Android's combined elevation and slope chart and time-of-day axis alongside the existing metrics and axes.
 - [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
   - [x] Handle Android profile conflicts without overwriting personal profiles.
   - [x] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.
@@ -200,23 +203,29 @@ Finish actionable source-port workflows before starting visual parity. Keep item
 - [ ] **Expand local backup categories** — Android [settings backup](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/backend/backup/); osmlin [PlaceBackup](src/backup/PlaceBackup.cpp), [OsfArchive](src/backup/OsfArchive.cpp).
   - [x] Export and restore search history as a selectable Android `.osf` category.
   - [ ] Add remaining Android export and restore categories beyond existing profiles, favorites, tracks and smart folders.
-    - [ ] Include applicable settings, map resources, styles, plugins and history.
-    - [ ] Preserve unsupported fields where possible and make conflicts recoverable.
-  - [ ] Complete category selection and conflict handling for partial restores.
+    - [x] Export and restore selected custom rendering styles and supported offline OBF maps.
+    - [x] Preserve unrecognized global settings and unchanged track metadata for re-export.
+    - [ ] Add Android quick actions, map sources, avoided roads, OSM note and edit drafts, navigation history and itinerary groups.
+    - [ ] Add remaining applicable plugin and map-resource types, preserving unsupported fields where possible.
+  - [ ] Complete category selection and conflict handling for partial restores, including mixed map and other categories.
 - [ ] **Expand cloud backup** — Android [backup](../OsmAnd/OsmAnd/src/net/osmand/plus/backup/); osmlin [CloudBackup](src/backup/CloudBackup.cpp), [CloudBackupPage](qml/backup/CloudBackupPage.qml).
   - [x] Upload and restore search history through the cloud backup protocol.
   - [x] Restore a selected historical GPX version.
-  - [ ] Add remaining data types beyond currently supported GPX and favorite operations.
+  - [ ] Add remaining cloud data types beyond GPX, favorites and search history, including profiles and settings.
   - [x] Complete automatic synchronization and per-category settings.
     - [x] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.
     - [x] Retain failed items for retry and recheck remote changes before uploading.
   - [ ] Support remote deletion, trash, historical versions and local/remote conflict resolution.
     - [x] Review local and remote changes by touch before resolving a conflict.
+    - [x] Delete a selected remote version and move a current cloud file to or restore it from trash.
+    - [ ] Allow choosing the cloud version for GPX and search-history conflicts, not only favorites.
     - [ ] Recover from interrupted deletion using a persistent quarantine.
   - [ ] Handle account entitlement and service limitations through a suitable Linux flow.
+  - [ ] Verify cloud account, entitlement and backup operations against the real OsmAnd Cloud service with an authorized account.
 - [ ] **Complete OSM contribution workflows** — Android [OSM editing](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/osmedit/); osmlin [OsmNotes](src/editing/OsmNotes.cpp), [OsmPoiEdits](src/editing/OsmPoiEdits.cpp), [OsmGpxUpload](src/editing/OsmGpxUpload.cpp).
-  - [ ] Fill remaining Android note, POI and GPX upload actions and offline-draft workflows.
+  - [ ] Add Android's bulk upload of multiple saved OSM note and POI drafts with per-item failure handling.
   - [x] Keep failed or conflicting edits available for correction and retry.
+  - [ ] Verify authenticated note, POI and GPX publication against the real OSM service with an authorized account.
 
 ## Plugins and hardware
 
