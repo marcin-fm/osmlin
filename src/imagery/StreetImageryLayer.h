@@ -138,6 +138,7 @@ private:
     QPointer<QNetworkReply> m_contributorReply;
     QList<StreetImagery::Picture> m_sequencePictures;
     QHash<QString, QUrl> m_sequencePhotos;
+    QSet<QUrl> m_sequencePages;
     QString m_sequenceId;
     QString m_sequenceError;
     bool m_sequenceLoading = false;

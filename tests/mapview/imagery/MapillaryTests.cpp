@@ -166,6 +166,13 @@ void MapViewTest::navigatesLoadedImagerySequence()
     server.holdSequence = false;
     layer.retrySequence(first);
     QTRY_VERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
+    const auto beforeCycle = server.requests.size();
+    server.sequenceBody = R"({"data":[],"paging":{"next":"?after=cycle-a"}})";
+    server.sequenceBodies.insert("/api/images?after=cycle-a", R"({"data":[],"paging":{"next":"?after=cycle-b"}})");
+    server.sequenceBodies.insert("/api/images?after=cycle-b", R"({"data":[],"paging":{"next":"?after=cycle-a"}})");
+    layer.retrySequence(first);
+    QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
+    QCOMPARE(server.requests.size() - beforeCycle, 3);
 }
 
 void MapViewTest::retriesFailedImageryTile()
