@@ -352,6 +352,17 @@ void MapViewTest::roundTripsBackupSearchHistory()
     PlaceBackup backup(favorites, tracks);
     backup.setSearchHistory(&history);
     QVERIFY(history.record("Bridge", "Riga", {24.15, 56.93}));
+    const auto crossThreadItems = history.backupEntries();
+    auto otherThread = QtConcurrent::run([&history, crossThreadItems] {
+        history.setEnabled(false);
+        return !history.record("foreign", {}, {1, 2})
+            && !history.remove(0) && !history.removeSelected({0}) && !history.clear()
+            && !history.importBackup(crossThreadItems);
+    });
+    otherThread.waitForFinished();
+    QVERIFY(otherThread.result());
+    QVERIFY(history.enabled());
+    QCOMPARE(history.backupEntries(), crossThreadItems);
     const auto archive = QUrl::fromLocalFile(directory.filePath("history.osf"));
     QVERIFY2(backup.exportSelected(archive, false, false, false, false, true), qPrintable(backup.error()));
     const auto items = OsfArchive::readManifest(archive.toLocalFile()).value("items").toArray();

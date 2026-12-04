@@ -11,6 +11,7 @@
 #include <QSettings>
 #include <QRegularExpression>
 #include <QScopedValueRollback>
+#include <QThread>
 
 #include <algorithm>
 #include <cmath>
@@ -153,6 +154,8 @@ QHash<int, QByteArray> SearchHistory::roleNames() const
 
 void SearchHistory::setEnabled(bool enabled)
 {
+    if (QThread::currentThread() != thread())
+        return;
     if (m_enabled == enabled)
         return;
     if (m_settings)
@@ -163,6 +166,8 @@ void SearchHistory::setEnabled(bool enabled)
 
 bool SearchHistory::record(const QString &title, const QString &detail, const QPointF &location)
 {
+    if (QThread::currentThread() != thread())
+        return false;
     if (!m_enabled)
         return true;
     if (title.isEmpty() || !QGeoCoordinate(location.y(), location.x()).isValid())
@@ -217,6 +222,8 @@ QVariantList SearchHistory::matching(const QString &query) const
 
 bool SearchHistory::remove(int row)
 {
+    if (QThread::currentThread() != thread())
+        return false;
     if (row < 0 || row >= m_entries.size())
         return false;
     auto entries = m_entries;
@@ -226,6 +233,8 @@ bool SearchHistory::remove(int row)
 
 bool SearchHistory::removeSelected(const QVariantList &rows)
 {
+    if (QThread::currentThread() != thread())
+        return false;
     if (rows.isEmpty())
         return false;
     QList<int> indices;
@@ -245,6 +254,8 @@ bool SearchHistory::removeSelected(const QVariantList &rows)
 
 bool SearchHistory::clear()
 {
+    if (QThread::currentThread() != thread())
+        return false;
     return !m_loadFailed && (m_entries.isEmpty() || save({}));
 }
 
@@ -283,6 +294,8 @@ bool SearchHistory::importBackup(const QJsonArray &items, bool validateOnly)
 
 bool SearchHistory::planBackup(const QJsonArray &items, QList<Entry> &entries) const
 {
+    if (QThread::currentThread() != thread())
+        return false;
     if (m_loadFailed || items.size() > historyLimit)
         return false;
     entries = m_entries;
