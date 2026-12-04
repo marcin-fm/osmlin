@@ -12,6 +12,7 @@
 class ApplicationProfiles;
 class Favorites;
 class MapSearch;
+class QGeoPositionInfo;
 class QSettings;
 class RoutePlanner;
 namespace OsmAnd { class SimpleQueryController; }
@@ -78,7 +79,7 @@ private:
     void queuePoiSearch();
     void startPoiSearch();
     void setPoiBusy(bool busy);
-    void announcePoints(double speed);
+    void announcePoints(const QGeoPositionInfo &fix);
 
     struct DismissedPlace {
         RouteProximity::Place place;

@@ -2542,7 +2542,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
         announce(progress, fix);
         announceWarnings(progress, fix);
         if (!estimated)
-            emit measuredRouteProgress(fix.attribute(QGeoPositionInfo::GroundSpeed));
+            emit measuredRouteProgress(fix);
     }
     updateNavigation(progress, fix);
     if (m_guidance != guidance || progress.arrived) {
