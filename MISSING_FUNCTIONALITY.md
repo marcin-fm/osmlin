@@ -4,7 +4,7 @@ A living source-port checklist for desktop Linux and Phosh. Unchecked items are 
 
 Add discoveries under the relevant branch and split broad work into concrete, independently deliverable outcomes. Tick completed leaves in place, keep unfinished siblings open, and tick a parent once all its children are complete.
 
-Finish actionable source-port workflows before starting visual parity. Keep items that require external access or hardware open.
+Prioritize actionable source-port workflows while the separate Stage 3 agent works on visual parity. Keep items that require external access or hardware open.
 
 ## Setup, storage and help
 
