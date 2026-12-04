@@ -509,13 +509,20 @@ void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> he
     const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     if (std::isfinite(speed) && speed > 0)
         m_maximumSpeed = std::max(m_maximumSpeed, speed);
+    if (std::isfinite(speed) && speed > 0)
+        m_hasRecordedSpeed = true;
     if (newSegment) {
         m_segments.append(QList<RecordedFix>());
     } else {
         const auto &last = m_segments.constLast().constLast().position;
         const auto distance = last.coordinate().distanceTo(fix.coordinate());
+        const auto elapsed = last.timestamp().msecsTo(fix.timestamp());
         m_distance += distance;
-        m_durationMs += last.timestamp().msecsTo(fix.timestamp());
+        m_durationMs += elapsed;
+        const bool movingSpeed = (std::isfinite(speed) && speed > 0)
+            || (!m_hasRecordedSpeed && (!std::isfinite(speed) || speed == 0) && elapsed > 0 && distance > 0);
+        if (movingSpeed && elapsed > 0 && distance > elapsed / 10000.0)
+            m_movingTimeMs += elapsed;
     }
     m_segments.last().append({fix, heartRate, cycling});
     ++m_pointCount;
@@ -719,6 +726,8 @@ bool TrackRecorder::clearDraft(State nextState)
     m_durationMs = 0;
     m_distance = 0;
     m_maximumSpeed = 0;
+    m_movingTimeMs = 0;
+    m_hasRecordedSpeed = false;
     m_segmentPending = false;
     setError({});
     setState(nextState);

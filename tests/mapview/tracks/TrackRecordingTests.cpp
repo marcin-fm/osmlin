@@ -31,6 +31,7 @@ void MapViewTest::recordsTrackWithTouch()
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_time"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_max_speed"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_avg_speed"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_moving_time"), true));
     QVERIFY(profiles.moveWidget(QStringLiteral("trip_recording_time"), -1));
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
@@ -141,6 +142,7 @@ void MapViewTest::recordsTrackWithTouch()
     QVERIFY(recorder.canSave());
     QVERIFY(recorder.distance() > 100 && recorder.distance() < 120);
     QCOMPARE(recorder.duration(), 1.0);
+    QCOMPARE(recorder.movingTime(), 1.0);
     QVERIFY(std::abs(recorder.tripAverageSpeed() - recorder.distance()) < 0.001);
     auto *recordingDialog = window->findChild<QObject *>(QStringLiteral("recordingDialog"));
     QVERIFY(recordingDialog && QMetaObject::invokeMethod(recordingDialog, "close"));
@@ -151,6 +153,8 @@ void MapViewTest::recordsTrackWithTouch()
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_time")) && widget(QStringLiteral("trip_recording_time"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_max_speed")) && widget(QStringLiteral("trip_recording_max_speed"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_avg_speed")) && widget(QStringLiteral("trip_recording_avg_speed"))->isVisible());
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_moving_time")) && widget(QStringLiteral("trip_recording_moving_time"))->isVisible());
+    QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->property("text").toString().contains(QStringLiteral("1 s")));
     QVERIFY(widget(QStringLiteral("trip_recording_avg_speed"))->property("text").toString().contains(QStringLiteral("km/h")));
     QCOMPARE(recorder.maximumSpeed(), 2.5);
     QVERIFY(widget(QStringLiteral("trip_recording_max_speed"))->property("text").toString().contains(QStringLiteral("9")));
@@ -170,6 +174,7 @@ void MapViewTest::recordsTrackWithTouch()
     QTRY_COMPARE(recorder.pointCount(), 0);
     QCOMPARE(recorder.maximumSpeed(), 0.0);
     QCOMPARE(recorder.tripAverageSpeed(), 0.0);
+    QCOMPARE(recorder.movingTime(), 0.0);
     QCOMPARE(tracks.rowCount(), 1);
     source->report(first, 6);
     source->report(second, 7);
@@ -279,6 +284,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
         source->report(second, 12, 20, -1, 8.0);
         QCOMPARE(recorder.pointCount(), 2);
         QCOMPARE(recorder.maximumSpeed(), 8.0);
+        QCOMPARE(recorder.movingTime(), 7.0);
         QVERIFY(std::abs(recorder.tripAverageSpeed() - recorder.distance() / 7.0) < 0.001);
         QCOMPARE(recorder.duration(), 7.0);
         QVERIFY(recorder.startNewSegment());
@@ -302,6 +308,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     QVERIFY(recorder.segmentPending());
     QCOMPARE(recorder.duration(), 7.0);
     QCOMPARE(recorder.maximumSpeed(), 8.0);
+    QCOMPARE(recorder.movingTime(), 7.0);
     QVERIFY(std::abs(recorder.tripAverageSpeed() - recorder.distance() / 7.0) < 0.001);
     const double distance = recorder.distance();
     recorder.start();
@@ -315,17 +322,60 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     QCOMPARE(recorder.pointCount(), 3);
     QCOMPARE(recorder.distance(), distance);
     QCOMPARE(recorder.duration(), 7.0);
+    QCOMPARE(recorder.movingTime(), 7.0);
     QVERIFY(std::abs(recorder.tripAverageSpeed() - distance / 13.0) < 0.001);
     QVERIFY(recorder.setOptions(0, 0, 0, -1));
     source->report(first, 19, -1, -1, 0.0);
     QCOMPARE(recorder.pointCount(), 3);
     source->report(first, 20, -1, -1, 0.01);
     QCOMPARE(recorder.pointCount(), 4);
+    QCOMPARE(recorder.movingTime(), 7.0); // A stationary accepted fix is not moving.
     QCOMPARE(recorder.visibleSegments().size(), 2);
     QVERIFY(recorder.finish());
     QCOMPARE(recorder.maximumSpeed(), 0.0);
     QCOMPARE(recorder.tripAverageSpeed(), 0.0);
+    QCOMPARE(recorder.movingTime(), 0.0);
     QCOMPARE(tracks.activity(0), QStringLiteral("hiking"));
+
+    // Android records an unavailable location speed as zero. Its analysis derives
+    // speed only until the first positive recorded speed, including after recovery.
+    const auto fallbackDatabase = directory.filePath(QStringLiteral("fallback.sqlite"));
+    {
+        auto *fallbackSource = new TestPositionSource;
+        MapLocation fallbackLocation(fallbackSource);
+        TrackRecorder fallback(tracks, fallbackLocation, fallbackDatabase, &settings, &profiles);
+        QVERIFY(fallback.setOptions(0, 0, 0, 0));
+        fallback.start();
+        fallbackSource->report(first, 1, 20, -1, -1);
+        fallbackSource->report(second, 2, 20, -1, 0);
+        fallbackSource->report(first, 3, 20, -1, -1);
+        QCOMPARE(fallback.movingTime(), 2.0);
+    }
+    {
+        auto *fallbackSource = new TestPositionSource;
+        MapLocation fallbackLocation(fallbackSource);
+        TrackRecorder fallback(tracks, fallbackLocation, fallbackDatabase, &settings, &profiles);
+        QCOMPARE(fallback.movingTime(), 2.0);
+        fallback.start();
+        fallbackSource->report(second, 4, 20, -1, 0);
+        QCOMPARE(fallback.movingTime(), 2.0); // Resuming begins a new segment.
+        fallbackSource->report(first, 5, 20, -1, 0);
+        QCOMPARE(fallback.movingTime(), 3.0);
+        fallbackSource->report(second, 6, 20, -1, 2);
+        fallbackSource->report(first, 7, 20, -1, 0);
+        fallbackSource->report(second, 8, 20, -1, -1);
+        QCOMPARE(fallback.movingTime(), 4.0);
+    }
+    {
+        auto *fallbackSource = new TestPositionSource;
+        MapLocation fallbackLocation(fallbackSource);
+        TrackRecorder fallback(tracks, fallbackLocation, fallbackDatabase, &settings, &profiles);
+        QCOMPARE(fallback.movingTime(), 4.0);
+        fallback.start();
+        fallbackSource->report(first, 9, 20, -1, 0);
+        fallbackSource->report(second, 10, 20, -1, 0);
+        QCOMPARE(fallback.movingTime(), 4.0);
+    }
 }
 
 void MapViewTest::recoversUnfinishedTrack()
