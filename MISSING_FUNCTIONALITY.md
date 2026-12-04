@@ -224,6 +224,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Interpolate slope across missing elevation samples within a single segment and use the segment's time span.
       - [x] Apply slope time-span spacing when fully timed track segments are joined.
       - [ ] Match Android's separate slope time-span calculation for general tracks and elevation gaps.
+        - [x] Include the leading distance without elevation in timed single-segment slope sampling.
+        - [ ] Handle trailing elevation gaps and general-track slope timing.
       - [x] Handle a timed point after a missing timestamp in a single segment without presenting Android's epoch-scale delta as a plausible chart time.
       - [x] Handle missing timestamps followed by timed points across general-track segments without inventing time across missing points.
     - [ ] Complete Android's combined elevation and slope chart alongside the existing metrics.
