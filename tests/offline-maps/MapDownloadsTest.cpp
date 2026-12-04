@@ -702,13 +702,19 @@ void MapDownloadsTest::selectsStandardCoverageAndFallback()
                            QStringLiteral("France_europe"),
                            {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
                              {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    // The catalog can arrive after the location: retain the nearby selection.
+    QVERIFY(downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+    QCOMPARE(downloads.rowCount(), 0);
     downloads.refresh();
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.rowCount(), 1);
     const auto role = downloads.roleNames().key("fileName");
     downloads.selectStandardMapAt(QPointF(2.0, 48.0), QStringLiteral("Germany"));
     QCOMPARE(downloads.rowCount(), 1);
     QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("France_europe.obf"));
+    QVERIFY(downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+    QCOMPARE(downloads.rowCount(), 1);
     downloads.browseStandardMaps();
     // Reset even when the filter and catalog type were already at their defaults.
     QCOMPARE(downloads.rowCount(), 2);
@@ -717,6 +723,21 @@ void MapDownloadsTest::selectsStandardCoverageAndFallback()
     QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Germany_europe.obf"));
     downloads.selectStandardMapAt(QPointF(0, 0), QStringLiteral("no match"));
     QCOMPARE(downloads.rowCount(), 0);
+    QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(0, 0)));
+    QVERIFY(downloads.rowCount() > 0);
+    downloads.setRegions({{QStringLiteral("unlisted"), {}, QStringLiteral("Unlisted"),
+                           QStringLiteral("Unlisted_europe"),
+                           {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
+                             {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
+    QVERIFY(downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.setRegions({});
+    QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+    QCOMPARE(downloads.rowCount(), 2);
+    QVERIFY(!downloads.canGoBack());
+    downloads.selectStandardMapAt(QPointF(0, 0), QStringLiteral("Germany"));
+    QCOMPARE(downloads.rowCount(), 1);
+    QCOMPARE(downloads.data(downloads.index(0), role).toString(), QStringLiteral("Germany_europe.obf"));
 }
 
 void MapDownloadsTest::ranksWikipediaArticleCoverage()
@@ -790,6 +811,15 @@ void MapDownloadsTest::reportsMissingRegionBoundaries()
         MapDownloads downloads(directory.path());
         QCOMPARE(downloads.regionBoundariesPath(), path);
         QVERIFY(!downloads.regionBoundariesAvailable());
+        QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+        QCOMPARE(downloads.rowCount(), 0);
+    }
+    QVERIFY(MapDownloadFixtures::writeFile(path, QByteArray("not an obf")));
+    {
+        MapDownloads downloads(directory.path());
+        QVERIFY(!downloads.regionBoundariesAvailable());
+        QVERIFY(!downloads.selectNearbyStandardMaps(QPointF(2.0, 48.0)));
+        QCOMPARE(downloads.rowCount(), 0);
     }
     if (wasSet)
         qputenv("OSMLIN_REGIONS_FILE", oldValue);

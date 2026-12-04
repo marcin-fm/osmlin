@@ -12,6 +12,7 @@ Kirigami.ScrollablePage {
     required property MapDownloads downloads
     property bool firstRun: false
     property bool nearbyOffer: false
+    property bool nearbyFallback: false
     property bool storageAvailable: false
     property bool selectionMode: false
     property var selectedMaps: []
@@ -70,6 +71,14 @@ Kirigami.ScrollablePage {
         }
 
         QQC.Label {
+            objectName: "firstRunNearbyFallback"
+            Layout.fillWidth: true
+            visible: page.firstRun && page.nearbyFallback
+            wrapMode: Text.Wrap
+            text: qsTr("No nearby map could be identified. Browse all regions below; these maps are not necessarily nearby.")
+        }
+
+        QQC.Label {
             objectName: "regionBoundariesUnavailable"
             Layout.fillWidth: true
             visible: !page.downloads.regionBoundariesAvailable
@@ -96,13 +105,22 @@ Kirigami.ScrollablePage {
             QQC.TabButton {
                 objectName: "localMapsTab"
                 text: qsTr("Local")
-                onClicked: page.downloads.view = MapDownloads.LocalMaps
+                onClicked: {
+                    if (page.firstRun && page.nearbyOffer)
+                        page.browseAllRequested()
+                    page.downloads.view = MapDownloads.LocalMaps
+                }
             }
             QQC.TabButton {
                 objectName: "mapUpdatesTab"
                 text: page.downloads.updateCount > 0
                     ? qsTr("Updates (%1)").arg(page.downloads.updateCount) : qsTr("Updates")
-                onClicked: { page.setSelectionMode(false); page.downloads.view = MapDownloads.Updates }
+                onClicked: {
+                    if (page.firstRun && page.nearbyOffer)
+                        page.browseAllRequested()
+                    page.setSelectionMode(false)
+                    page.downloads.view = MapDownloads.Updates
+                }
             }
         }
 
@@ -167,7 +185,12 @@ Kirigami.ScrollablePage {
             Accessible.name: qsTr("Map type")
             model: page.downloads.catalogTypes
             currentIndex: page.downloads.catalogType
-            onActivated: page.downloads.catalogType = currentIndex
+            onActivated: {
+                const selectedType = currentIndex
+                if (page.firstRun && page.nearbyOffer)
+                    page.browseAllRequested()
+                page.downloads.catalogType = selectedType
+            }
             delegate: QQC.ItemDelegate {
                 required property int index
                 required property string modelData
@@ -188,7 +211,12 @@ Kirigami.ScrollablePage {
                 placeholderText: qsTr("Filter regions")
                 Accessible.name: placeholderText
                 text: page.downloads.filter
-                onTextEdited: page.downloads.filter = text
+                onTextEdited: {
+                    const editedText = text
+                    if (page.firstRun && page.nearbyOffer)
+                        page.browseAllRequested()
+                    page.downloads.filter = editedText
+                }
             }
             QQC.Button {
                 text: qsTr("Refresh")
@@ -642,7 +670,9 @@ Kirigami.ScrollablePage {
                 : page.downloads.view === MapDownloads.LocalMaps && !page.downloads.filter.length
                     ? qsTr("No local maps") : qsTr("No matching maps")
             explanation: page.downloads.view === MapDownloads.AllMaps
-                ? qsTr("Refresh the catalog or try another region name.") : ""
+                ? (page.nearbyOffer
+                    ? qsTr("No nearby map is currently shown. Refresh the catalog or choose another region; other regions may not be nearby.")
+                    : qsTr("Refresh the catalog or try another region name.")) : ""
         }
     }
 
