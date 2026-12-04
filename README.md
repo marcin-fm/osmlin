@@ -24,15 +24,12 @@ osmlin is in development. Features and device support are still evolving; the
 
 ## Get osmlin
 
-Install the [development Flatpak](https://marcin-fm.github.io/osmlin/osmlin.flatpakref)
-with your software manager, or run:
+Open the Flatpak installer:
 
-```sh
-flatpak install --user https://marcin-fm.github.io/osmlin/osmlin.flatpakref
-```
+[Install osmlin](https://marcin-fm.github.io/osmlin/osmlin.flatpakref)
 
-Update with `flatpak update`. See the [Flatpak guide](packaging/flatpak/README.md)
-or [build from source](docs/guide.md#build-and-run).
+See the [Flatpak guide](packaging/flatpak/README.md) or
+[build from source](docs/guide.md#build-and-run).
 
 ## Documentation
 
