@@ -524,10 +524,21 @@ struct TrackAnalysis {
         QVariantList elevationSections;
         QVariantList slopeSections;
         QVariantList speedSections;
+        bool distinctElevations = false;
+        double firstElevationDistance = -1;
+        for (const auto &section : sections) {
+            for (const auto &sample : section) {
+                if (!std::isfinite(sample.elevation))
+                    continue;
+                if (firstElevationDistance < 0)
+                    firstElevationDistance = sample.distance;
+                else if (sample.distance > firstElevationDistance)
+                    distinctElevations = true;
+            }
+        }
         const bool generalTimedSlope = sections.size() > 1 && completeChartTimes
             && chartIncludeSectionGaps && firstTime.isValid() && lastTime.isValid()
-            && std::isfinite(sections.first().first().elevation)
-            && std::isfinite(sections.last().last().elevation);
+            && distinctElevations;
         QList<Sample> generalSlopeInput;
         for (const auto &section : sections) {
             QVariantList elevations;
@@ -619,6 +630,20 @@ struct TrackAnalysis {
             finishSpeed();
         }
         if (generalTimedSlope) {
+            if (generalSlopeInput.first().distance > sections.first().first().distance) {
+                auto first = generalSlopeInput.first();
+                first.distance = sections.first().first().distance;
+                first.location = sections.first().first().location;
+                generalSlopeInput.prepend(first);
+            }
+            if (generalSlopeInput.last().distance < sections.last().last().distance) {
+                const auto &a = generalSlopeInput.at(generalSlopeInput.size() - 2);
+                const auto &b = generalSlopeInput.last();
+                auto last = sections.last().last();
+                last.elevation = b.elevation + (b.elevation - a.elevation)
+                    * (last.distance - b.distance) / (b.distance - a.distance);
+                generalSlopeInput.append(last);
+            }
             const auto slopes = slopeChart(generalSlopeInput, firstTime.toMSecsSinceEpoch(),
                                            firstTime.msecsTo(lastTime));
             if (!slopes.isEmpty())

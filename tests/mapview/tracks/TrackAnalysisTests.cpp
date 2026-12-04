@@ -325,7 +325,34 @@ void MapViewTest::analyzesTrackSections()
             <trkpt lat="1" lon="1.002"><time>2026-12-01T01:05:00Z</time></trkpt>
         </trkseg></trk>)"));
     const auto endpointGap = tracks.chart(tracks.rowForFile(QStringLiteral("general-endpoint-gap.gpx")));
-    QCOMPARE(endpointGap.value(QStringLiteral("slope")).toList().size(), 2);
+    const auto endpointSlopes = endpointGap.value(QStringLiteral("slope")).toList();
+    QCOMPARE(endpointSlopes.size(), 1);
+    const auto endpointSamples = endpointSlopes.first().toList();
+    QVERIFY(endpointSamples.size() > 5);
+    const auto endpointOrigin = endpointGap.value(QStringLiteral("startTimestamp")).toLongLong();
+    QCOMPARE(endpointSamples.first().toMap().value(QStringLiteral("distance")).toDouble(), 0.0);
+    QCOMPARE(endpointSamples.first().toMap().value(QStringLiteral("value")).toDouble(), 0.0);
+    const double endpointDistance = endpointGap.value(QStringLiteral("distance")).toDouble();
+    const double finalDistance = endpointSamples.last().toMap().value(QStringLiteral("distance")).toDouble();
+    QVERIFY(finalDistance > endpointDistance - 5.0);
+    for (qsizetype i = 0; i < endpointSamples.size(); ++i) {
+        const auto sample = endpointSamples.at(i).toMap();
+        QCOMPARE(sample.value(QStringLiteral("timestamp")).toLongLong(),
+                 endpointOrigin + qint64(300000.0 * i / endpointSamples.size()));
+        QCOMPARE(sample.value(QStringLiteral("elapsed")).toDouble(), 300.0 * i / endpointSamples.size());
+    }
+    QVERIFY(endpointSamples.last().toMap().value(QStringLiteral("value")).toDouble() > 0);
+    QCOMPARE(endpointSamples.last().toMap().value(QStringLiteral("location")).toPointF(), QPointF(1.002, 1));
+    QVERIFY(import(QStringLiteral("general-insufficient-elevation"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+        </trkseg><trkseg>
+            <trkpt lat="1" lon="1"><time>2026-12-01T01:02:00Z</time></trkpt>
+            <trkpt lat="1" lon="1.001"><time>2026-12-01T01:03:00Z</time></trkpt>
+        </trkseg></trk>)"));
+    const auto insufficient = tracks.chart(tracks.rowForFile(QStringLiteral("general-insufficient-elevation.gpx")));
+    QVERIFY(insufficient.value(QStringLiteral("slope")).toList().isEmpty());
     const int timedRow = tracks.rowForFile(QStringLiteral("timed-segments.gpx"));
     QVERIFY(tracks.setJoinSegments(timedRow, true));
     const auto joinedChart = tracks.chart(timedRow);
