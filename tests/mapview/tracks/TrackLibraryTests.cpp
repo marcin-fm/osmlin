@@ -752,7 +752,7 @@ void MapViewTest::speedGradientPersistence()
     QVERIFY(MapDownloadFixtures::writeFile(routeInfoRoot + "/route-info.gpx", routeInfoGpx));
     Tracks routeInfoTracks(routeInfoRoot);
     const auto routeInfoRow = routeInfoTracks.rowForFile("route-info.gpx");
-    QCOMPARE(routeInfoTracks.appearance(routeInfoRow).value("unsupportedColoring").toString(), QStringLiteral("route_info_surface"));
+    QCOMPARE(routeInfoTracks.appearance(routeInfoRow).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
     QVERIFY(routeInfoTracks.setBatchAppearance({"route-info.gpx"}, {{"width", "thin"}}));
     const auto routeInfoExport = directory.filePath("route-info-export.gpx");
     QVERIFY(routeInfoTracks.exportGpx("route-info.gpx", QUrl::fromLocalFile(routeInfoExport)));
