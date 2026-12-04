@@ -90,7 +90,7 @@ void MapViewTest::firstRunLocationDeniedAndRetry()
     emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
     QTRY_VERIFY(!window->property("firstRunLocating").toBool());
     QVERIFY(window->property("firstRunLocationTimedOut").toBool());
-    QVERIFY(!location.message().isEmpty());
+    QCOMPARE(location.message(), QStringLiteral("Location access is unavailable. Check location permissions and services."));
     QVERIFY(button()->isEnabled());
     tap(button());
     QTRY_VERIFY(window->property("firstRunLocating").toBool());

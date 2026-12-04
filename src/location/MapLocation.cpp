@@ -174,7 +174,7 @@ void MapLocation::connectSource()
             if (!m_simulating) {
                 unlink();
                 setMessage(error == QGeoPositionInfoSource::AccessError
-                    ? tr("Location access was denied by the system.")
+                    ? tr("Location access is unavailable. Check location permissions and services.")
                     : tr("The location service is unavailable."));
             }
             emit updatesStopped();
