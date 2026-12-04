@@ -2600,11 +2600,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
     function openFirstRunMaps(useLocation, position) {
         firstRunLocating = false
         firstRunLocationTimer.stop()
-        const wasNearby = firstRunNearby
+        const wasNearby = firstRunNearby || firstRunNearbyFallback
         const selectedPosition = position || (location ? location.coordinate : null)
         firstRunNearby = useLocation && selectedPosition && selectedPosition.isValid
-        if (firstRunNearby || !firstRunMapsVisited)
-            firstRunNearbyFallback = false
+        firstRunNearbyFallback = false
         if (firstRunNearby) {
             firstRunSettings.setValue("latitude", selectedPosition.latitude)
             firstRunSettings.setValue("longitude", selectedPosition.longitude)

@@ -163,8 +163,7 @@ void MapLocation::endSimulation()
 void MapLocation::connectSource()
 {
     connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, [this](const QGeoPositionInfo &fix) {
-        acceptFix(fix);
-        if (!m_sleeping && fix.isValid())
+        if (acceptFix(fix))
             emit devicePositionUpdated(fix.coordinate());
     });
     connect(m_source, &QGeoPositionInfoSource::errorOccurred, this, [this](auto error) {
@@ -193,12 +192,12 @@ void MapLocation::connectSource()
     });
 }
 
-void MapLocation::acceptFix(const QGeoPositionInfo &fix)
+bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
 {
     if (m_sleeping || !fix.isValid()
         || (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp())
         || (m_waitingForFreshFix && m_deviceFix.isValid() && fix.timestamp() == m_deviceFix.timestamp()))
-        return;
+        return false;
     m_waitingForFreshFix = false;
     const bool changed = m_deviceFix != fix;
     if (changed) {
@@ -210,6 +209,7 @@ void MapLocation::acceptFix(const QGeoPositionInfo &fix)
         displayFix(fix);
     if (changed)
         emit deviceFixProcessed(fix, displayed);
+    return true;
 }
 
 void MapLocation::displayFix(const QGeoPositionInfo &fix, bool estimated, bool updateNavigation)
