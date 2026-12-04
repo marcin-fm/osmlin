@@ -1486,6 +1486,20 @@ void MapViewTest::speaksRouteWarnings()
     noSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(406000));
     speedPlanner.announceWarnings(recordedSpeedProgress, noSpeedFix);
     QVERIFY(speedCommands.isEmpty());
+    speedPlanner.m_announcements.resetSpeedWarning();
+    speedCommands.clear();
+    recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(500000));
+    speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+    recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(505001));
+    speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+    QCOMPARE(speedCommands.size(), 1);
+    speedCommands.clear();
+    recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(400000));
+    speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+    QVERIFY(speedCommands.isEmpty());
+    recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(405001));
+    speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+    QCOMPARE(speedCommands.size(), 1);
     RouteAnnouncements speeding;
     QVERIFY(!speeding.speedingWarningDue(0));
     QVERIFY(!speeding.speedingWarningDue(5'000));
@@ -1495,6 +1509,9 @@ void MapViewTest::speaksRouteWarnings()
     QVERIFY(!speeding.speedingWarningDue(155'003));
     QVERIFY(!speeding.speedingWarningDue(155'004));
     QVERIFY(speeding.speedingWarningDue(160'005));
+    QVERIFY(!speeding.speedingWarningDue(50'000));
+    QVERIFY(!speeding.speedingWarningDue(55'000));
+    QVERIFY(speeding.speedingWarningDue(55'001));
 
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

@@ -8,6 +8,8 @@ bool RouteAnnouncements::speedingWarningDue(qint64 timestamp)
 {
     // VoiceRouter waits for a second speeding fix after five seconds, expires
     // old observations after thirty seconds, and spaces warnings two minutes apart.
+    if (m_lastSpeedWarning && timestamp < *m_lastSpeedWarning)
+        m_lastSpeedWarning.reset();
     if (!m_speedWarningStarted) {
         if (!m_lastSpeedWarning || timestamp - *m_lastSpeedWarning > 120'000)
             m_speedWarningStarted = timestamp;
