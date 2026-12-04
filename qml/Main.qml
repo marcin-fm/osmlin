@@ -2773,7 +2773,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         objectName: "searchAction"
 
         text: qsTr("Search")
-        icon.name: "edit-find"
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-search-dark.svg") : Qt.resolvedUrl("drawer-search-light.svg")
+        icon.name: root.globalDrawer.isMenu ? "edit-find" : ""
         shortcut: StandardKey.Find
         enabled: root.pageStack.layers.depth === 1
         onTriggered: root.pageStack.layers.push(searchPage)
