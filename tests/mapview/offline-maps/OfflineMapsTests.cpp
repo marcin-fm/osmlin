@@ -241,6 +241,9 @@ void MapViewTest::firstRunDownloadsRegionsAndRetries()
     tap(locationButton);
     source->report(QPointF(17.0, -12.0), 1);
     QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+    QSettings pending;
+    pending.sync();
+    QVERIFY(pending.value(QStringLiteral("firstRun/nearbyPending")).toBool());
     waitForLayers(window);
     auto *button = sceneItem(window->contentItem(), "downloadRegionBoundaries");
     QTRY_VERIFY(button && button->isVisible());
@@ -253,6 +256,8 @@ void MapViewTest::firstRunDownloadsRegionsAndRetries()
     QCOMPARE(availabilityChanged.count(), 1);
     QTRY_VERIFY(window->property("firstRunNearby").toBool());
     QVERIFY(!window->property("firstRunNearbyFallback").toBool());
+    pending.sync();
+    QVERIFY(!pending.value(QStringLiteral("firstRun/nearbyPending")).toBool());
     saveScreenshot(window, QStringLiteral("phone-first-run-region-retry.png"));
     if (wasSet)
         qputenv("OSMLIN_REGIONS_FILE", old);
@@ -534,6 +539,65 @@ void MapViewTest::firstRunResumesMapSelection()
         QVERIFY(!window->property("firstRunNearby").toBool());
         settings.sync();
         QVERIFY(!settings.value(QStringLiteral("firstRun/nearby")).toBool());
+        QVERIFY(settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+    }
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                     {QStringLiteral("firstRun"), true},
+                                     {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+        QSettings settings;
+        settings.sync();
+        QVERIFY(settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+        waitForLayers(window);
+        auto *browse = sceneItem(window->contentItem(), "firstRunBrowseAll");
+        QTRY_VERIFY(browse && browse->isVisible());
+        revealControl(browse);
+        auto *touch = QTest::createTouchDevice();
+        const auto point = sceneCenter(browse);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_VERIFY(!window->property("firstRunNearbyFallback").toBool());
+        settings.sync();
+        QVERIFY(!settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+    }
+    if (!qEnvironmentVariableIsEmpty("OSMLIN_TEST_REGIONS")) {
+        QSettings settings;
+        settings.setValue(QStringLiteral("firstRun/completed"), false);
+        settings.setValue(QStringLiteral("firstRun/stage"), QStringLiteral("maps"));
+        settings.setValue(QStringLiteral("firstRun/nearby"), false);
+        settings.setValue(QStringLiteral("firstRun/nearbyPending"), true);
+        settings.setValue(QStringLiteral("firstRun/latitude"), -12.0);
+        settings.setValue(QStringLiteral("firstRun/longitude"), 17.0);
+        settings.sync();
+        downloads.setRegionDownloadUrl(QUrl::fromLocalFile(qEnvironmentVariable("OSMLIN_TEST_REGIONS")));
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                     {QStringLiteral("firstRun"), true},
+                                     {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+        waitForLayers(window);
+        auto *button = sceneItem(window->contentItem(), "downloadRegionBoundaries");
+        QTRY_VERIFY(button && button->isVisible());
+        revealControl(button);
+        auto *touch = QTest::createTouchDevice();
+        const auto point = sceneCenter(button);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_VERIFY_WITH_TIMEOUT(downloads.regionBoundariesAvailable(), 30000);
+        QTRY_VERIFY(window->property("firstRunNearby").toBool());
+        settings.sync();
+        QVERIFY(!settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+        saveScreenshot(window, QStringLiteral("phone-nearby-pending-restored.png"));
     }
     resetFirstRunSettings();
 }

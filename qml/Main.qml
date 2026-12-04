@@ -2590,6 +2590,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             firstRunSettings.setValue("completed", true)
             firstRunSettings.setValue("stage", "welcome")
             firstRunSettings.setValue("nearby", false)
+            firstRunSettings.setValue("nearbyPending", false)
             firstRunSettings.sync()
             firstRunCompleted()
         }
@@ -2616,6 +2617,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         firstRunMapsVisited = true
         firstRunSettings.setValue("stage", "maps")
         firstRunSettings.setValue("nearby", firstRunNearby)
+        firstRunSettings.setValue("nearbyPending", firstRunNearbyFallback)
         firstRunSettings.sync()
         firstRunDialog.close()
         pageStack.layers.push(offlineMapsPage)
@@ -2656,6 +2658,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 root.firstRunNearby = true
                 root.firstRunNearbyFallback = false
                 firstRunSettings.setValue("nearby", true)
+                firstRunSettings.setValue("nearbyPending", false)
                 firstRunSettings.sync()
             }
         }
@@ -2769,12 +2772,18 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             Qt.callLater(function() {
                 if (firstRunSettings.value("stage", "welcome") === "maps") {
                     root.firstRunNearby = firstRunSettings.value("nearby", false)
+                        || firstRunSettings.value("nearbyPending", false)
                     if (root.firstRunNearby) {
                         if (!downloads.selectNearbyStandardMaps(Qt.point(firstRunSettings.value("longitude", 0),
                                                                          firstRunSettings.value("latitude", 0)))) {
                             root.firstRunNearby = false
                             root.firstRunNearbyFallback = true
                             firstRunSettings.setValue("nearby", false)
+                            firstRunSettings.setValue("nearbyPending", true)
+                            firstRunSettings.sync()
+                        } else {
+                            firstRunSettings.setValue("nearby", true)
+                            firstRunSettings.setValue("nearbyPending", false)
                             firstRunSettings.sync()
                         }
                     } else
@@ -2807,6 +2816,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 root.firstRunNearby = false
                 root.firstRunNearbyFallback = false
                 firstRunSettings.setValue("nearby", false)
+                firstRunSettings.setValue("nearbyPending", false)
                 firstRunSettings.sync()
             }
             onStorageRequested: {

@@ -104,8 +104,8 @@ Kirigami.ScrollablePage {
 
         QQC.Button {
             objectName: "firstRunBrowseAll"
-            visible: page.firstRun && page.nearbyOffer
-            text: qsTr("Choose another region")
+            visible: page.firstRun && (page.nearbyOffer || page.nearbyFallback)
+            text: page.nearbyFallback ? qsTr("Browse regions manually") : qsTr("Choose another region")
             onClicked: page.browseAllRequested()
         }
 
