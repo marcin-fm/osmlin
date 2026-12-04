@@ -123,7 +123,7 @@ class BatchTest(unittest.TestCase):
 
     def test_only_reviewed_pair_overlaps(self):
         suite = SimpleNamespace(name="map", labels={"gui"})
-        names = ["first", *runner.REVIEWED_PAIRS[0], "last", runner.AUDIO_CASE]
+        names = ["first", *runner.REVIEWED_PAIRS[0], "last", *sorted(runner.AUDIO_CASES)]
         cases = [SimpleNamespace(suite=suite, feature="map", function=name, selector=name)
                  for name in names]
         batches = runner.groups(cases, "serial", 4, True)
@@ -134,6 +134,9 @@ class BatchTest(unittest.TestCase):
         self.assertEqual(sorted(case.selector for wave in waves for batch in wave for case in batch),
                          sorted(names))
         self.assertTrue(all(len(wave) == 1 for wave in runner.schedule_batches(batches, False)))
+        audio_batches = [batch for batch in batches if batch[0].function in runner.AUDIO_CASES]
+        self.assertEqual({case.function for batch in audio_batches for case in batch}, runner.AUDIO_CASES)
+        self.assertTrue(all(case.function in runner.AUDIO_CASES for batch in audio_batches for case in batch))
 
 
 if __name__ == "__main__":

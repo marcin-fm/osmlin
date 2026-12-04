@@ -969,10 +969,23 @@ QCOMPARE(recordedRestored.voiceProvider(), QStringLiteral("recorded:en_0.voice.z
 
 void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
 {
-    const auto sourcePackage = qEnvironmentVariable("OSMLIN_TEST_RECORDED_VOICE");
-    QVERIFY2(QFileInfo::exists(sourcePackage), "OSMLIN_TEST_RECORDED_VOICE must name the real English package");
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    auto sourcePackage = qEnvironmentVariable("OSMLIN_TEST_RECORDED_VOICE");
+    if (sourcePackage.isEmpty()) {
+        QFile input(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
+        QVERIFY(input.open(QIODevice::ReadOnly));
+        const auto audio = input.readAll();
+        QVERIFY(!audio.isEmpty());
+        sourcePackage = directory.filePath(QStringLiteral("source.zip"));
+        QVERIFY(MapDownloadFixtures::writeFile(sourcePackage, MapDownloadFixtures::archiveBytes({
+            {"en-gb_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                          "function turn(){return 'in.ogg 200.ogg meters.ogg left.ogg';}"},
+            {"in.ogg", audio}, {"200.ogg", audio}, {"meters.ogg", audio}, {"left.ogg", audio},
+            {".nomedia", ""}
+        })));
+    }
+    QVERIFY2(QFileInfo::exists(sourcePackage), "OSMLIN_TEST_RECORDED_VOICE must name a readable package");
     const auto package = directory.filePath(QStringLiteral("en-gb_0.voice.zip"));
     const auto parsed = MapCatalog::readIndex(MapDownloadFixtures::archiveBytes("index.xml",
         "<osmand_regions><region type=\"voice\" name=\"en-gb_0.voice.zip\"/></osmand_regions>", true));

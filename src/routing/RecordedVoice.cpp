@@ -157,7 +157,7 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
     done.store(true);
     watchdog.join();
     if (engine.isInterrupted() || output.isEmpty() || output.size() > 4096) {
-        qWarning() << "recorded voice script rejected" << result.toString() << engine.isInterrupted();
+        qWarning() << "recorded voice script rejected; interrupted:" << engine.isInterrupted();
         return false;
     }
     const auto tokens = output.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);

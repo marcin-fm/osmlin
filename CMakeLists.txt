@@ -547,8 +547,10 @@ if(BUILD_TESTING)
         OSMLIN_SEARCH_FIXTURES="${OSMAND_ROOT}/resources/test-resources/search"
         OSMLIN_TRAVEL_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/docks.travel.obf"
         OSMLIN_WEATHER_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/weather.tifsqlite"
+        OSMLIN_VOICE_TEST_OGG="${PROJECT_SOURCE_DIR}/direction-sounds/inclination_left.ogg"
     )
-    add_test(NAME map-view COMMAND osmlin-map-test)
+    add_test(NAME map-view COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test>)
     set_tests_properties(map-view PROPERTIES TIMEOUT 600)
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
