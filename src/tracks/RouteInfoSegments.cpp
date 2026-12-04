@@ -11,11 +11,12 @@ std::optional<QList<RouteInfoSegments::Range>> RouteInfoSegments::decode(
     QList<Range> ranges;
     int previousEnd = 0;
     qint64 expectedStart = 0;
+    bool validRoutePoints = true;
     for (qsizetype i = 0; i < routePointIndexes.size(); ++i)
         if (routePointIndexes[i] < 0 || routePointIndexes[i] >= segment.points.size()
             || (i && routePointIndexes[i] <= routePointIndexes[i - 1]))
-            return std::nullopt;
-    const bool usableRoutePoints = routePointIndexes.size() >= 2 && routePointIndexes.first() == 0
+            validRoutePoints = false;
+    const bool usableRoutePoints = validRoutePoints && routePointIndexes.size() >= 2 && routePointIndexes.first() == 0
         && routePointIndexes.last() == segment.points.size() - 1;
     for (const auto &road : segment.routeSegments) {
         if (!road)

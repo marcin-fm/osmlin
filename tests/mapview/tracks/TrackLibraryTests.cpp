@@ -299,6 +299,22 @@ void MapViewTest::rendersImportedRouteInfo()
     QCOMPARE(legacy.visibleSegments().size(), 1);
     QCOMPARE(legacy.visibleSegments().first().routeInfo.size(), 2);
     QCOMPARE(legacy.visibleSegments().first().routeInfo.last().firstEdge, 1);
+    QByteArray multi = missingStarts;
+    multi.replace("<trk><trkseg>", "<trk><trkseg></trkseg><trkseg><trkpt lat=\"0\" lon=\"-0.01\"/></trkseg></trk><trk><trkseg>");
+    multi.replace("<rte><rtept", "<rte><rtept lat=\"0\" lon=\"-0.01\"><extensions><osmand:trkpt_idx>0</osmand:trkpt_idx></extensions></rtept></rte><rte><rtept");
+    QVERIFY(QDir().mkpath(directory.filePath("multi")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("multi/multi.gpx"), multi));
+    Tracks multiTracks(directory.filePath("multi"));
+    multiTracks.setShown(multiTracks.rowForFile("multi.gpx"), true);
+    QCOMPARE(multiTracks.visibleSegments().size(), 1);
+    QCOMPARE(multiTracks.visibleSegments().first().routeInfo.size(), 2);
+    QByteArray explicitBad = gpx;
+    explicitBad.replace("</trk></gpx>", "</trk><rte><rtept lat=\"0\" lon=\"0\"><extensions><osmand:trkpt_idx>bad</osmand:trkpt_idx></extensions></rtept></rte></gpx>");
+    QVERIFY(QDir().mkpath(directory.filePath("explicit-bad")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("explicit-bad/explicit.gpx"), explicitBad));
+    Tracks explicitTracks(directory.filePath("explicit-bad"));
+    explicitTracks.setShown(explicitTracks.rowForFile("explicit.gpx"), true);
+    QCOMPARE(explicitTracks.visibleSegments().first().routeInfo.size(), 2);
     const auto style = MapStyles::bundled()->getResolvedStyleByName(QStringLiteral("default"));
     QVERIFY(style);
     const auto first = RouteInfoClassifier::classify(style, style, "routeInfo_surface", segments.first().routeInfo[0].tags, false);
@@ -321,6 +337,15 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     saveScreenshot(window, QStringLiteral("track-route-info.png"));
+    QVERIFY(legacy.setBatchAppearance({"legacy.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
+    const auto legacyFirst = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness", legacy.visibleSegments().first().routeInfo[0].tags, false);
+    const auto legacySecond = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness", legacy.visibleSegments().first().routeInfo[1].tags, false);
+    QVERIFY(legacyFirst && legacySecond && legacyFirst->color && legacySecond->color);
+    map->setTracks(&legacy);
+    QTRY_VERIFY(showsTrack(mapImage(window), legacyFirst->color));
+    QTRY_VERIFY(showsTrack(mapImage(window), legacySecond->color));
+    saveScreenshot(window, QStringLiteral("track-route-missing-start.png"));
+    map->setTracks(&tracks);
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
     const auto smooth = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness",
                                                         segments.first().routeInfo[0].tags, false);

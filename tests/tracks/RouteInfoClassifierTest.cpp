@@ -105,6 +105,7 @@ void RouteInfoClassifierTest::decodesRouteSegments()
     QCOMPARE(ranges->at(1).firstEdge, 2);
     QCOMPARE(ranges->at(1).endEdge, 3);
     QCOMPARE(ranges->at(0).tags.at(2).second, QStringLiteral("gravel"));
+    QVERIFY(RouteInfoSegments::decode(*segment, {-1, 999}));
     segment->routeSegments[0]->startTrackPointIndex.clear();
     segment->routeSegments[1]->startTrackPointIndex.clear();
     QVERIFY(!RouteInfoSegments::decode(*segment));
