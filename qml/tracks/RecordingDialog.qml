@@ -76,10 +76,13 @@ QQC.Dialog {
             }
         }
         Kirigami.InlineMessage {
+            objectName: "recordingError"
             Layout.fillWidth: true
             visible: text.length > 0
             type: Kirigami.MessageType.Error
             text: dialog.recorder ? dialog.recorder.error : ""
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         RowLayout {
             Layout.fillWidth: true

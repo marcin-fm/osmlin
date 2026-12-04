@@ -5,6 +5,7 @@
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
 
+#include <QAccessible>
 #include <QDir>
 #include <QFile>
 #include <QSqlDatabase>
@@ -93,6 +94,13 @@ void MapViewTest::recordsTrackWithTouch()
     QVERIFY(action);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("toggleRecording")));
+    QVERIFY(!recorder.addWaypoint(first, QStringLiteral("Invalid"), {}, {}));
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("recordingError"));
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), recorder.error());
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QString &name) {
         QVERIFY(!window->grabWindow().isNull());
