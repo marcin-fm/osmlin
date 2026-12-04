@@ -250,9 +250,12 @@ Kirigami.ScrollablePage {
     ]
 
     header: Kirigami.InlineMessage {
+        objectName: "tracksError"
         visible: text.length > 0
         text: page.selectionError || page.tracks.error
         type: Kirigami.MessageType.Error
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
     }
 
     TrackFilterDialog {
