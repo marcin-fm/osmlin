@@ -373,24 +373,33 @@ QQC.Pane {
 
         Repeater {
             model: panel.osmPoi.contacts ?? []
-            delegate: QQC.Button {
+            delegate: RowLayout {
                 required property var modelData
                 Layout.fillWidth: true
-                objectName: "poiContact-" + modelData.kind
-                text: {
-                    const labels = { phone: qsTr("Phone"), mobile: qsTr("Mobile"),
-                                     email: qsTr("Email"), website: qsTr("Website") }
-                    return labels[modelData.kind] + ": " + modelData.text
-                }
-                enabled: modelData.choices.some(choice => (choice.url ?? "").length > 0)
-                onPressAndHold: panel.copyRequested(modelData.text)
-                onClicked: {
-                    if (modelData.choices.length === 1)
-                        Qt.openUrlExternally(modelData.choices[0].url)
-                    else {
-                        contactDialog.choices = modelData.choices
-                        contactDialog.open()
+                QQC.Button {
+                    Layout.fillWidth: true
+                    objectName: "poiContact-" + modelData.kind
+                    text: {
+                        const labels = { phone: qsTr("Phone"), mobile: qsTr("Mobile"),
+                                         email: qsTr("Email"), website: qsTr("Website") }
+                        return labels[modelData.kind] + ": " + modelData.text
                     }
+                    enabled: modelData.choices.some(choice => (choice.url ?? "").length > 0)
+                    onPressAndHold: panel.copyRequested(modelData.text)
+                    onClicked: {
+                        if (modelData.choices.length === 1)
+                            Qt.openUrlExternally(modelData.choices[0].url)
+                        else {
+                            contactDialog.choices = modelData.choices
+                            contactDialog.open()
+                        }
+                    }
+                }
+                QQC.Button {
+                    objectName: "copyPoiContact-" + modelData.kind
+                    text: qsTr("Copy")
+                    Accessible.name: qsTr("Copy %1").arg(modelData.text)
+                    onClicked: panel.copyRequested(modelData.text)
                 }
             }
         }
