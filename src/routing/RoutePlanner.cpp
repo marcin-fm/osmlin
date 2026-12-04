@@ -2752,11 +2752,12 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
             m_seenAlarms.insert(index);
             continue;
         }
-        if (alarm.last <= progress.matchedEdge) {
+        if (alarm.last <= progress.matchedEdge
+            || (alarm.type == AlarmType::Tunnel && alarm.terminalTunnel && alarm.first < progress.currentNode)) {
             m_seenAlarms.insert(index);
             continue;
         }
-        if (alarm.type == AlarmType::Tunnel && alarm.first > progress.currentNode
+        if (alarm.type == AlarmType::Tunnel && !alarm.terminalTunnel && alarm.first > progress.currentNode
             && alarm.last > progress.currentNode)
             continue;
         const double distance = m_progress.distanceToPoint(progress, alarm.first);
