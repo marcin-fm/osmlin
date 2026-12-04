@@ -3488,17 +3488,82 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         }
     }
 
-    component ZoomButton: QQC.ToolButton {
-        required property int step
-
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-        Accessible.name: step > 0 ? qsTr("Zoom in") : qsTr("Zoom out")
-        icon.name: step > 0 ? "zoom-in" : "zoom-out"
-        text: step > 0 ? "+" : "−"
-        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.25
-        display: QQC.AbstractButton.TextOnly
-        onClicked: map.zoomAt(Qt.point(map.width / 2, map.height / 2), step)
+    component MapHudButton: QQC.ToolButton {
+        id: hudButton
+        property bool opaqueSurface: false
+        property int zoomStep: 0
+        property bool locationGlyph: false
+        readonly property color ink: map.nightColors ? "#cccccc" : "#727272"
+        Layout.preferredWidth: 48
+        Layout.preferredHeight: 48
+        implicitWidth: 48
+        implicitHeight: 48
+        focusPolicy: Qt.StrongFocus
+        background: Rectangle {
+            radius: width / 2
+            color: hudButton.down ? (map.nightColors ? "#80aaaaaa" : "#e5e5e5")
+                               : map.nightColors
+                                 ? Qt.rgba(0, 0, 0, hudButton.opaqueSurface ? 1 : 0.5)
+                                 : Qt.rgba(1, 1, 1, hudButton.opaqueSurface ? 1 : 0.5)
+            border.width: hudButton.visualFocus || map.nightColors ? 1 : 0
+            border.color: hudButton.visualFocus ? Kirigami.Theme.highlightColor : "#80ffffff"
+        }
+        contentItem: Item {
+            QQC.Label {
+                anchors.fill: parent
+                visible: hudButton.zoomStep === 0 && !hudButton.locationGlyph
+                text: hudButton.text
+                color: hudButton.ink
+                font.pixelSize: 18
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                visible: hudButton.zoomStep !== 0
+                width: 20
+                height: 2
+                color: hudButton.ink
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                visible: hudButton.zoomStep > 0
+                width: 2
+                height: 20
+                color: hudButton.ink
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                visible: hudButton.locationGlyph
+                width: 16
+                height: 16
+                radius: 8
+                color: "transparent"
+                border.width: 2
+                border.color: hudButton.ink
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                visible: hudButton.locationGlyph
+                width: 4
+                height: 4
+                radius: 2
+                color: hudButton.ink
+            }
+            Rectangle {
+                objectName: "locationFollowingIndicator"
+                visible: hudButton.locationGlyph && hudButton.checked
+                width: 8
+                height: 8
+                radius: 4
+                anchors.right: parent.right
+                anchors.top: parent.top
+                color: Kirigami.Theme.highlightColor
+                border.width: 1
+                border.color: map.nightColors ? "white" : "black"
+            }
+        }
     }
 
     Component {
@@ -4883,7 +4948,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         - height - Kirigami.Units.largeSpacing)
             width: zoomControls.implicitWidth
             height: zoomControls.implicitHeight
-            color: Kirigami.Theme.backgroundColor
+            color: "transparent"
             radius: Kirigami.Units.cornerRadius
             visible: map.mapAvailable
 
@@ -4990,7 +5055,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     contentItem: QQC.Label {
                         text: "↑"
                         rotation: -map.azimuth
-                        color: Kirigami.Theme.textColor
+                        color: map.nightColors ? "#cccccc" : "#727272"
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
@@ -5028,30 +5093,47 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         }
                     }
                 }
-                QQC.ToolButton {
-                    objectName: "mapTilt"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-                    text: map.elevation === 90 ? "3D" : "2D"
-                    Accessible.name: map.elevation === 90 ? qsTr("Switch to 3D map") : qsTr("Switch to 2D map")
-                    onClicked: map.toggleTilt()
-                }
-                ZoomButton { step: 1 }
-                ZoomButton { step: -1 }
-                QQC.ToolButton {
-                    objectName: "myLocation"
-                    visible: root.location !== null
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
-                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-                    text: "⊙"
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
-                    Accessible.name: qsTr("My location")
-                    checked: root.location !== null && root.location.following
-                    onClicked: {
-                        if (root.navigationInfo?.enabled)
-                            accessibleLocationDialog.open()
-                        else
-                            root.location.recenter()
+                RowLayout {
+                    spacing: 16
+                    ColumnLayout {
+                        visible: !placePanel.visible
+                        spacing: 16
+                        MapHudButton {
+                            objectName: "mapTilt"
+                            text: map.elevation === 90 ? "3D" : "2D"
+                            Accessible.name: map.elevation === 90 ? qsTr("Switch to 3D map") : qsTr("Switch to 2D map")
+                            onClicked: map.toggleTilt()
+                        }
+                        MapHudButton {
+                            objectName: "myLocation"
+                            visible: root.location !== null
+                            opaqueSurface: true
+                            locationGlyph: true
+                            text: "⊙"
+                            Accessible.name: qsTr("My location")
+                            checked: root.location !== null && root.location.following
+                            onClicked: {
+                                if (root.navigationInfo?.enabled)
+                                    accessibleLocationDialog.open()
+                                else
+                                    root.location.recenter()
+                            }
+                        }
+                    }
+                    ColumnLayout {
+                        spacing: 16
+                        MapHudButton {
+                            objectName: "mapZoomIn"
+                            zoomStep: 1
+                            Accessible.name: qsTr("Zoom in")
+                            onClicked: map.zoomAt(Qt.point(map.width / 2, map.height / 2), 1)
+                        }
+                        MapHudButton {
+                            objectName: "mapZoomOut"
+                            zoomStep: -1
+                            Accessible.name: qsTr("Zoom out")
+                            onClicked: map.zoomAt(Qt.point(map.width / 2, map.height / 2), -1)
+                        }
                     }
                 }
             }

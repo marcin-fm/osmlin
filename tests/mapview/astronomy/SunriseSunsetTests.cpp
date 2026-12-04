@@ -70,6 +70,7 @@ void MapViewTest::selectsMapModeFromAmbientLight()
     });
 
     MapView map;
+    QSignalSpy nightChanges(&map, &MapView::nightColorsChanged);
     QVERIFY(map.lightSensorAvailable());
     map.setPalette(MapView::LightSensor);
     QVERIFY(factory.backend);
@@ -80,10 +81,13 @@ void MapViewTest::selectsMapModeFromAmbientLight()
     QVERIFY(!map.nightColors());
     factory.backend->report(100);
     QVERIFY(map.nightColors());
+    QCOMPARE(nightChanges.size(), 1);
+    QVERIFY(map.property("nightColors").toBool());
     factory.backend->report(150);
     QVERIFY(map.nightColors());
     map.setPalette(MapView::Day);
     QVERIFY(!map.nightColors());
+    QCOMPARE(nightChanges.size(), 2);
     map.setPalette(MapView::LightSensor);
     factory.backend->report(150);
     QVERIFY(!map.nightColors());

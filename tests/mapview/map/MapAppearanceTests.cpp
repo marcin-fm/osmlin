@@ -64,6 +64,7 @@ void MapViewTest::switchesMapModeWithTouch()
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
+        QSignalSpy nightChanges(map, &MapView::nightColorsChanged);
         MapSession session(*map, settings, &profiles);
         const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
         const QPointF location(24.159547, 56.92607);
@@ -105,9 +106,12 @@ void MapViewTest::switchesMapModeWithTouch()
         };
         QTRY_VERIFY(hasMapDetail(previewImage()));
         const auto dayPreview = previewImage();
+        nightChanges.clear();
         tapModeControl(QStringLiteral("mapMode1"));
         QCOMPARE(map->palette(), MapView::Day);
         QVERIFY(map->nightColors());
+        QCOMPARE(map->property("nightColors").toBool(), true);
+        QCOMPARE(nightChanges.size(), 1);
         QTRY_VERIFY(hasNightMapColors(previewImage()));
         QTRY_VERIFY(previewImage() != dayPreview);
         QTest::qWait(1500);
@@ -121,6 +125,7 @@ void MapViewTest::switchesMapModeWithTouch()
         tapModeControl(QStringLiteral("cancelMapMode"));
         QCOMPARE(map->palette(), MapView::Day);
         QVERIFY(!map->nightColors());
+        QCOMPARE(map->property("nightColors").toBool(), false);
         tapModeControl(QStringLiteral("openMapMode"));
         tapModeControl(QStringLiteral("mapMode1"));
         profiles.setActive(QStringLiteral("bicycle"));
