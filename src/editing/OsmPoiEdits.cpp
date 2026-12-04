@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLocale>
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -325,7 +326,10 @@ QVariantMap OsmPoiEdits::details(const OsmAnd::Amenity &poi)
         result.insert(QStringLiteral("names"), names);
     if (!alternate.isEmpty())
         result.insert(QStringLiteral("alternateNames"), alternate);
-    auto description = values.value(QStringLiteral("description")).trimmed();
+    const auto language = QLocale::languageToCode(QLocale().language());
+    auto description = values.value(QStringLiteral("description:") + language).trimmed();
+    if (description.isEmpty())
+        description = values.value(QStringLiteral("description")).trimmed();
     if (description.isEmpty())
         description = values.value(QStringLiteral("description:en")).trimmed();
     if (!description.isEmpty())
