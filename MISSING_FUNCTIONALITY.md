@@ -405,6 +405,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
         - [x] Show the Walking profile's localized “On foot” subtitle.
         - [x] Show the built-in Boat profile's localized routing subtitle.
         - [x] Show the built-in Moped and Train profiles' localized routing subtitles.
+        - [x] Show the built-in Ski and Horse profiles' localized routing subtitles.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [x] Complete dashboard card configuration and links to their owning screens.

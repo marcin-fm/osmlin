@@ -1536,6 +1536,8 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(profiles.setAvailable(QStringLiteral("boat"), true));
     QVERIFY(profiles.setAvailable(QStringLiteral("moped"), true));
     QVERIFY(profiles.setAvailable(QStringLiteral("train"), true));
+    QVERIFY(profiles.setAvailable(QStringLiteral("ski"), true));
+    QVERIFY(profiles.setAvailable(QStringLiteral("horse"), true));
     profiles.setActive(QStringLiteral("boat"));
     QCOMPARE(profiles.routingProfile(), QStringLiteral("boat"));
     profiles.setActive(QStringLiteral("pedestrian"));
@@ -1632,6 +1634,11 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(mopedEntry && trainEntry);
     QCOMPARE(mopedEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Moped"));
     QCOMPARE(trainEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Train"));
+    auto *skiEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-ski"));
+    auto *horseEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-horse"));
+    QVERIFY(skiEntry && horseEntry);
+    QCOMPARE(skiEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Ski"));
+    QCOMPARE(horseEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Horseback riding"));
     QVERIFY(!carEntry->property("profileIconSource").toUrl().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-switch.png"));
     const auto carPoint = sceneCenter(carEntry);
