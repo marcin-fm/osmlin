@@ -129,7 +129,11 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(favorites.add(QStringLiteral("Favorite rest"), {}, {0.005, 0.0001}));
     restored.setShowFavorites(true);
     restored.setAnnounceFavorites(true);
+    restored.setAnnouncePoi(true);
     planner.startGuidance();
+    restored.m_poiMatches = RouteProximity::find(planner.points(),
+        {{QStringLiteral("Nearby cafe"), {}, {0.005, 0.0001}}}, 100);
+    QCOMPARE(restored.m_poiMatches.size(), 1);
     QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
     report(0.001, 8);
     const auto findCommand = [&](const QString &name) {
@@ -142,10 +146,12 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(findCommand(QStringLiteral("go_ahead")));
     QVERIFY(findCommand(QStringLiteral("and_arrive_waypoint")));
     QVERIFY(findCommand(QStringLiteral("and_arrive_favorite")));
+    QVERIFY(findCommand(QStringLiteral("and_arrive_poi")));
     recorded.clear();
     report(0.0045, 9);
     QVERIFY(findCommand(QStringLiteral("reached_waypoint")));
     QVERIFY(findCommand(QStringLiteral("reached_favorite")));
+    QVERIFY(findCommand(QStringLiteral("reached_poi")));
     planner.clear();
     QVERIFY(restored.places().isEmpty());
 }
