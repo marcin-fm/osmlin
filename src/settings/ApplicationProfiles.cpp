@@ -416,6 +416,7 @@ constexpr Widget widgetsCatalog[] = {
     {"trip_recording_moving_time", QT_TRANSLATE_NOOP("ApplicationProfiles", "Trip recording moving time"), "recording", false},
     {"trip_recording_uphill", QT_TRANSLATE_NOOP("ApplicationProfiles", "Trip recording ascent"), "recording", false},
     {"trip_recording_downhill", QT_TRANSLATE_NOOP("ApplicationProfiles", "Trip recording descent"), "recording", false},
+    {"trip_recording_slope", QT_TRANSLATE_NOOP("ApplicationProfiles", "Trip recording average slope"), "recording", false},
     {"sensor_speed", QT_TRANSLATE_NOOP("ApplicationProfiles", "Sensor speed"), "sensors", false},
     {"sensor_cadence", QT_TRANSLATE_NOOP("ApplicationProfiles", "Sensor cadence"), "sensors", false},
     {"sensor_distance", QT_TRANSLATE_NOOP("ApplicationProfiles", "Sensor distance"), "sensors", false},
@@ -1284,6 +1285,8 @@ QVariantList ApplicationProfiles::widgets() const
         }
         if (id == QLatin1String("dev_zoom_level"))
             entry.insert(QStringLiteral("mapScale"), m_settings.value(widgetKey(QStringLiteral("zoomMapScale")), false).toBool());
+        if (id == QLatin1String("trip_recording_slope"))
+            entry.insert(QStringLiteral("downhill"), m_settings.value(widgetKey(QStringLiteral("recordingSlopeDownhill")), false).toBool());
         if (QLatin1String(widget->panel) == QLatin1String("solar")) {
             entry.insert(QStringLiteral("timeLeft"),
                 m_settings.value(widgetKey(QStringLiteral("solar/timeLeft/") + id), true).toBool());
@@ -1519,6 +1522,13 @@ void ApplicationProfiles::cycleZoomWidgetMode()
     emit widgetsChanged();
 }
 
+void ApplicationProfiles::cycleRecordingSlopeMode()
+{
+    const auto key = widgetKey(QStringLiteral("recordingSlopeDownhill"));
+    m_settings.setValue(key, !m_settings.value(key, false).toBool());
+    emit widgetsChanged();
+}
+
 void ApplicationProfiles::resetWidgets()
 {
     m_settings.remove(widgetKey(QStringLiteral("order")));
@@ -1532,6 +1542,7 @@ void ApplicationProfiles::resetWidgets()
     m_settings.remove(widgetKey(QStringLiteral("averageSpeed")));
     m_settings.remove(widgetKey(QStringLiteral("memoryMode")));
     m_settings.remove(widgetKey(QStringLiteral("zoomMapScale")));
+    m_settings.remove(widgetKey(QStringLiteral("recordingSlopeDownhill")));
     m_settings.remove(widgetKey(QStringLiteral("radiusRulerMode")));
     emit widgetsChanged();
 }

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <OsmAndCore/Utilities.h>
 #include <QList>
 #include <QPointF>
 #include <algorithm>
@@ -9,9 +8,12 @@
 
 // Sample provides location (longitude, latitude) and elevation.
 namespace ElevationAnalysis {
+double distance(const QPointF &a, const QPointF &b);
 template<typename Sample>
-QList<qsizetype> extrema(const QList<Sample> &section)
+QList<qsizetype> extrema(const QList<Sample> &section, QList<qsizetype> *surviving = nullptr)
 {
+    if (surviving)
+        surviving->clear();
     if (section.size() < 4)
         return {};
     // Android's ElevationApproximator discards reversals and grades over 70%.
@@ -27,7 +29,7 @@ QList<qsizetype> extrema(const QList<Sample> &section)
     const auto directDistance = [&section](qsizetype first, qsizetype last) {
         const auto &a = section.at(first).location;
         const auto &b = section.at(last).location;
-        return OsmAnd::Utilities::distance(a.x(), a.y(), b.x(), b.y());
+        return distance(a, b);
     };
     QList<qsizetype> survivors;
     previous = 0;
@@ -44,6 +46,8 @@ QList<qsizetype> extrema(const QList<Sample> &section)
         survivors.prepend(0);
     if (std::isfinite(section.last().elevation))
         survivors.append(section.size() - 1);
+    if (surviving)
+        *surviving = survivors;
     // ElevationDiffsCalculator retains points more than 7 m from each chord.
     QList<QPointF> profile;
     profile.reserve(survivors.size());
@@ -84,6 +88,51 @@ QList<qsizetype> extrema(const QList<Sample> &section)
         if (selected.at(i))
             result.append(survivors.at(i));
     return result;
+}
+
+struct Slope {
+    double elevation = 0;
+    double distance = 0;
+    bool valid = false;
+    qsizetype start = 0;
+    int percent() const { return valid && distance > 0 ? int(elevation * 100 / distance) : 0; }
+};
+
+template<typename Sample>
+std::pair<Slope, Slope> lastSlopes(const QList<Sample> &section)
+{
+    QList<qsizetype> survivors;
+    const auto indexes = extrema(section, &survivors);
+    Slope uphill, downhill, current;
+    int direction = 0;
+    for (qsizetype i = 1; i < indexes.size(); ++i) {
+        const auto first = indexes.at(i - 1), last = indexes.at(i);
+        const double change = section.at(last).elevation - section.at(first).elevation;
+        const int next = change > 0 ? 1 : change < 0 ? -1 : 0;
+        if (!next)
+            continue;
+        double distance = 0;
+        for (qsizetype j = 1; j < survivors.size(); ++j) {
+            if (survivors.at(j) <= first || survivors.at(j) > last)
+                continue;
+            const auto previous = survivors.at(j - 1);
+            if (previous == 0)
+                continue;
+            const auto &a = section.at(previous).location;
+            const auto &b = section.at(survivors.at(j)).location;
+            distance += ElevationAnalysis::distance(a, b);
+        }
+        if (next != direction) {
+            current = {};
+            current.start = first;
+        }
+        current.valid = true;
+        current.elevation += std::abs(change);
+        current.distance += distance;
+        (next > 0 ? uphill : downhill) = current;
+        direction = next;
+    }
+    return {uphill, downhill};
 }
 
 template<typename Sample>
