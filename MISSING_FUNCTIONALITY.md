@@ -122,9 +122,12 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Restore the previous catalog region after restart.
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
     - [ ] Install and manage downloadable terrain, raster, font, and star resources.
-    - [ ] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
-    - [ ] Install and manage regional forecast packages, including safe replacement of an open forecast.
-    - [ ] Install recorded-voice packages and use them in navigation.
+    - [x] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
+    - [ ] Support backing up and restoring GPX tracks with their linked markers; currently backup refuses to move a linked track.
+    - [x] Install and manage regional forecast packages, including safe replacement of an open forecast.
+    - [ ] Complete recorded navigation prompts.
+      - [x] Install recorded-voice packages, persist the selected provider, and play supported single-turn prompts.
+      - [ ] Play recorded prompts for consecutive turns, other maneuvers and alerts that currently use speech synthesis.
     - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
