@@ -446,7 +446,7 @@ void RoutePlanner::removeOnlineRoutingInstance()
 
 void RoutePlanner::setRoutingProvider(const QString &provider)
 {
-    if (m_guiding || !m_settings || (provider != QStringLiteral("offline") && provider != QStringLiteral("osrm")
+    if (m_guiding || m_guidancePaused || !m_settings || (provider != QStringLiteral("offline") && provider != QStringLiteral("osrm")
         && provider != QStringLiteral("graphhopper") && provider != QStringLiteral("ors") && provider != QStringLiteral("gpx"))
         || provider == routingProvider())
         return;
