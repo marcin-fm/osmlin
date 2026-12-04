@@ -562,7 +562,11 @@ if(BUILD_TESTING)
         src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h)
     target_include_directories(osmlin-recorded-voice-test PRIVATE src tests)
     target_link_libraries(osmlin-recorded-voice-test PRIVATE Qt6::Qml Qt6::Test Qt6::Multimedia LibArchive::LibArchive)
-    add_test(NAME recorded-voice COMMAND osmlin-recorded-voice-test)
+    target_compile_definitions(osmlin-recorded-voice-test PRIVATE
+        OSMLIN_VOICE_TEST_OGG="${CMAKE_CURRENT_SOURCE_DIR}/direction-sounds/inclination_left.ogg")
+    add_test(NAME recorded-voice COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-recorded-voice-test>)
+    set_tests_properties(recorded-voice PROPERTIES LABELS "audio;feature:routing")
     add_executable(osmlin-live-schedule-test tests/offline-maps/LiveUpdateScheduleTest.cpp src/offline-maps/LiveUpdateSchedule.cpp)
     target_include_directories(osmlin-live-schedule-test PRIVATE src)
     target_link_libraries(osmlin-live-schedule-test PRIVATE Qt6::Test)

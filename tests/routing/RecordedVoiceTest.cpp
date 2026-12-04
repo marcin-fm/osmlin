@@ -44,9 +44,7 @@ void RecordedVoiceTest::boundedEvaluationAndConfinedClips()
 void RecordedVoiceTest::playsLocalAudioQueue()
 {
     using namespace MapDownloadFixtures;
-    const auto fixture = qEnvironmentVariable("OSMLIN_VOICE_TEST_OGG");
-    QVERIFY2(!fixture.isEmpty(), "OSMLIN_VOICE_TEST_OGG must name a generated Ogg fixture");
-    QFile input(fixture);
+    QFile input(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
     QVERIFY(input.open(QIODevice::ReadOnly));
     const auto audio = input.readAll();
     QVERIFY(!audio.isEmpty());
