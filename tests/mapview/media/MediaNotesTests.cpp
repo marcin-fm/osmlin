@@ -18,6 +18,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QStorageInfo>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -740,6 +741,69 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     tap("openMediaNote");
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     QTRY_VERIFY(!item("mediaPlaybackError")->isVisible());
+}
+
+void MapViewTest::selectsMediaWithLongPress()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    for (const auto &name : {QStringLiteral("A.wav"), QStringLiteral("B.wav")}) {
+        const auto path = directory.filePath(name);
+        QVERIFY(writeFixture(path, "audio fixture"));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
+    }
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto gesture = [&](const char *name, bool hold) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        revealControl(control);
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        if (hold)
+            QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    gesture("mediaNote-0", true);
+    QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isVisible());
+    QVERIFY(item("deleteMediaSelection")->isEnabled());
+    QVERIFY(item("mediaNote-0")->property("text").toString().contains(QStringLiteral("☑")));
+    QVERIFY(!item("openMediaNote") || !item("openMediaNote")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-media-long-press.png"));
+    gesture("mediaNote-0", true);
+    QTRY_VERIFY(!item("deleteMediaSelection")->isEnabled());
+    gesture("mediaNote-1", false);
+    QTRY_VERIFY(item("deleteMediaSelection")->isEnabled());
+    gesture("selectMediaNotes", false);
+    QTRY_VERIFY(!item("deleteMediaSelection")->isVisible());
+    gesture("mediaNotesGridView", false);
+    QTRY_VERIFY(notes.gridView());
+    gesture("mediaNote-1", true);
+    QTRY_VERIFY(item("deleteMediaSelection")->isVisible() && item("deleteMediaSelection")->isEnabled());
+    QVERIFY(item("mediaNote-1")->property("text").toString().contains(QStringLiteral("☑")));
+    QVERIFY(!item("openMediaNote") || !item("openMediaNote")->isVisible());
 }
 
 void MapViewTest::reportsPartialMediaDeletionWithTouch()
