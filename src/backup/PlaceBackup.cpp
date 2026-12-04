@@ -317,7 +317,7 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
             return {};
         }
         item.modified = m_tracks.data(m_tracks.index(row), Tracks::Modified).toLongLong();
-        if (CloudGpx::validPath(item.name) && !m_tracks.exportGpx(key, QUrl::fromLocalFile(path)))
+        if (CloudGpx::validPath(item.name) && !m_tracks.exportBackupGpx(key, QUrl::fromLocalFile(path)))
             exportError = m_tracks.error();
         const auto appearance = m_tracks.appearance(row);
         if (!appearance.isEmpty()) {
@@ -519,7 +519,7 @@ bool PlaceBackup::writeArchive(const QStringList &files, bool favorites, bool in
             return finish(tr("Could not back up track %1: unsupported filename.").arg(name));
         if (!QDir().mkpath(QFileInfo(staging.filePath(path)).absolutePath()))
             return finish(tr("Could not prepare the backup."));
-        if (!m_tracks.exportGpx(name, QUrl::fromLocalFile(staging.filePath(path))))
+        if (!m_tracks.exportBackupGpx(name, QUrl::fromLocalFile(staging.filePath(path))))
             return finish(m_tracks.error());
         const auto appearance = m_tracks.appearance(row);
         const auto stored = metadata.value(QStringLiteral("tracks")).toObject().value(name).toObject();

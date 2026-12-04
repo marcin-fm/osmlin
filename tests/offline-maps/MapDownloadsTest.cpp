@@ -5,6 +5,7 @@
 
 #include <QDateTime>
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QImage>
 #include <QDir>
 #include <QFile>
@@ -27,6 +28,7 @@ class MapDownloadsTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase();
     void reportsMissingRegionBoundaries();
     void matchesDownloadedMapBoundaries();
     void parsesOrdinaryMapEntries();
@@ -274,6 +276,13 @@ void MapDownloadsTest::managesGpxCatalog()
     QVERIFY(!MapCatalog::installArchive(source, parsed.entries.first(), QFileInfo(installed).absolutePath(), control).isEmpty());
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), good);
+}
+
+void MapDownloadsTest::initTestCase()
+{
+    const auto directory = QFile::encodeName(QCoreApplication::applicationDirPath() + QStringLiteral("/resources/proj"));
+    const char *searchPaths[] = {directory.constData(), nullptr};
+    OSRSetPROJSearchPaths(searchPaths);
 }
 
 void MapDownloadsTest::managesElevationCatalog()

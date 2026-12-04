@@ -555,6 +555,7 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
+    add_dependencies(osmlin-download-test osmlin-proj-data)
     target_include_directories(osmlin-download-test PRIVATE src tests)
     target_link_libraries(osmlin-download-test PRIVATE
         Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Sql LibArchive::LibArchive OsmAndCore_shared

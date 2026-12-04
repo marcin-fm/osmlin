@@ -2320,6 +2320,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
             result.appearance.insert(QString::fromLatin1(entry.second), value);
         }
     }
+    result.importedAppearance = result.appearance;
     const auto width = extensions.value(QStringLiteral("width")).toString();
     result.importedSplit = validatedSplitOptions(extensions.value(QStringLiteral("split_type")).toString().toLower(),
                                                  extensions.value(QStringLiteral("split_interval")).toDouble());
@@ -2628,6 +2629,16 @@ bool Tracks::importGpx(const QUrl &file, const QString &destination)
 
 bool Tracks::exportGpx(const QString &fileName, const QUrl &destination)
 {
+    return exportGpx(fileName, destination, false);
+}
+
+bool Tracks::exportBackupGpx(const QString &fileName, const QUrl &destination)
+{
+    return exportGpx(fileName, destination, true);
+}
+
+bool Tracks::exportGpx(const QString &fileName, const QUrl &destination, bool basicAppearanceInMetadata)
+{
     const auto track = std::find_if(m_tracks.cbegin(), m_tracks.cend(), [&fileName](const Track &entry) {
         return entry.file == fileName;
     });
@@ -2642,10 +2653,24 @@ bool Tracks::exportGpx(const QString &fileName, const QUrl &destination)
         setError(tr("Choose a different file for the exported track."));
         return false;
     }
+    auto overrides = track->appearance;
+    for (auto it = overrides.begin(); it != overrides.end();) {
+        const auto imported = track->importedAppearance.value(it.key());
+        const bool unchangedColoring = it.key() == QStringLiteral("coloring")
+            && imported.toString() == it.value().toString();
+        if (imported == it.value() || unchangedColoring)
+            it = overrides.erase(it);
+        else
+            ++it;
+    }
+    if (basicAppearanceInMetadata) {
+        overrides.remove(QStringLiteral("color"));
+        overrides.remove(QStringLiteral("width"));
+    }
     const bool exported = !source.isEmpty()
-        && (track->appearance.isEmpty() && track->splitOverride.isEmpty()
+        && (overrides.isEmpty() && track->splitOverride.isEmpty()
             ? copyGpx(source, target)
-            : exportStyledGpx(source, target, track->appearance, track->splitOverride));
+            : exportStyledGpx(source, target, overrides, track->splitOverride));
     if (!exported) {
         setError(tr("Could not export the GPX track."));
         return false;

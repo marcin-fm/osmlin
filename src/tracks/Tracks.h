@@ -158,6 +158,7 @@ public:
     Q_INVOKABLE bool setBatchAppearance(const QStringList &files, const QVariantMap &changes);
     Q_INVOKABLE bool importGpx(const QUrl &file, const QString &destination = {});
     Q_INVOKABLE bool exportGpx(const QString &fileName, const QUrl &destination);
+    bool exportBackupGpx(const QString &fileName, const QUrl &destination);
     Q_INVOKABLE QString renameTrack(int row, const QString &name);
     Q_INVOKABLE bool removeTrack(int row);
     Q_INVOKABLE bool removeTrackFile(const QString &fileName);
@@ -196,6 +197,7 @@ private:
         qint64 fileSize = 0;
         QVariantMap overview;
         QVariantMap appearance;
+        QVariantMap importedAppearance;
         QVariantMap importedSplit;
         QVariantMap splitOverride;
         bool canJoinSegments = false;
@@ -215,6 +217,7 @@ private:
                           const QString &group, SortMode mode);
     QString folderPath(const QString &folder) const;
     QString managedFilePath(const QString &fileName) const;
+    bool exportGpx(const QString &fileName, const QUrl &destination, bool basicAppearanceInMetadata);
     bool relocateFolder(const QString &folder, const QString &parent, const QString &name);
     bool relocateTrack(int row, const QString &fileName, bool replace = false);
     bool ensureFolder(const QString &folder, QStringList &created);
