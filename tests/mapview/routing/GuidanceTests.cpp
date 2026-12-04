@@ -1269,6 +1269,20 @@ void MapViewTest::speaksNamedRouteTurns()
     QCOMPARE(straightCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
     QCOMPARE(straightCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
     QCOMPARE(straightCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    planner.m_route.steps[0].turn = QStringLiteral("RNDB3");
+    planner.m_route.steps[0].instruction = QStringLiteral("Take third exit");
+    straight.followingStep = -1;
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto roundabout = recorded.takeFirst().at(1).toList().first().toMap();
+    QCOMPARE(roundabout.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+    QCOMPARE(roundabout.value(QStringLiteral("args")).toList().at(2).toInt(), 3);
+    planner.m_route.steps[0].turn = QStringLiteral("RNDB");
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QVERIFY(recorded.isEmpty());
+    QCOMPARE(speech.size(), 1);
 }
 
 void MapViewTest::speaksRouteWarnings()
