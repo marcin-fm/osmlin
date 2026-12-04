@@ -2463,7 +2463,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         id: measureRouteAction
         objectName: "measureRouteAction"
         text: qsTr("Plan a route")
-        icon.name: "draw-polyline"
+        icon.name: root.globalDrawer.isMenu ? "draw-polyline" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-plan-dark.svg") : Qt.resolvedUrl("drawer-plan-light.svg")
         enabled: map.mapAvailable && !root.measuring && !map.routePlanner.guiding
         onTriggered: root.startMeasurement()
     }
