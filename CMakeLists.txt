@@ -165,6 +165,7 @@ set(osmlin_shared_sources
     src/backup/PlaceBackup.h
     src/places/MapMarkers.cpp
     src/places/MapMarkers.h
+    src/tracks/RouteInfoClassifier.cpp src/tracks/RouteInfoClassifier.h
     src/tracks/Tracks.cpp
     src/tracks/Tracks.h
     src/tracks/KmlImport.cpp
@@ -413,6 +414,16 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-coordinate-search-test PRIVATE
         Qt6::Qml Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sql Qt6::Test OsmAndCore_shared)
     add_test(NAME coordinate-search COMMAND osmlin-coordinate-search-test)
+
+    add_executable(osmlin-route-info-test tests/tracks/RouteInfoClassifierTest.cpp
+        src/tracks/RouteInfoClassifier.cpp src/tracks/RouteInfoClassifier.h)
+    target_include_directories(osmlin-route-info-test PRIVATE src)
+    target_link_libraries(osmlin-route-info-test PRIVATE Qt6::Test OsmAndCore_shared)
+    target_compile_definitions(osmlin-route-info-test PRIVATE
+        OSMLIN_TEST_DEFAULT_STYLE="${OSMAND_ROOT}/resources/rendering_styles/default.render.xml"
+        OSMLIN_RESOURCES_BUNDLE="/resources/$<TARGET_FILE_NAME:OsmAndCore_ResourcesBundle_shared>")
+    add_dependencies(osmlin-route-info-test OsmAndCore_ResourcesBundle_shared)
+    add_test(NAME route-info-classifier COMMAND osmlin-route-info-test)
 
     add_executable(osmlin-storage-copy-test tests/storage/StorageCopyTest.cpp src/storage/StorageCopy.cpp)
     target_include_directories(osmlin-storage-copy-test PRIVATE src)

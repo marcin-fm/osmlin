@@ -1,0 +1,88 @@
+diff --git a/include/OsmAndCore/Map/MapStyleEvaluator.h b/include/OsmAndCore/Map/MapStyleEvaluator.h
+--- a/include/OsmAndCore/Map/MapStyleEvaluator.h
++++ b/include/OsmAndCore/Map/MapStyleEvaluator.h
+@@ -44,6 +44,12 @@ namespace OsmAnd
+         bool evaluate(
+             const std::shared_ptr<const IMapStyle::IAttribute>& attribute,
+             MapStyleEvaluationResult* const outResultStorage = nullptr) const;
++        // Android route classification passes a semicolon-terminated list of
++        // additional tag=value pairs rather than a map object.
++        bool evaluateRouteAttribute(
++            const std::shared_ptr<const IMapStyle::IAttribute>& attribute,
++            const QString& additional,
++            MapStyleEvaluationResult* const outResultStorage = nullptr) const;
+     };
+ }
+ 
+diff --git a/src/Map/MapStyleEvaluator.cpp b/src/Map/MapStyleEvaluator.cpp
+--- a/src/Map/MapStyleEvaluator.cpp
++++ b/src/Map/MapStyleEvaluator.cpp
+@@ -66,3 +66,11 @@ bool OsmAnd::MapStyleEvaluator::evaluate(
+ {
+     return _p->evaluate(attribute, outResultStorage);
+ }
++
++bool OsmAnd::MapStyleEvaluator::evaluateRouteAttribute(
++    const std::shared_ptr<const IMapStyle::IAttribute>& attribute,
++    const QString& additional,
++    MapStyleEvaluationResult* const outResultStorage) const
++{
++    return _p->evaluateRouteAttribute(attribute, additional, outResultStorage);
++}
+diff --git a/src/Map/MapStyleEvaluator_P.cpp b/src/Map/MapStyleEvaluator_P.cpp
+--- a/src/Map/MapStyleEvaluator_P.cpp
++++ b/src/Map/MapStyleEvaluator_P.cpp
+@@ -188,7 +188,14 @@ bool OsmAnd::MapStyleEvaluator_P::evaluate(
+         }
+         else if (valueDefId == _builtinValueDefs->id_INPUT_ADDITIONAL)
+         {
+-            if (!mapObject)
++            if (_routeAdditional)
++            {
++                const auto rule = owner->mapStyle->getStringById(constantRuleValue.asSimple.asUInt);
++                evaluationResult = rule == *_routeAdditional
++                    || (_routeAdditional->contains(QLatin1Char(';'))
++                        && _routeAdditional->contains(rule + QLatin1Char(';')));
++            }
++            else if (!mapObject)
+                 evaluationResult = constantRuleValue.asSimple.asInt == inputValue.asInt;
+             else
+             {
+@@ -609,3 +616,15 @@ bool OsmAnd::MapStyleEvaluator_P::evaluate(
+ 
+     return true;
+ }
++
++bool OsmAnd::MapStyleEvaluator_P::evaluateRouteAttribute(
++    const std::shared_ptr<const IMapStyle::IAttribute>& attribute,
++    const QString& additional,
++    MapStyleEvaluationResult* const outResultStorage) const
++{
++    const auto previous = _routeAdditional;
++    _routeAdditional = &additional;
++    const auto result = evaluate(attribute, outResultStorage);
++    _routeAdditional = previous;
++    return result;
++}
+diff --git a/src/Map/MapStyleEvaluator_P.h b/src/Map/MapStyleEvaluator_P.h
+--- a/src/Map/MapStyleEvaluator_P.h
++++ b/src/Map/MapStyleEvaluator_P.h
+@@ -42,6 +42,7 @@ namespace OsmAnd
+         typedef ArrayMap<InputValue> InputValues;
+         std::shared_ptr<InputValues> _inputValues;
+         std::shared_ptr<InputValues> _inputValuesShadow;
++        mutable const QString* _routeAdditional = nullptr;
+ 
+         typedef ArrayMap<IMapStyle::Value> IntermediateEvaluationResult;
+         std::shared_ptr<IntermediateEvaluationResult> _intermediateEvaluationResult;
+@@ -109,6 +110,10 @@ namespace OsmAnd
+         bool evaluate(
+             const std::shared_ptr<const IMapStyle::IAttribute>& attribute,
+             MapStyleEvaluationResult* const outResultStorage) const;
++        bool evaluateRouteAttribute(
++            const std::shared_ptr<const IMapStyle::IAttribute>& attribute,
++            const QString& additional,
++            MapStyleEvaluationResult* const outResultStorage) const;
+ 
+     friend class OsmAnd::MapStyleEvaluator;
+     };

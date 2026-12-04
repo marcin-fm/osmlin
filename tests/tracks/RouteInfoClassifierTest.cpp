@@ -1,0 +1,89 @@
+#include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore.h>
+#include <OsmAndCore/CoreResourcesEmbeddedBundle.h>
+#include <OsmAndCore/Map/MapStylesCollection.h>
+#include <OsmAndCore/Map/ResolvedMapStyle.h>
+#include "tracks/RouteInfoClassifier.h"
+#include <QtTest>
+
+class RouteInfoClassifierTest : public QObject
+{
+    Q_OBJECT
+private slots:
+    void realSurfaceAndFallback();
+};
+
+void RouteInfoClassifierTest::realSurfaceAndFallback()
+{
+    OsmAnd::MapStylesCollection styles;
+    QVERIFY(styles.addStyleFromFile(QStringLiteral(OSMLIN_TEST_DEFAULT_STYLE)));
+    QVERIFY(styles.addStyleFromByteArray(R"(
+      <renderingStyle name="custom" version="1">
+        <renderingProperty attr="specialRoad" type="boolean" category="details"/>
+        <renderingAttribute name="routeInfo_surface">
+          <case additional="surface=gravel" specialRoad="true" attrColorValue="#abcdef" attrStringValue="custom_special"/>
+          <case additional="surface=gravel" nightMode="true" attrColorValue="#112233" attrStringValue="custom_night"/>
+          <case additional="surface=gravel" nightMode="false" attrColorValue="#445566" attrStringValue="custom_day"/>
+        </renderingAttribute>
+      </renderingStyle>)", QStringLiteral("custom.render.xml")));
+    const auto base = styles.getResolvedStyleByName(QStringLiteral("default"));
+    const auto custom = styles.getResolvedStyleByName(QStringLiteral("custom"));
+    QVERIFY(base);
+    QVERIFY(custom);
+    const RouteInfoClassifier::Tags tags{{"highway", "path"}, {"smoothness", "good"}, {"surface", "gravel"}};
+    const auto real = RouteInfoClassifier::classify({}, base, "routeInfo_surface", tags, false);
+    QVERIFY(real);
+    QVERIFY(real->usedFallback);
+    QCOMPARE(real->name, QStringLiteral("surface_gravel"));
+    QVERIFY(real->color != 0u);
+    const auto single = RouteInfoClassifier::classify({}, base, "routeInfo_surface",
+                                                       {{"surface", "gravel"}}, false);
+    QVERIFY(single);
+    QCOMPARE(real->color, single->color);
+    const auto road = RouteInfoClassifier::classify({}, base, "routeInfo_roadClass", tags, false);
+    QVERIFY(road);
+    QCOMPARE(road->name, QStringLiteral("highway_class_path"));
+    const auto day = RouteInfoClassifier::classify(custom, base, "routeInfo_surface", tags, false);
+    const auto night = RouteInfoClassifier::classify(custom, base, "routeInfo_surface", tags, true);
+    QVERIFY(day);
+    QVERIFY(night);
+    QVERIFY(!day->usedFallback);
+    QCOMPARE(day->name, QStringLiteral("custom_day"));
+    QCOMPARE(night->name, QStringLiteral("custom_night"));
+    QVERIFY(day->color != night->color);
+    const auto special = RouteInfoClassifier::classify(custom, base, "routeInfo_surface", tags, false,
+                                                        {{"specialRoad", "true"}});
+    QVERIFY(special);
+    QCOMPARE(special->name, QStringLiteral("custom_special"));
+    const auto fallback = RouteInfoClassifier::classify(custom, base, "routeInfo_smoothness", tags, false);
+    QVERIFY(fallback);
+    QVERIFY(fallback->usedFallback);
+    QCOMPARE(fallback->name, QStringLiteral("smoothness_good"));
+    const auto directSmoothness = RouteInfoClassifier::classify({}, base, "routeInfo_smoothness", tags, false);
+    QVERIFY(directSmoothness);
+    QCOMPARE(fallback->color, directSmoothness->color);
+    const auto unmatchedCustom = RouteInfoClassifier::classify(custom, base, "routeInfo_surface",
+                                                                {{"surface", "asphalt"}}, false);
+    QVERIFY(unmatchedCustom);
+    QVERIFY(!unmatchedCustom->usedFallback);
+    QCOMPARE(unmatchedCustom->name, QStringLiteral("undefined"));
+    QVERIFY(!RouteInfoClassifier::classify(custom, base, "routeInfo_not_real", tags, false));
+    const auto unknown = RouteInfoClassifier::classify({}, base, "routeInfo_surface",
+                                                        {{"highway", "path"}, {"surface", "unknown"}}, false);
+    QVERIFY(unknown);
+    QCOMPARE(unknown->name, QStringLiteral("undefined"));
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    const auto resources = OsmAnd::CoreResourcesEmbeddedBundle::loadFromLibrary(
+        QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
+    if (!OsmAnd::InitializeCore(resources))
+        return EXIT_FAILURE;
+    RouteInfoClassifierTest test;
+    const int result = QTest::qExec(&test, argc, argv);
+    OsmAnd::ReleaseCore();
+    return result;
+}
+#include "RouteInfoClassifierTest.moc"
