@@ -161,6 +161,17 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     Tracks tracks(directory.filePath("tracks"));
     PlaceBackup backup(favorites, tracks);
     backup.setRoutePlanner(&planner);
+    planner.m_guidancePaused = true;
+    const auto sessionKey = QStringLiteral("navigation/activeRoute");
+    const QVariantMap savedSession{{QStringLiteral("paused"), true}, {QStringLiteral("destination"), QStringLiteral("sentinel")}};
+    settings.setValue(sessionKey, savedSession);
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(source), false, false, false, false, false, false, false, true));
+    QVERIFY(!backup.error().isEmpty());
+    QCOMPARE(settings.value(sessionKey).toMap(), savedSession);
+    QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
+    QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
+    QVERIFY(planner.guidancePaused());
+    planner.m_guidancePaused = false;
     int reentrantCalls = 0;
     bool reentrantRestoreSucceeded = false;
     const auto nestedRoad = QJsonDocument::fromJson(R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"new","appModeKey":"car"}]})").object().value("items").toArray();

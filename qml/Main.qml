@@ -4523,6 +4523,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         objectName: "removeAvoidedRoad" + roadRow.index
                         text: qsTr("Remove")
                         icon.name: "list-remove"
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         Accessible.name: qsTr("Stop avoiding %1").arg(roadRow.modelData.name)
                         onClicked: map.routePlanner.removeAvoidedRoad(roadRow.index)
                     }
