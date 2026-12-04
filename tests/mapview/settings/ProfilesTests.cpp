@@ -1675,6 +1675,20 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::qWait(500);
     QTRY_VERIFY(diagFlick->property("contentY").toReal() > beforeY);
     QCOMPARE(map->center(), beforeCenter);
+    for (int swipe = 0; swipe < 8; ++swipe) {
+        const auto pos = diagFlick->mapFromScene(sceneCenter(diagManage));
+        if (diagFlick->contains(pos))
+            break;
+        auto more = QTest::touchEvent(window, drawerTouch);
+        more.press(0, start, window).commit();
+        for (int step = 1; step <= 12; ++step) {
+            QTest::qWait(20);
+            more.move(0, start + (end - start) * step / 12, window).commit();
+        }
+        more.release(0, end, window).commit();
+        QTest::qWait(500);
+    }
+    QTRY_VERIFY(!diagFlick->property("moving").toBool());
     QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(diagManage))));
     const auto scrolledManagePoint = sceneCenter(diagManage);
     QVERIFY(QRect(QPoint(), window->size()).contains(scrolledManagePoint));
