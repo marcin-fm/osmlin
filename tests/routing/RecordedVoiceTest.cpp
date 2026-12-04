@@ -180,6 +180,14 @@ void RecordedVoiceTest::realEnglishSequences()
             clips << event.first().toString();
         QVERIFY(clips.contains(QStringLiteral("12th.ogg")));
         QVERIFY(clips.contains(QStringLiteral("exit.ogg")));
+        started.clear();
+        QVERIFY(call({cmd("speed_alarm", {50, 70})}));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 6, 30000);
+        QCOMPARE(started.size(), 2);
+        QCOMPARE(started.at(0).at(0).toString(), QStringLiteral("exceed_limit.ogg"));
+        QCOMPARE(started.at(1).at(0).toString(), QStringLiteral("50.ogg"));
+        QVERIFY(!call({cmd("speed_alarm", {987, 1000})}));
+        QCOMPARE(started.size(), 2);
     }
     QCOMPARE(failed.size(), 0);
 }
