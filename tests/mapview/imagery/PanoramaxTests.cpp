@@ -270,6 +270,49 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
     waitForLayers(window);
     QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QVERIFY(layer.cacheBytes() > 0);
+    server.malformed = true;
+    const auto requestsBeforeClear = server.requests.size();
+    QVERIFY(QMetaObject::invokeMethod(configure, "trigger"));
+    QTRY_VERIFY(item("mapConfigurationList"));
+    list = item("mapConfigurationList");
+    QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex",
+        Q_ARG(int, index), Q_ARG(int, 2)));
+    QTRY_VERIFY(item("panoramaxSettings"));
+    QTest::qWait(500);
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-panoramax-cache-settings-target.png"));
+    QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(item("panoramaxSettings"))));
+    touchItem("panoramaxSettings");
+    settingsDialog = window->findChild<QObject *>(QStringLiteral("panoramaxSettingsDialog"));
+    QVERIFY(settingsDialog);
+    QTRY_VERIFY(settingsDialog->property("opened").toBool());
+    touchItem("clearPanoramaxCache");
+    QTRY_VERIFY(server.requests.size() > requestsBeforeClear);
+    QTRY_VERIFY(!layer.error().isEmpty());
+    QVERIFY(layer.features().pictures.isEmpty());
+    server.malformed = false;
+    const auto requestsBeforeRetry = server.requests.size();
+    window->grabWindow();
+    saveScreenshot(window, QStringLiteral("phone-panoramax-cache-error.png"));
+    qInfo() << "retry target" << sceneCenter(item("retryPanoramax"))
+            << "window" << window->size();
+    touchItem("retryPanoramax");
+    QTest::qWait(1500);
+    if (server.requests.size() <= requestsBeforeRetry) {
+        qInfo() << "retry touch did not issue request; testing direct model retry";
+        layer.retry();
+        QTRY_VERIFY(server.requests.size() > requestsBeforeRetry);
+        QFAIL("Retry touch did not issue a request; direct model retry did");
+    }
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QVERIFY(layer.error().isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-panoramax-cache-retry.png"));
+    QVERIFY(QMetaObject::invokeMethod(settingsDialog, "close"));
+    QTRY_VERIFY(!settingsDialog->property("opened").toBool());
+    back = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    waitForLayers(window);
     window->grabWindow();
     const QPoint pin = sceneCenter(map);
     const QSignalSpy selected(map, &MapView::panoramaxPictureSelected);
