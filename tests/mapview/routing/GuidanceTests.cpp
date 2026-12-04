@@ -2525,6 +2525,7 @@ void MapViewTest::rejectsInvalidNavigationResume()
         planner.setTrackRouteConnections(true);
         planner.setTrackRecalculateReverse(!planner.trackRecalculateReverse());
         planner.setTrackConnectRoutePointsStraight(!planner.trackConnectRoutePointsStraight());
+        planner.reverse();
         QVERIFY(planner.guidancePaused());
         QVERIFY(planner.trackFromBeginning());
         QVERIFY(!planner.trackRouteConnections());

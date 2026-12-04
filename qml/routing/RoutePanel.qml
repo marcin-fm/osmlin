@@ -152,7 +152,7 @@ QQC.Pane {
             QQC.ToolButton {
                 objectName: "reverseRoute"
                 Accessible.name: qsTr("Reverse route")
-                visible: panel.planner.state === RoutePlanner.Ready && !panel.planner.guiding
+                visible: panel.planner.state === RoutePlanner.Ready && !panel.planner.guiding && !panel.planner.guidancePaused
                 text: qsTr("Reverse")
                 onClicked: panel.planner.reverse()
             }
