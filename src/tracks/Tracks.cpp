@@ -530,7 +530,10 @@ struct TrackAnalysis {
                     elevationSections.append(QVariant(elevations));
                     elevations.clear();
                 }
-                const auto slopes = slopeChart(slopeInput);
+                const bool timedSlope = completeChartTimes && sections.size() == 1
+                    && firstTime.isValid() && lastTime.isValid() && slopeInput.size() == section.size();
+                const auto slopes = slopeChart(slopeInput, timedSlope ? firstTime.toMSecsSinceEpoch() : 0,
+                                               timedSlope ? firstTime.msecsTo(lastTime) : 0);
                 if (!slopes.isEmpty())
                     slopeSections.append(QVariant(slopes));
                 slopeInput.clear();
@@ -771,7 +774,7 @@ struct TrackAnalysis {
         return {{QStringLiteral("rows"), rows}, {QStringLiteral("truncated"), truncated}};
     }
 
-    static QVariantList slopeChart(const QList<Sample> &input)
+    static QVariantList slopeChart(const QList<Sample> &input, qint64 origin, qint64 span)
     {
         if (input.size() < 2)
             return {};
@@ -825,9 +828,11 @@ struct TrackAnalysis {
             QVariantMap sample{
                 {QStringLiteral("location"), nearest.at(index)->location},
                 {QStringLiteral("distance"), start + step * index},
-                {QStringLiteral("elapsed"), times.at(index)},
+                {QStringLiteral("elapsed"), origin > 0 ? double(span) * index / count / 1000.0 : times.at(index)},
                 {QStringLiteral("value"), 100 * rise / step}};
-            if (timestamps.at(index) > 0)
+            if (origin > 0)
+                sample.insert(QStringLiteral("timestamp"), origin + qint64(double(span) * index / count));
+            else if (timestamps.at(index) > 0)
                 sample.insert(QStringLiteral("timestamp"), timestamps.at(index));
             result.append(sample);
         }

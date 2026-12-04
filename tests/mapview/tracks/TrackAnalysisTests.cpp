@@ -188,8 +188,15 @@ void MapViewTest::analyzesTrackSections()
     QCOMPARE(correctionPoints.at(2).toMap().value(QStringLiteral("timestamp")).toLongLong()
                  - correctionPoints.first().toMap().value(QStringLiteral("timestamp")).toLongLong(), 120000);
     const auto correctionSlopes = corrected.value(QStringLiteral("slope")).toList().first().toList();
-    QVERIFY(correctionSlopes.first().toMap().contains(QStringLiteral("timestamp")));
-    QVERIFY(!correctionSlopes.at(1).toMap().contains(QStringLiteral("timestamp")));
+    const auto slopeOrigin = corrected.value(QStringLiteral("startTimestamp")).toLongLong();
+    const auto slopeSpan = 120000.0;
+    for (qsizetype i = 0; i < correctionSlopes.size(); ++i) {
+        const auto sample = correctionSlopes.at(i).toMap();
+        QCOMPARE(sample.value(QStringLiteral("timestamp")).toLongLong(),
+                 slopeOrigin + qint64(slopeSpan * i / correctionSlopes.size()));
+        QCOMPARE(sample.value(QStringLiteral("elapsed")).toDouble(),
+                 slopeSpan * i / correctionSlopes.size() / 1000.0);
+    }
 
     QVERIFY(import(QStringLiteral("untimed"), R"(
         <rte><rtept lat="0" lon="0"><ele>6</ele></rtept>

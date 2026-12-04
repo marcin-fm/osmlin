@@ -209,6 +209,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
       - [x] Accumulate nonnegative time deltas from the earliest timestamp for fully timed single-segment elevation and speed charts.
       - [x] Include nonnegative time differences between fully timed general-track segments when gaps are included.
       - [x] Retain trailing untimed points at the preceding chart time for a single segment.
+      - [x] Space slope samples uniformly over the recorded time span for fully timed single segments with continuous elevation.
       - [ ] Match Android's separate slope time-span calculation and general-track gap and missing-timestamp behavior.
     - [ ] Complete Android's combined elevation and slope chart alongside the existing metrics.
       - [x] Display elevation and slope together with independent scales and chart-to-map selection.
