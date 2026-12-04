@@ -2660,8 +2660,11 @@ private:
             break;
         }
         case MapView::Input::HidePlace:
-            if (m_placeMarker)
+            if (m_placeMarker && !m_placeMarker->isHidden()) {
                 m_placeMarker->setIsHidden(true);
+                // Reconsider markers that were obscured by the selection pin.
+                m_renderer->refreshSubsections({m_renderer->getSymbolsProviderSubsection(m_markers)});
+            }
             break;
         }
     }
