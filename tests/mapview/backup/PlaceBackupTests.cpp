@@ -79,6 +79,34 @@ void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
     RoutePlanner reopened;
     reopened.setSettings(settings);
     QCOMPARE(reopened.avoidedRoadsForBackup().size(), 2);
+
+    QSettings secondSettings(directory.filePath("second.ini"), QSettings::IniFormat);
+    secondSettings.setValue("unrelated", "sentinel");
+    RoutePlanner changingProfile;
+    changingProfile.setSettings(secondSettings);
+    changingProfile.setMaps({QUrl::fromLocalFile(directory.filePath("fixture.obf"))});
+    QPromise<std::optional<RouteProvider::Road>> secondPromise;
+    secondPromise.start();
+    changingProfile.m_roadLookupPending = true;
+    changingProfile.m_discardRoadLookup = false;
+    changingProfile.m_roadLookup.setFuture(secondPromise.future());
+    int profileCallbacks = 0;
+    const auto profileConnection = QObject::connect(&changingProfile, &RoutePlanner::canAvoidRoadChanged,
+        &changingProfile, [&] {
+            if (profileCallbacks++ == 0)
+                changingProfile.setProfile(QStringLiteral("bicycle"));
+        });
+    secondPromise.addResult(RouteProvider::Road{456, QPointF(24.2, 56.8), QStringLiteral("stale")});
+    secondPromise.finish();
+    QTRY_VERIFY(profileCallbacks > 0);
+    QObject::disconnect(profileConnection);
+    QCOMPARE(changingProfile.profile(), QStringLiteral("bicycle"));
+    QVERIFY(changingProfile.avoidedRoadsForBackup().isEmpty());
+    QVERIFY(!secondSettings.contains("routing/avoidedRoads/car"));
+    QVERIFY(!secondSettings.contains("routing/avoidedRoads/bicycle"));
+    QCOMPARE(secondSettings.value("unrelated").toString(), QStringLiteral("sentinel"));
+    QVERIFY2(changingProfile.restoreAvoidedRoads(input, skipped, error), qPrintable(error));
+    QCOMPARE(changingProfile.avoidedRoadsForBackup().size(), 1);
 }
 
 void MapViewTest::roundTripsAvoidedRoadsBackup()
