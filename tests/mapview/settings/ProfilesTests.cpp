@@ -1533,6 +1533,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setAvailable(QStringLiteral("boat"), true));
+    profiles.setActive(QStringLiteral("boat"));
+    QCOMPARE(profiles.routingProfile(), QStringLiteral("boat"));
     profiles.setActive(QStringLiteral("pedestrian"));
     // Older versions have one feature-group order and no layout-specific order.
     settings.setValue(QStringLiteral("widgets/pedestrian/order"),
@@ -1619,6 +1622,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *walkingEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-pedestrian"));
     QVERIFY(walkingEntry);
     QCOMPARE(walkingEntry->property("profileSubtitle").toString(), QStringLiteral("Type: On foot"));
+    auto *boatEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-boat"));
+    QVERIFY(boatEntry);
+    QCOMPARE(boatEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Boat"));
     QVERIFY(!carEntry->property("profileIconSource").toUrl().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-switch.png"));
     const auto carPoint = sceneCenter(carEntry);
