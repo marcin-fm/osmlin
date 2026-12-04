@@ -1538,6 +1538,12 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(profiles.setAvailable(QStringLiteral("train"), true));
     QVERIFY(profiles.setAvailable(QStringLiteral("ski"), true));
     QVERIFY(profiles.setAvailable(QStringLiteral("horse"), true));
+    QVERIFY(profiles.setAvailable(QStringLiteral("truck"), true));
+    QVERIFY(profiles.setAvailable(QStringLiteral("motorcycle"), true));
+    profiles.setActive(QStringLiteral("truck"));
+    QCOMPARE(profiles.routingProfile(), QStringLiteral("truck"));
+    profiles.setActive(QStringLiteral("motorcycle"));
+    QCOMPARE(profiles.routingProfile(), QStringLiteral("motorcycle"));
     profiles.setActive(QStringLiteral("boat"));
     QCOMPARE(profiles.routingProfile(), QStringLiteral("boat"));
     profiles.setActive(QStringLiteral("pedestrian"));
@@ -1639,6 +1645,11 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(skiEntry && horseEntry);
     QCOMPARE(skiEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Ski"));
     QCOMPARE(horseEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Horseback riding"));
+    auto *truckEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-truck"));
+    auto *motorcycleEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-motorcycle"));
+    QVERIFY(truckEntry && motorcycleEntry);
+    QCOMPARE(truckEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Truck"));
+    QCOMPARE(motorcycleEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Motorcycle"));
     QVERIFY(!carEntry->property("profileIconSource").toUrl().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-switch.png"));
     const auto carPoint = sceneCenter(carEntry);
