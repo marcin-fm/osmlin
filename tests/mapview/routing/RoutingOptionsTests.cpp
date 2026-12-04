@@ -719,6 +719,19 @@ void MapViewTest::appliesRoutingOptions()
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QCOMPARE(planner->points(), original);
     QVERIFY(!settings.contains(QStringLiteral("routing/switches/car/short_way")));
+    planner->startGuidance();
+    planner->pauseGuidance();
+    QVERIFY(planner->guidancePaused());
+    const auto saved = settings.value(QStringLiteral("navigation/activeRoute"));
+    planner->setRoutingSwitch(optionId, true);
+    planner->setRoutingChoice(QStringLiteral("driving_style"), QStringLiteral("driving_style_balance"));
+    planner->setRoutingDimension(QStringLiteral("width"), 2.5);
+    QVERIFY(planner->guidancePaused());
+    QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")), saved);
+    QVERIFY(!settings.contains(QStringLiteral("routing/switches/car/short_way")));
+    QVERIFY(!item()->isEnabled());
+    planner->stopGuidance();
+    QTRY_VERIFY(item()->isEnabled());
 }
 
 void MapViewTest::appliesVehicleWidth_data()
