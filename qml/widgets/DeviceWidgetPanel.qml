@@ -9,6 +9,7 @@ import Osmlin
 
 ColumnLayout {
     id: panel
+    objectName: "deviceWidgetPanel"
 
     required property DeviceBattery battery
     required property SatelliteStatus satellites
@@ -87,7 +88,7 @@ ColumnLayout {
         case "trip_recording_avg_speed":
             return recorder ? UnitFormatter.speed(recorder.tripAverageSpeed, profiles.speedUnit, false) : "—"
         case "trip_recording_moving_time":
-            return recorder ? recordingDuration(recorder.movingTime) : "—"
+            return recorder ? movingTimeDuration(recorder.movingTime) : "—"
         case "fps":
             return Number(mapView.framesPerSecond).toLocaleString(Qt.locale(), "f", 1)
         case "memory": {
@@ -133,6 +134,15 @@ ColumnLayout {
         return hours > 0 ? qsTr("%1 h %2 min").arg(hours).arg(minutes)
             : minutes > 0 ? qsTr("%1 min %2 s").arg(minutes).arg(total % 60)
             : qsTr("%1 s").arg(total)
+    }
+
+    function movingTimeDuration(seconds) {
+        const total = Math.floor(seconds)
+        const minutes = Math.floor(total / 60)
+        const sec = String(total % 60).padStart(2, "0")
+        return (minutes < 60 ? minutes + ":" + sec
+            : Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0") + ":" + sec)
+            + " " + qsTr("min")
     }
 
     function updateClock() {
