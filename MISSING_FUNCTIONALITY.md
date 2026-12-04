@@ -199,6 +199,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
     - [x] Show recorded time of day on track charts and retain chart-to-map selection.
     - [ ] Match Android's accumulated-time axis semantics for missing timestamps, clock corrections and segment gaps.
+      - [x] Accumulate nonnegative time deltas from the earliest timestamp for fully timed single-segment elevation and speed charts.
+      - [ ] Match Android's separate slope time-span calculation and general-track gap and missing-timestamp behavior.
     - [ ] Add Android's combined elevation and slope chart alongside the existing metrics.
 - [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
   - [x] Handle Android profile conflicts without overwriting personal profiles.
