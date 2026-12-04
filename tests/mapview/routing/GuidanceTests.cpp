@@ -1573,6 +1573,26 @@ void MapViewTest::speaksRouteWarnings()
     thresholdFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(123000));
     thresholdChange.announceWarnings(thresholdProgress, thresholdFix);
     QVERIFY(thresholdSpeech.isEmpty());
+    thresholdChange.m_announcements.resetSpeedWarning();
+    thresholdFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(200000));
+    thresholdChange.announceWarnings(thresholdProgress, thresholdFix);
+    thresholdChange.setVoiceMuted(true);
+    thresholdFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(210000));
+    thresholdChange.announceWarnings(thresholdProgress, thresholdFix);
+    thresholdChange.setVoiceMuted(false);
+    thresholdChange.announceWarnings(thresholdProgress, thresholdFix);
+    QVERIFY(thresholdSpeech.isEmpty());
+    thresholdFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(215001));
+    thresholdChange.announceWarnings(thresholdProgress, thresholdFix);
+    QCOMPARE(thresholdSpeech.size(), 1);
+    thresholdSpeech.clear();
+    thresholdChange.setVoiceMuted(true);
+    thresholdChange.setVoiceMuted(false);
+    thresholdFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(221000));
+    thresholdChange.announceWarnings(thresholdProgress, thresholdFix);
+    thresholdFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(227000));
+    thresholdChange.announceWarnings(thresholdProgress, thresholdFix);
+    QVERIFY(thresholdSpeech.isEmpty());
 
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

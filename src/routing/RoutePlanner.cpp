@@ -1601,6 +1601,7 @@ void RoutePlanner::setVoiceMuted(bool muted)
 {
     if (muted == voiceMuted())
         return;
+    m_announcements.clearPendingSpeedWarning();
     m_voiceMuted.insert(autoFollowProfile(), muted);
     if (m_settings)
         m_settings->setValue(QStringLiteral("navigation/voiceMute/") + autoFollowProfile(), muted);
