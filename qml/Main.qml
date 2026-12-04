@@ -3924,7 +3924,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         objectName: "onlineRoutingApiKey"
                         visible: (map.routePlanner.routingProvider === "graphhopper" || map.routePlanner.routingProvider === "ors")
                                  && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         Layout.fillWidth: true
                         placeholderText: qsTr("API key (optional)")
                         echoMode: TextInput.Password
@@ -3935,7 +3935,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         objectName: "onlineGpxApproximate"
                         Layout.fillWidth: true
                         visible: map.routePlanner.routingProvider === "gpx" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         text: qsTr("Approximate GPX to offline roads")
                         checked: map.routePlanner.onlineGpxApproximate
                         onToggled: map.routePlanner.onlineGpxApproximate = checked
@@ -3944,7 +3944,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         objectName: "onlineGpxTimestamps"
                         Layout.fillWidth: true
                         visible: map.routePlanner.routingProvider === "gpx" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         text: qsTr("Use GPX timestamps")
                         checked: map.routePlanner.onlineGpxTimestamps
                         onToggled: map.routePlanner.onlineGpxTimestamps = checked
@@ -3954,7 +3954,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         Layout.fillWidth: true
                         visible: map.routePlanner.routingProvider === "gpx" && map.routePlanner.onlineGpxApproximate
                                  && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         textRole: "label"
                         valueRole: "id"
                         model: [{id:"", label:qsTr("Current profile")}, {id:"car", label:qsTr("Car")},
@@ -3966,7 +3966,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         objectName: "onlineGpxFallback"
                         Layout.fillWidth: true
                         visible: map.routePlanner.routingProvider === "gpx" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         text: qsTr("Use offline routing on failure")
                         checked: map.routePlanner.onlineGpxFallback
                         onToggled: map.routePlanner.onlineGpxFallback = checked

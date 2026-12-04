@@ -190,11 +190,14 @@ void MapViewTest::onlineRoutingProvider()
     QVERIFY(!alternative()->isEnabled());
     const auto originalUrl = uiPlanner->onlineRoutingUrl();
     const auto originalVehicle = uiPlanner->onlineRoutingVehicle();
+    const auto originalKey = uiPlanner->onlineRoutingApiKey();
+    uiPlanner->setOnlineRoutingApiKey(QStringLiteral("changed-fixture"));
     uiPlanner->setOnlineRoutingUrl(QStringLiteral("http://127.0.0.1:9/route/"));
     uiPlanner->setOnlineRoutingVehicle(originalVehicle == QStringLiteral("car")
                                       ? QStringLiteral("bike") : QStringLiteral("car"));
     QCOMPARE(uiPlanner->onlineRoutingUrl(), originalUrl);
     QCOMPARE(uiPlanner->onlineRoutingVehicle(), originalVehicle);
+    QCOMPARE(uiPlanner->onlineRoutingApiKey(), originalKey);
     QVERIFY(uiPlanner->guidancePaused());
     QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")), saved);
     RoutePlanner configured;
@@ -286,6 +289,24 @@ void MapViewTest::onlineRoutingEngines()
     QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("bicycle"));
     QVERIFY(third.onlineGpxTimestamps());
     QVERIFY(third.onlineGpxFallback());
+    third.m_guidancePaused = true;
+    third.setOnlineGpxApproximate(false);
+    third.setOnlineGpxTimestamps(false);
+    third.setOnlineGpxFallback(false);
+    third.setOnlineGpxApproximationProfile(QStringLiteral("car"));
+    QVERIFY(third.onlineGpxApproximate());
+    QVERIFY(third.onlineGpxTimestamps());
+    QVERIFY(third.onlineGpxFallback());
+    QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("bicycle"));
+    third.m_guidancePaused = false;
+    third.setOnlineGpxApproximate(false);
+    third.setOnlineGpxTimestamps(false);
+    third.setOnlineGpxFallback(false);
+    third.setOnlineGpxApproximationProfile(QStringLiteral("car"));
+    QVERIFY(!third.onlineGpxApproximate());
+    QVERIFY(!third.onlineGpxTimestamps());
+    QVERIFY(!third.onlineGpxFallback());
+    QCOMPARE(third.onlineGpxApproximationProfile(), QStringLiteral("car"));
 
     // A failed GPX service can fall back to the installed offline routing map.
     RouteProvider::Options fallback;
