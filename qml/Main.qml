@@ -1043,7 +1043,7 @@ Kirigami.ApplicationWindow {
 
     globalDrawer: Kirigami.GlobalDrawer {
         objectName: "mainDrawer"
-        title: "osmlin"
+        title: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)?.label ?? qsTr("App profiles")
         modal: true
         isMenu: root.width >= Kirigami.Units.gridUnit * 36
         width: Math.min(280, parent ? parent.width * 0.8 : 280)

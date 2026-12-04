@@ -1565,6 +1565,20 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QCOMPARE(map->routePlanner()->profile(), QStringLiteral("pedestrian"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    const auto profileLabel = [&profiles] {
+        for (const auto &entry : profiles.profiles()) {
+            const auto profile = entry.toMap();
+            if (profile.value(QStringLiteral("id")).toString() == profiles.active())
+                return profile.value(QStringLiteral("label")).toString();
+        }
+        return QString();
+    };
+    QTRY_COMPARE(drawer->property("title").toString(), profileLabel());
+    profiles.setActive(QStringLiteral("car"));
+    QTRY_COMPARE(drawer->property("title").toString(), profileLabel());
+    profiles.setActive(QStringLiteral("pedestrian"));
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     const auto item = [window](const char *name) {
