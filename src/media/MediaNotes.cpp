@@ -512,6 +512,11 @@ bool MediaNotes::attachToFavorite(const QString &id, int row, const QVariantMap 
     return true;
 }
 
+QString MediaNotes::attachmentKey(const QString &id) const
+{
+    return QUrl(QStringLiteral("osmand://media/") + id).toString();
+}
+
 QVariantList MediaNotes::attachedFavorites(const QString &id) const
 {
     if (!m_favorites || id.isEmpty())

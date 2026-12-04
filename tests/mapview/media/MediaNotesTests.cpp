@@ -165,6 +165,9 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(!notes.attachToFavorite(renamed, 1, target));
     QVERIFY(notes.attachToFavorite(renamed, 0, target));
     QVERIFY(notes.attachToFavorite(renamed, 0, target));
+    const auto singleSummary = favorites.mediaAttachmentSummaries().value(notes.attachmentKey(renamed)).toMap();
+    QCOMPARE(singleSummary.value(QStringLiteral("name")).toString(), QStringLiteral("Homeward"));
+    QCOMPARE(singleSummary.value(QStringLiteral("count")).toInt(), 1);
     const QUrl href(QStringLiteral("osmand://media/") + renamed);
     QVERIFY(favorites.hasMediaLink(href));
     Favorites reloadedFavorites(directory.filePath(QStringLiteral("favorites.gpx")));
@@ -197,6 +200,18 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(notes.attachToFavorite(renamed, otherRow, favorites.favoriteDetails(otherRow)));
     const auto bothAttachments = notes.attachedFavorites(renamed);
     QCOMPARE(bothAttachments.size(), 2);
+    const auto summary = favorites.mediaAttachmentSummaries().value(notes.attachmentKey(renamed)).toMap();
+    QCOMPARE(summary.value(QStringLiteral("count")).toInt(), 2);
+    QCOMPARE(summary.value(QStringLiteral("name")).toString(), bothAttachments.last().toMap().value(QStringLiteral("name")).toString());
+    const auto duplicatePath = directory.filePath(QStringLiteral("duplicate-links.gpx"));
+    QVERIFY(writeFixture(duplicatePath, R"(<gpx version="1.1" creator="osmlin" xmlns="http://www.topografix.com/GPX/1/1">
+        <wpt lat="2" lon="1"><name>One</name><link href="osmand://media/A.jpg"/><link href="osmand://media/A.jpg"/></wpt>
+        <wpt lat="4" lon="3"><name>Two</name><link href="osmand://media/A.jpg"/></wpt></gpx>)"));
+    Favorites duplicateFavorites(duplicatePath);
+    QCOMPARE(duplicateFavorites.favoritesWithMedia(QUrl(QStringLiteral("osmand://media/A.jpg"))).size(), 2);
+    const auto duplicateSummary = duplicateFavorites.mediaAttachmentSummaries().value(QStringLiteral("osmand://media/A.jpg")).toMap();
+    QCOMPARE(duplicateSummary.value(QStringLiteral("count")).toInt(), 2);
+    QCOMPARE(duplicateSummary.value(QStringLiteral("name")).toString(), QStringLiteral("Two"));
     QCOMPARE(notes.renameNote(renamed, QStringLiteral("Other")), linkedRename);
     QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
     QVERIFY(QFileInfo::exists(linkedPath));
@@ -643,6 +658,8 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     ApplicationProfiles profiles(settings);
     const auto library = directory.filePath(QStringLiteral("avnotes"));
     MediaNotes notes(library, settings, profiles);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    notes.setFavorites(&favorites);
     BundledPlugins plugins(settings);
     for (const auto &name : {QStringLiteral("A.jpg"), QStringLiteral("B.jpg")}) {
         const auto source = directory.filePath(name);
@@ -652,6 +669,7 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
                                  {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -676,10 +694,29 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
+    QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Trip"), QPointF(1, 2)));
+    QVERIFY(notes.attachToFavorite(QStringLiteral("A.jpg"), 0, favorites.favoriteDetails(0)));
+    QTRY_VERIFY(item("mediaNoteAttachment-0") && item("mediaNoteAttachment-0")->isVisible());
+    QCOMPARE(item("mediaNoteAttachment-0")->property("text").toString(), QStringLiteral("Bridge"));
+    QVERIFY(favorites.add(QStringLiteral("Spring"), QStringLiteral("Trip"), QPointF(3, 4)));
+    QVERIFY(notes.attachToFavorite(QStringLiteral("A.jpg"), 1, favorites.favoriteDetails(1)));
+    QTRY_COMPARE(item("mediaNoteAttachment-0")->property("text").toString(), QStringLiteral("Spring +1"));
+    saveScreenshot(window, QStringLiteral("phone-media-attachment-list.png"));
+    tap("mediaNote-0");
+    QTRY_VERIFY(item("showAllMediaNotes") && item("showAllMediaNotes")->isVisible());
+    tap("showAllMediaNotes");
+    QTRY_VERIFY(item("mediaNoteAttachment-0") && item("mediaNoteAttachment-0")->isVisible());
+    QTest::qWait(500); // Allow the scrollable page to settle after returning from details.
+    const auto attached = notes.attachedFavorites(QStringLiteral("A.jpg"));
+    QVERIFY(notes.detachFromFavorite(QStringLiteral("A.jpg"), attached.last().toMap().value(QStringLiteral("id")).toString()));
+    QTRY_COMPARE(item("mediaNoteAttachment-0")->property("text").toString(), QStringLiteral("Bridge"));
     QTRY_VERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
     tap("selectMediaNotes");
     QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
+    QTest::qWait(100); // Let selection controls complete their layout before touching them.
+    QSignalSpy selectAllClicked(item("selectAllMediaNotes"), SIGNAL(clicked()));
     tap("selectAllMediaNotes");
+    QTRY_COMPARE(selectAllClicked.size(), 1);
     QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
     QVERIFY(QFile::remove(QDir(library).filePath(QStringLiteral("A.jpg"))));
     tap("deleteMediaSelection");

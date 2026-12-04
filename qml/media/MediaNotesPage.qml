@@ -19,6 +19,7 @@ Kirigami.ScrollablePage {
     property bool selecting: false
     property var selectedIds: []
     property string selectionDeleteError: ""
+    property var favoriteSummaries: ({})
     property var collapsedGroups: []
     readonly property bool grouped: mediaNotes.grouped
     readonly property bool gridPortrait: height >= width
@@ -63,11 +64,17 @@ Kirigami.ScrollablePage {
     }
 
     onNoteChanged: updateAttachments()
-    onFavoritesChanged: updateAttachments()
+    onFavoritesChanged: {
+        favoriteSummaries = favorites ? favorites.mediaAttachmentSummaries() : ({})
+        updateAttachments()
+    }
 
     Connections {
         target: page.favorites ?? null
-        function onLocationsChanged() { page.updateAttachments() }
+        function onLocationsChanged() {
+            page.favoriteSummaries = page.favorites ? page.favorites.mediaAttachmentSummaries() : ({})
+            page.updateAttachments()
+        }
     }
 
     signal closeRequested
@@ -94,6 +101,7 @@ Kirigami.ScrollablePage {
     ]
 
     Component.onCompleted: {
+        favoriteSummaries = favorites ? favorites.mediaAttachmentSummaries() : ({})
         mediaNotes.setSortReference(sortReference)
         mediaNotes.refresh()
     }
@@ -580,6 +588,7 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Button {
+                objectName: "showAllMediaNotes"
                 text: qsTr("All notes")
                 onClicked: page.noteId = ""
             }
@@ -718,6 +727,7 @@ Kirigami.ScrollablePage {
                                 objectName: "mediaNote-" + index
                                 Layout.fillWidth: true
                                 readonly property bool selected: page.selectedIds.includes(modelData.id)
+                                readonly property var attachment: page.favoriteSummaries[page.mediaNotes.attachmentKey(modelData.id)]
                                 text: (page.selecting ? (selected ? "☑ " : "☐ ") : "") + modelData.title
                                 icon.name: modelData.icon
                                 Accessible.description: page.selecting
@@ -738,6 +748,17 @@ Kirigami.ScrollablePage {
                                         textFormat: Text.PlainText
                                         elide: Text.ElideRight
                                         verticalAlignment: Text.AlignVCenter
+                                    }
+                                    QQC.Label {
+                                        objectName: "mediaNoteAttachment-" + noteRow.index
+                                        Layout.fillWidth: true
+                                        visible: !!noteRow.attachment
+                                        text: noteRow.attachment
+                                            ? noteRow.attachment.name
+                                                + (noteRow.attachment.count > 1 ? " +" + (noteRow.attachment.count - 1) : "")
+                                            : ""
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
                                     }
                                 }
                                 onClicked: {
