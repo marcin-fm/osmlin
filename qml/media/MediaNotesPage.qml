@@ -46,6 +46,11 @@ Kirigami.ScrollablePage {
         selectedIds = selectedIds.includes(id) ? selectedIds.filter(item => item !== id)
                                                 : selectedIds.concat([id])
     }
+    function exitSelection() {
+        selecting = false
+        selectedIds = []
+        selectionDeleteError = ""
+    }
     readonly property var note: {
         // Keep the detail view current after a refresh.
         const items = mediaNotes.notes
@@ -71,9 +76,15 @@ Kirigami.ScrollablePage {
     title: qsTr("Audio/video notes")
     actions: [
         Kirigami.Action {
-            text: qsTr("Back to map")
+            objectName: "mediaNotesBackAction"
+            text: page.selecting ? qsTr("Cancel selection") : qsTr("Back to map")
             icon.name: "go-previous"
-            onTriggered: page.closeRequested()
+            onTriggered: {
+                if (page.selecting)
+                    page.exitSelection()
+                else
+                    page.closeRequested()
+            }
         },
         Kirigami.Action {
             text: qsTr("Refresh")
@@ -622,9 +633,10 @@ Kirigami.ScrollablePage {
                     objectName: "selectMediaNotes"
                     text: page.selecting ? qsTr("Cancel selection") : qsTr("Select")
                     onClicked: {
-                        page.selecting = !page.selecting
-                        page.selectedIds = []
-                        page.selectionDeleteError = ""
+                        if (page.selecting)
+                            page.exitSelection()
+                        else
+                            page.selecting = true
                     }
                 }
                 QQC.Button {
