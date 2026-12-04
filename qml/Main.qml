@@ -3551,6 +3551,18 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 radius: 2
                 color: hudButton.ink
             }
+            Rectangle {
+                objectName: "locationFollowingIndicator"
+                visible: hudButton.locationGlyph && hudButton.checked
+                width: 8
+                height: 8
+                radius: 4
+                anchors.right: parent.right
+                anchors.top: parent.top
+                color: Kirigami.Theme.highlightColor
+                border.width: 1
+                border.color: map.nightColors ? "white" : "black"
+            }
         }
     }
 

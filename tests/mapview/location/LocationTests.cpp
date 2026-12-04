@@ -43,11 +43,14 @@ void MapViewTest::followsLocationWithTouch()
 
     auto *button = sceneItem(window->contentItem(), QStringLiteral("myLocation"));
     QVERIFY(button);
+    auto *indicator = sceneItem(button, QStringLiteral("locationFollowingIndicator"));
+    QVERIFY(indicator && !indicator->isVisible());
     const auto buttonPoint = sceneCenter(button);
     auto *touch = QTest::createTouchDevice();
     QTest::touchEvent(window, touch).press(0, buttonPoint, window);
     QTest::touchEvent(window, touch).release(0, buttonPoint, window);
     QTRY_VERIFY(location.following());
+    QTRY_VERIFY(indicator->isVisible());
     QVERIFY(!location.message().isEmpty());
     QCOMPARE(source->starts, 1);
 
@@ -68,6 +71,7 @@ void MapViewTest::followsLocationWithTouch()
     QTest::touchEvent(window, touch).press(0, center, window);
     QTest::touchEvent(window, touch).move(0, center + QPoint(40, 35), window);
     QTRY_VERIFY(!location.following());
+    QTRY_VERIFY(!indicator->isVisible());
     QTest::touchEvent(window, touch).move(0, center + QPoint(80, 65), window);
     QTRY_VERIFY(QLineF(map->center(), second).length() > 0.0001);
     QTest::touchEvent(window, touch).release(0, center + QPoint(80, 65), window);

@@ -147,6 +147,16 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         QTRY_COMPARE(map->zoom(), 17);
         tapHud(QStringLiteral("mapZoomOut"));
         QTRY_COMPARE(map->zoom(), 16);
+        const auto previousDirection = QGuiApplication::layoutDirection();
+        QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+        QTRY_VERIFY(zoomIn->isVisible() && zoomOut->isVisible());
+        QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomIn)));
+        QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(zoomOut)));
+        tapHud(QStringLiteral("mapZoomIn"));
+        QTRY_COMPARE(map->zoom(), 17);
+        tapHud(QStringLiteral("mapZoomOut"));
+        QTRY_COMPARE(map->zoom(), 16);
+        QGuiApplication::setLayoutDirection(previousDirection);
         auto *button = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
         QVERIFY(button);
         const auto toggle = [&] {
