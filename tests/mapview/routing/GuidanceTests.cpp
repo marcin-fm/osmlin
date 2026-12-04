@@ -1201,6 +1201,46 @@ void MapViewTest::speaksNamedRouteTurns()
 
 void MapViewTest::speaksRouteWarnings()
 {
+    // A later pedestrian crossing near a roundabout uses the short radius.
+    // Exercise the same location-update path as live guidance.
+    RoutePlanner roundabout;
+    roundabout.m_route.points = {{0, 0}, {0.0001, 0}, {0.001, 0}, {0.003, 0}};
+    roundabout.m_route.steps = {{{0.003, 0}, QStringLiteral("Roundabout"), 0, 3,
+                                QStringLiteral("RNDB1")}};
+    roundabout.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
+                                 {RouteProvider::AlarmType::PedestrianCrossing, 2, 2}};
+    roundabout.m_state = RoutePlanner::Ready;
+    roundabout.startGuidance();
+    QSignalSpy roundaboutSpeech(&roundabout, &RoutePlanner::speak);
+    auto roundaboutFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
+    roundaboutFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    roundabout.updatePosition(roundaboutFix);
+    QStringList early;
+    for (const auto &event : roundaboutSpeech)
+        early << event.first().toString();
+    QVERIFY(early.join(' ').contains(RouteProvider::alarmName(RouteProvider::AlarmType::Stop)));
+    QVERIFY(!early.join(' ').contains(RouteProvider::alarmName(RouteProvider::AlarmType::PedestrianCrossing)));
+    roundaboutSpeech.clear();
+    roundaboutFix.setCoordinate(QGeoCoordinate(0, 0.0003));
+    roundaboutFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(101000));
+    roundabout.updatePosition(roundaboutFix);
+    QStringList later;
+    for (const auto &event : roundaboutSpeech)
+        later << event.first().toString();
+    QVERIFY(later.join(' ').contains(RouteProvider::alarmName(RouteProvider::AlarmType::PedestrianCrossing)));
+    RoutePlanner disabledCrossing;
+    disabledCrossing.m_route = roundabout.m_route;
+    disabledCrossing.setSpokenWarning(RoutePlanner::Pedestrians, false);
+    disabledCrossing.m_state = RoutePlanner::Ready;
+    disabledCrossing.startGuidance();
+    QSignalSpy disabledSpeech(&disabledCrossing, &RoutePlanner::speak);
+    roundaboutFix.setCoordinate(QGeoCoordinate(0, 0));
+    disabledCrossing.updatePosition(roundaboutFix);
+    roundaboutFix.setCoordinate(QGeoCoordinate(0, 0.0003));
+    disabledCrossing.updatePosition(roundaboutFix);
+    for (const auto &event : disabledSpeech)
+        QVERIFY(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::PedestrianCrossing)));
+
     RoutePlanner speedPlanner;
     speedPlanner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
     speedPlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
