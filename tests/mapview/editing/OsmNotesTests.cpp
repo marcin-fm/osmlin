@@ -7,6 +7,7 @@
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QByteArray>
+#include <QAccessible>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QNetworkAccessManager>
@@ -572,14 +573,31 @@ void MapViewTest::publishesOsmNotesWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, signedIn ? QStringLiteral("phone-publish-osm-note-with-account.png")
                                    : QStringLiteral("phone-publish-osm-note-confirmation.png"));
+    server.postStatus = "403 Forbidden";
     tap("acceptPublishOsmNote");
     QTRY_COMPARE(server.posts.size(), 1);
+    QTRY_VERIFY(!notes.publicationError().isEmpty());
+    auto *status = item("osmNotePublicationStatus");
+    QTRY_VERIFY(status && status->isVisible());
+    auto *accessibleStatus = QAccessible::queryAccessibleInterface(status);
+    QVERIFY(accessibleStatus);
+    QCOMPARE(accessibleStatus->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleStatus->text(QAccessible::Name), notes.publicationError());
+    QVERIFY(!notes.drafts().isEmpty());
+    server.postStatus = "200 OK";
+    tap(publish);
+    QTRY_VERIFY(item("acceptPublishOsmNote") && item("acceptPublishOsmNote")->isVisible());
+    waitForLayers(window);
+    tap("acceptPublishOsmNote");
+    QTRY_COMPARE(server.posts.size(), 2);
     QCOMPARE(server.postAuthorizations.first(), signedIn ? QByteArray("Bearer test-access") : QByteArray());
     QTRY_COMPARE(item("osmNotesPage")->property("noteId").toString(),
                  signedIn ? QStringLiteral("41") : QStringLiteral("51"));
     QTRY_VERIFY2(notes.drafts().isEmpty(), qPrintable(notes.publicationError()));
     QTRY_VERIFY(item("osmNotePublicationStatus")->isVisible());
     QCOMPARE(item("osmNotePublicationStatus")->property("text").toString(), QStringLiteral("Published to OpenStreetMap."));
+    QCOMPARE(accessibleStatus->role(), QAccessible::StaticText);
+    QCOMPARE(accessibleStatus->text(QAccessible::Name), QStringLiteral("Published to OpenStreetMap."));
     QTRY_VERIFY(item("osmNotePublicationStatus")->height() >= 20);
     waitForLayers(window);
     if (!signedIn)

@@ -128,6 +128,8 @@ Kirigami.ScrollablePage {
                 : page.notes.publicationError.length ? page.notes.publicationError
                 : page.publishedNoteId === page.noteId && page.noteId.length ? qsTr("Published to OpenStreetMap.")
                 : ""
+            Accessible.role: page.notes.publicationError.length ? Accessible.AlertMessage : Accessible.StaticText
+            Accessible.name: text
         }
         Kirigami.Heading {
             Layout.fillWidth: true
