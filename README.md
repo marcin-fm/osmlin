@@ -28,6 +28,12 @@ Open the Flatpak installer:
 
 [Install osmlin](https://marcin-fm.github.io/osmlin/osmlin.flatpakref)
 
+Or run:
+
+```sh
+flatpak install --user https://marcin-fm.github.io/osmlin/osmlin.flatpakref
+```
+
 See the [Flatpak guide](packaging/flatpak/README.md) or
 [build from source](docs/guide.md#build-and-run).
 
