@@ -20,6 +20,7 @@
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPromise>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -40,6 +41,43 @@ const auto androidBackupManifest = QByteArrayLiteral(R"({"version":3,"items":[
 const auto androidFavoriteGpx = QByteArrayLiteral(
     "<gpx version=\"1.1\"><wpt lat=\"56.93\" lon=\"24.15\">"
     "<name>Bridge</name><type>Walks</type></wpt></gpx>");
+}
+
+void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()
+{
+    const QTemporaryDir directory;
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setMaps({QUrl::fromLocalFile(directory.filePath("fixture.obf"))});
+    const auto input = QJsonDocument::fromJson(R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"imported","appModeKey":"car"}]})").object().value("items").toArray();
+    QPromise<std::optional<RouteProvider::Road>> promise;
+    promise.start();
+    planner.m_roadLookupPending = true;
+    planner.m_discardRoadLookup = false;
+    planner.m_roadLookup.setFuture(promise.future());
+    int calls = 0;
+    bool restored = true;
+    const auto connection = QObject::connect(&planner, &RoutePlanner::canAvoidRoadChanged, &planner, [&] {
+        ++calls;
+        QStringList skipped;
+        QString error;
+        restored = planner.restoreAvoidedRoads(input, skipped, error);
+    });
+    promise.addResult(RouteProvider::Road{123, QPointF(24.1, 56.9), QStringLiteral("found")});
+    promise.finish();
+    QTRY_COMPARE(calls, 1);
+    QObject::disconnect(connection);
+    QVERIFY(!restored);
+    QCOMPARE(planner.avoidedRoadsForBackup().size(), 1);
+    QStringList skipped;
+    QString error;
+    QVERIFY2(planner.restoreAvoidedRoads(input, skipped, error), qPrintable(error));
+    QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
+    settings.sync();
+    RoutePlanner reopened;
+    reopened.setSettings(settings);
+    QCOMPARE(reopened.avoidedRoadsForBackup().size(), 2);
 }
 
 void MapViewTest::roundTripsAvoidedRoadsBackup()

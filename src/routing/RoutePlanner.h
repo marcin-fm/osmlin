@@ -524,6 +524,7 @@ private:
     QFutureWatcher<RouteProvider::Route> m_worker;
     QFutureWatcher<std::optional<RouteProvider::Road>> m_roadLookup;
     bool m_roadLookupPending = false;
+    bool m_completingRoadLookup = false;
     bool m_discardRoadLookup = false;
     bool m_changingAvoidedRoads = false;
     bool m_calculationInFlight = false;
