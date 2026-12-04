@@ -40,6 +40,12 @@ void RouteInfoClassifierTest::realSurfaceAndFallback()
                                                        {{"surface", "gravel"}}, false);
     QVERIFY(single);
     QCOMPARE(real->color, single->color);
+    // Android's null-object additional matcher uses substring containment,
+    // including suffixes of a different tag, rather than token boundaries.
+    const auto suffix = RouteInfoClassifier::classify({}, base, "routeInfo_surface",
+                                                       {{"nonsurface", "gravel"}}, false);
+    QVERIFY(suffix);
+    QCOMPARE(suffix->name, QStringLiteral("surface_gravel"));
     const auto road = RouteInfoClassifier::classify({}, base, "routeInfo_roadClass", tags, false);
     QVERIFY(road);
     QCOMPARE(road->name, QStringLiteral("highway_class_path"));
