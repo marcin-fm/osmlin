@@ -55,6 +55,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show the maneuver's expected time.
     - [x] Center the map on the selected maneuver without changing the zoom.
   - [ ] Fill remaining per-profile spoken alert categories, thresholds and timing, including road warnings and speeding.
+    - [x] Configure and retain supported spoken warning categories and speed-limit tolerance independently by profile.
+    - [x] Delay repeated speeding warnings and suppress duplicate road warnings and muted speech.
   - [x] Restore navigation across restart.
     - [x] Resume a saved destination using its saved routing profile once a position fix is available.
     - [x] Restore the selected GPX and its guidance state in supported cases.
@@ -65,6 +67,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show transfer counts and available service intervals.
     - [x] Open an individual leg on the map and return to the same itinerary.
   - [ ] Fill remaining GPX-following options, including route joining, segment gaps and waypoint behavior.
+    - [x] Choose the original track or a recalculated route when reversing an attached route.
+    - [x] Show and dismiss followed-track waypoints along the route independently of favorites and POIs.
 
 ## Search and place details
 
@@ -80,6 +84,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
+    - [ ] Copy displayed POI name and alternate-name rows by holding the row, as with other amenity details.
     - [x] Copy a place’s contact details by holding the contact row.
     - [x] Copy a POI’s displayed opening hours by holding the opening-hours row.
     - [x] Copy POI opening hours with a named, keyboard-accessible button.
@@ -157,6 +162,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Allow progress and cancellation without damaging the original track.
     - [x] Preserve control points and route information when saving the result.
     - [x] Cancel and retry routing without changing the measurement's control points.
+    - [x] Preview approximation with a profile and adjustable distance threshold, then apply or cancel it.
+    - [ ] Offer Android's approximation warning and straight-line alternative when snapping a timestamped track that needs approximation.
 
 ## Favorites, markers, tracks and profiles
 
