@@ -83,17 +83,22 @@ std::optional<QPointF> decodePlusCode(const QString &query)
 {
     static const QRegularExpression fullCode(QStringLiteral("^[2-9C][2-9CFGHJMPQRV][2-9CFGHJMPQRVWX]{6}"
                                                              "\\+[2-9CFGHJMPQRVWX]{2,7}$"));
-    if (!fullCode.match(query).hasMatch())
+    static const QRegularExpression paddedCode(QStringLiteral("^[2-9C][2-9CFGHJMPQRV](?:[2-9CFGHJMPQRVWX]{2}){0,2}(?:00){1,3}\\+$"));
+    if (!fullCode.match(query).hasMatch() && !paddedCode.match(query).hasMatch())
+        return {};
+    if (query.size() != 9 && query.contains(u'0'))
         return {};
     double latitude = -90, longitude = -180;
     double latitudeStep = 20, longitudeStep = 20;
     for (const int index : {0, 2, 4, 6, 9}) {
-        latitude += plusAlphabet.indexOf(query.at(index)) * latitudeStep;
-        longitude += plusAlphabet.indexOf(query.at(index + 1)) * longitudeStep;
-        if (index != 9) {
+        if (index >= query.size() || query.at(index) == u'0')
+            break;
+        if (index != 0) {
             latitudeStep /= 20;
             longitudeStep /= 20;
         }
+        latitude += plusAlphabet.indexOf(query.at(index)) * latitudeStep;
+        longitude += plusAlphabet.indexOf(query.at(index + 1)) * longitudeStep;
     }
     for (qsizetype i = 11; i < query.size(); ++i) {
         latitudeStep /= 5;
