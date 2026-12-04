@@ -302,7 +302,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Keep the map menu visible and operable in the Arabic portrait layout.
   - [ ] Provide installable desktop and Phosh packages with required native libraries, resources and Qt/Kirigami dependencies.
     - [x] Build an x86-64 Fedora RPM with native libraries, runtime dependencies, and desktop and MIME integration.
-    - [ ] Verify the package on a physical Phosh phone and provide a package for its architecture.
+    - [x] Build AMD64 and ARM64 Flatpaks and publish both to the signed development update repository.
+    - [ ] Verify the ARM64 Flatpak's map rendering, touch controls, GPS, and compass on physical Phosh.
+    - [ ] Verify discovery and installation of a subsequent signed update through GNOME Software on Phosh.
   - [x] Preserve user data when reinstalling or removing the Fedora RPM.
   - [x] Verify user data survives an upgrade between different package versions.
 - [ ] **Add missing external controls and dashboard actions** — Android [key commands](../OsmAnd/OsmAnd/src/net/osmand/plus/keyevent/commands/), [dashboard](../OsmAnd/OsmAnd/src/net/osmand/plus/dashboard/); osmlin [DashboardPage](qml/widgets/DashboardPage.qml).
