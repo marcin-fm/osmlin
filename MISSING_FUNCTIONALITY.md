@@ -148,7 +148,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer, including navigation, coordinates, markers and solar widgets.
     - [x] Show distance and arrival time or time remaining to the next intermediate destination.
     - [ ] Add map-center altitude, relative and magnetic bearing, and maximum-speed widgets.
-    - [ ] Add trip-recording ascent, descent, slope, maximum and average speed, and moving-time widgets.
+    - [x] Show the maximum speed of the current trip recording.
+    - [ ] Add trip-recording ascent, descent, slope, average speed, and moving-time widgets, and maximum-speed slope modes.
   - [x] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [x] Add remaining map style, orientation and layer actions.

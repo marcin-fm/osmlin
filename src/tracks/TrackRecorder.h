@@ -28,6 +28,7 @@ class TrackRecorder : public QObject
     Q_PROPERTY(bool canSave READ canSave NOTIFY pointsChanged FINAL)
     Q_PROPERTY(double distance READ distance NOTIFY pointsChanged FINAL)
     Q_PROPERTY(double duration READ duration NOTIFY pointsChanged FINAL)
+    Q_PROPERTY(double maximumSpeed READ maximumSpeed NOTIFY pointsChanged FINAL)
     Q_PROPERTY(bool segmentPending READ segmentPending NOTIFY pointsChanged FINAL)
     Q_PROPERTY(int interval READ interval NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int minimumDistance READ minimumDistance NOTIFY optionsChanged FINAL)
@@ -59,6 +60,7 @@ public:
     void setShown(bool shown);
     double distance() const { return m_distance; }
     double duration() const { return m_durationMs / 1000.0; }
+    double maximumSpeed() const { return m_maximumSpeed; }
     bool segmentPending() const { return m_segmentPending; }
     int interval() const { return m_interval; }
     int minimumDistance() const { return m_minimumDistance; }
@@ -144,6 +146,7 @@ private:
     int m_pointCount = 0;
     bool m_shown = true;
     double m_distance = 0;
+    double m_maximumSpeed = 0;
     qint64 m_durationMs = 0;
     int m_interval = 5;
     int m_minimumDistance = 0;

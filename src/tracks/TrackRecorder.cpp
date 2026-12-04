@@ -497,6 +497,9 @@ void TrackRecorder::startDraft(const QDateTime &time)
 void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> heartRate,
                               const CyclingSample &cycling, bool newSegment)
 {
+    const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
+    if (std::isfinite(speed) && speed > 0)
+        m_maximumSpeed = std::max(m_maximumSpeed, speed);
     if (newSegment) {
         m_segments.append(QList<RecordedFix>());
     } else {
@@ -706,6 +709,7 @@ bool TrackRecorder::clearDraft(State nextState)
     m_pointCount = 0;
     m_durationMs = 0;
     m_distance = 0;
+    m_maximumSpeed = 0;
     m_segmentPending = false;
     setError({});
     setState(nextState);
