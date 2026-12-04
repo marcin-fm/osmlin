@@ -288,6 +288,48 @@ void MapViewTest::recoversInterruptedBackupResources()
     QVERIFY(backup.error().contains("recovery"));
 }
 
+void MapViewTest::rejectsMixedRoadsAndHistoryRestore()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath("mixed.osf");
+    QVERIFY(writeFile(source, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"AVOID_ROADS","file":"avoid_roads.json"},{"type":"SEARCH_HISTORY","file":"search_history.json"}]})"},
+        {"avoid_roads.json", R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"imported road","appModeKey":"car"}]})"},
+        {"search_history.json", R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#imported place","lastAccessedTime":1}]})"}
+    })));
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    settings.setValue("unrelated", "sentinel");
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    SearchHistory history(directory.filePath("history.json"));
+    QVERIFY(history.record("existing", "address", {24.1, 56.9}));
+    const auto oldHistory = history.backupEntries();
+    QFile file(directory.filePath("history.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto oldBytes = file.readAll();
+    file.close();
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setRoutePlanner(&planner);
+    backup.setSearchHistory(&history);
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(source), false, false, false, false, true, false, false, true));
+    QVERIFY(!backup.error().isEmpty());
+    QCOMPARE(history.backupEntries(), oldHistory);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), oldBytes);
+    QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
+    QVERIFY(!settings.contains("routing/avoidedRoads/car"));
+    QCOMPARE(settings.value("unrelated").toString(), QStringLiteral("sentinel"));
+    SearchHistory reopenedHistory(directory.filePath("history.json"));
+    QCOMPARE(reopenedHistory.backupEntries(), oldHistory);
+    RoutePlanner reopenedPlanner;
+    reopenedPlanner.setSettings(settings);
+    QVERIFY(reopenedPlanner.avoidedRoadsForBackup().isEmpty());
+}
+
 void MapViewTest::roundTripsBackupSearchHistory()
 {
     using namespace MapDownloadFixtures;
