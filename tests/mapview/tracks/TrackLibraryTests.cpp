@@ -357,6 +357,34 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     saveScreenshot(window, QStringLiteral("track-route-duplicate-boundary.png"));
+    // Build separate segment metadata rather than sharing a route table.
+    const QByteArray joined = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type><osmand:width>bold</osmand:width></extensions><trk>
+      <trkseg><trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1"/></osmand:route><osmand:types><osmand:type t="highway" v="path"/><osmand:type t="surface" v="gravel"/></osmand:types></extensions></trkseg>
+      <trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/><extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1"/></osmand:route><osmand:types><osmand:type t="highway" v="path"/><osmand:type t="surface" v="asphalt"/></osmand:types></extensions></trkseg></trk></gpx>)";
+    QVERIFY(QDir().mkpath(directory.filePath("joined")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("joined/joined.gpx"), joined));
+    Tracks joinedTracks(directory.filePath("joined"));
+    const int joinedRow = joinedTracks.rowForFile("joined.gpx");
+    QVERIFY(joinedRow >= 0);
+    QVERIFY(joinedTracks.setShown(joinedRow, true));
+    QVERIFY(joinedTracks.setJoinSegments(joinedRow, true));
+    QCOMPARE(joinedTracks.visibleSegments().size(), 1);
+    QCOMPARE(joinedTracks.visibleSegments().first().routeInfo.size(), 2);
+    map->setTracks(&joinedTracks);
+    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
+    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    saveScreenshot(window, QStringLiteral("track-route-joined.png"));
+    Tracks joinedReopened(directory.filePath("joined"));
+    QCOMPARE(joinedReopened.visibleSegments().first().routeInfo.size(), 2);
+    QByteArray separated = joined;
+    separated.replace("<trkseg><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
+                      "<trkseg><trkpt lat=\"0\" lon=\"0.001\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
+    QVERIFY(QDir().mkpath(directory.filePath("joined-gap")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("joined-gap/gap.gpx"), separated));
+    Tracks joinedGap(directory.filePath("joined-gap"));
+    const int gapRow = joinedGap.rowForFile("gap.gpx");
+    QVERIFY(joinedGap.setJoinSegments(gapRow, true));
+    QVERIFY(joinedGap.visibleSegments().first().routeInfo.isEmpty());
     QByteArray extended = gpx;
     extended.replace("<trkpt lat=\"0\" lon=\"-0.004\"/>",
                      "<trkpt lat=\"0\" lon=\"-0.006\"/><trkpt lat=\"0\" lon=\"-0.004\"/>");
