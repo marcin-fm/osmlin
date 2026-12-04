@@ -382,6 +382,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Request direction haptics through the feedback service, with a themed-event fallback.
     - [ ] Verify and, if necessary, adapt physical direction vibration on Phosh with a supported feedback service and hardware.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
+    - [x] Expose a press action for search results to the Qt accessibility interface.
     - [x] Name the search field for screen readers and let keyboard users move between the query and results and open a result.
     - [x] Reach and activate Search further from the keyboard when the result list is empty, with the empty-state explanation available to screen readers.
     - [x] Name offline map actions by region and identify the active transfer and its cancellation control.

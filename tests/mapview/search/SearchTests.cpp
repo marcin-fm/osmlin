@@ -641,14 +641,17 @@ void MapViewTest::opensCoordinateResultWithTouch()
     const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("searchResult")); };
     QTRY_VERIFY(row() && row()->isVisible());
     QCOMPARE(row()->property("placeDetail").toString(), QStringLiteral("Coordinates"));
+    auto *resultAccessible = QAccessible::queryAccessibleInterface(row());
+    QVERIFY(resultAccessible);
+    QVERIFY(resultAccessible->actionInterface());
+    QVERIFY(resultAccessible->actionInterface()->actionNames().contains(QAccessibleActionInterface::pressAction()));
+    QCOMPARE(resultAccessible->text(QAccessible::Name), row()->property("placeTitle").toString());
     QTest::keyClick(window, Qt::Key_Down);
     QTRY_VERIFY(row()->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Up);
     QTRY_VERIFY(query->hasActiveFocus());
     saveScreenshot(window, QStringLiteral("phone-coordinate-search.png"));
-    const auto rowPosition = sceneCenter(row());
-    QTest::touchEvent(window, touch).press(0, rowPosition, window);
-    QTest::touchEvent(window, touch).release(0, rowPosition, window);
+    resultAccessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
     const QPointF expected(24.1, 56.95);
     QTRY_VERIFY(QLineF(map->center(), expected).length() < 0.00001);
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
@@ -686,6 +689,20 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QTRY_VERIFY(row()->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.96)).length() < 0.00001);
+
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    map->search()->setQuery(QStringLiteral("56.97,24.1"));
+    QTRY_VERIFY(row() && row()->isVisible()
+                && row()->property("placeLocation").toPointF() == QPointF(24.1, 56.97));
+    const auto touchPosition = sceneCenter(row());
+    QTest::touchEvent(window, touch).press(0, touchPosition, window);
+    QTest::touchEvent(window, touch).release(0, touchPosition, window);
+    QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.97)).length() < 0.00001);
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
+             QStringLiteral("56.970000, 24.100000"));
 }
 
 void MapViewTest::searchesFavoritesWithTouch()
