@@ -5,6 +5,7 @@
 #include "map/MapView.h"
 
 #include <QByteArray>
+#include <QAccessible>
 #include <QClipboard>
 #include <QDateTime>
 #include <QFile>
@@ -576,6 +577,13 @@ void MapViewTest::filtersFavoritesFromPhone()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteList")));
     auto *list = sceneItem(window->contentItem(), QStringLiteral("favoriteList"));
     QTRY_COMPARE(list->property("count").toInt(), 2);
+    QVERIFY(!favorites.importGpx(QUrl(QStringLiteral("https://example.invalid/test.gpx"))));
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("favoritesError"));
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), favorites.error());
 
     auto *search = sceneItem(window->contentItem(), QStringLiteral("favoriteSearch"));
     QVERIFY(search);
