@@ -156,6 +156,10 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     server.usersBody = QByteArray(1024 * 1024, ' ') + R"({"features":[{"id":"other","name":"Other"}]})";
     layer.lookupContributor(QStringLiteral("other"));
     QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
+    const auto requestsBeforeLongQuery = server.requests.size();
+    layer.lookupContributor(QString(129, u'x'));
+    QVERIFY(layer.contributorLookupError().contains(QStringLiteral("128")));
+    QCOMPARE(server.requests.size(), requestsBeforeLongQuery);
     QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
     server.usersBody = R"({"features":[{"id":"","name":"Alice"},{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
     server.requests.clear();
@@ -270,6 +274,14 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     QVERIFY(QMetaObject::invokeMethod(settingsDialog, "open"));
     QTRY_VERIFY(settingsDialog->property("opened").toBool());
     const QString longLabel(200, u'L');
+    item("panoramaxContributor")->setProperty("text", QString(129, u'x'));
+    const auto requestsBeforeLongName = server.requests.size();
+    touchItem("lookupPanoramaxContributor");
+    QTRY_VERIFY(layer.contributorLookupError().contains(QStringLiteral("128")));
+    QCOMPARE(server.requests.size(), requestsBeforeLongName);
+    touchItem("applyPanoramaxFilters");
+    QTRY_VERIFY(item("panoramaxContributorUnresolved")->isVisible());
+    QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
     server.usersBody = QJsonDocument(QJsonObject{{QStringLiteral("features"), QJsonArray{
         QJsonObject{{QStringLiteral("id"), QStringLiteral("long-account")}, {QStringLiteral("label"), longLabel}}
     }}}).toJson();
