@@ -67,6 +67,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Apply reduced arrival-distance factors to turn-now prompts at or above the profile's default speed.
     - [x] Suppress periodic continue prompts when the next maneuver distance is invalid or nonpositive.
     - [x] Include enabled exit references in periodic continue prompts, with fallback for unsupported recorded exits.
+    - [x] Recover speeding warnings after a backward position-fix clock change with a fresh warning delay.
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
     - [x] Defer non-terminal tunnel-span warnings until the current route node reaches the entrance.
     - [x] Warn on approach to a terminal tunnel and suppress stale warnings after its start node.
