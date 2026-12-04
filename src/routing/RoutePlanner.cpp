@@ -3242,8 +3242,10 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         m_rerouteStopOffset = 0;
         if (action == 0) {
             m_start = point;
-            if (followingTrack())
+            if (followingTrack()) {
                 m_trackStart = QGeoPositionInfo(QGeoCoordinate(point.y(), point.x()), QDateTime::currentDateTimeUtc());
+                m_trackRemaining = -1;
+            }
         } else {
             m_start = {m_latestFix.coordinate().longitude(), m_latestFix.coordinate().latitude()};
             if (followingTrack())
