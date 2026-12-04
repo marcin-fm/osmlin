@@ -337,6 +337,40 @@ QVariantMap exportConditions(const PoiConditions &conditions)
 
 // LocationParser normalizes decimal commas and rejects out-of-range points.
 // GeographicLib supplies the DMS, UTM and MGRS decoding used by the native core.
+std::optional<QPointF> parseOpenStreetMapLink(const QString &text)
+{
+    const QUrl url(text, QUrl::StrictMode);
+    const auto host = url.host().toLower();
+    if (!url.isValid() || (url.scheme() != u"http" && url.scheme() != u"https")
+        || (host != u"openstreetmap.org" && host != u"www.openstreetmap.org")
+        || !url.userInfo().isEmpty())
+        return {};
+    auto fragment = url.fragment();
+    if (!fragment.startsWith(QStringLiteral("map=")))
+        return {};
+    const auto parts = fragment.sliced(4).section(u'&', 0, 0).split(u'/');
+    if (parts.size() != 3)
+        return {};
+    bool zoomOk = false, latitudeOk = false, longitudeOk = false;
+    const double zoom = parts[0].toDouble(&zoomOk);
+    double latitude = parts[1].toDouble(&latitudeOk);
+    double longitude = parts[2].toDouble(&longitudeOk);
+    const QUrlQuery query(url);
+    const auto markerLatitudes = query.allQueryItemValues(QStringLiteral("mlat"), QUrl::FullyDecoded);
+    const auto markerLongitudes = query.allQueryItemValues(QStringLiteral("mlon"), QUrl::FullyDecoded);
+    if (!markerLatitudes.isEmpty() || !markerLongitudes.isEmpty()) {
+        if (markerLatitudes.size() != 1 || markerLongitudes.size() != 1)
+            return {};
+        latitude = markerLatitudes.first().toDouble(&latitudeOk);
+        longitude = markerLongitudes.first().toDouble(&longitudeOk);
+    }
+    if (!zoomOk || !latitudeOk || !longitudeOk || !std::isfinite(zoom)
+        || !std::isfinite(latitude) || !std::isfinite(longitude)
+        || zoom < 0 || zoom > 31 || std::abs(latitude) > 90 || std::abs(longitude) > 180)
+        return {};
+    return QPointF(longitude, latitude);
+}
+
 std::optional<QPointF> parseOsmAndMapLink(const QString &text)
 {
     const QUrl url(text, QUrl::StrictMode);
@@ -390,6 +424,8 @@ std::optional<QPointF> parseLocation(QString query)
         const auto lines = query.split(u'\n');
         for (const auto &line : lines) {
             const auto candidate = line.trimmed();
+            if (const auto point = parseOpenStreetMapLink(candidate))
+                return point;
             if (const auto point = parseOsmAndMapLink(candidate))
                 return point;
             if (!candidate.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive))
@@ -400,6 +436,8 @@ std::optional<QPointF> parseLocation(QString query)
         }
         return std::nullopt;
     }
+    if (const auto point = parseOpenStreetMapLink(query))
+        return point;
     if (const auto point = parseOsmAndMapLink(query))
         return point;
     if (query.startsWith(QLatin1Char('(')) && query.endsWith(QLatin1Char(')')))

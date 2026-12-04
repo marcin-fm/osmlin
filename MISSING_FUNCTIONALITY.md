@@ -87,6 +87,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show alternate names and related offline articles where supplied by the data.
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
+    - [x] Find coordinates in OpenStreetMap map-fragment links, including paired marker coordinates.
     - [x] Find coordinates in an OsmAnd map pin link, including in a pasted multiline message.
     - [x] Find coordinates in OsmAnd map links with latitude and longitude parameters.
     - [x] Find a valid geo URI on its own line in a pasted multiline message.
