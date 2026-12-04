@@ -2281,13 +2281,13 @@ QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
 
 bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix)
 {
-    if (!selection.document)
+    selection.recalculateReverseRoute = m_trackRecalculateReverse;
+    if (!RouteProvider::hasNavigableTrackSelection(selection))
         return false;
     clear();
     if (publicTransport())
         setProfile(QStringLiteral("pedestrian"));
     m_track = std::move(selection);
-    m_track.recalculateReverseRoute = m_trackRecalculateReverse;
     m_trackStart = fix;
     emit trackChanged();
     emit trackConnectRoutePointsStraightChanged();

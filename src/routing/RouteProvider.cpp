@@ -846,6 +846,11 @@ QList<QPointF> gpxPoints(const QList<OsmAnd::Ref<Gpx::WptPt>> &source, QList<qsi
 {
     QList<QPointF> result;
     for (const auto &point : source) {
+        if (!point) {
+            if (indices)
+                indices->append(-1);
+            continue;
+        }
         const auto &position = point->position;
         const QPointF coordinate(position.longitude, position.latitude);
         const bool valid = geoCoordinate(coordinate).isValid();
@@ -1914,6 +1919,85 @@ std::shared_ptr<Gpx> RouteProvider::exportMeasurement(const QList<QPointF> &poin
     return document;
 }
 
+namespace {
+struct ExtractedTrack {
+    QList<OsmAnd::Ref<Gpx::TrkSegment>> segments;
+    QList<QPointF> routePoints;
+    bool reverseSaved = false;
+    bool routeMode = false;
+    bool valid = false;
+};
+
+ExtractedTrack extractTrack(const RouteProvider::TrackSelection &selection)
+{
+    ExtractedTrack result;
+    if (!selection.document || selection.segment < -1 || selection.route < -1
+        || (selection.segment >= 0 && selection.route >= 0))
+        return result;
+    const auto &document = *selection.document;
+    int index = 0;
+    for (const auto &track : document.tracks) {
+        if (!track)
+            return result;
+        for (const auto &segment : track->segments) {
+            if (!segment)
+                return result;
+            if (selection.segment < 0 || index == selection.segment)
+                result.segments.append(segment);
+            ++index;
+        }
+    }
+    if (selection.segment >= 0 && result.segments.isEmpty())
+        return result;
+    const bool saved = document.creator == QStringLiteral("OsmAndRouterV2")
+        && std::any_of(result.segments.cbegin(), result.segments.cend(),
+                       [](const auto &segment) { return !segment->routeSegments.isEmpty(); });
+    result.reverseSaved = selection.reverse && selection.recalculateReverseRoute && saved && selection.route < 0;
+    if (result.reverseSaved) {
+        if (selection.segment >= 0) {
+            if (selection.segment < document.routes.size() && document.routes.at(selection.segment))
+                result.routePoints = gpxPoints(document.routes.at(selection.segment)->points);
+        } else {
+            for (const auto &entry : document.routes) {
+                if (!entry)
+                    return result;
+                result.routePoints.append(gpxPoints(entry->points));
+            }
+        }
+    } else if (selection.route >= 0) {
+        if (selection.route >= document.routes.size() || !document.routes.at(selection.route))
+            return result;
+        result.routePoints = gpxPoints(document.routes.at(selection.route)->points);
+        result.routeMode = true;
+    } else if (selection.segment < 0 && std::none_of(result.segments.cbegin(), result.segments.cend(),
+                   [](const auto &segment) { return !segment->points.isEmpty(); })) {
+        for (const auto &entry : document.routes) {
+            if (!entry)
+                return result;
+            result.routePoints.append(gpxPoints(entry->points));
+        }
+        result.routeMode = !result.routePoints.isEmpty();
+    }
+    if (result.reverseSaved || result.routeMode) {
+        if (selection.reverse)
+            std::reverse(result.routePoints.begin(), result.routePoints.end());
+        result.routePoints.erase(std::unique(result.routePoints.begin(), result.routePoints.end()), result.routePoints.end());
+        result.valid = result.routePoints.size() >= 2;
+    } else {
+        qsizetype count = 0;
+        for (const auto &segment : result.segments)
+            count += gpxPoints(segment->points).size();
+        result.valid = count >= 2;
+    }
+    return result;
+}
+}
+
+bool RouteProvider::hasNavigableTrackSelection(const TrackSelection &selection)
+{
+    return extractTrack(selection).valid;
+}
+
 RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection, const QList<QUrl> &maps,
                                                 const QString &profile, const TrackApproach &approach,
                                                 const Options &options)
@@ -1924,7 +2008,8 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         result.error = QCoreApplication::translate("RouteProvider", "The GPX selection has no navigable path.");
         return result;
     };
-    if (!selection.document)
+    auto extracted = extractTrack(selection);
+    if (!extracted.valid)
         return noPath();
 
     const auto location = approach.position.coordinate();
@@ -1938,32 +2023,9 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     };
 
     const auto &document = *selection.document;
-    QList<OsmAnd::Ref<Gpx::TrkSegment>> segments;
-    int index = 0;
-    for (const auto &track : document.tracks) {
-        for (const auto &segment : track->segments) {
-            if (selection.segment < 0 || index == selection.segment)
-                segments.append(segment);
-            ++index;
-        }
-    }
-
-    QList<QPointF> routePoints;
-    const bool savedRoute = document.creator == QStringLiteral("OsmAndRouterV2")
-        && std::any_of(segments.cbegin(), segments.cend(),
-                       [](const auto &segment) { return !segment->routeSegments.isEmpty(); });
-    if (selection.reverse && selection.recalculateReverseRoute && savedRoute && selection.route < 0) {
-        if (selection.segment >= 0) {
-            if (selection.segment < document.routes.size())
-                routePoints = gpxPoints(document.routes.at(selection.segment)->points);
-        } else {
-            for (const auto &entry : document.routes)
-                routePoints.append(gpxPoints(entry->points));
-        }
-        std::reverse(routePoints.begin(), routePoints.end());
-        routePoints.erase(std::unique(routePoints.begin(), routePoints.end()), routePoints.end());
-        if (routePoints.size() < 2)
-            return noPath();
+    auto segments = std::move(extracted.segments);
+    auto routePoints = std::move(extracted.routePoints);
+    if (extracted.reverseSaved) {
         const auto origin = routePoints.takeFirst();
         const auto destination = routePoints.takeLast();
         auto recalculated = calculate(maps, origin, destination, profile, routePoints, options);
@@ -2027,21 +2089,7 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
             joined.duration += seconds;
         return joined;
     }
-    if (selection.route >= 0) {
-        if (selection.route >= document.routes.size())
-            return noPath();
-        routePoints = gpxPoints(document.routes.at(selection.route)->points);
-    } else if (selection.segment < 0 && std::none_of(segments.cbegin(), segments.cend(),
-                   [](const auto &segment) { return !segment->points.isEmpty(); })) {
-        for (const auto &entry : document.routes)
-            routePoints.append(gpxPoints(entry->points));
-    }
-    if (selection.route >= 0 || !routePoints.isEmpty()) {
-        if (selection.reverse)
-            std::reverse(routePoints.begin(), routePoints.end());
-        routePoints.erase(std::unique(routePoints.begin(), routePoints.end()), routePoints.end());
-        if (routePoints.size() < 2)
-            return noPath();
+    if (extracted.routeMode) {
         auto first = startIndex(routePoints, true);
         if (first == routePoints.size() - 1) {
             if (start && *start != routePoints.constLast())

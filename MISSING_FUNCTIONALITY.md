@@ -69,6 +69,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show transfer counts and available service intervals.
     - [x] Open an individual leg on the map and return to the same itinerary.
   - [ ] Fill remaining GPX-following options, including route joining, segment gaps and waypoint behavior.
+    - [x] Reject invalid or unusable track selections without discarding the active route or guidance.
     - [x] Choose the original track or a recalculated route when reversing an attached route.
     - [x] Show and dismiss followed-track waypoints along the route independently of favorites and POIs.
 
