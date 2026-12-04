@@ -7,6 +7,7 @@
 #include "TrackFilter.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
+#include "ElevationAnalysis.h"
 
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/SimpleQueryController.h>
@@ -373,13 +374,9 @@ struct TrackAnalysis {
 
     void finishElevationSection()
     {
-        const auto extrema = elevationExtrema(elevationSection);
-        for (qsizetype i = 1; i < extrema.size(); ++i) {
-            const double change = elevationSection.at(extrema.at(i)).elevation
-                - elevationSection.at(extrema.at(i - 1)).elevation;
-            elevationGain += std::max(change, 0.0);
-            elevationLoss += std::max(-change, 0.0);
-        }
+        const auto [gain, loss] = ElevationAnalysis::differences(elevationSection);
+        elevationGain += gain;
+        elevationLoss += loss;
         elevationSection.clear();
     }
 
@@ -646,86 +643,7 @@ struct TrackAnalysis {
 
     static QList<qsizetype> elevationExtrema(const QList<Sample> &section)
     {
-        if (section.size() < 4)
-            return {};
-
-        // ElevationApproximator first drops reversals, then rejects grades above 70%.
-        QList<qsizetype> candidates;
-        qsizetype previous = 0;
-        for (qsizetype i = 1; i < section.size() - 1; ++i) {
-            const double elevation = section.at(i).elevation;
-            if ((elevation - section.at(previous).elevation) * (section.at(i + 1).elevation - elevation) > 0) {
-                candidates.append(i);
-                previous = i;
-            }
-        }
-
-        const auto directDistance = [&section](qsizetype first, qsizetype last) {
-            const auto &a = section.at(first).location;
-            const auto &b = section.at(last).location;
-            return OsmAnd::Utilities::distance(a.x(), a.y(), b.x(), b.y());
-        };
-        QList<qsizetype> survivors;
-        previous = 0;
-        for (const auto i : candidates) {
-            const double change = section.at(i).elevation - section.at(previous).elevation;
-            // Match ElevationApproximator's percentage calculation, including
-            // its strict threshold and IEEE handling of coincident points.
-            const double slope = change * 100 / directDistance(previous, i);
-            if (std::abs(slope) > 70.0)
-                continue;
-            survivors.append(i);
-            previous = i;
-        }
-        if (survivors.size() < 2)
-            return {};
-        if (std::isfinite(section.first().elevation))
-            survivors.prepend(0);
-        if (std::isfinite(section.last().elevation))
-            survivors.append(section.size() - 1);
-
-        // ElevationDiffsCalculator works in (distance from previous survivor, elevation)
-        // space. Keep the point furthest from each chord when its deviation exceeds 7 m.
-        QList<QPointF> profile;
-        profile.reserve(survivors.size());
-        previous = 0;
-        for (const auto i : survivors) {
-            profile.append({previous == 0 ? 0.0 : directDistance(previous, i), section.at(i).elevation});
-            previous = i;
-        }
-        const auto last = profile.size() - 1;
-        QList<bool> extrema(profile.size(), false);
-        extrema[0] = extrema[last] = true;
-        QList<QPair<qsizetype, qsizetype>> pending{{0, last}};
-        while (!pending.isEmpty()) {
-            const auto [start, end] = pending.takeLast();
-            const auto chord = profile.at(end) - profile.at(start);
-            const double chordSquared = QPointF::dotProduct(chord, chord);
-            double maximum = 7 * 7;
-            qsizetype farthest = start;
-            for (qsizetype i = start + 1; i < end; ++i) {
-                const auto relative = profile.at(i) - profile.at(start);
-                const double factor = chordSquared == 0 ? 0
-                    : std::clamp(QPointF::dotProduct(relative, chord) / chordSquared, 0.0, 1.0);
-                const auto offset = relative - factor * chord;
-                const double squared = QPointF::dotProduct(offset, offset);
-                if (squared > maximum) {
-                    maximum = squared;
-                    farthest = i;
-                }
-            }
-            if (farthest != start) {
-                extrema[farthest] = true;
-                pending.append({start, farthest});
-                pending.append({farthest, end});
-            }
-        }
-        QList<qsizetype> result;
-        for (qsizetype i = 0; i < survivors.size(); ++i) {
-            if (extrema.at(i))
-                result.append(survivors.at(i));
-        }
-        return result;
+        return ElevationAnalysis::extrema(section);
     }
 
     QVariantMap slopeIntervals() const
