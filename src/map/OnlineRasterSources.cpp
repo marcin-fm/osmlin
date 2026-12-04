@@ -273,7 +273,11 @@ QList<OnlineRasterSources::Source> OnlineRasterSources::readPluginSources(const 
     QSet<QString> names;
     for (const auto &item : items) {
         const auto definition = item.toObject();
-        if (definition.value(QStringLiteral("sql")).toBool())
+        // Android's SQL-backed source definitions may still carry an online
+        // URL. Expose that URL through our isolated online cache; this does not
+        // import or modify any separately stored Android SQLite tiles.
+        if (definition.value(QStringLiteral("sql")).toBool()
+            && definition.value(QStringLiteral("url")).toString().isEmpty())
             continue;
         QXmlStreamAttributes attributes;
         constexpr std::pair<const char *, const char *> sourceFields[] = {
