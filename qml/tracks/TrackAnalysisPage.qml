@@ -78,9 +78,11 @@ Kirigami.ScrollablePage {
         return isFinite(low) ? { low, high } : { low: 0, high: 0 }
     }
     readonly property real axisStart: axis === "timestamp" ? (analysis.startTimestamp ?? 0) : 0
-    readonly property real extent: axis === "timestamp"
-                                   ? Math.max(0, (analysis.endTimestamp ?? 0) - axisStart)
-                                   : (analysis[axis] ?? 0)
+    readonly property real extent: metric === "slope" && axis !== "distance"
+                                   ? (analysis.slopeTimeSpan ?? 0) * (axis === "timestamp" ? 1000 : 1)
+                                   : axis === "timestamp"
+                                     ? Math.max(0, (analysis.endTimestamp ?? 0) - axisStart)
+                                     : (analysis[axis] ?? 0)
     readonly property int speedUnit: profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
     readonly property var valueRange: {
         let low = Infinity
