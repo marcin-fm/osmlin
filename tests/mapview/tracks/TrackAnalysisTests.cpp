@@ -80,7 +80,7 @@ void MapViewTest::analyzesTrackSections()
     const auto slope = mixed.value(QStringLiteral("slope")).toList();
     QCOMPARE(elevation.size(), 3);
     QCOMPARE(speed.size(), 2);
-    QCOMPARE(slope.size(), 1);
+    QCOMPARE(slope.size(), 2);
     QCOMPARE(mixed.value(QStringLiteral("elapsed")).toDouble(), 60);
     const auto firstElevation = elevation.at(0).toList();
     const auto afterGap = elevation.at(1).toList();
@@ -110,6 +110,23 @@ void MapViewTest::analyzesTrackSections()
     QCOMPARE(recorded.size(), 1);
     QCOMPARE(recorded.first().toMap().value(QStringLiteral("value")).toDouble(), 3.5);
     QVERIFY(!slope.at(0).toList().isEmpty());
+
+    QVERIFY(import(QStringLiteral("elevation-gap"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><ele>10</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><time>2026-12-01T01:01:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.002"><ele>30</ele><time>2026-12-01T01:02:00Z</time></trkpt>
+        </trkseg></trk>)"));
+    const auto elevationGap = tracks.chart(tracks.rowForFile(QStringLiteral("elevation-gap.gpx")));
+    QCOMPARE(elevationGap.value(QStringLiteral("elevation")).toList().size(), 2);
+    const auto gapSlopes = elevationGap.value(QStringLiteral("slope")).toList();
+    QCOMPARE(gapSlopes.size(), 1);
+    const auto interpolatedSlopes = gapSlopes.first().toList();
+    QVERIFY(interpolatedSlopes.size() > 5);
+    const auto gapOrigin = elevationGap.value(QStringLiteral("startTimestamp")).toLongLong();
+    for (qsizetype i = 0; i < interpolatedSlopes.size(); ++i)
+        QCOMPARE(interpolatedSlopes.at(i).toMap().value(QStringLiteral("timestamp")).toLongLong(),
+                 gapOrigin + qint64(120000.0 * i / interpolatedSlopes.size()));
 
     QVERIFY(import(QStringLiteral("trailing-missing"), R"(
         <trk><trkseg>
