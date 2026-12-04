@@ -1931,7 +1931,7 @@ bool RoutePlanner::trackHasSavedRoute() const
 
 void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 {
-    if (m_guiding || m_trackRecalculateReverse == enabled)
+    if (m_guiding || m_guidancePaused || m_trackRecalculateReverse == enabled)
         return;
     m_trackRecalculateReverse = enabled;
     m_track.recalculateReverseRoute = enabled;
@@ -1944,7 +1944,7 @@ void RoutePlanner::setTrackRecalculateReverse(bool enabled)
 
 void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
 {
-    if (m_guiding || m_track.connectRoutePointsStraight == enabled)
+    if (m_guiding || m_guidancePaused || m_track.connectRoutePointsStraight == enabled)
         return;
     m_track.connectRoutePointsStraight = enabled;
     emit trackConnectRoutePointsStraightChanged();
@@ -1954,7 +1954,7 @@ void RoutePlanner::setTrackConnectRoutePointsStraight(bool enabled)
 
 void RoutePlanner::setTrackFromBeginning(bool enabled)
 {
-    if (m_guiding || m_trackFromBeginning == enabled)
+    if (m_guiding || m_guidancePaused || m_trackFromBeginning == enabled)
         return;
     m_trackFromBeginning = enabled;
     if (m_settings)
@@ -1966,7 +1966,7 @@ void RoutePlanner::setTrackFromBeginning(bool enabled)
 
 void RoutePlanner::setTrackRouteConnections(bool enabled)
 {
-    if (m_guiding || m_trackRouteConnections == enabled)
+    if (m_guiding || m_guidancePaused || m_trackRouteConnections == enabled)
         return;
     m_trackRouteConnections = enabled;
     if (m_settings)
