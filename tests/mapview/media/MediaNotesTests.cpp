@@ -860,6 +860,39 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTest::qWait(450);
     QCOMPARE(photo->property("scale").toReal(), 1.0);
+    auto *animation = window->findChild<QObject *>(QStringLiteral("mediaPhotoZoomAnimation"));
+    QVERIFY(animation);
+    const auto doubleTap = [&]() {
+        for (int i = 0; i < 2; ++i) {
+            QTest::touchEvent(window, touch).press(0, center, window);
+            QTest::touchEvent(window, touch).release(0, center, window);
+            QTest::qWait(80);
+        }
+    };
+    QTest::qWait(400);
+    doubleTap();
+    QVERIFY(animation->property("running").toBool());
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTest::touchEvent(window, touch).move(0, center + QPoint(0, 40), window);
+    QTest::qWait(40);
+    QTest::touchEvent(window, touch).move(0, center + QPoint(0, 80), window);
+    QTest::touchEvent(window, touch).release(0, center + QPoint(0, 80), window);
+    QTRY_VERIFY(!animation->property("running").toBool());
+    QVERIFY(photo->property("scale").toReal() < 3.0);
+    saveScreenshot(window, QStringLiteral("phone-media-photo-drag-interrupt.png"));
+    tap("nextMediaNote");
+    QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
+    QTest::qWait(400);
+    doubleTap();
+    QVERIFY(animation->property("running").toBool());
+    QTest::touchEvent(window, touch).press(0, center - QPoint(30, 0)).press(1, center + QPoint(30, 0));
+    QTest::touchEvent(window, touch).move(0, center - QPoint(55, 0)).move(1, center + QPoint(55, 0));
+    QTest::qWait(40);
+    QTest::touchEvent(window, touch).move(0, center - QPoint(75, 0)).move(1, center + QPoint(75, 0));
+    QTest::touchEvent(window, touch).release(0, center - QPoint(75, 0)).release(1, center + QPoint(75, 0));
+    QTRY_VERIFY(!animation->property("running").toBool());
+    QVERIFY(photo->property("scale").toReal() >= 1.0);
+    QVERIFY(photo->property("scale").toReal() <= 3.0);
 }
 
 void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
