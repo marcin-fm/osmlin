@@ -635,6 +635,64 @@ void MapViewTest::opensVideoCaptureWithoutCamera()
     opensCameraCaptureWithoutCamera(true);
 }
 
+void MapViewTest::reportsPartialMediaDeletionWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    const auto library = directory.filePath(QStringLiteral("avnotes"));
+    MediaNotes notes(library, settings, profiles);
+    BundledPlugins plugins(settings);
+    for (const auto &name : {QStringLiteral("A.jpg"), QStringLiteral("B.jpg")}) {
+        const auto source = directory.filePath(name);
+        QVERIFY(writeFixture(source, "photo"));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+    }
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        revealControl(control);
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
+    tap("selectMediaNotes");
+    QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
+    tap("selectAllMediaNotes");
+    QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
+    QVERIFY(QFile::remove(QDir(library).filePath(QStringLiteral("A.jpg"))));
+    tap("deleteMediaSelection");
+    QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
+    tap("confirmDeleteMediaSelection");
+    QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("B.jpg"))));
+    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
+    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("A.jpg")));
+    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
+    QTest::qWait(1000); // Let the inline message's reveal animation finish.
+    saveScreenshot(window, QStringLiteral("phone-media-partial-delete.png"));
+}
+
 void MapViewTest::opensMediaNotePinWithTouch()
 {
     QTemporaryDir directory;
