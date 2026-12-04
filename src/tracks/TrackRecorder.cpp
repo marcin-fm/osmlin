@@ -542,6 +542,25 @@ void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> he
         if (!value.valid)
             return;
         const auto &fixes = m_segments.constLast();
+        bool hasRecordedSpeed = false;
+        for (const auto &segment : m_segments) {
+            for (qsizetype i = 0; i < segment.size(); ++i) {
+                const auto &position = segment.at(i).position;
+                double speed = position.attribute(QGeoPositionInfo::GroundSpeed);
+                if (!std::isfinite(speed) || speed < 0)
+                    speed = 0;
+                if (speed > 0)
+                    hasRecordedSpeed = true;
+                else if (!hasRecordedSpeed && i > 0) {
+                    const auto &previous = segment.at(i - 1).position;
+                    const auto elapsed = previous.timestamp().msecsTo(position.timestamp());
+                    if (elapsed > 0)
+                        speed = previous.coordinate().distanceTo(position.coordinate()) * 1000 / elapsed;
+                }
+                if (&segment == &fixes && i >= value.start && i <= value.end)
+                    value.maxSpeed = std::max(value.maxSpeed, speed);
+            }
+        }
         for (auto i = value.start + 1; i <= value.end; ++i) {
             const auto &previous = fixes.at(i - 1).position;
             const auto &current = fixes.at(i).position;
@@ -563,6 +582,7 @@ void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> he
             old.elevation = std::max(old.elevation, value.elevation);
             old.distance = std::max(old.distance, value.distance);
             old.movingTimeMs = std::max(old.movingTimeMs, value.movingTimeMs);
+            old.maxSpeed = std::max(old.maxSpeed, value.maxSpeed);
         }
     };
     updateSlope(m_lastUphillSlope, uphill);

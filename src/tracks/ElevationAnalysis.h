@@ -97,6 +97,8 @@ struct Slope {
     qsizetype start = 0;
     qsizetype end = 0;
     qint64 movingTimeMs = 0;
+    double maxSpeed = 0;
+    double averageSpeed() const { return movingTimeMs > 0 ? distance * 1000 / movingTimeMs : 0; }
     int percent() const { return valid && distance > 0 ? int(elevation * 100 / distance) : 0; }
 };
 
