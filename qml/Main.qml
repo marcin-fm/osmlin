@@ -1043,35 +1043,46 @@ Kirigami.ApplicationWindow {
 
     globalDrawer: Kirigami.GlobalDrawer {
         objectName: "mainDrawer"
+        property bool choosingProfile: false
         title: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)?.label ?? qsTr("App profiles")
         titleIcon: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)?.icon ?? ""
         modal: true
         isMenu: root.width >= Kirigami.Units.gridUnit * 36
         width: Math.min(280, parent ? parent.width * 0.8 : 280)
         onOpened: contentItem.forceActiveFocus()
+        onClosed: choosingProfile = false
         header: ColumnLayout {
             spacing: 0
             readonly property var activeProfile: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)
-            RowLayout {
+            QQC.ItemDelegate {
+                objectName: "drawerProfileSwitch"
                 Layout.fillWidth: true
-                Layout.leftMargin: 12
-                Layout.rightMargin: 12
-                Layout.topMargin: 12
-                Layout.bottomMargin: 8
-                spacing: 16
-                Kirigami.Icon {
-                    objectName: "drawerProfileIcon"
-                    Layout.preferredWidth: 40
-                    Layout.preferredHeight: 40
-                    source: root.globalDrawer.titleIcon
-                    color: parent.parent.activeProfile?.color ?? Kirigami.Theme.textColor
-                }
-                QQC.Label {
-                    objectName: "drawerProfileName"
-                    Layout.fillWidth: true
-                    text: root.globalDrawer.title
-                    font.bold: true
-                    elide: Text.ElideRight
+                enabled: !root.globalDrawer.isMenu && root.profiles !== null
+                Accessible.name: root.globalDrawer.title
+                Accessible.description: qsTr("Switch profile")
+                onClicked: root.globalDrawer.choosingProfile = !root.globalDrawer.choosingProfile
+                contentItem: RowLayout {
+                    spacing: 16
+                    Kirigami.Icon {
+                        objectName: "drawerProfileIcon"
+                        Layout.preferredWidth: 40
+                        Layout.preferredHeight: 40
+                        source: root.globalDrawer.titleIcon
+                        color: root.globalDrawer.header.activeProfile?.color ?? Kirigami.Theme.textColor
+                    }
+                    QQC.Label {
+                        objectName: "drawerProfileName"
+                        Layout.fillWidth: true
+                        text: root.globalDrawer.title
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    Kirigami.Icon {
+                        visible: root.profiles !== null && !root.globalDrawer.isMenu
+                        Layout.preferredWidth: 16
+                        Layout.preferredHeight: 16
+                        source: root.globalDrawer.choosingProfile ? "go-up-symbolic" : "go-down-symbolic"
+                    }
                 }
             }
             QQC.ItemDelegate {
@@ -1094,9 +1105,26 @@ Kirigami.ApplicationWindow {
                 color: parent.activeProfile?.color ?? Kirigami.Theme.highlightColor
             }
         }
+        topContent: [
+            Repeater {
+                model: root.globalDrawer.choosingProfile ? root.profiles.profiles.filter(profile => profile.available) : []
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "drawerProfile-" + modelData.id
+                    Layout.fillWidth: true
+                    text: modelData.label
+                    highlighted: root.profiles.active === modelData.id
+                    Accessible.name: text
+                    onClicked: {
+                        root.profiles.active = modelData.id
+                        root.globalDrawer.choosingProfile = false
+                    }
+                }
+            }
+        ]
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
-        actions: (isMenu
+        actions: choosingProfile ? [] : (isMenu
                   ? [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
                      measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
                      openMapsAction, weatherAction, travelAction]
