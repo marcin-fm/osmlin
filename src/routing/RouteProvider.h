@@ -164,6 +164,7 @@ struct Route {
     QList<Route> alternatives;
 
     double maximumSpeedAt(qsizetype edge) const;
+    void updateTerminalTunnelWarnings();
 };
 
 double profileSpeed(const QString &profile);

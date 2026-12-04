@@ -1029,6 +1029,7 @@ void appendTrackPart(RouteProvider::Route &route, const RouteProvider::Route &pa
     }
     for (const auto index : part.trafficLights)
         route.trafficLights.append(index + offset);
+    route.updateTerminalTunnelWarnings();
 }
 
 }
@@ -1134,6 +1135,14 @@ double RouteProvider::profileSpeed(const QString &profile)
 {
     const auto definition = findProfile(profile);
     return definition ? definition->speed : 1.11;
+}
+
+void RouteProvider::Route::updateTerminalTunnelWarnings()
+{
+    for (auto &alarm : alarms) {
+        if (alarm.type == AlarmType::Tunnel)
+            alarm.terminalTunnel = !points.isEmpty() && alarm.last == points.size() - 1;
+    }
 }
 
 double RouteProvider::Route::maximumSpeedAt(qsizetype edge) const
@@ -1598,6 +1607,8 @@ static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QP
         from = to;
     }
 
+    if (tunnel)
+        route.alarms[*tunnel].terminalTunnel = true;
     if (route.points.size() < 2)
         return fail("No route found. Check that offline maps cover both endpoints.");
     for (const auto seconds : route.edgeTimes)
@@ -2281,6 +2292,7 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
         route.alarms.removeIf([last](const auto &alarm) { return alarm.first > last; });
         for (auto &alarm : route.alarms)
             alarm.last = std::min(alarm.last, last);
+        route.updateTerminalTunnelWarnings();
         route.trafficLights.removeIf([last](const auto index) { return index > last; });
     }
     route.stopIndices.clear();

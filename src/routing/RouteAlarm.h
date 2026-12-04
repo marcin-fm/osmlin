@@ -16,9 +16,11 @@ struct Alarm {
     qsizetype first;
     qsizetype last;
     double length = 0;
+    bool terminalTunnel = false;
     bool operator==(const Alarm &other) const
     {
-        return type == other.type && first == other.first && last == other.last && length == other.length;
+        return type == other.type && first == other.first && last == other.last && length == other.length
+            && terminalTunnel == other.terminalTunnel;
     }
 };
 

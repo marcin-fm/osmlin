@@ -1255,6 +1255,50 @@ void MapViewTest::speaksRouteWarnings()
         QVERIFY2(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)),
                  qPrintable(event.first().toString()));
 
+    // Android leaves the last index unset when the route ends in a tunnel.
+    // Its announcement is eligible on approach, unlike the bounded tunnel above.
+    RoutePlanner terminal;
+    terminal.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.003, 0}};
+    terminal.m_route.alarms = {{RouteProvider::AlarmType::Tunnel, 2, 3}};
+    terminal.m_route.updateTerminalTunnelWarnings();
+    QVERIFY(terminal.m_route.alarms.first().terminalTunnel);
+    // Appending a non-tunnel route part makes the former terminal span interior.
+    terminal.m_route.points.append({0.005, 0});
+    terminal.m_route.updateTerminalTunnelWarnings();
+    QVERIFY(!terminal.m_route.alarms.first().terminalTunnel);
+    // Trimming the final route back into the tunnel makes it terminal again.
+    terminal.m_route.points.resize(4);
+    terminal.m_route.alarms.first().last = 3;
+    terminal.m_route.updateTerminalTunnelWarnings();
+    QVERIFY(terminal.m_route.alarms.first().terminalTunnel);
+    terminal.setSpokenWarning(RoutePlanner::Tunnels, true);
+    terminal.m_state = RoutePlanner::Ready;
+    terminal.startGuidance();
+    QSignalSpy terminalSpeech(&terminal, &RoutePlanner::speak);
+    QGeoPositionInfo terminalFix(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
+    terminalFix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
+    terminal.updatePosition(terminalFix);
+    QCOMPARE(terminal.m_latestMeasuredProgress.currentNode, 0);
+    QCOMPARE(terminalSpeech.count(), 1);
+    QVERIFY(terminalSpeech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
+    terminalFix.setCoordinate(QGeoCoordinate(0, 0.0015));
+    terminalFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(101000));
+    terminal.updatePosition(terminalFix);
+    for (const auto &event : terminalSpeech)
+        QVERIFY(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
+
+    // First acquisition after the tunnel's starting node must not issue a stale warning.
+    RoutePlanner lateTerminal;
+    lateTerminal.m_route = terminal.m_route;
+    lateTerminal.setSpokenWarning(RoutePlanner::Tunnels, true);
+    lateTerminal.m_state = RoutePlanner::Ready;
+    lateTerminal.startGuidance();
+    QSignalSpy lateTerminalSpeech(&lateTerminal, &RoutePlanner::speak);
+    lateTerminal.updatePosition(terminalFix);
+    QVERIFY(lateTerminal.m_latestMeasuredProgress.currentNode > 2);
+    for (const auto &event : lateTerminalSpeech)
+        QVERIFY(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
+
     // A later pedestrian crossing near a roundabout uses the short radius.
     // Exercise the same location-update path as live guidance.
     RoutePlanner roundabout;
