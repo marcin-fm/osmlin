@@ -1,5 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 #include <OsmAndCore/Data/Amenity.h>
+#include <gdal_priv.h>
+#include <ogr_spatialref.h>
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
@@ -1178,6 +1180,88 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(restored.removePackage(key));
     QVERIFY(!sources.provider(pluginDatabase));
     QVERIFY(sources.provider(valley));
+}
+
+void MapViewTest::downloadsPluginFeedGeoTiff()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    GDALAllRegister();
+    const auto path = directory.filePath(QStringLiteral("source.tif"));
+    {
+        auto *driver = GetGDALDriverManager()->GetDriverByName("GTiff");
+        QVERIFY(driver);
+        std::unique_ptr<GDALDataset, decltype(&GDALClose)> dataset(
+            driver->Create(QFile::encodeName(path).constData(), 4, 4, 1, GDT_Float32, nullptr), GDALClose);
+        QVERIFY(dataset);
+        OGRSpatialReference mercator;
+        QCOMPARE(mercator.importFromEPSG(3857), OGRERR_NONE);
+        char *projection = nullptr;
+        QCOMPARE(mercator.exportToWkt(&projection), OGRERR_NONE);
+        QCOMPARE(dataset->SetProjection(projection), CE_None);
+        CPLFree(projection);
+        double transform[] = {0, 10, 0, 0, 0, -10};
+        QCOMPARE(dataset->SetGeoTransform(transform), CE_None);
+    }
+    QFile input(path);
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto good = input.readAll();
+    QVERIFY(!good.isEmpty());
+    QByteArray payload = good;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            const auto request = socket->readLine();
+            socket->readAll();
+            const auto feed = QByteArrayLiteral(R"({"tiles":[{"file":"terrain.tif","url":"http://127.0.0.1:)")
+                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/terrain.tif"}]})");
+            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.elevation","name":{"":"Elevation"},"regionsJson":[)"
+        R"({"path":"region","name":{"":"Region"},"type":"geotiff","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
+        R"("format":"json","items-path":"tiles","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
+        .arg(server.serverPort()).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    MapView map;
+    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
+    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.elevation"), true), qPrintable(plugins.error()));
+    downloads.setCatalogType(int(MapCatalog::Type::GeoTiff));
+    const auto name = QStringLiteral("plugin-%1-terrain.tif").arg(QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayLiteral("plugin:example.elevation/region/terrain.tif"),
+                                 QCryptographicHash::Sha256).toHex().left(24)));
+    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QFile installed(directory.filePath(QStringLiteral("maps/") + name));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), good);
+    installed.close();
+    payload = "invalid GeoTIFF";
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), good);
+    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.elevation"), false));
+    QVERIFY(QFile::exists(installed.fileName()));
 }
 
 void MapViewTest::downloadsPluginFeedGpx()

@@ -153,7 +153,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
 {
     const auto prefix = QStringLiteral("plugin:") + owner + u'/';
     const QRegularExpression regionPath(QStringLiteral(R"(\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z)"));
-    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:\.obf\.zip|\.sqlitedb|\.gpx)\z)"));
+    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:\.obf\.zip|\.sqlitedb|\.gpx|\.tif)\z)"));
     const QHash<QString, MapCatalog::Type> types{
         {QStringLiteral("map"), MapCatalog::Type::Standard},
         {QStringLiteral("road_map"), MapCatalog::Type::Roads},
@@ -166,6 +166,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
         {QStringLiteral("slope"), MapCatalog::Type::Slope},
         {QStringLiteral("sqlite"), MapCatalog::Type::Sqlite},
         {QStringLiteral("gpx"), MapCatalog::Type::Gpx},
+        {QStringLiteral("geotiff"), MapCatalog::Type::GeoTiff},
     };
     MapDownloads::PluginCatalog result;
     QSet<QString> regionIds;
@@ -200,7 +201,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                 const QUrl url(item.value(QStringLiteral("downloadurl")).toString(), QUrl::StrictMode);
                 const bool raster = *type == MapCatalog::Type::Hillshade || *type == MapCatalog::Type::Slope
                     || *type == MapCatalog::Type::Sqlite;
-                const bool direct = raster || *type == MapCatalog::Type::Gpx;
+                const bool direct = raster || *type == MapCatalog::Type::Gpx || *type == MapCatalog::Type::GeoTiff;
                 const auto member = direct ? name : name.chopped(4);
                 if (!archiveName.match(name).hasMatch()
                     || (direct ? MapCatalog::fileType(member) != (raster ? MapCatalog::Type::Sqlite : *type)
