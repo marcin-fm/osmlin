@@ -1,9 +1,11 @@
 #include "help/HelpContent.h"
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
+#include "map/MapView.h"
 
 #include <QCryptographicHash>
 #include <QFile>
+#include <QGuiApplication>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
 #include <QQmlApplicationEngine>
@@ -74,7 +76,33 @@ void MapViewTest::browsesHelpWithTouch()
 
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const auto originalCenter = map->center();
     QVERIFY(!drawer->property("isMenu").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QCOMPARE(drawer->property("width").toReal(), 280.0);
+    tap(QPoint(window->width() - 10, window->height() / 2));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    window->requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *drawerFocus = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerFocus);
+    QTRY_VERIFY(drawerFocus->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QCOMPARE(map->center(), originalCenter);
+    const auto direction = QGuiApplication::layoutDirection();
+    QGuiApplication::setLayoutDirection(Qt::RightToLeft);
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));
+    tap(QPoint(10, window->height() / 2));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QGuiApplication::setLayoutDirection(direction);
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
     auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();

@@ -1046,6 +1046,8 @@ Kirigami.ApplicationWindow {
         title: "osmlin"
         modal: true
         isMenu: root.width >= Kirigami.Units.gridUnit * 36
+        width: Math.min(280, parent ? parent.width * 0.8 : 280)
+        onOpened: contentItem.forceActiveFocus()
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
         actions: [dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
