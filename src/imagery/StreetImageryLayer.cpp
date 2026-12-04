@@ -280,6 +280,7 @@ void StreetImageryLayer::clearCache()
     }
     m_sequencePictures.clear();
     m_sequencePhotos.clear();
+    m_sequencePages.clear();
     m_sequenceId.clear();
     m_sequenceLoading = false;
     m_sequenceError.clear();
@@ -479,6 +480,7 @@ void StreetImageryLayer::startSequence(const QString &pictureId, bool force)
     m_sequenceId = sequence;
     m_sequencePictures.clear();
     m_sequencePhotos.clear();
+    m_sequencePages.clear();
     m_sequenceError.clear();
     if (sequence.isEmpty() || m_sequenceEndpoint.isEmpty()) {
         m_sequenceLoading = false;
@@ -503,6 +505,7 @@ void StreetImageryLayer::startSequence(const QString &pictureId, bool force)
 
 void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
 {
+    m_sequencePages.insert(url);
     QNetworkRequest request(url);
     request.setRawHeader("User-Agent", "osmlin");
     if (m_provider == MapillaryProvider && !m_accessToken.isEmpty())
@@ -588,7 +591,7 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
         }
         if (!next.isEmpty() && next.scheme() == m_sequenceEndpoint.scheme()
             && next.host() == m_sequenceEndpoint.host() && next.port() == m_sequenceEndpoint.port()
-            && next.userInfo().isEmpty() && next != url && page < 99 && m_sequencePictures.size() < 10000) {
+            && next.userInfo().isEmpty() && !m_sequencePages.contains(next) && page < 99 && m_sequencePictures.size() < 10000) {
             emit sequenceChanged();
             requestSequencePage(next, page + 1);
             return;
