@@ -1201,6 +1201,25 @@ void MapViewTest::speaksNamedRouteTurns()
 
 void MapViewTest::speaksRouteWarnings()
 {
+    RoutePlanner speedPlanner;
+    speedPlanner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+    speedPlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    speedPlanner.setSpokenWarning(RoutePlanner::SpeedLimit, true);
+    speedPlanner.m_route.points = {{0, 0}, {0.005, 0}};
+    speedPlanner.m_route.roads = {{{}, 0, 1, 50.0 / 3.6}};
+    speedPlanner.m_progress.reset(speedPlanner.m_route);
+    QSignalSpy speedCommands(&speedPlanner, &RoutePlanner::speakCommands);
+    QGeoPositionInfo recordedSpeedFix(QGeoCoordinate(0, 0.001), QDateTime::fromMSecsSinceEpoch(100000));
+    recordedSpeedFix.setAttribute(QGeoPositionInfo::GroundSpeed, 70.0 / 3.6);
+    const auto recordedSpeedProgress = speedPlanner.m_progress.advance(recordedSpeedFix, speedPlanner.m_route, 12);
+    speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+    QVERIFY(speedCommands.isEmpty());
+    recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(105001));
+    speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+    QCOMPARE(speedCommands.size(), 1);
+    const auto speedCommand = speedCommands.first().at(1).toList().first().toMap();
+    QCOMPARE(speedCommand.value(QStringLiteral("name")).toString(), QStringLiteral("speed_alarm"));
+    QCOMPARE(speedCommand.value(QStringLiteral("args")).toList().first().toInt(), 50);
     RouteAnnouncements speeding;
     QVERIFY(!speeding.speedingWarningDue(0));
     QVERIFY(!speeding.speedingWarningDue(5'000));

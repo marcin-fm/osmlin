@@ -179,7 +179,19 @@ bool RecordedVoice::commands(const QString &provider, const QVariantList &items,
                 result = fn.call(args);
                 if (!result.isString())
                     break;
-                const auto fragment = result.toString();
+                auto fragment = result.toString();
+                // Some upstream recorded packages return the speed limit as a
+                // bare number rather than the corresponding clip filename.
+                // Resolve only exact numeric speed tokens already in the archive.
+                if (name == QLatin1String("speed_alarm")) {
+                    auto tokens = fragment.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+                    for (auto &token : tokens) {
+                        static const QRegularExpression number(QStringLiteral("^[0-9]+$"));
+                        if (number.match(token).hasMatch() && clips.contains(token + QStringLiteral(".ogg")))
+                            token += QStringLiteral(".ogg");
+                    }
+                    fragment = tokens.join(QLatin1Char(' '));
+                }
                 if (fragment.size() > 4096 - output.size() - 1) {
                     result = QJSValue(QJSValue::UndefinedValue);
                     break;
