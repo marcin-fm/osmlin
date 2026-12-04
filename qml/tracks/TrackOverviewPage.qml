@@ -295,6 +295,7 @@ Kirigami.ScrollablePage {
             track3dHeight.value = appearance.fixedHeight ?? 1000
             track3dScale.value = Math.round((appearance.exaggeration ?? 1) * 10)
             trackColoring.currentIndex = Math.max(0, trackColoring.indexOfValue(appearance.coloring ?? ""))
+            trackPalette.currentIndex = Math.max(0, trackPalette.indexOfValue(appearance.gradientPalette ?? ""))
             appearanceDialog.unsupportedColoring = appearance.unsupportedColoring ?? ""
             appearanceDialog.coloringChanged = false
             trackColor.currentIndex = Math.max(0, trackColor.indexOfValue(appearance.color ?? ""))
@@ -348,6 +349,25 @@ Kirigami.ScrollablePage {
                 visible: trackColoring.currentValue === "speed"
                 wrapMode: Text.WordWrap
                 text: qsTr("Speed is colored green to red. Points without speed are gray.")
+            }
+            QQC.Label {
+                visible: trackPalette.visible
+                text: qsTr("Gradient palette")
+            }
+            QQC.ComboBox {
+                id: trackPalette
+                objectName: "trackGradientPalette"
+                Layout.fillWidth: true
+                visible: trackColoring.currentValue === "speed" || trackColoring.currentValue === "elevation"
+                textRole: "name"
+                valueRole: "value"
+                model: page.tracks.gradientPalettes(trackColoring.currentValue ?? "")
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "trackGradientPalette-" + modelData.value
+                    width: trackPalette.width
+                    text: modelData.name
+                }
             }
             QQC.Label {
                 Layout.fillWidth: true
@@ -526,6 +546,8 @@ Kirigami.ScrollablePage {
                                                          exaggeration: track3dScale.value / 10 }
                     if (!appearanceDialog.unsupportedColoring || appearanceDialog.coloringChanged)
                         changes.coloring = trackColoring.currentValue
+                    if (trackPalette.visible)
+                        changes.gradientPalette = trackPalette.currentValue ?? ""
                     if (page.tracks.setBatchAppearance([page.tracks.fileName(page.trackRow)], changes))
                         appearanceDialog.close()
                 }

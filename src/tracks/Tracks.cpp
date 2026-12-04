@@ -96,6 +96,7 @@ bool exportStyledGpx(const QString &sourcePath, const QString &destinationPath,
     add("wallColor", "line_3d_visualization_wall_color_type");
     add("exaggeration", "vertical_exaggeration_scale");
     add("fixedHeight", "elevation_meters");
+    add("gradientPalette", "color_palette");
     for (const auto &pair : {qMakePair("showArrows", "show_arrows"),
                              qMakePair("showStartFinish", "show_start_finish")}) {
         const auto key = QString::fromLatin1(pair.first);
@@ -1335,6 +1336,8 @@ bool Tracks::removeFolder(const QString &folder)
     return removed && settingsSaved;
 }
 
+static QList<QPair<double, QColor>> readTrackPalette(const QString &path);
+
 QList<Tracks::Segment> Tracks::visibleSegments() const
 {
     QList<Segment> segments;
@@ -1345,6 +1348,11 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
         const auto width = track.appearance.value(QStringLiteral("width")).toString();
         const bool speedColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("speed");
         const bool elevationColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("elevation");
+        const auto paletteName = track.appearance.value(QStringLiteral("gradientPalette")).toString();
+        const auto palettePrefix = speedColoring ? QStringLiteral("route_speed_") : QStringLiteral("route_elevation_");
+        const auto palette = (speedColoring || elevationColoring) && validPathName(paletteName)
+            ? readTrackPalette(QDir(m_directory).filePath(QStringLiteral("../color-palette/") + palettePrefix + paletteName + QStringLiteral(".txt")))
+            : QList<QPair<double, QColor>>{};
         double maximum = 0;
         double minimum = std::numeric_limits<double>::infinity();
         if (speedColoring)
@@ -1390,6 +1398,24 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
                     }
                     const double ratio = speedColoring ? std::min(1.0, value / maximum)
                                                        : std::clamp((value - minimum) / (maximum - minimum), 0.0, 1.0);
+                    if (!palette.isEmpty()) {
+                        auto upper = std::lower_bound(palette.cbegin(), palette.cend(), ratio,
+                            [](const auto &entry, double x) { return entry.first < x; });
+                        if (upper == palette.cbegin()) {
+                            segment.colors.append(upper->second.rgba());
+                        } else if (upper == palette.cend()) {
+                            segment.colors.append(palette.last().second.rgba());
+                        } else {
+                            const auto lower = upper - 1;
+                            const double t = (ratio - lower->first) / (upper->first - lower->first);
+                            const auto a = lower->second, b = upper->second;
+                            segment.colors.append(QColor(int(a.red() + t * (b.red() - a.red())),
+                                                         int(a.green() + t * (b.green() - a.green())),
+                                                         int(a.blue() + t * (b.blue() - a.blue())),
+                                                         int(a.alpha() + t * (b.alpha() - a.alpha()))).rgba());
+                        }
+                        continue;
+                    }
                     const QColor from = ratio <= 0.5 ? QColor(90, 220, 95) : QColor(212, 239, 50);
                     const QColor to = ratio <= 0.5 ? QColor(212, 239, 50) : QColor(243, 55, 77);
                     const double t = ratio <= 0.5 ? ratio * 2 : (ratio - 0.5) * 2;
@@ -2089,6 +2115,54 @@ QVariantMap Tracks::appearance(int row) const
     return appearance;
 }
 
+QVariantList Tracks::gradientPalettes(const QString &coloring) const
+{
+    QVariantList result{QVariantMap{{"name", tr("Default")}, {"value", QString()}}};
+    const auto prefix = coloring == u"speed" ? QStringLiteral("route_speed_")
+        : coloring == u"elevation" ? QStringLiteral("route_elevation_") : QString();
+    if (prefix.isEmpty())
+        return result;
+    const QDir folder(QDir(m_directory).filePath(QStringLiteral("../color-palette")));
+    for (const auto &name : folder.entryList({prefix + QStringLiteral("*.txt")}, QDir::Files | QDir::NoSymLinks)) {
+        const auto key = name.mid(prefix.size(), name.size() - prefix.size() - 4);
+        if (!key.isEmpty() && !key.startsWith(QStringLiteral("fixed_")))
+            result.append(QVariantMap{{"name", key}, {"value", key}});
+    }
+    return result;
+}
+
+static QList<QPair<double, QColor>> readTrackPalette(const QString &path)
+{
+    QFile file(path);
+    QList<QPair<double, QColor>> colors;
+    if (QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly) || file.size() > 65536)
+        return colors;
+    for (const auto &line : QString::fromUtf8(file.readAll()).split(u'\n')) {
+        const auto text = line.trimmed();
+        if (text.isEmpty() || text.startsWith(u'#'))
+            continue;
+        const auto fields = text.split(u',');
+        if (fields.size() < 4 || fields.size() > 5)
+            return {};
+        bool ok = false;
+        const double value = fields[0].trimmed().toDouble(&ok);
+        if (!ok || !std::isfinite(value) || value < 0 || value > 1)
+            return {};
+        int components[4] = {0, 0, 0, 255};
+        for (int i = 1; i < fields.size(); ++i) {
+            components[i - 1] = fields[i].trimmed().toInt(&ok);
+            if (!ok || components[i - 1] < 0 || components[i - 1] > 255)
+                return {};
+        }
+        colors.append({value, QColor(components[0], components[1], components[2], components[3])});
+    }
+    std::sort(colors.begin(), colors.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    for (qsizetype i = 1; i < colors.size(); ++i)
+        if (colors[i - 1].first == colors[i].first)
+            return {};
+    return colors.size() >= 2 ? colors : QList<QPair<double, QColor>>{};
+}
+
 bool Tracks::isValidWidth(const QString &width)
 {
     bool numeric = false;
@@ -2119,7 +2193,8 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
             && it.key() != QStringLiteral("showStartFinish") && it.key() != QStringLiteral("visualization")
             && it.key() != QStringLiteral("linePosition") && it.key() != QStringLiteral("wallColor")
             && it.key() != QStringLiteral("exaggeration") && it.key() != QStringLiteral("fixedHeight")
-            && it.key() != QStringLiteral("lineStyle") && it.key() != QStringLiteral("split")) {
+            && it.key() != QStringLiteral("lineStyle") && it.key() != QStringLiteral("split")
+            && it.key() != QStringLiteral("gradientPalette")) {
             setError(tr("Choose a supported track appearance."));
             return false;
         }
@@ -2129,6 +2204,11 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
             return false;
         }
         const auto value = it.value().toString();
+        if (it.key() == QStringLiteral("gradientPalette")
+            && (value.contains(u'/') || value.contains(u'\\') || value.contains(u".."))) {
+            setError(tr("Choose a supported track appearance."));
+            return false;
+        }
         if (it.key() == QStringLiteral("split")) {
             const auto split = it.value().toMap();
             if (validatedSplitOptions(split.value(splitTypeKey).toString(),
@@ -2255,6 +2335,9 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     result.created = creationTime(*document);
     const auto color = gpxColor(*document, 0);
     const auto extensions = document->getValues();
+    const auto importedPalette = extensions.value(QStringLiteral("color_palette")).toString();
+    if (!importedPalette.isEmpty())
+        result.appearance.insert(QStringLiteral("gradientPalette"), importedPalette);
     const auto importedColoring = extensions.value(QStringLiteral("coloring_type")).toString();
     if (importedColoring == QStringLiteral("speed") || importedColoring == QStringLiteral("altitude"))
         result.appearance.insert(QStringLiteral("coloring"), importedColoring == QStringLiteral("altitude")
