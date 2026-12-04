@@ -1596,6 +1596,12 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *configureProfile = sceneItem(drawerContent, QStringLiteral("drawerConfigureProfile"));
     QVERIFY(configureProfile);
     QTRY_VERIFY(configureProfile->isVisible());
+    auto *drawerName = sceneItem(drawerContent, QStringLiteral("drawerProfileName"));
+    auto *drawerIcon = sceneItem(drawerContent, QStringLiteral("drawerProfileIcon"));
+    QVERIFY(drawerName && drawerIcon);
+    QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
+    QCOMPARE(drawerIcon->property("source").toString(), profileIcon());
+    QVERIFY(sceneCenter(drawerName).y() < sceneCenter(configureProfile).y());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-shortcut.png"));
     auto *drawerTouch = QTest::createTouchDevice();
     const auto configurePoint = sceneCenter(configureProfile);
