@@ -133,6 +133,7 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent)
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::canAvoidRoadChanged);
     connect(&m_roadLookup, &QFutureWatcherBase::finished, this, [this] {
+        QScopedValueRollback completing(m_completingRoadLookup, true);
         m_roadLookupPending = false;
         emit canAvoidRoadChanged();
         if (m_discardRoadLookup || !canAvoidRoad())
@@ -758,7 +759,8 @@ bool RoutePlanner::canAvoidRoad() const
 
 void RoutePlanner::avoidRoad(const QPointF &point, double routeSearchRadius)
 {
-    if (m_changingAvoidedRoads || !canAvoidRoad() || !QGeoCoordinate(point.y(), point.x()).isValid())
+    if (m_changingAvoidedRoads || m_completingRoadLookup || !canAvoidRoad()
+        || !QGeoCoordinate(point.y(), point.x()).isValid())
         return;
     if (const auto road = RouteProvider::roadOnRoute(m_route, point, routeSearchRadius)) {
         addAvoidedRoad(*road);
@@ -786,7 +788,7 @@ void RoutePlanner::addAvoidedRoad(const RouteProvider::Road &road)
 
 void RoutePlanner::removeAvoidedRoad(int index)
 {
-    if (m_changingAvoidedRoads)
+    if (m_changingAvoidedRoads || m_completingRoadLookup)
         return;
     QScopedValueRollback changing(m_changingAvoidedRoads, true);
     auto options = m_routingOptions.find(m_profile);
@@ -828,7 +830,7 @@ QJsonArray RoutePlanner::avoidedRoadsForBackup() const
 bool RoutePlanner::planAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error,
                                     AvoidedRoadsPlan &plan) const
 {
-    if (!m_settings || m_guiding || m_roadLookupPending) {
+    if (!m_settings || m_guiding || m_roadLookupPending || m_completingRoadLookup) {
         error = tr("Avoided roads cannot be restored while navigation or a road lookup is active, or settings are unavailable.");
         return false;
     }

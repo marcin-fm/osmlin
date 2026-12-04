@@ -155,6 +155,7 @@ private slots:
     void roundTripsBackupMaps();
     void preservesBackupMetadata();
     void roundTripsAvoidedRoadsBackup();
+    void avoidsRestoreDuringRoadLookupCompletion();
     void recoversInterruptedBackupResources();
     void roundTripsBackupSearchHistory();
     void roundTripsProfilesInPlaceBackup();
