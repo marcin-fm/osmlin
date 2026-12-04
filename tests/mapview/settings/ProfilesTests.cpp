@@ -1576,8 +1576,18 @@ void MapViewTest::opensProfilesAndLauncherActions()
         return QString();
     };
     QTRY_COMPARE(drawer->property("title").toString(), profileLabel());
+    const auto profileIcon = [&profiles] {
+        for (const auto &entry : profiles.profiles()) {
+            const auto profile = entry.toMap();
+            if (profile.value(QStringLiteral("id")).toString() == profiles.active())
+                return profile.value(QStringLiteral("icon")).toString();
+        }
+        return QString();
+    };
+    QTRY_COMPARE(drawer->property("titleIcon").toString(), profileIcon());
     profiles.setActive(QStringLiteral("car"));
     QTRY_COMPARE(drawer->property("title").toString(), profileLabel());
+    QTRY_COMPARE(drawer->property("titleIcon").toString(), profileIcon());
     profiles.setActive(QStringLiteral("pedestrian"));
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
