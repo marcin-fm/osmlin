@@ -183,7 +183,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [x] Complete bulk move to marker history with undo and preserved ordering.
     - [x] Restore one linked marker from History without leaving its source waypoint changed if the marker store rejects the write.
     - [x] Recover linked marker history and ordering after interrupted writes across the marker store and source GPX files.
-  - [ ] Archive and restore a downloaded GPX with linked markers without losing or rebinding those markers; retain recovery across interrupted operations.
+  - [ ] Preserve linked marker identity when [backing up or restoring a downloaded GPX](#map-resources-and-widgets), including after an interruption.
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [ ] Complete Android track appearance options and batch operations not already available.
     - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
