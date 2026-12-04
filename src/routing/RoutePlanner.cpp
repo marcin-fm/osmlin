@@ -2606,6 +2606,25 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
             if (!target)
                 return {};
             const auto code = target->turn;
+            if (turns.contains(code) && !prepare && speakExitNumbers() && !target->exitRef.isEmpty()) {
+                QString exitString = target->exitRef;
+                exitString.replace(u'-', u' ');
+                exitString.replace(u':', u' ');
+                for (qsizetype i = exitString.size() - 1; i > 0; --i)
+                    if (exitString.at(i).isLetter() && exitString.at(i - 1).isDigit())
+                        exitString.insert(i, u' ');
+                qsizetype digits = 0;
+                while (digits < target->exitRef.size() && target->exitRef.at(digits).isDigit())
+                    ++digits;
+                bool ok = false;
+                const int number = target->exitRef.left(digits).toInt(&ok);
+                // The English recorded package only contains ordinal clips for
+                // exits 1–17; do not silently drop unsupported exit numbers.
+                if (!ok || number < 1 || number > 17 || digits != target->exitRef.size())
+                    return {};
+                return command(QStringLiteral("take_exit"),
+                               {turns.value(code), metres, exitString, ok ? number : -1, QVariantMap{}});
+            }
             if (turns.contains(code))
                 return command(prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn"),
                                {turns.value(code), metres, QVariantMap{}});

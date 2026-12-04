@@ -161,13 +161,20 @@ bool RecordedVoice::commands(const QString &provider, const QVariantList &items,
                 result = metric.call({QJSValue(metricSystem)});
             for (const auto &item : items) {
                 const auto command = item.toMap();
-                auto fn = engine.globalObject().property(command.value(QStringLiteral("name")).toString());
+                const auto name = command.value(QStringLiteral("name")).toString();
+                auto fn = engine.globalObject().property(name);
+                auto arguments = command.value(QStringLiteral("args")).toList();
+                // Android falls back to the ordinary turn command for older packages.
+                if (name == QLatin1String("take_exit") && !fn.isCallable() && arguments.size() == 5) {
+                    fn = engine.globalObject().property(QStringLiteral("turn"));
+                    arguments = {arguments.at(0), arguments.at(1), arguments.at(4)};
+                }
                 if (result.isError() || !fn.isCallable()) {
                     result = QJSValue(QJSValue::UndefinedValue);
                     break;
                 }
                 QJSValueList args;
-                for (const auto &arg : command.value(QStringLiteral("args")).toList())
+                for (const auto &arg : arguments)
                     args.append(engine.toScriptValue(arg));
                 result = fn.call(args);
                 if (!result.isString())

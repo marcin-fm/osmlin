@@ -118,8 +118,10 @@ void RecordedVoiceTest::commandSequences()
     QCOMPARE(started.at(2).at(0).toString(), QStringLiteral("c.ogg"));
     QVERIFY(!call({cmd("turn", {"left", 100, QVariantMap{}}), cmd("missing")}));
     QCOMPARE(started.size(), 3);
-    QVERIFY(call({cmd("attention", {"STOP"})}));
+    QVERIFY(call({cmd("take_exit", {"left", 100, "12", 12, QVariantMap{}})}));
     QTRY_COMPARE_WITH_TIMEOUT(done.size(), 2, 10000);
+    QVERIFY(call({cmd("attention", {"STOP"})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 3, 10000);
     QVERIFY(!voice.dispatchCommands(QStringLiteral("recorded:en_0.voice.zip"), true, false,
                                     UnitFormatter::KilometersMeters, {cmd("attention", {"STOP"})}));
     QVERIFY(writeFile(path, archiveBytes({
@@ -168,6 +170,16 @@ void RecordedVoiceTest::realEnglishSequences()
     QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 3, 30000);
     QVERIFY(call({cmd("attention", {"SPEED_CAMERA"})}));
     QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 4, 30000);
+    if (!source.isEmpty()) {
+        QSignalSpy started(&voice, &RecordedVoice::clipStarted);
+        QVERIFY(call({cmd("take_exit", {"left", 200, "12", 12, QVariantMap{}})}));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 5, 30000);
+        QStringList clips;
+        for (const auto &event : started)
+            clips << event.first().toString();
+        QVERIFY(clips.contains(QStringLiteral("12th.ogg")));
+        QVERIFY(clips.contains(QStringLiteral("exit.ogg")));
+    }
     QCOMPARE(failed.size(), 0);
 }
 

@@ -1063,7 +1063,7 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
     });
     planner->m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
     planner->m_route.steps = {{{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
-                               QStringLiteral("Main Street"), QStringLiteral("A12"), QStringLiteral("24A")}};
+                               QStringLiteral("Main Street"), QStringLiteral("A12"), QString()}};
     planner->m_progress.reset(planner->m_route);
     planner->m_announcements.reset();
     QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
@@ -1132,6 +1132,24 @@ void MapViewTest::speaksNamedRouteTurns()
  const auto args = commands.first().toMap().value(QStringLiteral("args")).toList();
  QCOMPARE(args.first().toString(), QStringLiteral("left"));
  QVERIFY(args.at(1).toDouble() > 0);
+ planner.setSpeakExitNumbers(true);
+ planner.m_route.steps[0].exitRef = QStringLiteral("12");
+ planner.m_announcements.reset();
+ recorded.clear();
+ planner.announce(progress, fix);
+ QCOMPARE(recorded.size(), 1);
+ const auto exitCommand = recorded.first().at(1).toList().first().toMap();
+ QCOMPARE(exitCommand.value(QStringLiteral("name")).toString(), QStringLiteral("take_exit"));
+ const auto exitArgs = exitCommand.value(QStringLiteral("args")).toList();
+ QCOMPARE(exitArgs.at(0).toString(), QStringLiteral("left"));
+ QCOMPARE(exitArgs.at(2).toString(), QStringLiteral("12"));
+ QCOMPARE(exitArgs.at(3).toInt(), 12);
+ planner.m_route.steps[0].exitRef = QStringLiteral("24A");
+ planner.m_announcements.reset();
+ recorded.clear();
+ planner.announce(progress, fix);
+ QVERIFY(recorded.isEmpty());
+ QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24A")));
  planner.setVoiceProvider(QStringLiteral("auto"));
 
     planner.m_announcements.reset();
