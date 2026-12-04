@@ -172,7 +172,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Preserve control points and route information when saving the result.
     - [x] Cancel and retry routing without changing the measurement's control points.
     - [x] Preview approximation with a profile and adjustable distance threshold, then apply or cancel it.
-    - [ ] Offer Android's approximation warning and straight-line alternative when snapping a timestamped track that needs approximation.
+    - [x] Offer Android's approximation warning and straight-line alternative when snapping a timestamped track that needs approximation.
 
 ## Favorites, markers, tracks and profiles
 

@@ -220,6 +220,66 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTRY_VERIFY(map->mapAvailable());
     auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto recorded = std::make_shared<OsmAnd::GpxDocument>();
+    auto recordedTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto recordedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const auto &coordinate : observed) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {coordinate.y(), coordinate.x()};
+        point->timestamp = QDateTime::fromString(QStringLiteral("2026-01-01T12:00:00Z"), Qt::ISODate);
+        recordedSegment->points.append(point);
+    }
+    recordedTrack->segments.append(recordedSegment);
+    recorded->tracks.append(recordedTrack);
+    QVERIFY(measurement->load(*recorded));
+    QVERIFY(measurement->approximationWarningNeeded());
+    const auto recordedPoints = measurement->points();
+    const auto recordedPaths = measurement->paths();
+    const auto find = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *warningTouch = QTest::createTouchDevice();
+    const auto warningTap = [window, warningTouch](QQuickItem *target) {
+        QVERIFY(target && target->isVisible());
+        const auto position = sceneCenter(target);
+        QTest::touchEvent(window, warningTouch).press(0, position, window);
+        QTest::touchEvent(window, warningTouch).release(0, position, window);
+    };
+    QTRY_VERIFY(find("measurementRouting") && find("measurementRouting")->isVisible());
+    waitForLayers(window);
+    warningTap(find("measurementRouting"));
+    auto *warning = window->findChild<QObject *>(QStringLiteral("measurementSnapWarning"));
+    QVERIFY(warning);
+    QTRY_VERIFY(warning->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-measurement-snap-warning.png"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!warning->property("opened").toBool());
+    QCOMPARE(measurement->points(), recordedPoints);
+    QCOMPARE(measurement->paths(), recordedPaths);
+    warningTap(find("measurementRouting"));
+    QTRY_VERIFY(warning->property("opened").toBool());
+    warningTap(find("measurementConnectStraight"));
+    QTRY_VERIFY(!warning->property("opened").toBool());
+    QVERIFY(!measurement->approximationWarningNeeded());
+    QCOMPARE(measurement->paths(), recordedPaths);
+    QVERIFY(measurement->undo());
+    QVERIFY(measurement->approximationWarningNeeded());
+    QVERIFY(measurement->redo());
+    QVERIFY(!measurement->approximationWarningNeeded());
+    QVERIFY(measurement->undo());
+    warningTap(find("measurementRouting"));
+    QTRY_VERIFY(warning->property("opened").toBool());
+    warningTap(find("measurementAttachRoads"));
+    auto *warningApproximation = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
+    QVERIFY(warningApproximation);
+    QTRY_VERIFY(warningApproximation->property("opened").toBool());
+    warningTap(find("cancelApproximation"));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QCOMPARE(measurement->points(), recordedPoints);
+    QCOMPARE(measurement->paths(), recordedPaths);
+    QVERIFY(measurement->approximationWarningNeeded());
+    QCOMPARE(recordedSegment->points.size(), 3);
+    measurement->reset();
     for (const auto &point : observed)
         QVERIFY(measurement->append(point));
     measurement->setSelectedIndex(1);
