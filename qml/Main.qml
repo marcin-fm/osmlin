@@ -2913,7 +2913,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         id: myPlacesAction
         objectName: "myPlacesAction"
         text: qsTr("My Places")
-        icon.name: "bookmarks"
+        icon.name: root.globalDrawer.isMenu ? "bookmarks" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-places-dark.svg") : Qt.resolvedUrl("drawer-places-light.svg")
         visible: root.favorites !== null || root.tracks !== null
         onTriggered: root.openMyPlaces(root.myPlacesTab)
     }
