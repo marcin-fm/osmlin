@@ -145,10 +145,13 @@ Kirigami.Dialog {
         }
 
         Kirigami.InlineMessage {
+            objectName: "placeBackupError"
             Layout.fillWidth: true
             type: Kirigami.MessageType.Error
             visible: text.length > 0
             text: dialog.backup?.error ?? ""
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
 
         Kirigami.InlineMessage {
