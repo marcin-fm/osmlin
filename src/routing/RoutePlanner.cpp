@@ -3026,6 +3026,10 @@ void RoutePlanner::announceDeviation(const RouteProgress::Update &progress, qint
     const double threshold = 20 * RouteProvider::profileSpeed(m_profile)
         * (2 - arrivalDistanceFactors[arrivalDistance()]);
     if (progress.distanceFromRoute > threshold) {
+        if (m_deviationRepeatAfter && timestamp < m_deviationAnnouncedAt) {
+            m_deviationAnnouncedAt = timestamp;
+            return;
+        }
         if (m_deviationRepeatAfter && timestamp - m_deviationAnnouncedAt <= m_deviationRepeatAfter)
             return;
         m_deviationRepeatAfter = m_deviationRepeatAfter
