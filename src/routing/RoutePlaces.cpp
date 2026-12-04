@@ -375,7 +375,7 @@ void RoutePlaces::announcePoints(double speed)
         if (!reached.isEmpty()) {
             const auto names = reached.join(QStringLiteral(", "));
             const auto text = tr("You have reached %1.").arg(names);
-            if (kind == Waypoint && m_planner->voiceProvider().startsWith(QLatin1String("recorded:")))
+            if (kind != Poi && m_planner->voiceProvider().startsWith(QLatin1String("recorded:")))
                 emit m_planner->speakCommands(text, {command(QStringLiteral("reached_") + suffix, {names})});
             else
                 emit m_planner->speak(text);
@@ -383,7 +383,7 @@ void RoutePlaces::announcePoints(double speed)
         if (!approach.isEmpty()) {
             const auto names = approach.join(QStringLiteral(", "));
             const auto text = tr("Approaching %1.").arg(names);
-            if (kind == Waypoint && m_planner->voiceProvider().startsWith(QLatin1String("recorded:")))
+            if (kind != Poi && m_planner->voiceProvider().startsWith(QLatin1String("recorded:")))
                 emit m_planner->speakCommands(text, {
                     command(QStringLiteral("go_ahead"), {approachDistance, QVariantMap{}}),
                     command(QStringLiteral("and_arrive_") + suffix, {names})});

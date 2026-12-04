@@ -126,6 +126,9 @@ void MapViewTest::showsFollowedTrackWaypoints()
     planner.stopGuidance();
     planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
     planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    QVERIFY(favorites.add(QStringLiteral("Favorite rest"), {}, {0.005, 0.0001}));
+    restored.setShowFavorites(true);
+    restored.setAnnounceFavorites(true);
     planner.startGuidance();
     QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
     report(0.001, 8);
@@ -138,9 +141,11 @@ void MapViewTest::showsFollowedTrackWaypoints()
     };
     QVERIFY(findCommand(QStringLiteral("go_ahead")));
     QVERIFY(findCommand(QStringLiteral("and_arrive_waypoint")));
+    QVERIFY(findCommand(QStringLiteral("and_arrive_favorite")));
     recorded.clear();
     report(0.0045, 9);
     QVERIFY(findCommand(QStringLiteral("reached_waypoint")));
+    QVERIFY(findCommand(QStringLiteral("reached_favorite")));
     planner.clear();
     QVERIFY(restored.places().isEmpty());
 }

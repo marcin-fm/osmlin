@@ -99,7 +99,9 @@ void RecordedVoiceTest::commandSequences()
                       "function speed_alarm(limit,speed){return ''+limit;} "
                       "function go_ahead(){return 'a.ogg';} "
                       "function and_arrive_waypoint(){return 'b.ogg';} "
-                      "function reached_waypoint(){return 'missing.ogg';}"},
+                      "function reached_waypoint(){return 'missing.ogg';} "
+                      "function and_arrive_favorite(){return 'b.ogg';} "
+                      "function reached_favorite(){return 'missing.ogg';}"},
         {"a.ogg", audio}, {"b.ogg", audio}, {"c.ogg", audio}, {"31.ogg", audio}})));
     RecordedVoice voice(directory.path());
     const auto cmd = [](const QString &name, const QVariantList &args = {}) -> QVariant {
@@ -140,6 +142,11 @@ void RecordedVoiceTest::commandSequences()
     const auto afterWaypoint = started.size();
     QVERIFY(!call({cmd("reached_waypoint", {"Rest"})}));
     QCOMPARE(started.size(), afterWaypoint);
+    QVERIFY(call({cmd("go_ahead", {50, QVariantMap{}}), cmd("and_arrive_favorite", {"Rest"})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 6, 10000);
+    const auto afterFavorite = started.size();
+    QVERIFY(!call({cmd("reached_favorite", {"Rest"})}));
+    QCOMPARE(started.size(), afterFavorite);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(){return 'a'.repeat(4096);}"},
