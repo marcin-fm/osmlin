@@ -634,20 +634,6 @@ int main(int argc, char **argv)
                         screenWake.instruction();
                     speak(text);
                 });
-                QObject::connect(planner, &RoutePlanner::speakTurn, &engine,
-                                 [&, planner, speak, recordedFallback](const QString &text, const QString &direction, double metres, bool prepare) {
-                    if (!text.isEmpty() && planner->guiding())
-                        screenWake.instruction();
-                    const auto provider = planner->voiceProvider();
-                    *recordedFallback = text;
-                    bool accessible = false;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-                    accessible = QAccessible::isActive();
-#endif
-                    if (!recordedVoice.dispatchTurn(provider, planner->voiceMuted(), accessible,
-                                                    profiles.distanceUnit(), direction, metres, prepare))
-                        speak(text);
-                });
                 QObject::connect(planner, &RoutePlanner::speakCommands, &engine,
                                  [&, planner, speak, recordedFallback](const QString &text, const QVariantList &commands) {
                     if (!text.isEmpty() && planner->guiding())
