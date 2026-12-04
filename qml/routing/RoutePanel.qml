@@ -114,6 +114,13 @@ QQC.Pane {
                 objectName: "routeProfile"
                 visible: !panel.planner.guiding
                 Accessible.name: qsTr("Travel profile")
+                FontMetrics {
+                    id: profileFontMetrics
+                    font: routeProfile.font
+                }
+                popup.width: Math.min(panel.width, Math.max(180, routeProfile.width,
+                    ...routeProfile.model.map(profile => profileFontMetrics.advanceWidth(profile.name)
+                        + 2 * Kirigami.Units.gridUnit)))
                 delegate: QQC.ItemDelegate {
                     required property var modelData
                     objectName: "routeProfile-" + modelData.id

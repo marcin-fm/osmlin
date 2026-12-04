@@ -630,6 +630,9 @@ void MapViewTest::changesRoutingProfileWithTouch()
     QVERIFY(popup);
     touchAt(sceneCenter(selector));
     QTRY_VERIFY(popup->property("visible").toBool());
+    QVERIFY2(popup->property("width").toReal() >= 180,
+             "Routing profile popup is too narrow for profile names");
+    saveScreenshot(window, QStringLiteral("phone-route-profile-popup.png"));
     auto *choices = popup->property("contentItem").value<QQuickItem *>();
     QVERIFY(choices);
     const auto motorcycle = [choices] {
