@@ -397,6 +397,7 @@ constexpr Widget widgetsCatalog[] = {
     {"speedLimit", QT_TRANSLATE_NOOP("ApplicationProfiles", "Speed limit"), "trip"},
     {"speed", QT_TRANSLATE_NOOP("ApplicationProfiles", "Current speed"), "trip"},
     {"average_speed", QT_TRANSLATE_NOOP("ApplicationProfiles", "Average speed"), "device", false},
+    {"max_speed", QT_TRANSLATE_NOOP("ApplicationProfiles", "Maximum speed"), "device", false},
     {"altitude", QT_TRANSLATE_NOOP("ApplicationProfiles", "Altitude at current location"), "location", false},
     {"trueBearing", QT_TRANSLATE_NOOP("ApplicationProfiles", "True bearing"), "location", false},
     {"coordinates_map_center", QT_TRANSLATE_NOOP("ApplicationProfiles", "Map center coordinates"), "coordinates", false},

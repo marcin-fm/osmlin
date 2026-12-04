@@ -404,9 +404,11 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     tap(item("routeVoice"));
     QTRY_VERIFY(!planner->voiceMuted());
     QVERIFY(!planner->alwaysShowSpeedLimit());
+    map->setMaximumSpeedWidgetEnabled(true);
     source->report(position, 1, 5, -1, road->maximumSpeed);
     QTRY_VERIFY(!signVisible());
     QCOMPARE(alert(), QString());
+    QTRY_COMPARE(map->maximumSpeedWidget(), limit + QStringLiteral(" km/h"));
     source->report(position, 2, 5, -1, road->maximumSpeed + 3.0 / 3.6);
     QTRY_COMPARE(alert(), QStringLiteral("warning"));
     QVERIFY(!signVisible());
@@ -518,14 +520,22 @@ void MapViewTest::showsLinkedRoadSpeedOnPhone()
 
     auto *source = new TestPositionSource;
     MapLocation location(source);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("maximum-speed.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("max_speed"), true));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{fixture}},
                                  {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_PORTRAIT_FULLSCREEN"))
+        window->showFullScreen();
     QVERIFY(QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
@@ -543,6 +553,12 @@ void MapViewTest::showsLinkedRoadSpeedOnPhone()
     QTRY_VERIFY(location.following());
     source->report(position, 1, 5);
     QVERIFY(widget() && !widget()->isVisible());
+    QTRY_COMPARE(map->maximumSpeedWidget(), expected);
+    auto *maximumWidget = sceneItem(window->contentItem(), QStringLiteral("mapWidget-max_speed"));
+    QVERIFY(maximumWidget && maximumWidget->isVisible());
+    QTRY_COMPARE(maximumWidget->property("text").toString(), QStringLiteral("Maximum speed · ") + expected);
+    saveScreenshot(window, QStringLiteral("phone-maximum-speed.png"));
+    QVERIFY(!widget()->isVisible());
     map->routePlanner()->setAlwaysShowSpeedLimit(true);
     QTRY_VERIFY(widget()->isVisible());
     QCOMPARE(widget()->property("text").toString(), expected);
@@ -550,6 +566,7 @@ void MapViewTest::showsLinkedRoadSpeedOnPhone()
 
     source->report(position, 2, 51);
     QTRY_VERIFY(!widget()->isVisible());
+    QCOMPARE(map->maximumSpeedWidget(), QString());
     source->report(position, 3, 5);
     QTRY_VERIFY(widget()->isVisible());
     map->beginGesture({125, 200});
@@ -557,10 +574,12 @@ void MapViewTest::showsLinkedRoadSpeedOnPhone()
     map->endGesture();
     QTRY_VERIFY(!location.following());
     QVERIFY(!widget()->isVisible());
+    QTRY_COMPARE(map->maximumSpeedWidget(), QString());
     recenter();
     QTRY_VERIFY(widget()->isVisible());
     source->report({24.1, 56.9}, 4, 5);
     QTRY_VERIFY(!widget()->isVisible());
+    QTRY_COMPARE(map->maximumSpeedWidget(), QString());
 }
 
 void MapViewTest::showsSilentTurnLanesDuringGuidance()

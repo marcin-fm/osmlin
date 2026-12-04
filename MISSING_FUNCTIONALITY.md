@@ -194,7 +194,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
     - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer, including navigation, coordinates, markers and solar widgets.
     - [x] Show distance and arrival time or time remaining to the next intermediate destination.
-    - [ ] Add map-center altitude, relative and magnetic bearing, and maximum-speed widgets.
+    - [ ] Add map-center altitude and relative and magnetic bearing widgets.
+    - [x] Add the per-profile maximum-speed widget.
     - [x] Show the maximum speed of the current trip recording.
     - [x] Show the trip-average speed of the current recording.
     - [x] Show total moving time of the current trip recording.

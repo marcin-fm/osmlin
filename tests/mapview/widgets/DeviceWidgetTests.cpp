@@ -225,7 +225,7 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
         tap(name);
     };
     for (const auto &id : {QStringLiteral("plain_time"), QStringLiteral("battery"),
-                           QStringLiteral("average_speed")}) {
+                           QStringLiteral("average_speed"), QStringLiteral("max_speed")}) {
         const auto name = QStringLiteral("showWidget-") + id;
         tapWidget(name);
         QTRY_VERIFY(item(name) && item(name)->property("checked").toBool());
@@ -284,6 +284,9 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
                 && item(QStringLiteral("mapWidget-plain_time"))->isVisible());
     QTRY_VERIFY(item(QStringLiteral("mapWidget-plain_time"))->property("text").toString().contains(u':'));
     QTRY_VERIFY(item(QStringLiteral("mapWidget-battery")));
+    QTRY_VERIFY(item(QStringLiteral("mapWidget-max_speed")));
+    QCOMPARE(item(QStringLiteral("mapWidget-max_speed"))->property("text").toString(),
+             QStringLiteral("Maximum speed · —"));
     QCOMPARE(item(QStringLiteral("mapWidget-battery"))->property("text").toString(),
                  QStringLiteral("Battery level · ?"));
     QTRY_VERIFY(item(QStringLiteral("mapWidget-fps")));
@@ -296,6 +299,20 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     tap(QStringLiteral("mapWidget-dev_zoom_level"));
     QTRY_VERIFY(zoomLabel().startsWith(QStringLiteral("Map scale · 1 : ")));
     ApplicationProfiles reopened(settings);
+    bool maximumSpeedEnabled = false;
+    for (const auto &value : reopened.widgets()) {
+        if (value.toMap().value(QStringLiteral("id")) == QLatin1String("max_speed"))
+            maximumSpeedEnabled = value.toMap().value(QStringLiteral("enabled")).toBool();
+    }
+    QVERIFY(maximumSpeedEnabled);
+    reopened.setActive(QStringLiteral("car"));
+    bool carMaximumSpeedEnabled = false;
+    for (const auto &value : reopened.widgets()) {
+        if (value.toMap().value(QStringLiteral("id")) == QLatin1String("max_speed"))
+            carMaximumSpeedEnabled = value.toMap().value(QStringLiteral("enabled")).toBool();
+    }
+    QVERIFY(!carMaximumSpeedEnabled);
+    reopened.setActive(QStringLiteral("default"));
     auto zoomScale = [](const ApplicationProfiles &source) {
         for (const auto &value : source.widgets())
             if (value.toMap().value(QStringLiteral("id")) == QLatin1String("dev_zoom_level"))
