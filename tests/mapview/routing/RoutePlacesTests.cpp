@@ -123,6 +123,24 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Rest"));
     }));
+    planner.stopGuidance();
+    planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+    planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    planner.startGuidance();
+    QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
+    report(0.001, 8);
+    const auto findCommand = [&](const QString &name) {
+        for (const auto &event : recorded)
+            for (const auto &value : event.at(1).toList())
+                if (value.toMap().value(QStringLiteral("name")).toString() == name)
+                    return true;
+        return false;
+    };
+    QVERIFY(findCommand(QStringLiteral("go_ahead")));
+    QVERIFY(findCommand(QStringLiteral("and_arrive_waypoint")));
+    recorded.clear();
+    report(0.0045, 9);
+    QVERIFY(findCommand(QStringLiteral("reached_waypoint")));
     planner.clear();
     QVERIFY(restored.places().isEmpty());
 }

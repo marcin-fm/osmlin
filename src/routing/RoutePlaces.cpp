@@ -333,6 +333,7 @@ void RoutePlaces::announcePoints(double speed)
             return;
         QStringList approach;
         QStringList reached;
+        double approachDistance = 0;
         for (const auto &match : matches) {
             if (match.routeIndex <= m_planner->routeEdge())
                 continue;
@@ -358,16 +359,37 @@ void RoutePlaces::announcePoints(double speed)
                     reached.append(place.title);
             } else if (state == 0 && distance <= m_planner->pointAnnouncementRadius(speed, 60)) {
                 state = 1;
-                if (approach.isEmpty())
+                if (approach.isEmpty()) {
                     approach.append(place.title);
+                    approachDistance = distance + match.deviation;
+                }
             }
         }
         if (!audible)
             return;
-        if (!reached.isEmpty())
-            emit m_planner->speak(tr("You have reached %1.").arg(reached.join(QStringLiteral(", "))));
-        if (!approach.isEmpty())
-            emit m_planner->speak(tr("Approaching %1.").arg(approach.join(QStringLiteral(", "))));
+        const QString suffix = kind == Waypoint ? QStringLiteral("waypoint")
+            : kind == Favorite ? QStringLiteral("favorite") : QStringLiteral("poi");
+        const auto command = [](const QString &name, const QVariantList &args) -> QVariant {
+            return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
+        };
+        if (!reached.isEmpty()) {
+            const auto names = reached.join(QStringLiteral(", "));
+            const auto text = tr("You have reached %1.").arg(names);
+            if (kind == Waypoint && m_planner->voiceProvider().startsWith(QLatin1String("recorded:")))
+                emit m_planner->speakCommands(text, {command(QStringLiteral("reached_") + suffix, {names})});
+            else
+                emit m_planner->speak(text);
+        }
+        if (!approach.isEmpty()) {
+            const auto names = approach.join(QStringLiteral(", "));
+            const auto text = tr("Approaching %1.").arg(names);
+            if (kind == Waypoint && m_planner->voiceProvider().startsWith(QLatin1String("recorded:")))
+                emit m_planner->speakCommands(text, {
+                    command(QStringLiteral("go_ahead"), {approachDistance, QVariantMap{}}),
+                    command(QStringLiteral("and_arrive_") + suffix, {names})});
+            else
+                emit m_planner->speak(text);
+        }
     };
     announce(m_waypointMatches, Waypoint, announceWaypoints());
     announce(m_matches, Favorite, announceFavorites());
