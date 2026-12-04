@@ -1168,12 +1168,21 @@ Kirigami.ApplicationWindow {
                 delegate: QQC.ItemDelegate {
                     id: profileRow
                     required property var modelData
+                    readonly property bool darkTheme: {
+                        const bg = Kirigami.Theme.backgroundColor
+                        return 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.5
+                    }
                     readonly property url profileIconSource: modelData.icon
                     readonly property string profileSubtitle: root.globalDrawer.header.subtitleForProfile(modelData)
                     objectName: "drawerProfile-" + modelData.id
                     Layout.fillWidth: true
                     text: modelData.label
                     highlighted: root.profiles.active === modelData.id
+                    background: Rectangle {
+                        color: profileRow.down ? Qt.rgba(0.5, 0.5, 0.5, 0.15)
+                            : profileRow.highlighted ? (profileRow.darkTheme ? "#1f2c41" : "#deebff")
+                            : "transparent"
+                    }
                     Accessible.name: text
                     icon.source: profileIconSource
                     icon.color: highlighted ? Kirigami.Theme.highlightedTextColor : modelData.color
@@ -1184,14 +1193,14 @@ Kirigami.ApplicationWindow {
                             Layout.preferredHeight: Layout.preferredWidth
                             isMask: true
                             source: profileRow.profileIconSource
-                            color: profileRow.highlighted ? Kirigami.Theme.highlightedTextColor : profileRow.modelData.color
+                            color: profileRow.modelData.color
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 0
                             QQC.Label {
                                 text: profileRow.text
-                                color: profileRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                color: Kirigami.Theme.textColor
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                             }
@@ -1199,7 +1208,7 @@ Kirigami.ApplicationWindow {
                                 objectName: "drawerProfileSubtitle-" + profileRow.modelData.id
                                 visible: text.length > 0
                                 text: profileRow.profileSubtitle
-                                color: profileRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                color: Kirigami.Theme.textColor
                                 opacity: 0.7
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
@@ -1213,10 +1222,20 @@ Kirigami.ApplicationWindow {
                 }
             },
             QQC.ItemDelegate {
+                id: drawerManage
                 objectName: "drawerManageProfiles"
                 Layout.fillWidth: true
                 visible: root.globalDrawer.choosingProfile
                 text: qsTr("Manage")
+                contentItem: QQC.Label {
+                    text: drawerManage.text
+                    leftPadding: Kirigami.Units.gridUnit * 3
+                    color: {
+                        const bg = Kirigami.Theme.backgroundColor
+                        return 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.5 ? "#e68c14" : "#237bff"
+                    }
+                    verticalAlignment: Text.AlignVCenter
+                }
                 Accessible.name: text
                 onClicked: {
                     root.globalDrawer.close()
