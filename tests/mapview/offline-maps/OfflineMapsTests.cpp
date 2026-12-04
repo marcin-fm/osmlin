@@ -703,8 +703,11 @@ void MapViewTest::firstRunManualAndOfflineFailure()
     resetFirstRunSettings();
     QTemporaryDir directory;
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gz"))));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
                                  {QStringLiteral("firstRun"), true},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -719,7 +722,13 @@ void MapViewTest::firstRunManualAndOfflineFailure()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
+    auto *locate = sceneItem(window->contentItem(), "firstRunLocation");
+    QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
+    QVERIFY(window->property("firstRunLocating").toBool());
     tap(manual());
+    QVERIFY(!window->property("firstRunLocating").toBool());
+    source->report(QPointF(2.0, 48.0), 1);
+    QVERIFY(!window->property("firstRunNearby").toBool());
     QTRY_VERIFY(!downloads.error().isEmpty());
     auto *back = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
     QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
@@ -735,8 +744,11 @@ void MapViewTest::firstRunSkip()
     resetFirstRunSettings();
     QTemporaryDir directory;
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.gz"))));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
                                  {QStringLiteral("firstRun"), true},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -746,10 +758,17 @@ void MapViewTest::firstRunSkip()
     const auto skip = [window] { return sceneItem(window->contentItem(), QStringLiteral("firstRunSkip")); };
     QTRY_VERIFY(skip() && skip()->isVisible());
     auto *touch = QTest::createTouchDevice();
+    auto *locate = sceneItem(window->contentItem(), "firstRunLocation");
+    QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
+    QVERIFY(window->property("firstRunLocating").toBool());
     const auto point = sceneCenter(skip());
     QTest::touchEvent(window, touch).press(0, point, window);
     QTest::touchEvent(window, touch).release(0, point, window);
     QTRY_VERIFY(!window->property("firstRun").toBool());
+    QVERIFY(!window->property("firstRunLocating").toBool());
+    source->report(QPointF(2.0, 48.0), 1);
+    QVERIFY(!window->property("firstRun").toBool());
+    QVERIFY(!sceneItem(window->contentItem(), "skipFirstRunDownload"));
     QVERIFY(downloads.activity().isEmpty());
     QVERIFY(downloads.error().isEmpty());
 }
