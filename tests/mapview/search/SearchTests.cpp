@@ -522,6 +522,11 @@ void MapViewTest::opensCoordinateResultWithTouch()
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    const auto geoPoint = map->search()->coordinateLocation(QStringLiteral("geo:0,0?q=56.95,24.1(Test)"));
+    QVERIFY(geoPoint.isValid());
+    QCOMPARE(geoPoint.toPointF(), QPointF(24.1, 56.95));
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0?q=Riga")).isValid());
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0;u=bad")).isValid());
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
     waitForLayers(window);
