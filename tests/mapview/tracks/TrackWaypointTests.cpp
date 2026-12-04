@@ -6,8 +6,14 @@
 #include "map/MapView.h"
 #include "tracks/TrackRecorder.h"
 #include "tracks/Tracks.h"
+#include "offline-maps/MapDownloads.h"
+#include "places/LinkedGpxArchive.h"
 
 #include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -111,6 +117,148 @@ QVariantList trackWaypoints(const Tracks &tracks)
 {
     return tracks.overview(tracks.rowForFile(trackName)).value(QStringLiteral("waypoints")).toList();
 }
+}
+
+void MapViewTest::backsUpLinkedGpxMarkers()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto tracksPath = directory.filePath(QStringLiteral("tracks"));
+    const auto mapsPath = directory.filePath(QStringLiteral("maps"));
+    const auto markerPath = directory.filePath(QStringLiteral("markers.json"));
+    QVERIFY(QDir().mkpath(tracksPath));
+    QVERIFY(QDir().mkpath(mapsPath));
+    const auto path = QDir(tracksPath).filePath(trackName);
+    QVERIFY(writeFixture(path, source));
+    QString id;
+    {
+        Tracks tracks(tracksPath);
+        MapMarkers markers(markerPath, nullptr, &tracks);
+        MapDownloads downloads(mapsPath, {}, {});
+        connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
+        connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
+        connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
+        connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+        QVERIFY(markers.add(QStringLiteral("standalone"), QPointF(24.1, 56.9)));
+        QVERIFY(markers.setWaypointCategories(trackName, {QStringLiteral("Walk")}));
+        QCOMPARE(markers.activeMarkers().size(), 2);
+        id = markers.activeMarkers().last().id;
+        const auto backup = QDir(mapsPath).filePath(QStringLiteral("backup/") + trackName);
+        QVERIFY(QDir().mkpath(QFileInfo(backup).absolutePath()));
+        QVERIFY(writeFixture(backup, "collision"));
+        downloads.changeLocalMap(trackName, false, MapDownloads::Backup);
+        QVERIFY(!downloads.error().isEmpty());
+        QCOMPARE(markers.activeMarkers().last().id, id);
+        QVERIFY(QFile::remove(backup));
+        downloads.changeLocalMap(trackName, false, MapDownloads::Backup);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(markers.activeMarkers().size(), 1);
+        QVERIFY(markers.selectedWaypointCategories(trackName).isEmpty());
+        QVERIFY(writeFixture(path, source));
+        tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+        QCOMPARE(markers.activeMarkers().size(), 1);
+        QVERIFY(QFile::remove(path));
+        tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+    }
+    {
+        Tracks tracks(tracksPath);
+        MapMarkers markers(markerPath, nullptr, &tracks);
+        QCOMPARE(markers.activeMarkers().size(), 1);
+        MapDownloads downloads(mapsPath, {}, {});
+        connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
+        connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
+        connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
+        connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+        downloads.changeLocalMap(trackName, true, MapDownloads::Restore);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(markers.activeMarkers().size(), 2);
+        QCOMPARE(markers.activeMarkers().last().id, id);
+        QCOMPARE(markers.selectedWaypointCategories(trackName), QStringList{QStringLiteral("Walk")});
+    }
+    {
+        Tracks tracks(tracksPath);
+        MapMarkers markers(markerPath, nullptr, &tracks);
+        QCOMPARE(markers.activeMarkers().size(), 2);
+        QCOMPARE(markers.activeMarkers().last().id, id);
+        QVERIFY(markers.setPassed(1, true));
+        QCOMPARE(markers.rowCount(), 2);
+        QVERIFY(markers.canUndoMoveToHistory());
+        MapDownloads downloads(mapsPath, {}, {});
+        connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
+        connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
+        connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
+        connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+        downloads.changeLocalMap(trackName, false, MapDownloads::Backup);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(markers.rowCount(), 1);
+    }
+    {
+        Tracks tracks(tracksPath);
+        MapMarkers markers(markerPath, nullptr, &tracks);
+        QCOMPARE(markers.rowCount(), 1);
+        MapDownloads downloads(mapsPath, {}, {});
+        connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
+        connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
+        connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
+        connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
+        downloads.changeLocalMap(trackName, true, MapDownloads::Restore);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(markers.rowCount(), 2);
+        QVERIFY(markers.canUndoMoveToHistory());
+        QVERIFY(markers.undoMoveToHistory());
+        QCOMPARE(markers.activeMarkers().last().id, id);
+        const auto otherName = QStringLiteral("Other.gpx");
+        const auto otherPath = QDir(tracksPath).filePath(otherName);
+        QVERIFY(writeFixture(otherPath, source));
+        tracks.refreshDownloadedTrack(QUrl::fromLocalFile(otherPath));
+        QVERIFY(markers.setWaypointCategories(otherName, {QStringLiteral("Walk")}));
+        const auto otherId = markers.activeMarkers().last().id;
+        downloads.changeLocalMap(trackName, false, MapDownloads::Backup);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(markers.activeMarkers().size(), 2);
+        QCOMPARE(markers.activeMarkers().last().id, otherId);
+        downloads.changeLocalMap(trackName, true, MapDownloads::Restore);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(markers.activeMarkers().size(), 3);
+        QCOMPARE(markers.activeMarkers().at(1).id, id);
+        QCOMPARE(markers.activeMarkers().last().id, otherId);
+        // Simulate interruption after the rename, before the marker store commit.
+        const auto archivePath = QDir(mapsPath).filePath(QStringLiteral("backup/") + trackName);
+        QJsonObject before;
+        QVERIFY(LinkedGpxArchive::read(markerPath, &before));
+        QString operationError;
+        QVERIFY(LinkedGpxArchive::operate(markerPath, trackName, path, archivePath, 0, &operationError));
+        QJsonObject after;
+        QVERIFY(LinkedGpxArchive::read(markerPath, &after));
+        QVERIFY(QFile::rename(archivePath, path));
+        QVERIFY(LinkedGpxArchive::write(markerPath, QJsonDocument(before).toJson()));
+        const auto journal = markerPath + QStringLiteral(".gpx-journal");
+        QVERIFY(LinkedGpxArchive::write(journal, QJsonDocument(QJsonObject{
+            {QStringLiteral("source"), path}, {QStringLiteral("destination"), archivePath},
+            {QStringLiteral("hash"), QString::fromLatin1(LinkedGpxArchive::digest(path))},
+            {QStringLiteral("before"), before}, {QStringLiteral("after"), after}}).toJson()));
+        QVERIFY(QFile::rename(path, archivePath));
+        QVERIFY(LinkedGpxArchive::recover(markerPath));
+        markers.beginLocalOperationsRefresh();
+        tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+        markers.reloadAfterGpxMove();
+        QCOMPARE(markers.activeMarkers().size(), 2);
+        QCOMPARE(markers.activeMarkers().last().id, otherId);
+        downloads.changeLocalMap(trackName, true, MapDownloads::Restore);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(markers.activeMarkers().at(1).id, id);
+        downloads.changeLocalMap(trackName, false, MapDownloads::Backup);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        downloads.changeLocalMap(trackName, true, MapDownloads::Delete);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QVERIFY(markers.add(QStringLiteral("after delete"), QPointF(24.2, 56.9)));
+        QVERIFY(writeFixture(path, source));
+        tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+        QVERIFY(markers.selectedWaypointCategories(trackName).isEmpty());
+        QCOMPARE(markers.activeMarkers().size(), 3);
+        QCOMPARE(markers.activeMarkers().first().name, QStringLiteral("after delete"));
+        QCOMPARE(markers.activeMarkers().last().id, otherId);
+    }
 }
 
 void MapViewTest::editsSavedTrackWaypoints()

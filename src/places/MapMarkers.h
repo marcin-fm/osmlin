@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QColor>
 #include <QGeoCoordinate>
+#include <QJsonObject>
 #include <QMap>
 #include <QPointF>
 #include <QStringList>
@@ -77,6 +78,8 @@ public:
     Q_INVOKABLE bool setWaypointCategories(const QString &fileName, const QStringList &categories);
     Q_INVOKABLE QVariantList activeRouteChoices() const;
     QList<QPointF> selectedActiveLocations(const QList<int> &rows) const;
+    void reloadAfterGpxMove();
+    void beginLocalOperationsRefresh();
 
 signals:
     void errorChanged();
@@ -104,6 +107,7 @@ private:
 
     QString m_path;
     QString m_historyTransaction;
+    QJsonObject m_archivedTracks;
     QString m_error;
     Favorites *m_favorites;
     Tracks *m_tracks;
@@ -113,6 +117,7 @@ private:
     QList<Marker> m_lastHistoryMove;
     int m_lastHistoryPosition = 0;
     bool m_changingHistory = false;
+    bool m_refreshingLocalOperations = false;
     bool m_loadFailed = false;
     int m_favoriteGroupRevision = 0;
 };

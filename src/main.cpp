@@ -12,6 +12,7 @@
 #include "desktop/LaunchFile.h"
 #include "location/MapLocation.h"
 #include "places/MapMarkers.h"
+#include "places/LinkedGpxArchive.h"
 #include "media/MediaCapture.h"
 #include "media/MediaNotes.h"
 #include "routing/NavigationInfo.h"
@@ -396,6 +397,7 @@ int main(int argc, char **argv)
         mediaNotes.setFavorites(&favorites);
         RoutePlaces routePlaces(settings, profiles, favorites);
         SearchHistory searchHistory(dataDir.filePath(QStringLiteral("search-history.json")), &settings);
+        LinkedGpxArchive::recover(dataDir.filePath(QStringLiteral("markers.json")));
         Tracks tracks(dataDir.filePath(QStringLiteral("tracks")));
         QObject::connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
         QObject::connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
@@ -406,6 +408,8 @@ int main(int argc, char **argv)
         placeBackup.setSearchHistory(&searchHistory);
         placeBackup.setStyleDirectory(dataDir.filePath(QStringLiteral("rendering")));
         MapMarkers markers(dataDir.filePath(QStringLiteral("markers.json")), &favorites, &tracks);
+        QObject::connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
+        QObject::connect(&downloads, &MapDownloads::gpxMetadataChanged, &markers, &MapMarkers::reloadAfterGpxMove);
         MapLocation location;
         QDBusConnection::systemBus().connect(QStringLiteral("org.freedesktop.login1"),
             QStringLiteral("/org/freedesktop/login1"), QStringLiteral("org.freedesktop.login1.Manager"),
