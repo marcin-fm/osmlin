@@ -95,8 +95,9 @@ void RecordedVoiceTest::commandSequences()
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(d,n,s){return 'a.ogg';} function then(){return 'b.ogg';} "
-                      "function bear_left(s){return 'c.ogg';} function attention(t){return t==='STOP'?'a.ogg':'b.ogg';}"},
-        {"a.ogg", audio}, {"b.ogg", audio}, {"c.ogg", audio}})));
+                      "function bear_left(s){return 'c.ogg';} function attention(t){return t==='STOP'?'a.ogg':'b.ogg';} "
+                      "function speed_alarm(limit,speed){return ''+limit;}"},
+        {"a.ogg", audio}, {"b.ogg", audio}, {"c.ogg", audio}, {"31.ogg", audio}})));
     RecordedVoice voice(directory.path());
     const auto cmd = [](const QString &name, const QVariantList &args = {}) -> QVariant {
         return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
@@ -125,6 +126,12 @@ void RecordedVoiceTest::commandSequences()
     QVERIFY(!call({cmd("attention", {"UNKNOWN"})}));
     QVERIFY(!voice.dispatchCommands(QStringLiteral("recorded:en_0.voice.zip"), true, false,
                                     UnitFormatter::KilometersMeters, {cmd("attention", {"STOP"})}));
+    QVERIFY(call({cmd("speed_alarm", {31, 70.0 / 3.6})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 4, 10000);
+    QCOMPARE(started.last().at(0).toString(), QStringLiteral("31.ogg"));
+    const auto startedCount = started.size();
+    QVERIFY(!call({cmd("speed_alarm", {50, 70.0 / 3.6})}));
+    QCOMPARE(started.size(), startedCount);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(){return 'a'.repeat(4096);}"},
