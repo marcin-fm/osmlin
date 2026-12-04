@@ -49,6 +49,68 @@ static void resetFirstRunSettings()
     settings.sync();
 }
 
+void MapViewTest::firstRunWaitsForPositionUpdate()
+{
+    const auto fix = [](double lon, int seconds) {
+        return QGeoPositionInfo(QGeoCoordinate(48, lon), QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+    };
+    for (int scenario = 0; scenario < 5; ++scenario) {
+        resetFirstRunSettings();
+        QTemporaryDir directory;
+        MapDownloads downloads(directory.path());
+        auto *source = new TestPositionSource;
+        source->cached = fix(2, 1);
+        MapLocation location(source);
+        if (scenario == 0) {
+            QVERIFY(location.startUpdates());
+            QVERIFY(location.coordinate().isValid()); // Cached display remains available elsewhere.
+        } else if (scenario == 1) {
+            source->synchronous = fix(3, 2);
+        } else if (scenario == 2) {
+            location.beginSimulation();
+            location.setSimulatedFix(fix(4, 3));
+        } else if (scenario == 3) {
+            location.setEstimatedFix(fix(5, 4));
+        }
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                     {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                     {QStringLiteral("firstRun"), true},
+                                     {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *button = sceneItem(window->contentItem(), "firstRunLocation");
+        QTRY_VERIFY(button && button->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        if (scenario == 1) {
+            QTRY_VERIFY(!window->property("firstRunLocating").toBool());
+            QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
+        } else {
+            QVERIFY(window->property("firstRunLocating").toBool());
+            if (scenario == 4) {
+                auto *timer = window->findChild<QObject *>("firstRunLocationTimer");
+                QVERIFY(timer);
+                QVERIFY(QMetaObject::invokeMethod(timer, "triggered"));
+                QVERIFY(window->property("firstRunLocationTimedOut").toBool());
+                emit source->positionUpdated(fix(7, 5));
+                QVERIFY(!window->property("firstRunLocating").toBool());
+                QVERIFY(button->isVisible());
+                QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+                QVERIFY(window->property("firstRunLocating").toBool());
+            }
+            // Same timestamp as the existing device fix must still count as a callback.
+            emit source->positionUpdated(source->cached);
+            QTRY_VERIFY(!window->property("firstRunLocating").toBool());
+            QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
+        }
+        QSettings settings;
+        QCOMPARE(settings.value(QStringLiteral("firstRun/longitude")).toDouble(), scenario == 1 ? 3.0 : 2.0);
+    }
+    resetFirstRunSettings();
+}
+
 void MapViewTest::firstRunLocationDeniedAndRetry()
 {
     resetFirstRunSettings();
@@ -111,7 +173,7 @@ void MapViewTest::firstRunLocationDeniedAndRetry()
     QTRY_VERIFY(!window->property("firstRunNearby").toBool());
     QVERIFY(window->property("firstRun").toBool());
     downloads.setRegions({});
-    QVERIFY(QMetaObject::invokeMethod(window, "openFirstRunMaps", Q_ARG(QVariant, true)));
+    QVERIFY(QMetaObject::invokeMethod(window, "openFirstRunMaps", Q_ARG(QVariant, true), Q_ARG(QVariant, QVariant())));
     QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
     QVERIFY(!window->property("firstRunNearby").toBool());
     QTRY_COMPARE(downloads.rowCount(), 2);
@@ -122,7 +184,7 @@ void MapViewTest::firstRunLocationDeniedAndRetry()
                            QStringLiteral("France_europe"),
                            {{{x - 1000, y - 1000}, {x + 1000, y - 1000},
                              {x + 1000, y + 1000}, {x - 1000, y + 1000}}}}});
-    QVERIFY(QMetaObject::invokeMethod(window, "openFirstRunMaps", Q_ARG(QVariant, true)));
+    QVERIFY(QMetaObject::invokeMethod(window, "openFirstRunMaps", Q_ARG(QVariant, true), Q_ARG(QVariant, QVariant())));
     QTRY_VERIFY(window->property("firstRunNearby").toBool());
     auto *filter = sceneItem(window->contentItem(), "regionFilter");
     QTRY_VERIFY(filter && filter->isVisible());

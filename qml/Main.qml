@@ -2567,17 +2567,18 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         firstRunDialog.close()
     }
 
-    function openFirstRunMaps(useLocation) {
+    function openFirstRunMaps(useLocation, position) {
         firstRunLocating = false
         firstRunLocationTimer.stop()
         const wasNearby = firstRunNearby
-        firstRunNearby = useLocation && location && location.coordinate.isValid
+        const selectedPosition = position || (location ? location.coordinate : null)
+        firstRunNearby = useLocation && selectedPosition && selectedPosition.isValid
         if (firstRunNearby || !firstRunMapsVisited)
             firstRunNearbyFallback = false
         if (firstRunNearby) {
-            firstRunSettings.setValue("latitude", location.coordinate.latitude)
-            firstRunSettings.setValue("longitude", location.coordinate.longitude)
-            if (!downloads.selectNearbyStandardMaps(Qt.point(location.coordinate.longitude, location.coordinate.latitude))) {
+            firstRunSettings.setValue("latitude", selectedPosition.latitude)
+            firstRunSettings.setValue("longitude", selectedPosition.longitude)
+            if (!downloads.selectNearbyStandardMaps(Qt.point(selectedPosition.longitude, selectedPosition.latitude))) {
                 firstRunNearby = false
                 firstRunNearbyFallback = true
             }
@@ -2593,6 +2594,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
     Timer {
         id: firstRunLocationTimer
+        objectName: "firstRunLocationTimer"
         interval: 15000
         onTriggered: {
             root.firstRunLocating = false
@@ -2602,9 +2604,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
     Connections {
         target: root.location
-        function onFixChanged() {
-            if (root.firstRunLocating && root.location.coordinate.isValid)
-                root.openFirstRunMaps(true)
+        function onDevicePositionUpdated(coordinate) {
+            if (root.firstRunLocating)
+                root.openFirstRunMaps(true, coordinate)
         }
         function onUpdatesStopped() {
             if (root.firstRunLocating) {
@@ -2655,17 +2657,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 text: qsTr("Find maps near me")
                 enabled: root.location !== null && !root.firstRunLocating
                 onClicked: {
-                    if (root.location.coordinate.isValid) {
-                        root.openFirstRunMaps(true)
-                    } else {
-                        root.firstRunLocationTimedOut = false
-                        root.firstRunLocating = true
-                        if (!root.location.startUpdates()) {
-                            root.firstRunLocating = false
-                            root.firstRunLocationTimedOut = true
-                        } else if (root.firstRunLocating)
-                            firstRunLocationTimer.restart()
-                    }
+                    root.firstRunLocationTimedOut = false
+                    root.firstRunLocating = true
+                    if (!root.location.startUpdates()) {
+                        root.firstRunLocating = false
+                        root.firstRunLocationTimedOut = true
+                    } else if (root.firstRunLocating)
+                        firstRunLocationTimer.restart()
                 }
             }
             QQC.Button {
