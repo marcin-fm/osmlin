@@ -530,7 +530,9 @@ struct TrackAnalysis {
                     elevationSections.append(QVariant(elevations));
                     elevations.clear();
                 }
-                const bool timedSlope = completeChartTimes && sections.size() == 1
+                // Android's slope x-axis uses the analysis time span even if
+                // some individual point timestamps are missing.
+                const bool timedSlope = sections.size() == 1
                     && firstTime.isValid() && lastTime.isValid() && slopeInput.size() == section.size();
                 const auto slopes = slopeChart(slopeInput, timedSlope ? firstTime.toMSecsSinceEpoch() : 0,
                                                timedSlope ? firstTime.msecsTo(lastTime) : 0);

@@ -210,7 +210,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
       - [x] Include nonnegative time differences between fully timed general-track segments when gaps are included.
       - [x] Retain trailing untimed points at the preceding chart time for a single segment.
       - [x] Space slope samples uniformly over the recorded time span for fully timed single segments with continuous elevation.
-      - [ ] Match Android's separate slope time-span calculation and general-track gap and missing-timestamp behavior.
+      - [x] Apply slope time-span spacing to single segments with continuous elevation and some missing timestamps.
+      - [ ] Match Android's separate slope time-span calculation for general tracks and elevation gaps.
+      - [ ] Handle a timed point after a missing timestamp: Android subtracts zero, producing an epoch-scale delta; avoid presenting that as a plausible chart time.
     - [ ] Complete Android's combined elevation and slope chart alongside the existing metrics.
       - [x] Display elevation and slope together with independent scales and chart-to-map selection.
       - [x] Show both elevation and slope values at the selected chart position, indicating unavailable slope outside its coverage.
