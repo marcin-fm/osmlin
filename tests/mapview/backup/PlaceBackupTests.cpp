@@ -67,15 +67,27 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     Tracks tracks(directory.filePath("tracks"));
     PlaceBackup backup(favorites, tracks);
     backup.setRoutePlanner(&planner);
+    int reentrantCalls = 0;
+    bool reentrantRestoreSucceeded = false;
+    const auto nestedRoad = QJsonDocument::fromJson(R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"new","appModeKey":"car"}]})").object().value("items").toArray();
+    const auto connection = QObject::connect(&planner, &RoutePlanner::avoidedRoadsChanged, &planner, [&] {
+        ++reentrantCalls;
+        planner.removeAvoidedRoad(0);
+        QStringList nestedSkipped;
+        QString nestedError;
+        reentrantRestoreSucceeded = planner.restoreAvoidedRoads(nestedRoad, nestedSkipped, nestedError);
+    });
     QVERIFY2(backup.importSelected(QUrl::fromLocalFile(source), false, false, false, false, false, false, false, true), qPrintable(backup.error()));
+    QObject::disconnect(connection);
+    QCOMPARE(reentrantCalls, 1);
+    QVERIFY(!reentrantRestoreSucceeded);
     QVERIFY(backup.result().contains("custom"));
     QVERIFY(backup.result().contains("directional"));
     QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
     RoutePlanner::AvoidedRoadsPlan secondPlan;
     QStringList secondSkipped;
     QString secondError;
-    const auto newRoad = QJsonDocument::fromJson(R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"new","appModeKey":"car"}]})").object().value("items").toArray();
-    QVERIFY(planner.planAvoidedRoads(newRoad, secondSkipped, secondError, secondPlan));
+    QVERIFY(planner.planAvoidedRoads(nestedRoad, secondSkipped, secondError, secondPlan));
     const auto carKey = QStringLiteral("routing/avoidedRoads/car");
     QCOMPARE(secondPlan.originals.value(carKey), settings.value(carKey));
     QCOMPARE(secondPlan.updates.value(carKey).size(), 2);
@@ -119,6 +131,11 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     QVERIFY2(backup.importSelected(QUrl::fromLocalFile(source), true, false, false), qPrintable(backup.error()));
     QCOMPARE(favorites.rowCount(), 1);
     QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
+    QVERIFY(planner.restoreAvoidedRoads(nestedRoad, secondSkipped, secondError));
+    QCOMPARE(planner.avoidedRoadsForBackup().size(), 3);
+    RoutePlanner finalReopened;
+    finalReopened.setSettings(settings);
+    QCOMPARE(finalReopened.avoidedRoadsForBackup().size(), 3);
 }
 
 void MapViewTest::preservesBackupMetadata()

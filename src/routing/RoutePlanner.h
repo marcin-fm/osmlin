@@ -525,6 +525,7 @@ private:
     QFutureWatcher<std::optional<RouteProvider::Road>> m_roadLookup;
     bool m_roadLookupPending = false;
     bool m_discardRoadLookup = false;
+    bool m_changingAvoidedRoads = false;
     bool m_calculationInFlight = false;
     bool m_discardCalculation = false;
     bool m_recalculate = false;
