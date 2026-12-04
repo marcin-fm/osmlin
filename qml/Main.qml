@@ -2678,6 +2678,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 visible: root.storageLocation !== null
                 text: qsTr("Choose data storage")
                 onClicked: {
+                    root.firstRunLocating = false
+                    firstRunLocationTimer.stop()
                     root.firstRunStorageFromMaps = false
                     firstRunDialog.close()
                     root.pageStack.layers.push(storagePage)
@@ -2689,6 +2691,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 visible: root.placeBackup !== null
                 text: qsTr("Restore from file")
                 onClicked: {
+                    root.firstRunLocating = false
+                    firstRunLocationTimer.stop()
                     root.firstRunRestoring = true
                     firstRunDialog.close()
                     placeBackupDialog.open()
@@ -2700,6 +2704,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 visible: root.cloudBackup !== null
                 text: qsTr("Restore from OsmAnd Cloud")
                 onClicked: {
+                    root.firstRunLocating = false
+                    firstRunLocationTimer.stop()
                     root.firstRunRestoring = true
                     firstRunDialog.close()
                     root.pageStack.layers.push(cloudBackupPage)

@@ -205,8 +205,11 @@ void MapViewTest::firstRunRestoreNavigation()
     PlaceBackup backup(favorites, tracks);
     QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
     CloudBackup cloud(settings, QUrl("http://127.0.0.1:1/"));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
                                  {QStringLiteral("placeBackup"), QVariant::fromValue(&backup)},
                                  {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)},
                                  {QStringLiteral("firstRun"), true},
@@ -223,16 +226,29 @@ void MapViewTest::firstRunRestoreNavigation()
     };
     const auto file = [window] { return sceneItem(window->contentItem(), "firstRunRestoreFile"); };
     QTRY_VERIFY(file() && file()->isVisible());
+    auto *locate = sceneItem(window->contentItem(), "firstRunLocation");
+    QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
+    QVERIFY(window->property("firstRunLocating").toBool());
     tap(file());
     QTRY_VERIFY(window->property("firstRunRestoring").toBool());
+    QVERIFY(!window->property("firstRunLocating").toBool());
+    source->report(QPointF(2.0, 48.0), 1);
+    QVERIFY(window->property("firstRunRestoring").toBool());
+    QVERIFY(!sceneItem(window->contentItem(), "skipFirstRunDownload"));
     auto *dialog = window->findChild<QObject *>("placeBackupDialog");
     QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(file() && file()->isVisible());
     QVERIFY(window->property("firstRun").toBool());
+    locate = sceneItem(window->contentItem(), "firstRunLocation");
+    QVERIFY(locate && QMetaObject::invokeMethod(locate, "clicked"));
+    QVERIFY(window->property("firstRunLocating").toBool());
     auto *cloudButton = sceneItem(window->contentItem(), "firstRunRestoreCloud");
     QVERIFY(cloudButton && cloudButton->isVisible());
     tap(cloudButton);
     QTRY_VERIFY(window->property("firstRunRestoring").toBool());
+    QVERIFY(!window->property("firstRunLocating").toBool());
+    source->report(QPointF(3.0, 48.0), 2);
+    QVERIFY(!sceneItem(window->contentItem(), "skipFirstRunDownload"));
     auto *cloudPage = window->findChild<QObject *>("cloudBackupPage");
     QVERIFY(cloudPage && QMetaObject::invokeMethod(cloudPage, "closeRequested"));
     QTRY_VERIFY(file() && file()->isVisible());
