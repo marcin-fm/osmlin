@@ -1051,8 +1051,14 @@ Kirigami.ApplicationWindow {
         width: Math.min(280, parent ? parent.width * 0.8 : 280)
         onOpened: contentItem.forceActiveFocus()
         onClosed: choosingProfile = false
-        header: ColumnLayout {
-            spacing: 0
+        header: Rectangle {
+            id: drawerHeader
+            readonly property bool darkTheme: {
+                const bg = Kirigami.Theme.backgroundColor
+                return 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.5
+            }
+            color: darkTheme ? "#1f2c41" : "#deebff"
+            implicitHeight: drawerHeaderLayout.implicitHeight
             readonly property var activeProfile: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)
             function subtitleForProfile(profile) {
                 if (!profile)
@@ -1073,7 +1079,16 @@ Kirigami.ApplicationWindow {
                 const routing = map.routePlanner.profiles.find(entry => entry.id === profileId)
                 return routing ? qsTr("Type: %1").arg(routing.name) : ""
             }
+            ColumnLayout {
+            id: drawerHeaderLayout
+            anchors.left: parent.left
+            anchors.right: parent.right
+            spacing: 0
             QQC.ItemDelegate {
+                id: drawerProfileSwitch
+                background: Rectangle {
+                    color: drawerProfileSwitch.down ? Qt.rgba(0.5, 0.5, 0.5, 0.15) : "transparent"
+                }
                 objectName: "drawerProfileSwitch"
                 Layout.fillWidth: true
                 enabled: !root.globalDrawer.isMenu && root.profiles !== null
@@ -1087,6 +1102,7 @@ Kirigami.ApplicationWindow {
                         Layout.preferredWidth: 40
                         Layout.preferredHeight: 40
                         source: root.globalDrawer.titleIcon
+                        isMask: true
                         color: root.globalDrawer.header.activeProfile?.color ?? Kirigami.Theme.textColor
                     }
                     ColumnLayout {
@@ -1117,10 +1133,19 @@ Kirigami.ApplicationWindow {
                 }
             }
             QQC.ItemDelegate {
+                id: drawerConfigure
+                background: Rectangle {
+                    color: drawerConfigure.down ? Qt.rgba(0.5, 0.5, 0.5, 0.15) : "transparent"
+                }
                 objectName: "drawerConfigureProfile"
                 Layout.fillWidth: true
                 visible: !root.globalDrawer.isMenu && root.profiles !== null
                 text: qsTr("Configure profile")
+                contentItem: QQC.Label {
+                    text: drawerConfigure.text
+                    color: drawerHeader.darkTheme ? "#e68c14" : "#237bff"
+                    verticalAlignment: Text.AlignVCenter
+                }
                 leftPadding: 68
                 rightPadding: 12
                 Accessible.name: text
@@ -1133,7 +1158,8 @@ Kirigami.ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 2
                 visible: !root.globalDrawer.isMenu && root.profiles !== null
-                color: parent.activeProfile?.color ?? Kirigami.Theme.highlightColor
+                color: drawerHeader.activeProfile?.color ?? Kirigami.Theme.highlightColor
+            }
             }
         }
         topContent: [
