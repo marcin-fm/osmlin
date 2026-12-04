@@ -869,6 +869,11 @@ void MapViewTest::activatesAndroidPluginRasterSources()
         {"map_sources.json", QByteArrayLiteral("{invalid")},
         {"rendering/valley.render.xml", valleyStyle}})));
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(invalidList)));
+    const auto oversizedList = directory.filePath(QStringLiteral("oversized-list.osf"));
+    QVERIFY(writeBytes(oversizedList, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"map_sources.json", QByteArray(8 * 1024 * 1024 + 1, ' ')},
+        {"rendering/valley.render.xml", valleyStyle}})));
+    QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(oversizedList)));
     QVERIFY(restored.setStylePluginEnabled(plugin, true));
     QVERIFY(sources.provider(pluginDatabase));
     QVERIFY(restored.setStylePluginEnabled(plugin, false));
