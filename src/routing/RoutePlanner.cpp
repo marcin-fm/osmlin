@@ -386,7 +386,7 @@ QString RoutePlanner::onlineRoutingInstance() const
 
 void RoutePlanner::setOnlineRoutingInstance(const QString &id)
 {
-    if (m_guiding || !m_settings || (!id.isEmpty() && !onlineRoutingInstances().contains(id)) || id == onlineRoutingInstance())
+    if (m_guiding || m_guidancePaused || !m_settings || (!id.isEmpty() && !onlineRoutingInstances().contains(id)) || id == onlineRoutingInstance())
         return;
     m_settings->setValue(QStringLiteral("routing/onlineSelected/") + routingProvider() + u'/' + m_profile, id);
     emit routingOptionsChanged();
@@ -396,7 +396,7 @@ void RoutePlanner::setOnlineRoutingInstance(const QString &id)
 
 void RoutePlanner::addOnlineRoutingInstance()
 {
-    if (m_guiding || !m_settings || routingProvider() == QLatin1String("offline"))
+    if (m_guiding || m_guidancePaused || !m_settings || routingProvider() == QLatin1String("offline"))
         return;
     auto ids = onlineRoutingInstances();
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -418,7 +418,7 @@ QString RoutePlanner::onlineRoutingNameForInstance(const QString &id) const
 void RoutePlanner::setOnlineRoutingInstanceName(const QString &name)
 {
     const auto id = onlineRoutingInstance();
-    if (m_guiding || !m_settings || id.isEmpty() || name.trimmed().isEmpty())
+    if (m_guiding || m_guidancePaused || !m_settings || id.isEmpty() || name.trimmed().isEmpty())
         return;
     m_settings->setValue(QStringLiteral("routing/onlineInstances/") + id + QStringLiteral("/Name"), name.trimmed());
     emit routingOptionsChanged();
@@ -427,7 +427,7 @@ void RoutePlanner::setOnlineRoutingInstanceName(const QString &name)
 void RoutePlanner::removeOnlineRoutingInstance()
 {
     const auto id = onlineRoutingInstance();
-    if (m_guiding || !m_settings || id.isEmpty())
+    if (m_guiding || m_guidancePaused || !m_settings || id.isEmpty())
         return;
     auto ids = onlineRoutingInstances();
     ids.removeAll(id);

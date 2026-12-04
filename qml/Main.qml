@@ -3855,7 +3855,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     QQC.ComboBox {
                         objectName: "onlineRoutingInstance"
                         visible: map.routePlanner.routingProvider !== "offline" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         Layout.fillWidth: true
                         model: {
                             // Refer to the current name so renaming refreshes the labels.
@@ -3869,14 +3869,14 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     QQC.Button {
                         objectName: "addOnlineRoutingInstance"
                         visible: map.routePlanner.routingProvider !== "offline" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         text: qsTr("Add routing provider configuration")
                         onClicked: map.routePlanner.addOnlineRoutingInstance()
                     }
                     QQC.TextField {
                         objectName: "onlineRoutingInstanceName"
                         visible: map.routePlanner.routingProvider !== "offline" && map.routePlanner.onlineRoutingInstance !== "" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         Layout.fillWidth: true
                         placeholderText: qsTr("Configuration name")
                         text: map.routePlanner.onlineRoutingInstanceName
@@ -3884,7 +3884,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     }
                     QQC.Button {
                         visible: map.routePlanner.routingProvider !== "offline" && map.routePlanner.onlineRoutingInstance !== "" && !map.routePlanner.publicTransport && !map.routePlanner.followingTrack
-                        enabled: !map.routePlanner.guiding
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                         text: qsTr("Remove routing provider configuration")
                         onClicked: map.routePlanner.removeOnlineRoutingInstance()
                     }

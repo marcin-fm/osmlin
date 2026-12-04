@@ -130,6 +130,7 @@ void MapViewTest::onlineRoutingProvider()
     QTRY_VERIFY(add && add->isVisible());
     tap(add);
     QTRY_VERIFY(!uiPlanner->onlineRoutingInstance().isEmpty());
+    const auto instanceId = uiPlanner->onlineRoutingInstance();
     auto *name = sceneItem(window->contentItem(), QStringLiteral("onlineRoutingInstanceName"));
     QVERIFY(name && name->isVisible());
     saveScreenshot(window, QStringLiteral("phone-online-routing-configuration.png"));
@@ -178,6 +179,11 @@ void MapViewTest::onlineRoutingProvider()
     QVERIFY(uiPlanner->guidancePaused());
     const auto saved = settings.value(QStringLiteral("navigation/activeRoute"));
     const auto pausedPoints = uiPlanner->points();
+    const auto pausedInstances = uiPlanner->onlineRoutingInstances();
+    uiPlanner->setOnlineRoutingInstance(instanceId);
+    uiPlanner->addOnlineRoutingInstance();
+    QCOMPARE(uiPlanner->onlineRoutingInstance(), QString());
+    QCOMPARE(uiPlanner->onlineRoutingInstances(), pausedInstances);
     uiPlanner->setRouteAlternativeIndex(0);
     QCOMPARE(uiPlanner->routeAlternativeIndex(), 1);
     QCOMPARE(uiPlanner->points(), pausedPoints);
@@ -191,6 +197,21 @@ void MapViewTest::onlineRoutingProvider()
     QCOMPARE(uiPlanner->onlineRoutingVehicle(), originalVehicle);
     QVERIFY(uiPlanner->guidancePaused());
     QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")), saved);
+    RoutePlanner configured;
+    settings.setValue(QStringLiteral("routing/onlineSelected/osrm/car"), instanceId);
+    configured.setSettings(settings);
+    QCOMPARE(configured.onlineRoutingInstance(), instanceId);
+    const auto instanceName = configured.onlineRoutingInstanceName();
+    configured.m_guidancePaused = true;
+    configured.setOnlineRoutingInstanceName(QStringLiteral("Changed"));
+    configured.removeOnlineRoutingInstance();
+    QCOMPARE(configured.onlineRoutingInstance(), instanceId);
+    QCOMPARE(configured.onlineRoutingInstanceName(), instanceName);
+    QCOMPARE(configured.onlineRoutingInstances(), pausedInstances);
+    configured.m_guidancePaused = false;
+    configured.removeOnlineRoutingInstance();
+    QVERIFY(configured.onlineRoutingInstance().isEmpty());
+    QVERIFY(!configured.onlineRoutingInstances().contains(instanceId));
 }
 
 void MapViewTest::onlineRoutingEngines()
