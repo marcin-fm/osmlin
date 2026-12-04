@@ -2846,6 +2846,25 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     restored.updatePosition(fixAt(path.constLast(), 90));
     QVERIFY(!restored.guiding());
     QCOMPARE(restored.guidance(), QStringLiteral("You have arrived."));
+
+    QSettings replacementSettings(directory.filePath(QStringLiteral("replacement.ini")), QSettings::IniFormat);
+    RoutePlanner replacement;
+    replacement.setSettings(replacementSettings);
+    QVERIFY(replacement.followTrack({document}, {}));
+    QTRY_COMPARE(replacement.state(), RoutePlanner::Ready);
+    replacement.startGuidance();
+    for (int index = 0; index < 9; ++index)
+        replacement.updatePosition(fixAt(path.at(index), 90));
+    QVERIFY(replacement.guiding());
+    QVERIFY(replacement.m_trackRemaining > 0);
+    QVERIFY(replacement.quickActionPoint(path.constFirst(), 0));
+    QTRY_COMPARE(replacement.state(), RoutePlanner::Ready);
+    QVERIFY(replacement.guiding());
+    QCOMPARE(replacement.points().constFirst(), path.constFirst());
+    QCOMPARE(replacement.points().constLast(), path.constLast());
+    QCoreApplication::processEvents();
+    QVERIFY(!replacement.arrivalPending());
+    QVERIFY(replacement.guiding());
 }
 
 void MapViewTest::joinsSavedGpxRouteAhead()

@@ -92,6 +92,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show transfer counts and available service intervals.
     - [x] Open an individual leg on the map and return to the same itinerary.
   - [ ] Fill remaining GPX-following options, including route joining, segment gaps and waypoint behavior.
+    - [x] Honor an explicitly replaced GPX start without constraining it to previous navigation progress.
     - [x] Route a changed destination's final GPX connector offline when road connections are enabled, with straight-line fallback.
     - [x] Reject invalid or unusable track selections without discarding the active route or guidance.
     - [x] Choose the original track or a recalculated route when reversing an attached route.
