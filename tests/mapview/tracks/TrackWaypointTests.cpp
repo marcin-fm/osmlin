@@ -9,6 +9,7 @@
 #include "offline-maps/MapDownloads.h"
 #include "places/LinkedGpxArchive.h"
 
+#include <QAccessible>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
@@ -628,6 +629,17 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
         QTest::keyClick(window, key);
     auto *save = sceneItem(window->contentItem(), QStringLiteral("saveTrackWaypoint"));
     QVERIFY(save && save->isVisible());
+    auto *color = sceneItem(window->contentItem(), QStringLiteral("trackWaypointColor"));
+    QVERIFY(color);
+    QVERIFY(color->setProperty("text", QStringLiteral("invalid-color")));
+    tap(sceneCenter(save));
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("trackWaypointError"));
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), recorder.error());
+    QVERIFY(color->setProperty("text", QString()));
     tap(sceneCenter(save));
     QTRY_COMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
                  QStringLiteral("edited bridge"));
