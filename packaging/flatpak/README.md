@@ -36,12 +36,13 @@ across releases so existing installations continue to trust updates. If the
 environment restricts deployment branches, allow `phase2.5/flatpak`.
 
 Pushes and pull requests do not start Flatpak builds. To publish an update,
-open **Actions → Flatpak → Run workflow** and select `phase2.5/flatpak`.
-GitHub shows this button once the workflow is on the default branch. The
-publishing job runs only on `phase2.5/flatpak` and only after both architecture
-smoke tests pass. Each deployment includes both builds, signed repository
-metadata, and AppStream catalogs for software centers. The `.flatpakref` and
-`.flatpakrepo` links stay the same between deployments.
+fast-forward `phase2.5/flatpak` to the intended `master` commit and push that
+branch. Then open **Actions → Flatpak → Run workflow** and select
+`phase2.5/flatpak`. The workflow builds the selected branch, and the publishing
+job runs only on that branch and only after both architecture smoke tests
+pass. Each deployment includes both builds, signed repository metadata, and
+AppStream catalogs for software centers. The `.flatpakref` and `.flatpakrepo`
+links stay the same between deployments.
 
 ## Install a standalone CI bundle for testing
 
