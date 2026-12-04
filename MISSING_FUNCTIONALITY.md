@@ -68,6 +68,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Suppress periodic continue prompts when the next maneuver distance is invalid or nonpositive.
     - [x] Include enabled exit references in periodic continue prompts, with fallback for unsupported recorded exits.
     - [x] Include available next-maneuver street names in periodic text reminders when street speech is enabled.
+    - [x] Include available next-maneuver street names in ordinary continue text when street speech is enabled.
     - [x] Recover speeding warnings after a backward position-fix clock change with a fresh warning delay.
     - [x] Rebase the off-route warning cooldown after a backward position-fix clock change.
     - [x] Rebase hazard and traffic-calming warning cooldowns after a backward position-fix clock change.

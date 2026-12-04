@@ -2732,7 +2732,7 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
         message = tr("Continue for %1.").arg(distance);
         if (step && speakExitNumbers() && !step->exitRef.isEmpty())
             message = tr("Continue for %1. Then %2.").arg(distance, spokenInstruction(step));
-        else if (periodic && step && speakStreetNames()) {
+        else if (step && speakStreetNames()) {
             const auto street = RouteAnnouncements::spokenStreet(step->streetRef, step->streetName, QLocale().name());
             if (!street.isEmpty())
                 message = tr("Continue for %1 toward %2.").arg(distance, street);
