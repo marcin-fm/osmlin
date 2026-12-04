@@ -23,6 +23,10 @@ Kirigami.ScrollablePage {
     property string axis: "distance"
     property var selected: null
     property bool selectedSlope: false
+    onAnalysisChanged: {
+        selected = null
+        selectedSlope = false
+    }
     readonly property var sections: {
         const source = analysis[metric] ?? []
         if (axis !== "timestamp")

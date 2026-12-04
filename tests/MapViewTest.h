@@ -239,6 +239,7 @@ private slots:
     void selectsTrackChartPointWithTouch();
     void selectsCombinedSlopeOnlyWithTouch();
     void routeElevationChartAndMissingData();
+    void clearsLiveRouteChartSelection();
     void followsLocationWithTouch();
     void filtersSpeedsForAutoZoom();
     void autoZoomsWhileFollowing();
