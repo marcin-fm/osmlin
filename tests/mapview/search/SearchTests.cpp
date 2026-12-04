@@ -739,6 +739,14 @@ void MapViewTest::showsPoiNamesWithTouch()
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("en: Eiffel Tower"));
     QTest::touchEvent(window, touch).release(0, point, window);
     QVERIFY(item("poiNames")->property("checked").toBool());
+    auto *copyName = item("copyPoiName-en");
+    QTRY_VERIFY(copyName && copyName->isVisible());
+    revealControl(copyName);
+    QGuiApplication::clipboard()->clear();
+    copyName->forceActiveFocus();
+    QTRY_VERIFY(copyName->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("en: Eiffel Tower"));
     const auto *namesAccessible = QAccessible::queryAccessibleInterface(item("poiNames"));
     QVERIFY(namesAccessible);
     QCOMPARE(namesAccessible->role(), QAccessible::Button);
@@ -751,6 +759,7 @@ void MapViewTest::showsPoiNamesWithTouch()
     QTRY_VERIFY(item("poiAlternateName-sr") && item("poiAlternateName-sr")->isVisible());
     QCOMPARE(item("poiAlternateName-sr")->property("text").toString(), QString::fromUtf8("sr: Ајфелов торањ"));
     revealControl(item("poiAlternateName-sr"));
+    QTest::qWait(300);
     saveScreenshot(window, QStringLiteral("phone-poi-alternate-names.png"));
     QGuiApplication::clipboard()->clear();
     point = sceneCenter(item("poiAlternateName-sr"));
@@ -758,6 +767,14 @@ void MapViewTest::showsPoiNamesWithTouch()
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QString::fromUtf8("sr: Ајфелов торањ"));
     QTest::touchEvent(window, touch).release(0, point, window);
     QVERIFY(item("poiAlternateNames")->property("checked").toBool());
+    auto *copyAlternate = item("copyPoiAlternateName-sr");
+    QTRY_VERIFY(copyAlternate && copyAlternate->isVisible());
+    revealControl(copyAlternate);
+    QGuiApplication::clipboard()->clear();
+    copyAlternate->forceActiveFocus();
+    QTRY_VERIFY(copyAlternate->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QString::fromUtf8("sr: Ајфелов торањ"));
     const auto *alternateAccessible = QAccessible::queryAccessibleInterface(item("poiAlternateNames"));
     QVERIFY(alternateAccessible);
     QCOMPARE(alternateAccessible->role(), QAccessible::Button);

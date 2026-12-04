@@ -321,15 +321,24 @@ QQC.Pane {
                         width: parent.width
                         Repeater {
                             model: namesButton.checked ? namesGroup.keys : []
-                            delegate: QQC.Label {
-                                id: nameLabel
+                            delegate: RowLayout {
                                 required property string modelData
-                                objectName: (namesGroup.modelData.title === qsTr("Names") ? "poiName-" : "poiAlternateName-") + modelData
                                 width: namesColumn.width
-                                text: (modelData || qsTr("Local")) + ": " + namesGroup.modelData.entries[modelData]
-                                wrapMode: Text.Wrap
-                                TapHandler {
-                                    onLongPressed: panel.copyRequested(nameLabel.text)
+                                QQC.Label {
+                                    id: nameLabel
+                                    objectName: (namesGroup.modelData.title === qsTr("Names") ? "poiName-" : "poiAlternateName-") + modelData
+                                    Layout.fillWidth: true
+                                    text: (modelData || qsTr("Local")) + ": " + namesGroup.modelData.entries[modelData]
+                                    wrapMode: Text.Wrap
+                                    TapHandler {
+                                        onLongPressed: panel.copyRequested(nameLabel.text)
+                                    }
+                                }
+                                QQC.Button {
+                                    objectName: (namesGroup.modelData.title === qsTr("Names") ? "copyPoiName-" : "copyPoiAlternateName-") + modelData
+                                    text: qsTr("Copy")
+                                    Accessible.name: qsTr("Copy %1").arg(nameLabel.text)
+                                    onClicked: panel.copyRequested(nameLabel.text)
                                 }
                             }
                         }
