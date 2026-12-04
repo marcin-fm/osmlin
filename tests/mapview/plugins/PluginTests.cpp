@@ -1500,7 +1500,8 @@ void MapViewTest::downloadsPluginFeedGpx()
             const auto request = socket->readLine();
             socket->readAll();
             const auto feed = QByteArrayLiteral(R"({"tracks":[{"file":"walk.gpx","title":"Walk","url":"http://127.0.0.1:)")
-                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/walk.gpx"}]})");
+                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/walk.gpx","hidden":"false"},{"file":"hidden.gpx","title":"Hidden","url":"http://127.0.0.1:)")
+                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/hidden.gpx","hidden":"TRUE"}]})");
             const auto body = request.startsWith("GET /index.json ")
                 ? (badFeed ? QByteArrayLiteral("invalid") : feed) : payload;
             socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
@@ -1511,7 +1512,7 @@ void MapViewTest::downloadsPluginFeedGpx()
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.gpx","name":{"":"Tracks"},"regionsJson":[)"
         R"({"path":"walks","name":{"":"Walks"},"type":"gpx","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
-        R"("format":"json","items-path":"tracks","mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url"}}}]}]})")
+        R"("format":"json","items-path":"tracks","mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url","isHidden":"@hidden"}}}]}]})")
         .arg(server.serverPort()).toUtf8();
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
@@ -1530,6 +1531,10 @@ void MapViewTest::downloadsPluginFeedGpx()
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.gpx/walks/walk.gpx"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
     QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    const auto hidden = QStringLiteral("plugin-%1-hidden.gpx").arg(QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayLiteral("plugin:example.gpx/walks/hidden.gpx"),
+                                 QCryptographicHash::Sha256).toHex().left(24)));
+    QVERIFY(downloads.itemDetails(hidden).isEmpty());
     downloads.download(name);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));

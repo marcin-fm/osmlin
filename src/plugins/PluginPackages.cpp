@@ -56,6 +56,12 @@ qint64 androidLong(const QJsonValue &value)
     return value.toInteger();
 }
 
+bool androidBoolean(const QJsonValue &value)
+{
+    return value.isBool() ? value.toBool()
+        : value.isString() && value.toString().compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
+}
+
 bool copyFile(QFile &source, QIODevice &destination)
 {
     const auto expected = source.size();
@@ -194,7 +200,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
         for (const auto &key : {QStringLiteral("items"), QStringLiteral("dynamic-items")}) {
             for (const auto &entryValue : region.value(key).toArray()) {
                 const auto item = entryValue.toObject();
-                if (item.value(QStringLiteral("isHidden")).toBool())
+                if (androidBoolean(item.value(QStringLiteral("isHidden"))))
                     continue;
                 const auto type = types.constFind(item.value(QStringLiteral("type")).toString(
                     region.value(QStringLiteral("type")).toString()));
