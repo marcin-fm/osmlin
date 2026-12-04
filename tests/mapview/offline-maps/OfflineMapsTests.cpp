@@ -547,7 +547,7 @@ void MapViewTest::firstRunManualNavigationCancelsNearby()
         QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
     const auto old = qgetenv("OSMLIN_REGIONS_FILE");
     const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
-    for (int scenario = 0; scenario < 2; ++scenario) {
+    for (int scenario = 0; scenario < 4; ++scenario) {
         resetFirstRunSettings();
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -579,26 +579,45 @@ void MapViewTest::firstRunManualNavigationCancelsNearby()
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
         waitForLayers(window);
-        auto *target = sceneItem(window->contentItem(), scenario == 0 ? "localMapsTab" : "offlineMapRow");
+        const char *targetName = scenario == 0 ? "localMapsTab" : scenario == 1 ? "offlineMapRow"
+            : scenario == 2 ? "regionFilter" : "offlineMapType";
+        auto *target = sceneItem(window->contentItem(), targetName);
         QTRY_VERIFY(target && target->isVisible());
         revealControl(target);
         auto *touch = QTest::createTouchDevice();
         const auto point = sceneCenter(target);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
+        if (scenario == 2)
+            QTest::keyClick(window, Qt::Key_M);
+        if (scenario == 3) {
+            auto *option = sceneItem(window->contentItem(), "offlineMapType1");
+            QTRY_VERIFY(option && option->isVisible());
+            const auto optionPoint = sceneCenter(option);
+            QTest::touchEvent(window, touch).press(0, optionPoint, window);
+            QTest::touchEvent(window, touch).release(0, optionPoint, window);
+        }
         QTRY_VERIFY(!window->property("firstRunNearbyFallback").toBool());
         settings.sync();
         QVERIFY(!settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
         if (scenario == 0)
             QCOMPARE(downloads.view(), MapDownloads::LocalMaps);
-        else
+        else if (scenario == 1)
             QCOMPARE(downloads.browsePath(), QStringList{QStringLiteral("manual")});
+        else if (scenario == 2)
+            QCOMPARE(downloads.filter(), QStringLiteral("m"));
+        else
+            QCOMPARE(downloads.catalogType(), 1);
         downloads.downloadRegionBoundaries();
         QTRY_VERIFY_WITH_TIMEOUT(downloads.regionBoundariesAvailable(), 30000);
         QVERIFY(!window->property("firstRunNearby").toBool());
         QVERIFY(!window->property("firstRunNearbyFallback").toBool());
         if (scenario == 0)
             QCOMPARE(downloads.view(), MapDownloads::LocalMaps);
+        else if (scenario == 2)
+            QCOMPARE(downloads.filter(), QStringLiteral("m"));
+        else if (scenario == 3)
+            QCOMPARE(downloads.catalogType(), 1);
         saveScreenshot(window, QStringLiteral("phone-nearby-manual-%1.png").arg(scenario));
     }
     if (wasSet)
