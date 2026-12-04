@@ -382,6 +382,14 @@ void MapViewTest::deletesFavoriteGroupsWithTouch()
     auto *name = sceneItem(window->contentItem(), QStringLiteral("favoriteGroupName"));
     QVERIFY(name && name->isVisible());
     tap("favoriteGroupName");
+    QVERIFY(name->setProperty("text", personal));
+    tap("saveFavoriteGroup");
+    auto *groupError = sceneItem(window->contentItem(), QStringLiteral("favoriteGroupError"));
+    QTRY_VERIFY(groupError && groupError->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(groupError);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), favorites.error());
     QVERIFY(name->setProperty("text", QStringLiteral("Renamed walks")));
     QVERIFY(QFile::rename(markersPath, markersPath + QStringLiteral(".saved")));
     QVERIFY(QDir().mkdir(markersPath));

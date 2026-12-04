@@ -342,10 +342,13 @@ Kirigami.ScrollablePage {
                 text: qsTr("Show on map")
             }
             Kirigami.InlineMessage {
+                objectName: "favoriteGroupError"
                 Layout.fillWidth: true
                 visible: text.length > 0
                 type: Kirigami.MessageType.Error
                 text: page.favorites.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             RowLayout {
                 Layout.fillWidth: true
