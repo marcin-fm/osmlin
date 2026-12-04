@@ -17,6 +17,7 @@ QQC.Dialog {
     readonly property real maximumWidth: Kirigami.Units.gridUnit * 24
     property string selectedContributorId: ""
     property string selectedContributorLabel: ""
+    property bool contributorUnresolved: false
     width: Math.min((QQC.Overlay.overlay?.width ?? maximumWidth) - 2 * Kirigami.Units.largeSpacing,
                     maximumWidth)
     height: Math.min(implicitHeight, (QQC.Overlay.overlay?.height ?? implicitHeight)
@@ -39,6 +40,7 @@ QQC.Dialog {
         selectedContributorId = layer?.contributor ?? ""
         selectedContributorLabel = layer?.contributorLabel ?? ""
         contributor.text = selectedContributorLabel || selectedContributorId
+        contributorUnresolved = false
         filterError.visible = false
     }
     onClosed: {
@@ -242,6 +244,7 @@ QQC.Dialog {
             Layout.fillWidth: true
             maximumLength: 128
             onTextEdited: {
+                dialog.contributorUnresolved = false
                 dialog.selectedContributorId = ""
                 dialog.selectedContributorLabel = ""
                 lookupDelay.stop()
@@ -269,6 +272,7 @@ QQC.Dialog {
                 dialog.selectedContributorId = dialog.layer.contributorLookupId
                 dialog.selectedContributorLabel = dialog.layer.contributorLookupLabel
                 contributor.text = dialog.selectedContributorLabel
+                dialog.contributorUnresolved = false
                 dialog.layer.cancelContributorLookup()
             }
         }
@@ -278,6 +282,13 @@ QQC.Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: dialog.layer?.contributorLookupError ?? ""
+        }
+        QQC.Label {
+            objectName: "panoramaxContributorUnresolved"
+            visible: dialog.panoramax && dialog.contributorUnresolved
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Choose a contributor from the search results before applying.")
         }
         QQC.Label {
             id: filterError
@@ -293,6 +304,12 @@ QQC.Dialog {
             enabled: dialog.layer !== null
             onClicked: {
                 lookupDelay.stop()
+                if (dialog.panoramax && contributor.text.trim()
+                        && (!dialog.selectedContributorId
+                            || contributor.text.trim() !== (dialog.selectedContributorLabel || dialog.selectedContributorId).trim())) {
+                    dialog.contributorUnresolved = true
+                    return
+                }
                 const from = dialog.toDate(fromDate.text)
                 const through = dialog.toDate(throughDate.text)
                 if ((!from && fromDate.text) || (!through && throughDate.text)
@@ -300,9 +317,9 @@ QQC.Dialog {
                     filterError.visible = true
                     return
                 }
-                if (dialog.panoramax && !dialog.layer.contributorLookupError && !dialog.layer.contributorLookupLoading)
-                    dialog.layer.setContributorWithLabel(dialog.selectedContributorId || contributor.text,
-                                                         dialog.selectedContributorLabel)
+                if (dialog.panoramax)
+                    dialog.layer.setContributorWithLabel(contributor.text.trim() ? dialog.selectedContributorId : "",
+                                                         contributor.text.trim() ? dialog.selectedContributorLabel : "")
                 dialog.close()
             }
         }
@@ -318,6 +335,7 @@ QQC.Dialog {
                 contributor.text = ""
                 dialog.selectedContributorId = ""
                 dialog.selectedContributorLabel = ""
+                dialog.contributorUnresolved = false
                 if (dialog.panoramax)
                     dialog.layer.cancelContributorLookup()
                 filterError.visible = false
