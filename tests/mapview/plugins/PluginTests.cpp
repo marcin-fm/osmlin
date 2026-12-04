@@ -1,5 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 #include <OsmAndCore/Data/Amenity.h>
+#include <OsmAndCore/Map/OnlineRasterMapLayerProvider.h>
 #include <gdal_priv.h>
 #include <ogr_spatialref.h>
 
@@ -1075,7 +1076,7 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     const auto raster = QByteArray(
         R"({"items":[{"name":"Unsupported database","sql":true},)"
         R"({"name":"Online database","sql":true,"url":"http://127.0.0.1:PORT/{0}/{1}/{2}.png","minZoom":2,"maxZoom":17,"inversiveZoom":true},)"
-        R"({"name":"Valley","url":"https://example.net/{0}/{1}/{2}.png","minZoom":3,"maxZoom":17,"tileSize":256},)"
+        R"({"name":"Valley","url":"https://example.net/{0}/{1}/{2}.png","minZoom":3,"maxZoom":17,"tileSize":256,"timesupported":true,"expire":3600001},)"
         R"({"name":"Invalid","url":"file:///bad"}]})").replace("PORT", QByteArray::number(server.serverPort()));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
         {"map_sources.json", raster}, {"rendering/valley.render.xml", valleyStyle}})));
@@ -1099,6 +1100,7 @@ void MapViewTest::activatesAndroidPluginRasterSources()
         QVERIFY2(packages.setStylePluginEnabled(plugin, true), qPrintable(packages.error()));
         QCOMPARE(sources.rowCount(), 4);
         QVERIFY(sources.provider(pluginValley));
+        QCOMPARE(sources.provider(pluginValley)->_tileSource->expirationTimeMillis, 3600001L);
         QVERIFY(sources.provider(pluginContours));
         QVERIFY(sources.provider(pluginDatabase));
         QVERIFY(sources.provider(pluginValley) != sources.provider(valley));
@@ -1120,6 +1122,7 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     restored.restoreEnabledStyles(*map, settings, &sources);
     QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
     QCOMPARE(sources.rowCount(), 4);
+    QCOMPARE(sources.provider(pluginValley)->_tileSource->expirationTimeMillis, 3600001L);
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
     waitForLayers(window);
