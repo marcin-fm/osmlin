@@ -61,6 +61,8 @@ private:
     };
 
     static void sort(QList<Entry> &entries, qint64 now);
+    bool planBackup(const QJsonArray &items, QList<Entry> &entries) const;
+    static QByteArray serialize(const QList<Entry> &entries);
     bool save(QList<Entry> entries);
     bool fail(const QString &error);
 

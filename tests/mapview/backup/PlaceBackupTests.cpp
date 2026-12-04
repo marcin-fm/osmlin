@@ -244,11 +244,30 @@ void MapViewTest::roundTripsBackupSearchHistory()
     Tracks restoredTracks(directory.filePath("restored/tracks"));
     PlaceBackup restored(restoredFavorites, restoredTracks);
     restored.setSearchHistory(&restoredHistory);
+    QFile originalHistory(directory.filePath("history.json"));
+    QVERIFY(originalHistory.open(QIODevice::ReadOnly));
+    const auto originalBytes = originalHistory.readAll();
+    const auto beforePlan = history.backupEntries();
+    QVERIFY(history.importBackup(beforePlan, true));
+    QCOMPARE(history.backupEntries(), beforePlan);
+    QVERIFY(originalHistory.seek(0));
+    QCOMPARE(originalHistory.readAll(), originalBytes);
+    QVERIFY(!history.importBackup(QJsonArray{QJsonObject{{"latitude", 999}}}, true));
+    QCOMPARE(history.backupEntries(), beforePlan);
+    QVERIFY(originalHistory.seek(0));
+    QCOMPARE(originalHistory.readAll(), originalBytes);
     QVERIFY2(restored.importSelected(archive, false, false, false, false, true), qPrintable(restored.error()));
     QCOMPARE(restoredHistory.count(), 1);
     QCOMPARE(restoredHistory.matching("bridge").first().toMap().value("detail").toString(), QStringLiteral("Riga"));
     QVERIFY(restored.importSelected(archive, false, false, false, false, true));
     QCOMPARE(restoredHistory.count(), 1);
+    QFile restoredFile(directory.filePath("restored/history.json"));
+    QVERIFY(restoredFile.open(QIODevice::ReadOnly));
+    const auto once = restoredFile.readAll();
+    restoredFile.close();
+    QVERIFY(restored.importSelected(archive, false, false, false, false, true));
+    QVERIFY(restoredFile.open(QIODevice::ReadOnly));
+    QCOMPARE(restoredFile.readAll(), once);
     const auto bad = directory.filePath("bad.osf");
     QVERIFY(writeFile(bad, archiveBytes({
         {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"UNSUPPORTED","file":"missing"}]})"},

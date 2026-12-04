@@ -274,9 +274,17 @@ QJsonArray SearchHistory::backupEntries() const
 
 bool SearchHistory::importBackup(const QJsonArray &items, bool validateOnly)
 {
+    QList<Entry> entries;
+    if (!planBackup(items, entries))
+        return false;
+    return validateOnly || save(std::move(entries));
+}
+
+bool SearchHistory::planBackup(const QJsonArray &items, QList<Entry> &entries) const
+{
     if (m_loadFailed || items.size() > historyLimit)
         return false;
-    auto entries = m_entries;
+    entries = m_entries;
     for (const auto &value : items) {
         if (!value.isObject())
             return false;
@@ -328,16 +336,11 @@ bool SearchHistory::importBackup(const QJsonArray &items, bool validateOnly)
     sort(entries, QDateTime::currentMSecsSinceEpoch());
     if (entries.size() > historyLimit)
         entries.resize(historyLimit);
-    return validateOnly || save(std::move(entries));
+    return true;
 }
 
-bool SearchHistory::save(QList<Entry> entries)
+QByteArray SearchHistory::serialize(const QList<Entry> &entries)
 {
-    if (m_loadFailed)
-        return false;
-    if (!QDir().mkpath(QFileInfo(m_path).absolutePath()))
-        return fail(tr("Could not create the search history directory."));
-
     QJsonArray array;
     for (const auto &entry : std::as_const(entries)) {
         QJsonArray frequency;
@@ -353,8 +356,18 @@ bool SearchHistory::save(QList<Entry> entries)
             {QStringLiteral("backupMetadata"), entry.backupMetadata}
         });
     }
+    return QJsonDocument(array).toJson();
+}
+
+bool SearchHistory::save(QList<Entry> entries)
+{
+    if (m_loadFailed)
+        return false;
+    if (!QDir().mkpath(QFileInfo(m_path).absolutePath()))
+        return fail(tr("Could not create the search history directory."));
+
     QSaveFile file(m_path);
-    const auto data = QJsonDocument(array).toJson();
+    const auto data = serialize(entries);
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
         return fail(tr("Could not save search history: %1").arg(file.errorString()));
 
