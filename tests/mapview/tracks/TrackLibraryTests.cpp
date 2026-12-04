@@ -337,6 +337,15 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     saveScreenshot(window, QStringLiteral("track-route-info.png"));
+    QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"visualization", "fixed_height"},
+        {"fixedHeight", 500.0}, {"linePosition", "bottom"}, {"wallColor", "altitude"}}));
+    const QColor a = QColor::fromRgba(first->color), b = QColor::fromRgba(second->color);
+    const auto midpoint = qRgb((a.red() + b.red()) / 2, (a.green() + b.green()) / 2,
+                               (a.blue() + b.blue()) / 2);
+    QTest::qWait(1500);
+    saveScreenshot(window, QStringLiteral("track-route-wall-reproducer.png"));
+    QVERIFY(!showsTrack(mapImage(window), midpoint));
+    QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"visualization", ""}, {"wallColor", "none"}}));
     const auto customPath = directory.filePath("route-style.render.xml");
     QVERIFY(MapDownloadFixtures::writeFile(customPath, R"(<renderingStyle name="Route style" depends="default">
       <renderingAttribute name="routeInfo_surface">

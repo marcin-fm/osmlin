@@ -1487,7 +1487,7 @@ private:
                 QList<OsmAnd::FColorARGB> mapping;
                 for (const auto color : track->wallColors)
                     mapping.append(OsmAnd::FColorARGB(color));
-                builder.setOutlineColorizationMapping(mapping).setColorizationScheme(1);
+                builder.setOutlineColorizationMapping(mapping).setColorizationScheme(solidColors ? 2 : 1);
             }
             const float nearAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("upward_gradient") ? 0 : alpha;
             const float farAlpha = wall == QStringLiteral("none") || wall == QStringLiteral("downward_gradient") ? 0 : alpha;
