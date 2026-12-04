@@ -91,6 +91,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
+    - [x] Display and copy a supplied POI description as plain text.
     - [x] Copy displayed POI name and alternate-name rows by holding the row, as with other amenity details.
     - [x] Copy displayed POI names and alternate names with keyboard-accessible buttons.
     - [x] Copy a place’s contact details by holding the contact row.
