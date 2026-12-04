@@ -5096,10 +5096,11 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 RowLayout {
                     spacing: 16
                     ColumnLayout {
-                        visible: !placePanel.visible
+                        visible: !placePanel.visible || (root.navigationInfo?.enabled ?? false)
                         spacing: 16
                         MapHudButton {
                             objectName: "mapTilt"
+                            visible: !placePanel.visible
                             text: map.elevation === 90 ? "3D" : "2D"
                             Accessible.name: map.elevation === 90 ? qsTr("Switch to 3D map") : qsTr("Switch to 2D map")
                             onClicked: map.toggleTilt()
