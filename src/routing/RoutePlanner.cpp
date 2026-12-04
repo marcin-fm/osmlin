@@ -828,8 +828,8 @@ QJsonArray RoutePlanner::avoidedRoadsForBackup() const
 bool RoutePlanner::planAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error,
                                     AvoidedRoadsPlan &plan) const
 {
-    if (!m_settings || m_guiding) {
-        error = tr("Avoided roads cannot be restored while navigation is active or settings are unavailable.");
+    if (!m_settings || m_guiding || m_roadLookupPending) {
+        error = tr("Avoided roads cannot be restored while navigation or a road lookup is active, or settings are unavailable.");
         return false;
     }
     QSet<QString> seen;

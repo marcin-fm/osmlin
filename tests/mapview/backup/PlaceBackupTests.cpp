@@ -54,6 +54,16 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     RoutePlanner planner;
     planner.setSettings(settings);
     const auto input = QJsonDocument::fromJson(roads).object().value("items").toArray();
+    planner.m_roadLookupPending = true;
+    QStringList pendingSkipped;
+    QString pendingError;
+    RoutePlanner::AvoidedRoadsPlan pendingPlan;
+    QVERIFY(!planner.planAvoidedRoads(input, pendingSkipped, pendingError, pendingPlan));
+    QVERIFY(!pendingError.isEmpty());
+    QVERIFY(!planner.restoreAvoidedRoads(input, pendingSkipped, pendingError));
+    QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
+    QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
+    planner.m_roadLookupPending = false;
     RoutePlanner::AvoidedRoadsPlan plan;
     QStringList skipped;
     QString planError;
