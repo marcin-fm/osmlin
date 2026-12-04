@@ -439,10 +439,13 @@ Kirigami.ScrollablePage {
                 onAccepted: saveFolder.clicked()
             }
             Kirigami.InlineMessage {
+                objectName: "trackFolderError"
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Error
                 text: page.tracks.error
                 visible: text.length > 0
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 id: saveFolder
