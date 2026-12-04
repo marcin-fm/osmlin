@@ -528,6 +528,11 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QCOMPARE(geoPoint.toPointF(), QPointF(24.1, 56.95));
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0?q=Riga")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0;u=bad")).isValid());
+    const auto pasted = map->search()->coordinateLocation(QStringLiteral("A place\r\ngeo:0,0?q=56.95,24.1(Test)\nhttps://osmand.net/map"));
+    QVERIFY(pasted.isValid());
+    QCOMPARE(pasted.toPointF(), QPointF(24.1, 56.95));
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("A place\ngeo:0,0?q=Riga")).isValid());
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("A place\n56.95,24.1")).isValid());
     const auto coarse = map->search()->coordinateLocation(QStringLiteral("849V0000+"));
     QVERIFY(coarse.isValid());
     QCOMPARE(coarse.toPointF(), QPointF(-122.5, 37.5));

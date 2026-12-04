@@ -347,6 +347,18 @@ std::optional<QPointF> parseLocation(QString query)
         QStringLiteral("(?<![\\d.])60\\.0*\\s*['′’\"″”]"));
     query.remove(directionMarks);
     query = query.trimmed();
+    if (query.contains(u'\n')) {
+        const auto lines = query.split(u'\n');
+        for (const auto &line : lines) {
+            const auto candidate = line.trimmed();
+            if (!candidate.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive))
+                continue;
+            const auto link = GeoLink::parse(candidate);
+            if (link && link->query.isEmpty())
+                return QPointF(link->position.longitude(), link->position.latitude());
+        }
+        return std::nullopt;
+    }
     if (query.startsWith(QLatin1Char('(')) && query.endsWith(QLatin1Char(')')))
         query = query.sliced(1, query.size() - 2).trimmed();
     if (query.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive)) {
