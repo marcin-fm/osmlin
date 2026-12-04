@@ -187,6 +187,10 @@ public:
     Q_INVOKABLE bool setLocalRasterSource(RasterRole role, const QUrl &path);
     Q_INVOKABLE QVariantList pluginRasterSources() const;
     void setPluginRasterSources(const QString &owner, const QVariantList &sources);
+    QUrl suspendedPluginRasterSource(RasterRole role) const;
+    bool suspendedPluginBaseActive() const;
+    void restoreSuspendedPluginRasterSource(RasterRole role, const QUrl &url, bool baseActive);
+    void discardMissingPluginRasterSources(const QString &owner);
     QString onlineBaseTitle() const;
     QString onlineOverlayTitle() const;
     QString onlineUnderlayTitle() const;
@@ -429,6 +433,7 @@ signals:
     void mapAvailableChanged();
     void mapSourceChanged();
     void localRasterSourcesChanged();
+    void suspendedPluginRasterSourcesChanged();
     void onlineRasterSourcesChanged();
     void errorChanged();
     void openedMapsChanged();
@@ -649,6 +654,8 @@ private:
     MapSource m_mapSource = OfflineVector;
     std::array<std::shared_ptr<LocalRasterSource>, UnderlayRaster + 1> m_localRasterSources;
     std::array<QUrl, UnderlayRaster + 1> m_localRasterIdentities;
+    std::array<QUrl, UnderlayRaster + 1> m_suspendedPluginRasterIdentities;
+    bool m_suspendedPluginBaseActive = false;
     QMap<QString, QVariantList> m_pluginRasterSources;
     std::array<std::shared_ptr<OsmAnd::OnlineRasterMapLayerProvider>, UnderlayRaster + 1> m_onlineRasterSources;
     std::array<QString, UnderlayRaster + 1> m_onlineRasterNames;

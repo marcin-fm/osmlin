@@ -182,6 +182,16 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         QStringLiteral("map/onlineOverlaySource"),
         QStringLiteral("map/onlineUnderlaySource")
     };
+    const auto suspendedKeys = std::array{
+        QStringLiteral("map/suspendedPluginBase"),
+        QStringLiteral("map/suspendedPluginOverlay"),
+        QStringLiteral("map/suspendedPluginUnderlay")
+    };
+    connect(&m_map, &MapView::suspendedPluginRasterSourcesChanged, this, [this, suspendedKeys] {
+        for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster})
+            m_settings.setValue(suspendedKeys[role], m_map.suspendedPluginRasterSource(role).toString());
+        m_settings.setValue(QStringLiteral("map/suspendedPluginBaseActive"), m_map.suspendedPluginBaseActive());
+    });
     for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {
         const auto name = m_settings.value(onlineSourceKeys[role]).toString();
         const auto path = m_settings.value(rasterSourceKeys[role]).toString();
@@ -222,6 +232,16 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
     connect(&m_map, &MapView::mapSourceChanged, this, [this] {
         m_settings.setValue(QStringLiteral("map/source"), int(m_map.mapSource()));
     });
+    const auto suspendedBaseActive = m_settings.value(QStringLiteral("map/suspendedPluginBaseActive"), false).toBool();
+    std::array<QUrl, 3> savedSuspended;
+    for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster})
+        savedSuspended[role] = QUrl(m_settings.value(suspendedKeys[role]).toString());
+    for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster})
+        if (!savedSuspended[role].isEmpty())
+            m_map.restoreSuspendedPluginRasterSource(role, savedSuspended[role], suspendedBaseActive);
+    for (auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster})
+        m_settings.setValue(suspendedKeys[role], m_map.suspendedPluginRasterSource(role).toString());
+    m_settings.setValue(QStringLiteral("map/suspendedPluginBaseActive"), m_map.suspendedPluginBaseActive());
     m_map.setRasterOverlay(m_settings.value(QStringLiteral("map/rasterOverlay"), false).toBool());
     m_map.setRasterUnderlay(m_settings.value(QStringLiteral("map/rasterUnderlay"), false).toBool());
     const auto restoreRasterOpacity = [this, appearanceKey] {

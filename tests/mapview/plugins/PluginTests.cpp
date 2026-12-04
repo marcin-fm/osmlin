@@ -816,6 +816,12 @@ void MapViewTest::managesPackagedSqliteRasterSources()
     const auto badStylePackage = directory.filePath(QStringLiteral("bad-style.osf"));
     QVERIFY(writeBytes(badStylePackage, MapDownloadFixtures::archiveBytes({{"items.json", styleManifest},
         {"tiles/Offline tiles.sqlitedb", bytes}, {"rendering/broken.render.xml", QByteArrayLiteral("not xml")}})));
+    const auto noTileManifest = QByteArrayLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.sqlite","name":{"":"Tiles"}},)"
+        R"({"type":"FILE","pluginId":"example.sqlite","subtype":"rendering_style","file":"rendering/valley.render.xml"}]})");
+    const auto noTilePackage = directory.filePath(QStringLiteral("no-tiles.osf"));
+    QVERIFY(writeBytes(noTilePackage, MapDownloadFixtures::archiveBytes({{"items.json", noTileManifest},
+        {"rendering/valley.render.xml", valleyStyle}})));
     const auto storage = directory.filePath(QStringLiteral("packages"));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     QString key;
@@ -887,6 +893,7 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         waitForLayers(window);
         QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), qRgb(0, 255, 255)));
         saveScreenshot(window, QStringLiteral("phone-plugin-sqlite-raster.png"));
+        QVERIFY(map->setLocalRasterSource(MapView::OverlayRaster, url));
         const auto key = plugins.packages().first().toMap().value(QStringLiteral("key")).toString();
         const auto activePath = map->pluginRasterSources().first().toMap().value(QStringLiteral("path")).toString();
         QVERIFY(QFile::exists(activePath));
@@ -908,8 +915,9 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         QVERIFY2(plugins.updatePackage(key, QUrl::fromLocalFile(updatedPackage)), qPrintable(plugins.error()));
         QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
         QCOMPARE(map->pluginRasterSources().first().toMap().value(QStringLiteral("url")).toUrl(), url);
-        QVERIFY(map->setLocalRasterSource(MapView::BaseRaster, url));
-        map->setMapSource(MapView::LocalRaster);
+        QCOMPARE(map->localRasterSource(MapView::BaseRaster), url);
+        QCOMPARE(map->localRasterSource(MapView::OverlayRaster), url);
+        QCOMPARE(map->mapSource(), MapView::LocalRaster);
         QTRY_VERIFY(map->mapAvailable() && showsTrack(mapImage(window), qRgb(255, 0, 255)));
         saveScreenshot(window, QStringLiteral("phone-plugin-sqlite-updated.png"));
     }
@@ -941,6 +949,8 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
         QVERIFY(map.localRasterSource(MapView::BaseRaster).isEmpty());
         QVERIFY(map.localRasterSource(MapView::OverlayRaster).isEmpty());
+        QCOMPARE(map.suspendedPluginRasterSource(MapView::BaseRaster), identity);
+        QCOMPARE(map.suspendedPluginRasterSource(MapView::OverlayRaster), identity);
         QVERIFY(map.pluginRasterSources().isEmpty());
         QCOMPARE(map.localRasterSource(MapView::UnderlayRaster), QUrl::fromLocalFile(database));
         QVERIFY(QFile::exists(database));
@@ -954,6 +964,61 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
         QVERIFY(plugins.removePackage(key));
         QVERIFY(QFile::exists(database));
+    }
+    {
+        MapView map;
+        PluginPackages plugins(storage);
+        plugins.restoreEnabledStyles(map, settings);
+        MapSession session(map, settings, nullptr);
+        QCOMPARE(map.suspendedPluginRasterSource(MapView::BaseRaster), identity);
+        QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(database)));
+        QVERIFY(map.suspendedPluginRasterSource(MapView::BaseRaster).isEmpty());
+        QVERIFY(QFile::exists(database));
+    }
+    {
+        const auto caseDir = directory.filePath(QStringLiteral("restart-case"));
+        QSettings prefs(directory.filePath(QStringLiteral("restart.ini")), QSettings::IniFormat);
+        QString restartKey;
+        {
+            MapView map;
+            map.setMapStyleDirectory(directory.filePath(QStringLiteral("restart-styles")));
+            PluginPackages plugins(caseDir);
+            plugins.restoreEnabledStyles(map, prefs);
+            MapSession session(map, prefs);
+            QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+            restartKey = plugins.packages().first().toMap().value(QStringLiteral("key")).toString();
+            QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
+            QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, identity));
+            QVERIFY(map.setLocalRasterSource(MapView::OverlayRaster, identity));
+            map.setMapSource(MapView::LocalRaster);
+            QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
+            QVERIFY(plugins.updatePackage(restartKey, QUrl::fromLocalFile(updatedPackage)));
+            prefs.sync();
+        }
+        {
+            MapView map;
+            map.setMapStyleDirectory(directory.filePath(QStringLiteral("restart-styles")));
+            PluginPackages plugins(caseDir);
+            plugins.restoreEnabledStyles(map, prefs);
+            MapSession session(map, prefs);
+            QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
+            QCOMPARE(map.localRasterSource(MapView::BaseRaster), identity);
+            QCOMPARE(map.localRasterSource(MapView::OverlayRaster), identity);
+            QCOMPARE(map.mapSource(), MapView::LocalRaster);
+            QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
+            QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(database)));
+            QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
+            QCOMPARE(map.localRasterSource(MapView::BaseRaster), QUrl::fromLocalFile(database));
+            QCOMPARE(map.localRasterSource(MapView::OverlayRaster), identity);
+            QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
+            QVERIFY2(plugins.updatePackage(restartKey, QUrl::fromLocalFile(noTilePackage)), qPrintable(plugins.error()));
+            QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
+            QVERIFY(map.pluginRasterSources().isEmpty());
+            QVERIFY(map.localRasterSource(MapView::OverlayRaster).isEmpty());
+            QVERIFY(map.suspendedPluginRasterSource(MapView::OverlayRaster).isEmpty());
+            QCOMPARE(map.localRasterSource(MapView::BaseRaster), QUrl::fromLocalFile(database));
+            QVERIFY(QFile::exists(database));
+        }
     }
 }
 

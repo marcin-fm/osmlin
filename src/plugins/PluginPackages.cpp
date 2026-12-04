@@ -760,6 +760,8 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
             stage->setAutoRemove(false);
         }
     }
+    if (enabled)
+        m_map->discardMissingPluginRasterSources(plugin.id);
     if (m_rasterSources && (!plugin.rasterPaths.isEmpty() || !plugin.rasterItems.isEmpty())) {
         if (!enabled) {
             for (const auto role : {MapView::BaseRaster, MapView::OverlayRaster, MapView::UnderlayRaster}) {

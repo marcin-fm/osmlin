@@ -2992,6 +2992,11 @@ MapView::MapSource MapView::mapSource() const
 
 void MapView::setMapSource(MapSource source)
 {
+    if (source != LocalRaster && m_suspendedPluginBaseActive) {
+        m_suspendedPluginBaseActive = false;
+        m_suspendedPluginRasterIdentities[BaseRaster] = QUrl();
+        emit suspendedPluginRasterSourcesChanged();
+    }
     if (source < OfflineVector || source > OnlineRaster || source == m_mapSource
         || (source == LocalRaster && !m_localRasterSources[BaseRaster])
         || (source == OnlineRaster && !m_onlineRasterSources[BaseRaster]))
@@ -3058,6 +3063,12 @@ bool MapView::setLocalRasterSource(RasterRole role, const QUrl &path)
     auto source = path.isEmpty() ? nullptr : LocalRasterSource::open(file);
     if (!path.isEmpty() && !source)
         return false;
+    if (!m_suspendedPluginRasterIdentities[role].isEmpty()) {
+        m_suspendedPluginRasterIdentities[role] = QUrl();
+        if (role == BaseRaster)
+            m_suspendedPluginBaseActive = false;
+        emit suspendedPluginRasterSourcesChanged();
+    }
     const bool clearOnline = role != BaseRaster && m_onlineRasterSources[role];
     if (clearOnline) {
         m_onlineRasterSources[role].reset();
@@ -3082,17 +3093,85 @@ QVariantList MapView::pluginRasterSources() const
     return result;
 }
 
+QUrl MapView::suspendedPluginRasterSource(RasterRole role) const
+{
+    return role >= BaseRaster && role <= UnderlayRaster ? m_suspendedPluginRasterIdentities[role] : QUrl();
+}
+
+bool MapView::suspendedPluginBaseActive() const
+{
+    return m_suspendedPluginBaseActive;
+}
+
+void MapView::restoreSuspendedPluginRasterSource(RasterRole role, const QUrl &url, bool baseActive)
+{
+    if (role < BaseRaster || role > UnderlayRaster || url.scheme() != QStringLiteral("plugin-raster"))
+        return;
+    m_suspendedPluginRasterIdentities[role] = url;
+    if (role == BaseRaster)
+        m_suspendedPluginBaseActive = baseActive;
+    for (const auto &entry : pluginRasterSources()) {
+        if (entry.toMap().value(QStringLiteral("url")).toUrl() == url) {
+            if (setLocalRasterSource(role, url) && role == BaseRaster && baseActive)
+                setMapSource(LocalRaster);
+            return;
+        }
+    }
+}
+
 void MapView::setPluginRasterSources(const QString &owner, const QVariantList &sources)
 {
     const auto previous = m_pluginRasterSources.take(owner);
     for (const auto &entry : previous) {
         const auto id = entry.toMap().value(QStringLiteral("url")).toUrl();
-        for (auto role : {BaseRaster, OverlayRaster, UnderlayRaster})
-            if (m_localRasterIdentities[role] == id)
+        for (auto role : {BaseRaster, OverlayRaster, UnderlayRaster}) {
+            if (m_localRasterIdentities[role] == id) {
+                const bool active = role == BaseRaster && m_mapSource == LocalRaster;
                 setLocalRasterSource(role, {});
+                m_suspendedPluginRasterIdentities[role] = id;
+                if (active)
+                    m_suspendedPluginBaseActive = true;
+                emit suspendedPluginRasterSourcesChanged();
+            }
+        }
     }
     if (!sources.isEmpty())
         m_pluginRasterSources.insert(owner, sources);
+    for (auto role : {BaseRaster, OverlayRaster, UnderlayRaster}) {
+        const auto id = m_suspendedPluginRasterIdentities[role];
+        if (id.isEmpty())
+            continue;
+        const bool available = std::any_of(sources.cbegin(), sources.cend(), [&id](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("url")).toUrl() == id;
+        });
+        const bool restoreBase = role == BaseRaster && m_suspendedPluginBaseActive;
+        if (available && setLocalRasterSource(role, id) && restoreBase) {
+            setMapSource(LocalRaster);
+            m_suspendedPluginBaseActive = false;
+        }
+    }
+}
+
+void MapView::discardMissingPluginRasterSources(const QString &owner)
+{
+    const auto sources = m_pluginRasterSources.value(owner);
+    bool changed = false;
+    for (auto role : {BaseRaster, OverlayRaster, UnderlayRaster}) {
+        const auto id = m_suspendedPluginRasterIdentities[role];
+        if (id.scheme() != QStringLiteral("plugin-raster") || !id.path().startsWith(owner + u'/'))
+            continue;
+        const bool available = std::any_of(sources.cbegin(), sources.cend(), [&id](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("url")).toUrl() == id;
+        });
+        if (!available) {
+            m_suspendedPluginRasterIdentities[role] = QUrl();
+            if (role == BaseRaster)
+                m_suspendedPluginBaseActive = false;
+            changed = true;
+        }
+    }
+    if (changed)
+        emit suspendedPluginRasterSourcesChanged();
 }
 
 QString MapView::onlineBaseTitle() const
@@ -3129,6 +3208,12 @@ bool MapView::setOnlineRasterSource(RasterRole role, OnlineRasterSources *catalo
     if (clearLocal) {
         m_localRasterSources[role].reset();
         m_localRasterIdentities[role] = QUrl();
+    }
+    if (source && !m_suspendedPluginRasterIdentities[role].isEmpty()) {
+        m_suspendedPluginRasterIdentities[role] = QUrl();
+        if (role == BaseRaster)
+            m_suspendedPluginBaseActive = false;
+        emit suspendedPluginRasterSourcesChanged();
     }
     m_onlineRasterSources[role] = std::move(source);
     m_onlineRasterNames[role] = name;
