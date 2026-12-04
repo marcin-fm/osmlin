@@ -1234,6 +1234,7 @@ void MapViewTest::speaksNamedRouteTurns()
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 0);
     planner.setKeepInforming(1);
+    planner.m_route.steps[0].exitRef.clear();
     planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
     auto invalidDistance = progress;
     for (double value : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN()}) {
@@ -1247,9 +1248,20 @@ void MapViewTest::speaksNamedRouteTurns()
     planner.setVoiceMuted(false);
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 1);
-    QVERIFY(speech.takeFirst().first().toString().startsWith(QStringLiteral("Continue for")));
+    const auto periodicStreet = speech.takeFirst().first().toString();
+    QVERIFY(periodicStreet.startsWith(QStringLiteral("Continue for")));
+    QVERIFY(periodicStreet.contains(QStringLiteral("A12")));
+    QVERIFY(periodicStreet.contains(QStringLiteral("Main Street")));
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 0);
+    planner.setSpeakStreetNames(false);
+    planner.m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch() - 61'000;
+    planner.announce(progress, fix);
+    QCOMPARE(speech.size(), 1);
+    const auto periodicWithoutStreet = speech.takeFirst().first().toString();
+    QVERIFY(!periodicWithoutStreet.contains(QStringLiteral("Main Street")));
+    QVERIFY(!periodicWithoutStreet.contains(QStringLiteral("A12")));
+    planner.setSpeakStreetNames(true);
     planner.setTurnByTurnDirections(true);
     planner.setSpeakExitNumbers(true);
     planner.m_route.steps[0].exitRef = QStringLiteral("12");
@@ -1258,6 +1270,7 @@ void MapViewTest::speaksNamedRouteTurns()
     recorded.clear();
     planner.announce(progress, fix);
     QCOMPARE(recorded.size(), 1);
+    QVERIFY(recorded.first().at(0).toString().contains(QStringLiteral("Main Street")));
     const auto periodicCommands = recorded.takeFirst().at(1).toList();
     QCOMPARE(periodicCommands.size(), 3);
     QCOMPARE(periodicCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
