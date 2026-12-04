@@ -521,6 +521,20 @@ void MapViewTest::sortsRouteStopsByDistance()
     QVERIFY(inserted.guiding());
     QVERIFY(!inserted.insertStop(QPointF(6, 0), 0));
     QCOMPARE(inserted.points().last(), final);
+    inserted.pauseGuidance();
+    QVERIFY(inserted.guidancePaused());
+    const auto pausedStops = inserted.stops();
+    const auto pausedPoints = inserted.points();
+    QVERIFY(!inserted.insertStop(QPointF(6, 0), 0));
+    inserted.moveStop(0, 1);
+    inserted.removeStop(0);
+    inserted.sortStopsByDistance(QGeoCoordinate(0, 8));
+    QCOMPARE(inserted.stops(), pausedStops);
+    QCOMPARE(inserted.points(), pausedPoints);
+    QVERIFY(inserted.guidancePaused());
+    inserted.stopGuidance();
+    inserted.removeStop(0);
+    QCOMPARE(inserted.stops().size(), pausedStops.size() - 1);
 
     RoutePlanner quick;
     quick.setProfile(RouteProvider::aircraftProfile);
