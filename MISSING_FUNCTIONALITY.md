@@ -384,7 +384,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Finish matching the Android profile header layout.
       - [x] Group the active profile name and icon above an indented configure-profile shortcut in the portrait drawer.
       - [x] Expand available profiles from the header and switch profiles while keeping the drawer open.
-      - [ ] Match profile list icons, subtitles, and the Manage action.
+      - [x] Open profile management from the expanded list and return to the map.
+      - [ ] Match profile list icons and subtitles.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [x] Complete dashboard card configuration and links to their owning screens.
