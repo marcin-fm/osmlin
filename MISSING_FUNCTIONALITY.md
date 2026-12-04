@@ -76,6 +76,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Restart a pending speeding-warning delay after changing voice provider without resetting an existing cooldown.
     - [x] Emit a recorded continue-then-turn command sequence for a straight maneuver followed closely by a turn.
     - [x] Preserve OpenRouteService roundabout exit numbers for recorded navigation prompts, with fallback when absent.
+    - [x] Recognize left-side roundabout codes for recorded prompts and pedestrian-crossing warning timing.
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
     - [x] Defer non-terminal tunnel-span warnings until the current route node reaches the entrance.
     - [x] Warn on approach to a terminal tunnel and suppress stale warnings after its start node.
