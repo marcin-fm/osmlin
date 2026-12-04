@@ -261,9 +261,12 @@ Kirigami.ScrollablePage {
             }
             Kirigami.InlineMessage {
                 id: exportError
+                objectName: "markerTrackExportError"
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Error
                 text: page.tracks?.error || qsTr("Could not save markers.")
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 id: saveButton
