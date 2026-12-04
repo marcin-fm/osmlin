@@ -172,7 +172,8 @@ void RecordedVoiceTest::realEnglishSequences()
     QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 4, 30000);
     if (!source.isEmpty()) {
         QSignalSpy started(&voice, &RecordedVoice::clipStarted);
-        QVERIFY(call({cmd("take_exit", {"left", 200, "12", 12, QVariantMap{}})}));
+        QVERIFY(call({cmd("go_ahead", {200, QVariantMap{}}), cmd("then"),
+                      cmd("take_exit", {"left", -1, "12", 12, QVariantMap{}})}));
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 5, 30000);
         QStringList clips;
         for (const auto &event : started)
