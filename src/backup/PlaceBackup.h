@@ -10,6 +10,7 @@
 class ApplicationProfiles;
 class Favorites;
 class SearchHistory;
+class RoutePlanner;
 class Tracks;
 
 class PlaceBackup : public QObject
@@ -32,6 +33,9 @@ public:
 
     PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfiles *profiles = nullptr);
     void setSearchHistory(SearchHistory *history);
+    void setRoutePlanner(RoutePlanner *planner) { m_routePlanner = planner; emit routePlannerChanged(); }
+    Q_PROPERTY(bool supportsAvoidedRoads READ supportsAvoidedRoads NOTIFY routePlannerChanged FINAL)
+    bool supportsAvoidedRoads() const { return m_routePlanner != nullptr; }
     void setStyleDirectory(const QString &directory) { m_styleDirectory = directory; }
     Q_PROPERTY(bool supportsStyles READ supportsStyles CONSTANT FINAL)
     bool supportsStyles() const { return !m_styleDirectory.isEmpty(); }
@@ -55,20 +59,21 @@ public:
     bool replaceCloudFavorites(const QByteArray &data, const QString &group);
     Q_INVOKABLE bool exportArchive(const QUrl &destination);
     Q_INVOKABLE bool exportSelected(const QUrl &destination, bool favorites, bool tracks, bool smartFolders,
-                                    bool profile = false, bool searchHistory = false, bool styles = false, bool maps = false);
+                                    bool profile = false, bool searchHistory = false, bool styles = false, bool maps = false, bool avoidedRoads = false);
     Q_INVOKABLE bool exportTracks(const QStringList &files, const QUrl &destination);
     Q_INVOKABLE bool importArchive(const QUrl &source);
     Q_INVOKABLE bool importSelected(const QUrl &source, bool favorites, bool tracks, bool smartFolders,
-                                    bool profiles = false, bool searchHistory = false, bool styles = false, bool maps = false);
+                                    bool profiles = false, bool searchHistory = false, bool styles = false, bool maps = false, bool avoidedRoads = false);
 
 signals:
     void resultChanged();
     void cloudItemsChanged();
     void cloudFavoritesStaged();
+    void routePlannerChanged();
 
 private:
     bool applyTrackAppearance(const QString &color, const QString &width);
-    bool writeArchive(const QStringList &files, bool favorites, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps,
+    bool writeArchive(const QStringList &files, bool favorites, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps, bool avoidedRoads,
                       const QUrl &destination);
     bool finish(const QString &error, const QString &result = {});
 
@@ -76,6 +81,7 @@ private:
     Tracks &m_tracks;
     ApplicationProfiles *const m_profiles;
     SearchHistory *m_searchHistory = nullptr;
+    RoutePlanner *m_routePlanner = nullptr;
     QString m_styleDirectory;
     QString m_mapDirectory;
     QString m_metadataFile;

@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QFutureWatcher>
 #include <QHash>
+#include <QJsonArray>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -257,6 +258,8 @@ public:
     double maximumSpeedLimitTolerance() const;
     void setSpeedLimitTolerance(double value);
     void setSettings(QSettings &settings);
+    QJsonArray avoidedRoadsForBackup() const;
+    bool restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error);
     QList<QPointF> stops() const;
     bool hasDestination() const { return m_destinationSet || (followingTrack() && !m_route.points.isEmpty()); }
     QList<QPointF> draftStops() const { return m_draftStops; }

@@ -239,9 +239,10 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Add remaining Android export and restore categories beyond existing profiles, favorites, tracks and smart folders.
     - [x] Export and restore selected custom rendering styles and supported offline OBF maps.
     - [x] Preserve unrecognized global settings and unchanged track metadata for re-export.
-    - [ ] Add Android quick actions, map sources, avoided roads, OSM note and edit drafts, navigation history and itinerary groups.
+    - [x] Export and restore supported non-directional avoided roads as a standalone selected category, with unsupported profiles reported.
+    - [ ] Add Android quick actions, map sources, OSM note and edit drafts, navigation history and itinerary groups; support directional and unsupported-profile avoided roads.
     - [ ] Add remaining applicable plugin and map-resource types, preserving unsupported fields where possible.
-  - [ ] Complete category selection and conflict handling for partial restores, including mixed map and other categories.
+  - [ ] Complete category selection and conflict handling for partial restores, including mixed map and other categories and avoided roads with other stores.
 - [ ] **Expand cloud backup** — Android [backup](../OsmAnd/OsmAnd/src/net/osmand/plus/backup/); osmlin [CloudBackup](src/backup/CloudBackup.cpp), [CloudBackupPage](qml/backup/CloudBackupPage.qml).
   - [x] Upload and restore search history through the cloud backup protocol.
   - [x] Restore a selected historical GPX version.
