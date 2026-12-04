@@ -1176,6 +1176,9 @@ Kirigami.ApplicationWindow {
                     readonly property string profileSubtitle: root.globalDrawer.header.subtitleForProfile(modelData)
                     objectName: "drawerProfile-" + modelData.id
                     Layout.fillWidth: true
+                    implicitHeight: Math.max(66, implicitContentHeight + topPadding + bottomPadding)
+                    leftPadding: 16
+                    rightPadding: 16
                     text: modelData.label
                     highlighted: root.profiles.active === modelData.id
                     background: Rectangle {
