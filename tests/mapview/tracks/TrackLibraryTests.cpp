@@ -369,8 +369,20 @@ void MapViewTest::rendersImportedRouteInfo()
     QVERIFY(joinedTracks.setShown(joinedRow, true));
     QVERIFY(joinedTracks.setJoinSegments(joinedRow, true));
     QCOMPARE(joinedTracks.visibleSegments().size(), 1);
-    QCOMPARE(joinedTracks.visibleSegments().first().routeInfo.size(), 2);
+    const auto joinedSegment = joinedTracks.visibleSegments().first();
+    QCOMPARE(joinedSegment.routeInfo.size(), 2);
+    QCOMPARE(joinedSegment.originalFirstIndices, (QList<int>{0, 1, 3}));
+    QCOMPARE(joinedSegment.originalIndices, (QList<int>{0, 2, 3}));
+    QCOMPARE(joinedSegment.routeInfo[0].firstEdge, 0);
+    QCOMPARE(joinedSegment.routeInfo[0].endEdge, 1);
+    QCOMPARE(joinedSegment.routeInfo[1].firstEdge, 2);
+    QCOMPARE(joinedSegment.routeInfo[1].endEdge, 3);
+    // The duplicate edge [1,2] is collapsed: the two visible edges are [0,1]
+    // and [2,3], each covered by a different metadata range.
+    QVERIFY(joinedTracks.setBatchAppearance({"joined.gpx"}, {{"coloring", ""}, {"color", "#d00d0d"}}));
     map->setTracks(&joinedTracks);
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xffd00d0d));
+    QVERIFY(joinedTracks.setBatchAppearance({"joined.gpx"}, {{"coloring", "routeInfo_surface"}}));
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     saveScreenshot(window, QStringLiteral("track-route-joined.png"));
