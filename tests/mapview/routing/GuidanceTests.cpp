@@ -1285,6 +1285,14 @@ void MapViewTest::speaksNamedRouteTurns()
     const auto leftRoundabout = recorded.takeFirst().at(1).toList().first().toMap();
     QCOMPARE(leftRoundabout.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
     QCOMPARE(leftRoundabout.value(QStringLiteral("args")).toList().at(2).toInt(), 2);
+    for (const auto &invalid : {QStringLiteral("RNLB"), QStringLiteral("RNLB0"), QStringLiteral("RNLBx")}) {
+        planner.m_route.steps[0].turn = invalid;
+        planner.m_announcements.reset();
+        planner.announce(straight, fix);
+        QVERIFY(recorded.isEmpty());
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("third exit")));
+    }
     planner.m_route.steps[0].turn = QStringLiteral("RNDB");
     planner.m_announcements.reset();
     planner.announce(straight, fix);
