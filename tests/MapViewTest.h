@@ -359,6 +359,7 @@ private slots:
     void reportsPartialMediaDeletionWithTouch();
     void autoplaysAudioLibraryRowWithTouch();
     void selectsMediaWithLongPress();
+    void reportsPhotoLibraryFailuresWithTouch();
     void showsOfflineWeatherWithTouch();
     void switchesPrimaryMapSourceWithTouch();
     void opensLocalRasterSources();

@@ -743,6 +743,74 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_VERIFY(!item("mediaPlaybackError")->isVisible());
 }
 
+void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    const auto valid = directory.filePath(QStringLiteral("A.png"));
+    QImage image(20, 20, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QVERIFY(image.save(valid));
+    const auto corrupt = directory.filePath(QStringLiteral("B.png"));
+    const auto missing = directory.filePath(QStringLiteral("C.png"));
+    QVERIFY(writeFixture(corrupt, "not a photo"));
+    QVERIFY(image.save(missing));
+    for (const auto &path : {valid, corrupt, missing})
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        revealControl(control);
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("mediaNote-1") && item("mediaNote-1")->isVisible());
+    tap("mediaNote-1");
+    QTRY_VERIFY(item("mediaPhotoError") && item("mediaPhotoError")->isVisible());
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-media-photo-error.png"));
+    tap("showAllMediaNotes");
+    QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
+    QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/C.png"))));
+    tap("mediaNote-2");
+    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
+    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
+    QVERIFY(!item("mediaPhotoError") || !item("mediaPhotoError")->isVisible());
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    QTest::qWait(500);
+    tap("mediaNote-0");
+    auto *page = window->findChild<QObject *>(QStringLiteral("mediaNotesPage"));
+    QVERIFY(page);
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("A.png"));
+    QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
+    QTRY_VERIFY(!item("mediaPhotoError")->isVisible());
+    QTRY_COMPARE(item("mediaNotePhotoPreview")->property("status").toInt(), 1);
+}
+
 void MapViewTest::selectsMediaWithLongPress()
 {
     QTemporaryDir directory;

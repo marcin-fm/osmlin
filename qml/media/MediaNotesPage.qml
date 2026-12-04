@@ -457,6 +457,13 @@ Kirigami.ScrollablePage {
                 visible: page.note?.type === "Photo"
                 source: visible ? page.mediaNotes.localUrl(page.noteId) : ""
             }
+            Kirigami.InlineMessage {
+                objectName: "mediaPhotoError"
+                Layout.fillWidth: true
+                type: Kirigami.MessageType.Error
+                visible: photoPreview.visible && photoPreview.status === Image.Error
+                text: qsTr("Could not display this photo.")
+            }
             QQC.Label {
                 objectName: "mediaNoteResolution"
                 Layout.fillWidth: true
@@ -782,7 +789,7 @@ Kirigami.ScrollablePage {
                                     if (page.selecting)
                                         page.toggleSelection(modelData.id)
                                     else {
-                                        if (modelData.type === "Photo" || page.mediaNotes.localUrl(modelData.id).toString().length > 0) {
+                                        if (page.mediaNotes.localUrl(modelData.id).toString().length > 0) {
                                             page.noteId = modelData.id
                                             if (modelData.type === "Audio")
                                                 player.play()
