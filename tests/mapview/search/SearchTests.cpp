@@ -557,6 +557,11 @@ void MapViewTest::opensCoordinateResultWithTouch()
     const auto markedOsm = map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=16/56.95/24.1"));
     QVERIFY(markedOsm.isValid());
     QCOMPARE(markedOsm.toPointF(), QPointF(24.2, 56.96));
+    const auto markerOnly = map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2"));
+    QVERIFY(markerOnly.isValid());
+    QCOMPARE(markerOnly.toPointF(), QPointF(24.2, 56.96));
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=91&mlon=24")).isValid());
+    QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24&mlon=25")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/?mlat=56.96#map=16/56.95/24.1")).isValid());
     const auto pastedOsm = map->search()->coordinateLocation(QStringLiteral("Place\nhttps://openstreetmap.org/#map=16/56.95/24.1"));
     QVERIFY(pastedOsm.isValid());

@@ -345,28 +345,32 @@ std::optional<QPointF> parseOpenStreetMapLink(const QString &text)
         || (host != u"openstreetmap.org" && host != u"www.openstreetmap.org")
         || !url.userInfo().isEmpty())
         return {};
-    auto fragment = url.fragment();
-    if (!fragment.startsWith(QStringLiteral("map=")))
-        return {};
-    const auto parts = fragment.sliced(4).section(u'&', 0, 0).split(u'/');
-    if (parts.size() != 3)
-        return {};
-    bool zoomOk = false, latitudeOk = false, longitudeOk = false;
-    const double zoom = parts[0].toDouble(&zoomOk);
-    double latitude = parts[1].toDouble(&latitudeOk);
-    double longitude = parts[2].toDouble(&longitudeOk);
     const QUrlQuery query(url);
     const auto markerLatitudes = query.allQueryItemValues(QStringLiteral("mlat"), QUrl::FullyDecoded);
     const auto markerLongitudes = query.allQueryItemValues(QStringLiteral("mlon"), QUrl::FullyDecoded);
+    bool latitudeOk = false, longitudeOk = false;
+    double latitude = 0, longitude = 0;
     if (!markerLatitudes.isEmpty() || !markerLongitudes.isEmpty()) {
         if (markerLatitudes.size() != 1 || markerLongitudes.size() != 1)
             return {};
         latitude = markerLatitudes.first().toDouble(&latitudeOk);
         longitude = markerLongitudes.first().toDouble(&longitudeOk);
+    } else {
+        const auto fragment = url.fragment();
+        if (!fragment.startsWith(QStringLiteral("map=")))
+            return {};
+        const auto parts = fragment.sliced(4).section(u'&', 0, 0).split(u'/');
+        if (parts.size() != 3)
+            return {};
+        bool zoomOk = false;
+        const double zoom = parts[0].toDouble(&zoomOk);
+        if (!zoomOk || !std::isfinite(zoom) || zoom < 0 || zoom > 31)
+            return {};
+        latitude = parts[1].toDouble(&latitudeOk);
+        longitude = parts[2].toDouble(&longitudeOk);
     }
-    if (!zoomOk || !latitudeOk || !longitudeOk || !std::isfinite(zoom)
-        || !std::isfinite(latitude) || !std::isfinite(longitude)
-        || zoom < 0 || zoom > 31 || std::abs(latitude) > 90 || std::abs(longitude) > 180)
+    if (!latitudeOk || !longitudeOk || !std::isfinite(latitude) || !std::isfinite(longitude)
+        || std::abs(latitude) > 90 || std::abs(longitude) > 180)
         return {};
     return QPointF(longitude, latitude);
 }
