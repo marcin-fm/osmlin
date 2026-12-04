@@ -210,6 +210,26 @@ void MapViewTest::elevationGradientPersistence()
     QCOMPARE(paletteTracks.visibleSegments()[0].colors.first(), quint32(0xff0000ff));
     QCOMPARE(paletteTracks.visibleSegments()[0].colors.last(), quint32(0xffff0000));
     QCOMPARE(Tracks(directory.filePath("palette-data/tracks")).appearance(0).value("gradientPalette").toString(), QStringLiteral("test"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("palette-data/tracks/second.gpx"), gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("palette-data/tracks/unselected.gpx"), gpx));
+    Tracks batch(directory.filePath("palette-data/tracks"));
+    QVERIFY(batch.setBatchAppearance({"elevation.gpx"}, {{"width", "bold"}, {"gradientPalette", "old"}}));
+    QVERIFY(batch.setBatchAppearance({"second.gpx"}, {{"width", "thin"}, {"gradientPalette", "other"}}));
+    QVERIFY(batch.setBatchAppearance({"unselected.gpx"}, {{"gradientPalette", "untouched"}}));
+    const auto untouched = batch.appearance(batch.rowForFile("unselected.gpx"));
+    QFile original(directory.filePath("palette-data/tracks/second.gpx"));
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    const auto originalBytes = original.readAll();
+    original.close();
+    QVERIFY(batch.setBatchAppearance({"elevation.gpx", "second.gpx"}, {{"gradientPalette", "test"}}));
+    Tracks batchReopened(directory.filePath("palette-data/tracks"));
+    QCOMPARE(batchReopened.appearance(batchReopened.rowForFile("elevation.gpx")).value("width").toString(), QStringLiteral("bold"));
+    QCOMPARE(batchReopened.appearance(batchReopened.rowForFile("second.gpx")).value("width").toString(), QStringLiteral("thin"));
+    for (const auto &name : {QStringLiteral("elevation.gpx"), QStringLiteral("second.gpx")})
+        QCOMPARE(batchReopened.appearance(batchReopened.rowForFile(name)).value("gradientPalette").toString(), QStringLiteral("test"));
+    QCOMPARE(batchReopened.appearance(batchReopened.rowForFile("unselected.gpx")), untouched);
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), originalBytes);
     QVERIFY(reopened.setBatchAppearance({"elevation.gpx"}, {{"coloring", "elevation"}}));
     QFile file(directory.filePath("elevation.gpx"));
     QVERIFY(file.open(QIODevice::ReadOnly));
@@ -1383,6 +1403,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QVERIFY(QDir().mkpath(directory.filePath("color-palette")));
+    QVERIFY(writeFile(directory.filePath("color-palette/route_elevation_test.txt"), "0,255,0,255\n1,0,0,255\n"));
     Tracks tracks(directory.filePath("tracks"));
     QVERIFY(tracks.createFolder({}, "Trips"));
     const auto source = directory.filePath("River.gpx");
@@ -1454,6 +1476,15 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
     tap(sceneCenter(item("setSelectedTrackAppearance")));
     QTRY_VERIFY(item("batchTrackWidth") && item("batchTrackWidth")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring")));
+    QTRY_VERIFY(item("batchTrackColoring-elevation") && item("batchTrackColoring-elevation")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring-elevation")));
+    QTRY_VERIFY(item("batchTrackPalette") && item("batchTrackPalette")->isVisible());
+    tap(sceneCenter(item("batchTrackPalette")));
+    QTRY_VERIFY(item("batchTrackPalette-test") && item("batchTrackPalette-test")->isVisible());
+    tap(sceneCenter(item("batchTrackPalette-test")));
+    QTRY_COMPARE(item("batchTrackPalette")->property("currentValue").toString(), QStringLiteral("test"));
+    saveScreenshot(window, QStringLiteral("phone-batch-track-palette.png"));
     saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
     tap(sceneCenter(item("batchTrackWidth")));
     auto *combo = item("batchTrackWidth");
@@ -1498,6 +1529,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         const auto appearance = reopened.appearance(reopened.rowForFile(file));
         QVERIFY(!appearance.value("showStartFinish").toBool());
         QCOMPARE(appearance.value("visualization").toString(), QStringLiteral("fixed_height"));
+        QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
+        QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("elevation"));
     }
 }
 
