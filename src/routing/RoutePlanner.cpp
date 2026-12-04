@@ -3739,7 +3739,7 @@ void RoutePlanner::clear()
 
 void RoutePlanner::reverse()
 {
-    if (m_state != Ready || m_guiding)
+    if (m_state != Ready || m_guiding || m_guidancePaused)
         return;
     if (followingTrack()) {
         m_track.reverse = !m_track.reverse;

@@ -1232,6 +1232,8 @@ void MapViewTest::showsImportedTrack()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+        window->showMaximized();
     QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
@@ -1382,6 +1384,18 @@ void MapViewTest::showsImportedTrack()
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QCOMPARE(planner->points(), expectedPath);
     saveScreenshot(window, QStringLiteral("phone-track-straight-connection.png"));
+
+    planner->startGuidance();
+    QVERIFY(planner->guiding());
+    planner->pauseGuidance();
+    QVERIFY(planner->guidancePaused());
+    QTRY_VERIFY(!startMode->isVisible());
+    QTRY_VERIFY(!connectionMode->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-track-guidance-paused.png"));
+    planner->stopGuidance();
+    QTRY_VERIFY(startMode->isVisible());
+    QTRY_VERIFY(connectionMode->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-track-guidance-stopped.png"));
 
     auto *reverse = sceneItem(window->contentItem(), QStringLiteral("reverseRoute"));
     QVERIFY(reverse && reverse->isVisible());
