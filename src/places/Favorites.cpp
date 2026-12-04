@@ -762,6 +762,28 @@ QVariantList Favorites::mediaAttachmentTargets() const
     return targets;
 }
 
+QVariantMap Favorites::mediaAttachmentSummaries() const
+{
+    QVariantMap summaries;
+    for (const auto &point : m_document->points) {
+        QSet<QString> seen;
+        for (const auto &link : point->links) {
+            if (!link || link->url.scheme() != QLatin1String("osmand")
+                || link->url.host() != QLatin1String("media"))
+                continue;
+            const auto key = link->url.toString();
+            if (seen.contains(key))
+                continue;
+            seen.insert(key);
+            auto summary = summaries.value(key).toMap();
+            summary.insert(QStringLiteral("name"), point->name);
+            summary.insert(QStringLiteral("count"), summary.value(QStringLiteral("count")).toInt() + 1);
+            summaries.insert(key, summary);
+        }
+    }
+    return summaries;
+}
+
 QVariantList Favorites::favoritesWithMedia(const QUrl &href) const
 {
     QVariantList favorites;
