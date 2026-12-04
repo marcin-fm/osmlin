@@ -1054,6 +1054,25 @@ Kirigami.ApplicationWindow {
         header: ColumnLayout {
             spacing: 0
             readonly property var activeProfile: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)
+            function subtitleForProfile(profile) {
+                if (!profile)
+                    return ""
+                const profileId = profile.custom ? (profile.subtitleRoutingProfile ?? "") : profile.id
+                if (profileId === "default" && !profile.custom)
+                    return qsTr("OsmAnd profile")
+                if (profileId === "pedestrian")
+                    return qsTr("Type: %1").arg(qsTr("On foot"))
+                if (profileId === "ski")
+                    return qsTr("Type: %1").arg(qsTr("Ski"))
+                if (profileId === "aircraft")
+                    return qsTr("Type: %1").arg(qsTr("Straight line"))
+                if (profile.custom && ["truck", "motorcycle"].includes(profileId))
+                    return ""
+                if (!["car", "bicycle", "public_transport", "boat", "moped", "train", "horse", "truck", "motorcycle"].includes(profileId))
+                    return ""
+                const routing = map.routePlanner.profiles.find(entry => entry.id === profileId)
+                return routing ? qsTr("Type: %1").arg(routing.name) : ""
+            }
             QQC.ItemDelegate {
                 objectName: "drawerProfileSwitch"
                 Layout.fillWidth: true
@@ -1070,12 +1089,24 @@ Kirigami.ApplicationWindow {
                         source: root.globalDrawer.titleIcon
                         color: root.globalDrawer.header.activeProfile?.color ?? Kirigami.Theme.textColor
                     }
-                    QQC.Label {
-                        objectName: "drawerProfileName"
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        text: root.globalDrawer.title
-                        font.bold: true
-                        elide: Text.ElideRight
+                        spacing: 0
+                        QQC.Label {
+                            objectName: "drawerProfileName"
+                            Layout.fillWidth: true
+                            text: root.globalDrawer.title
+                            font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        QQC.Label {
+                            objectName: "drawerHeaderProfileSubtitle"
+                            Layout.fillWidth: true
+                            text: root.globalDrawer.header.subtitleForProfile(root.globalDrawer.header.activeProfile)
+                            visible: text.length > 0
+                            opacity: 0.7
+                            elide: Text.ElideRight
+                        }
                     }
                     Kirigami.Icon {
                         visible: root.profiles !== null && !root.globalDrawer.isMenu
@@ -1112,23 +1143,7 @@ Kirigami.ApplicationWindow {
                     id: profileRow
                     required property var modelData
                     readonly property url profileIconSource: modelData.icon
-                    readonly property string profileSubtitle: {
-                        const profileId = modelData.custom ? (modelData.subtitleRoutingProfile ?? "") : modelData.id
-                        if (profileId === "default" && !modelData.custom)
-                            return qsTr("OsmAnd profile")
-                        if (profileId === "pedestrian")
-                            return qsTr("Type: %1").arg(qsTr("On foot"))
-                        if (profileId === "ski")
-                            return qsTr("Type: %1").arg(qsTr("Ski"))
-                        if (profileId === "aircraft")
-                            return qsTr("Type: %1").arg(qsTr("Straight line"))
-                        if (modelData.custom && ["truck", "motorcycle"].includes(profileId))
-                            return ""
-                        if (!["car", "bicycle", "public_transport", "boat", "moped", "train", "horse", "truck", "motorcycle"].includes(profileId))
-                            return ""
-                        const routing = map.routePlanner.profiles.find(profile => profile.id === profileId)
-                        return routing ? qsTr("Type: %1").arg(routing.name) : ""
-                    }
+                    readonly property string profileSubtitle: root.globalDrawer.header.subtitleForProfile(modelData)
                     objectName: "drawerProfile-" + modelData.id
                     Layout.fillWidth: true
                     text: modelData.label
