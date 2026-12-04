@@ -28,6 +28,7 @@ public:
         bool wrongDirection = false;
         double distanceFromRoute = 0;
         bool turnAround = false;
+        qsizetype currentNode = 0;
     };
 
     void reset(const RouteProvider::Route &route);
