@@ -95,6 +95,8 @@ struct Slope {
     double distance = 0;
     bool valid = false;
     qsizetype start = 0;
+    qsizetype end = 0;
+    qint64 movingTimeMs = 0;
     int percent() const { return valid && distance > 0 ? int(elevation * 100 / distance) : 0; }
 };
 
@@ -127,6 +129,7 @@ std::pair<Slope, Slope> lastSlopes(const QList<Sample> &section)
             current.start = first;
         }
         current.valid = true;
+        current.end = last;
         current.elevation += std::abs(change);
         current.distance += distance;
         (next > 0 ? uphill : downhill) = current;

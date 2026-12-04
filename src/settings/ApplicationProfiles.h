@@ -76,6 +76,7 @@ public:
     Q_INVOKABLE void cycleMemoryWidgetMode();
     Q_INVOKABLE void cycleZoomWidgetMode();
     Q_INVOKABLE void cycleRecordingSlopeMode();
+    Q_INVOKABLE void cycleRecordingMovingTimeMode();
     Q_INVOKABLE bool setWidgetCoordinateFormat(const QString &id, const QString &format);
     Q_INVOKABLE bool setSolarWidgetTimeLeft(const QString &id, bool showTimeLeft);
     Q_INVOKABLE bool setSolarWidgetEvent(const QString &event);

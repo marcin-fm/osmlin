@@ -88,7 +88,8 @@ ColumnLayout {
         case "trip_recording_avg_speed":
             return recorder ? UnitFormatter.speed(recorder.tripAverageSpeed, profiles.speedUnit, false) : "—"
         case "trip_recording_moving_time":
-            return recorder ? movingTimeDuration(recorder.movingTime) : "—"
+            return recorder ? movingTimeDuration(widget.movingTimeMode === 1 ? recorder.lastDownhillMovingTime
+                : widget.movingTimeMode === 2 ? recorder.lastUphillMovingTime : recorder.movingTime) : "—"
         case "trip_recording_uphill":
             return recorder ? UnitFormatter.altitude(recorder.ascent, profiles.altitudeUnit) : "—"
         case "trip_recording_downhill":
@@ -197,12 +198,13 @@ ColumnLayout {
             readonly property bool isMemory: modelData.id === "memory"
             readonly property bool isZoom: modelData.id === "dev_zoom_level"
             readonly property bool isRecording: modelData.id === "monitoring" || modelData.id === "trip_recording_time"
+            readonly property bool isMovingTime: modelData.id === "trip_recording_moving_time"
             readonly property bool isSlope: modelData.id === "trip_recording_slope"
             objectName: "mapWidget-" + modelData.id
             Layout.alignment: Qt.AlignRight
-            text: qsTr("%1 · %2").arg(isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
+            text: qsTr("%1 · %2").arg(isMovingTime && modelData.movingTimeMode === 1 ? qsTr("Last downhill moving time") : isMovingTime && modelData.movingTimeMode === 2 ? qsTr("Last uphill moving time") : isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
             Accessible.name: isBattery && panel.battery?.charging ? qsTr("%1, charging").arg(text) : text
-            Accessible.role: isMemory || isZoom || isRecording || isSlope ? Accessible.Button : Accessible.StaticText
+            Accessible.role: isMemory || isZoom || isRecording || isSlope || isMovingTime ? Accessible.Button : Accessible.StaticText
             Accessible.onPressAction: {
                 if (isMemory)
                     panel.profiles.cycleMemoryWidgetMode()
@@ -212,9 +214,11 @@ ColumnLayout {
                     panel.recordingRequested()
                 else if (isSlope)
                     panel.profiles.cycleRecordingSlopeMode()
+                else if (isMovingTime)
+                    panel.profiles.cycleRecordingMovingTimeMode()
             }
             TapHandler {
-                enabled: widgetLabel.isMemory || widgetLabel.isZoom || widgetLabel.isRecording || widgetLabel.isSlope
+                enabled: widgetLabel.isMemory || widgetLabel.isZoom || widgetLabel.isRecording || widgetLabel.isSlope || widgetLabel.isMovingTime
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 onTapped: {
                     if (widgetLabel.isMemory)
@@ -223,6 +227,8 @@ ColumnLayout {
                         panel.profiles.cycleZoomWidgetMode()
                     else if (widgetLabel.isSlope)
                         panel.profiles.cycleRecordingSlopeMode()
+                    else if (widgetLabel.isMovingTime)
+                        panel.profiles.cycleRecordingMovingTimeMode()
                     else
                         panel.recordingRequested()
                 }
