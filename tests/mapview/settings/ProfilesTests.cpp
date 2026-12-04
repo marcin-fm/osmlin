@@ -1628,8 +1628,12 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(configureProfile->isVisible());
     auto *drawerName = sceneItem(drawerContent, QStringLiteral("drawerProfileName"));
     auto *drawerIcon = sceneItem(drawerContent, QStringLiteral("drawerProfileIcon"));
-    QVERIFY(drawerName && drawerIcon);
+    auto *drawerSubtitle = sceneItem(drawerContent, QStringLiteral("drawerHeaderProfileSubtitle"));
+    QVERIFY(drawerName && drawerIcon && drawerSubtitle);
     QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
+    QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: On foot"));
+    QVERIFY(drawerSubtitle->isVisible());
+    QVERIFY(sceneCenter(drawerName).y() < sceneCenter(drawerSubtitle).y());
     QCOMPARE(drawerIcon->property("source").toString(), profileIcon());
     QVERIFY(sceneCenter(drawerName).y() < sceneCenter(configureProfile).y());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-shortcut.png"));
@@ -1686,6 +1690,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
     QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
     QTRY_VERIFY(drawer->property("choosingProfile").toBool());
+    diagFlick->setProperty("contentY", diagFlick->property("originY"));
     customCarEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customCar);
     customTruckEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customTruck);
     QVERIFY(customCarEntry && customTruckEntry);
@@ -1693,6 +1698,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(customTruckEntry->property("profileSubtitle").toString().isEmpty());
     auto *carEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-car"));
     QTRY_VERIFY(carEntry && carEntry->isVisible());
+    QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(carEntry))));
     QTRY_COMPARE(carEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Car"));
     auto *defaultEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-default"));
     QVERIFY(defaultEntry);
@@ -1730,6 +1736,10 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(!drawer->property("choosingProfile").toBool());
     QVERIFY(drawer->property("opened").toBool());
     QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
+    QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Car"));
+    profiles.setActive(QStringLiteral("import_missing"));
+    QTRY_VERIFY(drawerSubtitle->property("text").toString().isEmpty());
+    QVERIFY(!drawerSubtitle->isVisible());
     profiles.setActive(QStringLiteral("pedestrian"));
     auto *stack = window->property("pageStack").value<QObject *>();
     QVERIFY(stack);
