@@ -384,6 +384,14 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    struct AvoidedRoadsPlan {
+        QMap<QString, QList<RouteProvider::Road>> additions;
+        QMap<QString, QVariant> originals;
+        QMap<QString, QVariantList> updates;
+        QSet<QString> absent;
+    };
+    bool planAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error,
+                          AvoidedRoadsPlan &plan) const;
     bool canEditRouteTargets() const;
     friend class MapViewTest;
     QString formatDistance(double distance) const;
