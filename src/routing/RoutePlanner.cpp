@@ -755,7 +755,7 @@ QVariantList RoutePlanner::avoidedRoads() const
 
 bool RoutePlanner::canAvoidRoad() const
 {
-    return !m_maps.isEmpty() && !m_guiding && !m_roadLookupPending && usesOfflineRouter();
+    return !m_maps.isEmpty() && !m_guiding && !m_guidancePaused && !m_roadLookupPending && usesOfflineRouter();
 }
 
 void RoutePlanner::avoidRoad(const QPointF &point, double routeSearchRadius)
@@ -793,7 +793,7 @@ void RoutePlanner::removeAvoidedRoad(int index)
         return;
     QScopedValueRollback changing(m_changingAvoidedRoads, true);
     auto options = m_routingOptions.find(m_profile);
-    if (m_guiding || options == m_routingOptions.end() || index < 0 || index >= options->avoidedRoads.size())
+    if (m_guiding || m_guidancePaused || options == m_routingOptions.end() || index < 0 || index >= options->avoidedRoads.size())
         return;
     options->avoidedRoads.removeAt(index);
     saveAvoidedRoads();
