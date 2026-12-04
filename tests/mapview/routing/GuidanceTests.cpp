@@ -1201,6 +1201,60 @@ void MapViewTest::speaksNamedRouteTurns()
 
 void MapViewTest::speaksRouteWarnings()
 {
+    // Tunnel spans are not announced until Android's current route node reaches
+    // the entrance. A point alarm before it must still be announced.
+    RoutePlanner tunnelPlanner;
+    tunnelPlanner.m_route.points = {{0, 0}, {0.0005, 0}, {0.001, 0}, {0.002, 0}, {0.005, 0}};
+    tunnelPlanner.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1},
+                                    {RouteProvider::AlarmType::Tunnel, 2, 3}};
+    tunnelPlanner.setSpokenWarning(RoutePlanner::Tunnels, true);
+    tunnelPlanner.m_state = RoutePlanner::Ready;
+    tunnelPlanner.startGuidance();
+    QSignalSpy tunnelSpeech(&tunnelPlanner, &RoutePlanner::speak);
+    QGeoPositionInfo tunnelFix(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
+    tunnelFix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
+    tunnelPlanner.updatePosition(tunnelFix);
+    qInfo() << "Tunnel approach progress:" << tunnelPlanner.m_latestMeasuredProgress.currentNode
+            << tunnelPlanner.m_latestMeasuredProgress.matchedEdge
+            << tunnelPlanner.m_latestMeasuredProgress.remaining
+            << tunnelPlanner.m_latestMeasuredProgress.arrived;
+    QCOMPARE(tunnelPlanner.m_latestMeasuredProgress.currentNode, 0);
+    QCOMPARE(tunnelSpeech.count(), 1);
+    QVERIFY(tunnelSpeech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Stop)));
+    tunnelFix.setCoordinate(QGeoCoordinate(0, 0.0003));
+    tunnelFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(101000));
+    tunnelPlanner.updatePosition(tunnelFix);
+    qInfo() << "Tunnel before-entry progress:" << tunnelPlanner.m_latestMeasuredProgress.currentNode
+            << tunnelPlanner.m_latestMeasuredProgress.matchedEdge
+            << tunnelPlanner.m_latestMeasuredProgress.remaining
+            << tunnelPlanner.m_latestMeasuredProgress.arrived;
+    QVERIFY(tunnelPlanner.m_latestMeasuredProgress.currentNode < 2);
+    for (const auto &event : tunnelSpeech)
+        QVERIFY2(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)),
+                 qPrintable(event.first().toString()));
+    tunnelSpeech.clear();
+    tunnelFix.setCoordinate(QGeoCoordinate(0, 0.0007));
+    tunnelFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(102000));
+    tunnelPlanner.updatePosition(tunnelFix);
+    qInfo() << "Tunnel entry-node progress:" << tunnelPlanner.m_latestMeasuredProgress.currentNode
+            << tunnelPlanner.m_latestMeasuredProgress.matchedEdge
+            << tunnelPlanner.m_latestMeasuredProgress.remaining
+            << tunnelPlanner.m_latestMeasuredProgress.arrived;
+    QCOMPARE(tunnelPlanner.m_latestMeasuredProgress.currentNode, 2);
+    QCOMPARE(tunnelSpeech.count(), 1);
+    QVERIFY(tunnelSpeech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
+    tunnelFix.setCoordinate(QGeoCoordinate(0, 0.0025));
+    tunnelFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(103000));
+    tunnelPlanner.updatePosition(tunnelFix);
+    qInfo() << "Tunnel exit progress:" << tunnelPlanner.m_latestMeasuredProgress.currentNode
+            << tunnelPlanner.m_latestMeasuredProgress.matchedEdge
+            << tunnelPlanner.m_latestMeasuredProgress.remaining
+            << tunnelPlanner.m_latestMeasuredProgress.arrived;
+    QVERIFY(!tunnelPlanner.m_latestMeasuredProgress.arrived);
+    for (const auto &event : tunnelSpeech)
+        QVERIFY2(!event.first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)),
+                 qPrintable(event.first().toString()));
+
     // A later pedestrian crossing near a roundabout uses the short radius.
     // Exercise the same location-update path as live guidance.
     RoutePlanner roundabout;
@@ -1399,7 +1453,7 @@ void MapViewTest::speaksRouteWarnings()
     const auto combined = speech.takeFirst().first().toString();
     QVERIFY(combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::Stop)));
     QVERIFY(combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::SpeedCamera)));
-    QVERIFY(combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
+    QVERIFY(!combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
 

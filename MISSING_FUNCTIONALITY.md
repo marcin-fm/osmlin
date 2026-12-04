@@ -60,6 +60,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Configure and retain supported spoken warning categories and speed-limit tolerance independently by profile.
     - [x] Delay repeated speeding warnings and suppress duplicate road warnings and muted speech.
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
+    - [x] Defer tunnel-span warnings until the current route node reaches the entrance.
   - [x] Restore navigation across restart.
     - [x] Resume a saved destination using its saved routing profile once a position fix is available.
     - [x] Restore the selected GPX and its guidance state in supported cases.

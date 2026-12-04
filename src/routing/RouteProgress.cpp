@@ -200,9 +200,9 @@ RouteProgress::Update RouteProgress::advance(const QGeoPositionInfo &fix, const 
         return {next.instruction, remaining, std::max(0.0, remaining - m_remaining.at(next.pointIndex)),
                  offRoute, arrived, passedStops, spokenStep, spokenDistance, remainingSeconds,
                  followingStep, followingDistance, m_step, start, remainingToStop, secondsToStop, wrongDirection,
-                 distanceFromRoute, turnAround};
+                 distanceFromRoute, turnAround, m_node};
     }
     return {{}, remaining, remaining, offRoute, arrived, passedStops, spokenStep, spokenDistance,
             remainingSeconds, followingStep, followingDistance, -1, start, remainingToStop, secondsToStop,
-            wrongDirection, distanceFromRoute, turnAround};
+            wrongDirection, distanceFromRoute, turnAround, m_node};
 }
