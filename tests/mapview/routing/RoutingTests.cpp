@@ -75,6 +75,35 @@ void MapViewTest::routesOffline()
     QCOMPARE(direct.points, (QList<QPointF>{start, middle, end}));
     QVERIFY(direct.stopIndices.isEmpty());
     QVERIFY(direct.duration > 0);
+    auto shortDocument = std::make_shared<OsmAnd::GpxDocument>();
+    auto shortRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
+    shortRoute->points = {gpxRoute->points.at(0), gpxRoute->points.at(1)};
+    shortDocument->routes.append(shortRoute);
+    RouteProvider::TrackSelection shortSelection{shortDocument};
+    shortSelection.connectRoutePointsStraight = true;
+    RouteProvider::TrackApproach roadApproach;
+    roadApproach.routeConnections = true;
+    RouteProvider::Options onlineOptions;
+    onlineOptions.onlineRouting = true;
+    onlineOptions.onlineProvider = QStringLiteral("osrm");
+    onlineOptions.onlineUrl = QStringLiteral("file:///invalid");
+    const auto offlineConnector = RouteProvider::followTrackWithTargets(
+        shortSelection, {fixture}, QStringLiteral("car"), roadApproach, onlineOptions, end, {});
+    QVERIFY2(offlineConnector.error.isEmpty(), qPrintable(offlineConnector.error));
+    QVERIFY2(offlineConnector.warning.isEmpty(), qPrintable(offlineConnector.warning));
+    const auto connectorEnd = offlineConnector.points.last();
+    const double endpointError = QGeoCoordinate(connectorEnd.y(), connectorEnd.x())
+                                     .distanceTo(QGeoCoordinate(end.y(), end.x()));
+    qInfo().noquote() << QStringLiteral("Offline GPX connector endpoint: %1,%2; requested %3,%4; error %5 m")
+                             .arg(connectorEnd.x(), 0, 'g', 17).arg(connectorEnd.y(), 0, 'g', 17)
+                             .arg(end.x(), 0, 'g', 17).arg(end.y(), 0, 'g', 17)
+                             .arg(endpointError, 0, 'g', 17);
+    QVERIFY(endpointError < 1.0);
+    const auto fallbackConnector = RouteProvider::followTrackWithTargets(
+        shortSelection, {}, QStringLiteral("car"), roadApproach, onlineOptions, end, {});
+    QVERIFY(fallbackConnector.error.isEmpty());
+    QVERIFY(!fallbackConnector.warning.isEmpty());
+    QCOMPARE(fallbackConnector.points.last(), end);
     const QPointF changedEnd(end.x() + 0.02, end.y());
     const auto changed = RouteProvider::followTrackWithTargets(selection, {}, QStringLiteral("car"),
         {}, {}, changedEnd, {middle});
