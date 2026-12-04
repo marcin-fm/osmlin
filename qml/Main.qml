@@ -1049,6 +1049,19 @@ Kirigami.ApplicationWindow {
         isMenu: root.width >= Kirigami.Units.gridUnit * 36
         width: Math.min(280, parent ? parent.width * 0.8 : 280)
         onOpened: contentItem.forceActiveFocus()
+        topContent: [
+            QQC.Button {
+                objectName: "drawerConfigureProfile"
+                Layout.fillWidth: true
+                visible: !root.globalDrawer.isMenu && root.profiles !== null
+                text: qsTr("Configure profile")
+                Accessible.name: text
+                onClicked: {
+                    root.globalDrawer.close()
+                    root.pageStack.layers.push(profilesPage)
+                }
+            }
+        ]
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
         actions: (isMenu

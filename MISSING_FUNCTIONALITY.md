@@ -373,7 +373,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Limit the narrow drawer width and dismiss it with Escape or outside touch without moving the map.
     - [x] Show the active profile name and icon in the drawer header.
     - [x] Match the order of primary actions in the portrait drawer.
-    - [ ] Add Android's profile configuration shortcut and finish matching the header layout.
+    - [x] Open the active profile settings from a portrait drawer shortcut and return to the map.
+    - [ ] Finish matching the Android profile header layout.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [x] Complete dashboard card configuration and links to their owning screens.
