@@ -2992,14 +2992,16 @@ MapView::MapSource MapView::mapSource() const
 
 void MapView::setMapSource(MapSource source)
 {
+    if (source < OfflineVector || source > OnlineRaster
+        || (source == LocalRaster && !m_localRasterSources[BaseRaster])
+        || (source == OnlineRaster && !m_onlineRasterSources[BaseRaster]))
+        return;
     if (source != LocalRaster && m_suspendedPluginBaseActive) {
         m_suspendedPluginBaseActive = false;
         m_suspendedPluginRasterIdentities[BaseRaster] = QUrl();
         emit suspendedPluginRasterSourcesChanged();
     }
-    if (source < OfflineVector || source > OnlineRaster || source == m_mapSource
-        || (source == LocalRaster && !m_localRasterSources[BaseRaster])
-        || (source == OnlineRaster && !m_onlineRasterSources[BaseRaster]))
+    if (source == m_mapSource)
         return;
     m_mapSource = source;
     if (source == LocalRaster && !m_mapAvailable && !mapsLoading() && m_restoreZoom <= 0) {

@@ -992,6 +992,12 @@ void MapViewTest::managesPackagedSqliteRasterSources()
             QVERIFY(map.setLocalRasterSource(MapView::OverlayRaster, identity));
             map.setMapSource(MapView::LocalRaster);
             QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
+            QCOMPARE(map.suspendedPluginRasterSource(MapView::BaseRaster), identity);
+            map.setMapSource(static_cast<MapView::MapSource>(-1));
+            QCOMPARE(map.suspendedPluginRasterSource(MapView::BaseRaster), identity);
+            map.setMapSource(MapView::OnlineRaster);
+            QCOMPARE(map.suspendedPluginRasterSource(MapView::BaseRaster), identity);
+            QVERIFY(map.suspendedPluginBaseActive());
             QVERIFY(plugins.updatePackage(restartKey, QUrl::fromLocalFile(updatedPackage)));
             prefs.sync();
         }
