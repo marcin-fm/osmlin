@@ -1175,14 +1175,30 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
         // These are the English tokens produced by its default resource strings.
         PoiConditions conditions;
         QStringList nameWords;
+        const auto available = availableConditionGroups(categories);
         const auto words = item.value(QStringLiteral("filterByName")).toString().simplified().split(u' ', Qt::SkipEmptyParts);
         for (const auto &word : words) {
             if (word.compare(QLatin1String("open_now"), Qt::CaseInsensitive) == 0)
                 conditions.openNow = true;
             else if (word.compare(QLatin1String("open_24/7"), Qt::CaseInsensitive) == 0)
                 conditions.openAlways = true;
-            else
-                nameWords.append(word);
+            else {
+                // Android's stable additional key spelling replaces underscores
+                // with colons. Only consume unambiguous, applicable keys.
+                QList<QPair<QString, PoiCondition>> matches;
+                for (const auto &group : available) {
+                    for (const auto &condition : poiCatalog().conditions.value(group)) {
+                        auto token = condition.key;
+                        token.replace(u'_', u':');
+                        if (word.contains(u':') && word.compare(token, Qt::CaseInsensitive) == 0)
+                            matches.append({group, condition});
+                    }
+                }
+                if (matches.size() == 1)
+                    conditions.groups[matches.first().first].append(matches.first().second);
+                else
+                    nameWords.append(word);
+            }
         }
         filters.insert(key, {title, nameWords.join(u' '), categories, conditions});
     }

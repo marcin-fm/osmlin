@@ -407,10 +407,32 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(filter.name, QStringLiteral("coffee"));
     QVERIFY(filter.conditions.openNow);
     QVERIFY(filter.conditions.openAlways);
+    const auto attributes = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+        QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("access")},
+                               {QStringLiteral("name"), QStringLiteral("Accessible")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"sustenance\":[\"biergarten\"]}")},
+                               {QStringLiteral("filterByName"), QStringLiteral("coffee wheelchair:yes open_now")}}});
+    QVERIFY(attributes && attributes->size() == 1);
+    const auto accessible = attributes->value(QStringLiteral("plugin:example.filters/access"));
+    QCOMPARE(accessible.name, QStringLiteral("coffee"));
+    QVERIFY(accessible.conditions.openNow);
+    QCOMPARE(accessible.conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);
+    const auto textOnly = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+        QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("text")},
+                               {QStringLiteral("name"), QStringLiteral("Text")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"sustenance\":[\"biergarten\"]}")},
+                               {QStringLiteral("filterByName"), QStringLiteral("wheelchair_yes wheelchair:maybe")}}});
+    QVERIFY(textOnly && textOnly->size() == 1);
+    QCOMPARE(textOnly->first().name, QStringLiteral("wheelchair_yes wheelchair:maybe"));
+    QVERIFY(textOnly->first().conditions.groups.isEmpty());
     OsmAnd::Amenity place(nullptr);
     const auto now = QDateTime(QDate(2026, 12, 1), QTime(12, 0), QTimeZone::UTC);
     place.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
     QVERIFY(filter.conditions.matches(place, now));
+    place.decodedValuesOverride.insert(QStringLiteral("wheelchair"), QStringLiteral("yes"));
+    QVERIFY(accessible.conditions.matches(place, now));
+    place.decodedValuesOverride.insert(QStringLiteral("wheelchair"), QStringLiteral("no"));
+    QVERIFY(!accessible.conditions.matches(place, now));
     place.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("Mo-Fr 10:00-14:00"));
     QVERIFY(!filter.conditions.matches(place, now));
     const auto invalid = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
@@ -437,7 +459,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
         {"type":"PROFILE","pluginId":"example.winter","file":"/profile_winter.json",
          "appMode":{"stringKey":"winter_bike","userProfileName":"Winter bike","parent":"bicycle","routingProfile":"winter.xml/bicycle"}},
         {"type":"POI_UI_FILTERS","pluginId":"example.winter","items":[
-         {"filterId":"winter_shops","name":"Winter shops","filterByName":"ski open_now","acceptedTypes":"{\"shop\":null}"},
+         {"filterId":"winter_shops","name":"Winter shops","filterByName":"ski wheelchair:yes open_now","acceptedTypes":"{\"sustenance\":[\"biergarten\"]}"},
          {"filterId":"bad","name":"Unsupported","acceptedTypes":"{\"nonexistent_category\":null}"}]},
         {"type":"POI_UI_FILTERS","pluginId":"example.winter","file":"missing-pois.json"},
         {"type":"QUICK_ACTIONS","pluginId":"example.winter","buttonState":{"id":"winter","enabled":true},
@@ -539,6 +561,24 @@ void MapViewTest::activatesAndroidPluginProfiles()
         QVERIFY(query);
         QCOMPARE(query->name, QStringLiteral("ski"));
         QVERIFY(query->conditions.openNow);
+        QCOMPARE(query->conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);
+        OsmAnd::Amenity candidate(nullptr);
+        OsmAnd::Amenity::DecodedCategory category;
+        category.category = QStringLiteral("sustenance");
+        category.subcategory = QStringLiteral("biergarten");
+        candidate.decodedCategoriesOverride.append(category);
+        candidate.nativeName = QStringLiteral("Ski cafe");
+        candidate.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
+        candidate.decodedValuesOverride.insert(QStringLiteral("wheelchair"), QStringLiteral("yes"));
+        QVERIFY(query->matches(candidate));
+        candidate.decodedValuesOverride[QStringLiteral("wheelchair")] = QStringLiteral("no");
+        QVERIFY(!query->matches(candidate));
+        candidate.decodedValuesOverride[QStringLiteral("wheelchair")] = QStringLiteral("yes");
+        candidate.nativeName = QStringLiteral("Other cafe");
+        QVERIFY(!query->matches(candidate));
+        candidate.nativeName = QStringLiteral("Ski cafe");
+        candidate.decodedCategoriesOverride.clear();
+        QVERIFY(!query->matches(candidate));
         QVERIFY(!map->search()->customFilter(personal).isEmpty());
         map->search()->setCategory(QStringLiteral("plugin:example.other/unowned"));
         QVERIFY(map->search()->category().isEmpty());
@@ -641,6 +681,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     QVERIFY(hasFilter(*map.search()));
     QVERIFY(map.search()->poiQuery(filterId)->conditions.openNow);
+    QCOMPARE(map.search()->poiQuery(filterId)->conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);
     const auto personalFilters = map.search()->categories();
     QVERIFY(std::any_of(personalFilters.cbegin(), personalFilters.cend(), [](const QVariant &entry) {
         return entry.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Personal shops");
