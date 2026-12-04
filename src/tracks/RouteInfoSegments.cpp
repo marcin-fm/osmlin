@@ -4,17 +4,28 @@
 #include <limits>
 
 std::optional<QList<RouteInfoSegments::Range>> RouteInfoSegments::decode(
-    const OsmAnd::GpxDocument::TrkSegment &segment)
+    const OsmAnd::GpxDocument::TrkSegment &segment, const QList<int> &routePointIndexes)
 {
     if (segment.routeSegments.isEmpty() || segment.routeTypes.isEmpty() || segment.points.size() < 2)
         return std::nullopt;
     QList<Range> ranges;
     int previousEnd = 0;
+    qint64 expectedStart = 0;
+    for (qsizetype i = 0; i < routePointIndexes.size(); ++i)
+        if (routePointIndexes[i] < 0 || routePointIndexes[i] >= segment.points.size()
+            || (i && routePointIndexes[i] <= routePointIndexes[i - 1]))
+            return std::nullopt;
+    const bool usableRoutePoints = routePointIndexes.size() >= 2 && routePointIndexes.first() == 0
+        && routePointIndexes.last() == segment.points.size() - 1;
     for (const auto &road : segment.routeSegments) {
         if (!road)
             return std::nullopt;
         bool startOk = false, lengthOk = false;
-        const auto start = road->startTrackPointIndex.toLongLong(&startOk);
+        auto start = road->startTrackPointIndex.toLongLong(&startOk);
+        if (road->startTrackPointIndex.isEmpty() && usableRoutePoints) {
+            start = expectedStart;
+            startOk = true;
+        }
         const auto signedLength = road->length.toLongLong(&lengthOk);
         if (!lengthOk || signedLength == std::numeric_limits<qint64>::min())
             return std::nullopt;
@@ -36,6 +47,8 @@ std::optional<QList<RouteInfoSegments::Range>> RouteInfoSegments::decode(
             range.tags.append({entry->tag, entry->value});
         }
         previousEnd = range.endEdge;
+        const auto nextRoutePoint = routePointIndexes.indexOf(int(start + length));
+        expectedStart = start + length - ((nextRoutePoint > 0 && nextRoutePoint < routePointIndexes.size() - 1) ? 0 : 1);
         ranges.append(range);
     }
     return ranges;

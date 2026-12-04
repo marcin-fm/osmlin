@@ -288,6 +288,17 @@ void MapViewTest::rendersImportedRouteInfo()
     bad.setShown(bad.rowForFile("bad.gpx"), true);
     QCOMPARE(bad.visibleSegments().size(), 1);
     QVERIFY(bad.visibleSegments().first().routeInfo.isEmpty());
+    QByteArray missingStarts = gpx;
+    missingStarts.replace(" startTrkptIdx=\"0\"", "");
+    missingStarts.replace(" startTrkptIdx=\"1\"", "");
+    missingStarts.replace("</trk></gpx>", "</trk><rte><rtept lat=\"0\" lon=\"-0.004\"><extensions><osmand:trkpt_idx>0</osmand:trkpt_idx></extensions></rtept><rtept lat=\"0\" lon=\"0.004\"><extensions><osmand:trkpt_idx>2</osmand:trkpt_idx></extensions></rtept></rte></gpx>");
+    QVERIFY(QDir().mkpath(directory.filePath("legacy")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("legacy/legacy.gpx"), missingStarts));
+    Tracks legacy(directory.filePath("legacy"));
+    legacy.setShown(legacy.rowForFile("legacy.gpx"), true);
+    QCOMPARE(legacy.visibleSegments().size(), 1);
+    QCOMPARE(legacy.visibleSegments().first().routeInfo.size(), 2);
+    QCOMPARE(legacy.visibleSegments().first().routeInfo.last().firstEdge, 1);
     const auto style = MapStyles::bundled()->getResolvedStyleByName(QStringLiteral("default"));
     QVERIFY(style);
     const auto first = RouteInfoClassifier::classify(style, style, "routeInfo_surface", segments.first().routeInfo[0].tags, false);

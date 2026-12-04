@@ -2509,7 +2509,15 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
             const auto previousCount = result.segments.size();
             const auto previousPoints = analysis.coordinates.size();
             appendSegments(result.segments, analysis, segment->points, gpxColor(*segment, trackColor), width);
-            if (const auto routeInfo = RouteInfoSegments::decode(*segment)) {
+            QList<int> routePointIndexes;
+            if (nonemptySegments < document->routes.size()) {
+                for (const auto &point : document->routes.at(nonemptySegments)->points) {
+                    bool ok = false;
+                    const int index = point ? point->getValues().value(QStringLiteral("trkpt_idx")).toInt(&ok) : -1;
+                    routePointIndexes.append(ok ? index : -1);
+                }
+            }
+            if (const auto routeInfo = RouteInfoSegments::decode(*segment, routePointIndexes)) {
                 for (auto i = previousCount; i < result.segments.size(); ++i)
                     result.segments[i].routeInfo = *routeInfo;
             }
