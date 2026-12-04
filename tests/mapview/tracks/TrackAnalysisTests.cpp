@@ -48,6 +48,75 @@ void MapViewTest::routeElevationChartAndMissingData()
     QCOMPARE(chart.value(QStringLiteral("startTimestamp")).toLongLong(), 0);
 }
 
+void MapViewTest::clearsLiveRouteChartSelection()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *planner = map->routePlanner();
+    const auto makeRoute = [](double lon) {
+        auto document = std::make_shared<OsmAnd::GpxDocument>();
+        auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+        auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+        for (int i = 0; i < 3; ++i) {
+            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+            point->position = {0, lon + i * 0.001};
+            point->elevation = 10 + i * 10;
+            segment->points.append(point);
+        }
+        track->segments.append(segment);
+        document->tracks.append(track);
+        return document;
+    };
+    planner->m_route.gpx = makeRoute(0);
+    planner->m_destinationSet = true;
+    planner->setState(RoutePlanner::Ready);
+    emit planner->routeChanged();
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("routeDirections") && item("routeDirections")->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(item("routeDirections"), "clicked"));
+    QTRY_VERIFY(item("routeDirectionsPage"));
+    waitForLayers(window);
+    auto *elevation = window->findChild<QObject *>(QStringLiteral("routeElevationAction"));
+    QVERIFY(elevation && QMetaObject::invokeMethod(elevation, "trigger"));
+    QTRY_VERIFY(item("routeElevationPage"));
+    waitForLayers(window);
+    auto *page = item("routeElevationPage");
+    auto *plot = item("trackChartPlot");
+    QVERIFY(plot && plot->isVisible());
+    tap(plot->mapToScene(QPointF(plot->width() * 0.5, plot->height() / 2)).toPoint());
+    QTRY_VERIFY(!page->property("selected").isNull());
+    QTRY_VERIFY(item("showTrackChartPoint")->isEnabled());
+    const auto oldAnalysis = page->property("analysis").toMap();
+    QVERIFY(page->setProperty("selectedSlope", true));
+    planner->m_route.gpx = makeRoute(1);
+    emit planner->routeChanged();
+    QTRY_VERIFY(page->property("analysis").toMap() != oldAnalysis);
+    QTRY_VERIFY(page->property("selected").isNull());
+    QVERIFY(!page->property("selectedSlope").toBool());
+    QVERIFY(!item("showTrackChartPoint")->isEnabled());
+    tap(plot->mapToScene(QPointF(plot->width() * 0.5, plot->height() / 2)).toPoint());
+    QTRY_VERIFY(!page->property("selected").isNull());
+    QVERIFY(page->setProperty("selectedSlope", true));
+    planner->clear();
+    QTRY_VERIFY(page->property("analysis").toMap().isEmpty());
+    QTRY_VERIFY(page->property("selected").isNull());
+    QVERIFY(!page->property("selectedSlope").toBool());
+    QVERIFY(!item("showTrackChartPoint")->isEnabled());
+}
+
 void MapViewTest::analyzesTrackSections()
 {
     const QTemporaryDir directory;

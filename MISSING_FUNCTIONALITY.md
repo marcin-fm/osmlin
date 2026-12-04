@@ -237,7 +237,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Show both elevation and slope values at the selected chart position, indicating unavailable slope outside its coverage.
       - [x] Keep both series visible on a shared elapsed or time-of-day axis when their time spans differ.
       - [x] Support selecting slope-only portions of the combined chart when elevation has no point there.
-      - [ ] Clear or remap a selected point when the displayed analysis changes.
+      - [x] Clear the selected point and map action when displayed analysis changes, including live route replacement or clear.
 - [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
   - [x] Handle Android profile conflicts without overwriting personal profiles.
   - [x] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.
