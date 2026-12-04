@@ -121,6 +121,11 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Retry a failed manual download after restart.
     - [x] Restore the previous catalog region after restart.
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
+    - [ ] Install and manage downloadable terrain, raster, font, and star resources.
+    - [ ] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
+    - [ ] Install and manage regional forecast packages, including safe replacement of an open forecast.
+    - [ ] Install recorded-voice packages and use them in navigation.
+    - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
