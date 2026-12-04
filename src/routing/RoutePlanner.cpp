@@ -552,7 +552,7 @@ QVariantList RoutePlanner::routeAlternatives() const
 
 void RoutePlanner::setRouteAlternativeIndex(int index)
 {
-    if (m_guiding || m_state != Ready || index < 0 || index >= m_routeChoices.size()
+    if (m_guiding || m_guidancePaused || m_state != Ready || index < 0 || index >= m_routeChoices.size()
         || index == m_routeAlternativeIndex)
         return;
     m_routeAlternativeIndex = index;

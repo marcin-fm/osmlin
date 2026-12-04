@@ -3488,7 +3488,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     Layout.fillWidth: true
                     Layout.margins: Kirigami.Units.smallSpacing
                     visible: !map.routePlanner.publicTransport && count > 1
-                    enabled: !map.routePlanner.guiding
+                    enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
                     Accessible.name: qsTr("Alternative route")
                     model: map.routePlanner.routeAlternatives
                     textRole: "label"
