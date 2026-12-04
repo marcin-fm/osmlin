@@ -154,6 +154,18 @@ void MapViewTest::navigatesLoadedImagerySequence()
     server.sequenceBody = R"({"data":[]})";
     layer.retrySequence(first);
     QTRY_VERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
+    server.holdSequence = true;
+    layer.retrySequence(first);
+    QTRY_VERIFY(server.heldSequence);
+    QPointer<QTcpSocket> oldRequest = server.heldSequence;
+    server.heldSequence.clear();
+    layer.retrySequence(first);
+    QTRY_VERIFY(!oldRequest);
+    QTRY_VERIFY(server.heldSequence);
+    QVERIFY(layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
+    server.holdSequence = false;
+    layer.retrySequence(first);
+    QTRY_VERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
 }
 
 void MapViewTest::retriesFailedImageryTile()
