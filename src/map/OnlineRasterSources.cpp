@@ -72,6 +72,12 @@ bool httpUrl(const QUrl &url)
         && (url.scheme() == QStringLiteral("https") || url.scheme() == QStringLiteral("http"));
 }
 
+bool androidBoolean(const QJsonValue &value)
+{
+    return value.isBool() ? value.toBool()
+        : value.isString() && value.toString().compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
+}
+
 std::shared_ptr<const OsmAnd::OnlineTileSources::Source> readSource(const QXmlStreamAttributes &attributes,
                                                                   std::optional<long> exactExpiration = std::nullopt)
 {
@@ -293,10 +299,14 @@ QList<OnlineRasterSources::Source> OnlineRasterSources::readPluginSources(const 
                  {"inverted_y", "inverted_y"}};
         for (const auto &[json, xml] : sourceFields) {
             const auto value = definition.value(QString::fromLatin1(json));
-            if (!value.isUndefined())
-                attributes.append(QString::fromLatin1(xml), value.toVariant().toString());
+            if (!value.isUndefined()) {
+                const bool booleanField = qstrcmp(json, "ellipsoid") == 0 || qstrcmp(json, "inverted_y") == 0;
+                attributes.append(QString::fromLatin1(xml), booleanField
+                    ? (androidBoolean(value) ? QStringLiteral("true") : QStringLiteral("false"))
+                    : value.toVariant().toString());
+            }
         }
-        if (definition.value(QStringLiteral("timesupported")).toBool()) {
+        if (androidBoolean(definition.value(QStringLiteral("timesupported")))) {
             const auto expiry = definition.value(QStringLiteral("expire")).toInteger(-1);
             if (expiry >= 3600000 && expiry <= std::numeric_limits<long>::max())
                 exactExpiration = static_cast<long>(expiry);
