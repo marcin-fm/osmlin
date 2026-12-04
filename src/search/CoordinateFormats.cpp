@@ -271,3 +271,29 @@ std::optional<QPointF> CoordinateFormats::parseGrid(const QString &query)
         return locator;
     return decodeSwissGrid(text);
 }
+
+std::optional<QPointF> CoordinateFormats::recoverShortPlusCode(const QString &query, const QPointF &reference)
+{
+    const auto text = query.trimmed().toUpper();
+    static const QRegularExpression shortCode(QStringLiteral("^(?:[2-9CFGHJMPQRVWX]{2}){0,3}\\+[2-9CFGHJMPQRVWX]{2,7}$"));
+    if (!shortCode.match(text).hasMatch() || !std::isfinite(reference.x()) || !std::isfinite(reference.y())
+        || std::abs(reference.y()) > 90 || std::abs(reference.x()) > 180)
+        return {};
+    const int missing = 8 - text.indexOf(u'+');
+    const auto prefix = plusCode(reference).left(missing);
+    auto result = decodePlusCode(prefix + text);
+    if (!result)
+        return {};
+    const double precision = std::pow(20.0, 2 - missing / 2);
+    if (result->y() - reference.y() > precision / 2 && result->y() - precision > -90)
+        result->ry() -= precision;
+    else if (result->y() - reference.y() < -precision / 2 && result->y() + precision < 90)
+        result->ry() += precision;
+    if (result->x() - reference.x() > precision / 2)
+        result->rx() -= precision;
+    else if (result->x() - reference.x() < -precision / 2)
+        result->rx() += precision;
+    if (result->x() >= 180) result->rx() -= 360;
+    if (result->x() < -180) result->rx() += 360;
+    return result;
+}

@@ -956,7 +956,9 @@ void MapSearch::setQuery(const QString &query)
 
 QVariant MapSearch::coordinateLocation(const QString &text) const
 {
-    const auto location = parseLocation(text);
+    auto location = CoordinateFormats::recoverShortPlusCode(text, m_center);
+    if (!location)
+        location = parseLocation(text);
     return location ? QVariant::fromValue(*location) : QVariant();
 }
 
@@ -978,7 +980,7 @@ bool MapSearch::canSearchMore() const
     const auto querySize = m_query.trimmed().size();
     const bool namedSearch = !m_favoriteGroup && m_addressPath.isEmpty()
         && (m_addressMode == Postcode ? querySize > 0 : querySize >= 2)
-        && !parseLocation(m_query);
+        && !CoordinateFormats::recoverShortPlusCode(m_query, m_center) && !parseLocation(m_query);
     return m_collection && (!m_category.isEmpty() || namedSearch) && !m_busy && m_radiusLevel < 7;
 }
 
@@ -1700,8 +1702,12 @@ void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
     if (m_controller)
         m_controller->abort();
     // SearchLocationAndUrlAPI gives a complete coordinate priority over names.
-    const auto location = !m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
-        && (m_addressMode == Everywhere || m_addressMode == Address) ? parseLocation(m_query) : std::nullopt;
+    auto location = !m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
+        && (m_addressMode == Everywhere || m_addressMode == Address)
+        ? CoordinateFormats::recoverShortPlusCode(m_query, m_center) : std::nullopt;
+    if (!location && !m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
+        && (m_addressMode == Everywhere || m_addressMode == Address))
+        location = parseLocation(m_query);
     if (location) {
         m_queued = false;
         m_debounce.stop();

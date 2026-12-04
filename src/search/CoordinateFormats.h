@@ -14,5 +14,6 @@ QVariantList choices();
 QString title(const QString &id);
 QString format(const QString &id, const QPointF &location);
 std::optional<QPointF> parseGrid(const QString &query);
+std::optional<QPointF> recoverShortPlusCode(const QString &query, const QPointF &reference);
 
 }
