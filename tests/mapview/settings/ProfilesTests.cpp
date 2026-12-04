@@ -1612,6 +1612,13 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(drawer->property("choosingProfile").toBool());
     auto *carEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-car"));
     QTRY_VERIFY(carEntry && carEntry->isVisible());
+    QTRY_COMPARE(carEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Car"));
+    auto *defaultEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-default"));
+    QVERIFY(defaultEntry);
+    QCOMPARE(defaultEntry->property("profileSubtitle").toString(), QStringLiteral("OsmAnd profile"));
+    auto *walkingEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-pedestrian"));
+    QVERIFY(walkingEntry);
+    QVERIFY(walkingEntry->property("profileSubtitle").toString().isEmpty());
     QVERIFY(!carEntry->property("profileIconSource").toUrl().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-switch.png"));
     const auto carPoint = sceneCenter(carEntry);

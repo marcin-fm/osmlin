@@ -400,7 +400,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Expand available profiles from the header and switch profiles while keeping the drawer open.
       - [x] Open profile management from the expanded list and return to the map.
       - [x] Show profile icons in the expanded list, including a legible selected icon.
-      - [ ] Match profile list subtitles.
+      - [ ] Match profile list subtitles, including other built-in, derived, custom and plugin profiles.
+        - [x] Show subtitles for Browse map, Driving, Cycling and Public transport in the expanded profile list.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [x] Complete dashboard card configuration and links to their owning screens.

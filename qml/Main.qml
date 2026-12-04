@@ -1109,8 +1109,19 @@ Kirigami.ApplicationWindow {
             Repeater {
                 model: root.globalDrawer.choosingProfile ? root.profiles.profiles.filter(profile => profile.available) : []
                 delegate: QQC.ItemDelegate {
+                    id: profileRow
                     required property var modelData
                     readonly property url profileIconSource: modelData.icon
+                    readonly property string profileSubtitle: {
+                        if (modelData.custom)
+                            return ""
+                        if (modelData.id === "default")
+                            return qsTr("OsmAnd profile")
+                        if (!["car", "bicycle", "public_transport"].includes(modelData.id))
+                            return ""
+                        const routing = map.routePlanner.profiles.find(profile => profile.id === modelData.id)
+                        return routing ? qsTr("Type: %1").arg(routing.name) : ""
+                    }
                     objectName: "drawerProfile-" + modelData.id
                     Layout.fillWidth: true
                     text: modelData.label
@@ -1118,6 +1129,35 @@ Kirigami.ApplicationWindow {
                     Accessible.name: text
                     icon.source: profileIconSource
                     icon.color: highlighted ? Kirigami.Theme.highlightedTextColor : modelData.color
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Kirigami.Icon {
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                            Layout.preferredHeight: Layout.preferredWidth
+                            isMask: true
+                            source: profileRow.profileIconSource
+                            color: profileRow.highlighted ? Kirigami.Theme.highlightedTextColor : profileRow.modelData.color
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            QQC.Label {
+                                text: profileRow.text
+                                color: profileRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
+                            QQC.Label {
+                                objectName: "drawerProfileSubtitle-" + profileRow.modelData.id
+                                visible: text.length > 0
+                                text: profileRow.profileSubtitle
+                                color: profileRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                opacity: 0.7
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
                     onClicked: {
                         root.profiles.active = modelData.id
                         root.globalDrawer.choosingProfile = false
