@@ -1690,7 +1690,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
     QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
     QTRY_VERIFY(drawer->property("choosingProfile").toBool());
+    QTest::qWait(500);
     diagFlick->setProperty("contentY", diagFlick->property("originY"));
+    QTest::qWait(300);
     customCarEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customCar);
     customTruckEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customTruck);
     QVERIFY(customCarEntry && customTruckEntry);
