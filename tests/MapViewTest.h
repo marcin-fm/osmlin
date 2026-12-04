@@ -27,6 +27,7 @@ private slots:
     void firstRunDownloadCancelAndStorage();
     void firstRunResumesMapSelection();
     void firstRunNearbyProcessRestart();
+    void firstRunManualNavigationCancelsNearby();
     void firstRunLowSpaceRecovery();
     void storageSettingsRestartWithTouch();
     void migratedStorageReopensLibraries();

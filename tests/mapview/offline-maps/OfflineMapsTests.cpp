@@ -540,6 +540,74 @@ void MapViewTest::firstRunNearbyProcessRestart()
     saveScreenshot(window, QStringLiteral("phone-nearby-process-restart.png"));
 }
 
+void MapViewTest::firstRunManualNavigationCancelsNearby()
+{
+    const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
+    if (fixture.isEmpty())
+        QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
+    const auto old = qgetenv("OSMLIN_REGIONS_FILE");
+    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    for (int scenario = 0; scenario < 2; ++scenario) {
+        resetFirstRunSettings();
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        qputenv("OSMLIN_REGIONS_FILE", directory.filePath("regions.ocbf").toUtf8());
+        QSettings settings;
+        settings.setValue(QStringLiteral("firstRun/stage"), QStringLiteral("maps"));
+        settings.setValue(QStringLiteral("firstRun/nearbyPending"), true);
+        settings.setValue(QStringLiteral("firstRun/latitude"), -12.0);
+        settings.setValue(QStringLiteral("firstRun/longitude"), 17.0);
+        settings.sync();
+        const auto index = directory.filePath("index.gz");
+        QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
+            "index.xml", "<osmand_regions><region type=\"map\" name=\"Manual_2.obf.zip\"/></osmand_regions>", true)));
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
+        if (scenario == 1) {
+            downloads.setRegions({{QStringLiteral("manual"), {}, QStringLiteral("Manual region"),
+                                   QStringLiteral("Manual"), {}}});
+        }
+        downloads.refresh();
+        QTRY_COMPARE(downloads.rowCount(), 1);
+        downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixture));
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                     {QStringLiteral("firstRun"), true},
+                                     {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
+        waitForLayers(window);
+        auto *target = sceneItem(window->contentItem(), scenario == 0 ? "localMapsTab" : "offlineMapRow");
+        QTRY_VERIFY(target && target->isVisible());
+        revealControl(target);
+        auto *touch = QTest::createTouchDevice();
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_VERIFY(!window->property("firstRunNearbyFallback").toBool());
+        settings.sync();
+        QVERIFY(!settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+        if (scenario == 0)
+            QCOMPARE(downloads.view(), MapDownloads::LocalMaps);
+        else
+            QCOMPARE(downloads.browsePath(), QStringList{QStringLiteral("manual")});
+        downloads.downloadRegionBoundaries();
+        QTRY_VERIFY_WITH_TIMEOUT(downloads.regionBoundariesAvailable(), 30000);
+        QVERIFY(!window->property("firstRunNearby").toBool());
+        QVERIFY(!window->property("firstRunNearbyFallback").toBool());
+        if (scenario == 0)
+            QCOMPARE(downloads.view(), MapDownloads::LocalMaps);
+        saveScreenshot(window, QStringLiteral("phone-nearby-manual-%1.png").arg(scenario));
+    }
+    if (wasSet)
+        qputenv("OSMLIN_REGIONS_FILE", old);
+    else
+        qunsetenv("OSMLIN_REGIONS_FILE");
+    resetFirstRunSettings();
+}
+
 void MapViewTest::firstRunResumesMapSelection()
 {
     resetFirstRunSettings();
