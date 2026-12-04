@@ -406,6 +406,8 @@ if(BUILD_TESTING)
 
     find_program(OSMLIN_NODE_EXECUTABLE node REQUIRED)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME flatpak-renderer COMMAND Python3::Interpreter
+        "${PROJECT_SOURCE_DIR}/tests/desktop/flatpak_renderer_test.py")
     add_test(NAME help-catalog COMMAND "${OSMLIN_NODE_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/tests/help/HelpCatalogTest.js")
     add_test(NAME live-update-cli COMMAND Python3::Interpreter
