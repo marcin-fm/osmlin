@@ -152,6 +152,8 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(float elevation READ elevation NOTIFY elevationChanged FINAL)
     Q_PROPERTY(bool transitLineVisible READ transitLineVisible NOTIFY transitLineVisibleChanged FINAL)
     Q_PROPERTY(QString linkedSpeedLimit READ linkedSpeedLimit NOTIFY linkedSpeedLimitChanged FINAL)
+    Q_PROPERTY(bool maximumSpeedWidgetEnabled READ maximumSpeedWidgetEnabled WRITE setMaximumSpeedWidgetEnabled NOTIFY maximumSpeedWidgetEnabledChanged FINAL)
+    Q_PROPERTY(QString maximumSpeedWidget READ maximumSpeedWidget NOTIFY maximumSpeedWidgetChanged FINAL)
 
 public:
     enum MapSource { OfflineVector, OsmAndHd, LocalRaster, OnlineRaster };
@@ -407,6 +409,9 @@ public:
     Q_INVOKABLE void cancelWikipediaLookup();
     bool transitLineVisible() const;
     QString linkedSpeedLimit() const;
+    bool maximumSpeedWidgetEnabled() const { return m_maximumSpeedWidgetEnabled; }
+    void setMaximumSpeedWidgetEnabled(bool enabled);
+    QString maximumSpeedWidget() const { return m_maximumSpeedWidget; }
     Q_INVOKABLE void showTransitLine(int index);
     Q_INVOKABLE void clearTransitLine();
     Q_INVOKABLE bool followTrack(int row, int segment, int route);
@@ -460,6 +465,8 @@ signals:
     void transitStopLoaded(const QString &name, const QVariantList &lines);
     void transitLineVisibleChanged();
     void linkedSpeedLimitChanged();
+    void maximumSpeedWidgetEnabledChanged();
+    void maximumSpeedWidgetChanged();
     void tracksChanged();
     void locationChanged();
     void weatherChanged();
@@ -702,6 +709,8 @@ private:
     RouteProvider::RoadSpeed m_linkedRoad;
     QGeoCoordinate m_linkedRoadQuery;
     QString m_linkedSpeedLimit;
+    QString m_maximumSpeedWidget;
+    bool m_maximumSpeedWidgetEnabled = false;
     bool m_discardLinkedRoad = false;
     RouteSimulation m_simulation;
     QTimer m_simulationTimer;

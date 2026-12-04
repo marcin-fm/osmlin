@@ -69,6 +69,8 @@ ColumnLayout {
         case "average_speed":
             return averageSpeed && isFinite(averageSpeed.value)
                 ? UnitFormatter.speed(averageSpeed.value, profiles.speedUnit, false) : "—"
+        case "max_speed":
+            return mapView?.maximumSpeedWidget || "—"
         case "sensor_speed":
             return motionSensor && motionSensor.speed >= 0
                 ? UnitFormatter.speed(motionSensor.speed, profiles.speedUnit, false) : "—"

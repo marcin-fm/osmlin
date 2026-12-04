@@ -2590,6 +2590,14 @@ void RoutePlanner::setRouteEdge(qsizetype edge)
 void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
 {
     QVariantMap navigation;
+    if (m_guiding) {
+        const bool linkedRoad = progress.offRoute || m_rerouting
+            || (m_track.document && m_track.document->creator != QStringLiteral("OsmAndRouterV2"));
+        navigation.insert(QStringLiteral("maximumSpeedUseLinkedRoad"), linkedRoad);
+        const double maximumSpeed = m_route.maximumSpeedAt(progress.matchedEdge);
+        if (!progress.arrived && std::isfinite(maximumSpeed) && maximumSpeed > 0)
+            navigation.insert(QStringLiteral("maximumSpeed"), maximumSpeed);
+    }
     if (!progress.arrived && progress.spokenStep >= 0) {
         const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
         if (std::isfinite(speed) && speed >= 0)

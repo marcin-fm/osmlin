@@ -4783,6 +4783,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             weather: root.weatherActive ? root.weather : null
             recorder: root.recordingAvailable ? root.recorder : null
             routePlanner.applicationProfiles: root.profiles
+            maximumSpeedWidgetEnabled: root.profiles?.widgets.some(widget => widget.id === "max_speed" && widget.enabled) ?? false
             measureFrameRate: (deviceWidgets.visible && deviceWidgets.showsFrameRate)
                 || (leftDeviceWidgets.visible && leftDeviceWidgets.showsFrameRate)
                 || (topDeviceWidgets.visible && topDeviceWidgets.showsFrameRate)
