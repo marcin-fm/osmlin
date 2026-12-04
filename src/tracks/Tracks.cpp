@@ -525,7 +525,9 @@ struct TrackAnalysis {
         QVariantList slopeSections;
         QVariantList speedSections;
         const bool generalTimedSlope = sections.size() > 1 && completeChartTimes
-            && chartIncludeSectionGaps && firstTime.isValid() && lastTime.isValid();
+            && chartIncludeSectionGaps && firstTime.isValid() && lastTime.isValid()
+            && std::isfinite(sections.first().first().elevation)
+            && std::isfinite(sections.last().last().elevation);
         QList<Sample> generalSlopeInput;
         for (const auto &section : sections) {
             QVariantList elevations;

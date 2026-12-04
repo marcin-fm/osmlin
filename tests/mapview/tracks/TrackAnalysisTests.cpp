@@ -314,6 +314,18 @@ void MapViewTest::analyzesTrackSections()
     }
     QCOMPARE(generalSamples.first().toMap().value(QStringLiteral("location")).toPointF(), QPointF(0, 0));
     QCOMPARE(generalSamples.last().toMap().value(QStringLiteral("location")).toPointF(), QPointF(1.001, 1));
+    QVERIFY(import(QStringLiteral("general-endpoint-gap"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.002"><ele>3</ele><time>2026-12-01T01:02:00Z</time></trkpt>
+        </trkseg><trkseg>
+            <trkpt lat="1" lon="1"><ele>4</ele><time>2026-12-01T01:03:00Z</time></trkpt>
+            <trkpt lat="1" lon="1.001"><ele>5</ele><time>2026-12-01T01:04:00Z</time></trkpt>
+            <trkpt lat="1" lon="1.002"><time>2026-12-01T01:05:00Z</time></trkpt>
+        </trkseg></trk>)"));
+    const auto endpointGap = tracks.chart(tracks.rowForFile(QStringLiteral("general-endpoint-gap.gpx")));
+    QCOMPARE(endpointGap.value(QStringLiteral("slope")).toList().size(), 2);
     const int timedRow = tracks.rowForFile(QStringLiteral("timed-segments.gpx"));
     QVERIFY(tracks.setJoinSegments(timedRow, true));
     const auto joinedChart = tracks.chart(timedRow);
@@ -826,9 +838,17 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
     QVERIFY(show->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-track-analysis.png"));
+    QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("segments.gpx")))));
+    tap(sceneCenter(item("trackChartSlope")));
+    QTRY_COMPARE(analysisPage->property("metric").toString(), QStringLiteral("slope"));
+    tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() / 2)).toPoint());
+    QTRY_VERIFY(show->isEnabled());
+    const auto selectedLocation = analysisPage->property("selected").toMap().value(QStringLiteral("location")).toPointF();
+    QVERIFY(selectedLocation.x() >= 0.002);
+    saveScreenshot(window, QStringLiteral("track-analysis-general-slope.png"));
     tap(sceneCenter(show));
     QTRY_VERIFY(tracks.isShown(0));
-    QTRY_VERIFY(QLineF(map->center(), QPointF(0.002, 0)).length() < 0.00001);
+    QTRY_VERIFY(QLineF(map->center(), selectedLocation).length() < 0.00001);
     QTRY_VERIFY(!item("trackAnalysisPage"));
     QTRY_VERIFY(item("placePanel")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-chart-point.png"));
