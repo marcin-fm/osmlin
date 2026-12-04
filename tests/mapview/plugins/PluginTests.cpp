@@ -1692,6 +1692,7 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         waitForLayers(window);
         const auto retry = [window] { return sceneItem(window->contentItem(), QStringLiteral("retryPluginFeeds")); };
         QTRY_VERIFY(retry() && retry()->isVisible());
+        saveScreenshot(window, QStringLiteral("phone-plugin-feed-retry.png"));
         auto *touch = QTest::createTouchDevice();
         const auto point = sceneCenter(retry());
         QTest::touchEvent(window, touch).press(0, point, window);
