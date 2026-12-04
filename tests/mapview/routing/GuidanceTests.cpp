@@ -2520,6 +2520,15 @@ void MapViewTest::rejectsInvalidNavigationResume()
         planner.startGuidance();
         planner.pauseGuidance();
         QVERIFY(planner.guidancePaused());
+        const auto savedNavigation = settings.value(QStringLiteral("navigation/activeRoute"));
+        planner.setTrackFromBeginning(false);
+        planner.setTrackRouteConnections(true);
+        planner.setTrackRecalculateReverse(!planner.trackRecalculateReverse());
+        planner.setTrackConnectRoutePointsStraight(!planner.trackConnectRoutePointsStraight());
+        QVERIFY(planner.guidancePaused());
+        QVERIFY(planner.trackFromBeginning());
+        QVERIFY(!planner.trackRouteConnections());
+        QCOMPARE(settings.value(QStringLiteral("navigation/activeRoute")), savedNavigation);
     }
     {
         RoutePlanner restored;
