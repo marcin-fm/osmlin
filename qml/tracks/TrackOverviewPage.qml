@@ -277,6 +277,8 @@ Kirigami.ScrollablePage {
 
     QQC.Dialog {
         id: appearanceDialog
+        property string unsupportedColoring: ""
+        property bool coloringChanged: false
         title: qsTr("Track appearance")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
@@ -293,6 +295,8 @@ Kirigami.ScrollablePage {
             track3dHeight.value = appearance.fixedHeight ?? 1000
             track3dScale.value = Math.round((appearance.exaggeration ?? 1) * 10)
             trackColoring.currentIndex = Math.max(0, trackColoring.indexOfValue(appearance.coloring ?? ""))
+            appearanceDialog.unsupportedColoring = appearance.unsupportedColoring ?? ""
+            appearanceDialog.coloringChanged = false
             trackColor.currentIndex = Math.max(0, trackColor.indexOfValue(appearance.color ?? ""))
             const width = appearance.width ?? ""
             const preset = trackWidth.indexOfValue(width)
@@ -308,6 +312,13 @@ Kirigami.ScrollablePage {
             id: appearanceContent
             width: parent.width
             QQC.Label { text: qsTr("Coloring") }
+            Kirigami.InlineMessage {
+                objectName: "unsupportedTrackColoring"
+                Layout.fillWidth: true
+                visible: appearanceDialog.unsupportedColoring.length > 0 && !appearanceDialog.coloringChanged
+                text: qsTr("This track uses an unsupported route-info coloring. It will be retained unless you choose another coloring.")
+                type: Kirigami.MessageType.Warning
+            }
             QQC.ComboBox {
                 id: trackColoring
                 objectName: "trackColoring"
@@ -321,6 +332,7 @@ Kirigami.ScrollablePage {
                     { name: qsTr("Elevation"), value: "elevation" }
                 ]
                 onActivated: {
+                    appearanceDialog.coloringChanged = true
                     if (currentValue !== "")
                         trackLineStyle.currentIndex = 0
                 }
@@ -503,9 +515,7 @@ Kirigami.ScrollablePage {
                 onClicked: {
                     const width = trackWidth.currentValue === "custom" ? String(customWidth.value)
                         : trackWidth.currentValue
-                    if (page.tracks.setBatchAppearance([page.tracks.fileName(page.trackRow)],
-                                                       { color: trackColor.currentValue, width: width,
-                                                          coloring: trackColoring.currentValue,
+                    const changes = { color: trackColor.currentValue, width: width,
                                                           lineStyle: trackLineStyle.currentValue,
                                                          showArrows: trackArrows.checked,
                                                          showStartFinish: trackEndpoints.checked,
@@ -513,7 +523,10 @@ Kirigami.ScrollablePage {
                                                          linePosition: track3dLine.currentValue,
                                                          wallColor: track3dWall.currentValue,
                                                          fixedHeight: track3dHeight.value,
-                                                         exaggeration: track3dScale.value / 10 }))
+                                                         exaggeration: track3dScale.value / 10 }
+                    if (!appearanceDialog.unsupportedColoring || appearanceDialog.coloringChanged)
+                        changes.coloring = trackColoring.currentValue
+                    if (page.tracks.setBatchAppearance([page.tracks.fileName(page.trackRow)], changes))
                         appearanceDialog.close()
                 }
             }

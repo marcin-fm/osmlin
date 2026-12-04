@@ -2163,7 +2163,12 @@ bool Tracks::setJoinSegments(int row, bool joined)
 
 QVariantMap Tracks::appearance(int row) const
 {
-    return row >= 0 && row < rowCount() ? m_tracks.at(row).appearance : QVariantMap();
+    if (row < 0 || row >= rowCount())
+        return {};
+    auto appearance = m_tracks.at(row).appearance;
+    if (appearance.contains(QStringLiteral("coloring")))
+        appearance.remove(QStringLiteral("unsupportedColoring"));
+    return appearance;
 }
 
 bool Tracks::isValidWidth(const QString &width)
@@ -2336,6 +2341,9 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     if (importedColoring == QStringLiteral("speed") || importedColoring == QStringLiteral("altitude"))
         result.appearance.insert(QStringLiteral("coloring"), importedColoring == QStringLiteral("altitude")
                                  ? QStringLiteral("elevation") : importedColoring);
+    else if (importedColoring.startsWith(QStringLiteral("route_info_"))
+             || importedColoring.startsWith(QStringLiteral("routeInfo_")))
+        result.appearance.insert(QStringLiteral("unsupportedColoring"), importedColoring);
     const auto importedColor = extensions.value(QStringLiteral("color")).toString();
     if (QColor::isValidColorName(importedColor))
         result.appearance.insert(QStringLiteral("color"), importedColor);
