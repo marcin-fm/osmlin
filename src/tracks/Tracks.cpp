@@ -348,6 +348,8 @@ struct TrackAnalysis {
     double elapsed = 0;
     qint64 chartMillis = 0;
     bool completeChartTimes = true;
+    bool chartMissingAtEnd = false;
+    bool chartTimeAfterMissing = false;
     bool chartIncludeSectionGaps = false;
     QDateTime previousChartTime;
     qint64 completedSectionMillis = 0;
@@ -463,10 +465,15 @@ struct TrackAnalysis {
         const bool timeSpecified = previousTime.isValid() && point.timestamp.isValid();
         const qint64 intervalMillis = timeSpecified ? std::max(qint64(0), previousTime.msecsTo(point.timestamp)) : 0;
         // Android accumulates nonnegative point deltas from the earliest time.
-        // Limit this increment to fully timed individual sections; missing
-        // points and general-track gap policy require separate handling.
-        if (!point.timestamp.isValid() || point.timestamp.toMSecsSinceEpoch() <= 0)
+        // Android stores missing times as zero: a trailing missing point adds
+        // max(0, 0 - previousTime), i.e. no elapsed time. A later timed point
+        // needs separate handling because its delta is measured from zero.
+        if (!point.timestamp.isValid() || point.timestamp.toMSecsSinceEpoch() <= 0) {
             completeChartTimes = false;
+            chartMissingAtEnd = true;
+        } else if (chartMissingAtEnd) {
+            chartTimeAfterMissing = true;
+        }
         if (previousTime.isValid())
             chartMillis += intervalMillis;
         else if (chartIncludeSectionGaps && previousChartTime.isValid() && point.timestamp.isValid())
@@ -541,7 +548,8 @@ struct TrackAnalysis {
                     {QStringLiteral("elapsed"), sample.elapsed}};
                 if (sample.timestamp > 0)
                     value.insert(QStringLiteral("timestamp"), sample.timestamp);
-                if (completeChartTimes && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid())
+                if ((completeChartTimes || (sections.size() == 1 && !chartTimeAfterMissing))
+                    && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid())
                     value.insert(QStringLiteral("timestamp"), firstTime.toMSecsSinceEpoch() + sample.chartMillis);
                 if (std::isfinite(sample.elevation)) {
                     value.insert(QStringLiteral("value"), sample.elevation);
@@ -565,7 +573,8 @@ struct TrackAnalysis {
             {QStringLiteral("distance"), distance},
             {QStringLiteral("elapsed"), elapsed},
             {QStringLiteral("startTimestamp"), firstTime.isValid() ? firstTime.toMSecsSinceEpoch() : 0},
-            {QStringLiteral("endTimestamp"), completeChartTimes && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid()
+            {QStringLiteral("endTimestamp"), (completeChartTimes || (sections.size() == 1 && !chartTimeAfterMissing))
+                 && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid()
                  ? firstTime.toMSecsSinceEpoch() + chartMillis : lastTime.isValid() ? lastTime.toMSecsSinceEpoch() : 0},
             {QStringLiteral("elevation"), elevationSections},
             {QStringLiteral("slope"), slopeSections},
