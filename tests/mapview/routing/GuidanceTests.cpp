@@ -1055,11 +1055,11 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
     QSignalSpy queueFinished(&voice, &RecordedVoice::queueFinished);
     QSignalSpy ordinary(planner, &RoutePlanner::speak);
     bool dispatched = false;
-    QSignalSpy turnSignals(planner, &RoutePlanner::speakTurn);
-    QObject::connect(planner, &RoutePlanner::speakTurn, &voice,
-                     [&](const QString &, const QString &direction, double metres, bool prepare) {
-        dispatched = voice.dispatchTurn(planner->voiceProvider(), planner->voiceMuted(), false,
-                                        UnitFormatter::KilometersMeters, direction, metres, prepare);
+    QSignalSpy turnSignals(planner, &RoutePlanner::speakCommands);
+    QObject::connect(planner, &RoutePlanner::speakCommands, &voice,
+                     [&](const QString &, const QVariantList &commands) {
+        dispatched = voice.dispatchCommands(planner->voiceProvider(), planner->voiceMuted(), false,
+                                            UnitFormatter::KilometersMeters, commands);
     });
     planner->m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
     planner->m_route.steps = {{{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
@@ -1123,12 +1123,15 @@ void MapViewTest::speaksNamedRouteTurns()
  QVERIFY(!withoutStreet.contains(QStringLiteral("24A")));
  planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
  planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
- QSignalSpy recorded(&planner, &RoutePlanner::speakTurn);
+ QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
  planner.m_announcements.reset();
  planner.announce(progress, fix);
  QCOMPARE(recorded.size(), 1);
- QCOMPARE(recorded.first().at(1).toString(), QStringLiteral("left"));
- QVERIFY(recorded.first().at(2).toDouble() > 0);
+ const auto commands = recorded.first().at(1).toList();
+ QCOMPARE(commands.size(), 1);
+ const auto args = commands.first().toMap().value(QStringLiteral("args")).toList();
+ QCOMPARE(args.first().toString(), QStringLiteral("left"));
+ QVERIFY(args.at(1).toDouble() > 0);
  planner.setVoiceProvider(QStringLiteral("auto"));
 
     planner.m_announcements.reset();

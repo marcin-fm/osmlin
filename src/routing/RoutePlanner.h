@@ -365,6 +365,7 @@ signals:
     void speedLimitToleranceChanged();
     void speak(const QString &text);
     void speakTurn(const QString &text, const QString &direction, double metres, bool prepare);
+    void speakCommands(const QString &text, const QVariantList &commands);
     void stopSpeaking();
     void stopsChanged();
     void draftStopsChanged();
@@ -389,6 +390,7 @@ private:
     void announce(const RouteProgress::Update &progress, const QGeoPositionInfo &fix);
     void announceWarnings(const RouteProgress::Update &progress, const QGeoPositionInfo &fix);
     void announceRoute(bool recalculated);
+    void announceCommand(const QString &text, const QString &name, const QVariantList &args = {});
     void announceDeviation(const RouteProgress::Update &progress, qint64 timestamp);
     void resetRouteWarnings();
     void updateNavigation(const RouteProgress::Update &progress, const QGeoPositionInfo &fix);

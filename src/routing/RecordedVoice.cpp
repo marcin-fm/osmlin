@@ -44,6 +44,14 @@ bool RecordedVoice::dispatchTurn(const QString &provider, bool muted, bool acces
                                  UnitFormatter::DistanceUnit unit, const QString &direction,
                                  double metres, bool prepare)
 {
+    return dispatchCommands(provider, muted, accessible, unit,
+                            {QVariantMap{{QStringLiteral("name"), prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn")},
+                                         {QStringLiteral("args"), QVariantList{direction, metres, QVariantMap{}}}}});
+}
+
+bool RecordedVoice::dispatchCommands(const QString &provider, bool muted, bool accessible,
+                                     UnitFormatter::DistanceUnit unit, const QVariantList &items)
+{
     if (!provider.startsWith(QLatin1String("recorded:")) || muted || accessible)
         return false;
     QString metric;
@@ -55,7 +63,7 @@ bool RecordedVoice::dispatchTurn(const QString &provider, bool muted, bool acces
     case UnitFormatter::NauticalMeters:
     case UnitFormatter::NauticalFeet: break;
     }
-    return turn(provider.mid(9), direction, metres, prepare, metric);
+    return commands(provider.mid(9), items, metric);
 }
 
 QStringList RecordedVoice::providers() const
@@ -65,7 +73,13 @@ QStringList RecordedVoice::providers() const
 
 bool RecordedVoice::turn(const QString &provider, const QString &direction, double metres, bool prepare, const QString &metricSystem)
 {
-    if (!m_clips.isValid() || !providers().contains(provider) || metricSystem.isEmpty())
+    return commands(provider, {QVariantMap{{QStringLiteral("name"), prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn")},
+                                           {QStringLiteral("args"), QVariantList{direction, metres, QVariantMap{}}}}}, metricSystem);
+}
+
+bool RecordedVoice::commands(const QString &provider, const QVariantList &items, const QString &metricSystem)
+{
+    if (!m_clips.isValid() || !providers().contains(provider) || metricSystem.isEmpty() || items.isEmpty() || items.size() > 16)
         return false;
     const auto scriptName = provider.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
     auto *reader = archive_read_new();
@@ -137,6 +151,7 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
             engine.setInterrupted(true);
     });
     auto result = engine.evaluate(QString::fromUtf8(script), scriptName);
+    QString output;
     if (!result.isError()) {
         auto mode = engine.globalObject().property(QStringLiteral("setMode"));
         auto metric = engine.globalObject().property(QStringLiteral("setMetricConst"));
@@ -144,19 +159,33 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
             result = mode.call({QJSValue(false)});
             if (!result.isError())
                 result = metric.call({QJSValue(metricSystem)});
-            auto fn = engine.globalObject().property(prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn"));
-            if (!result.isError() && fn.isCallable())
-                result = fn.call({QJSValue(direction), QJSValue(metres), engine.newObject()});
-            else
-                result = QJSValue(QJSValue::UndefinedValue);
+            for (const auto &item : items) {
+                const auto command = item.toMap();
+                auto fn = engine.globalObject().property(command.value(QStringLiteral("name")).toString());
+                if (result.isError() || !fn.isCallable()) {
+                    result = QJSValue(QJSValue::UndefinedValue);
+                    break;
+                }
+                QJSValueList args;
+                for (const auto &arg : command.value(QStringLiteral("args")).toList())
+                    args.append(engine.toScriptValue(arg));
+                result = fn.call(args);
+                if (!result.isString())
+                    break;
+                const auto fragment = result.toString();
+                if (fragment.size() > 4096 - output.size() - 1) {
+                    result = QJSValue(QJSValue::UndefinedValue);
+                    break;
+                }
+                output += fragment + QLatin1Char(' ');
+            }
         } else {
             result = QJSValue(QJSValue::UndefinedValue);
         }
     }
-    const auto output = result.isString() ? result.toString() : QString();
     done.store(true);
     watchdog.join();
-    if (engine.isInterrupted() || output.isEmpty() || output.size() > 4096) {
+    if (engine.isInterrupted() || !result.isString() || output.trimmed().isEmpty() || output.size() > 4096) {
         qWarning() << "recorded voice script rejected; interrupted:" << engine.isInterrupted();
         return false;
     }

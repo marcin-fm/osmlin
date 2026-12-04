@@ -121,9 +121,10 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent)
             return;
         m_gpsLost = true;
         if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
-            emit speak(tr("GPS signal lost."));
+            announceCommand(tr("GPS signal lost."), QStringLiteral("location_lost"));
     });
     connect(this, &RoutePlanner::speak, this, [this] { m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch(); });
+    connect(this, &RoutePlanner::speakCommands, this, [this] { m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch(); });
     connect(this, &RoutePlanner::stopsChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::routeChanged, this, &RoutePlanner::nextTargetChanged);
     connect(this, &RoutePlanner::guidanceChanged, this, &RoutePlanner::nextTargetChanged);
@@ -2308,7 +2309,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
         if (m_gpsLost) {
             m_gpsLost = false;
             if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
-                emit speak(tr("GPS signal recovered."));
+                announceCommand(tr("GPS signal recovered."), QStringLiteral("location_recovered"));
         }
         m_gpsLostTimer.start();
     }
@@ -2351,11 +2352,18 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     // Combine simultaneous arrivals: stopping speech for the destination or a
     // subsequent maneuver must not interrupt the intermediate announcement.
     QStringList arrivals;
+    QVariantList arrivalCommands;
     if (!voiceMuted() && voiceProvider() != QStringLiteral("disabled")) {
-        for (auto i = previousPassedStops; i < m_passedStops; ++i)
+        for (auto i = previousPassedStops; i < m_passedStops; ++i) {
             arrivals.append(tr("Intermediate destination reached."));
-        if (progress.arrived)
+            arrivalCommands << QVariantMap{{QStringLiteral("name"), QStringLiteral("reached_intermediate")},
+                                           {QStringLiteral("args"), QVariantList{QString()}}};
+        }
+        if (progress.arrived) {
             arrivals.append(tr("You have arrived."));
+            arrivalCommands << QVariantMap{{QStringLiteral("name"), QStringLiteral("reached_destination")},
+                                           {QStringLiteral("args"), QVariantList{QString()}}};
+        }
     }
     if (progress.arrived) {
         clearNavigation();
@@ -2388,8 +2396,13 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     if (!estimated)
         m_announcements.observeRouteFollowing(fix.timestamp().toMSecsSinceEpoch(),
             !progress.arrived && !progress.offRoute && !progress.wrongDirection && !m_rerouting);
-    if (!arrivals.isEmpty())
-        emit speak(arrivals.join(QLatin1Char(' ')));
+    if (!arrivals.isEmpty()) {
+        const auto text = arrivals.join(QLatin1Char(' '));
+        if (voiceProvider().startsWith(QLatin1String("recorded:")))
+            emit speakCommands(text, arrivalCommands);
+        else
+            emit speak(text);
+    }
     if (!estimated && !progress.arrived)
         announceDeviation(progress, fix.timestamp().toMSecsSinceEpoch());
     if (progress.turnAround && !progress.arrived && !m_turnAroundAnnounced
@@ -2397,7 +2410,7 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
         && !voiceMuted() && voiceProvider() != QStringLiteral("disabled")) {
         m_turnAroundAnnounced = true;
         emit stopSpeaking();
-        emit speak(tr("Make a U-turn when possible."));
+        announceCommand(tr("Make a U-turn when possible."), QStringLiteral("make_ut_wp"));
     } else if (!estimated && !progress.turnAround) {
         m_turnAroundAnnounced = false;
     }
@@ -2517,7 +2530,8 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
     const auto now = QDateTime::currentMSecsSinceEpoch();
     if (keepInforming() > 0 && m_lastSpokenAt && now - *m_lastSpokenAt > qint64(keepInforming()) * 60'000
         && !voiceMuted() && voiceProvider() != QStringLiteral("disabled")) {
-        emit speak(tr("Continue for %1.").arg(formatDistance(progress.spokenDistance)));
+        announceCommand(tr("Continue for %1.").arg(formatDistance(progress.spokenDistance)),
+                        QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}});
         return;
     }
     const auto prompt = m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profile, keep,
@@ -2585,11 +2599,54 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
             {QStringLiteral("TSLR"), QStringLiteral("right_sl")}, {QStringLiteral("TSHL"), QStringLiteral("left_sh")},
             {QStringLiteral("TSHR"), QStringLiteral("right_sh")}, {QStringLiteral("KL"), QStringLiteral("left_keep")},
             {QStringLiteral("KR"), QStringLiteral("right_keep")}};
-        if (voiceProvider().startsWith(QLatin1String("recorded:")) && step && !following
-            && turns.contains(step->turn) && prompt != RouteAnnouncements::Continue)
-            emit speakTurn(message, turns.value(step->turn),
-                           prompt == RouteAnnouncements::Now ? -1 : progress.spokenDistance,
-                           prompt == RouteAnnouncements::Prepare);
+        const auto command = [](const QString &name, const QVariantList &args = {}) -> QVariant {
+            return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
+        };
+        const auto maneuver = [&](const RouteProvider::Step *target, double metres, bool prepare) -> QVariant {
+            if (!target)
+                return {};
+            const auto code = target->turn;
+            if (turns.contains(code))
+                return command(prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn"),
+                               {turns.value(code), metres, QVariantMap{}});
+            if (code == QLatin1String("TU") || code == QLatin1String("TRU"))
+                return command(prepare ? QStringLiteral("prepare_make_ut") : QStringLiteral("make_ut"),
+                               {metres, QVariantMap{}});
+            if (code.startsWith(QLatin1String("RNDB"))) {
+                bool ok = false;
+                const int exit = code.mid(4).toInt(&ok);
+                if (ok && exit > 0)
+                    return command(prepare ? QStringLiteral("prepare_roundabout") : QStringLiteral("roundabout"),
+                                   prepare ? QVariantList{metres, exit, QVariantMap{}}
+                                           : QVariantList{metres, 0, exit, QVariantMap{}});
+            }
+            return {};
+        };
+        QVariantList commands;
+        if (prompt == RouteAnnouncements::Continue)
+            commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}});
+        else if (destination)
+            commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}})
+                     << command(QStringLiteral("and_arrive_destination"), {QString()});
+        else if (const auto first = maneuver(step, prompt == RouteAnnouncements::Now ? -1 : progress.spokenDistance,
+                                             prompt == RouteAnnouncements::Prepare); first.isValid()) {
+            commands << first;
+            if (following) {
+                QVariant next;
+                if (prompt == RouteAnnouncements::Now)
+                    next = maneuver(following, progress.followingDistance, false);
+                else if (turns.value(following->turn).startsWith(QLatin1String("left")) || following->turn == QLatin1String("TU"))
+                    next = command(QStringLiteral("bear_left"), {QVariantMap{}});
+                else if (turns.value(following->turn).startsWith(QLatin1String("right")) || following->turn == QLatin1String("TRU"))
+                    next = command(QStringLiteral("bear_right"), {QVariantMap{}});
+                if (next.isValid())
+                    commands << command(QStringLiteral("then")) << next;
+                else
+                    commands.clear();
+            }
+        }
+        if (voiceProvider().startsWith(QLatin1String("recorded:")) && !commands.isEmpty())
+            emit speakCommands(message, commands);
         else
             emit speak(message);
     }
@@ -2609,7 +2666,8 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         && fix.hasAttribute(QGeoPositionInfo::GroundSpeed)
         && std::isfinite(speed) && speed > limit + speedLimitTolerance() / 3.6
         && m_announcements.speedingWarningDue(timestamp)) {
-        emit speak(tr("Speed limit: %1.").arg(UnitFormatter::speedLimit(limit, speedUnit(), true)));
+        announceCommand(tr("Speed limit: %1.").arg(UnitFormatter::speedLimit(limit, speedUnit(), true)),
+                        QStringLiteral("speed_alarm"), {qRound(limit * 3.6), speed * 3.6});
     }
 
     const double defaultSpeed = RouteProvider::profileSpeed(m_profile);
@@ -2621,6 +2679,7 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
     const double shortRadius = alarmRadius(7);
     const auto &alarms = m_route.alarms;
     QStringList messages;
+    QVariantList alertCommands;
     using AlarmType = RouteProvider::AlarmType;
     for (auto index = m_nextAlarm; index < alarms.size(); ++index) {
         const auto &alarm = alarms.at(index);
@@ -2672,11 +2731,31 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
             m_recentAlarms.insert(alarm.type, {alarm.first, timestamp});
         }
         messages.append(tr("Attention: %1.").arg(RouteProvider::alarmName(alarm.type)));
+        QString type;
+        switch (alarm.type) {
+        case AlarmType::SpeedCamera: type = QStringLiteral("SPEED_CAMERA"); break;
+        case AlarmType::RedLightCamera: type = QStringLiteral("RED_LIGHT_CAMERA"); break;
+        case AlarmType::Stop: type = QStringLiteral("STOP"); break;
+        case AlarmType::TollBooth: type = QStringLiteral("TOLL_BOOTH"); break;
+        case AlarmType::BorderControl: type = QStringLiteral("BORDER_CONTROL"); break;
+        case AlarmType::TrafficCalming: type = QStringLiteral("TRAFFIC_CALMING"); break;
+        case AlarmType::Hazard: type = QStringLiteral("HAZARD"); break;
+        case AlarmType::RailwayCrossing: type = QStringLiteral("RAILWAY"); break;
+        case AlarmType::PedestrianCrossing: type = QStringLiteral("PEDESTRIAN"); break;
+        case AlarmType::Tunnel: type = QStringLiteral("TUNNEL"); break;
+        }
+        alertCommands << QVariantMap{{QStringLiteral("name"), QStringLiteral("attention")},
+                                     {QStringLiteral("args"), QVariantList{type}}};
     }
     while (m_seenAlarms.remove(m_nextAlarm))
         ++m_nextAlarm;
-    if (!messages.isEmpty())
-        emit speak(messages.join(QLatin1Char(' ')));
+    if (!messages.isEmpty()) {
+        const auto text = messages.join(QLatin1Char(' '));
+        if (voiceProvider().startsWith(QLatin1String("recorded:")))
+            emit speakCommands(text, alertCommands);
+        else
+            emit speak(text);
+    }
 }
 
 void RoutePlanner::resetRouteWarnings()
@@ -2695,8 +2774,18 @@ void RoutePlanner::announceRoute(bool recalculated)
 
     const auto distance = formatDistance(m_route.distance);
     const auto duration = formatDuration(m_route.duration);
-    emit speak(recalculated ? tr("Route recalculated. %1, %2.").arg(distance, duration)
-                            : tr("Route calculated. %1, %2.").arg(distance, duration));
+    announceCommand(recalculated ? tr("Route recalculated. %1, %2.").arg(distance, duration)
+                                  : tr("Route calculated. %1, %2.").arg(distance, duration),
+                    recalculated ? QStringLiteral("route_recalc") : QStringLiteral("route_new_calc"),
+                    {m_route.distance, qRound(m_route.duration)});
+}
+
+void RoutePlanner::announceCommand(const QString &text, const QString &name, const QVariantList &args)
+{
+    if (voiceProvider().startsWith(QLatin1String("recorded:")))
+        emit speakCommands(text, {QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}}});
+    else
+        emit speak(text);
 }
 
 void RoutePlanner::announceDeviation(const RouteProgress::Update &progress, qint64 timestamp)
@@ -2713,10 +2802,11 @@ void RoutePlanner::announceDeviation(const RouteProgress::Update &progress, qint
         m_deviationRepeatAfter = m_deviationRepeatAfter
             ? std::min<qint64>(3'600'000, m_deviationRepeatAfter * 5 / 2) : 60'000;
         m_deviationAnnouncedAt = timestamp;
-        emit speak(tr("You are %1 off route.").arg(formatDistance(progress.distanceFromRoute)));
+        announceCommand(tr("You are %1 off route.").arg(formatDistance(progress.distanceFromRoute)),
+                        QStringLiteral("off_route"), {progress.distanceFromRoute});
     } else if (m_deviationRepeatAfter && progress.distanceFromRoute < 0.3 * threshold) {
         m_deviationRepeatAfter = 0;
-        emit speak(tr("You are back on the route."));
+        announceCommand(tr("You are back on the route."), QStringLiteral("back_on_route"));
     }
 }
 
