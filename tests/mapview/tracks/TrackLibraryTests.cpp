@@ -337,6 +337,22 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     saveScreenshot(window, QStringLiteral("track-route-info.png"));
+    const auto customPath = directory.filePath("route-style.render.xml");
+    QVERIFY(MapDownloadFixtures::writeFile(customPath, R"(<renderingStyle name="Route style" depends="default">
+      <renderingAttribute name="routeInfo_surface">
+        <case additional="surface=gravel" attrColorValue="#1122dd" attrStringValue="custom_gravel"/>
+        <case additional="surface=asphalt" attrColorValue="#dd2211" attrStringValue="custom_asphalt"/>
+      </renderingAttribute></renderingStyle>)"));
+    map->setMapStyleDirectory(directory.filePath("styles"));
+    const auto customId = map->importMapStyle(QUrl::fromLocalFile(customPath));
+    QVERIFY(!customId.isEmpty());
+    QVERIFY(map->setMapAppearance(customId, 100, 100));
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xff1122dd));
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xffdd2211));
+    saveScreenshot(window, QStringLiteral("track-route-custom-style.png"));
+    QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
+    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
+    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     QVERIFY(legacy.setBatchAppearance({"legacy.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
     const auto legacyFirst = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness", legacy.visibleSegments().first().routeInfo[0].tags, false);
     const auto legacySecond = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness", legacy.visibleSegments().first().routeInfo[1].tags, false);
