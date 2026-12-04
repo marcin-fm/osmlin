@@ -1171,8 +1171,20 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
         const auto categories = validatedCategories(accepted.object().toVariantMap());
         if (categories.isEmpty())
             continue;
-        filters.insert(key, {title, item.value(QStringLiteral("filterByName")).toString().simplified(),
-                             categories, {}});
+        // Android stores opening-hours predicates alongside name words in filterByName.
+        // These are the English tokens produced by its default resource strings.
+        PoiConditions conditions;
+        QStringList nameWords;
+        const auto words = item.value(QStringLiteral("filterByName")).toString().simplified().split(u' ', Qt::SkipEmptyParts);
+        for (const auto &word : words) {
+            if (word.compare(QLatin1String("open_now"), Qt::CaseInsensitive) == 0)
+                conditions.openNow = true;
+            else if (word.compare(QLatin1String("open_24/7"), Qt::CaseInsensitive) == 0)
+                conditions.openAlways = true;
+            else
+                nameWords.append(word);
+        }
+        filters.insert(key, {title, nameWords.join(u' '), categories, conditions});
     }
     return filters;
 }

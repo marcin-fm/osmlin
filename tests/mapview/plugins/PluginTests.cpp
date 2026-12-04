@@ -1,4 +1,5 @@
 #include <OsmAndCore/QtExtensions.h>
+#include <OsmAndCore/Data/Amenity.h>
 
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
@@ -16,6 +17,8 @@
 
 #include <QCryptographicHash>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -23,6 +26,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QtTest>
 
 using namespace MapViewTestSupport;
@@ -389,6 +393,39 @@ void MapViewTest::activatesAndroidPluginStyles()
 
 void MapViewTest::activatesAndroidPluginProfiles()
 {
+    // Android serializes acceptedTypes as a JSON string and combines the
+    // opening-hours tokens with ordinary name words in filterByName.
+    const auto parsed = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+        QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("shops")},
+                               {QStringLiteral("name"), QStringLiteral("Open shops")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                               {QStringLiteral("filterByName"), QStringLiteral("coffee OPEN_NOW open_24/7")}}});
+    QVERIFY(parsed);
+    QCOMPARE(parsed->size(), 1);
+    const auto filter = parsed->value(QStringLiteral("plugin:example.filters/shops"));
+    QCOMPARE(filter.name, QStringLiteral("coffee"));
+    QVERIFY(filter.conditions.openNow);
+    QVERIFY(filter.conditions.openAlways);
+    OsmAnd::Amenity place(nullptr);
+    const auto now = QDateTime(QDate(2026, 12, 1), QTime(12, 0), QTimeZone::UTC);
+    place.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
+    QVERIFY(filter.conditions.matches(place, now));
+    place.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("Mo-Fr 10:00-14:00"));
+    QVERIFY(!filter.conditions.matches(place, now));
+    const auto invalid = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+        QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("same")},
+                               {QStringLiteral("name"), QStringLiteral("First")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")}},
+                   QJsonObject{{QStringLiteral("filterId"), QStringLiteral("same")},
+                               {QStringLiteral("name"), QStringLiteral("Duplicate")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")}},
+                   QJsonObject{{QStringLiteral("filterId"), QStringLiteral("invalid")},
+                               {QStringLiteral("name"), QStringLiteral("Invalid")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("not json")}}});
+    QVERIFY(invalid);
+    QCOMPARE(invalid->size(), 1);
+    QCOMPARE(invalid->value(QStringLiteral("plugin:example.filters/same")).title, QStringLiteral("First"));
+
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto storage = directory.filePath(QStringLiteral("packages"));
@@ -399,7 +436,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
         {"type":"PROFILE","pluginId":"example.winter","file":"/profile_winter.json",
          "appMode":{"stringKey":"winter_bike","userProfileName":"Winter bike","parent":"bicycle","routingProfile":"winter.xml/bicycle"}},
         {"type":"POI_UI_FILTERS","pluginId":"example.winter","items":[
-         {"filterId":"winter_shops","name":"Winter shops","filterByName":"ski","acceptedTypes":"{\"shop\":null}"},
+         {"filterId":"winter_shops","name":"Winter shops","filterByName":"ski open_now","acceptedTypes":"{\"shop\":null}"},
          {"filterId":"bad","name":"Unsupported","acceptedTypes":"{\"nonexistent_category\":null}"}]},
         {"type":"POI_UI_FILTERS","pluginId":"example.winter","file":"missing-pois.json"},
         {"type":"QUICK_ACTIONS","pluginId":"example.winter","buttonState":{"id":"winter","enabled":true},
@@ -463,8 +500,14 @@ void MapViewTest::activatesAndroidPluginProfiles()
         QVERIFY(window && QTest::qWaitForWindowActive(window));
         auto *map = window->findChild<MapView *>();
         QVERIFY(map);
+        map->search()->setSettings(settings);
+        const auto personal = map->search()->saveCustomFilter({}, QStringLiteral("Personal shops"), {},
+            {{QStringLiteral("shop"), QVariant::fromValue(nullptr)}}, {});
+        QVERIFY(!personal.isEmpty());
         packages.restoreEnabledStyles(*map, settings, nullptr, &profiles);
         QVERIFY(packages.importPackage(QUrl::fromLocalFile(file)));
+        QVERIFY(!packages.importPackage(QUrl::fromLocalFile(file)));
+        QCOMPARE(packages.packages().size(), 1);
         QCOMPARE(entries(profiles, profileId), 0);
         QVERIFY(!hasFilter(*map->search()));
         QVERIFY(packages.quickActions().isEmpty());
@@ -491,6 +534,11 @@ void MapViewTest::activatesAndroidPluginProfiles()
         QTRY_COMPARE(entries(profiles, profileId), 1);
         QCOMPARE(entries(profiles, QStringLiteral("unowned")), 0);
         QVERIFY(hasFilter(*map->search()));
+        const auto query = map->search()->poiQuery(filterId);
+        QVERIFY(query);
+        QCOMPARE(query->name, QStringLiteral("ski"));
+        QVERIFY(query->conditions.openNow);
+        QVERIFY(!map->search()->customFilter(personal).isEmpty());
         map->search()->setCategory(QStringLiteral("plugin:example.other/unowned"));
         QVERIFY(map->search()->category().isEmpty());
         map->search()->setCategory(filterId);
@@ -524,12 +572,19 @@ void MapViewTest::activatesAndroidPluginProfiles()
         return sceneItem(content, QStringLiteral("quickActionRun-plugin:example.winter/winter/0"));
     };
     QTRY_VERIFY(packageAction() && packageAction()->isVisible());
+    map->search()->setCategory({});
     tap(packageAction());
     QTRY_COMPARE(layers->property("depth").toInt(), 2);
     waitForLayers(window);
     auto *currentPage = layers->property("currentItem").value<QObject *>();
     QVERIFY(currentPage);
     QCOMPARE(currentPage->property("search").value<MapSearch *>(), map->search());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
+    tap(sceneItem(window->contentItem(), QStringLiteral("searchCategories")));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId));
+    map->search()->setCategory({});
+    tap(sceneItem(window->contentItem(), QStringLiteral("searchCategory-") + filterId));
+    QTRY_COMPARE(map->search()->category(), filterId);
 
         profiles.setActive(profileId);
         profiles.setStartup(profileId);
@@ -574,6 +629,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QVERIFY(writeBytes(storedPath, savedPackage));
 
     MapView map;
+    map.search()->setSettings(settings);
     ApplicationProfiles profiles(settings);
     PluginPackages restored(storage);
     restored.restoreEnabledStyles(map, settings, nullptr, &profiles);
@@ -583,6 +639,11 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(profiles.routingProfile(), routingId);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     QVERIFY(hasFilter(*map.search()));
+    QVERIFY(map.search()->poiQuery(filterId)->conditions.openNow);
+    const auto personalFilters = map.search()->categories();
+    QVERIFY(std::any_of(personalFilters.cbegin(), personalFilters.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Personal shops");
+    }));
     QCOMPARE(restored.quickActions().size(), 2);
     map.search()->setCategory(filterId);
     QCOMPARE(map.search()->category(), filterId);
@@ -590,6 +651,10 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QVERIFY(restored.quickActions().isEmpty());
     QVERIFY(!RouteProvider::supportsProfile(routingId));
     QVERIFY(!hasFilter(*map.search()));
+    const auto retainedFilters = map.search()->categories();
+    QVERIFY(std::any_of(retainedFilters.cbegin(), retainedFilters.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Personal shops");
+    }));
     QVERIFY(map.search()->category().isEmpty());
     QCOMPARE(entries(profiles, profileId), 0);
     QVERIFY(profiles.active() != profileId);
@@ -609,6 +674,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QVERIFY(restored.setStylePluginEnabled(owner, false));
     QVERIFY(restored.updatePackage(key, QUrl::fromLocalFile(file)));
     QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QVERIFY(map.search()->poiQuery(filterId)->conditions.openNow);
     QCOMPARE(entries(profiles, profileId), 1);
     QVERIFY(profiles.setAvailable(profileId, true));
     profiles.setActive(profileId);
