@@ -215,7 +215,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
     - [x] Show recorded time of day on track charts and retain chart-to-map selection.
-    - [ ] Match Android's accumulated-time axis semantics for missing timestamps, clock corrections and segment gaps.
+    - [x] Accumulate nonnegative chart time from known intervals across clock corrections and segment gaps, without inventing time for unknown intervals.
       - [x] Accumulate nonnegative time deltas from the earliest timestamp for fully timed single-segment elevation and speed charts.
       - [x] Include nonnegative time differences between fully timed general-track segments when gaps are included.
       - [x] Retain trailing untimed points at the preceding chart time for a single segment.
@@ -223,10 +223,10 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Apply slope time-span spacing to single segments with continuous elevation and some missing timestamps.
       - [x] Interpolate slope across missing elevation samples within a single segment and use the segment's time span.
       - [x] Apply slope time-span spacing when fully timed track segments are joined.
-      - [ ] Match Android's separate slope time-span calculation for general tracks and elevation gaps.
+      - [x] Use the recorded time span for slope charts with usable time bounds and sufficient elevation data.
         - [x] Include the leading distance without elevation in timed single-segment slope sampling.
         - [x] Include the trailing distance without elevation in timed single-segment slope sampling.
-        - [ ] Handle general-track slope timing.
+        - [x] Use a shared recorded time span for unjoined general-track slope charts when enough data is available, with a per-segment fallback otherwise.
           - [x] Use a shared time span for fully timed, continuous-elevation unjoined general tracks.
           - [x] Include missing global endpoint elevations in fully timed unjoined general-track slope sampling when sufficient elevation data exists.
           - [x] Use the recorded time span for general-track slope timing with missing timestamps when sufficient elevation data exists.
