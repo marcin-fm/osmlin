@@ -59,6 +59,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Fill remaining per-profile spoken alert categories, thresholds and timing, including road warnings and speeding.
     - [x] Configure and retain supported spoken warning categories and speed-limit tolerance independently by profile.
     - [x] Delay repeated speeding warnings and suppress duplicate road warnings and muted speech.
+    - [x] Pass Android's speed-unit-specific limit and metres-per-second speed to recorded speeding prompts, retaining text fallback when a clip is unavailable.
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
     - [x] Defer non-terminal tunnel-span warnings until the current route node reaches the entrance.
     - [x] Warn on approach to a terminal tunnel and suppress stale warnings after its start node.

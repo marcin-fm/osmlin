@@ -8,6 +8,7 @@
 #include "routing/RouteProvider.h"
 #include "routing/RouteProgress.h"
 #include "routing/RecordedVoice.h"
+#include "settings/ApplicationProfiles.h"
 #include "tracks/TrackStartPointFinder.h"
 
 #include <QByteArray>
@@ -1358,6 +1359,55 @@ void MapViewTest::speaksRouteWarnings()
     const auto speedCommand = speedCommands.first().at(1).toList().first().toMap();
     QCOMPARE(speedCommand.value(QStringLiteral("name")).toString(), QStringLiteral("speed_alarm"));
     QCOMPARE(speedCommand.value(QStringLiteral("args")).toList().first().toInt(), 50);
+    QCOMPARE(speedCommand.value(QStringLiteral("args")).toList().at(1).toDouble(), 70.0 / 3.6);
+    QTemporaryDir speedDirectory;
+    QVERIFY(speedDirectory.isValid());
+    QSettings speedSettings(speedDirectory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
+    ApplicationProfiles speedProfiles(speedSettings);
+    speedPlanner.setApplicationProfiles(&speedProfiles);
+    const QList<QPair<UnitFormatter::SpeedUnit, int>> speedUnits = {
+        {UnitFormatter::KilometersPerHour, 50}, {UnitFormatter::MilesPerHour, 31},
+        {UnitFormatter::MinutesPerMile, 31}, {UnitFormatter::Knots, 31},
+        {UnitFormatter::MetersPerSecond, 50}, {UnitFormatter::MinutesPerKilometer, 50}
+    };
+    for (const auto &[unit, expected] : speedUnits) {
+        speedProfiles.setSpeedUnit(unit);
+        speedPlanner.m_announcements.resetSpeedWarning();
+        speedCommands.clear();
+        recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(200000));
+        speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+        recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(205001));
+        speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+        QCOMPARE(speedCommands.size(), 1);
+        const auto args = speedCommands.first().at(1).toList().first().toMap()
+                              .value(QStringLiteral("args")).toList();
+        QCOMPARE(args.first().toInt(), expected);
+        QCOMPARE(args.at(1).toDouble(), 70.0 / 3.6);
+    }
+    speedProfiles.setSpeedUnit(UnitFormatter::MilesPerHour);
+    speedSettings.sync();
+    QCOMPARE(speedSettings.status(), QSettings::NoError);
+    QSettings reloadedSpeedSettings(speedDirectory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
+    ApplicationProfiles reloadedSpeedProfiles(reloadedSpeedSettings);
+    QCOMPARE(reloadedSpeedProfiles.speedUnit(), UnitFormatter::MilesPerHour);
+    speedPlanner.setApplicationProfiles(&reloadedSpeedProfiles);
+    speedPlanner.m_announcements.resetSpeedWarning();
+    speedCommands.clear();
+    recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(300000));
+    speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+    recordedSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(305001));
+    speedPlanner.announceWarnings(recordedSpeedProgress, recordedSpeedFix);
+    QCOMPARE(speedCommands.size(), 1);
+    QCOMPARE(speedCommands.first().at(1).toList().first().toMap()
+                 .value(QStringLiteral("args")).toList().first().toInt(), 31);
+    QVERIFY(speedCommands.first().first().toString().contains(QStringLiteral("mph")));
+    speedPlanner.m_announcements.resetSpeedWarning();
+    speedCommands.clear();
+    QGeoPositionInfo noSpeedFix(QGeoCoordinate(0, 0.001), QDateTime::fromMSecsSinceEpoch(400000));
+    speedPlanner.announceWarnings(recordedSpeedProgress, noSpeedFix);
+    noSpeedFix.setTimestamp(QDateTime::fromMSecsSinceEpoch(406000));
+    speedPlanner.announceWarnings(recordedSpeedProgress, noSpeedFix);
+    QVERIFY(speedCommands.isEmpty());
     RouteAnnouncements speeding;
     QVERIFY(!speeding.speedingWarningDue(0));
     QVERIFY(!speeding.speedingWarningDue(5'000));

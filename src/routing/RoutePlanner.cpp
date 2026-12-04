@@ -2830,8 +2830,13 @@ void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const
         && fix.hasAttribute(QGeoPositionInfo::GroundSpeed)
         && std::isfinite(speed) && speed > limit + speedLimitTolerance() / 3.6
         && m_announcements.speedingWarningDue(timestamp)) {
-        announceCommand(tr("Speed limit: %1.").arg(UnitFormatter::speedLimit(limit, speedUnit(), true)),
-                        QStringLiteral("speed_alarm"), {qRound(limit * 3.6), speed * 3.6});
+        // Android's speed alarm uses mph for imperial speed preferences and
+        // km/h otherwise; its second argument remains metres per second.
+        const auto unit = speedUnit();
+        const bool imperial = unit == UnitFormatter::MilesPerHour || unit == UnitFormatter::MinutesPerMile
+            || unit == UnitFormatter::Knots;
+        announceCommand(tr("Speed limit: %1.").arg(UnitFormatter::speedLimit(limit, unit, true)),
+                        QStringLiteral("speed_alarm"), {qRound(limit * 3.6 / (imperial ? 1.6 : 1.0)), speed});
     }
 
     const double defaultSpeed = RouteProvider::profileSpeed(m_profile);
