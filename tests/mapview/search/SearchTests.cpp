@@ -540,6 +540,12 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QVERIFY(eightDigits);
     QVERIFY(QLineF(*eightDigits, QPointF(-122.08375, 37.42125)).length() < 0.000001);
     QVERIFY(!CoordinateFormats::parseGrid(QStringLiteral("849VCWC8+R")));
+    const auto shortEight = CoordinateFormats::recoverShortPlusCode(QStringLiteral("CWC8+"),
+                                                                    QPointF(-122.084, 37.422));
+    QVERIFY(shortEight);
+    QVERIFY(QLineF(*shortEight, *eightDigits).length() < 0.000001);
+    QVERIFY(!CoordinateFormats::recoverShortPlusCode(QStringLiteral("+"), QPointF(-122.084, 37.422)));
+    QVERIFY(!CoordinateFormats::recoverShortPlusCode(QStringLiteral("CWC8+R"), QPointF(-122.084, 37.422)));
     const QPointF reference(24.1, 56.95);
     map->search()->setCenter(reference);
     const auto fullCode = CoordinateFormats::format(QStringLiteral("builtin:olc"), reference);

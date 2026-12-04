@@ -280,8 +280,8 @@ std::optional<QPointF> CoordinateFormats::parseGrid(const QString &query)
 std::optional<QPointF> CoordinateFormats::recoverShortPlusCode(const QString &query, const QPointF &reference)
 {
     const auto text = query.trimmed().toUpper();
-    static const QRegularExpression shortCode(QStringLiteral("^(?:[2-9CFGHJMPQRVWX]{2}){0,3}\\+[2-9CFGHJMPQRVWX]{2,7}$"));
-    if (!shortCode.match(text).hasMatch() || !std::isfinite(reference.x()) || !std::isfinite(reference.y())
+    static const QRegularExpression shortCode(QStringLiteral("^(?:[2-9CFGHJMPQRVWX]{2}){0,3}\\+(?:[2-9CFGHJMPQRVWX]{2,7})?$"));
+    if (text.size() < 2 || !shortCode.match(text).hasMatch() || !std::isfinite(reference.x()) || !std::isfinite(reference.y())
         || std::abs(reference.y()) > 90 || std::abs(reference.x()) > 180)
         return {};
     const int missing = 8 - text.indexOf(u'+');
