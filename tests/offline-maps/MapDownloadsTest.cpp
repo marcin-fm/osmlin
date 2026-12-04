@@ -91,7 +91,7 @@ void MapDownloadsTest::managesRecordedVoiceCatalog()
     const auto source = directory.filePath(QStringLiteral("voice.zip"));
     const auto name = QStringLiteral("en_0.voice.zip");
     const auto bytes = archiveBytes({{"en_tts.js", "function turn(){return 'left.ogg';}"},
-                                     {"left.ogg", "audio"}});
+                                     {"left.ogg", "audio"}, {".nomedia", ""}});
     QVERIFY(writeFile(index, archiveBytes("index.xml",
         "<osmand_regions><region type=\"voice\" name=\"en_0.voice.zip\"/></osmand_regions>", true)));
     QVERIFY(writeFile(source, bytes));

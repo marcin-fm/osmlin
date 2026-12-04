@@ -7,6 +7,7 @@
 #include "search/MapSearch.h"
 #include "routing/RouteProvider.h"
 #include "routing/RouteProgress.h"
+#include "routing/RecordedVoice.h"
 #include "tracks/TrackStartPointFinder.h"
 
 #include <QByteArray>
@@ -964,6 +965,114 @@ QCOMPARE(recordedRestored.voiceProvider(), QStringLiteral("recorded:en_0.voice.z
     QVERIFY(!restored.speakExitNumbers());
     restored.setProfile(QStringLiteral("bicycle"));
     QVERIFY(restored.speakStreetNames());
+}
+
+void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
+{
+    const auto sourcePackage = qEnvironmentVariable("OSMLIN_TEST_RECORDED_VOICE");
+    QVERIFY2(QFileInfo::exists(sourcePackage), "OSMLIN_TEST_RECORDED_VOICE must name the real English package");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto package = directory.filePath(QStringLiteral("en-gb_0.voice.zip"));
+    const auto parsed = MapCatalog::readIndex(MapDownloadFixtures::archiveBytes("index.xml",
+        "<osmand_regions><region type=\"voice\" name=\"en-gb_0.voice.zip\"/></osmand_regions>", true));
+    QCOMPARE(parsed.entries.size(), 1);
+    const auto installError = MapCatalog::installArchive(sourcePackage, parsed.entries.first(), directory.path());
+    QVERIFY2(installError.isEmpty(), qPrintable(installError));
+    QVERIFY(QFileInfo::exists(package));
+    RecordedVoice voice(directory.path());
+    QCOMPARE(voice.providers(), QStringList{QStringLiteral("en-gb_0.voice.zip")});
+    QSettings settings(directory.filePath(QStringLiteral("navigation.ini")), QSettings::IniFormat);
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 480}, {QStringLiteral("height"), 853},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->setSettings(settings);
+    planner->setAvailableVoiceEngines({QStringLiteral("recorded:en-gb_0.voice.zip")});
+    const QPointF start(24.159547, 56.92607);
+    map->restoreMaps({testMap()}, start, 13);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    planner->beginFrom(start);
+    planner->choosePoint({24.169659, 56.923128});
+    QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
+    tap(item("routeOptions"));
+    waitForLayers(window);
+    QTRY_VERIFY(item("routeOptionsPage") && item("voiceProvider"));
+    auto *options = item("routeOptionsPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(options);
+    auto *provider = item("voiceProvider");
+    const auto point = provider->mapToItem(options, QPointF(0, provider->height() / 2));
+    options->setProperty("contentY", options->property("contentY").toReal() + point.y() - options->height() / 2);
+    QTest::qWait(250);
+    tap(provider);
+    auto *popup = qvariant_cast<QObject *>(provider->property("popup"));
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
+    QTRY_VERIFY(sceneItem(choices, QStringLiteral("voiceProvider-2")));
+    tap(sceneItem(choices, QStringLiteral("voiceProvider-2")));
+    QTRY_COMPARE(planner->voiceProvider(), QStringLiteral("recorded:en-gb_0.voice.zip"));
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    saveScreenshot(window, QStringLiteral("phone-recorded-provider.png"));
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    QCOMPARE(restored.voiceProvider(), planner->voiceProvider());
+    QSignalSpy started(&voice, &RecordedVoice::clipStarted);
+    QSignalSpy finished(&voice, &RecordedVoice::clipFinished);
+    QSignalSpy failed(&voice, &RecordedVoice::playbackFailed);
+    QSignalSpy queueFinished(&voice, &RecordedVoice::queueFinished);
+    QSignalSpy ordinary(planner, &RoutePlanner::speak);
+    bool dispatched = false;
+    QSignalSpy turnSignals(planner, &RoutePlanner::speakTurn);
+    QObject::connect(planner, &RoutePlanner::speakTurn, &voice,
+                     [&](const QString &, const QString &direction, double metres, bool prepare) {
+        dispatched = voice.dispatchTurn(planner->voiceProvider(), planner->voiceMuted(), false,
+                                        UnitFormatter::KilometersMeters, direction, metres, prepare);
+    });
+    planner->m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
+    planner->m_route.steps = {{{0.003, 0}, QStringLiteral("Turn left"), 333, 1, QStringLiteral("TL"), false, {},
+                               QStringLiteral("Main Street"), QStringLiteral("A12"), QStringLiteral("24A")}};
+    planner->m_progress.reset(planner->m_route);
+    planner->m_announcements.reset();
+    QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    fix.setAttribute(QGeoPositionInfo::Direction, 90);
+    const auto progress = planner->m_progress.advance(fix, planner->m_route, 12);
+    QCOMPARE(progress.spokenStep, 0);
+    planner->announce(progress, fix);
+    QVERIFY2(dispatched, qPrintable(QStringLiteral("Real provider rejected turn; structured=%1 plain=%2")
+                                      .arg(turnSignals.size()).arg(ordinary.size())));
+    QTRY_COMPARE_WITH_TIMEOUT(queueFinished.size(), 1, 20000);
+    QVERIFY(started.size() > 0);
+    QCOMPARE(finished.size(), started.size());
+    QCOMPARE(failed.size(), 0);
+    QCOMPARE(started.size(), 4);
+    QCOMPARE(started.at(0).at(0).toString(), QStringLiteral("in.ogg"));
+    QCOMPARE(started.at(1).at(0).toString(), QStringLiteral("200.ogg"));
+    QCOMPARE(started.at(2).at(0).toString(), QStringLiteral("meters.ogg"));
+    QCOMPARE(started.at(3).at(0).toString(), QStringLiteral("left.ogg"));
+    QCOMPARE(ordinary.size(), 0);
+    delete window;
+    QCoreApplication::processEvents();
 }
 
 void MapViewTest::speaksNamedRouteTurns()

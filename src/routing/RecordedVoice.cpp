@@ -23,9 +23,39 @@ RecordedVoice::RecordedVoice(const QString &directory, QObject *parent)
 {
     m_player->setAudioOutput(m_audio);
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
-        if (status == QMediaPlayer::EndOfMedia || status == QMediaPlayer::InvalidMedia)
+        if (status == QMediaPlayer::EndOfMedia && m_playing) {
+            m_playing = false;
+            emit clipFinished();
             next();
+        } else if (status == QMediaPlayer::InvalidMedia && m_playing) {
+            stop();
+            emit playbackFailed();
+        }
     });
+    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error error) {
+        if (error != QMediaPlayer::NoError && m_playing) {
+            stop();
+            emit playbackFailed();
+        }
+    });
+}
+
+bool RecordedVoice::dispatchTurn(const QString &provider, bool muted, bool accessible,
+                                 UnitFormatter::DistanceUnit unit, const QString &direction,
+                                 double metres, bool prepare)
+{
+    if (!provider.startsWith(QLatin1String("recorded:")) || muted || accessible)
+        return false;
+    QString metric;
+    switch (unit) {
+    case UnitFormatter::KilometersMeters: metric = QStringLiteral("km-m"); break;
+    case UnitFormatter::MilesFeet: metric = QStringLiteral("mi-f"); break;
+    case UnitFormatter::MilesMeters: metric = QStringLiteral("mi-m"); break;
+    case UnitFormatter::MilesYards: metric = QStringLiteral("mi-y"); break;
+    case UnitFormatter::NauticalMeters:
+    case UnitFormatter::NauticalFeet: break;
+    }
+    return turn(provider.mid(9), direction, metres, prepare, metric);
 }
 
 QStringList RecordedVoice::providers() const
@@ -53,6 +83,16 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
     while ((status = archive_read_next_header(reader, &header)) == ARCHIVE_OK) {
         const auto name = QString::fromUtf8(archive_entry_pathname(header));
         const auto size = archive_entry_size(header);
+        if (name == QLatin1String(".nomedia") && size == 0 && seen.size() < 2048
+            && archive_entry_filetype(header) == AE_IFREG && !archive_entry_symlink(header)
+            && !archive_entry_hardlink(header)) {
+            if (seen.contains(name)) {
+                status = ARCHIVE_FATAL;
+                break;
+            }
+            seen.insert(name);
+            continue;
+        }
         if (archive_entry_filetype(header) != AE_IFREG || archive_entry_symlink(header)
             || archive_entry_hardlink(header) || name.isEmpty() || name.contains(u'\\')
             || QFileInfo(name).fileName() != name || name == QLatin1String(".") || name == QLatin1String("..")
@@ -81,8 +121,10 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
             clips.insert(name, data);
     }
     archive_read_free(reader);
-    if (status != ARCHIVE_EOF || script.isEmpty() || clips.isEmpty())
+    if (status != ARCHIVE_EOF || script.isEmpty() || clips.isEmpty()) {
+        qWarning() << "recorded voice package rejected" << status << script.size() << clips.size();
         return false;
+    }
 
     QJSEngine engine;
     // The local provider is untrusted: expose no QObject, URL loader or host
@@ -114,8 +156,10 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
     const auto output = result.isString() ? result.toString() : QString();
     done.store(true);
     watchdog.join();
-    if (engine.isInterrupted() || output.isEmpty() || output.size() > 4096)
+    if (engine.isInterrupted() || output.isEmpty() || output.size() > 4096) {
+        qWarning() << "recorded voice script rejected" << result.toString() << engine.isInterrupted();
         return false;
+    }
     const auto tokens = output.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
     if (tokens.isEmpty() || tokens.size() > 64)
         return false;
@@ -132,8 +176,10 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
                 return false;
             queue.enqueue(token);
         } else {
-            if (!clips.contains(token))
+            if (!clips.contains(token)) {
+                qWarning() << "recorded voice clip missing" << token;
                 return false;
+            }
             const auto path = QDir(m_clips.path()).filePath(token);
             QFile out(path);
             if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(clips.value(token)) != clips.value(token).size())
@@ -150,6 +196,7 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
 void RecordedVoice::stop()
 {
     ++m_generation;
+    m_playing = false;
     m_queue.clear();
     m_player->stop();
 }
@@ -169,6 +216,7 @@ void RecordedVoice::next()
         });
     } else {
         emit clipStarted(QFileInfo(item).fileName());
+        m_playing = true;
         m_player->setSource(QUrl::fromLocalFile(item));
         m_player->play();
     }

@@ -4,6 +4,7 @@
 #include <QQueue>
 #include <QTemporaryDir>
 #include <QStringList>
+#include "settings/UnitFormatter.h"
 
 class QAudioOutput;
 class QMediaPlayer;
@@ -15,9 +16,13 @@ public:
     explicit RecordedVoice(const QString &directory, QObject *parent = nullptr);
     QStringList providers() const;
     bool turn(const QString &provider, const QString &direction, double metres, bool prepare, const QString &metric);
+    bool dispatchTurn(const QString &provider, bool muted, bool accessible, UnitFormatter::DistanceUnit unit,
+                      const QString &direction, double metres, bool prepare);
     void stop();
 signals:
     void clipStarted(const QString &name);
+    void clipFinished();
+    void playbackFailed();
     void queueFinished();
 private:
     void next();
@@ -27,4 +32,5 @@ private:
     QMediaPlayer *m_player;
     QAudioOutput *m_audio;
     unsigned m_generation = 0;
+    bool m_playing = false;
 };

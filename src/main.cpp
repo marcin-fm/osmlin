@@ -626,31 +626,26 @@ int main(int argc, char **argv)
 #endif
                     }
                 };
+                auto recordedFallback = std::make_shared<QString>();
+                QObject::connect(&recordedVoice, &RecordedVoice::playbackFailed, &engine,
+                                 [recordedFallback, speak] { speak(*recordedFallback); });
                 QObject::connect(planner, &RoutePlanner::speak, &engine, [&, planner, speak](const QString &text) {
                     if (!text.isEmpty() && planner->guiding())
                         screenWake.instruction();
                     speak(text);
                 });
                 QObject::connect(planner, &RoutePlanner::speakTurn, &engine,
-                                 [&, planner, speak](const QString &text, const QString &direction, double metres, bool prepare) {
+                                 [&, planner, speak, recordedFallback](const QString &text, const QString &direction, double metres, bool prepare) {
                     if (!text.isEmpty() && planner->guiding())
                         screenWake.instruction();
                     const auto provider = planner->voiceProvider();
-                    bool useRecorded = provider.startsWith(QLatin1String("recorded:"))
-                        && !planner->voiceMuted();
+                    *recordedFallback = text;
+                    bool accessible = false;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-                    useRecorded = useRecorded && !QAccessible::isActive();
+                    accessible = QAccessible::isActive();
 #endif
-                    QString metric;
-                    switch (profiles.distanceUnit()) {
-                    case UnitFormatter::KilometersMeters: metric = QStringLiteral("km-m"); break;
-                    case UnitFormatter::MilesFeet: metric = QStringLiteral("mi-f"); break;
-                    case UnitFormatter::MilesMeters: metric = QStringLiteral("mi-m"); break;
-                    case UnitFormatter::MilesYards: metric = QStringLiteral("mi-y"); break;
-                    case UnitFormatter::NauticalMeters:
-                    case UnitFormatter::NauticalFeet: break;
-                    }
-                    if (!useRecorded || !recordedVoice.turn(provider.mid(9), direction, metres, prepare, metric))
+                    if (!recordedVoice.dispatchTurn(provider, planner->voiceMuted(), accessible,
+                                                    profiles.distanceUnit(), direction, metres, prepare))
                         speak(text);
                 });
                 QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&, planner] {

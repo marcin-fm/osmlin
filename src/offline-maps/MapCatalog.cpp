@@ -561,7 +561,8 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
             if (archive_entry_filetype(header) != AE_IFREG || archive_entry_symlink(header)
                 || archive_entry_hardlink(header) || name.isEmpty() || QFileInfo(name).fileName() != name
                 || name == QLatin1String(".") || name == QLatin1String("..") || name.contains(u'\\')
-                || seen.contains(name) || size <= 0 || size > 16 * 1024 * 1024
+                || seen.contains(name) || size < 0 || (size == 0 && name != QLatin1String(".nomedia"))
+                || size > 16 * 1024 * 1024
                 || total > 128 * 1024 * 1024 - size || seen.size() >= 2048)
                 return tr("The voice package contains an invalid entry.");
             seen.insert(name);
