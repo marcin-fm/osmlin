@@ -1182,6 +1182,80 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(sources.provider(valley));
 }
 
+void MapViewTest::downloadsPluginFeedWeather()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile input(QStringLiteral(OSMLIN_WEATHER_FIXTURE));
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto good = input.readAll();
+    const auto member = QByteArrayLiteral("Weather_Test_country.tifsqlite");
+    QByteArray payload = MapDownloadFixtures::archiveBytes(member, good, false);
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            const auto request = socket->readLine();
+            socket->readAll();
+            const auto feed = QByteArrayLiteral(R"({"forecasts":[{"file":"Weather_Test_country.tifsqlite.zip","url":"http://127.0.0.1:)")
+                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/weather.zip"}]})");
+            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.weather","name":{"":"Weather"},"regionsJson":[)"
+        R"({"path":"region","name":{"":"Region"},"type":"weather","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
+        R"("format":"json","items-path":"forecasts","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
+        .arg(server.serverPort()).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    WeatherForecast weather(settings);
+    downloads.setWeatherReplacementHooks([&weather](const QUrl &file) { return weather.beginCatalogReplacement(file); },
+                                         [&weather](bool installedOk) { weather.finishCatalogReplacement(installedOk); });
+    MapView map;
+    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
+    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.weather"), true), qPrintable(plugins.error()));
+    downloads.setCatalogType(int(MapCatalog::Type::Weather));
+    const auto name = QStringLiteral("plugin-%1-Weather_Test_country.tifsqlite").arg(QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayLiteral("plugin:example.weather/region/Weather_Test_country.tifsqlite.zip"),
+                                 QCryptographicHash::Sha256).toHex().left(24)));
+    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QFile installed(directory.filePath(QStringLiteral("maps/") + name));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), good);
+    installed.close();
+    QVERIFY(weather.openForecast(QUrl::fromLocalFile(installed.fileName()), false));
+    QTRY_VERIFY(!weather.busy());
+    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+    QCOMPARE(weather.times().size(), 2);
+    payload = MapDownloadFixtures::archiveBytes(member, "invalid", false);
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), good);
+    QTRY_VERIFY(!weather.busy());
+    QCOMPARE(weather.times().size(), 2);
+    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.weather"), false));
+    QVERIFY(QFile::exists(installed.fileName()));
+}
+
 void MapViewTest::downloadsPluginFeedStarMap()
 {
     QTemporaryDir directory;
