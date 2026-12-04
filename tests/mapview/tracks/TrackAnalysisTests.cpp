@@ -152,8 +152,12 @@ void MapViewTest::analyzesTrackSections()
         </trkseg></trk>)"));
     const auto corrected = tracks.chart(tracks.rowForFile(QStringLiteral("clock-correction.gpx")));
     const auto correctionPoints = corrected.value(QStringLiteral("elevation")).toList().first().toList();
-    QVERIFY(correctionPoints.at(1).toMap().value(QStringLiteral("timestamp")).toLongLong()
-            < correctionPoints.first().toMap().value(QStringLiteral("timestamp")).toLongLong());
+    QCOMPARE(correctionPoints.first().toMap().value(QStringLiteral("timestamp")).toLongLong(),
+             QDateTime::fromString(QStringLiteral("2026-12-01T00:59:00Z"), Qt::ISODate).toMSecsSinceEpoch());
+    QCOMPARE(correctionPoints.at(1).toMap().value(QStringLiteral("timestamp")).toLongLong(),
+             correctionPoints.first().toMap().value(QStringLiteral("timestamp")).toLongLong());
+    QCOMPARE(correctionPoints.at(2).toMap().value(QStringLiteral("timestamp")).toLongLong()
+                 - correctionPoints.first().toMap().value(QStringLiteral("timestamp")).toLongLong(), 120000);
     const auto correctionSlopes = corrected.value(QStringLiteral("slope")).toList().first().toList();
     QVERIFY(correctionSlopes.first().toMap().contains(QStringLiteral("timestamp")));
     QVERIFY(!correctionSlopes.at(1).toMap().contains(QStringLiteral("timestamp")));
@@ -566,6 +570,11 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QCOMPARE(item("trackAnalysisPage")->property("sectionCount").toInt(), 2);
     tap(sceneCenter(item("trackChartDistance")));
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("distance"));
+    QVERIFY(show->isEnabled());
+    tap(sceneCenter(item("trackChartCombined")));
+    QTRY_VERIFY(item("trackAnalysisPage")->property("combined").toBool());
+    QVERIFY(item("trackChartSlopeRange")->isVisible());
+    saveScreenshot(window, QStringLiteral("track-analysis-combined.png"));
     QVERIFY(show->isEnabled());
     tap(sceneCenter(item("trackChartTimeOfDay")));
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));

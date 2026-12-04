@@ -321,6 +321,7 @@ struct TrackAnalysis {
         double speed;
         qint64 edgeSeconds = 0;
         qint64 timestamp = 0;
+        qint64 chartMillis = 0;
     };
 
     struct Statistics {
@@ -345,6 +346,8 @@ struct TrackAnalysis {
     QList<Sample> elevationSection;
     double distance = 0;
     double elapsed = 0;
+    qint64 chartMillis = 0;
+    bool completeChartTimes = true;
     qint64 completedSectionMillis = 0;
     double expectedSeconds = 0;
     double minElevation = std::numeric_limits<double>::infinity();
@@ -457,6 +460,12 @@ struct TrackAnalysis {
         }
         const bool timeSpecified = previousTime.isValid() && point.timestamp.isValid();
         const qint64 intervalMillis = timeSpecified ? std::max(qint64(0), previousTime.msecsTo(point.timestamp)) : 0;
+        // Android accumulates nonnegative point deltas from the earliest time.
+        // Limit this increment to fully timed individual sections; missing
+        // points and general-track gap policy require separate handling.
+        if (!point.timestamp.isValid() || point.timestamp.toMSecsSinceEpoch() <= 0)
+            completeChartTimes = false;
+        chartMillis += intervalMillis;
         const double interval = intervalMillis / 1000.0;
         elapsed += interval;
         double speed = qQNaN();
@@ -478,7 +487,8 @@ struct TrackAnalysis {
         const Sample sample{{position.longitude, position.latitude}, distance, elapsed,
                             point.elevation, speed,
                             timeSpecified ? std::abs(previousTime.msecsTo(point.timestamp) / 1000) : 0,
-                            point.timestamp.isValid() ? point.timestamp.toMSecsSinceEpoch() : 0};
+                            point.timestamp.isValid() ? point.timestamp.toMSecsSinceEpoch() : 0,
+                            chartMillis};
         elevationSection.append(sample);
         if (collectSamples)
             sections.last().append(sample);
@@ -525,6 +535,8 @@ struct TrackAnalysis {
                     {QStringLiteral("elapsed"), sample.elapsed}};
                 if (sample.timestamp > 0)
                     value.insert(QStringLiteral("timestamp"), sample.timestamp);
+                if (completeChartTimes && sections.size() == 1 && firstTime.isValid())
+                    value.insert(QStringLiteral("timestamp"), firstTime.toMSecsSinceEpoch() + sample.chartMillis);
                 if (std::isfinite(sample.elevation)) {
                     value.insert(QStringLiteral("value"), sample.elevation);
                     elevations.append(value);
@@ -547,7 +559,8 @@ struct TrackAnalysis {
             {QStringLiteral("distance"), distance},
             {QStringLiteral("elapsed"), elapsed},
             {QStringLiteral("startTimestamp"), firstTime.isValid() ? firstTime.toMSecsSinceEpoch() : 0},
-            {QStringLiteral("endTimestamp"), lastTime.isValid() ? lastTime.toMSecsSinceEpoch() : 0},
+            {QStringLiteral("endTimestamp"), completeChartTimes && sections.size() == 1 && firstTime.isValid()
+                 ? firstTime.toMSecsSinceEpoch() + chartMillis : lastTime.isValid() ? lastTime.toMSecsSinceEpoch() : 0},
             {QStringLiteral("elevation"), elevationSections},
             {QStringLiteral("slope"), slopeSections},
             {QStringLiteral("speed"), hasSpeed ? speedSections : QVariantList{}}};
