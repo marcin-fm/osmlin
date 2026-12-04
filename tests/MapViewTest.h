@@ -300,8 +300,10 @@ private slots:
     void storesAndroidPluginPackages();
     void activatesAndroidPluginStyles();
     void activatesAndroidPluginRasterSources();
+    void managesPackagedSqliteRasterSources();
     void activatesAndroidPluginProfiles();
     void downloadsAndroidPluginMapWithTouch();
+    void downloadsPluginFeedGpx();
     void rejectsUnusablePluginStyles_data();
     void rejectsUnusablePluginStyles();
     void rejectsMalformedPluginPackages_data();
