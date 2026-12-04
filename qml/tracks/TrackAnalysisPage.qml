@@ -21,8 +21,34 @@ Kirigami.ScrollablePage {
     property string metric: analysis.elevation?.length ? "elevation" : "speed"
     property string axis: "distance"
     property var selected: null
-    readonly property var sections: analysis[metric] ?? []
-    readonly property real extent: analysis[axis] ?? 0
+    readonly property var sections: {
+        const source = analysis[metric] ?? []
+        if (axis !== "timestamp")
+            return source
+        const result = []
+        for (const section of source) {
+            let part = []
+            for (const sample of section) {
+                // Do not invent times or connect across a clock correction.
+                // Each retained run is monotonic for the selection search.
+                if (!sample.timestamp || (part.length && sample.timestamp < part[part.length - 1].timestamp)) {
+                    if (part.length)
+                        result.push(part)
+                    part = []
+                }
+                if (sample.timestamp)
+                    part.push(sample)
+            }
+            if (part.length)
+                result.push(part)
+        }
+        return result
+    }
+    readonly property int sectionCount: sections.length
+    readonly property real axisStart: axis === "timestamp" ? (analysis.startTimestamp ?? 0) : 0
+    readonly property real extent: axis === "timestamp"
+                                   ? Math.max(0, (analysis.endTimestamp ?? 0) - axisStart)
+                                   : (analysis[axis] ?? 0)
     readonly property int speedUnit: profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
     readonly property var valueRange: {
         let low = Infinity
@@ -64,6 +90,8 @@ Kirigami.ScrollablePage {
     function formatAxis(value: real): string {
         if (axis === "distance")
             return UnitFormatter.distance(value, profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
+        if (axis === "timestamp")
+            return new Date(value).toLocaleTimeString(Qt.locale(), Locale.LongFormat)
         const total = Math.round(value)
         return qsTr("%1:%2:%3")
             .arg(Math.floor(total / 3600))
@@ -74,15 +102,19 @@ Kirigami.ScrollablePage {
     function selectMetric(next: string) {
         const previous = selected
         metric = next
-        if (previous)
+        if (previous && previous[axis] !== undefined)
             plot.selectValue(previous[axis])
+        else
+            selected = null
     }
 
     function selectAxis(next: string) {
         const previous = selected
         axis = next
-        if (previous)
+        if (previous && previous[axis] !== undefined)
             plot.selectValue(previous[axis])
+        else
+            selected = null
     }
 
     ColumnLayout {
@@ -125,7 +157,7 @@ Kirigami.ScrollablePage {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: (page.analysis.elapsed ?? 0) > 0
+            visible: (page.analysis.elapsed ?? 0) > 0 || (page.analysis.startTimestamp ?? 0) > 0
             QQC.ButtonGroup { id: axes }
             QQC.Button {
                 objectName: "trackChartDistance"
@@ -139,11 +171,22 @@ Kirigami.ScrollablePage {
             QQC.Button {
                 objectName: "trackChartTime"
                 Layout.fillWidth: true
+                visible: (page.analysis.elapsed ?? 0) > 0
                 text: qsTr("Time")
                 checkable: true
                 checked: page.axis === "elapsed"
                 QQC.ButtonGroup.group: axes
                 onClicked: page.selectAxis("elapsed")
+            }
+            QQC.Button {
+                objectName: "trackChartTimeOfDay"
+                Layout.fillWidth: true
+                visible: (page.analysis.startTimestamp ?? 0) > 0
+                text: qsTr("Time of day")
+                checkable: true
+                checked: page.axis === "timestamp"
+                QQC.ButtonGroup.group: axes
+                onClicked: page.selectAxis("timestamp")
             }
         }
 
@@ -162,7 +205,7 @@ Kirigami.ScrollablePage {
             readonly property color highlight: Kirigami.Theme.highlightColor
 
             function plotX(value: real): real {
-                return page.extent > 0 ? inset + value / page.extent * (width - 2 * inset) : width / 2
+                return page.extent > 0 ? inset + (value - page.axisStart) / page.extent * (width - 2 * inset) : width / 2
             }
 
             function plotY(value: real): real {
@@ -288,10 +331,10 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             QQC.Label {
                 Layout.fillWidth: true
-                text: page.formatAxis(0)
+                text: page.formatAxis(page.axisStart)
             }
             QQC.Label {
-                text: page.formatAxis(page.extent)
+                text: page.formatAxis(page.axisStart + page.extent)
             }
         }
 

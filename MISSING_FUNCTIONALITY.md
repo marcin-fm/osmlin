@@ -197,7 +197,9 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
-    - [ ] Add Android's combined elevation and slope chart and time-of-day axis alongside the existing metrics and axes.
+    - [x] Show recorded time of day on track charts and retain chart-to-map selection.
+    - [ ] Match Android's accumulated-time axis semantics for missing timestamps, clock corrections and segment gaps.
+    - [ ] Add Android's combined elevation and slope chart alongside the existing metrics.
 - [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
   - [x] Handle Android profile conflicts without overwriting personal profiles.
   - [x] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.
