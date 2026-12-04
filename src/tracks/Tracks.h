@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SmartTrackFolders.h"
+#include "RouteInfoRange.h"
 
 #include <QAbstractListModel>
 #include <QFutureWatcher>
@@ -57,6 +58,9 @@ public:
         QString wallColor;
         double exaggeration = 1;
         double fixedHeight = 1000;
+        QList<int> originalIndices;
+        QList<RouteInfoRange> routeInfo;
+        QString routeInfoAttribute;
     };
 
     struct Waypoint {

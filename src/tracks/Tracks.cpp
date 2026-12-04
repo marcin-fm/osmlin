@@ -7,6 +7,7 @@
 #include "TrackFilter.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
+#include "RouteInfoSegments.h"
 #include "ElevationAnalysis.h"
 
 #include <OsmAndCore/GpxDocument.h>
@@ -847,16 +848,21 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
     QList<double> speeds;
     QList<double> elevations;
     QMap<QString, QList<double>> sensorValues;
+    QList<int> originalIndices;
     analysis.startSection();
-    for (const auto &point : points) {
+    for (qsizetype pointIndex = 0; pointIndex < points.size(); ++pointIndex) {
+        const auto &point = points.at(pointIndex);
         const auto &position = point->position;
         if (!(std::abs(position.longitude) <= 180 && std::abs(position.latitude) <= 90)) {
-            if (path.size() > 1)
+            if (path.size() > 1) {
                 segments.append({path, color, width, speeds, {}, elevations, sensorValues});
+                segments.last().originalIndices = originalIndices;
+            }
             path.clear();
             speeds.clear();
             elevations.clear();
             sensorValues.clear();
+            originalIndices.clear();
             analysis.startSection();
             continue;
         }
@@ -865,6 +871,7 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
         analysis.add(*point, previous);
         if (path.isEmpty() || path.last() != coordinate) {
             path.append(coordinate);
+            originalIndices.append(int(pointIndex));
             speeds.append(analysis.elevationSection.last().speed);
             elevations.append(point->elevation);
             const auto values = point->getValues();
@@ -884,10 +891,13 @@ void appendSegments(QList<Tracks::Segment> &segments, TrackAnalysis &analysis,
             sensorValues["power"].append(read({"power"}));
             sensorValues["temperature"].append(read({"atemp", "wtemp", "temp"}) + 100);
             sensorValues["sensor_speed"].append(read({"speed_sensor"}) * 10);
-        }
+        } else
+            originalIndices.last() = int(pointIndex);
     }
-    if (path.size() > 1)
+    if (path.size() > 1) {
         segments.append({path, color, width, speeds, {}, elevations, sensorValues});
+        segments.last().originalIndices = originalIndices;
+    }
 }
 }
 
@@ -1449,6 +1459,11 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
         }
         int segmentIndex = 0;
         for (auto segment : track.segments) {
+            const auto importedRouteInfo = track.appearance.value(QStringLiteral("unsupportedColoring")).toString();
+            if (importedRouteInfo.startsWith(QStringLiteral("route_info_")))
+                segment.routeInfoAttribute = QStringLiteral("routeInfo_") + importedRouteInfo.mid(11);
+            else if (importedRouteInfo.startsWith(QStringLiteral("routeInfo_")))
+                segment.routeInfoAttribute = importedRouteInfo;
             segment.showArrows = track.appearance.value(QStringLiteral("showArrows"), false).toBool();
             const bool showEndpoints = track.appearance.value(QStringLiteral("showStartFinish"), true).toBool();
             segment.start = showEndpoints && segmentIndex == 0;
@@ -2479,6 +2494,10 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
             const auto previousCount = result.segments.size();
             const auto previousPoints = analysis.coordinates.size();
             appendSegments(result.segments, analysis, segment->points, gpxColor(*segment, trackColor), width);
+            if (const auto routeInfo = RouteInfoSegments::decode(*segment)) {
+                for (auto i = previousCount; i < result.segments.size(); ++i)
+                    result.segments[i].routeInfo = *routeInfo;
+            }
             if (analysis.coordinates.size() > previousPoints) {
                 ++nonemptySegments;
                 if (joinSegments)

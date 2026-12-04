@@ -190,6 +190,7 @@ private slots:
     void elevationGradientPersistence();
     void rendersRaisedTrackAndRestoresFlatLine();
     void colorsTracksByElevationWithTouch();
+    void rendersImportedRouteInfo();
     void sortsSavedTracksWithTouch();
     void managesPhysicalTrackFolders();
     void importsKmlAndKmzTracks();

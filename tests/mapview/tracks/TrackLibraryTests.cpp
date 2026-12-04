@@ -8,6 +8,10 @@
 #include "backup/OsfArchive.h"
 #include "tracks/TrackList.h"
 #include "tracks/TrackActivity.h"
+#include "tracks/RouteInfoClassifier.h"
+#include "map/MapStyles.h"
+#include <OsmAndCore/Map/MapStylesCollection.h>
+#include <OsmAndCore/Map/ResolvedMapStyle.h>
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QByteArray>
@@ -253,6 +257,59 @@ void MapViewTest::elevationGradientPersistence()
         }
     }
     QVERIFY(foundFlat);
+}
+
+void MapViewTest::rendersImportedRouteInfo()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type><osmand:width>bold</osmand:width></extensions><trk><trkseg>
+      <trkpt lat="0" lon="-0.004"/><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/>
+      <extensions><osmand:route><osmand:segment startTrkptIdx="0" length="2" types="0,1,2"/>
+      <osmand:segment startTrkptIdx="1" length="2" types="0,1,3"/></osmand:route>
+      <osmand:types><osmand:type t="highway" v="path"/><osmand:type t="smoothness" v="good"/>
+      <osmand:type t="surface" v="gravel"/><osmand:type t="surface" v="asphalt"/></osmand:types>
+      </extensions></trkseg></trk></gpx>)";
+    QVERIFY(QDir().mkpath(directory.filePath("tracks")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("tracks/route.gpx"), gpx));
+    Tracks tracks(directory.filePath("tracks"));
+    const int row = tracks.rowForFile("route.gpx");
+    QVERIFY(row >= 0);
+    tracks.setShown(row, true);
+    const auto segments = tracks.visibleSegments();
+    QCOMPARE(segments.size(), 1);
+    QCOMPARE(segments.first().routeInfo.size(), 2);
+    QCOMPARE(segments.first().routeInfoAttribute, QStringLiteral("routeInfo_surface"));
+    QByteArray malformed = gpx;
+    malformed.replace("types=\"0,1,3\"", "types=\"0,1,999\"");
+    QVERIFY(QDir().mkpath(directory.filePath("bad")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("bad/bad.gpx"), malformed));
+    Tracks bad(directory.filePath("bad"));
+    bad.setShown(bad.rowForFile("bad.gpx"), true);
+    QCOMPARE(bad.visibleSegments().size(), 1);
+    QVERIFY(bad.visibleSegments().first().routeInfo.isEmpty());
+    const auto style = MapStyles::bundled()->getResolvedStyleByName(QStringLiteral("default"));
+    QVERIFY(style);
+    const auto first = RouteInfoClassifier::classify(style, style, "routeInfo_surface", segments.first().routeInfo[0].tags, false);
+    const auto second = RouteInfoClassifier::classify(style, style, "routeInfo_surface", segments.first().routeInfo[1].tags, false);
+    QVERIFY(first && second);
+    QVERIFY(first->color && second->color && first->color != second->color);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+        window->showMaximized();
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
+    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    saveScreenshot(window, QStringLiteral("track-route-info.png"));
 }
 
 void MapViewTest::colorsTracksByElevationWithTouch()

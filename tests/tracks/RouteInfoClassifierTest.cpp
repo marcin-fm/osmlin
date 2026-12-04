@@ -4,6 +4,8 @@
 #include <OsmAndCore/Map/MapStylesCollection.h>
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 #include "tracks/RouteInfoClassifier.h"
+#include "tracks/RouteInfoSegments.h"
+#include <QBuffer>
 #include <QtTest>
 
 class RouteInfoClassifierTest : public QObject
@@ -11,6 +13,7 @@ class RouteInfoClassifierTest : public QObject
     Q_OBJECT
 private slots:
     void realSurfaceAndFallback();
+    void decodesRouteSegments();
 };
 
 void RouteInfoClassifierTest::realSurfaceAndFallback()
@@ -78,6 +81,38 @@ void RouteInfoClassifierTest::realSurfaceAndFallback()
                                                         {{"highway", "path"}, {"surface", "unknown"}}, false);
     QVERIFY(unknown);
     QCOMPARE(unknown->name, QStringLiteral("undefined"));
+}
+
+void RouteInfoClassifierTest::decodesRouteSegments()
+{
+    QByteArray data = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><trk><trkseg>
+      <trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.01"/><trkpt lat="0" lon="0.02"/><trkpt lat="0" lon="0.03"/>
+      <extensions><osmand:route><osmand:segment startTrkptIdx="0" length="3" types="0,1,2"/>
+      <osmand:segment startTrkptIdx="2" length="2" types="0,3"/></osmand:route>
+      <osmand:types><osmand:type t="highway" v="path"/><osmand:type t="smoothness" v="good"/>
+      <osmand:type t="surface" v="gravel"/><osmand:type t="surface" v="asphalt"/></osmand:types>
+      </extensions></trkseg></trk></gpx>)";
+    QBuffer buffer(&data);
+    QVERIFY(buffer.open(QIODevice::ReadOnly));
+    const auto doc = OsmAnd::GpxDocument::loadFrom(buffer);
+    QVERIFY(doc);
+    auto segment = doc->tracks.first()->segments.first();
+    const auto ranges = RouteInfoSegments::decode(*segment);
+    QVERIFY(ranges);
+    QCOMPARE(ranges->size(), 2);
+    QCOMPARE(ranges->at(0).firstEdge, 0);
+    QCOMPARE(ranges->at(0).endEdge, 2);
+    QCOMPARE(ranges->at(1).firstEdge, 2);
+    QCOMPARE(ranges->at(1).endEdge, 3);
+    QCOMPARE(ranges->at(0).tags.at(2).second, QStringLiteral("gravel"));
+    segment->routeSegments[1]->types = QStringLiteral("0,999");
+    QVERIFY(!RouteInfoSegments::decode(*segment));
+    segment->routeSegments[1]->types = QStringLiteral("0,3");
+    segment->routeSegments[1]->startTrackPointIndex = QStringLiteral("1");
+    QVERIFY(!RouteInfoSegments::decode(*segment));
+    segment->routeSegments[1]->startTrackPointIndex = QStringLiteral("2");
+    segment->routeSegments[1]->length = QStringLiteral("5000000000");
+    QVERIFY(!RouteInfoSegments::decode(*segment));
 }
 
 int main(int argc, char **argv)
