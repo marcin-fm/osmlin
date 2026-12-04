@@ -6,6 +6,7 @@
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
 #include "settings/ApplicationProfiles.h"
+#include "backup/ProfileArchive.h"
 #include "search/CoordinateFormats.h"
 #include "search/MapSearch.h"
 #include "map/MapSession.h"
@@ -1533,6 +1534,15 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
+    const auto importProfile = [&](const QString &id, const QString &routing, const QJsonObject &prefs) {
+        const auto path = directory.filePath(id + QStringLiteral(".osf"));
+        const ProfileArchive::Profile source{id, id, QStringLiteral("car"), routing, prefs, {}, {}};
+        return ProfileArchive::write(path, source) && profiles.importProfiles(QUrl::fromLocalFile(path)).isEmpty();
+    };
+    QVERIFY(importProfile(QStringLiteral("import_known"), QStringLiteral("car"), {{"derived_profile", "default"}}));
+    QVERIFY(importProfile(QStringLiteral("import_derived"), QStringLiteral("car"), {{"derived_profile", "truck"}}));
+    QVERIFY(importProfile(QStringLiteral("import_missing"), QStringLiteral("car"), {}));
+    QVERIFY(importProfile(QStringLiteral("import_unknown"), QStringLiteral("future_router"), {{"derived_profile", "default"}}));
     const auto customCar = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Custom car"));
     QVERIFY(!customCar.isEmpty());
     const auto customTruck = profiles.createProfile(QStringLiteral("truck"), QStringLiteral("Custom truck"));
@@ -1630,6 +1640,14 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
     QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
     QTRY_VERIFY(drawer->property("choosingProfile").toBool());
+    for (const auto &fixture : {qMakePair(QStringLiteral("import_known"), QStringLiteral("Type: Car")),
+                                qMakePair(QStringLiteral("import_derived"), QString()),
+                                qMakePair(QStringLiteral("import_missing"), QString()),
+                                qMakePair(QStringLiteral("import_unknown"), QString())}) {
+        auto *entry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + fixture.first);
+        QVERIFY(entry);
+        QCOMPARE(entry->property("profileSubtitle").toString(), fixture.second);
+    }
     auto *customCarEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customCar);
     auto *customTruckEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customTruck);
     QVERIFY(customCarEntry && customTruckEntry);
