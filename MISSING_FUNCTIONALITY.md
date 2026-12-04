@@ -70,6 +70,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Recover speeding warnings after a backward position-fix clock change with a fresh warning delay.
     - [x] Rebase the off-route warning cooldown after a backward position-fix clock change.
     - [x] Rebase hazard and traffic-calming warning cooldowns after a backward position-fix clock change.
+    - [x] Restart the speeding-warning delay after changing the spoken speed-warning preference.
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
     - [x] Defer non-terminal tunnel-span warnings until the current route node reaches the entrance.
     - [x] Warn on approach to a terminal tunnel and suppress stale warnings after its start node.
