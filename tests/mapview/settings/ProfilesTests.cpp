@@ -1534,6 +1534,8 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QVERIFY(profiles.setAvailable(QStringLiteral("boat"), true));
+    QVERIFY(profiles.setAvailable(QStringLiteral("moped"), true));
+    QVERIFY(profiles.setAvailable(QStringLiteral("train"), true));
     profiles.setActive(QStringLiteral("boat"));
     QCOMPARE(profiles.routingProfile(), QStringLiteral("boat"));
     profiles.setActive(QStringLiteral("pedestrian"));
@@ -1625,6 +1627,11 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *boatEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-boat"));
     QVERIFY(boatEntry);
     QCOMPARE(boatEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Boat"));
+    auto *mopedEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-moped"));
+    auto *trainEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-train"));
+    QVERIFY(mopedEntry && trainEntry);
+    QCOMPARE(mopedEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Moped"));
+    QCOMPARE(trainEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Train"));
     QVERIFY(!carEntry->property("profileIconSource").toUrl().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-switch.png"));
     const auto carPoint = sceneCenter(carEntry);
