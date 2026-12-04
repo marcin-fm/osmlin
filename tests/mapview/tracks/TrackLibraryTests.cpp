@@ -320,6 +320,18 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), smooth->color));
     QTRY_VERIFY(showsTrack(mapImage(window), secondSmooth->color));
     saveScreenshot(window, QStringLiteral("track-route-smoothness.png"));
+    QByteArray unknown = gpx;
+    unknown.replace("v=\"bad\"", "v=\"not_known\"");
+    QVERIFY(QDir().mkpath(directory.filePath("unknown")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("unknown/unknown.gpx"), unknown));
+    Tracks unknownTracks(directory.filePath("unknown"));
+    QVERIFY(unknownTracks.setBatchAppearance({"unknown.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
+    unknownTracks.setShown(unknownTracks.rowForFile("unknown.gpx"), true);
+    map->setTracks(&unknownTracks);
+    QTRY_VERIFY(showsTrack(mapImage(window), smooth->color));
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xffc8c8c8));
+    saveScreenshot(window, QStringLiteral("track-route-unknown-smoothness.png"));
+    map->setTracks(&tracks);
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_roadClass"}}));
     const auto road = RouteInfoClassifier::classify(style, style, "routeInfo_roadClass",
                                                       segments.first().routeInfo[0].tags, false);

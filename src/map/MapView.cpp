@@ -1666,11 +1666,13 @@ private:
                     }
                     const auto value = RouteInfoClassifier::classify(m_style, fallbackStyle,
                         segment.routeInfoAttribute, matched->tags, m_night, renderSettings);
-                    if (!value || !value->color) {
+                    if (!value) {
                         complete = false;
                         break;
                     }
-                    routeColors.append(value->color);
+                    // Android's ColorPalette.LIGHT_GREY is used per road when
+                    // the matched route-info attribute has no color.
+                    routeColors.append(value->color ? value->color : 0xffc8c8c8);
                 }
                 if (complete && !routeColors.isEmpty()) {
                     routeColors.append(routeColors.last());
