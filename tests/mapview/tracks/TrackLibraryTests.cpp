@@ -373,6 +373,20 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     saveScreenshot(window, QStringLiteral("track-route-extended-ends.png"));
+    QByteArray gap = gpx;
+    gap.replace("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
+                "<trkpt lat=\"0\" lon=\"-0.001\"/><trkpt lat=\"0\" lon=\"0.001\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
+    gap.replace("startTrkptIdx=\"1\" length=\"2\" types=\"4", "startTrkptIdx=\"2\" length=\"2\" types=\"4");
+    QVERIFY(QDir().mkpath(directory.filePath("gap")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("gap/gap.gpx"), gap));
+    Tracks gapTracks(directory.filePath("gap"));
+    gapTracks.setShown(gapTracks.rowForFile("gap.gpx"), true);
+    QVERIFY(gapTracks.setBatchAppearance({"gap.gpx"}, {{"color", "#d00d0d"}}));
+    map->setTracks(&gapTracks);
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xffd00d0d));
+    QTRY_VERIFY(!showsTrack(mapImage(window), first->color));
+    QTRY_VERIFY(!showsTrack(mapImage(window), second->color));
+    saveScreenshot(window, QStringLiteral("track-route-internal-gap.png"));
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
     map->setTracks(&tracks);
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
