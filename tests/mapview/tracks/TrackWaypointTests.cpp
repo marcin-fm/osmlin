@@ -472,6 +472,16 @@ void MapViewTest::editsWaypointGroupWithTouch()
     QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
     for (const char key : QByteArray("hike")) QTest::keyClick(window, key);
     tap(item("waypointGroupColor"));
+    item("waypointGroupColor")->setProperty("text", QStringLiteral("invalid-color"));
+    tap(item("applyWaypointGroupBatch"));
+    auto *groupError = item("waypointGroupError");
+    QTRY_VERIFY(groupError && groupError->isVisible());
+    auto *accessibleGroupError = QAccessible::queryAccessibleInterface(groupError);
+    QVERIFY(accessibleGroupError);
+    QCOMPARE(accessibleGroupError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleGroupError->text(QAccessible::Name), tracks.error());
+    tap(item("waypointGroupColor"));
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
     for (const char key : QByteArray("#123456")) QTest::keyClick(window, key);
     saveScreenshot(window, QStringLiteral("phone-edit-waypoint-group.png"));
     tap(item("applyWaypointGroupBatch"));
