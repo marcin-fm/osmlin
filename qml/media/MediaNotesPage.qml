@@ -462,11 +462,35 @@ Kirigami.ScrollablePage {
                     panX = Math.max(-maxPanX, Math.min(maxPanX, panX))
                     panY = Math.max(-maxPanY, Math.min(maxPanY, panY))
                 }
+                NumberAnimation {
+                    id: zoomAnimation
+                    objectName: "mediaPhotoZoomAnimation"
+                    target: photoViewport
+                    property: "zoom"
+                    duration: 400
+                    easing.type: Easing.InOutSine
+                    property real startZoom
+                    property real startX
+                    property real startY
+                    property real endX
+                    property real endY
+                    onRunningChanged: if (!running) photoViewport.clampPan()
+                }
+                onZoomChanged: {
+                    if (zoomAnimation.running) {
+                        const fraction = (zoom - zoomAnimation.startZoom)
+                            / (zoomAnimation.to - zoomAnimation.startZoom)
+                        panX = zoomAnimation.startX + fraction * (zoomAnimation.endX - zoomAnimation.startX)
+                        panY = zoomAnimation.startY + fraction * (zoomAnimation.endY - zoomAnimation.startY)
+                        clampPan()
+                    }
+                }
                 onMaxPanXChanged: clampPan()
                 onMaxPanYChanged: clampPan()
                 Connections {
                     target: page
                     function onNoteIdChanged() {
+                        zoomAnimation.stop()
                         photoViewport.zoom = 1
                         photoViewport.panX = 0
                         photoViewport.panY = 0
@@ -488,23 +512,30 @@ Kirigami.ScrollablePage {
                     enabled: photoPreview.status === Image.Ready
                     grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
                     property real startZoom: 1
-                    onActiveChanged: if (active) startZoom = photoViewport.zoom
+                    onActiveChanged: if (active) {
+                        zoomAnimation.stop()
+                        startZoom = photoViewport.zoom
+                    }
                     onUpdated: photoViewport.zoom = Math.max(1, Math.min(3, startZoom * activeScale))
                 }
                 TapHandler {
                     enabled: photoPreview.status === Image.Ready
                     onDoubleTapped: function(point) {
+                        zoomAnimation.stop()
+                        zoomAnimation.startZoom = photoViewport.zoom
+                        zoomAnimation.startX = photoViewport.panX
+                        zoomAnimation.startY = photoViewport.panY
                         if (photoViewport.zoom !== 1) {
-                            photoViewport.zoom = 1
-                            return
+                            zoomAnimation.to = 1
+                            zoomAnimation.endX = 0
+                            zoomAnimation.endY = 0
+                        } else {
+                            const ratio = 3 / photoViewport.zoom
+                            zoomAnimation.to = 3
+                            zoomAnimation.endX = (photoViewport.width / 2 - point.position.x + photoViewport.panX) * ratio
+                            zoomAnimation.endY = (photoViewport.height / 2 - point.position.y + photoViewport.panY) * ratio
                         }
-                        const ratio = 3 / photoViewport.zoom
-                        const x = (photoViewport.width / 2 - point.position.x + photoViewport.panX) * ratio
-                        const y = (photoViewport.height / 2 - point.position.y + photoViewport.panY) * ratio
-                        photoViewport.zoom = 3
-                        photoViewport.panX = x
-                        photoViewport.panY = y
-                        photoViewport.clampPan()
+                        zoomAnimation.start()
                     }
                 }
                 DragHandler {
@@ -514,6 +545,7 @@ Kirigami.ScrollablePage {
                     property real startX: 0
                     property real startY: 0
                     onActiveChanged: if (active) {
+                        zoomAnimation.stop()
                         startX = photoViewport.panX
                         startY = photoViewport.panY
                     }

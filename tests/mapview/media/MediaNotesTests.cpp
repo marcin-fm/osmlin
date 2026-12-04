@@ -833,6 +833,8 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
         QTest::touchEvent(window, touch).release(0, offCenter, window);
         QTest::qWait(80);
     }
+    QVERIFY(photo->property("scale").toReal() > 1.0);
+    QVERIFY(photo->property("scale").toReal() < 3.0);
     QTRY_COMPARE(photo->property("scale").toReal(), 3.0);
     QTRY_VERIFY(viewport->property("panY").toReal() < 0);
     QVERIFY(viewport->property("panY").toReal() >= -viewport->property("maxPanY").toReal());
@@ -847,6 +849,17 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     }
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
+    QTest::qWait(400);
+    for (int i = 0; i < 2; ++i) {
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+        QTest::qWait(80);
+    }
+    QVERIFY(photo->property("scale").toReal() > 1.0);
+    tap("previousMediaNote");
+    QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
+    QTest::qWait(450);
+    QCOMPARE(photo->property("scale").toReal(), 1.0);
 }
 
 void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
