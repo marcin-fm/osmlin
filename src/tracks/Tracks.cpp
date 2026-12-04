@@ -539,6 +539,15 @@ struct TrackAnalysis {
                 // some individual point timestamps are missing.
                 const bool timedSlope = sections.size() == 1
                     && firstTime.isValid() && lastTime.isValid();
+                // GPXInterpolator starts at distance zero with the first
+                // available elevation even when earlier elevations are absent.
+                if (timedSlope && !slopeInput.isEmpty()
+                    && section.first().distance < slopeInput.first().distance) {
+                    auto first = slopeInput.first();
+                    first.distance = section.first().distance;
+                    first.location = section.first().location;
+                    slopeInput.prepend(first);
+                }
                 const auto slopes = slopeChart(slopeInput, timedSlope ? firstTime.toMSecsSinceEpoch() : 0,
                                                timedSlope ? firstTime.msecsTo(lastTime) : 0);
                 if (!slopes.isEmpty())

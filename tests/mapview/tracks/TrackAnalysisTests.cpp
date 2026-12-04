@@ -128,6 +128,25 @@ void MapViewTest::analyzesTrackSections()
         QCOMPARE(interpolatedSlopes.at(i).toMap().value(QStringLiteral("timestamp")).toLongLong(),
                  gapOrigin + qint64(120000.0 * i / interpolatedSlopes.size()));
 
+    QVERIFY(import(QStringLiteral("leading-elevation-gap"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>10</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.002"><ele>20</ele><time>2026-12-01T01:02:00Z</time></trkpt>
+        </trkseg></trk>)"));
+    const auto leading = tracks.chart(tracks.rowForFile(QStringLiteral("leading-elevation-gap.gpx")));
+    const auto leadingSlopes = leading.value(QStringLiteral("slope")).toList().first().toList();
+    const auto leadingOrigin = leading.value(QStringLiteral("startTimestamp")).toLongLong();
+    QVERIFY(leadingSlopes.size() > 5);
+    QCOMPARE(leadingSlopes.first().toMap().value(QStringLiteral("distance")).toDouble(), 0.0);
+    QCOMPARE(leadingSlopes.first().toMap().value(QStringLiteral("value")).toDouble(), 0.0);
+    for (qsizetype i = 0; i < leadingSlopes.size(); ++i) {
+        const auto sample = leadingSlopes.at(i).toMap();
+        QCOMPARE(sample.value(QStringLiteral("timestamp")).toLongLong(),
+                 leadingOrigin + qint64(120000.0 * i / leadingSlopes.size()));
+        QCOMPARE(sample.value(QStringLiteral("elapsed")).toDouble(), 120.0 * i / leadingSlopes.size());
+    }
+
     QVERIFY(import(QStringLiteral("trailing-missing"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
