@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.marcin_fm.osmlin</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>osmlin</name>
+  <summary>Offline maps and navigation</summary>
+  <description>
+    <p>Browse offline maps, plan routes, and manage tracks and favorites on Linux desktops and phones. osmlin is a port of OsmAnd to Qt and Kirigami.</p>
+  </description>
+  <launchable type="desktop-id">io.github.marcin_fm.osmlin.desktop</launchable>
+  <url type="homepage">https://github.com/marcin-fm/osmlin</url>
+  <url type="bugtracker">https://github.com/marcin-fm/osmlin/issues</url>
+  <provides>
+    <binary>osmlin</binary>
+  </provides>
+</component>

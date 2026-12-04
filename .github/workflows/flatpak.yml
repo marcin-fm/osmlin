@@ -1,0 +1,117 @@
+name: Flatpak
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Bundle (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+          - arch: x86_64
+            runner: ubuntu-24.04
+    env:
+      APP_ID: io.github.marcin_fm.osmlin
+      FLATHUB: https://dl.flathub.org/repo/flathub.flatpakrepo
+      FLATPAK_BRANCH: development
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Flatpak tooling and configure Flathub
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends elfutils flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub "$FLATHUB"
+          test "$(flatpak --default-arch)" = "${{ matrix.arch }}"
+
+      - name: Build and export the Flatpak repository
+        run: |
+          nice flatpak-builder --user --install-deps-from=flathub \
+            --default-branch="$FLATPAK_BRANCH" \
+            --state-dir="$RUNNER_TEMP/flatpak-state" \
+            --repo="$RUNNER_TEMP/flatpak-repo" \
+            "$RUNNER_TEMP/flatpak-build" "packaging/flatpak/$APP_ID.json"
+
+      - name: Create and smoke-test the installable bundle
+        run: |
+          mkdir -p dist
+          bundle="dist/osmlin-${{ matrix.arch }}.flatpak"
+          flatpak build-bundle --arch="${{ matrix.arch }}" --runtime-repo="$FLATHUB" \
+            "$RUNNER_TEMP/flatpak-repo" "$bundle" "$APP_ID" "$FLATPAK_BRANCH"
+          flatpak install --user --noninteractive --bundle "$bundle"
+          test "$(flatpak info --user --show-ref "$APP_ID")" = \
+            "app/$APP_ID/${{ matrix.arch }}/$FLATPAK_BRANCH"
+          flatpak run --env=QT_QPA_PLATFORM=offscreen "$APP_ID" --version |
+            grep -E '^osmlin [0-9]+\.[0-9]+\.[0-9]+'
+          flatpak run --command=sh "$APP_ID" -ec '
+            test -f "/app/share/applications/$FLATPAK_ID.desktop"
+            test -s "/app/share/icons/hicolor/128x128/apps/$FLATPAK_ID.png"
+            test -s "/app/share/app-info/xmls/$FLATPAK_ID.xml.gz"
+            test -s /app/bin/resources/proj/proj.db
+            for library in /app/bin/core/*.so /app/bin/resources/*.so; do
+              test -f "$library"
+              dependencies=$(ldd "$library")
+              if printf "%s\n" "$dependencies" | grep "not found"; then exit 1; fi
+            done
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osmlin-flatpak-${{ matrix.arch }}
+          path: dist/osmlin-${{ matrix.arch }}.flatpak
+          if-no-files-found: error
+
+  publish:
+    name: Publish signed update repository
+    needs: bundle
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/phase2.5/flatpak' && vars.FLATPAK_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: osmlin-flatpak-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/bundles
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Install repository tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak gnupg ostree
+      - name: Sign repository and write installer links
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+          FLATPAK_GPG_FINGERPRINT: ${{ vars.FLATPAK_GPG_FINGERPRINT }}
+          FLATPAK_SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: bash packaging/flatpak/publish-repo.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/bundles"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+      - uses: actions/deploy-pages@v4
+        id: deployment
