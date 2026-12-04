@@ -2019,6 +2019,14 @@ void MapViewTest::selectsMapPoiWithTouch()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), phone);
     QTest::touchEvent(window, touch).release(0, position, window);
+    auto *copyContact = sceneItem(panel, QStringLiteral("copyPoiContact-phone"));
+    QTRY_VERIFY(copyContact && copyContact->isVisible());
+    revealControl(copyContact);
+    QGuiApplication::clipboard()->clear();
+    copyContact->forceActiveFocus();
+    QTRY_VERIFY(copyContact->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), phone);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
     waitForLayers(window);
     close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));

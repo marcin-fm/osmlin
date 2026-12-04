@@ -100,6 +100,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [x] Copy displayed POI name and alternate-name rows by holding the row, as with other amenity details.
     - [x] Copy a place’s contact details by holding the contact row.
+    - [x] Copy a place’s contact details with a keyboard-accessible button.
     - [x] Copy a POI’s displayed opening hours by holding the opening-hours row.
     - [x] Copy POI opening hours with a named, keyboard-accessible button.
     - [x] Copy a named place's name from the share dialog.
