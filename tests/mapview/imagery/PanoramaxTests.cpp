@@ -10,6 +10,9 @@
 
 #include <proto/vector_tile.pb.h>
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -116,11 +119,29 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
     layer.lookupContributor(QStringLiteral("unknown"));
     QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("wrong"));
+    server.usersBody = R"({"features":[{"id":"","name":"Alice"},{"id":"valid","name":"Alice2"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
+    layer.lookupContributor(QStringLiteral("Alice"));
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
+    server.usersBody = R"({"features":[{"id":"","name":"Invalid"},{"id":"  ","name":"Invalid"},{"id":"missing-label","name":"  "},{"id":"valid","name":"Valid"}]})";
+    layer.lookupContributor(QStringLiteral("unknown"));
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("valid"));
+    server.usersBody = QJsonDocument(QJsonObject{{QStringLiteral("features"), QJsonArray{
+        QJsonObject{{QStringLiteral("id"), QString(129, u'x')}, {QStringLiteral("name"), QStringLiteral("Alice")}},
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("long-label")}, {QStringLiteral("label"), QString(257, u'x')}},
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("valid")}, {QStringLiteral("name"), QStringLiteral("Alice")}}
+    }}}).toJson();
+    layer.lookupContributor(QStringLiteral("Alice"));
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("valid"));
+    QCOMPARE(layer.contributorLookupLabel(), QStringLiteral("Alice"));
+    server.usersBody = R"({"features":[{"id":"","name":"Invalid"},{"id":"missing-label"}]})";
+    layer.lookupContributor(QStringLiteral("invalid"));
+    QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
+    QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
     server.usersBody = R"({"features":[]})";
     layer.lookupContributor(QStringLiteral("nobody"));
     QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
     QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
-    server.usersBody = R"({"features":[{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
+    server.usersBody = R"({"features":[{"id":"","name":"Alice"},{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
     layer.lookupContributor(QStringLiteral("Alice"));
     QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
     QVERIFY(layer.setContributorWithLabel(layer.contributorLookupId(), layer.contributorLookupLabel()));
@@ -136,7 +157,7 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     layer.lookupContributor(QStringLiteral("other"));
     QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
     QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
-    server.usersBody = R"({"features":[{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
+    server.usersBody = R"({"features":[{"id":"","name":"Alice"},{"id":"wrong","name":"Alice2","label":"Alice2@elsewhere"},{"id":"sample-account","name":"Alice","label":"Alice@federated.example"}]})";
     server.requests.clear();
     QVERIFY(!layer.setFilters(QDate(2024, 7, 19), QDate(2024, 7, 18), false));
     QVERIFY(!layer.setContributor(QString(129, QLatin1Char('a'))));
