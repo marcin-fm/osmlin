@@ -536,7 +536,7 @@ struct TrackAnalysis {
                     distinctElevations = true;
             }
         }
-        const bool generalTimedSlope = sections.size() > 1 && completeChartTimes
+        const bool generalTimedSlope = sections.size() > 1
             && chartIncludeSectionGaps && firstTime.isValid() && lastTime.isValid()
             && distinctElevations;
         QList<Sample> generalSlopeInput;
@@ -652,6 +652,8 @@ struct TrackAnalysis {
         return {
             {QStringLiteral("distance"), distance},
             {QStringLiteral("elapsed"), elapsed},
+            {QStringLiteral("slopeTimeSpan"), firstTime.isValid() && lastTime.isValid()
+                 ? firstTime.msecsTo(lastTime) / 1000.0 : 0},
             {QStringLiteral("startTimestamp"), firstTime.isValid() ? firstTime.toMSecsSinceEpoch() : 0},
             {QStringLiteral("endTimestamp"), (completeChartTimes || sections.size() == 1 || chartTimeAfterMissing)
                  && (sections.size() == 1 || chartIncludeSectionGaps) && firstTime.isValid()

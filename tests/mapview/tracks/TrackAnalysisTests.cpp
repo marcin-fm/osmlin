@@ -80,7 +80,7 @@ void MapViewTest::analyzesTrackSections()
     const auto slope = mixed.value(QStringLiteral("slope")).toList();
     QCOMPARE(elevation.size(), 3);
     QCOMPARE(speed.size(), 2);
-    QCOMPARE(slope.size(), 2);
+    QCOMPARE(slope.size(), 1);
     QCOMPARE(mixed.value(QStringLiteral("elapsed")).toDouble(), 60);
     const auto firstElevation = elevation.at(0).toList();
     const auto afterGap = elevation.at(1).toList();
@@ -233,10 +233,7 @@ void MapViewTest::analyzesTrackSections()
     const auto firstClock = clockSections.first().toList();
     QVERIFY(!firstClock.at(1).toMap().contains(QStringLiteral("timestamp")));
     const auto clockSlope = clock.value(QStringLiteral("slope")).toList();
-    QCOMPARE(clockSlope.size(), 2);
-    QVERIFY(clockSlope.first().toList().first().toMap().contains(QStringLiteral("timestamp")));
-    QVERIFY(!clockSlope.first().toList().at(1).toMap().contains(QStringLiteral("timestamp")));
-    QVERIFY(clockSlope.last().toList().first().toMap().contains(QStringLiteral("timestamp")));
+    QCOMPARE(clockSlope.size(), 1);
     QCOMPARE(firstClock.at(2).toMap().value(QStringLiteral("timestamp")).toLongLong()
                  - firstClock.at(0).toMap().value(QStringLiteral("timestamp")).toLongLong(), 0);
     const auto secondClock = clockSections.last().toList();
@@ -281,6 +278,17 @@ void MapViewTest::analyzesTrackSections()
                 QCOMPARE(point.value(QStringLiteral("timestamp")).toLongLong(), origin + offsets.at(i));
         }
         QCOMPARE(chart.value(QStringLiteral("endTimestamp")).toLongLong(), origin + 420000);
+        QCOMPARE(chart.value(QStringLiteral("slopeTimeSpan")).toDouble(), 960.0);
+        const auto slopes = chart.value(QStringLiteral("slope")).toList();
+        QCOMPARE(slopes.size(), 1);
+        const auto samples = slopes.first().toList();
+        QVERIFY(samples.size() > 5);
+        for (qsizetype i = 0; i < samples.size(); ++i) {
+            const auto sample = samples.at(i).toMap();
+            QCOMPARE(sample.value(QStringLiteral("timestamp")).toLongLong(),
+                     origin + qint64(960000.0 * i / samples.size()));
+            QCOMPARE(sample.value(QStringLiteral("elapsed")).toDouble(), 960.0 * i / samples.size());
+        }
     };
     checkBoundary(false);
     QVERIFY(tracks.setJoinSegments(boundaryRow, true));
@@ -865,9 +873,17 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
     QVERIFY(show->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-track-analysis.png"));
-    QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("segments.gpx")))));
+    QFile missingTimeFile(directory.filePath(QStringLiteral("segments-missing-time.gpx")));
+    QVERIFY(missingTimeFile.open(QIODevice::WriteOnly));
+    auto missingTimeGpx = segmentsGpx;
+    missingTimeGpx.replace("<time>2026-12-01T01:00:00Z</time>", "");
+    QCOMPARE(missingTimeFile.write(missingTimeGpx), missingTimeGpx.size());
+    missingTimeFile.close();
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(missingTimeFile.fileName())));
+    QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("segments-missing-time.gpx")))));
     tap(sceneCenter(item("trackChartSlope")));
     QTRY_COMPARE(analysisPage->property("metric").toString(), QStringLiteral("slope"));
+    QCOMPARE(analysisPage->property("extent").toDouble(), 120000.0);
     tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() / 2)).toPoint());
     QTRY_VERIFY(show->isEnabled());
     const auto selectedLocation = analysisPage->property("selected").toMap().value(QStringLiteral("location")).toPointF();
