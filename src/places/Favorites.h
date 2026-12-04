@@ -38,6 +38,7 @@ public:
         QString name;
         QString group;
         QPointF location;
+        QString address;
     };
 
     explicit Favorites(const QString &path, QObject *parent = nullptr);

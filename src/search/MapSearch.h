@@ -85,6 +85,7 @@ public:
         int matchedWords = 0;
         Source source = Source::Local;
         QString shareAddress;
+        bool favorite = false;
 
         bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name) const
         {
@@ -145,6 +146,7 @@ public:
     Q_INVOKABLE bool hasWikipedia(int row) const;
     Q_INVOKABLE QVariantMap osmPoi(int row) const;
     Q_INVOKABLE QString resultAddress(int row) const;
+    Q_INVOKABLE bool resultFavorite(int row) const;
     Q_INVOKABLE QVariant coordinateLocation(const QString &text) const;
     Q_INVOKABLE void lookupQuickActionAddress(const QPointF &location, int requestId);
     Q_INVOKABLE void enterLastCity();

@@ -2802,9 +2802,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 trackRow: row,
                 title: name
             })
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address) => {
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite) => {
                 root.pageStack.layers.pop()
-                placePanel.show(location, title, detail, false)
+                placePanel.show(location, title, detail, favorite)
                 placePanel.placeAddress = address
                 placePanel.wikipedia = wikipedia
                 placePanel.osmPoi = osmPoi
