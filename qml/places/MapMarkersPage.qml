@@ -83,10 +83,13 @@ Kirigami.ScrollablePage {
     header: ColumnLayout {
         spacing: 0
         Kirigami.InlineMessage {
+            objectName: "markersError"
             Layout.fillWidth: true
             visible: page.markers.error.length > 0
             text: page.markers.error
             type: Kirigami.MessageType.Error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         Kirigami.InlineMessage {
             Layout.fillWidth: true

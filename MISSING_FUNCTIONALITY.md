@@ -407,6 +407,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Expose lane order, recommendations and permitted directions to screen readers during guidance.
     - [x] Distinguish the next and following maneuvers and their distances in the accessibility tree.
     - [x] Expose arrival and saved-navigation prompts as headings, and arrival recalculation failures as alerts.
+    - [x] Distinguish dashboard history, favorites, destination directions and waypoint actions by screen-reader name.
+    - [x] Expose favorites and marker errors as named screen-reader alerts.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.

@@ -19,6 +19,7 @@
 #include "tracks/TrackRecorder.h"
 #include "fixtures/MapDownloadFixtures.h"
 
+#include <QAccessible>
 #include <QClipboard>
 #include <QFile>
 #include <QGuiApplication>
@@ -2071,6 +2072,15 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     auto *dashboard = window->findChild<QObject *>(QStringLiteral("dashboardAction"));
     QVERIFY(dashboard && QMetaObject::invokeMethod(dashboard, "trigger"));
     QTRY_VERIFY(item("dashboardHistoryEntry") && item("dashboardHistoryEntry")->isVisible());
+    for (const auto &[name, expected] : {
+             std::pair{"dashboardAllHistory", "Show all history"},
+             std::pair{"dashboardAllFavorites", "Show all favorites"}}) {
+        auto *control = item(name);
+        QVERIFY(control);
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
+    }
     waitForLayers(window);
     QTRY_VERIFY(item("useDashboard") && item("useDashboard")->isVisible());
     tap(item("useDashboard"));
@@ -2091,6 +2101,17 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
     QVERIFY(planner->beginThrough({location, stop, destination}));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QTRY_VERIFY(item("dashboardDestination") && item("dashboardDestination")->isVisible());
+    auto *destinationDirections = item("dashboardDestinationDirections");
+    QVERIFY(destinationDirections);
+    auto *directionsAccessible = QAccessible::queryAccessibleInterface(destinationDirections);
+    QVERIFY(directionsAccessible);
+    QCOMPARE(directionsAccessible->text(QAccessible::Name),
+             QStringLiteral("Directions to Destination"));
+    auto *collapsedActions = item("dashboardWaypointActions-1");
+    QVERIFY(collapsedActions && collapsedActions->isVisible());
+    auto *collapsedAccessible = QAccessible::queryAccessibleInterface(collapsedActions);
+    QVERIFY(collapsedAccessible);
+    QCOMPARE(collapsedAccessible->text(QAccessible::Name), QStringLiteral("Remove Destination"));
     QVERIFY(!item("dashboardWaypoint-0"));
     tap(item("dashboardShowWaypoints"));
     QTRY_VERIFY(item("dashboardWaypoint-0") && item("dashboardWaypoint-0")->isVisible());
@@ -2115,6 +2136,9 @@ void MapViewTest::opensDashboardAndMyPlacesWithTouch()
         tap(item("dashboardShowWaypoints"));
     QTRY_VERIFY(item("dashboardWaypoint-0") && item("dashboardWaypoint-0")->isVisible());
     QTRY_VERIFY(item("dashboardWaypointActions-1") && item("dashboardWaypointActions-1")->isVisible());
+    auto *waypointAccessible = QAccessible::queryAccessibleInterface(item("dashboardWaypointActions-1"));
+    QVERIFY(waypointAccessible);
+    QCOMPARE(waypointAccessible->text(QAccessible::Name), QStringLiteral("Actions for Destination"));
     tap(item("dashboardWaypointActions-1"));
     QTRY_VERIFY(item("dashboardVisitBefore-1") && item("dashboardVisitBefore-1")->isVisible());
     tap(item("dashboardVisitBefore-1"));

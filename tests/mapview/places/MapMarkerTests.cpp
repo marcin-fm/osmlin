@@ -10,6 +10,7 @@
 
 #include <OsmAndCore/GpxDocument.h>
 
+#include <QAccessible>
 #include <QByteArray>
 #include <QDir>
 #include <QDateTime>
@@ -396,6 +397,13 @@ void MapViewTest::plansMarkerRouteWithTouch()
     };
     QVERIFY(trigger("markersAction"));
     waitForLayers(window);
+    QVERIFY(!markers.add(QStringLiteral("Invalid"), QPointF(0, 100)));
+    auto *error = item("markersError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), markers.error());
     QVERIFY(trigger("planMarkerRouteAction"));
     QTRY_VERIFY(item("markerRouteChoice2") && item("markerRouteChoice2")->width() > 0);
     auto *dialog = window->findChild<QObject *>(QStringLiteral("planMarkerRouteDialog"));

@@ -85,9 +85,11 @@ Kirigami.ScrollablePage {
             onClicked: page.routeWaypointChosen(waypoint.location, waypoint.label)
         }
         QQC.ToolButton {
+            objectName: "dashboardDestinationDirections"
             visible: waypoint.destination && page.planner.state === RoutePlanner.Ready
             enabled: !page.planner.publicTransport
             text: qsTr("Directions")
+            Accessible.name: qsTr("Directions to %1").arg(waypoint.label)
             icon.name: "go-jump"
             display: QQC.AbstractButton.IconOnly
             onClicked: page.routeDetailsRequested()
@@ -97,6 +99,8 @@ Kirigami.ScrollablePage {
             objectName: "dashboardWaypointActions-" + waypoint.targetIndex
             visible: waypointsCard.editable
             text: qsTr("Actions for %1").arg(waypoint.label)
+            Accessible.name: waypointsCard.expanded && waypointsCard.stops.length
+                ? text : qsTr("Remove %1").arg(waypoint.label)
             icon.name: "overflow-menu"
             display: QQC.AbstractButton.IconOnly
             onClicked: {
@@ -316,6 +320,7 @@ Kirigami.ScrollablePage {
                 QQC.Button {
                     objectName: "dashboardAllHistory"
                     text: qsTr("Show all")
+                    Accessible.name: qsTr("Show all history")
                     onClicked: page.historyRequested()
                 }
             }
@@ -343,6 +348,7 @@ Kirigami.ScrollablePage {
                 QQC.Button {
                     objectName: "dashboardAllFavorites"
                     text: qsTr("Show all")
+                    Accessible.name: qsTr("Show all favorites")
                     onClicked: page.favoritesRequested()
                 }
             }

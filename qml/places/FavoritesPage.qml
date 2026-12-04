@@ -39,10 +39,13 @@ Kirigami.ScrollablePage {
 
     header: ColumnLayout {
         Kirigami.InlineMessage {
+            objectName: "favoritesError"
             Layout.fillWidth: true
             visible: page.favorites.error.length > 0
             text: page.favorites.error
             type: Kirigami.MessageType.Error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         QQC.TextField {
             id: favoriteSearch
