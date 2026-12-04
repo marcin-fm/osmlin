@@ -1658,6 +1658,34 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("elevation"));
     }
+    trigger("selectTracksAction");
+    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+    tap(sceneCenter(item("selectAllTracks")));
+    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
+    tap(sceneCenter(item("setSelectedTrackAppearance")));
+    QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring")));
+    QTRY_VERIFY(item("batchTrackColoring-routeInfo_surface") && item("batchTrackColoring-routeInfo_surface")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring-routeInfo_surface")));
+    QTRY_COMPARE(item("batchTrackColoring")->property("currentValue").toString(), QStringLiteral("routeInfo_surface"));
+    saveScreenshot(window, QStringLiteral("phone-batch-track-surface.png"));
+    auto *surfaceScroll = item("batchTrackAppearanceScroll");
+    QVERIFY(surfaceScroll);
+    auto *surfaceFlick = surfaceScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(surfaceFlick);
+    surfaceFlick->setProperty("contentY", surfaceFlick->property("contentHeight").toReal() - surfaceFlick->height());
+    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
+    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    QTRY_COMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("coloring").toString(), QStringLiteral("routeInfo_surface"));
+    Tracks surfaceReopened(directory.filePath("tracks"));
+    for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
+        const auto appearance = surfaceReopened.appearance(surfaceReopened.rowForFile(file));
+        QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_surface"));
+        QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
+        QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
+    }
 }
 
 void MapViewTest::persistsTrackVisibilitySelection()
