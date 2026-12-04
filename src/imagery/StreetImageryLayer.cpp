@@ -245,6 +245,12 @@ void StreetImageryLayer::lookupContributor(const QString &name)
                 if (!entry.isObject())
                     continue;
                 const auto user = entry.toObject();
+                const auto id = user.value(QStringLiteral("id")).toString();
+                auto label = user.value(QStringLiteral("label")).toString();
+                if (label.isEmpty())
+                    label = user.value(QStringLiteral("name")).toString();
+                if (id.trimmed().isEmpty() || id.size() > 128 || label.trimmed().isEmpty() || label.size() > 256)
+                    continue;
                 if (best.isEmpty())
                     best = user;
                 if (queryText.compare(user.value(QStringLiteral("name")).toString(), Qt::CaseInsensitive) == 0
