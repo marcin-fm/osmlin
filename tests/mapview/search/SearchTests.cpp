@@ -116,6 +116,11 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QVERIFY(shareLink.startsWith(QStringLiteral("https://osmand.net/map?pin=")));
     QVERIFY(shareLink.contains(QStringLiteral("#")));
     QVERIFY(panel->property("shareMessage").toString().contains(QStringLiteral("A-13")));
+    panel->setProperty("placeAddress", QString());
+    panel->setProperty("detail", QStringLiteral("Category sentinel"));
+    QVERIFY(!panel->property("shareMessage").toString().contains(QStringLiteral("Category sentinel")));
+    panel->setProperty("placeAddress", QStringLiteral("A-13"));
+    QCOMPARE(panel->property("shareMessage").toString().count(QStringLiteral("A-13\n")), 1);
     saveScreenshot(window, QStringLiteral("phone-search-place.png"));
 }
 
@@ -1848,6 +1853,9 @@ void MapViewTest::searchesFullOfflineAddressWithTouch()
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+    auto *addressPanel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QCOMPARE(addressPanel->property("placeAddress").toString(), QStringLiteral("100 Bridge Street, Westbrook"));
+    QVERIFY(addressPanel->property("shareMessage").toString().contains(QStringLiteral("100 Bridge Street, Westbrook")));
     waitForLayers(window);
     const auto tapControl = [window, touch](const QString &name) {
         auto *control = sceneItem(window->contentItem(), name);
