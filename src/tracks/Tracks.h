@@ -59,6 +59,7 @@ public:
         double exaggeration = 1;
         double fixedHeight = 1000;
         QList<int> originalIndices;
+        QList<int> originalFirstIndices;
         QList<RouteInfoRange> routeInfo;
         QString routeInfoAttribute;
     };

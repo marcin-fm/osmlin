@@ -345,6 +345,18 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), legacyFirst->color));
     QTRY_VERIFY(showsTrack(mapImage(window), legacySecond->color));
     saveScreenshot(window, QStringLiteral("track-route-missing-start.png"));
+    QByteArray duplicate = gpx;
+    duplicate.replace("<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>",
+                      "<trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0\"/><trkpt lat=\"0\" lon=\"0.004\"/>");
+    duplicate.replace("startTrkptIdx=\"1\" length=\"2\"", "startTrkptIdx=\"2\" length=\"2\"");
+    QVERIFY(QDir().mkpath(directory.filePath("duplicates")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("duplicates/duplicate.gpx"), duplicate));
+    Tracks duplicates(directory.filePath("duplicates"));
+    duplicates.setShown(duplicates.rowForFile("duplicate.gpx"), true);
+    map->setTracks(&duplicates);
+    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
+    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    saveScreenshot(window, QStringLiteral("track-route-duplicate-boundary.png"));
     map->setTracks(&tracks);
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
     const auto smooth = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness",
