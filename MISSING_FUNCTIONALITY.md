@@ -232,6 +232,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
           - [x] Use the recorded time span for general-track slope timing with missing timestamps when sufficient elevation data exists.
       - [x] Handle a timed point after a missing timestamp in a single segment without presenting Android's epoch-scale delta as a plausible chart time.
       - [x] Handle missing timestamps followed by timed points across general-track segments without inventing time across missing points.
+      - [x] Accumulate nonnegative clock-corrected deltas when a partially timed final segment ends with a missing timestamp.
+      - [ ] Reconcile clock corrections when the entire final general-track segment has no timestamps.
     - [x] Support combined elevation and slope chart display and point selection alongside the existing metrics.
       - [x] Display elevation and slope together with independent scales and chart-to-map selection.
       - [x] Show both elevation and slope values at the selected chart position, indicating unavailable slope outside its coverage.
