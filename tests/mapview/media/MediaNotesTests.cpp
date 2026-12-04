@@ -743,6 +743,70 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_VERIFY(!item("mediaPlaybackError")->isVisible());
 }
 
+void MapViewTest::zoomsMediaPhotoWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    QImage image(240, 240, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    for (const auto &name : {QStringLiteral("A.png"), QStringLiteral("B.png")}) {
+        const auto path = directory.filePath(name);
+        QVERIFY(image.save(path));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
+    }
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+        window->showFullScreen();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        revealControl(control);
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
+    tap("mediaNote-0");
+    QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
+    auto *photo = item("mediaNotePhotoPreview");
+    QTRY_COMPARE(photo->property("status").toInt(), 1);
+    revealControl(photo);
+    const auto center = sceneCenter(photo);
+    QTest::touchEvent(window, touch).press(0, center - QPoint(30, 0)).press(1, center + QPoint(30, 0));
+    QTest::qWait(100);
+    QTest::touchEvent(window, touch).move(0, center - QPoint(55, 0)).move(1, center + QPoint(55, 0));
+    QTest::qWait(100);
+    QTest::touchEvent(window, touch).move(0, center - QPoint(100, 0)).move(1, center + QPoint(100, 0));
+    QTest::qWait(100);
+    QTest::touchEvent(window, touch).release(0, center - QPoint(100, 0)).release(1, center + QPoint(100, 0));
+    QTRY_VERIFY(photo->property("scale").toReal() > 1.1);
+    QVERIFY(photo->property("scale").toReal() <= 3);
+    saveScreenshot(window, QStringLiteral("phone-media-photo-zoom.png"));
+    tap("nextMediaNote");
+    QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
+    QTRY_COMPARE(photo->property("status").toInt(), 1);
+}
+
 void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
 {
     QTemporaryDir directory;

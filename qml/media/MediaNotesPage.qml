@@ -446,22 +446,41 @@ Kirigami.ScrollablePage {
                 text: visible ? qsTr("Latitude: %1, Longitude: %2")
                     .arg(page.note.location.y.toFixed(5)).arg(page.note.location.x.toFixed(5)) : ""
             }
-            Image {
-                id: photoPreview
-                objectName: "mediaNotePhotoPreview"
+            Item {
+                id: photoViewport
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 12
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true
-                cache: false
                 visible: page.note?.type === "Photo"
-                source: visible ? page.mediaNotes.localUrl(page.noteId) : ""
+                clip: true
+                property real zoom: 1
+                Connections {
+                    target: page
+                    function onNoteIdChanged() { photoViewport.zoom = 1 }
+                }
+                Image {
+                    id: photoPreview
+                    objectName: "mediaNotePhotoPreview"
+                    anchors.fill: parent
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    cache: false
+                    scale: photoViewport.zoom
+                    source: photoViewport.visible ? page.mediaNotes.localUrl(page.noteId) : ""
+                }
+                PinchHandler {
+                    target: null
+                    enabled: photoPreview.status === Image.Ready
+                    grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.CanTakeOverFromHandlersOfDifferentType | PointerHandler.ApprovesTakeOverByAnything
+                    property real startZoom: 1
+                    onActiveChanged: if (active) startZoom = photoViewport.zoom
+                    onUpdated: photoViewport.zoom = Math.max(1, Math.min(3, startZoom * activeScale))
+                }
             }
             Kirigami.InlineMessage {
                 objectName: "mediaPhotoError"
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Error
-                visible: photoPreview.visible && photoPreview.status === Image.Error
+                visible: photoViewport.visible && photoPreview.status === Image.Error
                 text: qsTr("Could not display this photo.")
             }
             QQC.Label {

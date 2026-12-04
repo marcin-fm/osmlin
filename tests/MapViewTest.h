@@ -360,6 +360,7 @@ private slots:
     void autoplaysAudioLibraryRowWithTouch();
     void selectsMediaWithLongPress();
     void reportsPhotoLibraryFailuresWithTouch();
+    void zoomsMediaPhotoWithTouch();
     void showsOfflineWeatherWithTouch();
     void switchesPrimaryMapSourceWithTouch();
     void opensLocalRasterSources();
