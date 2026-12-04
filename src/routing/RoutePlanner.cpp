@@ -3396,7 +3396,7 @@ bool RoutePlanner::insertStop(const QPointF &point, int position)
     auto &end = m_editingStops ? m_draftEnd : m_end;
     const auto start = m_editingStops ? m_draftStart
         : m_state == PickStart ? std::nullopt : std::optional{m_start};
-    if (m_guiding || followingTrack() || publicTransport()
+    if (m_guiding || m_guidancePaused || followingTrack() || publicTransport()
         || (m_state != Ready && m_state != Failed && m_state != Calculating
             && !(m_editingStops && m_state == PickStart))
         || !QGeoCoordinate(point.y(), point.x()).isValid() || stops.contains(point)
@@ -3505,7 +3505,7 @@ QGeoCoordinate RoutePlanner::draftDestination() const
 void RoutePlanner::moveStop(int from, int to)
 {
     auto &stops = m_editingStops ? m_draftStops : m_stops;
-    if (m_guiding || from < 0 || from >= stops.size() || to < 0 || to >= stops.size() || from == to)
+    if (m_guiding || m_guidancePaused || from < 0 || from >= stops.size() || to < 0 || to >= stops.size() || from == to)
         return;
     stops.move(from, to);
     if (m_editingStops) {
@@ -3520,7 +3520,7 @@ void RoutePlanner::moveStop(int from, int to)
 void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 {
     auto &stops = m_editingStops ? m_draftStops : m_stops;
-    if (m_guiding || followingTrack() || publicTransport() || !m_destinationSet || stops.size() < 2)
+    if (m_guiding || m_guidancePaused || followingTrack() || publicTransport() || !m_destinationSet || stops.size() < 2)
         return;
 
     // SortTargetPointsTask uses straight-line costs with fixed endpoints. Improve the
@@ -3648,7 +3648,7 @@ void RoutePlanner::sortStopsByDistance(const QGeoCoordinate &currentLocation)
 void RoutePlanner::removeStop(int index)
 {
     auto &stops = m_editingStops ? m_draftStops : m_stops;
-    if (m_guiding || index < 0 || index >= stops.size())
+    if (m_guiding || m_guidancePaused || index < 0 || index >= stops.size())
         return;
     stops.removeAt(index);
     if (m_editingStops) {
