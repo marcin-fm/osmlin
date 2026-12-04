@@ -456,15 +456,19 @@ QString StreetImageryLayer::sequenceStatus(const QString &pictureId) const
 
 void StreetImageryLayer::retrySequence(const QString &pictureId)
 {
-    m_sequenceId.clear();
-    loadSequence(pictureId);
+    startSequence(pictureId, true);
 }
 
 void StreetImageryLayer::loadSequence(const QString &pictureId)
 {
+    startSequence(pictureId, false);
+}
+
+void StreetImageryLayer::startSequence(const QString &pictureId, bool force)
+{
     const auto details = pictureDetails(pictureId);
     const QString sequence = details.value(QStringLiteral("sequenceId")).toString();
-    if (sequence == m_sequenceId && (m_sequenceLoading || m_sequenceError.isEmpty()))
+    if (!force && sequence == m_sequenceId && (m_sequenceLoading || m_sequenceError.isEmpty()))
         return;
     if (m_sequenceReply) {
         disconnect(m_sequenceReply, nullptr, this, nullptr);

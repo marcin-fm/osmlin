@@ -141,6 +141,19 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QVERIFY(layer.sequenceStatus(QStringLiteral("missing")).contains(QStringLiteral("no longer")));
     QVERIFY(layer.sequenceNeighbor(first, 1).value(QStringLiteral("id")).toString() != QStringLiteral("offscreen"));
+    server.holdSequence = true;
+    layer.retrySequence(first);
+    QTRY_VERIFY(server.heldSequence);
+    QVERIFY(layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
+    layer.retrySequence(QStringLiteral("missing"));
+    QVERIFY(layer.sequenceStatus(first).contains(QStringLiteral("limited"))
+            || layer.sequenceStatus(first).contains(QStringLiteral("No other")));
+    QTRY_VERIFY(!server.heldSequence);
+    QVERIFY(layer.sequenceStatus(QStringLiteral("missing")).contains(QStringLiteral("no longer")));
+    server.holdSequence = false;
+    server.sequenceBody = R"({"data":[]})";
+    layer.retrySequence(first);
+    QTRY_VERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("Loading")));
 }
 
 void MapViewTest::retriesFailedImageryTile()

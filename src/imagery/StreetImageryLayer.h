@@ -120,6 +120,7 @@ private:
     void stopRequest();
     void setStatus(bool loading, const QString &error = {});
     void requestSequencePage(const QUrl &url, int page);
+    void startSequence(const QString &pictureId, bool force);
 
     QSettings &m_settings;
     ApplicationProfiles *m_profiles;
