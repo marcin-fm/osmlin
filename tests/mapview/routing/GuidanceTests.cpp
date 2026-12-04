@@ -1485,21 +1485,30 @@ void MapViewTest::speaksRouteWarnings()
     toleranceRestored.announceWarnings(speedProgress, speedFix);
     QCOMPARE(speedSpeech.count(), 1);
 
-    // All alarms reached in the same fix are announced together, not lost
-    // when the next position jumps beyond the remaining alarm.
+    // Android marks all eligible alarms announced but speaks only the first.
     planner.setProfile(QStringLiteral("car"));
     planner.setVoiceMuted(false);
     planner.setSpokenWarning(RoutePlanner::TrafficWarnings, true);
-    planner.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1}, {RouteProvider::AlarmType::SpeedCamera, 2, 2}, {RouteProvider::AlarmType::Tunnel, 3, 4}};
+    planner.m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1}, {RouteProvider::AlarmType::SpeedCamera, 2, 2},
+                              {RouteProvider::AlarmType::TollBooth, 4, 4}};
     planner.resetRouteWarnings();
     planner.announceWarnings(progress, fix);
     QCOMPARE(speech.count(), 1);
     const auto combined = speech.takeFirst().first().toString();
     QVERIFY(combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::Stop)));
-    QVERIFY(combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::SpeedCamera)));
-    QVERIFY(!combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::Tunnel)));
+    QVERIFY(!combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::SpeedCamera)));
+    QVERIFY(!combined.contains(RouteProvider::alarmName(RouteProvider::AlarmType::TollBooth)));
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
+    QGeoPositionInfo laterFix({0, 0.0036}, fix.timestamp().addSecs(1));
+    laterFix.setAttribute(QGeoPositionInfo::GroundSpeed, 14);
+    const auto laterProgress = planner.m_progress.advance(laterFix, planner.m_route, 12);
+    qInfo() << "Later alarm progress:" << laterProgress.currentNode << laterProgress.matchedEdge
+            << "distance:" << planner.m_progress.distanceToPoint(laterProgress, 4);
+    planner.announceWarnings(laterProgress, laterFix);
+    QCOMPARE(speech.count(), 1);
+    const auto laterSpeech = speech.takeFirst().first().toString();
+    QVERIFY2(laterSpeech.contains(RouteProvider::alarmName(RouteProvider::AlarmType::TollBooth)), qPrintable(laterSpeech));
 
     // Invalid native alarm boundaries must not prevent later valid warnings.
     planner.m_route.alarms = {{RouteProvider::AlarmType::Hazard, -1, 1}, {RouteProvider::AlarmType::Hazard, 2, 99}, {RouteProvider::AlarmType::Stop, 1, 1}};
@@ -1508,7 +1517,7 @@ void MapViewTest::speaksRouteWarnings()
     QCOMPARE(speech.count(), 1);
     QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::Stop)));
 
-    // Close hazards of the same kind are deduplicated; a different kind is not.
+    // Close hazards are deduplicated and only the first eligible kind is spoken.
     planner.m_route.alarms = {{RouteProvider::AlarmType::Hazard, 1, 1}, {RouteProvider::AlarmType::Hazard, 2, 2}, {RouteProvider::AlarmType::TrafficCalming, 2, 2}};
     planner.resetRouteWarnings();
     fix.setAttribute(QGeoPositionInfo::GroundSpeed, 40);
@@ -1516,7 +1525,7 @@ void MapViewTest::speaksRouteWarnings()
     QCOMPARE(speech.count(), 1);
     const auto closeWarnings = speech.takeFirst().first().toString();
     QCOMPARE(closeWarnings.count(RouteProvider::alarmName(RouteProvider::AlarmType::Hazard)), 1);
-    QVERIFY(closeWarnings.contains(RouteProvider::alarmName(RouteProvider::AlarmType::TrafficCalming)));
+    QVERIFY(!closeWarnings.contains(RouteProvider::alarmName(RouteProvider::AlarmType::TrafficCalming)));
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
 
