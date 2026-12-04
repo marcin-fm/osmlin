@@ -70,6 +70,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Include available next-maneuver street names in periodic text reminders when street speech is enabled.
     - [x] Include available next-maneuver street names in ordinary continue text when street speech is enabled.
     - [x] Use the matched current-road name in continue text when the next maneuver has no street name.
+    - [x] Preserve offline current-road references and include them in unnamed-next-street continue text.
     - [x] Recover speeding warnings after a backward position-fix clock change with a fresh warning delay.
     - [x] Rebase the off-route warning cooldown after a backward position-fix clock change.
     - [x] Rebase hazard and traffic-calming warning cooldowns after a backward position-fix clock change.

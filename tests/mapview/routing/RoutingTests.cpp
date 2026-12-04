@@ -38,6 +38,9 @@ void MapViewTest::routesOffline()
     QVERIFY(QLineF(route.points.first(), start).length() < 0.001);
     QVERIFY(QLineF(route.points.last(), end).length() < 0.001);
     QVERIFY(!route.steps.isEmpty());
+    QVERIFY(std::any_of(route.roads.cbegin(), route.roads.cend(), [](const auto &span) {
+        return span.ref == QStringLiteral("A6");
+    }));
     for (const auto &step : route.steps)
         QCOMPARE(route.points.value(step.pointIndex), step.location);
     const auto middle = route.points.at(route.points.size() / 2);

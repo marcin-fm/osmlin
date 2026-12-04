@@ -2739,7 +2739,7 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
             else if (progress.matchedEdge >= 0) {
                 for (const auto &span : m_route.roads) {
                     if (span.first <= progress.matchedEdge && progress.matchedEdge < span.last) {
-                        const auto current = RouteAnnouncements::spokenStreet({}, span.road.name, QLocale().name());
+                        const auto current = RouteAnnouncements::spokenStreet(span.ref, span.road.name, QLocale().name());
                         if (!current.isEmpty())
                             message = tr("Continue for %1 on %2.").arg(distance, current);
                         break;
