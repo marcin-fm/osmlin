@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
+<context><name>RouteProvider</name>
+<message><source>Boat</source><translation>Boot</translation></message>
+</context>
 <context><name>Main</name>
 <message><source>On foot</source><translation>Zu Fuß</translation></message>
 <message><source>Type: %1</source><translation>Typ: %1</translation></message>
