@@ -88,7 +88,7 @@ QQC.Pane {
     readonly property string shareMapUrl: "https://osmand.net/map?pin=" + shareLatitude + "," + shareLongitude
                                            + "#" + mapZoom + "/" + shareLatitude + "/" + shareLongitude
     readonly property string shareMessage: (placeName.length ? placeName + "\n" : "")
-                                          + (detail.length && detail !== placeName ? detail + "\n" : "")
+                                          + (placeAddress.length && placeAddress !== placeName ? placeAddress + "\n" : "")
                                           + qsTr("Location") + ": " + shareGeoUrl + "\n" + shareMapUrl
 
     function copyPrimaryCoordinates() {
