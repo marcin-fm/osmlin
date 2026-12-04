@@ -4,6 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "search/PoiConditions.h"
+#include "search/CoordinateFormats.h"
 #include "desktop/GeoLink.h"
 #include "search/SearchHistory.h"
 #include "map/MapSession.h"
@@ -527,6 +528,30 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QCOMPARE(geoPoint.toPointF(), QPointF(24.1, 56.95));
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0?q=Riga")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("geo:0,0;u=bad")).isValid());
+    const QPointF reference(24.1, 56.95);
+    map->search()->setCenter(reference);
+    const auto fullCode = CoordinateFormats::format(QStringLiteral("builtin:olc"), reference);
+    const auto expectedCodeLocation = map->search()->coordinateLocation(fullCode).toPointF();
+    const auto shortCode = fullCode.mid(4);
+    const auto recovered = map->search()->coordinateLocation(shortCode);
+    QVERIFY(recovered.isValid());
+    QVERIFY(QLineF(recovered.toPointF(), expectedCodeLocation).length() < 0.000001);
+    map->search()->setQuery(shortCode);
+    QCOMPARE(map->search()->rowCount(), 1);
+    const auto locationRole = map->search()->roleNames().key("placeLocation");
+    QVERIFY(QLineF(map->search()->data(map->search()->index(0), locationRole).toPointF(),
+                   expectedCodeLocation).length() < 0.000001);
+    QVERIFY(!map->search()->canSearchMore());
+    map->search()->setQuery(QString());
+    QVERIFY(!CoordinateFormats::recoverShortPlusCode(QStringLiteral("ABC+DE"), reference));
+    const QPointF acrossBoundary(24.0999, 56.9499);
+    const QPointF adjacent(24.1001, 56.9501);
+    const auto adjacentFull = CoordinateFormats::format(QStringLiteral("builtin:olc"), adjacent);
+    const auto shifted = CoordinateFormats::recoverShortPlusCode(adjacentFull.mid(4), acrossBoundary);
+    QVERIFY(shifted);
+    const auto decodedAdjacent = CoordinateFormats::parseGrid(adjacentFull);
+    QVERIFY(decodedAdjacent);
+    QVERIFY(QLineF(*shifted, *decodedAdjacent).length() < 0.000001);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
     waitForLayers(window);
