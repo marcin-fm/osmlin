@@ -131,6 +131,49 @@ void MapViewTest::rendersRaisedTrackAndRestoresFlatLine()
     QTRY_VERIFY_WITH_TIMEOUT(redPixels() < flatRed + 1000, 10000);
 }
 
+void MapViewTest::refreshesDownloadedTrack()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto trackDirectory = directory.filePath(QStringLiteral("tracks"));
+    QVERIFY(QDir().mkpath(trackDirectory));
+    const auto path = QDir(trackDirectory).filePath(QStringLiteral("download.gpx"));
+    const QByteArray first("<gpx version=\"1.1\"><trk><trkseg><trkpt lat=\"48\" lon=\"11\"/></trkseg></trk></gpx>");
+    const QByteArray replacement("<gpx version=\"1.1\"><trk><trkseg><trkpt lat=\"49\" lon=\"12\"/></trkseg></trk></gpx>");
+    QVERIFY(MapDownloadFixtures::writeFile(path, first));
+    Tracks tracks(trackDirectory);
+    QSignalSpy removed(&tracks, &Tracks::trackRemoved);
+    int row = tracks.rowForFile(QStringLiteral("download.gpx"));
+    QVERIFY(row >= 0);
+    QVERIFY(tracks.setShown(row, false));
+    QVERIFY(tracks.setGradientAppearance(row, {}, {}, QStringLiteral("elevation")));
+    QVERIFY(MapDownloadFixtures::writeFile(path, replacement));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+    row = tracks.rowForFile(QStringLiteral("download.gpx"));
+    QVERIFY(row >= 0);
+    QVERIFY(!tracks.shownFiles().contains(QStringLiteral("download.gpx")));
+    QCOMPARE(tracks.appearance(row).value(QStringLiteral("coloring")).toString(), QStringLiteral("elevation"));
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("maps/backup"))));
+    const auto backup = directory.filePath(QStringLiteral("maps/backup/download.gpx"));
+    QVERIFY(QFile::rename(path, backup));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+    QCOMPARE(tracks.rowForFile(QStringLiteral("download.gpx")), -1);
+    QCOMPARE(removed.size(), 0);
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(trackDirectory).filePath(QStringLiteral("other.gpx")), first));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(QDir(trackDirectory).filePath(QStringLiteral("other.gpx"))));
+    QVERIFY(tracks.setShown(tracks.rowForFile(QStringLiteral("other.gpx")), false));
+    QVERIFY(QFile::rename(backup, path));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(path));
+    row = tracks.rowForFile(QStringLiteral("download.gpx"));
+    QVERIFY(row >= 0);
+    QVERIFY(!tracks.shownFiles().contains(QStringLiteral("download.gpx")));
+    QCOMPARE(tracks.appearance(row).value(QStringLiteral("coloring")).toString(), QStringLiteral("elevation"));
+    Tracks reopened(trackDirectory);
+    QVERIFY(!reopened.shownFiles().contains(QStringLiteral("download.gpx")));
+    QCOMPARE(reopened.appearance(reopened.rowForFile(QStringLiteral("download.gpx"))).value(QStringLiteral("coloring")).toString(),
+             QStringLiteral("elevation"));
+}
+
 void MapViewTest::elevationGradientPersistence()
 {
     const QTemporaryDir directory;

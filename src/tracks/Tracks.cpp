@@ -2520,6 +2520,58 @@ bool Tracks::canImportGpx(const QString &path)
     return hasContent(load(path));
 }
 
+void Tracks::refreshDownloadedTrack(const QUrl &file)
+{
+    if (!file.isLocalFile())
+        return;
+    const QFileInfo target(file.toLocalFile());
+    if (target.absolutePath() != QDir(m_directory).absolutePath()
+        || !target.fileName().endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
+        return;
+    const auto name = target.fileName();
+    const int row = rowForFile(name);
+    if (!target.isFile()) {
+        if (row >= 0) {
+            const auto backedUp = QFileInfo(QDir(m_directory).filePath(
+                QStringLiteral("../maps/backup/") + name)).isFile();
+            if (backedUp) {
+                beginRemoveRows({}, row, row);
+                m_tracks.removeAt(row);
+                endRemoveRows();
+                emit countChanged();
+            } else {
+                removeEntry(row);
+            }
+            emit visibilityChanged();
+            emit waypointsChanged();
+        }
+        return;
+    }
+    QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    const bool joined = row >= 0 ? m_tracks.at(row).joinSegments
+                                 : selection.value(QStringLiteral("joinedSegments")).toStringList().contains(name);
+    auto track = load(target.absoluteFilePath(), nullptr, nullptr, nullptr, joined);
+    if (!hasContent(track))
+        return;
+    track.file = name;
+    if (row >= 0) {
+        track.shown = m_tracks.at(row).shown;
+        track.appearance = m_tracks.at(row).appearance;
+        track.splitOverride = m_tracks.at(row).splitOverride;
+        m_tracks[row] = std::move(track);
+        emit dataChanged(index(row), index(row));
+        emit visibilityChanged();
+        emit waypointsChanged();
+    } else {
+        track.shown = !selection.value(QStringLiteral("hidden")).toStringList().contains(name);
+        track.appearance = selection.value(QStringLiteral("appearance")).toMap().value(name).toMap();
+        const auto options = selection.value(QStringLiteral("splits")).toMap().value(name).toMap();
+        track.splitOverride = validatedSplitOptions(options.value(splitTypeKey).toString(),
+                                                    options.value(splitIntervalKey).toDouble());
+        addTrack(std::move(track));
+    }
+}
+
 bool Tracks::hasContent(const Track &track)
 {
     return track.overview.value(QStringLiteral("hasGpsTrack")).toBool()
@@ -3021,6 +3073,11 @@ bool Tracks::setShownFiles(const QStringList &files)
         return true;
     }
     QSettings selection(QDir(m_directory).filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    const QDir backup(QDir(m_directory).filePath(QStringLiteral("../maps/backup")));
+    const auto oldHidden = selection.value(QStringLiteral("hidden")).toStringList();
+    for (const auto &name : backup.entryList({QStringLiteral("*.gpx")}, QDir::Files))
+        if (rowForFile(name) < 0 && oldHidden.contains(name))
+            hidden.append(name);
     selection.setValue(QStringLiteral("hidden"), hidden);
     selection.sync();
     if (selection.status() != QSettings::NoError) {
@@ -3056,6 +3113,24 @@ void Tracks::saveSettings(int excludedRow)
     }
     const QDir folder(m_directory);
     QSettings selection(folder.filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    // A downloaded track in the offline backup is temporarily absent from this
+    // model. Preserve its settings when another track changes in the meantime.
+    const QDir backup(folder.filePath(QStringLiteral("../maps/backup")));
+    const auto backedUp = backup.entryList({QStringLiteral("*.gpx")}, QDir::Files);
+    for (const auto &name : backedUp) {
+        if (rowForFile(name) >= 0)
+            continue;
+        if (selection.value(QStringLiteral("hidden")).toStringList().contains(name))
+            hidden.append(name);
+        if (selection.value(QStringLiteral("joinedSegments")).toStringList().contains(name))
+            joined.append(name);
+        const auto oldAppearance = selection.value(QStringLiteral("appearance")).toMap();
+        const auto oldSplits = selection.value(QStringLiteral("splits")).toMap();
+        if (oldAppearance.contains(name))
+            appearance.insert(name, oldAppearance.value(name));
+        if (oldSplits.contains(name))
+            splits.insert(name, oldSplits.value(name));
+    }
     selection.setValue(QStringLiteral("hidden"), hidden);
     selection.setValue(QStringLiteral("appearance"), appearance);
     selection.setValue(QStringLiteral("splits"), splits);

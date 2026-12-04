@@ -27,6 +27,7 @@ class PluginPackages final : public QObject
     Q_PROPERTY(QVariantList packages READ packages NOTIFY packagesChanged FINAL)
     Q_PROPERTY(QVariantList quickActions READ quickActions NOTIFY packagesChanged FINAL)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
+    Q_PROPERTY(QString feedError READ feedError NOTIFY feedErrorChanged FINAL)
 
 public:
     explicit PluginPackages(const QString &directory);
@@ -35,6 +36,7 @@ public:
     QVariantList packages() const;
     QVariantList quickActions() const;
     QString error() const { return m_error; }
+    QString feedError() const { return QStringList(m_feedErrors.values()).join(u'\n'); }
     void restoreEnabledStyles(MapView &map, QSettings &settings, OnlineRasterSources *rasterSources = nullptr,
                               ApplicationProfiles *profiles = nullptr, MapDownloads *downloads = nullptr);
 
@@ -47,6 +49,7 @@ public:
 signals:
     void packagesChanged();
     void errorChanged();
+    void feedErrorChanged();
 
 private:
     struct Plugin {
@@ -102,5 +105,6 @@ private:
     QPointer<QSettings> m_settings;
     QNetworkAccessManager m_network;
     QMultiMap<QString, QNetworkReply *> m_downloadFeeds;
+    QMap<QString, QString> m_feedErrors;
     QString m_error;
 };

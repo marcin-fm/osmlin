@@ -33,7 +33,8 @@ for cases, variables in (
 ):
     FIXTURES.update(dict.fromkeys(cases, variables))
 
-AUDIO_CASE = "recordsSyntheticAudioNoteWithTouch"
+AUDIO_CASES = frozenset(("recordsSyntheticAudioNoteWithTouch",
+                         "selectsRecordedVoiceAndPlaysTurnWithTouch"))
 # These cases use private QML engines and temporary fixture directories. Neither
 # uses the audio stack or binds a shared service. Keep unreviewed cases serial.
 REVIEWED_PAIRS = (
@@ -102,7 +103,12 @@ def registered_suites(build):
     suites = []
     for entry in json.loads(result.stdout)["tests"]:
         properties = {item["name"]: item["value"] for item in entry["properties"]}
-        suites.append(Suite(entry["name"], entry.get("command", []), set(properties.get("LABELS", []))))
+        command = entry.get("command", [])
+        # CTest wraps the complete legacy GUI suite in private audio. Individual
+        # Qt cases are wrapped selectively below, including during discovery.
+        if entry["name"] == "map-view" and "--executable" in command:
+            command = command[command.index("--executable") + 1:]
+        suites.append(Suite(entry["name"], command, set(properties.get("LABELS", []))))
     if not suites:
         raise ValueError(f"{build} has no registered tests")
     return suites
@@ -164,8 +170,9 @@ def preflight(cases, args):
         path = os.environ.get(key)
         if not path or not Path(path).is_file() or not os.access(path, os.R_OK):
             raise ValueError(f"set {key} to a readable fixture file before running this selection")
-    commands = {"bash", "weston", "dbus-run-session"} if any("gui" in case.suite.labels for case in cases) else set()
-    if any(case.function == AUDIO_CASE for case in cases):
+    commands = {"bash", "weston", "dbus-run-session"} if any(
+        "gui" in case.suite.labels or "audio" in case.suite.labels for case in cases) else set()
+    if any(case.function in AUDIO_CASES or "audio" in case.suite.labels for case in cases):
         commands.update(("pipewire", "pipewire-pulse", "wireplumber", "pactl"))
     unavailable = sorted(command for command in commands if shutil.which(command) is None)
     if unavailable:
@@ -178,7 +185,7 @@ def groups(cases, order, batch_size=None, parallel_reviewed=False):
     batches = defaultdict(list)
     for case in cases:
         feature = case.feature if "gui" in case.suite.labels else ""
-        key = (case.suite.name, feature, case.function == AUDIO_CASE)
+        key = (case.suite.name, feature, case.function in AUDIO_CASES)
         if order == "isolated" or (parallel_reviewed and case.selector in REVIEWED_CASES):
             key += (case.selector,)
         batches[key].append(case)
@@ -279,7 +286,7 @@ def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml
         command = suite.command + selectors + ["-o", f"{xml},xml", "-o", "-,txt"]
         if "gui" in suite.labels:
             wrapper = ["dbus-run-session", "--", "bash", str(SCRIPTS / "test-headless.sh")]
-            if cases[0].function == AUDIO_CASE:
+            if cases[0].function in AUDIO_CASES:
                 wrapper = ["bash", str(SCRIPTS / "test-audio-headless.sh")]
             command = wrapper + [str(build), "--executable"] + command
     else:

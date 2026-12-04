@@ -261,7 +261,8 @@ bool StorageLocation::migrate()
         m_settings.setValue(QStringLiteral("travel/books"), books);
         for (const auto &key : m_settings.allKeys()) {
             if (!key.startsWith(QLatin1String("map/"))
-                && !key.startsWith(QLatin1String("profiles/")))
+                && !key.startsWith(QLatin1String("profiles/"))
+                && key != QLatin1String("astronomy/catalogPath"))
                 continue;
             const auto value = m_settings.value(key);
             if (value.metaType().id() == QMetaType::QString) {

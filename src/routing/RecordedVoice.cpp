@@ -1,0 +1,223 @@
+#include "RecordedVoice.h"
+
+#include <QAudioOutput>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJSEngine>
+#include <QJSValue>
+#include <QMediaPlayer>
+#include <QRegularExpression>
+#include <QSet>
+#include <QTimer>
+#include <QUrl>
+#include <archive.h>
+#include <archive_entry.h>
+#include <atomic>
+#include <chrono>
+#include <thread>
+
+RecordedVoice::RecordedVoice(const QString &directory, QObject *parent)
+    : QObject(parent), m_directory(directory), m_player(new QMediaPlayer(this)),
+      m_audio(new QAudioOutput(this))
+{
+    m_player->setAudioOutput(m_audio);
+    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (status == QMediaPlayer::EndOfMedia && m_playing) {
+            m_playing = false;
+            emit clipFinished();
+            next();
+        } else if (status == QMediaPlayer::InvalidMedia && m_playing) {
+            stop();
+            emit playbackFailed();
+        }
+    });
+    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error error) {
+        if (error != QMediaPlayer::NoError && m_playing) {
+            stop();
+            emit playbackFailed();
+        }
+    });
+}
+
+bool RecordedVoice::dispatchTurn(const QString &provider, bool muted, bool accessible,
+                                 UnitFormatter::DistanceUnit unit, const QString &direction,
+                                 double metres, bool prepare)
+{
+    if (!provider.startsWith(QLatin1String("recorded:")) || muted || accessible)
+        return false;
+    QString metric;
+    switch (unit) {
+    case UnitFormatter::KilometersMeters: metric = QStringLiteral("km-m"); break;
+    case UnitFormatter::MilesFeet: metric = QStringLiteral("mi-f"); break;
+    case UnitFormatter::MilesMeters: metric = QStringLiteral("mi-m"); break;
+    case UnitFormatter::MilesYards: metric = QStringLiteral("mi-y"); break;
+    case UnitFormatter::NauticalMeters:
+    case UnitFormatter::NauticalFeet: break;
+    }
+    return turn(provider.mid(9), direction, metres, prepare, metric);
+}
+
+QStringList RecordedVoice::providers() const
+{
+    return QDir(m_directory).entryList({QStringLiteral("*_0.voice.zip")}, QDir::Files | QDir::NoSymLinks);
+}
+
+bool RecordedVoice::turn(const QString &provider, const QString &direction, double metres, bool prepare, const QString &metricSystem)
+{
+    if (!m_clips.isValid() || !providers().contains(provider) || metricSystem.isEmpty())
+        return false;
+    const auto scriptName = provider.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
+    auto *reader = archive_read_new();
+    archive_read_support_format_zip(reader);
+    if (archive_read_open_filename(reader, QFile::encodeName(QDir(m_directory).filePath(provider)).constData(), 65536) != ARCHIVE_OK) {
+        archive_read_free(reader);
+        return false;
+    }
+    QByteArray script;
+    QHash<QString, QByteArray> clips;
+    QSet<QString> seen;
+    archive_entry *header = nullptr;
+    qint64 total = 0;
+    int status;
+    while ((status = archive_read_next_header(reader, &header)) == ARCHIVE_OK) {
+        const auto name = QString::fromUtf8(archive_entry_pathname(header));
+        const auto size = archive_entry_size(header);
+        if (name == QLatin1String(".nomedia") && size == 0 && seen.size() < 2048
+            && archive_entry_filetype(header) == AE_IFREG && !archive_entry_symlink(header)
+            && !archive_entry_hardlink(header)) {
+            if (seen.contains(name)) {
+                status = ARCHIVE_FATAL;
+                break;
+            }
+            seen.insert(name);
+            continue;
+        }
+        if (archive_entry_filetype(header) != AE_IFREG || archive_entry_symlink(header)
+            || archive_entry_hardlink(header) || name.isEmpty() || name.contains(u'\\')
+            || QFileInfo(name).fileName() != name || name == QLatin1String(".") || name == QLatin1String("..")
+            || size <= 0 || size > 16 * 1024 * 1024 || seen.size() >= 2048
+            || total > 128 * 1024 * 1024 - size || seen.contains(name)) {
+            status = ARCHIVE_FATAL;
+            break;
+        }
+        total += size;
+        seen.insert(name);
+        QByteArray data;
+        char buffer[65536];
+        la_ssize_t n;
+        while ((n = archive_read_data(reader, buffer, sizeof(buffer))) > 0) {
+            data.append(buffer, n);
+            if (data.size() > size)
+                break;
+        }
+        if (n < 0 || data.size() != size) {
+            status = ARCHIVE_FATAL;
+            break;
+        }
+        if (name == scriptName && size <= 1024 * 1024)
+            script = data;
+        else if (name.endsWith(QLatin1String(".ogg"), Qt::CaseInsensitive))
+            clips.insert(name, data);
+    }
+    archive_read_free(reader);
+    if (status != ARCHIVE_EOF || script.isEmpty() || clips.isEmpty()) {
+        qWarning() << "recorded voice package rejected" << status << script.size() << clips.size();
+        return false;
+    }
+
+    QJSEngine engine;
+    // The local provider is untrusted: expose no QObject, URL loader or host
+    // callback, and interrupt even initialization and string conversion.
+    std::atomic<bool> done{false};
+    std::thread watchdog([&] {
+        for (int i = 0; i < 50 && !done.load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        if (!done.load())
+            engine.setInterrupted(true);
+    });
+    auto result = engine.evaluate(QString::fromUtf8(script), scriptName);
+    if (!result.isError()) {
+        auto mode = engine.globalObject().property(QStringLiteral("setMode"));
+        auto metric = engine.globalObject().property(QStringLiteral("setMetricConst"));
+        if (mode.isCallable() && metric.isCallable()) {
+            result = mode.call({QJSValue(false)});
+            if (!result.isError())
+                result = metric.call({QJSValue(metricSystem)});
+            auto fn = engine.globalObject().property(prepare ? QStringLiteral("prepare_turn") : QStringLiteral("turn"));
+            if (!result.isError() && fn.isCallable())
+                result = fn.call({QJSValue(direction), QJSValue(metres), engine.newObject()});
+            else
+                result = QJSValue(QJSValue::UndefinedValue);
+        } else {
+            result = QJSValue(QJSValue::UndefinedValue);
+        }
+    }
+    const auto output = result.isString() ? result.toString() : QString();
+    done.store(true);
+    watchdog.join();
+    if (engine.isInterrupted() || output.isEmpty() || output.size() > 4096) {
+        qWarning() << "recorded voice script rejected; interrupted:" << engine.isInterrupted();
+        return false;
+    }
+    const auto tokens = output.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    if (tokens.isEmpty() || tokens.size() > 64)
+        return false;
+    QQueue<QString> queue;
+    int totalDelay = 0;
+    for (const auto &token : tokens) {
+        if (token.startsWith(QLatin1String("delay_"))) {
+            bool ok = false;
+            const int delay = token.mid(6).toInt(&ok);
+            if (!ok || delay < 0 || delay > 5000)
+                return false;
+            totalDelay += delay;
+            if (totalDelay > 10000)
+                return false;
+            queue.enqueue(token);
+        } else {
+            if (!clips.contains(token)) {
+                qWarning() << "recorded voice clip missing" << token;
+                return false;
+            }
+            const auto path = QDir(m_clips.path()).filePath(token);
+            QFile out(path);
+            if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(clips.value(token)) != clips.value(token).size())
+                return false;
+            queue.enqueue(path);
+        }
+    }
+    stop();
+    m_queue = queue;
+    next();
+    return true;
+}
+
+void RecordedVoice::stop()
+{
+    ++m_generation;
+    m_playing = false;
+    m_queue.clear();
+    m_player->stop();
+}
+
+void RecordedVoice::next()
+{
+    if (m_queue.isEmpty()) {
+        emit queueFinished();
+        return;
+    }
+    const auto item = m_queue.dequeue();
+    if (item.startsWith(QLatin1String("delay_"))) {
+        const auto generation = m_generation;
+        QTimer::singleShot(item.mid(6).toInt(), this, [this, generation] {
+            if (generation == m_generation)
+                next();
+        });
+    } else {
+        emit clipStarted(QFileInfo(item).fileName());
+        m_playing = true;
+        m_player->setSource(QUrl::fromLocalFile(item));
+        m_player->play();
+    }
+}

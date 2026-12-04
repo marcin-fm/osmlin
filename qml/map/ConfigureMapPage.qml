@@ -14,6 +14,7 @@ Kirigami.ScrollablePage {
     required property MapView mapView
     property ApplicationProfiles profiles
     property OnlineRasterSources onlineRasterSources
+    property MapDownloads downloads
     property bool nauticalEnabled: false
     signal closeRequested
 
@@ -491,10 +492,12 @@ Kirigami.ScrollablePage {
         objectName: "rasterSourceDialog"
         property int role: MapView.BaseRaster
         property string sourceError
+        property var downloadedSources: []
 
         function choose(role) {
             rasterSourceDialog.role = role
             sourceError = ""
+            downloadedSources = page.downloads ? page.downloads.installedRasterSources() : []
             open()
         }
 
@@ -523,7 +526,22 @@ Kirigami.ScrollablePage {
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         standardButtons: QQC.Dialog.Cancel
-        contentItem: ColumnLayout {
+        contentItem: QQC.ScrollView {
+            implicitHeight: Math.min(sourceColumn.implicitHeight, page.height * 0.65)
+            contentWidth: availableWidth
+            ColumnLayout {
+            id: sourceColumn
+            width: parent.width
+            Repeater {
+                model: rasterSourceDialog.downloadedSources
+                QQC.Button {
+                    required property var modelData
+                    objectName: "downloadedRasterSource"
+                    Layout.fillWidth: true
+                    text: modelData.title
+                    onClicked: rasterSourceDialog.useSource(modelData.url)
+                }
+            }
             QQC.Button {
                 objectName: "chooseRasterDatabase"
                 Layout.fillWidth: true
@@ -557,6 +575,7 @@ Kirigami.ScrollablePage {
                 visible: text.length > 0
                 text: rasterSourceDialog.sourceError
                 wrapMode: Text.Wrap
+            }
             }
         }
     }
@@ -687,6 +706,11 @@ Kirigami.ScrollablePage {
                         terrainSettings.invalidFiles = false
                     }
                 }
+            }
+            QQC.Button {
+                text: qsTr("Use downloaded elevation files")
+                enabled: page.downloads && page.downloads.installedElevationFiles().length > 0
+                onClicked: terrainSettings.invalidFiles = !page.mapView.setTerrainFiles(page.downloads.installedElevationFiles())
             }
             QQC.ComboBox {
                 id: terrainMode

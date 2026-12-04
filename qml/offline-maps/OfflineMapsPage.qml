@@ -17,6 +17,7 @@ Kirigami.ScrollablePage {
     property var selectedMaps: []
     property string batchResult: ""
     signal openMap(url file)
+    signal openWeather(url file)
     signal closeRequested
     signal skipSetupRequested
     signal storageRequested
@@ -202,6 +203,16 @@ Kirigami.ScrollablePage {
                 && !page.downloads.filter.length
             text: qsTr("Back · %1").arg(page.downloads.regionTitle)
             onClicked: page.downloads.backRegion()
+        }
+
+        QQC.Label {
+            objectName: "offlineRegionDescription"
+            Layout.fillWidth: true
+            visible: page.downloads.view === MapDownloads.AllMaps && !page.downloads.filter.length
+                     && text.length > 0
+            text: page.downloads.regionDescription
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
         }
 
         Kirigami.InlineMessage {
@@ -394,6 +405,20 @@ Kirigami.ScrollablePage {
         contentItem: ColumnLayout {
             QQC.Label { text: itemDetails.details.type || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
             QQC.Label {
+                objectName: "offlineMapDetailsDeprecated"
+                visible: !!itemDetails.details.deprecated
+                text: qsTr("This map is no longer supported.")
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
+                objectName: "offlineMapDetailsSource"
+                visible: !!itemDetails.details.sourceName
+                text: visible ? qsTr("Source: %1").arg(itemDetails.details.sourceName) : ""
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
                 objectName: "offlineMapDetailsDescription"
                 text: itemDetails.details.description || ""
                 visible: text.length > 0
@@ -422,13 +447,19 @@ Kirigami.ScrollablePage {
             }
             QQC.Button {
                 objectName: "offlineMapDetailsDownload"
-                visible: !!itemDetails.details.archiveName
+                visible: !!itemDetails.details.archiveName && !itemDetails.details.deprecated
+                          && !(itemDetails.details.installed && !itemDetails.details.updateAvailable
+                               && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".obf")
+                               && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
                 enabled: !page.downloads.activity.length
                 text: itemDetails.details.updateAvailable ? qsTr("Update")
                     : itemDetails.details.installed ? qsTr("Open") : qsTr("Download")
                 onClicked: {
                     if (itemDetails.details.installed && !itemDetails.details.updateAvailable) {
-                        page.openMap(itemDetails.details.localUrl)
+                        if ((itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
+                            page.openWeather(itemDetails.details.localUrl)
+                        else
+                            page.openMap(itemDetails.details.localUrl)
                         itemDetails.close()
                     } else {
                         page.downloads.download(itemDetails.archiveName)
@@ -445,11 +476,12 @@ Kirigami.ScrollablePage {
         model: page.downloads
         reuseItems: true
         clip: true
-        section.property: page.downloads.view === MapDownloads.LocalMaps ? "backedUp" : ""
+        section.property: page.downloads.view === MapDownloads.LocalMaps ? "localGroup" : ""
         section.delegate: Kirigami.ListSectionHeader {
             required property string section
+            objectName: "offlineLocalGroupHeader"
             width: ListView.view.width
-            text: section === "true" ? qsTr("Backed up") : qsTr("Installed")
+            text: section
         }
 
         delegate: QQC.ItemDelegate {
@@ -464,6 +496,8 @@ Kirigami.ScrollablePage {
             required property string fileName
             required property bool backedUp
             required property string typeLabel
+            required property string subName
+            required property string sourceName
             required property bool liveAvailable
             required property bool isRegion
             required property string regionId
@@ -478,9 +512,11 @@ Kirigami.ScrollablePage {
                     page.downloads.enterRegion(regionId)
                 else if (managing && page.selectionMode)
                     page.toggleSelection(fileName, backedUp)
-                else if (installed)
+                else if (installed && fileName.toLowerCase().endsWith(".obf"))
                     page.openMap(localUrl)
-                else if (!managing)
+                else if (installed && fileName.toLowerCase().endsWith(".tifsqlite"))
+                    page.openWeather(localUrl)
+                else if (!installed && !managing)
                     page.downloads.download(archiveName)
             }
 
@@ -498,6 +534,7 @@ Kirigami.ScrollablePage {
                     QQC.Button {
                         objectName: "openFirstRunLocalMap"
                         visible: page.firstRun && row.managing && row.installed && !page.selectionMode
+                                 && row.fileName.toLowerCase().endsWith(".obf")
                         flat: true
                         text: qsTr("Open %1").arg(row.mapTitle)
                         onClicked: page.openMap(row.localUrl)
@@ -507,6 +544,22 @@ Kirigami.ScrollablePage {
                         visible: !page.firstRun || !row.managing || !row.installed || page.selectionMode
                         text: row.text
                         elide: Text.ElideRight
+                    }
+                    QQC.Label {
+                        objectName: "offlineMapSubName"
+                        Layout.fillWidth: true
+                        visible: row.subName.length > 0
+                        text: row.subName
+                        elide: Text.ElideRight
+                        opacity: 0.75
+                    }
+                    QQC.Label {
+                        objectName: "offlineMapSource"
+                        Layout.fillWidth: true
+                        visible: row.managing && row.sourceName.length > 0
+                        text: qsTr("Source: %1").arg(row.sourceName)
+                        elide: Text.ElideRight
+                        opacity: 0.75
                     }
                     QQC.Label {
                         Layout.fillWidth: true
@@ -530,7 +583,9 @@ Kirigami.ScrollablePage {
                 }
                 QQC.Label {
                     visible: row.isRegion || (!row.managing && !row.updateAvailable)
-                    text: row.isRegion ? "›" : row.installed ? qsTr("Open") : qsTr("Download · %1").arg(row.sizeLabel)
+                    text: row.isRegion ? "›" : row.installed
+                          ? (!row.fileName.toLowerCase().endsWith(".obf") ? qsTr("Installed") : qsTr("Open"))
+                          : qsTr("Download · %1").arg(row.sizeLabel)
                 }
                 QQC.Button {
                     objectName: "offlineMapDetailsButton"

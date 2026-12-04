@@ -136,6 +136,13 @@ Kirigami.ScrollablePage {
             visible: text.length > 0
         }
 
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Warning
+            text: page.pluginPackages?.feedError ?? ""
+            visible: text.length > 0
+        }
+
         Repeater {
             model: page.pluginPackages?.packages ?? []
             delegate: ColumnLayout {

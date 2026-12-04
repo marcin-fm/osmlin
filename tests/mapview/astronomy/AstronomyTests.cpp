@@ -95,6 +95,12 @@ void MapViewTest::calculatesSkyAndEclipses()
     QCOMPARE(reopened.sky(soria, august), objects);
     QCOMPARE(reopened.constellationLines(soria, august), lines);
 
+    catalog.removeCatalog(QUrl::fromLocalFile(directory.filePath(QStringLiteral("other.stardb"))));
+    QCOMPARE(catalog.catalogName(), QStringLiteral("stars.stardb"));
+    catalog.removeCatalog(QUrl::fromLocalFile(path));
+    QVERIFY(catalog.catalogName().isEmpty());
+    QCOMPARE(catalog.sky(soria, august), sky);
+    QVERIFY(!settings.contains(QStringLiteral("astronomy/catalogPath")));
     QVERIFY(QFile::remove(path));
     const Astronomy missing(reopenedSettings);
     QVERIFY(missing.catalogName().isEmpty());

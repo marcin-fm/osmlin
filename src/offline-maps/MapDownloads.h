@@ -32,6 +32,7 @@ class MapDownloads : public QAbstractListModel
     Q_PROPERTY(int updateCount READ updateCount NOTIFY updateCountChanged FINAL)
     Q_PROPERTY(bool automaticLiveUpdates READ automaticLiveUpdates WRITE setAutomaticLiveUpdates NOTIFY automaticLiveUpdatesChanged FINAL)
     Q_PROPERTY(QString regionTitle READ regionTitle NOTIFY regionChanged FINAL)
+    Q_PROPERTY(QString regionDescription READ regionDescription NOTIFY regionChanged FINAL)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY regionChanged FINAL)
     Q_PROPERTY(bool regionBoundariesAvailable READ regionBoundariesAvailable CONSTANT FINAL)
     Q_PROPERTY(QStringList browsePath READ browsePath NOTIFY regionChanged FINAL)
@@ -50,6 +51,7 @@ public:
         QString title;
         QString downloadName;
         QList<QList<QPoint>> boundaries;
+        QString description;
     };
 
     struct DownloadedRegion {
@@ -88,6 +90,7 @@ public:
     bool automaticLiveUpdates() const;
     void setAutomaticLiveUpdates(bool enabled);
     QString regionTitle() const;
+    QString regionDescription() const;
     bool canGoBack() const;
     bool regionBoundariesAvailable() const { return m_regionBoundariesAvailable; }
     QString regionBoundariesPath() const { return m_regionBoundariesPath; }
@@ -102,12 +105,18 @@ public:
     void setAvailableSpaceProvider(std::function<qint64(const QString &)> provider);
     void setWifiConnectionProvider(std::function<bool()> provider);
     void setMeteredConnectionProvider(std::function<bool()> provider);
+    void setLocalOperationGuard(std::function<QString(const QUrl &)> guard);
+    using StagedValidator = std::function<QString(const QString &)>;
+    void setWeatherReplacementHooks(std::function<StagedValidator(const QUrl &)> begin,
+                                    std::function<void(bool)> finish);
     QStringList browsePath() const { return m_regionPath; }
     Q_INVOKABLE bool restoreBrowsePath(const QStringList &path);
     QString recoverableDownload() const;
     Q_INVOKABLE bool retryRecoverableDownload();
     Q_INVOKABLE void discardRecoverableDownload();
     Q_INVOKABLE QList<QUrl> installedMaps() const;
+    Q_INVOKABLE QVariantList installedRasterSources() const;
+    Q_INVOKABLE QList<QUrl> installedElevationFiles() const;
     QList<DownloadedRegion> downloadedRegions() const;
     Q_INVOKABLE void selectWikipedia();
     Q_INVOKABLE void selectWikipediaAt(const QPointF &location, const QString &search);
@@ -146,10 +155,14 @@ signals:
     void meteredDownloadConfirmationRequested();
 
 private:
+    std::function<QString(const QUrl &)> m_localOperationGuard;
+    std::function<StagedValidator(const QUrl &)> m_beginWeatherReplacement;
+    std::function<void(bool)> m_finishWeatherReplacement;
+    bool m_weatherReplacementPending = false;
     QString m_regionBoundariesPath;
     bool m_regionBoundariesAvailable = false;
     enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,
-                LiveAvailable, IsRegion, RegionId };
+                 LiveAvailable, IsRegion, RegionId, SubName, LocalGroup, SourceName };
     struct Row {
         MapCatalog::Entry entry;
         bool backedUp = false;
@@ -181,6 +194,8 @@ private:
     QStringList recoverableDownloads() const;
     void saveRecoverableDownloads(const QStringList &ids);
     QString localPath(const MapCatalog::Entry &entry) const;
+    void rememberInstalledSource(const MapCatalog::Entry &entry);
+    void restoreInstalledSource(MapCatalog::Entry &entry) const;
 
     void rebuildCatalog();
 

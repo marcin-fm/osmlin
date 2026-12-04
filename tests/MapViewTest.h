@@ -35,6 +35,7 @@ private slots:
     void activatesNewDownloadOnPhone_data();
     void activatesNewDownloadOnPhone();
     void retriesOfflineDownloadAfterRestartWithTouch();
+    void preservesRasterOnFailedUpdateWithTouch();
     void appliesLiveMapUpdateWithTouch();
     void updatesOpenMapOnPhone();
     void searchesOfflineMapsOnPhone();
@@ -106,6 +107,7 @@ private slots:
     void announcesTrackTurns();
     void spokenStreetNames();
     void speaksNamedRouteTurns();
+    void selectsRecordedVoiceAndPlaysTurnWithTouch();
     void speaksRouteWarnings();
     void speaksRouteChanges();
     void selectsTrackPass();
@@ -215,6 +217,8 @@ private slots:
     void smartFilterNonRangeTypes();
     void managesSmartTrackFoldersWithTouch();
     void persistsTrackVisibilitySelection();
+    void refreshesDownloadedTrack();
+    void protectsLinkedDownloadedTrackWithTouch();
     void stagesTrackVisibilityWithTouch();
     void savesActiveMarkersAsGpx();
     void savesMarkerTrackWithTouch();
@@ -259,6 +263,11 @@ private slots:
     void terrainZoomRangeModel();
     void terrainOpacityProfiles();
     void managesOfflineWeatherForecast();
+    void separatesWeatherPackageSources();
+    void importsCatalogWeatherAfterRestart();
+    void replacesOpenCatalogWeatherSafely();
+    void managesOpenCatalogWeatherLifecycle();
+    void opensCatalogWeatherAndRejectsBadUpdateWithTouch();
     void playsOfflineWeatherForecast();
     void weatherOpacityIsProfileScoped();
     void downloadsWeatherForecast();

@@ -1,10 +1,12 @@
 #pragma once
 
 #include <QList>
+#include <QByteArray>
 #include <QString>
 #include <QUrl>
 #include <memory>
 #include <mutex>
+#include <functional>
 
 namespace MapCatalog {
 
@@ -12,11 +14,13 @@ struct InstallControl {
     std::mutex mutex;
     bool cancelled = false;
     bool committed = false;
+    bool protectTrack = false;
+    std::function<QString(const QString &)> validateStaged;
     bool cancel();
     bool isCancelled();
 };
 
-enum class Type { Standard, Roads, Contours, Wikipedia, Depth, Travel };
+enum class Type { Standard, Roads, Contours, Wikipedia, Depth, Travel, StarMap, Font, Hillshade, Slope, Sqlite, DepthContour, GeoTiff, Gpx, Weather, Voice };
 
 struct Entry {
     QString title;
@@ -30,6 +34,10 @@ struct Entry {
     QString description;
     QString regionId;
     QUrl sourceUrl;
+    QString firstSubName;
+    QString secondSubName;
+    QString sourceName;
+    bool deprecated = false;
 
     QString catalogId() const { return sourceUrl.isEmpty() ? archiveName : fileName; }
 };
@@ -51,6 +59,7 @@ QUrl liveIndexUrl(QUrl endpoint, const QString &region, qint64 since);
 qint64 installedTimestamp(const QString &path);
 qint64 liveTimestamp(const QString &path);
 bool validMapFile(const QString &path);
+bool validElevationFile(const QString &path);
 QString installArchive(const QString &archivePath, const Entry &entry, const QString &directory,
                        std::shared_ptr<InstallControl> control = {});
 

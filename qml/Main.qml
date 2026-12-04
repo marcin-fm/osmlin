@@ -2284,11 +2284,29 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
     Connections {
         target: root.downloads
         function onMapInstalled(file) {
-            if (!file.toString().toLowerCase().endsWith(".travel.obf"))
+            if (file.toString().toLowerCase().endsWith(".otf"))
+                root.showPassiveNotification(qsTr("Restart osmlin to use the installed font."))
+            if (file.toString().toLowerCase().endsWith(".sqlitedb")) {
+                for (const role of [MapView.BaseRaster, MapView.OverlayRaster, MapView.UnderlayRaster]) {
+                    if (map.localRasterSource(role).toString() === file.toString())
+                        map.setLocalRasterSource(role, file)
+                }
+            }
+            if (file.toString().toLowerCase().endsWith(".obf")
+                    && !file.toString().toLowerCase().endsWith(".travel.obf"))
                 map.activateInstalledMap(file)
         }
         function onMapRemoved(file) {
-            if (!file.toString().toLowerCase().endsWith(".travel.obf"))
+            if (file.toString().toLowerCase().endsWith(".otf"))
+                root.showPassiveNotification(qsTr("Restart osmlin to apply the font change."))
+            if (file.toString().toLowerCase().endsWith(".sqlitedb")) {
+                for (const role of [MapView.BaseRaster, MapView.OverlayRaster, MapView.UnderlayRaster]) {
+                    if (map.localRasterSource(role).toString() === file.toString())
+                        map.setLocalRasterSource(role, "")
+                }
+            }
+            if (file.toString().toLowerCase().endsWith(".obf")
+                    && !file.toString().toLowerCase().endsWith(".travel.obf"))
                 map.deactivateInstalledMap(file)
         }
     }
@@ -2380,7 +2398,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
     Connections {
         target: root.downloads
         function onMapInstalled(file) {
-            if (root.firstRun)
+            if (root.firstRun && file.toString().toLowerCase().endsWith(".obf"))
                 root.finishFirstRun()
         }
     }
@@ -2537,6 +2555,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 if (root.firstRun)
                     root.finishFirstRun()
                 root.pageStack.layers.pop()
+            }
+            onOpenWeather: file => {
+                if (root.weather) {
+                    root.weather.openForecast(file, root.weather.ecmwfSelected)
+                    root.pageStack.layers.pop()
+                    weatherDialog.open()
+                }
             }
         }
     }
@@ -3182,6 +3207,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             mapView: map
             profiles: root.profiles
             onlineRasterSources: root.onlineRasterSources
+            downloads: root.downloads
             nauticalEnabled: root.plugins
                 ? root.plugins.activeIds.includes("nauticalPlugin.plugin") : false
             onCloseRequested: root.pageStack.layers.pop()

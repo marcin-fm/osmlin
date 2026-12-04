@@ -364,6 +364,7 @@ signals:
     void spokenWarningsChanged();
     void speedLimitToleranceChanged();
     void speak(const QString &text);
+    void speakTurn(const QString &text, const QString &direction, double metres, bool prepare);
     void stopSpeaking();
     void stopsChanged();
     void draftStopsChanged();

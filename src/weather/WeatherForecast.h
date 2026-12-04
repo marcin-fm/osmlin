@@ -93,6 +93,10 @@ public:
     Q_INVOKABLE bool supportsContourBand(int band) const;
 
     Q_INVOKABLE bool openForecast(const QUrl &file, bool ecmwf);
+    QString localRemovalError(const QUrl &file) const;
+    void localFileRemoved(const QUrl &file);
+    std::function<QString(const QString &)> beginCatalogReplacement(const QUrl &file);
+    void finishCatalogReplacement(bool installed);
     Q_INVOKABLE bool downloadAt(const QPointF &center, bool ecmwf);
     Q_INVOKABLE bool downloadRegion(const QString &id, const QVariantList &bounds, bool ecmwf,
                                     const QString &title = {});
@@ -139,6 +143,7 @@ private:
         bool ecmwf = false;
         int requestedTimes = 0;
     };
+    std::shared_ptr<Forecast> m_catalogReplacement;
     static Forecast load(const QString &path, bool ecmwf);
     static Forecast fetch(const QList<QRectF> &bounds, bool ecmwf, const QString &directory,
                           const std::shared_ptr<const OsmAnd::IWebClient> &webClient,

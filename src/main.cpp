@@ -44,6 +44,7 @@
 #include <QCommandLineParser>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -55,6 +56,8 @@
 #include <QDBusConnection>
 #include <QStandardPaths>
 #include <QTextToSpeech>
+#include <QTemporaryDir>
+#include "routing/RecordedVoice.h"
 #include <QTranslator>
 #include "desktop/ScreenWake.h"
 #include "desktop/BackgroundNotifications.h"
@@ -309,7 +312,20 @@ int main(int argc, char **argv)
     const auto resources = OsmAnd::CoreResourcesEmbeddedBundle::loadFromLibrary(
         QCoreApplication::applicationDirPath() + QStringLiteral(OSMLIN_RESOURCES_BUNDLE));
     MapView::configureTerrainProjections();
-    if (!OsmAnd::InitializeCore(resources))
+    // The core scans recursively. Give it only active fonts, not the backup
+    // directory or unrelated files below the map storage root.
+    QTemporaryDir activeFonts;
+    if (!activeFonts.isValid())
+        return EXIT_FAILURE;
+    const QDir mapsDirectory(QDir(storage.dataPath()).filePath(QStringLiteral("maps")));
+    const auto fonts = mapsDirectory.entryInfoList({QStringLiteral("*.otf")},
+                                                   QDir::Files | QDir::NoSymLinks);
+    for (const auto &font : fonts) {
+        if (!QFile::copy(font.absoluteFilePath(), QDir(activeFonts.path()).filePath(font.fileName())))
+            return EXIT_FAILURE;
+    }
+    const auto fontDirectory = QFile::encodeName(activeFonts.path());
+    if (!OsmAnd::InitializeCore(resources, fontDirectory.constData()))
         return EXIT_FAILURE;
 
     if (liveUpdateOnly) {
@@ -381,6 +397,8 @@ int main(int argc, char **argv)
         RoutePlaces routePlaces(settings, profiles, favorites);
         SearchHistory searchHistory(dataDir.filePath(QStringLiteral("search-history.json")), &settings);
         Tracks tracks(dataDir.filePath(QStringLiteral("tracks")));
+        QObject::connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
+        QObject::connect(&downloads, &MapDownloads::mapRemoved, &tracks, &Tracks::refreshDownloadedTrack);
         QObject::connect(&tracks, &Tracks::tracksRelocated, &profiles, &ApplicationProfiles::relocateQuickActionTracks);
         PlaceBackup placeBackup(favorites, tracks, &profiles);
         placeBackup.setMapDirectory(dataDir.filePath(QStringLiteral("maps")));
@@ -431,6 +449,11 @@ int main(int argc, char **argv)
                 travelGuide.addBook(file);
         };
         QObject::connect(&downloads, &MapDownloads::mapInstalled, &travelGuide, addDownloadedTravelBook);
+        QObject::connect(&downloads, &MapDownloads::mapInstalled, &astronomy, [&astronomy](const QUrl &file) {
+            if (file.fileName().endsWith(QLatin1String(".stardb"), Qt::CaseInsensitive))
+                astronomy.loadCatalog(file);
+        });
+        QObject::connect(&downloads, &MapDownloads::mapRemoved, &astronomy, &Astronomy::removeCatalog);
         QObject::connect(&downloads, &MapDownloads::mapRemoved, &travelGuide, [&travelGuide](const QUrl &file) {
             if (file.fileName().endsWith(QLatin1String(".travel.obf"), Qt::CaseInsensitive))
                 travelGuide.removeBook(file);
@@ -440,6 +463,10 @@ int main(int argc, char **argv)
             addDownloadedTravelBook(QUrl::fromLocalFile(offlineMaps.absoluteFilePath(name)));
         HelpContent helpContent(dataDir.filePath(QStringLiteral("help-cache")));
         WeatherForecast weather(settings, dataDir.filePath(QStringLiteral("weather")), {}, nullptr, &profiles);
+        downloads.setLocalOperationGuard([&weather](const QUrl &file) { return weather.localRemovalError(file); });
+        downloads.setWeatherReplacementHooks([&weather](const QUrl &file) { return weather.beginCatalogReplacement(file); },
+                                             [&weather](bool installed) { weather.finishCatalogReplacement(installed); });
+        QObject::connect(&downloads, &MapDownloads::mapRemoved, &weather, &WeatherForecast::localFileRemoved);
         HeartRateSensor heartRateSensor(settings, profiles);
         AntHeartRateSensor antHeartRateSensor;
         AisReceiver aisReceiver(settings);
@@ -474,6 +501,7 @@ int main(int argc, char **argv)
             liveMonitoring.setRecording(recorder.state() == TrackRecorder::Recording);
         });
         std::unique_ptr<QTextToSpeech> speech;
+        RecordedVoice recordedVoice(dataDir.filePath(QStringLiteral("maps")));
         bool speechInitialized = false;
         QQmlApplicationEngine engine;
         engine.setInitialProperties({
@@ -534,7 +562,14 @@ int main(int argc, char **argv)
                 pluginPackages.restoreEnabledStyles(*map, settings, &onlineRasterSources, &profiles, &downloads);
                 map->search()->setSettings(settings);
                 auto *planner = map->routePlanner();
-                planner->setAvailableVoiceEngines(QTextToSpeech::availableEngines());
+                const auto refreshVoiceProviders = [&, planner] {
+                    auto providers = QTextToSpeech::availableEngines();
+                    for (const auto &name : recordedVoice.providers())
+                        providers.append(QStringLiteral("recorded:") + name);
+                    planner->setAvailableVoiceEngines(providers);
+                };
+                refreshVoiceProviders();
+                QObject::connect(&downloads, &MapDownloads::stateChanged, &engine, refreshVoiceProviders);
                 routePlaces.setPlanner(planner);
                 routePlaces.setSearch(map->search());
                 planner->setSettings(settings);
@@ -560,7 +595,7 @@ int main(int argc, char **argv)
                     }
                     liveMonitoring.reportFix(fix, recorder.minimumDistance(), navigation);
                 });
-                const auto speak = [&](const QString &text) {
+                const auto speak = [&, planner, map](const QString &text) {
                     if (text.isEmpty())
                         return;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
@@ -575,7 +610,9 @@ int main(int argc, char **argv)
                     if (planner->voiceMuted() || planner->voiceProvider() == QStringLiteral("disabled"))
                         return;
                     if (!speechInitialized) {
-                        speech = navigationSpeech(planner->voiceProvider());
+                        const auto provider = planner->voiceProvider();
+                        speech = navigationSpeech(provider.startsWith(QLatin1String("recorded:"))
+                                                      ? QStringLiteral("auto") : provider);
                         speechInitialized = true;
                     }
                     if (speech) {
@@ -589,21 +626,40 @@ int main(int argc, char **argv)
 #endif
                     }
                 };
-                QObject::connect(planner, &RoutePlanner::speak, &engine, [&](const QString &text) {
+                auto recordedFallback = std::make_shared<QString>();
+                QObject::connect(&recordedVoice, &RecordedVoice::playbackFailed, &engine,
+                                 [recordedFallback, speak] { speak(*recordedFallback); });
+                QObject::connect(planner, &RoutePlanner::speak, &engine, [&, planner, speak](const QString &text) {
                     if (!text.isEmpty() && planner->guiding())
                         screenWake.instruction();
                     speak(text);
                 });
-                QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&] {
+                QObject::connect(planner, &RoutePlanner::speakTurn, &engine,
+                                 [&, planner, speak, recordedFallback](const QString &text, const QString &direction, double metres, bool prepare) {
+                    if (!text.isEmpty() && planner->guiding())
+                        screenWake.instruction();
+                    const auto provider = planner->voiceProvider();
+                    *recordedFallback = text;
+                    bool accessible = false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+                    accessible = QAccessible::isActive();
+#endif
+                    if (!recordedVoice.dispatchTurn(provider, planner->voiceMuted(), accessible,
+                                                    profiles.distanceUnit(), direction, metres, prepare))
+                        speak(text);
+                });
+                QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&, planner] {
                     if (!planner->guiding())
                         screenWake.clearInstruction();
                 });
                 QObject::connect(&navigationInfo, &NavigationInfo::announce, &engine, speak);
                 QObject::connect(planner, &RoutePlanner::stopSpeaking, &engine, [&] {
+                    recordedVoice.stop();
                     if (speech)
                         speech->stop(QTextToSpeech::BoundaryHint::Immediate);
                 });
                 QObject::connect(planner, &RoutePlanner::voiceProviderChanged, &engine, [&] {
+                    recordedVoice.stop();
                     if (speech)
                         speech->stop(QTextToSpeech::BoundaryHint::Immediate);
                     speech.reset();

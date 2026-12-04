@@ -660,6 +660,81 @@ void WeatherForecast::applyUnits()
     applyOpacity();
 }
 
+QString WeatherForecast::localRemovalError(const QUrl &file) const
+{
+    if (busy() && file.isLocalFile()
+        && file.fileName().endsWith(QLatin1String(".tifsqlite"), Qt::CaseInsensitive))
+        return tr("Wait for the weather forecast to finish loading before moving or deleting it.");
+    for (auto region = m_installedRegions.cbegin(); region != m_installedRegions.cend(); ++region) {
+        const auto path = region.value().toMap().value(QStringLiteral("path")).toString();
+        if (!path.isEmpty() && QFileInfo(path).absoluteFilePath() == QFileInfo(file.toLocalFile()).absoluteFilePath())
+            return tr("Remove this forecast from the weather region manager first.");
+    }
+    return {};
+}
+
+std::function<QString(const QString &)> WeatherForecast::beginCatalogReplacement(const QUrl &file)
+{
+    if (!file.isLocalFile() || m_forecast.path.isEmpty()
+        || QFileInfo(file.toLocalFile()).absoluteFilePath() != QFileInfo(m_forecast.path).absoluteFilePath())
+        return {};
+    if (busy())
+        return [](const QString &) { return tr("Wait for the weather forecast to finish loading before updating it."); };
+    m_busy = true;
+    emit busyChanged();
+    const bool ecmwf = m_forecast.ecmwf;
+    const int requested = m_forecast.requestedTimes;
+    m_catalogReplacement = std::make_shared<Forecast>();
+    const auto replacement = m_catalogReplacement;
+    return [replacement, ecmwf, requested](const QString &staged) {
+        *replacement = load(staged, ecmwf);
+        replacement->requestedTimes = requested;
+        return replacement->resources ? QString()
+            : tr("The update does not contain a readable forecast for the selected weather model.");
+    };
+}
+
+void WeatherForecast::finishCatalogReplacement(bool installed)
+{
+    if (!m_catalogReplacement)
+        return;
+    if (installed && m_catalogReplacement->resources) {
+        const auto path = m_forecast.path;
+        const auto time = m_forecast.times.value(m_selectedTime);
+        stopPlayback();
+        m_forecast = std::move(*m_catalogReplacement);
+        m_forecast.path = path;
+        applyUnits();
+        m_selectedTime = qMax(0, m_forecast.times.indexOf(time));
+        setError({});
+        emit forecastChanged();
+        emit selectionChanged();
+        emit updatesChanged();
+    }
+    m_catalogReplacement.reset();
+    m_busy = false;
+    emit busyChanged();
+}
+
+void WeatherForecast::localFileRemoved(const QUrl &file)
+{
+    if (!file.isLocalFile() || m_forecast.path.isEmpty()
+        || QFileInfo(file.toLocalFile()).absoluteFilePath() != QFileInfo(m_forecast.path).absoluteFilePath())
+        return;
+    stopPlayback();
+    m_forecast = {};
+    m_regionId.clear();
+    m_selectedTime = 0;
+    m_settings.remove(QStringLiteral("weather/file"));
+    m_settings.remove(QStringLiteral("weather/currentRegion"));
+    m_settings.sync();
+    setError(m_settings.status() == QSettings::NoError ? QString()
+             : tr("The forecast was removed, but the settings could not be saved."));
+    emit forecastChanged();
+    emit selectionChanged();
+    emit updatesChanged();
+}
+
 bool WeatherForecast::openForecast(const QUrl &file, bool ecmwf)
 {
     const auto path = QFileInfo(file.toLocalFile()).canonicalFilePath();
@@ -897,14 +972,52 @@ WeatherForecast::Layer WeatherForecast::layer() const
 WeatherForecast::Forecast WeatherForecast::load(const QString &path, bool ecmwf)
 {
     const auto source = weatherSource(ecmwf);
-    const auto times = forecastTimes(path, source);
+    // Android's regional package may contain both forecast models. Native
+    // import keys tiles by forecastdate and would otherwise mix the models.
+    // Work on a private copy so neither import nor filtering touches the source.
+    QTemporaryDir filtered;
+    if (!filtered.isValid())
+        return {};
+    const auto filteredPath = filtered.filePath(QStringLiteral("forecast.sqlite"));
+    sqlite3 *inputRaw = nullptr, *outputRaw = nullptr;
+    const int openedInput = sqlite3_open_v2(QFile::encodeName(path).constData(), &inputRaw, SQLITE_OPEN_READONLY, nullptr);
+    const std::unique_ptr<sqlite3, decltype(&sqlite3_close)> input(inputRaw, sqlite3_close);
+    if (openedInput != SQLITE_OK)
+        return {};
+    const int openedOutput = sqlite3_open_v2(QFile::encodeName(filteredPath).constData(), &outputRaw,
+                                             SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+    const std::unique_ptr<sqlite3, decltype(&sqlite3_close)> output(outputRaw, sqlite3_close);
+    if (openedOutput != SQLITE_OK)
+        return {};
+    auto *backup = sqlite3_backup_init(output.get(), "main", input.get(), "main");
+    if (!backup)
+        return {};
+    const int copied = sqlite3_backup_step(backup, -1);
+    const int finished = sqlite3_backup_finish(backup);
+    if (copied != SQLITE_DONE || finished != SQLITE_OK)
+        return {};
+    sqlite3_stmt *raw = nullptr;
+    if (sqlite3_prepare_v2(output.get(), "SELECT source FROM tiles LIMIT 0", -1, &raw, nullptr) == SQLITE_OK) {
+        sqlite3_finalize(raw);
+        raw = nullptr;
+        if (sqlite3_prepare_v2(output.get(), "DELETE FROM tiles WHERE source IS NULL OR lower(source) != ?",
+                               -1, &raw, nullptr) != SQLITE_OK)
+            return {};
+        const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(raw, sqlite3_finalize);
+        sqlite3_bind_text(statement.get(), 1, ecmwf ? "ecmwf" : "gfs", -1, SQLITE_STATIC);
+        if (sqlite3_step(statement.get()) != SQLITE_DONE)
+            return {};
+    } else {
+        sqlite3_finalize(raw);
+    }
+    const auto times = forecastTimes(filteredPath, source);
     if (times.isEmpty())
         return {};
     auto manager = createManager(std::make_shared<QTemporaryDir>(), std::make_shared<OsmAnd::WebClient>(), source);
     if (!manager)
         return {};
     manager->networkAccessAllowed = false;
-    if (!manager->importDbCache(path))
+    if (!manager->importDbCache(filteredPath))
         return {};
     return {std::move(manager), path, times, ecmwf};
 }

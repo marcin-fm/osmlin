@@ -50,6 +50,7 @@ set(osmlin_shared_sources
     src/map/MapLabelPreferences.h
     src/routing/RouteLayers.cpp
     src/routing/RouteLayers.h
+    src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h
     src/map/MapRenderAttributes.cpp
     src/map/MapRenderAttributes.h
     src/map/MapStyles.cpp
@@ -546,17 +547,28 @@ if(BUILD_TESTING)
         OSMLIN_SEARCH_FIXTURES="${OSMAND_ROOT}/resources/test-resources/search"
         OSMLIN_TRAVEL_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/docks.travel.obf"
         OSMLIN_WEATHER_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/weather.tifsqlite"
+        OSMLIN_VOICE_TEST_OGG="${PROJECT_SOURCE_DIR}/direction-sounds/inclination_left.ogg"
     )
-    add_test(NAME map-view COMMAND osmlin-map-test)
+    add_test(NAME map-view COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-map-test>)
     set_tests_properties(map-view PROPERTIES TIMEOUT 600)
 
     add_executable(osmlin-download-test tests/offline-maps/MapDownloadsTest.cpp
         src/offline-maps/MapCatalog.cpp src/offline-maps/MapDownloads.cpp src/offline-maps/LiveUpdateSchedule.cpp)
     target_include_directories(osmlin-download-test PRIVATE src tests)
     target_link_libraries(osmlin-download-test PRIVATE
-        Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network LibArchive::LibArchive OsmAndCore_shared
+        Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Sql LibArchive::LibArchive OsmAndCore_shared
     )
     add_test(NAME map-downloads COMMAND osmlin-download-test)
+    add_executable(osmlin-recorded-voice-test tests/routing/RecordedVoiceTest.cpp
+        src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h)
+    target_include_directories(osmlin-recorded-voice-test PRIVATE src tests)
+    target_link_libraries(osmlin-recorded-voice-test PRIVATE Qt6::Qml Qt6::Test Qt6::Multimedia LibArchive::LibArchive)
+    target_compile_definitions(osmlin-recorded-voice-test PRIVATE
+        OSMLIN_VOICE_TEST_OGG="${CMAKE_CURRENT_SOURCE_DIR}/direction-sounds/inclination_left.ogg")
+    add_test(NAME recorded-voice COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test-audio-headless.sh"
+        "${CMAKE_BINARY_DIR}" --executable $<TARGET_FILE:osmlin-recorded-voice-test>)
+    set_tests_properties(recorded-voice PROPERTIES LABELS "audio;feature:routing")
     add_executable(osmlin-live-schedule-test tests/offline-maps/LiveUpdateScheduleTest.cpp src/offline-maps/LiveUpdateSchedule.cpp)
     target_include_directories(osmlin-live-schedule-test PRIVATE src)
     target_link_libraries(osmlin-live-schedule-test PRIVATE Qt6::Test)
