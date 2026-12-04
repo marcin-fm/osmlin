@@ -2325,6 +2325,9 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
             if (candidate < distance) {
                 nearest = i;
                 distance = candidate;
+            } else if (candidate > 25 && distance < 25) {
+                // Android keeps the first nearby pass on looping routes.
+                break;
             }
         }
         route.stopIndices.append(nearest);
