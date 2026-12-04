@@ -35,10 +35,13 @@ repository variable `FLATPAK_PUBLISH` to `true`. Keep the same signing key
 across releases so existing installations continue to trust updates. If the
 environment restricts deployment branches, allow `phase2.5/flatpak`.
 
-Publishing runs on pushes to `phase2.5/flatpak` after both architecture smoke
-tests pass. Each deployment includes the newest build for both architectures,
-signed repository metadata, and AppStream catalogs for software centers. The
-`.flatpakref` and `.flatpakrepo` links stay the same between deployments.
+Pushes and pull requests do not start Flatpak builds. To publish an update,
+open **Actions → Flatpak → Run workflow** and select `phase2.5/flatpak`.
+GitHub shows this button once the workflow is on the default branch. The
+publishing job runs only on `phase2.5/flatpak` and only after both architecture
+smoke tests pass. Each deployment includes both builds, signed repository
+metadata, and AppStream catalogs for software centers. The `.flatpakref` and
+`.flatpakrepo` links stay the same between deployments.
 
 ## Install a standalone CI bundle for testing
 
