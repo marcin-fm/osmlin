@@ -149,7 +149,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Show distance and arrival time or time remaining to the next intermediate destination.
     - [ ] Add map-center altitude, relative and magnetic bearing, and maximum-speed widgets.
     - [x] Show the maximum speed of the current trip recording.
-    - [ ] Add trip-recording ascent, descent, slope, average speed, and moving-time widgets, and maximum-speed slope modes.
+    - [x] Show the trip-average speed of the current recording.
+    - [ ] Add trip-recording ascent, descent, slope, and moving-time widgets, and speed slope modes.
   - [x] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [x] Add remaining map style, orientation and layer actions.

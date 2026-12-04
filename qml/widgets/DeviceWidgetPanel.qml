@@ -84,6 +84,8 @@ ColumnLayout {
             return recorder ? recordingDuration(recorder.duration) : "—"
         case "trip_recording_max_speed":
             return recorder ? UnitFormatter.speed(recorder.maximumSpeed, profiles.speedUnit, false) : "—"
+        case "trip_recording_avg_speed":
+            return recorder ? UnitFormatter.speed(recorder.tripAverageSpeed, profiles.speedUnit, false) : "—"
         case "fps":
             return Number(mapView.framesPerSecond).toLocaleString(Qt.locale(), "f", 1)
         case "memory": {
