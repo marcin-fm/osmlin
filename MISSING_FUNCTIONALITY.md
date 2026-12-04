@@ -356,6 +356,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Provide date pickers for imagery filters.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
+    - [x] Report failed items when deleting multiple media notes, even if later deletions succeed.
     - [x] Collapse and expand groups by media type.
     - [x] Toggle between selecting and deselecting all media notes in selection mode.
     - [x] Browse previous and next media notes from the detail view.

@@ -18,6 +18,7 @@ Kirigami.ScrollablePage {
     property string noteId: ""
     property bool selecting: false
     property var selectedIds: []
+    property string selectionDeleteError: ""
     property var collapsedGroups: []
     readonly property bool grouped: mediaNotes.grouped
     readonly property bool gridPortrait: height >= width
@@ -192,11 +193,15 @@ Kirigami.ScrollablePage {
                 text: qsTr("Delete")
                 onClicked: {
                     const failed = []
+                    const errors = []
                     for (const id of page.selectedIds) {
-                        if (!page.mediaNotes.removeNote(id))
+                        if (!page.mediaNotes.removeNote(id)) {
                             failed.push(id)
+                            errors.push(qsTr("%1: %2").arg(id).arg(page.mediaNotes.error))
+                        }
                     }
                     page.selectedIds = failed
+                    page.selectionDeleteError = errors.join("\n")
                     if (!failed.length)
                         page.selecting = false
                     deleteSelectionDialog.close()
@@ -345,10 +350,14 @@ Kirigami.ScrollablePage {
         spacing: Kirigami.Units.largeSpacing
 
         Kirigami.InlineMessage {
+            objectName: "mediaNotesError"
             Layout.fillWidth: true
             type: Kirigami.MessageType.Error
             visible: text.length > 0
-            text: page.mediaNotes.error
+            text: page.selectionDeleteError && page.mediaNotes.error
+                  && !page.selectionDeleteError.endsWith(page.mediaNotes.error)
+                ? page.selectionDeleteError + "\n" + page.mediaNotes.error
+                : page.selectionDeleteError || page.mediaNotes.error
         }
 
         ColumnLayout {
@@ -615,6 +624,7 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         page.selecting = !page.selecting
                         page.selectedIds = []
+                        page.selectionDeleteError = ""
                     }
                 }
                 QQC.Button {
@@ -631,6 +641,7 @@ Kirigami.ScrollablePage {
                     enabled: page.selectedIds.length > 0
                     text: qsTr("Share by email…")
                     onClicked: {
+                        page.selectionDeleteError = ""
                         if (page.mediaNotes.shareNotes(page.selectedIds)) {
                             page.selectedIds = []
                             page.selecting = false

@@ -354,6 +354,7 @@ private slots:
     void showsDepthContoursWithTouch();
     void showsRouteLayersWithTouch();
     void opensMediaNotePinWithTouch();
+    void reportsPartialMediaDeletionWithTouch();
     void showsOfflineWeatherWithTouch();
     void switchesPrimaryMapSourceWithTouch();
     void opensLocalRasterSources();
