@@ -361,11 +361,13 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Ignore invalid contributor suggestions when choosing a valid exact or fallback match.
     - [x] Keep Panoramax filters unchanged and prompt for a resolved contributor when lookup fails.
     - [x] Retain and apply long Panoramax contributor display names without truncation.
+    - [x] Explain when a Panoramax contributor search exceeds the supported query length.
     - [x] Provide date pickers for imagery filters.
     - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
     - [x] Apply Mapillary picture date filters in the local time zone.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
+    - [x] Center the tapped photo point when double-tap zooming, within image bounds.
     - [x] Double-tap a photo preview to toggle between minimum and maximum zoom.
     - [x] Pan a zoomed photo within its bounds and reset its position when changing notes.
     - [x] Pinch to zoom a photo preview and reset zoom when changing notes.

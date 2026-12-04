@@ -208,8 +208,13 @@ void StreetImageryLayer::lookupContributor(const QString &name)
 {
     cancelContributorLookup();
     const QString queryText = name.trimmed();
-    if (m_provider != PanoramaxProvider || queryText.isEmpty() || queryText.size() > 128)
+    if (m_provider != PanoramaxProvider || queryText.isEmpty())
         return;
+    if (queryText.size() > 128) {
+        m_contributorLookupError = tr("Contributor search must be 128 characters or fewer. Your current filters are unchanged.");
+        emit contributorLookupChanged();
+        return;
+    }
     QUrl url = m_contributorEndpoint;
     QUrlQuery query(url);
     query.addQueryItem(QStringLiteral("q"), queryText);

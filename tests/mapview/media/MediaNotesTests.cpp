@@ -826,12 +826,18 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
     QTRY_COMPARE(photo->property("status").toInt(), 1);
+    const QPoint offCenter = center + QPoint(0, 60);
+    const QPointF tappedImagePoint = photo->mapFromScene(offCenter);
     for (int i = 0; i < 2; ++i) {
-        QTest::touchEvent(window, touch).press(0, center, window);
-        QTest::touchEvent(window, touch).release(0, center, window);
+        QTest::touchEvent(window, touch).press(0, offCenter, window);
+        QTest::touchEvent(window, touch).release(0, offCenter, window);
         QTest::qWait(80);
     }
     QTRY_COMPARE(photo->property("scale").toReal(), 3.0);
+    QTRY_VERIFY(viewport->property("panY").toReal() < 0);
+    QVERIFY(viewport->property("panY").toReal() >= -viewport->property("maxPanY").toReal());
+    const QPointF focusedPoint = photo->mapToScene(tappedImagePoint);
+    QVERIFY2(QLineF(focusedPoint, center).length() < 3.0, "Tapped image point should be centered when not clamped");
     saveScreenshot(window, QStringLiteral("phone-media-photo-double-tap.png"));
     QTest::qWait(400);
     for (int i = 0; i < 2; ++i) {
@@ -840,6 +846,7 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
         QTest::qWait(80);
     }
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
+    QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
 }
 
 void MapViewTest::reportsPhotoLibraryFailuresWithTouch()

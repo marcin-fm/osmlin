@@ -493,7 +493,19 @@ Kirigami.ScrollablePage {
                 }
                 TapHandler {
                     enabled: photoPreview.status === Image.Ready
-                    onDoubleTapped: photoViewport.zoom = photoViewport.zoom === 1 ? 3 : 1
+                    onDoubleTapped: function(point) {
+                        if (photoViewport.zoom !== 1) {
+                            photoViewport.zoom = 1
+                            return
+                        }
+                        const ratio = 3 / photoViewport.zoom
+                        const x = (photoViewport.width / 2 - point.position.x + photoViewport.panX) * ratio
+                        const y = (photoViewport.height / 2 - point.position.y + photoViewport.panY) * ratio
+                        photoViewport.zoom = 3
+                        photoViewport.panX = x
+                        photoViewport.panY = y
+                        photoViewport.clampPan()
+                    }
                 }
                 DragHandler {
                     target: null
