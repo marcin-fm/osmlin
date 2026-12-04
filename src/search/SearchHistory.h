@@ -72,4 +72,5 @@ private:
     QString m_error;
     bool m_enabled;
     bool m_loadFailed = false;
+    bool m_saving = false;
 };

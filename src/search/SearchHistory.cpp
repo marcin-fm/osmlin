@@ -10,6 +10,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QRegularExpression>
+#include <QScopedValueRollback>
 
 #include <algorithm>
 #include <cmath>
@@ -361,8 +362,9 @@ QByteArray SearchHistory::serialize(const QList<Entry> &entries)
 
 bool SearchHistory::save(QList<Entry> entries)
 {
-    if (m_loadFailed)
+    if (m_loadFailed || m_saving)
         return false;
+    QScopedValueRollback saving(m_saving, true);
     if (!QDir().mkpath(QFileInfo(m_path).absolutePath()))
         return fail(tr("Could not create the search history directory."));
 
