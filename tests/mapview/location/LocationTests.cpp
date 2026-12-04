@@ -102,7 +102,7 @@ void MapViewTest::followsLocationWithTouch()
     QTRY_VERIFY(QLineF(map->center(), second).length() < 0.00001);
     emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
     QVERIFY(!location.following());
-    QVERIFY(!location.message().isEmpty());
+    QCOMPARE(location.message(), QStringLiteral("Location access is unavailable. Check location permissions and services."));
 }
 
 void MapViewTest::filtersSpeedsForAutoZoom()
