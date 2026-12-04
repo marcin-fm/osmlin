@@ -31,7 +31,7 @@ Kirigami.Dialog {
         title: qsTr("Import OsmAnd backup")
         nameFilters: [qsTr("OsmAnd backup (*.osf *.osf.zip)")]
         onAccepted: dialog.backup.importSelected(selectedFile, favorites.checked, tracks.checked,
-                                                smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked)
+                                                smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked, roads.checked)
     }
 
     FileDialog {
@@ -42,7 +42,7 @@ Kirigami.Dialog {
         defaultSuffix: "osf"
         nameFilters: [qsTr("OsmAnd backup (*.osf)")]
         onAccepted: dialog.backup.exportSelected(selectedFile, favorites.checked, tracks.checked,
-                                                 smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked)
+                                                 smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked, roads.checked)
     }
 
     ColumnLayout {
@@ -81,6 +81,18 @@ Kirigami.Dialog {
             checked: true
         }
         QQC.CheckBox {
+            id: roads
+            objectName: "backupAvoidedRoads"
+            visible: dialog.backup?.supportsAvoidedRoads ?? false
+            text: qsTr("Avoided roads")
+        }
+        QQC.Label {
+            Layout.fillWidth: true
+            visible: roads.checked
+            text: qsTr("Restore avoided roads separately from other categories. Unsupported profiles and directional restrictions are skipped.")
+            wrapMode: Text.Wrap
+        }
+        QQC.CheckBox {
             id: history
             objectName: "backupSearchHistory"
             visible: dialog.backup?.supportsSearchHistory ?? false
@@ -110,12 +122,12 @@ Kirigami.Dialog {
             objectName: "importPlaceBackup"
             text: dialog.importingExternal ? qsTr("Import backup") : qsTr("Import backup…")
             icon.name: "document-open"
-            enabled: favorites.checked || tracks.checked || smartFolders.checked || profile.checked || history.checked || styles.checked || maps.checked
+            enabled: favorites.checked || tracks.checked || smartFolders.checked || profile.checked || history.checked || styles.checked || maps.checked || roads.checked
             onClicked: {
                 if (!dialog.importingExternal) {
                     importPicker.open()
                 } else if (dialog.backup.importSelected(dialog.externalFile, favorites.checked, tracks.checked,
-                                                        smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked)) {
+                                                        smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked, roads.checked)) {
                     dialog.externalFile = ""
                     dialog.externalName = ""
                 }
@@ -128,7 +140,7 @@ Kirigami.Dialog {
             visible: !dialog.importingExternal
             text: qsTr("Export backup…")
             icon.name: "document-save"
-            enabled: favorites.checked || tracks.checked || smartFolders.checked || profile.checked || history.checked || styles.checked || maps.checked
+            enabled: favorites.checked || tracks.checked || smartFolders.checked || profile.checked || history.checked || styles.checked || maps.checked || roads.checked
             onClicked: exportPicker.open()
         }
 

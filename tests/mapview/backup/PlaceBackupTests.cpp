@@ -9,6 +9,7 @@
 #include "search/SearchHistory.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "backup/OsfArchive.h"
+#include "routing/RoutePlanner.h"
 
 #include <QByteArray>
 #include <QBuffer>
@@ -39,6 +40,65 @@ const auto androidBackupManifest = QByteArrayLiteral(R"({"version":3,"items":[
 const auto androidFavoriteGpx = QByteArrayLiteral(
     "<gpx version=\"1.1\"><wpt lat=\"56.93\" lon=\"24.15\">"
     "<name>Bridge</name><type>Walks</type></wpt></gpx>");
+}
+
+void MapViewTest::roundTripsAvoidedRoadsBackup()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    const auto source = directory.filePath("android.osf");
+    const auto manifest = R"({"version":3,"items":[{"type":"AVOID_ROADS","file":"avoid_roads.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})";
+    const auto roads = R"({"items":[{"latitude":56.9,"longitude":24.1,"roadId":123,"name":"A","appModeKey":"car"},{"latitude":57.1,"longitude":24.3,"roadId":456,"name":"B","appModeKey":"bicycle"},{"latitude":1,"longitude":2,"roadId":789,"name":"C","appModeKey":"custom"},{"latitude":1,"longitude":2,"roadId":790,"name":"D","appModeKey":"car","direction":1.5}]})";
+    QVERIFY(writeFile(source, archiveBytes({{"items.json", manifest}, {"avoid_roads.json", roads}, {"favorites.gpx", androidFavoriteGpx}})));
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    backup.setRoutePlanner(&planner);
+    QVERIFY2(backup.importSelected(QUrl::fromLocalFile(source), false, false, false, false, false, false, false, true), qPrintable(backup.error()));
+    QVERIFY(backup.result().contains("custom"));
+    QVERIFY(backup.result().contains("directional"));
+    QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
+    QCOMPARE(favorites.rowCount(), 0);
+    QSettings reopenedSettings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    RoutePlanner reopened;
+    reopened.setSettings(reopenedSettings);
+    QCOMPARE(reopened.avoidedRoadsForBackup().size(), 2);
+    const auto output = directory.filePath("export.osf");
+    QVERIFY2(backup.exportSelected(QUrl::fromLocalFile(output), false, false, false, false, false, false, false, true), qPrintable(backup.error()));
+    const auto exported = OsfArchive::readManifest(output).value("items").toArray();
+    QCOMPARE(exported.size(), 1);
+    QCOMPARE(exported.at(0).toObject().value("type").toString(), QStringLiteral("AVOID_ROADS"));
+    auto zip = OsfArchive::openZip(output);
+    QVERIFY(zip);
+    archive_entry *header = nullptr;
+    QByteArray payload;
+    while (archive_read_next_header(zip.get(), &header) == ARCHIVE_OK) {
+        if (OsfArchive::zipEntryPath(header) != QStringLiteral("avoid_roads.json"))
+            continue;
+        QBuffer buffer(&payload);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(OsfArchive::extract(zip.get(), buffer, 1024 * 1024));
+    }
+    const auto exportedRoads = QJsonDocument::fromJson(payload).object().value("items").toArray();
+    QCOMPARE(exportedRoads.size(), 2);
+    QSet<QString> modes;
+    for (const auto &road : exportedRoads)
+        modes.insert(road.toObject().value("appModeKey").toString());
+    QCOMPARE(modes, (QSet<QString>{QStringLiteral("car"), QStringLiteral("bicycle")}));
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(output), false, false, false, false, false, false, false, true));
+    QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
+    const auto malformed = directory.filePath("bad.osf");
+    QVERIFY(writeFile(malformed, archiveBytes({{"items.json", manifest}, {"avoid_roads.json", R"({"items":[{"latitude":1,"longitude":2,"roadId":1000,"name":"valid","appModeKey":"car"},{"latitude":999,"longitude":2,"roadId":1,"name":"bad","appModeKey":"car"}]})"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(malformed), false, false, false, false, false, false, false, true));
+    QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
+    QVERIFY(!backup.importSelected(QUrl::fromLocalFile(source), true, false, false, false, false, false, false, true));
+    QCOMPARE(favorites.rowCount(), 0);
+    QVERIFY2(backup.importSelected(QUrl::fromLocalFile(source), true, false, false), qPrintable(backup.error()));
+    QCOMPARE(favorites.rowCount(), 1);
+    QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
 }
 
 void MapViewTest::preservesBackupMetadata()

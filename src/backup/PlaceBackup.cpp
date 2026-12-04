@@ -9,6 +9,7 @@
 #include "offline-maps/MapCatalog.h"
 #include "OsfArchive.h"
 #include "search/SearchHistory.h"
+#include "routing/RoutePlanner.h"
 #include "tracks/Tracks.h"
 
 #include <OsmAndCore/GpxDocument.h>
@@ -54,7 +55,7 @@ QString favoriteGroupFilename(const QString &group)
 }
 
 struct BackupEntry {
-    enum Kind { Favorite, Track, GlobalSettings, SearchHistory, Style, Map };
+    enum Kind { Favorite, Track, GlobalSettings, SearchHistory, Style, Map, AvoidRoads };
     Kind kind;
     QString path;
     QString stagedPath;
@@ -147,7 +148,7 @@ bool stageEntries(const QString &path, const QTemporaryDir &staging, QList<Backu
         const auto size = archive_entry_size(header);
         auto &entry = entries[index.value()];
         const auto limit = entry.kind == BackupEntry::Map ? maxBackupBytes : entry.kind == BackupEntry::Style ? MapStyles::maxStyleBytes
-            : (entry.kind == BackupEntry::GlobalSettings || entry.kind == BackupEntry::SearchHistory)
+            : (entry.kind == BackupEntry::GlobalSettings || entry.kind == BackupEntry::SearchHistory || entry.kind == BackupEntry::AvoidRoads)
             ? maxManifestBytes : maxGpxBytes;
         if (!regularFile(header) || extracted.contains(name) || size <= 0
             || size > limit || size > remaining)
@@ -358,27 +359,27 @@ bool PlaceBackup::exportArchive(const QUrl &destination)
     return exportSelected(destination, true, true, true);
 }
 
-bool PlaceBackup::exportSelected(const QUrl &destination, bool favorites, bool tracks, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps)
+bool PlaceBackup::exportSelected(const QUrl &destination, bool favorites, bool tracks, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps, bool avoidedRoads)
 {
     QStringList files;
     if (tracks) {
         for (int row = 0; row < m_tracks.rowCount(); ++row)
             files.append(m_tracks.fileName(row));
     }
-    if (!favorites && !tracks && !smartFolders && !profile && !searchHistory && !styles && !maps)
+    if (!favorites && !tracks && !smartFolders && !profile && !searchHistory && !styles && !maps && !avoidedRoads)
         return finish(tr("Select at least one category."));
-    return writeArchive(files, favorites, smartFolders, profile, searchHistory, styles, maps, destination);
+    return writeArchive(files, favorites, smartFolders, profile, searchHistory, styles, maps, avoidedRoads, destination);
 }
 
 bool PlaceBackup::exportTracks(const QStringList &files, const QUrl &destination)
 {
     if (files.isEmpty())
         return finish(tr("Select tracks to export."));
-    return writeArchive(files, false, false, false, false, false, false, destination);
+    return writeArchive(files, false, false, false, false, false, false, false, destination);
 }
 
 bool PlaceBackup::writeArchive(const QStringList &files, bool favorites, bool includeSmartFolders,
-                               bool includeProfile, bool includeSearchHistory, bool includeStyles, bool includeMaps, const QUrl &destination)
+                               bool includeProfile, bool includeSearchHistory, bool includeStyles, bool includeMaps, bool includeAvoidedRoads, const QUrl &destination)
 {
     if (!destination.isLocalFile() || !destination.fileName().endsWith(QStringLiteral(".osf"), Qt::CaseInsensitive))
         return finish(tr("Choose a local .osf backup file."));
@@ -392,6 +393,22 @@ bool PlaceBackup::writeArchive(const QStringList &files, bool favorites, bool in
     if (!readMetadata(m_metadataFile, metadata))
         return finish(tr("Could not read preserved backup metadata."));
     QSet<QString> mapPaths;
+    if (includeAvoidedRoads) {
+        if (!m_routePlanner)
+            return finish(tr("Avoided roads are not available."));
+        const auto roads = m_routePlanner->avoidedRoadsForBackup();
+        if (!roads.isEmpty()) {
+            const auto data = QJsonDocument(QJsonObject{{"items", roads}}).toJson();
+            if (data.size() > maxManifestBytes)
+                return finish(tr("Avoided roads exceed the supported backup size."));
+            const auto name = QStringLiteral("avoid_roads.json");
+            QFile output(staging.filePath(name));
+            if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.flush())
+                return finish(tr("Could not prepare avoided roads."));
+            items.append(QJsonObject{{"type", QStringLiteral("AVOID_ROADS")}, {"file", name}});
+            paths.append(name);
+        }
+    }
     if (includeMaps) {
         if (m_mapDirectory.isEmpty() || QFileInfo(m_mapDirectory).isSymLink())
             return finish(tr("Offline maps are not available."));
@@ -616,9 +633,9 @@ bool PlaceBackup::isImportFileName(const QString &name)
 }
 
 bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool includeTracks,
-                                 bool includeSmartFolders, bool includeProfiles, bool includeSearchHistory, bool includeStyles, bool includeMaps)
+                                 bool includeSmartFolders, bool includeProfiles, bool includeSearchHistory, bool includeStyles, bool includeMaps, bool includeAvoidedRoads)
 {
-    if (!includeFavorites && !includeTracks && !includeSmartFolders && !includeProfiles && !includeSearchHistory && !includeStyles && !includeMaps)
+    if (!includeFavorites && !includeTracks && !includeSmartFolders && !includeProfiles && !includeSearchHistory && !includeStyles && !includeMaps && !includeAvoidedRoads)
         return finish(tr("Select at least one category."));
     if (!source.isLocalFile() || !isImportFileName(source.fileName()))
         return finish(tr("Choose a local .osf or .osf.zip backup file."));
@@ -653,6 +670,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
     QSet<QString> names;
     QSet<QString> unsupported;
     bool foundHistory = false;
+    bool foundRoads = false;
     for (const auto &item : items) {
         const auto data = item.toObject();
         const auto type = data.value(QStringLiteral("type")).toString();
@@ -661,18 +679,19 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
         const bool favorite = type == favoritesType;
         const bool settings = type == QStringLiteral("GLOBAL") && name == generalSettings;
         const bool history = type == QStringLiteral("SEARCH_HISTORY");
+        const bool roads = type == QStringLiteral("AVOID_ROADS");
         const bool style = type == QStringLiteral("FILE") && subtype == QStringLiteral("rendering_style");
         const bool map = type == QStringLiteral("FILE") && (subtype == u"obf_map" || subtype == u"road_map"
             || subtype == u"wiki_map" || subtype == u"srtm_map" || subtype == u"nautical_depth" || subtype == u"travel");
         const bool track = type == QStringLiteral("GPX") || (type == QStringLiteral("FILE")
             && (subtype == QStringLiteral("gpx") || (subtype.isEmpty() && name.startsWith(tracksPrefix))));
-        if (!favorite && !track && !settings && !history && !style && !map) {
+        if (!favorite && !track && !settings && !history && !style && !map && !roads) {
             if (!type.isEmpty() && type != QStringLiteral("PROFILE"))
                 unsupported.insert(type);
             continue;
         }
         if ((favorite && !includeFavorites) || (track && !includeTracks) || (settings && !includeSmartFolders)
-            || (history && !includeSearchHistory) || (style && !includeStyles) || (map && !includeMaps))
+            || (history && !includeSearchHistory) || (style && !includeStyles) || (map && !includeMaps) || (roads && !includeAvoidedRoads))
             continue;
         if (name.isEmpty() || ((favorite || track) && !name.endsWith(QStringLiteral(".gpx"), Qt::CaseInsensitive))
             || (style && (!name.startsWith(QStringLiteral("rendering/"))
@@ -682,6 +701,8 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             return finish(tr("The backup contains an invalid or repeated entry."));
         if (history && std::exchange(foundHistory, true))
             return finish(tr("The backup contains repeated search history."));
+        if (roads && std::exchange(foundRoads, true))
+            return finish(tr("The backup contains repeated avoided roads."));
         names.insert(name);
         if (track) {
             static const QSet<QString> supportedFields{QStringLiteral("type"), QStringLiteral("file"),
@@ -698,7 +719,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
                     && !Tracks::isValidWidth(data.value(QStringLiteral("width")).toString())))
                 unsupported.insert(tr("track appearance"));
         }
-        const auto kind = settings ? BackupEntry::GlobalSettings : history ? BackupEntry::SearchHistory : style ? BackupEntry::Style : map ? BackupEntry::Map : favorite ? BackupEntry::Favorite : BackupEntry::Track;
+        const auto kind = roads ? BackupEntry::AvoidRoads : settings ? BackupEntry::GlobalSettings : history ? BackupEntry::SearchHistory : style ? BackupEntry::Style : map ? BackupEntry::Map : favorite ? BackupEntry::Favorite : BackupEntry::Track;
         entries.append({kind, name, {}, data.value(QStringLiteral("color")).toString(),
                         data.value(QStringLiteral("width")).toString(), data});
     }
@@ -714,6 +735,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
     QList<BackupEntry> maps;
     SmartTrackFolders::Folders smart;
     QJsonArray history;
+    QJsonArray roads;
     QJsonObject preservedGlobal;
     for (const auto &entry : std::as_const(entries)) {
         if (entry.kind == BackupEntry::GlobalSettings) {
@@ -742,6 +764,14 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             if (!folders.isArray() || !decoded)
                 return finish(tr("The backup contains invalid smart folder settings."));
             smart = *decoded;
+        } else if (entry.kind == BackupEntry::AvoidRoads) {
+            QFile file(entry.stagedPath);
+            if (!m_routePlanner || !file.open(QIODevice::ReadOnly))
+                return finish(tr("Avoided roads are not available."));
+            const auto document = QJsonDocument::fromJson(file.readAll());
+            if (!document.isObject() || !document.object().value("items").isArray())
+                return finish(tr("The backup contains invalid avoided roads."));
+            roads = document.object().value("items").toArray();
         } else if (entry.kind == BackupEntry::SearchHistory) {
             QFile file(entry.stagedPath);
             if (!m_searchHistory || !m_searchHistory->available() || !file.open(QIODevice::ReadOnly))
@@ -769,8 +799,21 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             tracks.append(entry);
         }
     }
-    if (favorites.isEmpty() && tracks.isEmpty() && smart.isEmpty() && profiles.isEmpty() && history.isEmpty() && styles.isEmpty() && maps.isEmpty() && (m_metadataFile.isEmpty() || preservedGlobal.isEmpty()))
+    if (favorites.isEmpty() && tracks.isEmpty() && smart.isEmpty() && profiles.isEmpty() && history.isEmpty() && styles.isEmpty() && maps.isEmpty() && roads.isEmpty() && (m_metadataFile.isEmpty() || preservedGlobal.isEmpty()))
         return finish(tr("This backup has no supported items in the selected categories."));
+    if (!roads.isEmpty()) {
+        if (!favorites.isEmpty() || !tracks.isEmpty() || !smart.isEmpty() || !profiles.isEmpty() || !history.isEmpty() || !styles.isEmpty() || !maps.isEmpty() || !preservedGlobal.isEmpty())
+            return finish(tr("Restore avoided roads separately from other categories to protect existing data."));
+        QString error;
+        QStringList skipped;
+        if (!m_routePlanner->restoreAvoidedRoads(roads, skipped, error))
+            return finish(error);
+        for (const auto &item : std::as_const(unsupported))
+            skipped.append(item);
+        skipped.removeDuplicates();
+        skipped.sort();
+        return finish({}, skipped.isEmpty() ? tr("Backup imported.") : tr("Backup imported. Unsupported items were not restored: %1.").arg(skipped.join(QStringLiteral(", "))));
+    }
 
     QJsonObject metadata;
     if (!readMetadata(m_metadataFile, metadata))

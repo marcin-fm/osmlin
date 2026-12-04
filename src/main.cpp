@@ -577,6 +577,7 @@ int main(int argc, char **argv)
                 routePlaces.setPlanner(planner);
                 routePlaces.setSearch(map->search());
                 planner->setSettings(settings);
+                placeBackup.setRoutePlanner(planner);
                 navigationInfo.setRoutePlanner(planner);
                 QObject::connect(&location, &MapLocation::deviceFixProcessed, map,
                                  [&, planner](const QGeoPositionInfo &fix, bool displayed) {

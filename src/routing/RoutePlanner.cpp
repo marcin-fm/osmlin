@@ -8,6 +8,8 @@
 #include "tracks/Tracks.h"
 
 #include <QLocale>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QPdfWriter>
 #include <QSaveFile>
 #include <QSet>
@@ -803,6 +805,97 @@ void RoutePlanner::saveAvoidedRoads()
     emit avoidedRoadsChanged();
     if (m_state == Ready || m_state == Failed || m_state == Calculating)
         calculate();
+}
+
+QJsonArray RoutePlanner::avoidedRoadsForBackup() const
+{
+    QJsonArray result;
+    for (auto it = m_routingOptions.cbegin(); it != m_routingOptions.cend(); ++it) {
+        for (const auto &road : it->avoidedRoads)
+            result.append(QJsonObject{{"latitude", road.location.y()}, {"longitude", road.location.x()},
+                                      {"name", road.name}, {"appModeKey", it.key()}, {"roadId", road.id}});
+    }
+    return result;
+}
+
+bool RoutePlanner::restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error)
+{
+    if (!m_settings || m_guiding) {
+        error = tr("Avoided roads cannot be restored while navigation is active or settings are unavailable.");
+        return false;
+    }
+    QMap<QString, QList<RouteProvider::Road>> additions;
+    QMap<QString, QVariant> originals;
+    QSet<QString> absent;
+    QSet<QString> seen;
+    for (const auto &value : items) {
+        const auto row = value.toObject();
+        const auto lat = row.value("latitude"), lon = row.value("longitude"), idValue = row.value("roadId");
+        const auto mode = row.value("appModeKey"), name = row.value("name"), direction = row.value("direction");
+        const auto id = idValue.toInteger(std::numeric_limits<qint64>::min());
+        if (!value.isObject() || !lat.isDouble() || !lon.isDouble() || !idValue.isDouble()
+            || id == std::numeric_limits<qint64>::min() || idValue.toDouble() != double(id)
+            || !mode.isString() || mode.toString().isEmpty() || !name.isString()
+            || (!direction.isUndefined() && !direction.isDouble())
+            || !QGeoCoordinate(lat.toDouble(), lon.toDouble()).isValid()) {
+            error = tr("The backup contains an invalid avoided road.");
+            return false;
+        }
+        const auto profile = mode.toString();
+        if (!RouteProvider::usesOfflineRouter(profile) || profile.contains(u'/')) {
+            unsupported.append(tr("avoided roads profile: %1").arg(profile));
+            continue;
+        }
+        if (!direction.isUndefined()) {
+            unsupported.append(tr("directional avoided roads"));
+            continue;
+        }
+        static const QSet<QString> supportedFields{QStringLiteral("latitude"), QStringLiteral("longitude"),
+            QStringLiteral("roadId"), QStringLiteral("name"), QStringLiteral("appModeKey"), QStringLiteral("direction")};
+        for (auto field = row.constBegin(); field != row.constEnd(); ++field) {
+            if (!supportedFields.contains(field.key()))
+                unsupported.append(tr("avoided roads field: %1").arg(field.key()));
+        }
+        const auto key = profile + u':' + QString::number(id);
+        const auto existing = m_routingOptions.value(profile).avoidedRoads;
+        if (seen.contains(key) || std::any_of(existing.cbegin(), existing.cend(), [id](const auto &road) { return road.id == id; })) {
+            error = tr("The backup contains an avoided road that conflicts with an existing road.");
+            return false;
+        }
+        seen.insert(key);
+        additions[profile].append({id, QPointF(lon.toDouble(), lat.toDouble()), name.toString()});
+    }
+    for (auto it = additions.cbegin(); it != additions.cend(); ++it) {
+        auto roads = m_routingOptions.value(it.key()).avoidedRoads;
+        roads.append(it.value());
+        QVariantList rows;
+        for (const auto &road : std::as_const(roads))
+            rows.append(QVariantMap{{"id", road.id}, {"location", road.location}, {"name", road.name}});
+        const auto key = QStringLiteral("routing/avoidedRoads/") + it.key();
+        if (m_settings->contains(key))
+            originals.insert(key, m_settings->value(key));
+        else
+            absent.insert(key);
+        m_settings->setValue(key, rows);
+    }
+    m_settings->sync();
+    if (m_settings->status() != QSettings::NoError) {
+        for (auto it = originals.cbegin(); it != originals.cend(); ++it)
+            m_settings->setValue(it.key(), it.value());
+        for (const auto &key : std::as_const(absent))
+            m_settings->remove(key);
+        m_settings->sync();
+        error = tr("Could not save avoided roads; restart and check the settings.");
+        return false;
+    }
+    for (auto it = additions.cbegin(); it != additions.cend(); ++it)
+        m_routingOptions[it.key()].avoidedRoads.append(it.value());
+    if (!additions.isEmpty()) {
+        emit avoidedRoadsChanged();
+        if (m_state == Ready || m_state == Failed || m_state == Calculating)
+            calculate();
+    }
+    return true;
 }
 
 void RoutePlanner::setRoutingSwitch(const QString &id, bool enabled)
