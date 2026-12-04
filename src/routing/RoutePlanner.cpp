@@ -465,7 +465,7 @@ QString RoutePlanner::onlineRoutingUrl() const
 
 void RoutePlanner::setOnlineRoutingUrl(const QString &url)
 {
-    if (m_guiding || !m_settings || url == onlineRoutingUrl())
+    if (m_guiding || m_guidancePaused || !m_settings || url == onlineRoutingUrl())
         return;
     m_settings->setValue(onlineSetting(m_settings, routingProvider(), QStringLiteral("Url"), m_profile), url.trimmed());
     emit routingOptionsChanged();
@@ -488,7 +488,7 @@ void RoutePlanner::setOnlineRoutingVehicle(const QString &vehicle)
         : provider == QLatin1String("graphhopper")
             ? QStringList{"car", "bike", "foot", "hike", "mtb", "racingbike", "scooter", "truck", "small_truck"}
             : QStringList{"car", "bike", "foot"};
-    if (m_guiding || !m_settings || !vehicles.contains(vehicle) || vehicle == onlineRoutingVehicle())
+    if (m_guiding || m_guidancePaused || !m_settings || !vehicles.contains(vehicle) || vehicle == onlineRoutingVehicle())
         return;
     m_settings->setValue(onlineSetting(m_settings, provider, QStringLiteral("Vehicle"), m_profile), vehicle);
     emit routingOptionsChanged();
