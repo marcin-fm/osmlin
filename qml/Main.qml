@@ -4685,20 +4685,45 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 Layout.preferredWidth: 48
                 Layout.preferredHeight: 48
                 font.pixelSize: 24
-                background: Rectangle { color: "white"; radius: 4 }
+                background: Rectangle { color: map.nightColors ? "#cc222222" : "white"; radius: 4 }
                 onClicked: root.globalDrawer.open()
             }
-            Repeater {
-                model: page.actions
-                delegate: QQC.ToolButton {
-                    required property var modelData
-                    objectName: "compactAction-" + modelData.objectName
-                    action: modelData
-                    display: QQC.AbstractButton.IconOnly
-                    Accessible.name: modelData.text
-                    Layout.preferredWidth: 48
-                    Layout.preferredHeight: 48
-                    background: Rectangle { color: "white"; radius: 4 }
+            QQC.ToolButton {
+                objectName: "compactAction-" + routeAction.objectName
+                action: routeAction
+                display: QQC.AbstractButton.IconOnly
+                Accessible.name: routeAction.text
+                Layout.preferredWidth: 48
+                Layout.preferredHeight: 48
+                background: Rectangle { color: map.nightColors ? "#cc222222" : "white"; radius: 4 }
+            }
+        }
+
+        RowLayout {
+            objectName: "compactMapTopActions"
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.largeSpacing
+            visible: page.compactMapChrome && root.pageStack.layers.depth === 1
+            z: 40
+            MapHudButton {
+                objectName: "compactConfigureMap"
+                Accessible.name: qsTr("Configure map")
+                onClicked: configureMapAction.trigger()
+                contentItem: Kirigami.Icon {
+                    source: root.globalDrawer.titleIcon
+                    isMask: true
+                    color: root.globalDrawer.header.activeProfile?.color ?? "#237bff"
+                }
+            }
+            MapHudButton {
+                objectName: "compactAction-searchAction"
+                Accessible.name: qsTr("Search")
+                onClicked: searchAction.trigger()
+                contentItem: Kirigami.Icon {
+                    source: map.nightColors ? Qt.resolvedUrl("drawer-search-dark.svg")
+                                            : Qt.resolvedUrl("drawer-search-light.svg")
                 }
             }
         }
@@ -5128,7 +5153,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.margins: Kirigami.Units.largeSpacing
+            anchors.leftMargin: Kirigami.Units.largeSpacing
+            anchors.rightMargin: Kirigami.Units.largeSpacing
+            anchors.topMargin: page.compactMapChrome ? 120 : Kirigami.Units.largeSpacing
             visible: text.length > 0
             type: map.error.length > 0 ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             text: map.error.length > 0 ? map.error : (root.location ? root.location.message : "")
@@ -5302,6 +5329,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 QQC.Control {
                     id: compass
                     objectName: "mapCompass"
+                    parent: page.compactMapChrome ? page : zoomControls
+                    x: page.compactMapChrome ? Kirigami.Units.largeSpacing : 0
+                    y: page.compactMapChrome ? Kirigami.Units.largeSpacing + 56 : 0
+                    z: page.compactMapChrome ? 40 : 0
+                    width: page.compactMapChrome ? 48 : implicitWidth
+                    height: page.compactMapChrome ? 48 : implicitHeight
+                    visible: !page.compactMapChrome || root.pageStack.layers.depth === 1
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
                     Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
                     focusPolicy: Qt.StrongFocus
@@ -5311,6 +5345,11 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     Keys.onSpacePressed: orientationMenu.open()
                     Keys.onReturnPressed: orientationMenu.open()
 
+                    background: Rectangle {
+                        visible: page.compactMapChrome
+                        radius: width / 2
+                        color: map.nightColors ? "#80000000" : "#80ffffff"
+                    }
                     contentItem: QQC.Label {
                         text: "↑"
                         rotation: -map.azimuth
