@@ -154,6 +154,12 @@ void RecordedVoiceTest::commandSequences()
     const auto afterPoi = started.size();
     QVERIFY(!call({cmd("reached_poi", {"Cafe"})}));
     QCOMPARE(started.size(), afterPoi);
+    QVERIFY(call({cmd("go_ahead", {-1, QVariantMap{}}), cmd("then"),
+                  cmd("turn", {"right", 50, QVariantMap{}})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 8, 10000);
+    QCOMPARE(started.at(afterPoi).at(0).toString(), QStringLiteral("a.ogg"));
+    QCOMPARE(started.at(afterPoi + 1).at(0).toString(), QStringLiteral("b.ogg"));
+    QCOMPARE(started.at(afterPoi + 2).at(0).toString(), QStringLiteral("a.ogg"));
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(){return 'a'.repeat(4096);}"},
