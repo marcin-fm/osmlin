@@ -69,6 +69,7 @@ signals:
     void poiBusyChanged();
 
 private:
+    friend class MapViewTest;
     enum Kind { Favorite, Poi, Alarm, Waypoint };
     QString profileKey() const;
     void rebuild();
