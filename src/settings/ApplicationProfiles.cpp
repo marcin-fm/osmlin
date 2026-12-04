@@ -411,6 +411,7 @@ constexpr Widget widgetsCatalog[] = {
     {"gps_info", QT_TRANSLATE_NOOP("ApplicationProfiles", "GPS information"), "device", false},
     {"monitoring", QT_TRANSLATE_NOOP("ApplicationProfiles", "Trip recording distance"), "recording", false},
     {"trip_recording_time", QT_TRANSLATE_NOOP("ApplicationProfiles", "Trip recording duration"), "recording", false},
+    {"trip_recording_max_speed", QT_TRANSLATE_NOOP("ApplicationProfiles", "Trip recording maximum speed"), "recording", false},
     {"sensor_speed", QT_TRANSLATE_NOOP("ApplicationProfiles", "Sensor speed"), "sensors", false},
     {"sensor_cadence", QT_TRANSLATE_NOOP("ApplicationProfiles", "Sensor cadence"), "sensors", false},
     {"sensor_distance", QT_TRANSLATE_NOOP("ApplicationProfiles", "Sensor distance"), "sensors", false},

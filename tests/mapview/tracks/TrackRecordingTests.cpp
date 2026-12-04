@@ -29,6 +29,7 @@ void MapViewTest::recordsTrackWithTouch()
     ApplicationProfiles profiles(settings);
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("monitoring"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_time"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_max_speed"), true));
     QVERIFY(profiles.moveWidget(QStringLiteral("trip_recording_time"), -1));
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
@@ -146,6 +147,9 @@ void MapViewTest::recordsTrackWithTouch()
     };
     QTRY_VERIFY(widget(QStringLiteral("monitoring")) && widget(QStringLiteral("monitoring"))->isVisible());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_time")) && widget(QStringLiteral("trip_recording_time"))->isVisible());
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_max_speed")) && widget(QStringLiteral("trip_recording_max_speed"))->isVisible());
+    QCOMPARE(recorder.maximumSpeed(), 2.5);
+    QVERIFY(widget(QStringLiteral("trip_recording_max_speed"))->property("text").toString().contains(QStringLiteral("9")));
     QVERIFY(widget(QStringLiteral("trip_recording_time"))->property("text").toString().contains(QStringLiteral("1 s")));
     tap(QStringLiteral("mapWidget-monitoring"));
     QTRY_VERIFY(recordingDialog->property("opened").toBool());
@@ -160,6 +164,7 @@ void MapViewTest::recordsTrackWithTouch()
 
     tap(QStringLiteral("continueRecording"));
     QTRY_COMPARE(recorder.pointCount(), 0);
+    QCOMPARE(recorder.maximumSpeed(), 0.0);
     QCOMPARE(tracks.rowCount(), 1);
     source->report(first, 6);
     source->report(second, 7);
@@ -260,13 +265,15 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
         source->report(first, 2, 20, -1, -1); // No speed.
         source->report(first, 3, 21);
         source->report(first, 4, 20, -1, 1.0);
+        source->report(first, 4, 100, -1, 100.0); // Rejected accuracy must not affect the maximum.
         QCOMPARE(recorder.pointCount(), 0);
         source->report(first, 5);
         source->report(second, 10); // Exactly the interval.
         source->report(first, 11); // No movement.
         QCOMPARE(recorder.pointCount(), 1);
-        source->report(second, 12);
+        source->report(second, 12, 20, -1, 8.0);
         QCOMPARE(recorder.pointCount(), 2);
+        QCOMPARE(recorder.maximumSpeed(), 8.0);
         QCOMPARE(recorder.duration(), 7.0);
         QVERIFY(recorder.startNewSegment());
         QVERIFY(!recorder.startNewSegment());
@@ -288,6 +295,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     QCOMPARE(recorder.activity(), QStringLiteral("hiking"));
     QVERIFY(recorder.segmentPending());
     QCOMPARE(recorder.duration(), 7.0);
+    QCOMPARE(recorder.maximumSpeed(), 8.0);
     const double distance = recorder.distance();
     recorder.start();
     source->report(second, 12); // Duplicate timestamp must not consume the boundary.
@@ -307,6 +315,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     QCOMPARE(recorder.pointCount(), 4);
     QCOMPARE(recorder.visibleSegments().size(), 2);
     QVERIFY(recorder.finish());
+    QCOMPARE(recorder.maximumSpeed(), 0.0);
     QCOMPARE(tracks.activity(0), QStringLiteral("hiking"));
 }
 
