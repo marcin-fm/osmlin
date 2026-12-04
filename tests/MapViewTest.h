@@ -53,6 +53,7 @@ private slots:
     void matchesCustomPoiConditions();
     void editsCustomPoiFiltersWithTouch();
     void storesSearchHistory();
+    void rejectsReentrantSearchHistoryWrites();
     void reopensSearchHistoryWithTouch();
     void browsesOfflineAddressesWithTouch();
     void searchesFullOfflineAddressWithTouch();

@@ -1257,6 +1257,36 @@ void MapViewTest::editsCustomPoiFiltersWithTouch()
     QTRY_VERIFY(map->search()->customFilter(id).isEmpty());
 }
 
+void MapViewTest::rejectsReentrantSearchHistoryWrites()
+{
+    const QTemporaryDir directory;
+    for (const bool before : {true, false}) {
+        const auto path = directory.filePath(before ? "before.json" : "after.json");
+        SearchHistory history(path);
+        bool attempted = false;
+        bool nested = false;
+        const auto callback = [&] {
+            if (attempted)
+                return;
+            attempted = true;
+            nested = history.record(QStringLiteral("Nested"), {}, {10, 20});
+        };
+        if (before)
+            connect(&history, &QAbstractItemModel::modelAboutToBeReset, &history, callback, Qt::DirectConnection);
+        else
+            connect(&history, &QAbstractItemModel::modelReset, &history, callback, Qt::DirectConnection);
+        QVERIFY(history.record(QStringLiteral("Outer"), {}, {24, 56}));
+        QVERIFY(attempted);
+        SearchHistory reopened(path);
+        QCOMPARE(history.backupEntries(), reopened.backupEntries());
+        QVERIFY(!nested);
+        QVERIFY(history.record(QStringLiteral("Later"), {}, {11, 21}));
+        SearchHistory later(path);
+        QCOMPARE(history.backupEntries(), later.backupEntries());
+        QCOMPARE(history.count(), 2);
+    }
+}
+
 void MapViewTest::storesSearchHistory()
 {
     const QTemporaryDir directory;
