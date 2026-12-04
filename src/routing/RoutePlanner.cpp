@@ -1503,6 +1503,8 @@ void RoutePlanner::setSpokenWarning(SpokenWarning warning, bool enabled)
     }
     if (warning == RouteDeviation)
         m_deviationRepeatAfter = 0;
+    if (warning == SpeedLimit)
+        m_announcements.resetSpeedWarning();
     emit spokenWarningsChanged();
 }
 
