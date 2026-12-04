@@ -50,6 +50,7 @@ set(osmlin_shared_sources
     src/map/MapLabelPreferences.h
     src/routing/RouteLayers.cpp
     src/routing/RouteLayers.h
+    src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h
     src/map/MapRenderAttributes.cpp
     src/map/MapRenderAttributes.h
     src/map/MapStyles.cpp
@@ -557,6 +558,11 @@ if(BUILD_TESTING)
         Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Sql LibArchive::LibArchive OsmAndCore_shared
     )
     add_test(NAME map-downloads COMMAND osmlin-download-test)
+    add_executable(osmlin-recorded-voice-test tests/routing/RecordedVoiceTest.cpp
+        src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h)
+    target_include_directories(osmlin-recorded-voice-test PRIVATE src tests)
+    target_link_libraries(osmlin-recorded-voice-test PRIVATE Qt6::Qml Qt6::Test Qt6::Multimedia LibArchive::LibArchive)
+    add_test(NAME recorded-voice COMMAND osmlin-recorded-voice-test)
     add_executable(osmlin-live-schedule-test tests/offline-maps/LiveUpdateScheduleTest.cpp src/offline-maps/LiveUpdateSchedule.cpp)
     target_include_directories(osmlin-live-schedule-test PRIVATE src)
     target_link_libraries(osmlin-live-schedule-test PRIVATE Qt6::Test)

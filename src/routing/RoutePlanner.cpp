@@ -2579,8 +2579,20 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
     case RouteAnnouncements::None:
         break;
     }
-    if (!message.isEmpty())
-        emit speak(message);
+    if (!message.isEmpty()) {
+        const QHash<QString, QString> turns{{QStringLiteral("TL"), QStringLiteral("left")},
+            {QStringLiteral("TR"), QStringLiteral("right")}, {QStringLiteral("TSLL"), QStringLiteral("left_sl")},
+            {QStringLiteral("TSLR"), QStringLiteral("right_sl")}, {QStringLiteral("TSHL"), QStringLiteral("left_sh")},
+            {QStringLiteral("TSHR"), QStringLiteral("right_sh")}, {QStringLiteral("KL"), QStringLiteral("left_keep")},
+            {QStringLiteral("KR"), QStringLiteral("right_keep")}};
+        if (voiceProvider().startsWith(QLatin1String("recorded:")) && step && !following
+            && turns.contains(step->turn) && prompt != RouteAnnouncements::Continue)
+            emit speakTurn(message, turns.value(step->turn),
+                           prompt == RouteAnnouncements::Now ? -1 : progress.spokenDistance,
+                           prompt == RouteAnnouncements::Prepare);
+        else
+            emit speak(message);
+    }
 }
 
 void RoutePlanner::announceWarnings(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)

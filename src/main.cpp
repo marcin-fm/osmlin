@@ -57,6 +57,7 @@
 #include <QStandardPaths>
 #include <QTextToSpeech>
 #include <QTemporaryDir>
+#include "routing/RecordedVoice.h"
 #include <QTranslator>
 #include "desktop/ScreenWake.h"
 #include "desktop/BackgroundNotifications.h"
@@ -500,6 +501,7 @@ int main(int argc, char **argv)
             liveMonitoring.setRecording(recorder.state() == TrackRecorder::Recording);
         });
         std::unique_ptr<QTextToSpeech> speech;
+        RecordedVoice recordedVoice(dataDir.filePath(QStringLiteral("maps")));
         bool speechInitialized = false;
         QQmlApplicationEngine engine;
         engine.setInitialProperties({
@@ -560,7 +562,14 @@ int main(int argc, char **argv)
                 pluginPackages.restoreEnabledStyles(*map, settings, &onlineRasterSources, &profiles, &downloads);
                 map->search()->setSettings(settings);
                 auto *planner = map->routePlanner();
-                planner->setAvailableVoiceEngines(QTextToSpeech::availableEngines());
+                const auto refreshVoiceProviders = [&, planner] {
+                    auto providers = QTextToSpeech::availableEngines();
+                    for (const auto &name : recordedVoice.providers())
+                        providers.append(QStringLiteral("recorded:") + name);
+                    planner->setAvailableVoiceEngines(providers);
+                };
+                refreshVoiceProviders();
+                QObject::connect(&downloads, &MapDownloads::stateChanged, &engine, refreshVoiceProviders);
                 routePlaces.setPlanner(planner);
                 routePlaces.setSearch(map->search());
                 planner->setSettings(settings);
@@ -586,7 +595,7 @@ int main(int argc, char **argv)
                     }
                     liveMonitoring.reportFix(fix, recorder.minimumDistance(), navigation);
                 });
-                const auto speak = [&](const QString &text) {
+                const auto speak = [&, planner, map](const QString &text) {
                     if (text.isEmpty())
                         return;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
@@ -601,7 +610,9 @@ int main(int argc, char **argv)
                     if (planner->voiceMuted() || planner->voiceProvider() == QStringLiteral("disabled"))
                         return;
                     if (!speechInitialized) {
-                        speech = navigationSpeech(planner->voiceProvider());
+                        const auto provider = planner->voiceProvider();
+                        speech = navigationSpeech(provider.startsWith(QLatin1String("recorded:"))
+                                                      ? QStringLiteral("auto") : provider);
                         speechInitialized = true;
                     }
                     if (speech) {
@@ -615,21 +626,45 @@ int main(int argc, char **argv)
 #endif
                     }
                 };
-                QObject::connect(planner, &RoutePlanner::speak, &engine, [&](const QString &text) {
+                QObject::connect(planner, &RoutePlanner::speak, &engine, [&, planner, speak](const QString &text) {
                     if (!text.isEmpty() && planner->guiding())
                         screenWake.instruction();
                     speak(text);
                 });
-                QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&] {
+                QObject::connect(planner, &RoutePlanner::speakTurn, &engine,
+                                 [&, planner, speak](const QString &text, const QString &direction, double metres, bool prepare) {
+                    if (!text.isEmpty() && planner->guiding())
+                        screenWake.instruction();
+                    const auto provider = planner->voiceProvider();
+                    bool useRecorded = provider.startsWith(QLatin1String("recorded:"))
+                        && !planner->voiceMuted();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+                    useRecorded = useRecorded && !QAccessible::isActive();
+#endif
+                    QString metric;
+                    switch (profiles.distanceUnit()) {
+                    case UnitFormatter::KilometersMeters: metric = QStringLiteral("km-m"); break;
+                    case UnitFormatter::MilesFeet: metric = QStringLiteral("mi-f"); break;
+                    case UnitFormatter::MilesMeters: metric = QStringLiteral("mi-m"); break;
+                    case UnitFormatter::MilesYards: metric = QStringLiteral("mi-y"); break;
+                    case UnitFormatter::NauticalMeters:
+                    case UnitFormatter::NauticalFeet: break;
+                    }
+                    if (!useRecorded || !recordedVoice.turn(provider.mid(9), direction, metres, prepare, metric))
+                        speak(text);
+                });
+                QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&, planner] {
                     if (!planner->guiding())
                         screenWake.clearInstruction();
                 });
                 QObject::connect(&navigationInfo, &NavigationInfo::announce, &engine, speak);
                 QObject::connect(planner, &RoutePlanner::stopSpeaking, &engine, [&] {
+                    recordedVoice.stop();
                     if (speech)
                         speech->stop(QTextToSpeech::BoundaryHint::Immediate);
                 });
                 QObject::connect(planner, &RoutePlanner::voiceProviderChanged, &engine, [&] {
+                    recordedVoice.stop();
                     if (speech)
                         speech->stop(QTextToSpeech::BoundaryHint::Immediate);
                     speech.reset();

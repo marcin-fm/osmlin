@@ -39,6 +39,7 @@ private slots:
     void managesElevationCatalog();
     void managesGpxCatalog();
     void managesWeatherCatalog();
+    void managesRecordedVoiceCatalog();
     void managesTravelResources();
     void fileType_data();
     void fileType();
@@ -80,6 +81,46 @@ private slots:
     void selectsStandardCoverageAndFallback();
     void ranksWikipediaArticleCoverage();
 };
+
+void MapDownloadsTest::managesRecordedVoiceCatalog()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto index = directory.filePath(QStringLiteral("index.gz"));
+    const auto source = directory.filePath(QStringLiteral("voice.zip"));
+    const auto name = QStringLiteral("en_0.voice.zip");
+    const auto bytes = archiveBytes({{"en_tts.js", "function turn(){return 'left.ogg';}"},
+                                     {"left.ogg", "audio"}});
+    QVERIFY(writeFile(index, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"voice\" name=\"en_0.voice.zip\"/></osmand_regions>", true)));
+    QVERIFY(writeFile(source, bytes));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index), QUrl::fromLocalFile(source));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    downloads.setCatalogType(int(MapCatalog::Type::Voice));
+    QCOMPARE(downloads.rowCount(), 1);
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QFile installed(directory.filePath(name));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), bytes);
+    installed.close();
+    QVERIFY(writeFile(source, archiveBytes({{"en_tts.js", "x"}, {"../escape.ogg", "audio"}})));
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), bytes);
+    installed.close();
+    downloads.setView(MapDownloads::LocalMaps);
+    QCOMPARE(downloads.rowCount(), 1);
+    downloads.changeLocalMap(name, false, MapDownloads::Backup);
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    downloads.changeLocalMap(name, true, MapDownloads::Restore);
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+}
 
 void MapDownloadsTest::managesWeatherCatalog()
 {

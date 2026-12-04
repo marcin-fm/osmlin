@@ -40,7 +40,8 @@ QStringList localFiles(const QDir &directory)
 QStringList localResources(const QDir &directory)
 {
     return directory.entryList({QStringLiteral("*.obf"), QStringLiteral("*.stardb"), QStringLiteral("*.otf"),
-                                QStringLiteral("*.sqlitedb"), QStringLiteral("*.tif"), QStringLiteral("*.tifsqlite")},
+                                QStringLiteral("*.sqlitedb"), QStringLiteral("*.tif"), QStringLiteral("*.tifsqlite"),
+                                QStringLiteral("*_0.voice.zip")},
                                QDir::Files | QDir::Readable, QDir::Name);
 }
 
@@ -175,6 +176,7 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
         case MapCatalog::Type::Sqlite: group = tr("Online maps"); break;
         case MapCatalog::Type::Gpx: group = tr("GPX tracks"); break;
         case MapCatalog::Type::Weather: group = tr("Weather forecasts"); break;
+        case MapCatalog::Type::Voice: group = tr("Recorded voices"); break;
         }
         return row.backedUp ? tr("Backed up · %1").arg(group) : tr("Installed · %1").arg(group);
     }
@@ -411,7 +413,7 @@ QStringList MapDownloads::catalogTypes() const
             MapCatalog::typeLabel(Type::Hillshade), MapCatalog::typeLabel(Type::Slope),
             MapCatalog::typeLabel(Type::Sqlite), MapCatalog::typeLabel(Type::DepthContour),
             MapCatalog::typeLabel(Type::GeoTiff), MapCatalog::typeLabel(Type::Gpx),
-            MapCatalog::typeLabel(Type::Weather)};
+            MapCatalog::typeLabel(Type::Weather), MapCatalog::typeLabel(Type::Voice)};
 }
 
 QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
@@ -584,7 +586,7 @@ void MapDownloads::setCatalogType(int type)
 {
     if (type != int(MapCatalog::Type::Wikipedia))
         m_wikipediaSelection = false;
-    if (type < int(MapCatalog::Type::Standard) || type > int(MapCatalog::Type::Weather)
+    if (type < int(MapCatalog::Type::Standard) || type > int(MapCatalog::Type::Voice)
         || type == int(m_catalogType))
         return;
     m_catalogType = MapCatalog::Type(type);
@@ -1011,6 +1013,7 @@ void MapDownloads::updateRows()
             case MapCatalog::Type::Sqlite: return 7;
             case MapCatalog::Type::Gpx: return 8;
             case MapCatalog::Type::Weather: return 9;
+            case MapCatalog::Type::Voice: return 10;
             }
             return 5;
         };
@@ -1117,7 +1120,8 @@ bool MapDownloads::validLocalOperation(const QString &name, bool backedUp, Local
              || name.endsWith(QLatin1String(".otf"), Qt::CaseInsensitive)
              || name.endsWith(QLatin1String(".tif"), Qt::CaseInsensitive)
              || name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive)
-             || name.endsWith(QLatin1String(".tifsqlite"), Qt::CaseInsensitive)
+              || name.endsWith(QLatin1String(".tifsqlite"), Qt::CaseInsensitive)
+              || name.endsWith(QLatin1String("_0.voice.zip"), Qt::CaseInsensitive)
             || name.endsWith(QLatin1String(".sqlitedb"), Qt::CaseInsensitive))
         && (operation == Delete || operation == (backedUp ? Restore : Backup));
 }
@@ -1242,7 +1246,8 @@ void MapDownloads::checkInstalledMaps()
         const auto installed = (entry.type == MapCatalog::Type::StarMap || entry.type == MapCatalog::Type::Font
                                 || entry.type == MapCatalog::Type::Hillshade || entry.type == MapCatalog::Type::Slope
                                   || entry.type == MapCatalog::Type::Sqlite || entry.type == MapCatalog::Type::GeoTiff
-                                   || entry.type == MapCatalog::Type::Gpx || entry.type == MapCatalog::Type::Weather)
+                                    || entry.type == MapCatalog::Type::Gpx || entry.type == MapCatalog::Type::Weather
+                                    || entry.type == MapCatalog::Type::Voice)
             ? (activeFile.isFile() ? activeFile.lastModified().toMSecsSinceEpoch() : 0)
             : MapCatalog::installedTimestamp(localPath(entry));
         const QFileInfo backupFile(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName));

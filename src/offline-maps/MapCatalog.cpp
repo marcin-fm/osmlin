@@ -112,6 +112,8 @@ bool MapCatalog::InstallControl::isCancelled()
 
 MapCatalog::Type MapCatalog::fileType(const QString &name)
 {
+    if (name.endsWith(QLatin1String("_0.voice.zip"), Qt::CaseInsensitive))
+        return Type::Voice;
     if (name.endsWith(QLatin1String(".road.obf"), Qt::CaseInsensitive))
         return Type::Roads;
     if (name.endsWith(QLatin1String(".srtm.obf"), Qt::CaseInsensitive)
@@ -182,6 +184,7 @@ QString MapCatalog::typeLabel(Type type)
     case Type::GeoTiff: return tr("Elevation maps");
     case Type::Gpx: return tr("GPX tracks");
     case Type::Weather: return tr("Weather forecasts");
+    case Type::Voice: return tr("Recorded voices");
     }
     return {};
 }
@@ -249,6 +252,7 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         {QStringLiteral("geotiff"), Type::GeoTiff},
         {QStringLiteral("gpx"), Type::Gpx},
         {QStringLiteral("weather"), Type::Weather},
+        {QStringLiteral("voice"), Type::Voice},
     };
     Index index;
     QSet<QString> seen;
@@ -262,6 +266,18 @@ MapCatalog::Index MapCatalog::readIndex(const QByteArray &gzip)
         if ((type != types.cend() || tag == QLatin1String("deleted_map"))
             && attributes.value(QStringLiteral("isHidden")) != QLatin1String("true")) {
             const auto name = attributes.value(QStringLiteral("name")).toString();
+            if (type != types.cend() && *type == Type::Voice) {
+                static const QRegularExpression voiceName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_-]*_0\.voice\.zip\z)"));
+                if (voiceName.match(name).hasMatch() && !seen.contains(name)) {
+                    seen.insert(name);
+                    index.entries.append({fileTitle(name), name, name,
+                        attributes.value(QStringLiteral("containerSize")).toLongLong(),
+                        attributes.value(QStringLiteral("contentSize")).toLongLong(),
+                        attributes.value(QStringLiteral("timestamp")).toLongLong(), Type::Voice, false,
+                        attributes.value(QStringLiteral("description")).toString()});
+                }
+                continue;
+            }
             if (type != types.cend() && *type == Type::Weather) {
                 static const QRegularExpression weatherName(QStringLiteral(R"(\AWeather_[A-Za-z0-9][A-Za-z0-9_.-]*\.tifsqlite\.zip\z)"));
                 if (weatherName.match(name).hasMatch() && !seen.contains(name)) {
@@ -523,6 +539,82 @@ qint64 MapCatalog::liveTimestamp(const QString &path)
 QString MapCatalog::installArchive(const QString &archivePath, const Entry &entry, const QString &directory,
                                    std::shared_ptr<InstallControl> control)
 {
+    if (entry.type == Type::Voice) {
+        static const QRegularExpression safeName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_-]*_0\.voice\.zip\z)"));
+        if (!safeName.match(entry.fileName).hasMatch() || entry.fileName != entry.archiveName)
+            return tr("The voice package has an invalid name.");
+        Archive voice(archive_read_new(), &archive_read_free);
+        archive_read_support_format_zip(voice.get());
+        if (archive_read_open_filename(voice.get(), QFile::encodeName(archivePath).constData(), 65536) != ARCHIVE_OK)
+            return archiveError(voice.get());
+        const auto script = entry.fileName.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
+        QSet<QString> seen;
+        bool hasScript = false, hasAudio = false;
+        qint64 total = 0;
+        archive_entry *header = nullptr;
+        int status = ARCHIVE_OK;
+        while ((status = archive_read_next_header(voice.get(), &header)) == ARCHIVE_OK) {
+            if (control && control->isCancelled())
+                return tr("Installation cancelled.");
+            const auto name = QString::fromUtf8(archive_entry_pathname(header));
+            const auto size = archive_entry_size(header);
+            if (archive_entry_filetype(header) != AE_IFREG || archive_entry_symlink(header)
+                || archive_entry_hardlink(header) || name.isEmpty() || QFileInfo(name).fileName() != name
+                || name == QLatin1String(".") || name == QLatin1String("..") || name.contains(u'\\')
+                || seen.contains(name) || size <= 0 || size > 16 * 1024 * 1024
+                || total > 128 * 1024 * 1024 - size || seen.size() >= 2048)
+                return tr("The voice package contains an invalid entry.");
+            seen.insert(name);
+            total += size;
+            hasScript |= name == script && size <= 1024 * 1024;
+            hasAudio |= name.endsWith(QLatin1String(".ogg"), Qt::CaseInsensitive);
+            char buffer[65536];
+            qint64 count = 0, read = 0;
+            while ((count = archive_read_data(voice.get(), buffer, sizeof(buffer))) > 0) {
+                if (control && control->isCancelled())
+                    return tr("Installation cancelled.");
+                read += count;
+                if (read > size)
+                    return tr("The voice package contains an oversized entry.");
+            }
+            if (count < 0 || read != size)
+                return tr("The voice package is incomplete.");
+        }
+        if (status != ARCHIVE_EOF || !hasScript || !hasAudio)
+            return tr("The voice package must contain its script and audio files.");
+        QTemporaryFile output(QDir(directory).filePath(QStringLiteral(".voice-XXXXXX")));
+        if (!output.open())
+            return output.errorString();
+        QFile source(archivePath);
+        if (!source.open(QIODevice::ReadOnly))
+            return source.errorString();
+        while (!source.atEnd()) {
+            if (control && control->isCancelled())
+                return tr("Installation cancelled.");
+            const auto chunk = source.read(65536);
+            if (chunk.isEmpty() || output.write(chunk) != chunk.size())
+                return tr("Could not stage the voice package.");
+        }
+        if (!output.flush())
+            return output.errorString();
+        if (entry.timestamp > 0 && !output.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.timestamp, QTimeZone::UTC),
+                                                        QFileDevice::FileModificationTime))
+            return output.errorString();
+        const auto staged = output.fileName();
+        output.close();
+        std::unique_lock<std::mutex> lock;
+        if (control) {
+            lock = std::unique_lock<std::mutex>(control->mutex);
+            if (control->cancelled)
+                return tr("Installation cancelled.");
+        }
+        const auto target = QDir(directory).filePath(entry.fileName);
+        if (std::rename(QFile::encodeName(staged).constData(), QFile::encodeName(target).constData()) != 0)
+            return tr("Could not install the voice package.");
+        if (control)
+            control->committed = true;
+        return {};
+    }
     if (entry.fileName.isEmpty() || QFileInfo(entry.fileName).fileName() != entry.fileName
         || !(entry.fileName.endsWith(QLatin1String(".obf"))
              || (entry.type == Type::StarMap && entry.fileName.endsWith(QLatin1String(".stardb")))

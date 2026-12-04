@@ -914,7 +914,7 @@ void MapViewTest::spokenStreetNames()
     QSettings voiceSettings(voiceDir.filePath(QStringLiteral("voice.ini")), QSettings::IniFormat);
     RoutePlanner voicePlanner;
     voicePlanner.setSettings(voiceSettings);
-    voicePlanner.setAvailableVoiceEngines({QStringLiteral("mock")});
+voicePlanner.setAvailableVoiceEngines({QStringLiteral("mock"), QStringLiteral("recorded:en_0.voice.zip")});
     QCOMPARE(voicePlanner.voiceProvider(), QStringLiteral("auto"));
     voicePlanner.setVoiceMuted(true);
     voicePlanner.setVoiceProvider(QStringLiteral("disabled"));
@@ -930,8 +930,13 @@ void MapViewTest::spokenStreetNames()
     QVERIFY(voiceRestored.voiceMuted());
     voiceRestored.setProfile(QStringLiteral("bicycle"));
     QCOMPARE(voiceRestored.voiceProvider(), QStringLiteral("mock"));
-    QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("value")).toString(),
-             QStringLiteral("mock"));
+QCOMPARE(voiceRestored.voiceProviders().last().toMap().value(QStringLiteral("value")).toString(),
+QStringLiteral("mock"));
+voicePlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+RoutePlanner recordedRestored;
+recordedRestored.setSettings(voiceSettings);
+recordedRestored.setProfile(QStringLiteral("bicycle"));
+QCOMPARE(recordedRestored.voiceProvider(), QStringLiteral("recorded:en_0.voice.zip"));
     QCOMPARE(RouteAnnouncements::spokenStreet(QStringLiteral("SR-12"), QStringLiteral("Main Dr."),
                                                QStringLiteral("en_US")),
              QStringLiteral("S R 12; Main Dr"));
@@ -993,7 +998,16 @@ void MapViewTest::speaksNamedRouteTurns()
     QVERIFY(withoutStreet.contains(QStringLiteral("Turn left")));
     QVERIFY(!withoutStreet.contains(QStringLiteral("Main Street")));
     QVERIFY(!withoutStreet.contains(QStringLiteral("A12")));
-    QVERIFY(!withoutStreet.contains(QStringLiteral("24A")));
+ QVERIFY(!withoutStreet.contains(QStringLiteral("24A")));
+ planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+ planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+ QSignalSpy recorded(&planner, &RoutePlanner::speakTurn);
+ planner.m_announcements.reset();
+ planner.announce(progress, fix);
+ QCOMPARE(recorded.size(), 1);
+ QCOMPARE(recorded.first().at(1).toString(), QStringLiteral("left"));
+ QVERIFY(recorded.first().at(2).toDouble() > 0);
+ planner.setVoiceProvider(QStringLiteral("auto"));
 
     planner.m_announcements.reset();
     planner.setSpeakStreetNames(true);
