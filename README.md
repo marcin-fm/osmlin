@@ -103,6 +103,12 @@ If you move the build or run it on another machine with compatible Qt/Kirigami a
 
 For a staged install without modifying the system, run `cmake --install build --prefix /path/to/staging-prefix`. The prefix contains the executable, its native core and resource bundle, PROJ data, desktop launcher, icon and MIME definitions. It does not bundle Qt, Kirigami, their QML modules or platform plugins, graphics drivers, libarchive, zlib, or other system dependencies: a distributor must provide compatible runtime packages. System-wide MIME and icon caches are managed by the distributor, not by this install command.
 
+### Development Flatpak
+
+The [development Flatpak](packaging/flatpak/README.md) provides signed updates for
+ARM64 and AMD64. See its installation guide for GNOME Software and terminal
+instructions, and for local builds.
+
 ### Fedora RPM package
 
 The CMake RPM generator builds a native-architecture package from an already

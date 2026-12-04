@@ -70,4 +70,10 @@ flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakr
     "$work/repo" "osmlin-$(flatpak --default-arch).flatpak" "$app" development
 ```
 
+For repeated local builds, reuse the same `work` directory and the same
+`--state-dir`, `--repo`, and build paths. For source iteration, keep a separate
+persistent CMake build directory and prepared native dependencies in the KDE
+SDK environment. A Distrobox also works as a development shell if it retains
+those directories between runs. Keep signed updates on the manual CI workflow.
+
 CI checks the installed architecture, application startup through `--version`, and the staged native libraries, PROJ database, desktop entry, and icon. Use the actual phone to verify map rendering, touch, GPS, and compass; successful access to a sensor from the host does not verify access from the Flatpak.
