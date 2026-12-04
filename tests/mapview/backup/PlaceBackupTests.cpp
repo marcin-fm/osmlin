@@ -11,6 +11,7 @@
 #include "backup/OsfArchive.h"
 #include "routing/RoutePlanner.h"
 
+#include <QAccessible>
 #include <QByteArray>
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -1184,6 +1185,13 @@ void MapViewTest::opensPlaceBackupWithTouch()
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     waitForLayers(window);
+    QVERIFY(!backup.importArchive(QUrl(QStringLiteral("https://example.invalid/test.osf"))));
+    auto *error = sceneItem(window->contentItem(), QStringLiteral("placeBackupError"));
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), backup.error());
     auto *category = sceneItem(window->contentItem(), QStringLiteral("backupTracks"));
     QVERIFY(category && category->isVisible());
     auto *touch = QTest::createTouchDevice();
