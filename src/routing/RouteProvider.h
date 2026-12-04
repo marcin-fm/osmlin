@@ -143,6 +143,7 @@ struct Route {
         qsizetype first;
         qsizetype last;
         double maximumSpeed = 0; // m/s; the native reader uses 40 for an unlimited road.
+        QString ref;
     };
 
     QList<QPointF> points;

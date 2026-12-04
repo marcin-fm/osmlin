@@ -1601,7 +1601,8 @@ static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QP
                     route.roads.append({{segment->object->id, location,
                                          QString::fromStdString(segment->object->getName())},
                                         startPoint, route.points.size() - 1,
-                                        segment->object->getMaximumSpeed(last > first, speedProfile(profile))});
+                                        segment->object->getMaximumSpeed(last > first, speedProfile(profile)),
+                                        QString::fromStdString(segment->getRef("", false))});
                 }
             }
         }
