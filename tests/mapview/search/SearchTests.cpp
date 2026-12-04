@@ -2036,6 +2036,11 @@ void MapViewTest::selectsMapPoiWithTouch()
     contact.decodedValuesOverride.insert(QStringLiteral("phone"), phone);
     const auto poiDescription = QStringLiteral("Historic <bridge> & riverside");
     contact.decodedValuesOverride.insert(QStringLiteral("description"), poiDescription);
+    contact.decodedValuesOverride.insert(QStringLiteral("description:en"), QStringLiteral("English fallback"));
+    QCOMPARE(OsmPoiEdits::details(contact).value(QStringLiteral("description")).toString(), poiDescription);
+    contact.decodedValuesOverride.remove(QStringLiteral("description"));
+    QCOMPARE(OsmPoiEdits::details(contact).value(QStringLiteral("description")).toString(), QStringLiteral("English fallback"));
+    contact.decodedValuesOverride.insert(QStringLiteral("description"), poiDescription);
     QVERIFY(panel->setProperty("osmPoi", OsmPoiEdits::details(contact)));
     auto *descriptionLabel = sceneItem(panel, QStringLiteral("poiDescription"));
     QTRY_VERIFY(descriptionLabel && descriptionLabel->isVisible());

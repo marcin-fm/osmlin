@@ -325,7 +325,9 @@ QVariantMap OsmPoiEdits::details(const OsmAnd::Amenity &poi)
         result.insert(QStringLiteral("names"), names);
     if (!alternate.isEmpty())
         result.insert(QStringLiteral("alternateNames"), alternate);
-    const auto description = values.value(QStringLiteral("description")).trimmed();
+    auto description = values.value(QStringLiteral("description")).trimmed();
+    if (description.isEmpty())
+        description = values.value(QStringLiteral("description:en")).trimmed();
     if (!description.isEmpty())
         result.insert(QStringLiteral("description"), description);
     const auto wikipedia = values.value(QStringLiteral("wikipedia"));
