@@ -6,6 +6,7 @@
 #include "settings/ApplicationProfiles.h"
 #include "map/MapSession.h"
 
+#include <QAccessible>
 #include <QDir>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -117,6 +118,35 @@ void MapViewTest::tiltsMapWithTouchAndRestoresProfile()
         const auto flatMap = mapImage(window);
         const auto initialCenter = map->center();
         auto *touch = QTest::createTouchDevice();
+        auto *zoomIn = sceneItem(window->contentItem(), QStringLiteral("mapZoomIn"));
+        auto *zoomOut = sceneItem(window->contentItem(), QStringLiteral("mapZoomOut"));
+        QVERIFY(zoomIn && zoomOut);
+        auto *accessibleZoom = QAccessible::queryAccessibleInterface(zoomIn);
+        QVERIFY(accessibleZoom);
+        QCOMPARE(accessibleZoom->text(QAccessible::Name), QStringLiteral("Zoom in"));
+        QCOMPARE(accessibleZoom->role(), QAccessible::Button);
+        zoomIn->forceActiveFocus();
+        QTRY_VERIFY(zoomIn->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(map->zoom(), 17);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_COMPARE(map->zoom(), 18);
+        map->zoomAt(QPointF(map->width() / 2, map->height() / 2), -2);
+        QTRY_COMPARE(map->zoom(), 16);
+        QCOMPARE(zoomIn->width(), 48);
+        QCOMPARE(zoomIn->height(), 48);
+        QVERIFY(sceneCenter(zoomIn).y() < sceneCenter(zoomOut).y());
+        const auto tapHud = [&](const QString &name) {
+            auto *item = sceneItem(window->contentItem(), name);
+            QVERIFY(item && item->isVisible());
+            const auto position = sceneCenter(item);
+            QTest::touchEvent(window, touch).press(0, position, window);
+            QTest::touchEvent(window, touch).release(0, position, window);
+        };
+        tapHud(QStringLiteral("mapZoomIn"));
+        QTRY_COMPARE(map->zoom(), 17);
+        tapHud(QStringLiteral("mapZoomOut"));
+        QTRY_COMPARE(map->zoom(), 16);
         auto *button = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
         QVERIFY(button);
         const auto toggle = [&] {

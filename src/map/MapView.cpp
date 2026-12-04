@@ -3415,6 +3415,7 @@ void MapView::refreshPalette()
     if (m_night == night)
         return;
     m_night = night;
+    emit nightColorsChanged();
     update();
 }
 

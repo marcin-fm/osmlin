@@ -556,6 +556,15 @@ void MapViewTest::opensCoordinateResultWithTouch()
              QStringLiteral("56.950000, 24.100000"));
     auto *zoomPanel = sceneItem(window->contentItem(), QStringLiteral("mapZoomPanel"));
     QVERIFY(zoomPanel);
+    auto *zoomIn = sceneItem(window->contentItem(), QStringLiteral("mapZoomIn"));
+    auto *zoomOut = sceneItem(window->contentItem(), QStringLiteral("mapZoomOut"));
+    auto *tilt = sceneItem(window->contentItem(), QStringLiteral("mapTilt"));
+    QVERIFY(zoomIn && zoomIn->isVisible());
+    QVERIFY(zoomOut && zoomOut->isVisible());
+    QVERIFY(tilt && !tilt->isVisible());
+    QVERIFY(zoomPanel->mapToScene(QPointF(0, zoomPanel->height())).y()
+            <= panel->mapToScene(QPointF()).y());
+    saveScreenshot(window, QStringLiteral("phone-place-hud.png"));
     panel->setHeight(panel->parentItem()->height() - 10);
     QTRY_VERIFY(zoomPanel->isVisible());
     QTRY_VERIFY(zoomPanel->mapToScene(QPointF()).y() >= 0);

@@ -88,6 +88,7 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(StreetImageryLayer *mapillary READ mapillary WRITE setMapillary NOTIFY mapillaryChanged FINAL)
     Q_PROPERTY(TrackRecorder *recorder READ recorder WRITE setRecorder NOTIFY recorderChanged FINAL)
     Q_PROPERTY(Palette palette READ palette WRITE setPalette NOTIFY paletteChanged FINAL)
+    Q_PROPERTY(bool nightColors READ nightColors NOTIFY nightColorsChanged FINAL)
     Q_PROPERTY(bool lightSensorAvailable READ lightSensorAvailable NOTIFY lightSensorAvailabilityChanged FINAL)
     Q_PROPERTY(QVariantList mapStyles READ mapStyles NOTIFY mapStylesChanged FINAL)
     Q_PROPERTY(QString mapStyleError READ mapStyleError NOTIFY mapStyleErrorChanged FINAL)
@@ -473,6 +474,7 @@ signals:
     void mapillaryPictureSelected(const QString &id);
     void recorderChanged();
     void paletteChanged();
+    void nightColorsChanged();
     void lightSensorAvailabilityChanged();
     void mapAppearanceChanged();
     void routeLayerChoicesChanged();
