@@ -503,7 +503,7 @@ QString RoutePlanner::onlineRoutingApiKey() const
 
 void RoutePlanner::setOnlineRoutingApiKey(const QString &key)
 {
-    if (m_guiding || !m_settings || key == onlineRoutingApiKey())
+    if (m_guiding || m_guidancePaused || !m_settings || key == onlineRoutingApiKey())
         return;
     m_settings->setValue(onlineSetting(m_settings, routingProvider(), QStringLiteral("ApiKey"), m_profile), key.trimmed());
     emit routingOptionsChanged();
@@ -516,7 +516,7 @@ bool RoutePlanner::onlineGpx##Name() const { \
     return m_settings && m_settings->value(onlineSetting(m_settings, QStringLiteral("gpx"), QStringLiteral(Field), m_profile), false).toBool(); \
 } \
 void RoutePlanner::setOnlineGpx##Name(bool value) { \
-    if (m_guiding || !m_settings || onlineGpx##Name() == value) return; \
+    if (m_guiding || m_guidancePaused || !m_settings || onlineGpx##Name() == value) return; \
     m_settings->setValue(onlineSetting(m_settings, QStringLiteral("gpx"), QStringLiteral(Field), m_profile), value); \
     emit routingOptionsChanged(); \
     if (routingProvider() == QLatin1String("gpx") && (m_state == Ready || m_state == Calculating || m_state == Failed)) calculate(); \
@@ -533,7 +533,7 @@ QString RoutePlanner::onlineGpxApproximationProfile() const
 
 void RoutePlanner::setOnlineGpxApproximationProfile(const QString &value)
 {
-    if (m_guiding || !m_settings || value == onlineGpxApproximationProfile())
+    if (m_guiding || m_guidancePaused || !m_settings || value == onlineGpxApproximationProfile())
         return;
     m_settings->setValue(onlineSetting(m_settings, QStringLiteral("gpx"), QStringLiteral("ApproximationProfile"), m_profile), value);
     emit routingOptionsChanged();
