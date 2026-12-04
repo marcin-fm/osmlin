@@ -1202,6 +1202,32 @@ void MapViewTest::speaksNamedRouteTurns()
 
 void MapViewTest::speaksRouteWarnings()
 {
+    // Closely spaced cameras share one Android filter; rail crossings use
+    // their own 50 m filter. Suppressed points must not become the reference.
+    RoutePlanner duplicates;
+    duplicates.setSpokenWarning(RoutePlanner::Cameras, true);
+    duplicates.m_route.points = {{0, 0}, {0.001, 0}, {0.0015, 0}, {0.0025, 0},
+                                 {0.004, 0}, {0.0042, 0}, {0.0046, 0}, {0.01, 0}};
+    using Alarm = RouteProvider::AlarmType;
+    duplicates.m_route.alarms = {{Alarm::SpeedCamera, 1, 1}, {Alarm::RedLightCamera, 2, 2},
+                                  {Alarm::RedLightCamera, 3, 3}, {Alarm::RailwayCrossing, 4, 4},
+                                  {Alarm::RailwayCrossing, 5, 5}, {Alarm::RailwayCrossing, 6, 6}};
+    duplicates.m_progress.reset(duplicates.m_route);
+    QSignalSpy duplicateSpeech(&duplicates, &RoutePlanner::speak);
+    auto duplicateFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::fromMSecsSinceEpoch(100000));
+    duplicateFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    for (double longitude : {0.0, 0.0007, 0.0018, 0.0028, 0.0036, 0.0043}) {
+        duplicateFix.setCoordinate(QGeoCoordinate(0, longitude));
+        const auto progress = duplicates.m_progress.advance(duplicateFix, duplicates.m_route, 12);
+        duplicates.announceWarnings(progress, duplicateFix);
+    }
+    QStringList duplicateMessages;
+    for (const auto &event : duplicateSpeech)
+        duplicateMessages << event.first().toString();
+    QCOMPARE(duplicateMessages.filter(RouteProvider::alarmName(Alarm::SpeedCamera)).size(), 1);
+    QCOMPARE(duplicateMessages.filter(RouteProvider::alarmName(Alarm::RedLightCamera)).size(), 1);
+    QCOMPARE(duplicateMessages.filter(RouteProvider::alarmName(Alarm::RailwayCrossing)).size(), 2);
+
     // Tunnel spans are not announced until Android's current route node reaches
     // the entrance. A point alarm before it must still be announced.
     RoutePlanner tunnelPlanner;
