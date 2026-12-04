@@ -605,6 +605,7 @@ public:
         if (m_renderAttributes != effectiveAttributes) {
             m_renderAttributes = std::move(effectiveAttributes);
             m_stylePending |= m_mapSource == MapView::OfflineVector;
+            m_tracksPending = true;
         }
         const int contourZoom = view->m_topographyEnabled ? view->m_contourZoom : 0;
         if (m_contourZoom != contourZoom) {
