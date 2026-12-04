@@ -34,6 +34,7 @@ void MapViewTest::recordsTrackWithTouch()
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_moving_time"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_uphill"), true));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_downhill"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_slope"), true));
     QVERIFY(profiles.moveWidget(QStringLiteral("trip_recording_time"), -1));
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
@@ -198,13 +199,27 @@ void MapViewTest::recordsTrackWithTouch()
         source->report(QPointF(first.x() + i * 0.001, first.y()), 11 + i, 20, -1, 2, 100 - 5 * i);
     QCOMPARE(recorder.ascent(), 40.0);
     QCOMPARE(recorder.descent(), 20.0);
+    QVERIFY(recorder.lastUphillSlope() > 0);
+    QVERIFY(recorder.lastDownhillSlope() > 0);
+    QVERIFY(QMetaObject::invokeMethod(recordingDialog, "close"));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_slope")) && widget(QStringLiteral("trip_recording_slope"))->isVisible());
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_slope"))->property("text").toString().contains(QString::number(recorder.lastUphillSlope()) + QStringLiteral(" %")));
+    tap(QStringLiteral("mapWidget-trip_recording_slope"));
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_slope"))->property("text").toString().contains(QStringLiteral("Last downhill slope")));
+    QVERIFY(widget(QStringLiteral("trip_recording_slope"))->property("text").toString().contains(QString::number(recorder.lastDownhillSlope()) + QStringLiteral(" %")));
+    ApplicationProfiles slopeReopened(settings);
+    QCOMPARE(slopeReopened.widgets(), profiles.widgets());
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_uphill"))->property("text").toString().contains(QStringLiteral("40 m")));
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_downhill"))->property("text").toString().contains(QStringLiteral("20 m")));
     saveScreenshot(window, QStringLiteral("phone-recording-elevation.png"));
+    tap(QStringLiteral("mapWidget-monitoring"));
+    QTRY_VERIFY(recordingDialog->property("opened").toBool());
     tap(QStringLiteral("continueRecording"));
     QTRY_COMPARE(recorder.pointCount(), 0);
     QCOMPARE(recorder.ascent(), 0.0);
     QCOMPARE(recorder.descent(), 0.0);
+    QCOMPARE(recorder.lastUphillSlope(), 0);
+    QCOMPARE(recorder.lastDownhillSlope(), 0);
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_uphill"))->property("text").toString().contains(QStringLiteral("0 m")));
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_downhill"))->property("text").toString().contains(QStringLiteral("0 m")));
     source->report(first, 16);
@@ -449,9 +464,13 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
         TrackRecorder elevation(tracks, elevationLocation, elevationDatabase, &settings, &profiles);
         QCOMPARE(elevation.ascent(), 40.0);
         QCOMPARE(elevation.descent(), 40.0);
+        QVERIFY(elevation.lastUphillSlope() > 0);
+        QVERIFY(elevation.lastDownhillSlope() > 0);
         elevation.discard();
         QCOMPARE(elevation.ascent(), 0.0);
         QCOMPARE(elevation.descent(), 0.0);
+        QCOMPARE(elevation.lastUphillSlope(), 0);
+        QCOMPARE(elevation.lastDownhillSlope(), 0);
     }
 }
 

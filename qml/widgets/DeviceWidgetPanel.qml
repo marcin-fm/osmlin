@@ -93,6 +93,8 @@ ColumnLayout {
             return recorder ? UnitFormatter.altitude(recorder.ascent, profiles.altitudeUnit) : "—"
         case "trip_recording_downhill":
             return recorder ? UnitFormatter.altitude(recorder.descent, profiles.altitudeUnit) : "—"
+        case "trip_recording_slope":
+            return recorder ? qsTr("%1 %").arg(widget.downhill ? recorder.lastDownhillSlope : recorder.lastUphillSlope) : "—"
         case "fps":
             return Number(mapView.framesPerSecond).toLocaleString(Qt.locale(), "f", 1)
         case "memory": {
@@ -195,11 +197,12 @@ ColumnLayout {
             readonly property bool isMemory: modelData.id === "memory"
             readonly property bool isZoom: modelData.id === "dev_zoom_level"
             readonly property bool isRecording: modelData.id === "monitoring" || modelData.id === "trip_recording_time"
+            readonly property bool isSlope: modelData.id === "trip_recording_slope"
             objectName: "mapWidget-" + modelData.id
             Layout.alignment: Qt.AlignRight
-            text: qsTr("%1 · %2").arg(isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
+            text: qsTr("%1 · %2").arg(isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
             Accessible.name: isBattery && panel.battery?.charging ? qsTr("%1, charging").arg(text) : text
-            Accessible.role: isMemory || isZoom || isRecording ? Accessible.Button : Accessible.StaticText
+            Accessible.role: isMemory || isZoom || isRecording || isSlope ? Accessible.Button : Accessible.StaticText
             Accessible.onPressAction: {
                 if (isMemory)
                     panel.profiles.cycleMemoryWidgetMode()
@@ -207,15 +210,19 @@ ColumnLayout {
                     panel.profiles.cycleZoomWidgetMode()
                 else if (isRecording)
                     panel.recordingRequested()
+                else if (isSlope)
+                    panel.profiles.cycleRecordingSlopeMode()
             }
             TapHandler {
-                enabled: widgetLabel.isMemory || widgetLabel.isZoom || widgetLabel.isRecording
+                enabled: widgetLabel.isMemory || widgetLabel.isZoom || widgetLabel.isRecording || widgetLabel.isSlope
                 gesturePolicy: TapHandler.ReleaseWithinBounds
                 onTapped: {
                     if (widgetLabel.isMemory)
                         panel.profiles.cycleMemoryWidgetMode()
                     else if (widgetLabel.isZoom)
                         panel.profiles.cycleZoomWidgetMode()
+                    else if (widgetLabel.isSlope)
+                        panel.profiles.cycleRecordingSlopeMode()
                     else
                         panel.recordingRequested()
                 }

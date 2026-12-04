@@ -14,6 +14,11 @@
 #include <OsmAndCore/Utilities.h>
 #include <GeographicLib/Geodesic.hpp>
 
+double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
+{
+    return OsmAnd::Utilities::distance(a.x(), a.y(), b.x(), b.y());
+}
+
 #include <QBuffer>
 #include <QColor>
 #include <QCryptographicHash>

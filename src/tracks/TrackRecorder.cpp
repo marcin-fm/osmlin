@@ -537,6 +537,20 @@ void TrackRecorder::appendFix(const QGeoPositionInfo &fix, std::optional<int> he
     const auto [gain, loss] = ElevationAnalysis::differences(m_elevationSection);
     m_ascent = std::max(m_ascent, m_completedAscent + gain);
     m_descent = std::max(m_descent, m_completedDescent + loss);
+    const auto [uphill, downhill] = ElevationAnalysis::lastSlopes(m_elevationSection);
+    const auto updateSlope = [this](ElevationAnalysis::Slope &old, ElevationAnalysis::Slope value) {
+        if (!value.valid)
+            return;
+        value.start += m_pointCount - m_elevationSection.size() + 1;
+        if (!old.valid || value.start > old.start)
+            old = value;
+        else if (value.start == old.start) {
+            old.elevation = std::max(old.elevation, value.elevation);
+            old.distance = std::max(old.distance, value.distance);
+        }
+    };
+    updateSlope(m_lastUphillSlope, uphill);
+    updateSlope(m_lastDownhillSlope, downhill);
     ++m_pointCount;
 }
 
@@ -741,6 +755,8 @@ bool TrackRecorder::clearDraft(State nextState)
     m_ascent = m_descent = 0;
     m_completedAscent = m_completedDescent = 0;
     m_elevationSection.clear();
+    m_lastUphillSlope = {};
+    m_lastDownhillSlope = {};
     m_movingTimeMs = 0;
     m_hasRecordedSpeed = false;
     m_segmentPending = false;

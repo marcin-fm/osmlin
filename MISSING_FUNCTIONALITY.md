@@ -159,7 +159,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show the trip-average speed of the current recording.
     - [x] Show total moving time of the current trip recording.
     - [x] Show total trip-recording ascent and descent.
-    - [ ] Add trip-recording slope, moving-time slope modes, and speed slope modes.
+    - [x] Show average slope for the last uphill or downhill of the current recording.
+    - [ ] Add trip-recording moving-time slope modes and speed slope modes.
   - [x] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [x] Add remaining map style, orientation and layer actions.
