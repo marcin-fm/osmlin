@@ -359,6 +359,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Find a Panoramax contributor by name and retain the selected account across restarts.
     - [x] Offer Panoramax contributor suggestions as the user types.
     - [x] Ignore invalid contributor suggestions when choosing a valid exact or fallback match.
+    - [x] Use a contributor name when its suggested display label is only whitespace.
     - [x] Keep Panoramax filters unchanged and prompt for a resolved contributor when lookup fails.
     - [x] Retain and apply long Panoramax contributor display names without truncation.
     - [x] Explain when a Panoramax contributor search exceeds the supported query length.

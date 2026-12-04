@@ -125,6 +125,14 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     server.usersBody = R"({"features":[{"id":"","name":"Invalid"},{"id":"  ","name":"Invalid"},{"id":"missing-label","name":"  "},{"id":"valid","name":"Valid"}]})";
     layer.lookupContributor(QStringLiteral("unknown"));
     QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("valid"));
+    server.usersBody = R"({"features":[{"id":"alice","name":"Alice","label":"   "}]})";
+    layer.lookupContributor(QStringLiteral("Alice"));
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("alice"));
+    QCOMPARE(layer.contributorLookupLabel(), QStringLiteral("Alice"));
+    server.usersBody = R"({"features":[{"id":"invalid","name":"  ","label":"   "}]})";
+    layer.lookupContributor(QStringLiteral("invalid"));
+    QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
+    QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
     server.usersBody = QJsonDocument(QJsonObject{{QStringLiteral("features"), QJsonArray{
         QJsonObject{{QStringLiteral("id"), QString(129, u'x')}, {QStringLiteral("name"), QStringLiteral("Alice")}},
         QJsonObject{{QStringLiteral("id"), QStringLiteral("long-label")}, {QStringLiteral("label"), QString(257, u'x')}},

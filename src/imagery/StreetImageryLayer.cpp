@@ -252,7 +252,7 @@ void StreetImageryLayer::lookupContributor(const QString &name)
                 const auto user = entry.toObject();
                 const auto id = user.value(QStringLiteral("id")).toString();
                 auto label = user.value(QStringLiteral("label")).toString();
-                if (label.isEmpty())
+                if (label.trimmed().isEmpty())
                     label = user.value(QStringLiteral("name")).toString();
                 if (id.trimmed().isEmpty() || id.size() > 128 || label.trimmed().isEmpty() || label.size() > 256)
                     continue;
@@ -266,7 +266,7 @@ void StreetImageryLayer::lookupContributor(const QString &name)
             }
             const auto id = best.value(QStringLiteral("id")).toString();
             auto label = best.value(QStringLiteral("label")).toString();
-            if (label.isEmpty())
+            if (label.trimmed().isEmpty())
                 label = best.value(QStringLiteral("name")).toString();
             if (id.isEmpty() || id.size() > 128 || label.isEmpty() || label.size() > 256)
                 m_contributorLookupError = tr("No matching contributor found. Your current filters are unchanged.");
