@@ -2595,6 +2595,8 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
     switch (prompt) {
     case RouteAnnouncements::Continue:
         message = tr("Continue for %1.").arg(distance);
+        if (step && speakExitNumbers() && !step->exitRef.isEmpty())
+            message = tr("Continue for %1. Then %2.").arg(distance, spokenInstruction(step));
         break;
     case RouteAnnouncements::Prepare:
     case RouteAnnouncements::Approach:
@@ -2677,9 +2679,16 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
             return {};
         };
         QVariantList commands;
-        if (prompt == RouteAnnouncements::Continue)
+        if (prompt == RouteAnnouncements::Continue) {
             commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}});
-        else if (destination)
+            if (step && speakExitNumbers() && !step->exitRef.isEmpty()) {
+                const auto exit = maneuver(step, -1, false);
+                if (exit.isValid())
+                    commands << command(QStringLiteral("then")) << exit;
+                else
+                    commands.clear();
+            }
+        } else if (destination)
             commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}})
                      << command(QStringLiteral("and_arrive_destination"), {QString()});
         else if (const auto first = maneuver(step, prompt == RouteAnnouncements::Now ? -1 : progress.spokenDistance,

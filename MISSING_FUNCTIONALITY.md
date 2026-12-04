@@ -141,6 +141,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
       - [x] Install recorded-voice packages, persist the selected provider, and play supported single-turn prompts.
       - [x] Play recorded prompts for consecutive turns, roundabouts, arrivals, and supported alerts.
       - [x] Announce numeric exits 1–17 with recorded prompts when supported by the selected provider.
+      - [x] Follow a continue instruction with a supported recorded exit announcement.
       - [ ] Complete exit-specific recorded prompts and remaining Android maneuver and alert coverage.
     - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid; this requires a positioning backend that exposes the altitude datum.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
