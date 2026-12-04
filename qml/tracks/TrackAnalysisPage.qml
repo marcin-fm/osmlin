@@ -19,6 +19,7 @@ Kirigami.ScrollablePage {
     signal showPointOnMap(point location, string detail)
 
     property string metric: analysis.elevation?.length ? "elevation" : "speed"
+    property bool combined: false
     property string axis: "distance"
     property var selected: null
     readonly property var sections: {
@@ -45,6 +46,37 @@ Kirigami.ScrollablePage {
         return result
     }
     readonly property int sectionCount: sections.length
+    readonly property var slopeSections: {
+        const source = analysis.slope ?? []
+        if (axis !== "timestamp")
+            return source
+        const result = []
+        for (const section of source) {
+            let part = []
+            for (const sample of section) {
+                if (!sample.timestamp || (part.length && sample.timestamp < part[part.length - 1].timestamp)) {
+                    if (part.length)
+                        result.push(part)
+                    part = []
+                }
+                if (sample.timestamp)
+                    part.push(sample)
+            }
+            if (part.length)
+                result.push(part)
+        }
+        return result
+    }
+    readonly property var slopeRange: {
+        let low = Infinity
+        let high = -Infinity
+        for (const section of slopeSections)
+            for (const sample of section) {
+                low = Math.min(low, sample.value)
+                high = Math.max(high, sample.value)
+            }
+        return isFinite(low) ? { low, high } : { low: 0, high: 0 }
+    }
     readonly property real axisStart: axis === "timestamp" ? (analysis.startTimestamp ?? 0) : 0
     readonly property real extent: axis === "timestamp"
                                    ? Math.max(0, (analysis.endTimestamp ?? 0) - axisStart)
@@ -101,6 +133,7 @@ Kirigami.ScrollablePage {
 
     function selectMetric(next: string) {
         const previous = selected
+        combined = false
         metric = next
         if (previous && previous[axis] !== undefined)
             plot.selectValue(previous[axis])
@@ -152,6 +185,19 @@ Kirigami.ScrollablePage {
                 checked: page.metric === "speed"
                 QQC.ButtonGroup.group: metrics
                 onClicked: page.selectMetric("speed")
+            }
+        }
+
+        QQC.Button {
+            objectName: "trackChartCombined"
+            Layout.fillWidth: true
+            visible: (page.analysis.elevation?.length ?? 0) > 0 && (page.analysis.slope?.length ?? 0) > 0
+            text: qsTr("Elevation and slope")
+            checkable: true
+            checked: page.combined
+            onClicked: {
+                page.selectMetric("elevation")
+                page.combined = true
             }
         }
 
@@ -212,6 +258,13 @@ Kirigami.ScrollablePage {
                 const range = page.valueRange.high - page.valueRange.low
                 return range > 0
                     ? height - inset - (page.plotValue(value) - page.valueRange.low) / range * (height - 2 * inset)
+                    : height / 2
+            }
+
+            function slopeY(value: real): real {
+                const range = page.slopeRange.high - page.slopeRange.low
+                return range > 0
+                    ? height - inset - (value - page.slopeRange.low) / range * (height - 2 * inset)
                     : height / 2
             }
 
@@ -285,6 +338,22 @@ Kirigami.ScrollablePage {
                     else
                         ctx.stroke()
                 }
+                if (page.combined) {
+                    ctx.strokeStyle = ink
+                    for (const section of page.slopeSections) {
+                        ctx.beginPath()
+                        for (let index = 0; index < section.length; ++index) {
+                            const sample = section[index]
+                            const px = plotX(sample[page.axis])
+                            const py = slopeY(sample.value)
+                            if (index === 0)
+                                ctx.moveTo(px, py)
+                            else
+                                ctx.lineTo(px, py)
+                        }
+                        ctx.stroke()
+                    }
+                }
                 if (page.selected) {
                     const px = plotX(page.selected[page.axis])
                     ctx.strokeStyle = ink
@@ -308,6 +377,8 @@ Kirigami.ScrollablePage {
                 function onSectionsChanged() { plot.requestPaint() }
                 function onSelectedChanged() { plot.requestPaint() }
                 function onValueRangeChanged() { plot.requestPaint() }
+                function onCombinedChanged() { plot.requestPaint() }
+                function onSlopeSectionsChanged() { plot.requestPaint() }
             }
 
             TapHandler {
@@ -325,6 +396,14 @@ Kirigami.ScrollablePage {
 
         QQC.Label {
             text: page.formatPlotValue(page.valueRange.low)
+        }
+
+        QQC.Label {
+            objectName: "trackChartSlopeRange"
+            visible: page.combined
+            text: qsTr("Slope: %1% to %2%")
+                .arg(page.slopeRange.low.toLocaleString(Qt.locale(), "f", 1))
+                .arg(page.slopeRange.high.toLocaleString(Qt.locale(), "f", 1))
         }
 
         RowLayout {

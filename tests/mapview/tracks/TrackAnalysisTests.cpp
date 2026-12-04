@@ -571,6 +571,11 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     tap(sceneCenter(item("trackChartDistance")));
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("distance"));
     QVERIFY(show->isEnabled());
+    tap(sceneCenter(item("trackChartCombined")));
+    QTRY_VERIFY(item("trackAnalysisPage")->property("combined").toBool());
+    QVERIFY(item("trackChartSlopeRange")->isVisible());
+    saveScreenshot(window, QStringLiteral("track-analysis-combined.png"));
+    QVERIFY(show->isEnabled());
     tap(sceneCenter(item("trackChartTimeOfDay")));
     QTRY_COMPARE(item("trackAnalysisPage")->property("axis").toString(), QStringLiteral("timestamp"));
     QVERIFY(show->isEnabled());
