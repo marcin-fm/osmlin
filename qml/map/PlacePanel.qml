@@ -306,6 +306,9 @@ QQC.Pane {
                     objectName: namesGroup.modelData.title === qsTr("Names") ? "poiNames" : "poiAlternateNames"
                     text: namesGroup.modelData.title + " (" + namesGroup.keys.length + ")"
                     checkable: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: namesButton.text
+                    Accessible.description: checked ? qsTr("Expanded") : qsTr("Collapsed")
                 }
                 QQC.ScrollView {
                     visible: namesButton.checked
@@ -319,11 +322,15 @@ QQC.Pane {
                         Repeater {
                             model: namesButton.checked ? namesGroup.keys : []
                             delegate: QQC.Label {
+                                id: nameLabel
                                 required property string modelData
                                 objectName: (namesGroup.modelData.title === qsTr("Names") ? "poiName-" : "poiAlternateName-") + modelData
                                 width: namesColumn.width
                                 text: (modelData || qsTr("Local")) + ": " + namesGroup.modelData.entries[modelData]
                                 wrapMode: Text.Wrap
+                                TapHandler {
+                                    onLongPressed: panel.copyRequested(nameLabel.text)
+                                }
                             }
                         }
                     }

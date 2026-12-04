@@ -724,12 +724,38 @@ void MapViewTest::showsPoiNamesWithTouch()
     QCOMPARE(item("poiName-en")->property("text").toString(), QStringLiteral("en: Eiffel Tower"));
     revealControl(item("poiName-en"));
     saveScreenshot(window, QStringLiteral("phone-poi-names.png"));
-    tap(item("poiNames"));
+    QGuiApplication::clipboard()->clear();
+    auto point = sceneCenter(item("poiName-en"));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("en: Eiffel Tower"));
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QVERIFY(item("poiNames")->property("checked").toBool());
+    const auto *namesAccessible = QAccessible::queryAccessibleInterface(item("poiNames"));
+    QVERIFY(namesAccessible);
+    QCOMPARE(namesAccessible->role(), QAccessible::Button);
+    QVERIFY(namesAccessible->text(QAccessible::Name).startsWith(QStringLiteral("Names")));
+    item("poiNames")->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!item("poiNames")->property("checked").toBool());
     QTRY_VERIFY(item("poiAlternateNames") && item("poiAlternateNames")->isVisible());
     tap(item("poiAlternateNames"));
     QTRY_VERIFY(item("poiAlternateName-sr") && item("poiAlternateName-sr")->isVisible());
     QCOMPARE(item("poiAlternateName-sr")->property("text").toString(), QString::fromUtf8("sr: Ајфелов торањ"));
+    revealControl(item("poiAlternateName-sr"));
     saveScreenshot(window, QStringLiteral("phone-poi-alternate-names.png"));
+    QGuiApplication::clipboard()->clear();
+    point = sceneCenter(item("poiAlternateName-sr"));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QString::fromUtf8("sr: Ајфелов торањ"));
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QVERIFY(item("poiAlternateNames")->property("checked").toBool());
+    const auto *alternateAccessible = QAccessible::queryAccessibleInterface(item("poiAlternateNames"));
+    QVERIFY(alternateAccessible);
+    QCOMPARE(alternateAccessible->role(), QAccessible::Button);
+    QVERIFY(alternateAccessible->text(QAccessible::Name).startsWith(QStringLiteral("Alternate names")));
+    item("poiAlternateNames")->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!item("poiAlternateNames")->property("checked").toBool());
 }
 
 void MapViewTest::searchesPoiCategoriesWithTouch()

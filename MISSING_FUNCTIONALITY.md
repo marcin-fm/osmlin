@@ -86,7 +86,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
-    - [ ] Copy displayed POI name and alternate-name rows by holding the row, as with other amenity details.
+    - [x] Copy displayed POI name and alternate-name rows by holding the row, as with other amenity details.
     - [x] Copy a place’s contact details by holding the contact row.
     - [x] Copy a POI’s displayed opening hours by holding the opening-hours row.
     - [x] Copy POI opening hours with a named, keyboard-accessible button.
