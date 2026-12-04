@@ -417,6 +417,16 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("trackOrganizationType"));
+    QVERIFY(item("trackOrganizationType")->setProperty("currentIndex", 5));
+    QTRY_VERIFY(item("trackOrganizationStep")->isVisible());
+    QVERIFY(item("trackOrganizationStep")->setProperty("text", QStringLiteral("0")));
+    tap("saveTrackOrganization");
+    auto *error = item("trackOrganizationError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), folders->error());
     item("trackOrganizationType")->setProperty("currentIndex", 2);
     tap("saveTrackOrganization");
     QTRY_VERIFY(!dialog->property("visible").toBool());
