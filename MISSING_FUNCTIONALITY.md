@@ -64,6 +64,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Play supported recorded approach and arrival prompts for nearby favorites, with text fallback.
     - [x] Play supported recorded approach and arrival prompts for nearby POIs, with text fallback.
     - [x] Use Android's direct position-to-place distance plus lateral deviation in recorded approach prompts.
+    - [x] Apply reduced arrival-distance factors to turn-now prompts at or above the profile's default speed.
     - [x] Use the short warning radius for a non-first pedestrian crossing when the next maneuver is a roundabout.
     - [x] Defer non-terminal tunnel-span warnings until the current route node reaches the entrance.
     - [x] Warn on approach to a terminal tunnel and suppress stale warnings after its start node.
