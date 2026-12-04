@@ -204,6 +204,7 @@ struct TrackApproach {
     bool routeConnections = true;
 };
 
+bool hasNavigableTrackSelection(const TrackSelection &selection);
 Route followTrack(const TrackSelection &selection, const QList<QUrl> &maps, const QString &profile,
                   const TrackApproach &approach = {}, const Options &options = {});
 Route followTrackWithTargets(const TrackSelection &selection, const QList<QUrl> &maps, const QString &profile,
