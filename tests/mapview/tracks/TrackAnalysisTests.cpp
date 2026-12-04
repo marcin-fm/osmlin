@@ -144,6 +144,22 @@ void MapViewTest::analyzesTrackSections()
     QCOMPARE(clockSegment.value(QStringLiteral("endTimestamp")).toLongLong()
                  - clockSegment.value(QStringLiteral("startTimestamp")).toLongLong(), 60000);
 
+    QVERIFY(import(QStringLiteral("timed-segments"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+        </trkseg><trkseg>
+            <trkpt lat="1" lon="1"><ele>3</ele><time>2026-12-01T00:59:00Z</time></trkpt>
+            <trkpt lat="1" lon="1.001"><ele>4</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+        </trkseg></trk>)"));
+    const auto timedSegments = tracks.chart(tracks.rowForFile(QStringLiteral("timed-segments.gpx")));
+    const auto timedSections = timedSegments.value(QStringLiteral("elevation")).toList();
+    QCOMPARE(timedSections.size(), 2);
+    const auto origin = QDateTime::fromString(QStringLiteral("2026-12-01T00:59:00Z"), Qt::ISODate).toMSecsSinceEpoch();
+    QCOMPARE(timedSections.first().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 60000);
+    QCOMPARE(timedSections.last().toList().first().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 60000);
+    QCOMPARE(timedSections.last().toList().last().toMap().value(QStringLiteral("timestamp")).toLongLong(), origin + 180000);
+
     QVERIFY(import(QStringLiteral("clock-correction"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
@@ -539,6 +555,31 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());
     auto *plot = item("trackChartPlot");
+    QFile segmentsFile(directory.filePath(QStringLiteral("segments.gpx")));
+    QVERIFY(segmentsFile.open(QIODevice::WriteOnly));
+    const QByteArray segmentsGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk>
+      <trkseg><trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+      <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T01:01:00Z</time></trkpt></trkseg>
+      <trkseg><trkpt lat="0" lon="0.002"><ele>3</ele><time>2026-12-01T00:59:00Z</time></trkpt>
+      <trkpt lat="0" lon="0.003"><ele>4</ele><time>2026-12-01T01:01:00Z</time></trkpt></trkseg>
+      </trk></gpx>)";
+    QCOMPARE(segmentsFile.write(segmentsGpx), segmentsGpx.size());
+    segmentsFile.close();
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(segmentsFile.fileName())));
+    auto *analysisPage = item("trackAnalysisPage");
+    const auto savedAnalysis = analysisPage->property("analysis");
+    QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("segments.gpx")))));
+    tap(sceneCenter(item("trackChartTimeOfDay")));
+    QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("timestamp"));
+    tap(plot->mapToScene(QPointF(plot->width() * 0.97, plot->height() / 2)).toPoint());
+    QTRY_VERIFY(item("showTrackChartPoint")->isEnabled());
+    const auto selectedGapTime = QDateTime::fromString(QStringLiteral("2026-12-01T01:02:00Z"), Qt::ISODate).toLocalTime();
+    QVERIFY(item("trackChartSelection")->property("text").toString().contains(
+        QLocale().toString(selectedGapTime.time(), QLocale::LongFormat)));
+    saveScreenshot(window, QStringLiteral("track-analysis-segment-clock.png"));
+    QVERIFY(analysisPage->setProperty("analysis", savedAnalysis));
+    tap(sceneCenter(item("trackChartDistance")));
+    QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("distance"));
     tap(plot->mapToScene(QPointF(plot->width() * 0.75, plot->height() / 2)).toPoint());
     auto *show = item("showTrackChartPoint");
     QTRY_VERIFY(show && show->isEnabled());
@@ -574,7 +615,6 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     tap(sceneCenter(item("trackChartCombined")));
     QTRY_VERIFY(item("trackAnalysisPage")->property("combined").toBool());
     QVERIFY(item("trackChartSlopeRange")->isVisible());
-    auto *analysisPage = item("trackAnalysisPage");
     QVariant gap;
     QVERIFY(QMetaObject::invokeMethod(analysisPage, "slopeAt", Q_RETURN_ARG(QVariant, gap),
                                       Q_ARG(double, -1.0)));
