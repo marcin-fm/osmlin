@@ -75,6 +75,21 @@ void MapViewTest::routesOffline()
     QCOMPARE(direct.points, (QList<QPointF>{start, middle, end}));
     QVERIFY(direct.stopIndices.isEmpty());
     QVERIFY(direct.duration > 0);
+    auto loopDocument = std::make_shared<OsmAnd::GpxDocument>();
+    auto loopRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
+    for (const QPointF point : {QPointF(0, 0), QPointF(0.001, 0), QPointF(0.002, 0),
+                                QPointF(0.003, 0), QPointF(0.00105, 0), QPointF(0.004, 0)}) {
+        auto entry = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        entry->position = {point.y(), point.x()};
+        loopRoute->points.append(entry);
+    }
+    loopDocument->routes.append(loopRoute);
+    RouteProvider::TrackSelection loopSelection{loopDocument};
+    loopSelection.connectRoutePointsStraight = true;
+    const auto loop = RouteProvider::followTrackWithTargets(
+        loopSelection, {}, QStringLiteral("car"), {}, {}, {0.004, 0}, {{0.00105, 0}, {0.003, 0}});
+    QVERIFY2(loop.error.isEmpty(), qPrintable(loop.error));
+    QCOMPARE(loop.stopIndices, (QList<qsizetype>{1, 3}));
     auto shortDocument = std::make_shared<OsmAnd::GpxDocument>();
     auto shortRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
     shortRoute->points = {gpxRoute->points.at(0), gpxRoute->points.at(1)};
