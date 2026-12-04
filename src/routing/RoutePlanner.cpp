@@ -2657,14 +2657,15 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
 
 void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
 {
-    if (progress.spokenStep < 0 || !std::isfinite(progress.spokenDistance) || progress.spokenDistance <= 0)
+    if (progress.spokenStep < 0)
         return;
     const bool destination = progress.spokenStep == m_route.steps.size();
     const auto *step = destination ? nullptr : &m_route.steps.at(progress.spokenStep);
     const bool keep = step && (step->turn == QStringLiteral("KL") || step->turn == QStringLiteral("KR"));
     const double speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     const auto now = QDateTime::currentMSecsSinceEpoch();
-    if (keepInforming() > 0 && m_lastSpokenAt && now - *m_lastSpokenAt > qint64(keepInforming()) * 60'000
+    if (std::isfinite(progress.spokenDistance) && progress.spokenDistance > 0
+        && keepInforming() > 0 && m_lastSpokenAt && now - *m_lastSpokenAt > qint64(keepInforming()) * 60'000
         && !voiceMuted() && voiceProvider() != QStringLiteral("disabled")) {
         announceCommand(tr("Continue for %1.").arg(formatDistance(progress.spokenDistance)),
                         QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}});
