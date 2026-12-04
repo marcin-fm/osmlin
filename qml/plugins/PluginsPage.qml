@@ -141,10 +141,12 @@ Kirigami.ScrollablePage {
             type: Kirigami.MessageType.Warning
             text: page.pluginPackages?.feedError ?? ""
             visible: text.length > 0
-            actions: [Kirigami.Action {
-                text: qsTr("Retry")
-                onTriggered: page.pluginPackages.retryDownloadFeeds()
-            }]
+        }
+        QQC.Button {
+            objectName: "retryPluginFeeds"
+            visible: (page.pluginPackages?.feedError ?? "").length > 0
+            text: qsTr("Retry")
+            onClicked: page.pluginPackages.retryDownloadFeeds()
         }
 
         Repeater {

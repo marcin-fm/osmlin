@@ -1633,8 +1633,10 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(mapDirectory, QUrl::fromLocalFile(catalogPath));
     downloads.setSettings(settings);
+    PluginPackages packages(storage);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)},
                                  {QStringLiteral("startupMaps"), QVariantList{testMap()}},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -1648,7 +1650,6 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     const auto plugin = QStringLiteral("example.harbor");
     const auto harbor = QStringLiteral("Harbor");
     {
-        PluginPackages packages(storage);
         packages.restoreEnabledStyles(*map, settings, nullptr, nullptr, &downloads);
         QVERIFY2(packages.importPackage(QUrl::fromLocalFile(pluginFile)), qPrintable(packages.error()));
         QCOMPARE(downloads.rowCount(), 0);
@@ -1686,9 +1687,20 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         offlineFeed = false;
         malformedFeed = false;
         const auto beforeRetry = requests.size();
-        packages.retryDownloadFeeds();
+        auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+        waitForLayers(window);
+        const auto retry = [window] { return sceneItem(window->contentItem(), QStringLiteral("retryPluginFeeds")); };
+        QTRY_VERIFY(retry() && retry()->isVisible());
+        auto *touch = QTest::createTouchDevice();
+        const auto point = sceneCenter(retry());
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
         QTRY_VERIFY(requests.size() > beforeRetry);
         QTRY_VERIFY(packages.feedError().isEmpty());
+        auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+        QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+        waitForLayers(window);
         const auto dynamicFile = QStringLiteral("plugin-%1-Outer_harbor_2.obf")
             .arg(QString::fromLatin1(QCryptographicHash::hash(
                 QByteArrayLiteral("plugin:example.harbor/harbor/Outer_harbor_2.obf.zip"),
