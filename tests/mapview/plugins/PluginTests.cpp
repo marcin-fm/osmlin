@@ -16,6 +16,7 @@
 #include "weather/WeatherForecast.h"
 
 #include <QCryptographicHash>
+#include <QBuffer>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -696,6 +697,29 @@ void MapViewTest::activatesAndroidPluginRasterSources()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QImage tile(256, 256, QImage::Format_RGB32);
+    tile.fill(Qt::cyan);
+    QByteArray png;
+    QBuffer imageBuffer(&png);
+    QVERIFY(imageBuffer.open(QIODevice::WriteOnly) && tile.save(&imageBuffer, "PNG"));
+    QList<QByteArray> requests;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        while (server.hasPendingConnections()) {
+            auto *socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket, header = QByteArray()]() mutable {
+                header += socket->readAll();
+                if (!header.contains("\r\n\r\n"))
+                    return;
+                requests.append(header);
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(png.size()) + "\r\n\r\n" + png);
+                socket->disconnectFromHost();
+            });
+        }
+    });
     const auto storage = directory.filePath(QStringLiteral("packages"));
     const auto styles = directory.filePath(QStringLiteral("styles"));
     const auto sourcesFile = directory.filePath(QStringLiteral("sources.xml"));
@@ -711,10 +735,11 @@ void MapViewTest::activatesAndroidPluginRasterSources()
         R"({"type":"MAP_SOURCES","pluginId":"example.layers","file":"missing-sources.json"},)"
         R"({"type":"MAP_SOURCES","pluginId":"example.layers","items":[)"
         R"({"name":"Contours","url":"https://example.net/{0}/{1}/{2}.png","minZoom":2,"maxZoom":16}]}]})");
-    const auto raster = QByteArrayLiteral(
+    const auto raster = QByteArray(
         R"({"items":[{"name":"Unsupported database","sql":true},)"
+        R"({"name":"Online database","sql":true,"url":"http://127.0.0.1:PORT/{0}/{1}/{2}.png","minZoom":2,"maxZoom":17,"inversiveZoom":true},)"
         R"({"name":"Valley","url":"https://example.net/{0}/{1}/{2}.png","minZoom":3,"maxZoom":17,"tileSize":256},)"
-        R"({"name":"Invalid","url":"file:///bad"}]})");
+        R"({"name":"Invalid","url":"file:///bad"}]})").replace("PORT", QByteArray::number(server.serverPort()));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
         {"map_sources.json", raster}, {"rendering/valley.render.xml", valleyStyle}})));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -722,6 +747,7 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     const auto valley = QStringLiteral("Valley");
     const auto pluginValley = QStringLiteral("plugin:example.layers/Valley");
     const auto pluginContours = QStringLiteral("plugin:example.layers/Contours");
+    const auto pluginDatabase = QStringLiteral("plugin:example.layers/Online%20database");
     {
         MapView map;
         map.setMapStyleDirectory(styles);
@@ -730,12 +756,14 @@ void MapViewTest::activatesAndroidPluginRasterSources()
         packages.restoreEnabledStyles(map, settings, &sources);
         QVERIFY(sources.provider(valley));
         QVERIFY2(packages.importPackage(QUrl::fromLocalFile(package)), qPrintable(packages.error()));
+        QVERIFY(!packages.importPackage(QUrl::fromLocalFile(package)));
         QCOMPARE(sources.rowCount(), 1);
         QVERIFY(!sources.provider(pluginValley));
         QVERIFY2(packages.setStylePluginEnabled(plugin, true), qPrintable(packages.error()));
-        QCOMPARE(sources.rowCount(), 3);
+        QCOMPARE(sources.rowCount(), 4);
         QVERIFY(sources.provider(pluginValley));
         QVERIFY(sources.provider(pluginContours));
+        QVERIFY(sources.provider(pluginDatabase));
         QVERIFY(sources.provider(pluginValley) != sources.provider(valley));
         QVERIFY(map.setMapAppearance(QStringLiteral("valley"), 100, 100));
     }
@@ -754,7 +782,7 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     PluginPackages restored(storage);
     restored.restoreEnabledStyles(*map, settings, &sources);
     QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
-    QCOMPARE(sources.rowCount(), 3);
+    QCOMPARE(sources.rowCount(), 4);
     auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
     QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
     waitForLayers(window);
@@ -768,16 +796,19 @@ void MapViewTest::activatesAndroidPluginRasterSources()
         QTest::touchEvent(window, touch).release(id, center, window);
     };
     const auto baseRow = QStringLiteral("onlineRasterSource");
-    const auto pluginRow = QStringLiteral("onlineRasterSource-") + pluginValley;
+    const auto pluginRow = QStringLiteral("onlineRasterSource-") + pluginDatabase;
     QTRY_VERIFY(item(baseRow) && item(baseRow)->isVisible());
     tap(item(baseRow), 0);
     QTRY_VERIFY(item(pluginRow) && item(pluginRow)->isVisible());
     saveScreenshot(window, QStringLiteral("phone-plugin-raster-sources.png"));
     tap(item(pluginRow), 1);
     QTRY_COMPARE(map->mapSource(), MapView::OnlineRaster);
-    QCOMPARE(map->onlineRasterSource(MapView::BaseRaster), pluginValley);
-    QCOMPARE(map->onlineBaseTitle(), valley);
+    QCOMPARE(map->onlineRasterSource(MapView::BaseRaster), pluginDatabase);
+    QCOMPARE(map->onlineBaseTitle(), QStringLiteral("Online database"));
+    QTRY_VERIFY(!requests.isEmpty());
     QVERIFY(map->setOnlineRasterSource(MapView::OverlayRaster, &sources, pluginContours));
+    QVERIFY(map->setOnlineRasterSource(MapView::OverlayRaster, &sources, pluginDatabase));
+    QCOMPARE(map->onlineRasterSource(MapView::OverlayRaster), pluginDatabase);
     QVERIFY(map->setOnlineRasterSource(MapView::UnderlayRaster, &sources, valley));
     QVERIFY(restored.setStylePluginEnabled(plugin, false));
     QCOMPARE(map->mapSource(), MapView::OfflineVector);
@@ -786,6 +817,21 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QCOMPARE(map->onlineRasterSource(MapView::UnderlayRaster), valley);
     QCOMPARE(sources.rowCount(), 1);
     QVERIFY(!sources.provider(pluginValley));
+    QVERIFY(!sources.provider(pluginDatabase));
+    QVERIFY(sources.provider(valley));
+    const auto key = restored.packages().first().toMap().value(QStringLiteral("key")).toString();
+    const auto invalidUpdate = directory.filePath(QStringLiteral("invalid-update.osf"));
+    QVERIFY(writeBytes(invalidUpdate, QByteArrayLiteral("invalid package")));
+    QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(invalidUpdate)));
+    QVERIFY(restored.setStylePluginEnabled(plugin, true));
+    QVERIFY(sources.provider(pluginDatabase));
+    QVERIFY(restored.setStylePluginEnabled(plugin, false));
+    QVERIFY(restored.updatePackage(key, QUrl::fromLocalFile(package)));
+    QVERIFY(restored.setStylePluginEnabled(plugin, true));
+    QVERIFY(sources.provider(pluginDatabase));
+    QVERIFY(restored.setStylePluginEnabled(plugin, false));
+    QVERIFY(restored.removePackage(key));
+    QVERIFY(!sources.provider(pluginDatabase));
     QVERIFY(sources.provider(valley));
 }
 
