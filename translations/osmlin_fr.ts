@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
+<context><name>PluginPoiTokens</name>
+<message><source>Open now</source><translation>Ouvert</translation></message>
+<message><source>Open 24/7</source><translation>Ouvert 24/7</translation></message>
+</context>
 <context><name>RouteProvider</name>
 <message><source>Truck</source><translation>Camion</translation></message>
 <message><source>Motorcycle</source><translation>Moto</translation></message>

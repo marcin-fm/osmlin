@@ -99,10 +99,18 @@ int main(int argc, char **argv)
     }();
     const auto trackFilters = QCoreApplication::translate(
         "TracksPage", "Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)");
+    const auto openNow = QCoreApplication::translate("PluginPoiTokens", "Open now");
+    const auto openAlways = QCoreApplication::translate("PluginPoiTokens", "Open 24/7");
+    const bool pluginTokens = locale.language() == QLocale::French
+        ? openNow == QStringLiteral("Ouvert") && openAlways == QStringLiteral("Ouvert 24/7")
+        : locale.language() == QLocale::German
+        ? openNow == QStringLiteral("Jetzt offen") && openAlways == QStringLiteral("24/7 geöffnet")
+        : locale.language() == QLocale::Arabic
+        ? openNow == QStringLiteral("مفتوح الآن") && openAlways == QStringLiteral("مفتوح 7/24") : false;
     const bool trackFilterTranslated = !trackFilters.startsWith(QStringLiteral("Track files"))
         && trackFilters.endsWith(QStringLiteral("(*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)"));
     const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
-        && batchMessages && mainMessages && shareMessages && imageryMessages && routePanelMessages && trackFilterTranslated
+        && batchMessages && mainMessages && shareMessages && imageryMessages && routePanelMessages && trackFilterTranslated && pluginTokens
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");
