@@ -1836,6 +1836,19 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     };
+    const auto selectAll = [&] {
+        QTRY_VERIFY(item("tracksPage") && !item("tracksPage")->property("selecting").toBool());
+        QTRY_VERIFY(!window->findChild<QObject *>(QStringLiteral("batchTrackAppearance"))
+                    || !window->findChild<QObject *>(QStringLiteral("batchTrackAppearance"))->property("visible").toBool());
+        waitForLayers(window);
+        trigger("selectTracksAction");
+        QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+        QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("selectAllTracks"))));
+        // Wait for the newly inserted selection toolbar to reach a rendered frame.
+        window->grabWindow();
+        tap(sceneCenter(item("selectAllTracks")));
+        QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    };
     trigger("tracksAction");
     waitForLayers(window);
     QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
@@ -1872,10 +1885,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     tap(sceneCenter(item("trackActivity-car")));
     QTRY_COMPARE(tracks.activity(tracks.rowForFile("Trips/River.gpx")), QStringLiteral("car"));
     QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
-    trigger("selectTracksAction");
-    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
-    tap(sceneCenter(item("selectAllTracks")));
-    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
     tap(sceneCenter(item("setSelectedTrackAppearance")));
@@ -1936,10 +1946,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("elevation"));
     }
-    trigger("selectTracksAction");
-    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
-    tap(sceneCenter(item("selectAllTracks")));
-    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
     tap(sceneCenter(item("setSelectedTrackAppearance")));
@@ -1964,10 +1971,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
     }
-    trigger("selectTracksAction");
-    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
-    tap(sceneCenter(item("selectAllTracks")));
-    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
     tap(sceneCenter(item("setSelectedTrackAppearance")));
@@ -1992,10 +1996,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
              QStringLiteral("routeInfo_roadClass"));
     QCOMPARE(typesReopened.appearance(typesReopened.rowForFile("Trips/River.gpx")).value("coloring").toString(),
              QStringLiteral("routeInfo_smoothness"));
-    trigger("selectTracksAction");
-    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
-    tap(sceneCenter(item("selectAllTracks")));
-    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
     tap(sceneCenter(item("setSelectedTrackAppearance")));
@@ -2020,10 +2021,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_tracktype"));
         QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
     }
-    trigger("selectTracksAction");
-    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
-    tap(sceneCenter(item("selectAllTracks")));
-    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
     tap(sceneCenter(item("setSelectedTrackAppearance")));
