@@ -491,6 +491,10 @@ Kirigami.ScrollablePage {
                     onActiveChanged: if (active) startZoom = photoViewport.zoom
                     onUpdated: photoViewport.zoom = Math.max(1, Math.min(3, startZoom * activeScale))
                 }
+                TapHandler {
+                    enabled: photoPreview.status === Image.Ready
+                    onDoubleTapped: photoViewport.zoom = photoViewport.zoom === 1 ? 3 : 1
+                }
                 DragHandler {
                     target: null
                     enabled: photoPreview.status === Image.Ready && photoViewport.zoom > 1

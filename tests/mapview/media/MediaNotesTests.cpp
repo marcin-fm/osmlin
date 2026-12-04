@@ -826,6 +826,20 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
     QTRY_COMPARE(photo->property("status").toInt(), 1);
+    for (int i = 0; i < 2; ++i) {
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+        QTest::qWait(80);
+    }
+    QTRY_COMPARE(photo->property("scale").toReal(), 3.0);
+    saveScreenshot(window, QStringLiteral("phone-media-photo-double-tap.png"));
+    QTest::qWait(400);
+    for (int i = 0; i < 2; ++i) {
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+        QTest::qWait(80);
+    }
+    QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
 }
 
 void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
