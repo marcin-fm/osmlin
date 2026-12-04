@@ -26,9 +26,10 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
-#include <QtConcurrentRun>
+#include <QThread>
 
 #include <algorithm>
+#include <thread>
 
 using namespace MapViewTestSupport;
 
@@ -121,14 +122,20 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     RoutePlanner planner;
     planner.setSettings(settings);
     const auto input = QJsonDocument::fromJson(roads).object().value("items").toArray();
-    auto otherThread = QtConcurrent::run([&planner, input] {
+    bool foreignThread = false;
+    bool rejectedRestore = false;
+    bool reportedError = false;
+    std::thread otherThread([&] {
+        foreignThread = QThread::currentThread() != planner.thread();
         QStringList skipped;
         QString error;
-        const bool restored = planner.restoreAvoidedRoads(input, skipped, error);
-        return !restored && !error.isEmpty();
+        rejectedRestore = !planner.restoreAvoidedRoads(input, skipped, error);
+        reportedError = !error.isEmpty();
     });
-    otherThread.waitForFinished();
-    QVERIFY(otherThread.result());
+    otherThread.join();
+    QVERIFY(foreignThread);
+    QVERIFY(rejectedRestore);
+    QVERIFY(reportedError);
     QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
     QVERIFY(!settings.contains(QStringLiteral("routing/avoidedRoads/car")));
     planner.m_roadLookupPending = true;
@@ -381,14 +388,28 @@ void MapViewTest::roundTripsBackupSearchHistory()
     backup.setSearchHistory(&history);
     QVERIFY(history.record("Bridge", "Riga", {24.15, 56.93}));
     const auto crossThreadItems = history.backupEntries();
-    auto otherThread = QtConcurrent::run([&history, crossThreadItems] {
+    bool foreignThread = false;
+    bool rejectedRecord = false;
+    bool rejectedRemove = false;
+    bool rejectedRemoveSelected = false;
+    bool rejectedClear = false;
+    bool rejectedImport = false;
+    std::thread otherThread([&] {
+        foreignThread = QThread::currentThread() != history.thread();
         history.setEnabled(false);
-        return !history.record("foreign", {}, {1, 2})
-            && !history.remove(0) && !history.removeSelected({0}) && !history.clear()
-            && !history.importBackup(crossThreadItems);
+        rejectedRecord = !history.record("foreign", {}, {1, 2});
+        rejectedRemove = !history.remove(0);
+        rejectedRemoveSelected = !history.removeSelected({0});
+        rejectedClear = !history.clear();
+        rejectedImport = !history.importBackup(crossThreadItems);
     });
-    otherThread.waitForFinished();
-    QVERIFY(otherThread.result());
+    otherThread.join();
+    QVERIFY(foreignThread);
+    QVERIFY(rejectedRecord);
+    QVERIFY(rejectedRemove);
+    QVERIFY(rejectedRemoveSelected);
+    QVERIFY(rejectedClear);
+    QVERIFY(rejectedImport);
     QVERIFY(history.enabled());
     QCOMPARE(history.backupEntries(), crossThreadItems);
     const auto archive = QUrl::fromLocalFile(directory.filePath("history.osf"));
