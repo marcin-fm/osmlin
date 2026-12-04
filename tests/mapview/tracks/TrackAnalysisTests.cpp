@@ -6,6 +6,7 @@
 #include "routing/RouteProvider.h"
 #include "tracks/TrackList.h"
 
+#include <QAccessible>
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
@@ -1495,9 +1496,17 @@ void MapViewTest::showsImportedTrack()
     QVERIFY(name);
     QTRY_VERIFY(name->isVisible());
     QCOMPARE(name->property("text").toString(), QStringLiteral("rive"));
-    QVERIFY(name->setProperty("text", QStringLiteral("River walk")));
     auto *renameButton = sceneItem(window->contentItem(), QStringLiteral("confirmTrackRename"));
     QVERIFY(renameButton);
+    QVERIFY(name->setProperty("text", QStringLiteral("../escape")));
+    tap(sceneCenter(renameButton));
+    auto *renameError = sceneItem(window->contentItem(), QStringLiteral("renameTrackError"));
+    QTRY_VERIFY(renameError && renameError->isVisible());
+    auto *accessibleRenameError = QAccessible::queryAccessibleInterface(renameError);
+    QVERIFY(accessibleRenameError);
+    QCOMPARE(accessibleRenameError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleRenameError->text(QAccessible::Name), tracks.error());
+    QVERIFY(name->setProperty("text", QStringLiteral("River walk")));
     tap(sceneCenter(renameButton));
     const auto renamedPath = QDir(path).filePath(QStringLiteral("River walk.gpx"));
     QTRY_VERIFY(QFile::exists(renamedPath));
