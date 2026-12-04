@@ -243,6 +243,40 @@ void MapViewTest::analyzesTrackSections()
     QCOMPARE(lastSlopeDistance, 220.0);
     QVERIFY(trailingElevation.value(QStringLiteral("distance")).toDouble() > lastSlopeDistance);
 
+    QVERIFY(import(QStringLiteral("trailing-segment-correction"), R"(
+        <trk><trkseg>
+            <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.001"><ele>2</ele><time>2026-12-01T00:59:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.002"><ele>3</ele><time>2026-12-01T01:01:00Z</time></trkpt>
+        </trkseg><trkseg>
+            <trkpt lat="0" lon="0.003"><ele>4</ele><time>2026-12-01T01:02:00Z</time></trkpt>
+            <trkpt lat="0" lon="0.004"><ele>5</ele></trkpt>
+        </trkseg></trk>)"));
+    const int trailingCorrectionRow = tracks.rowForFile(QStringLiteral("trailing-segment-correction.gpx"));
+    const auto checkTrailingCorrection = [&tracks, trailingCorrectionRow](bool joined) {
+        const auto chart = tracks.chart(trailingCorrectionRow);
+        const auto sections = chart.value(QStringLiteral("elevation")).toList();
+        QCOMPARE(sections.size(), joined ? 1 : 2);
+        QVariantList samples;
+        for (const auto &section : sections)
+            samples.append(section.toList());
+        QCOMPARE(samples.size(), 5);
+        const auto origin = chart.value(QStringLiteral("startTimestamp")).toLongLong();
+        const QList<qint64> expected{0, 0, 120000, 180000, 180000};
+        for (qsizetype i = 0; i < samples.size(); ++i) {
+            const auto sample = samples.at(i).toMap();
+            if (!joined && i == samples.size() - 1)
+                QVERIFY(!sample.contains(QStringLiteral("timestamp")));
+            else
+                QCOMPARE(sample.value(QStringLiteral("timestamp")).toLongLong(), origin + expected.at(i));
+        }
+        QCOMPARE(chart.value(QStringLiteral("endTimestamp")).toLongLong(), origin + 180000);
+        QCOMPARE(chart.value(QStringLiteral("slopeTimeSpan")).toDouble(), 180.0);
+    };
+    checkTrailingCorrection(false);
+    QVERIFY(tracks.setJoinSegments(trailingCorrectionRow, true));
+    checkTrailingCorrection(true);
+
     QVERIFY(import(QStringLiteral("trailing-missing"), R"(
         <trk><trkseg>
             <trkpt lat="0" lon="0"><ele>1</ele><time>2026-12-01T01:00:00Z</time></trkpt>
