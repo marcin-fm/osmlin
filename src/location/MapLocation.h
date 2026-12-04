@@ -52,6 +52,7 @@ signals:
     void displaySpeedChanged();
     void deviceFixChanged(const QGeoPositionInfo &fix);
     void deviceFixProcessed(const QGeoPositionInfo &fix, bool displayed);
+    void devicePositionUpdated(const QGeoCoordinate &coordinate);
     void centerRequested(const QGeoCoordinate &coordinate, float minimumZoom);
     void updatesStopped();
     void suspending();

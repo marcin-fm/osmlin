@@ -162,7 +162,11 @@ void MapLocation::endSimulation()
 
 void MapLocation::connectSource()
 {
-    connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, &MapLocation::acceptFix);
+    connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, [this](const QGeoPositionInfo &fix) {
+        acceptFix(fix);
+        if (!m_sleeping && fix.isValid())
+            emit devicePositionUpdated(fix.coordinate());
+    });
     connect(m_source, &QGeoPositionInfoSource::errorOccurred, this, [this](auto error) {
         if (m_sleeping)
             return;

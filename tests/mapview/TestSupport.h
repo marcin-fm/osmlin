@@ -18,11 +18,11 @@ class TestPositionSource : public QGeoPositionInfoSource
 public:
     TestPositionSource() : QGeoPositionInfoSource(nullptr) {}
 
-    QGeoPositionInfo lastKnownPosition(bool) const override { return {}; }
+    QGeoPositionInfo lastKnownPosition(bool) const override { return cached; }
     PositioningMethods supportedPositioningMethods() const override { return AllPositioningMethods; }
     int minimumUpdateInterval() const override { return 100; }
     Error error() const override { return NoError; }
-    void startUpdates() override { ++starts; }
+    void startUpdates() override { ++starts; if (synchronous.isValid()) emit positionUpdated(synchronous); }
     void stopUpdates() override { ++stops; }
     void requestUpdate(int) override {}
 
@@ -31,6 +31,8 @@ public:
 
     int starts = 0;
     int stops = 0;
+    QGeoPositionInfo cached;
+    QGeoPositionInfo synchronous;
 };
 
 QImage mapImage(QQuickWindow *window);
