@@ -201,10 +201,13 @@ QQC.Dialog {
         }
 
         Kirigami.InlineMessage {
+            objectName: "trackWaypointError"
             Layout.fillWidth: true
             visible: dialog.error.length > 0
             text: dialog.error
             type: Kirigami.MessageType.Error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
     }
 
