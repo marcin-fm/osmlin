@@ -15,12 +15,14 @@
 #include <QBuffer>
 #include <QImage>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <ctime>
 
 using namespace MapViewTestSupport;
 
@@ -278,6 +280,29 @@ void MapViewTest::loadsMapillaryWithFilters()
     QTRY_COMPARE(server.requests.size(), 2);
     QCOMPARE(server.requests.last(), QByteArray("/tiles/14/8192/8191/?access_token=fixture-token"));
     QTRY_COMPARE(layer.features().pictures.size(), 1);
+    {
+        const auto previousTimezone = qgetenv("TZ");
+        const auto restoreTimezone = qScopeGuard([&] {
+            if (previousTimezone.isNull())
+                qunsetenv("TZ");
+            else
+                qputenv("TZ", previousTimezone);
+            tzset();
+        });
+        qputenv("TZ", "Pacific/Honolulu");
+        tzset();
+        const auto captureDate = layer.features().pictures.first().capturedAt.toLocalTime().date();
+        QCOMPARE(captureDate, QDate(2024, 7, 17));
+        QVERIFY(layer.setFilters(captureDate, captureDate, false));
+        QCOMPARE(layer.features().pictures.size(), 1);
+        QVERIFY(layer.setFilters(captureDate.addDays(1), captureDate.addDays(1), false));
+        QVERIFY(layer.features().pictures.isEmpty());
+        Mapillary::Filters dateFilter{{}, captureDate, false};
+        StreetImagery::Picture undated;
+        QVERIFY(!dateFilter.accepts(undated));
+        dateFilter.through = {};
+        QVERIFY(dateFilter.accepts(undated));
+    }
     QVERIFY(!layer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 17), false));
     QVERIFY(layer.setFilters({}, QDate(2024, 7, 17), false));
     QVERIFY(layer.features().pictures.isEmpty());

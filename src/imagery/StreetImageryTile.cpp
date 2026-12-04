@@ -206,7 +206,9 @@ std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, in
 
 bool Mapillary::Filters::accepts(const StreetImagery::Picture &picture) const
 {
-    const auto date = picture.capturedAt.date();
+    const auto date = picture.capturedAt.toLocalTime().date();
+    if (!date.isValid() && (from.isValid() || through.isValid()))
+        return false;
     return (!panoramaOnly || picture.panorama) && (!from.isValid() || date >= from)
         && (!through.isValid() || date <= through);
 }

@@ -527,9 +527,11 @@ void MapViewTest::loadsPanoramaxViewport()
     QVERIFY(layer.features().pictures.isEmpty());
     QCOMPARE(layer.features().sequences.size(), unfilteredSequenceCount);
     Mapillary::Filters mapillary;
-    mapillary.from = QDate(2024, 7, 18);
+    mapillary.from = QDate(2024, 7, 17);
     mapillary.through = mapillary.from;
     QVERIFY(mapillary.accepts(Panoramax::decodeTile(sampleTile(), 17, 65536, 65536)->pictures.first()));
+    mapillary.from = mapillary.through = QDate(2024, 7, 18);
+    QVERIFY(!mapillary.accepts(Panoramax::decodeTile(sampleTile(), 17, 65536, 65536)->pictures.first()));
 
     // The local date uses the daylight-saving offset at the capture instant,
     // not the current offset.

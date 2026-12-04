@@ -361,6 +361,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Ignore invalid contributor suggestions when choosing a valid exact or fallback match.
     - [x] Provide date pickers for imagery filters.
     - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
+    - [x] Apply Mapillary picture date filters in the local time zone.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
     - [x] Report corrupt or missing photos opened from the media library.
