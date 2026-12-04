@@ -121,7 +121,7 @@ Kirigami.ScrollablePage {
                 objectName: "localMapsTab"
                 text: qsTr("Local")
                 onClicked: {
-                    if (page.firstRun && page.nearbyOffer)
+                    if (page.firstRun && (page.nearbyOffer || page.nearbyFallback))
                         page.browseAllRequested()
                     page.downloads.view = MapDownloads.LocalMaps
                 }
@@ -131,7 +131,7 @@ Kirigami.ScrollablePage {
                 text: page.downloads.updateCount > 0
                     ? qsTr("Updates (%1)").arg(page.downloads.updateCount) : qsTr("Updates")
                 onClicked: {
-                    if (page.firstRun && page.nearbyOffer)
+                    if (page.firstRun && (page.nearbyOffer || page.nearbyFallback))
                         page.browseAllRequested()
                     page.setSelectionMode(false)
                     page.downloads.view = MapDownloads.Updates
@@ -202,7 +202,7 @@ Kirigami.ScrollablePage {
             currentIndex: page.downloads.catalogType
             onActivated: {
                 const selectedType = currentIndex
-                if (page.firstRun && page.nearbyOffer)
+                if (page.firstRun && (page.nearbyOffer || page.nearbyFallback))
                     page.browseAllRequested()
                 page.downloads.catalogType = selectedType
             }
@@ -228,7 +228,7 @@ Kirigami.ScrollablePage {
                 text: page.downloads.filter
                 onTextEdited: {
                     const editedText = text
-                    if (page.firstRun && page.nearbyOffer)
+                    if (page.firstRun && (page.nearbyOffer || page.nearbyFallback))
                         page.browseAllRequested()
                     page.downloads.filter = editedText
                 }
@@ -551,9 +551,12 @@ Kirigami.ScrollablePage {
             enabled: isRegion || installed || !page.downloads.activity.length
             text: mapTitle
             onClicked: {
-                if (isRegion)
-                    page.downloads.enterRegion(regionId)
-                else if (managing && page.selectionMode)
+                if (isRegion) {
+                    const selectedRegion = regionId
+                    if (page.firstRun && page.nearbyFallback)
+                        page.browseAllRequested()
+                    page.downloads.enterRegion(selectedRegion)
+                } else if (managing && page.selectionMode)
                     page.toggleSelection(fileName, backedUp)
                 else if (installed && fileName.toLowerCase().endsWith(".obf"))
                     page.openMap(localUrl)
