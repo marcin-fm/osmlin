@@ -421,6 +421,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Expose track-filter validation errors as named screen-reader alerts.
     - [x] Expose OSM note publication errors and success status to screen readers.
     - [x] Expose OSM POI publication errors and success status to screen readers.
+    - [x] Expose GPX publication results and failure details to screen readers.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
