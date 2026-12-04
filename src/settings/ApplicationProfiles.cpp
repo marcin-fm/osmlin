@@ -392,6 +392,8 @@ constexpr Widget widgetsCatalog[] = {
     {"lanes", QT_TRANSLATE_NOOP("ApplicationProfiles", "Lanes"), "maneuvers"},
     {"distance", QT_TRANSLATE_NOOP("ApplicationProfiles", "Distance to destination"), "trip"},
     {"time", QT_TRANSLATE_NOOP("ApplicationProfiles", "Arrival time"), "trip"},
+    {"intermediate_distance", QT_TRANSLATE_NOOP("ApplicationProfiles", "Distance to intermediate destination"), "trip", false},
+    {"time_to_intermediate", QT_TRANSLATE_NOOP("ApplicationProfiles", "Time to intermediate destination"), "trip", false},
     {"speedLimit", QT_TRANSLATE_NOOP("ApplicationProfiles", "Speed limit"), "trip"},
     {"speed", QT_TRANSLATE_NOOP("ApplicationProfiles", "Current speed"), "trip"},
     {"average_speed", QT_TRANSLATE_NOOP("ApplicationProfiles", "Average speed"), "device", false},

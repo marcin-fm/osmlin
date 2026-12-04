@@ -77,6 +77,7 @@ class RoutePlanner : public QObject
     Q_PROPERTY(QString guidance READ guidance NOTIFY guidanceChanged FINAL)
     Q_PROPERTY(QVariantMap navigation READ navigation NOTIFY navigationChanged FINAL)
     Q_PROPERTY(bool showArrivalTime READ showArrivalTime WRITE setShowArrivalTime NOTIFY showArrivalTimeChanged FINAL)
+    Q_PROPERTY(bool showIntermediateArrivalTime READ showIntermediateArrivalTime WRITE setShowIntermediateArrivalTime NOTIFY showIntermediateArrivalTimeChanged FINAL)
     Q_PROPERTY(ArrivalDistance arrivalDistance READ arrivalDistance WRITE setArrivalDistance NOTIFY arrivalDistanceChanged FINAL)
     Q_PROPERTY(bool snapToRoad READ snapToRoad WRITE setSnapToRoad NOTIFY snapToRoadChanged FINAL)
     Q_PROPERTY(bool alwaysShowSpeedLimit READ alwaysShowSpeedLimit WRITE setAlwaysShowSpeedLimit NOTIFY alwaysShowSpeedLimitChanged FINAL)
@@ -215,6 +216,8 @@ public:
     QVariantMap navigation() const;
     bool showArrivalTime() const;
     void setShowArrivalTime(bool show);
+    bool showIntermediateArrivalTime() const;
+    void setShowIntermediateArrivalTime(bool show);
     ArrivalDistance arrivalDistance() const;
     void setArrivalDistance(ArrivalDistance choice);
     double arrivalRadius() const;
@@ -348,6 +351,7 @@ signals:
     void guidanceRouteChanged();
     void navigationChanged();
     void showArrivalTimeChanged();
+    void showIntermediateArrivalTimeChanged();
     void arrivalDistanceChanged();
     void snapToRoadChanged();
     void alwaysShowSpeedLimitChanged();
@@ -484,6 +488,7 @@ private:
     QHash<QString, int> m_spokenWarnings;
     QHash<QString, double> m_speedLimitTolerances;
     QHash<QString, bool> m_showArrivalTime;
+    QHash<QString, bool> m_showIntermediateArrivalTime;
     QHash<QString, ArrivalDistance> m_arrivalDistances;
     QHash<QString, bool> m_snapToRoad;
     QHash<QString, bool> m_alwaysShowSpeedLimit;

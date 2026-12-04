@@ -387,6 +387,8 @@ QQC.Pane {
             visible:
                 (navigationDistance.text.length > 0 && panel.widgetEnabled("distance"))
                 || (navigationTime.text.length > 0 && panel.widgetEnabled("time"))
+                || (intermediateDistance.text.length > 0 && panel.widgetEnabled("intermediate_distance"))
+                || (intermediateTime.text.length > 0 && panel.widgetEnabled("time_to_intermediate"))
                 || (navigationSpeed.text.length > 0 && panel.widgetEnabled("speed"))
                 || (speedLimit.limit.length > 0 && panel.widgetEnabled("speedLimit"))
 
@@ -411,6 +413,28 @@ QQC.Pane {
                 Accessible.name: panel.planner.showArrivalTime ? qsTr("Arrival time: %1").arg(text)
                                                                : qsTr("Time to destination: %1").arg(text)
                 onClicked: panel.planner.showArrivalTime = !panel.planner.showArrivalTime
+            }
+            QQC.Label {
+                id: intermediateDistance
+                objectName: "navigationIntermediateDistance"
+                Layout.row: 0
+                Layout.column: panel.widgetPosition("intermediate_distance", 2)
+                text: panel.planner.navigation.intermediateDistance ?? ""
+                visible: text.length > 0 && panel.widgetEnabled("intermediate_distance")
+                Accessible.name: qsTr("Distance to intermediate destination: %1").arg(text)
+            }
+            QQC.ToolButton {
+                id: intermediateTime
+                objectName: "navigationIntermediateTime"
+                Layout.row: 0
+                Layout.column: panel.widgetPosition("time_to_intermediate", 3)
+                text: panel.planner.showIntermediateArrivalTime ? panel.planner.navigation.intermediateArrival ?? ""
+                    : panel.planner.navigation.intermediateTimeLeft ?? ""
+                visible: text.length > 0 && panel.widgetEnabled("time_to_intermediate")
+                Accessible.name: panel.planner.showIntermediateArrivalTime
+                    ? qsTr("Intermediate arrival time: %1").arg(text)
+                    : qsTr("Time to intermediate destination: %1").arg(text)
+                onClicked: panel.planner.showIntermediateArrivalTime = !panel.planner.showIntermediateArrivalTime
             }
             Rectangle {
                 id: speedLimit

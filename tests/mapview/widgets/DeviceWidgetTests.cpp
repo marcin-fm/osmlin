@@ -20,6 +20,93 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::showsIntermediateWidgetsWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("widgets.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("intermediate_distance"), true));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("time_to_intermediate"), true));
+    QVERIFY(profiles.moveWidget(QStringLiteral("time_to_intermediate"), -1));
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    auto *planner = map->routePlanner();
+    planner->setSettings(settings);
+    planner->m_route = RouteProvider::Route{
+        {{0, 0}, {0.003, 0}, {0.003, 0.003}},
+        {{{0, 0}, QStringLiteral("Head east"), 334, 0},
+         {{0.003, 0}, QStringLiteral("Turn left"), 334, 1}}};
+    planner->m_route.stopIndices = {1};
+    planner->m_route.edgeTimes = {60, 300};
+    planner->m_stops = {{0.003, 0}};
+    planner->m_end = {0.003, 0.003};
+    planner->m_destinationSet = true;
+    planner->m_state = RoutePlanner::Ready;
+    emit planner->stateChanged();
+    planner->startGuidance();
+    auto *distance = sceneItem(window->contentItem(), QStringLiteral("navigationIntermediateDistance"));
+    auto *time = sceneItem(window->contentItem(), QStringLiteral("navigationIntermediateTime"));
+    QVERIFY(distance && time);
+    QVERIFY(!distance->isVisible() && !time->isVisible());
+    source->report({0.001, 0}, 1, 10, 90);
+    QTRY_VERIFY(distance->isVisible() && time->isVisible());
+    QCOMPARE(distance->property("text").toString(), planner->navigation().value(QStringLiteral("intermediateDistance")).toString());
+    QVERIFY(planner->m_latestProgress.remainingToStop > 210 && planner->m_latestProgress.remainingToStop < 230);
+    QVERIFY(std::abs(planner->m_latestProgress.secondsToStop - 40) < 1);
+    QVERIFY(!time->property("text").toString().isEmpty());
+    QTRY_VERIFY(time->x() < distance->x());
+    saveScreenshot(window, QStringLiteral("portrait-intermediate-widgets.png"));
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(time);
+    QVERIFY(QRect(QPoint(), window->size()).contains(position));
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(!planner->showIntermediateArrivalTime());
+    QVERIFY(planner->showArrivalTime());
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("intermediate_distance"), false));
+    QTRY_VERIFY(!distance->isVisible());
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("intermediate_distance"), true));
+    source->report({0.003, 0.001}, 2, 10, 0);
+    QTRY_VERIFY(!distance->isVisible() && !time->isVisible());
+    QVERIFY(!planner->navigation().contains(QStringLiteral("intermediateDistance")));
+    settings.sync();
+    ApplicationProfiles reopened(settings);
+    RoutePlanner reopenedPlanner;
+    reopenedPlanner.setSettings(settings);
+    QVERIFY(!reopenedPlanner.showIntermediateArrivalTime());
+    reopenedPlanner.setProfile(QStringLiteral("pedestrian"));
+    QVERIFY(reopenedPlanner.showIntermediateArrivalTime());
+    reopenedPlanner.setProfile(QStringLiteral("car"));
+    QVERIFY(!reopenedPlanner.showIntermediateArrivalTime());
+    const auto widgets = reopened.widgets();
+    int distanceIndex = -1;
+    int timeIndex = -1;
+    for (int i = 0; i < widgets.size(); ++i) {
+        const auto widget = widgets.at(i).toMap();
+        if (widget.value(QStringLiteral("id")) == QStringLiteral("intermediate_distance")) {
+            distanceIndex = i;
+            QVERIFY(widget.value(QStringLiteral("enabled")).toBool());
+        } else if (widget.value(QStringLiteral("id")) == QStringLiteral("time_to_intermediate")) {
+            timeIndex = i;
+            QVERIFY(widget.value(QStringLiteral("enabled")).toBool());
+        }
+    }
+    QVERIFY(timeIndex >= 0 && distanceIndex > timeIndex);
+}
+
 void MapViewTest::decodesDeviceBattery()
 {
     AverageSpeed speed;

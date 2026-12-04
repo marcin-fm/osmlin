@@ -386,6 +386,7 @@ private slots:
     void showsLiveLocationWidgets();
     void decodesDeviceBattery();
     void showsDeviceWidgetsWithTouch();
+    void showsIntermediateWidgetsWithTouch();
     void showsSatelliteStatusWithTouch();
     void opensProfilesAndLauncherActions();
     void opensDashboardAndMyPlacesWithTouch();
