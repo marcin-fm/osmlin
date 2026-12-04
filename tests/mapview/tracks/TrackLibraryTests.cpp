@@ -357,6 +357,23 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), first->color));
     QTRY_VERIFY(showsTrack(mapImage(window), second->color));
     saveScreenshot(window, QStringLiteral("track-route-duplicate-boundary.png"));
+    QByteArray extended = gpx;
+    extended.replace("<trkpt lat=\"0\" lon=\"-0.004\"/>",
+                     "<trkpt lat=\"0\" lon=\"-0.006\"/><trkpt lat=\"0\" lon=\"-0.004\"/>");
+    extended.replace("<trkpt lat=\"0\" lon=\"0.004\"/>",
+                     "<trkpt lat=\"0\" lon=\"0.004\"/><trkpt lat=\"0\" lon=\"0.006\"/>");
+    extended.replace("startTrkptIdx=\"0\" length=\"2\"", "startTrkptIdx=\"1\" length=\"2\"");
+    extended.replace("startTrkptIdx=\"1\" length=\"2\" types=\"4", "startTrkptIdx=\"2\" length=\"2\" types=\"4");
+    QVERIFY(QDir().mkpath(directory.filePath("extended")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("extended/extended.gpx"), extended));
+    Tracks extendedTracks(directory.filePath("extended"));
+    extendedTracks.setShown(extendedTracks.rowForFile("extended.gpx"), true);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 15);
+    map->setTracks(&extendedTracks);
+    QTRY_VERIFY(showsTrack(mapImage(window), first->color));
+    QTRY_VERIFY(showsTrack(mapImage(window), second->color));
+    saveScreenshot(window, QStringLiteral("track-route-extended-ends.png"));
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
     map->setTracks(&tracks);
     QVERIFY(tracks.setBatchAppearance({"route.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
     const auto smooth = RouteInfoClassifier::classify(style, style, "routeInfo_smoothness",

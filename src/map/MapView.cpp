@@ -1661,6 +1661,12 @@ private:
                             break;
                         }
                     }
+                    // Android extends the first and last classified road to
+                    // the track endpoints; never fill an internal metadata gap.
+                    if (!matched && last <= segment.routeInfo.first().firstEdge)
+                        matched = &segment.routeInfo.first();
+                    if (!matched && first >= segment.routeInfo.last().endEdge)
+                        matched = &segment.routeInfo.last();
                     if (!matched) {
                         complete = false;
                         break;
