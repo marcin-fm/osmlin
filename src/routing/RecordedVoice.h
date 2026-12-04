@@ -4,6 +4,7 @@
 #include <QQueue>
 #include <QTemporaryDir>
 #include <QStringList>
+#include <QVariantList>
 #include "settings/UnitFormatter.h"
 
 class QAudioOutput;
@@ -18,6 +19,8 @@ public:
     bool turn(const QString &provider, const QString &direction, double metres, bool prepare, const QString &metric);
     bool dispatchTurn(const QString &provider, bool muted, bool accessible, UnitFormatter::DistanceUnit unit,
                       const QString &direction, double metres, bool prepare);
+    bool dispatchCommands(const QString &provider, bool muted, bool accessible, UnitFormatter::DistanceUnit unit,
+                          const QVariantList &commands);
     void stop();
 signals:
     void clipStarted(const QString &name);
@@ -25,6 +28,7 @@ signals:
     void playbackFailed();
     void queueFinished();
 private:
+    bool commands(const QString &provider, const QVariantList &commands, const QString &metric);
     void next();
     QString m_directory;
     QTemporaryDir m_clips;
