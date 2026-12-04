@@ -145,7 +145,8 @@ Finish actionable source-port workflows before starting visual parity. Keep item
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
     - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer, including navigation, coordinates, markers and solar widgets.
-    - [ ] Add intermediate-destination distance and time, map-center altitude, relative and magnetic bearing, and maximum-speed widgets.
+    - [x] Show distance and arrival time or time remaining to the next intermediate destination.
+    - [ ] Add map-center altitude, relative and magnetic bearing, and maximum-speed widgets.
     - [ ] Add trip-recording ascent, descent, slope, maximum and average speed, and moving-time widgets.
   - [x] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.

@@ -325,6 +325,7 @@ void RoutePlanner::setProfile(const QString &profile)
     emit spokenWarningsChanged();
     emit speedLimitToleranceChanged();
     emit showArrivalTimeChanged();
+    emit showIntermediateArrivalTimeChanged();
     emit arrivalDistanceChanged();
     emit snapToRoadChanged();
     emit alwaysShowSpeedLimitChanged();
@@ -1166,6 +1167,21 @@ void RoutePlanner::setShowArrivalTime(bool show)
     emit showArrivalTimeChanged();
 }
 
+bool RoutePlanner::showIntermediateArrivalTime() const
+{
+    return m_showIntermediateArrivalTime.value(m_profile, true);
+}
+
+void RoutePlanner::setShowIntermediateArrivalTime(bool show)
+{
+    if (show == showIntermediateArrivalTime())
+        return;
+    m_showIntermediateArrivalTime.insert(m_profile, show);
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("navigation/showIntermediateArrivalTime/") + m_profile, show);
+    emit showIntermediateArrivalTimeChanged();
+}
+
 bool RoutePlanner::voiceMuted() const
 {
     return m_voiceMuted.value(autoFollowProfile(), m_voiceMuted.value(m_profile));
@@ -1634,6 +1650,11 @@ void RoutePlanner::setSettings(QSettings &settings)
     for (const auto &profile : settings.childKeys())
         m_showArrivalTime.insert(profile, settings.value(profile).toBool());
     settings.endGroup();
+    m_showIntermediateArrivalTime.clear();
+    settings.beginGroup(QStringLiteral("navigation/showIntermediateArrivalTime"));
+    for (const auto &profile : settings.childKeys())
+        m_showIntermediateArrivalTime.insert(profile, settings.value(profile).toBool());
+    settings.endGroup();
     m_arrivalDistances.clear();
     m_snapToRoad.clear();
     settings.beginGroup(QStringLiteral("navigation/snapToRoad"));
@@ -1685,6 +1706,7 @@ void RoutePlanner::setSettings(QSettings &settings)
     emit spokenWarningsChanged();
     emit speedLimitToleranceChanged();
     emit showArrivalTimeChanged();
+    emit showIntermediateArrivalTimeChanged();
     emit alwaysShowSpeedLimitChanged();
     emit autoZoomScaleChanged();
     emit arrivalDistanceChanged();
@@ -2501,6 +2523,19 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
             }
             if (progress.remaining > 20)
                 navigation.insert(QStringLiteral("remaining"), formatDistance(progress.remaining));
+            if (progress.passedStops < m_route.stopIndices.size()) {
+                navigation.insert(QStringLiteral("intermediateDistance"), formatDistance(progress.remainingToStop));
+                const auto intermediateSeconds = qRound64(progress.secondsToStop);
+                if (intermediateSeconds > 0) {
+                    const QLocale locale;
+                    const auto eta = QDateTime::currentDateTime().addSecs(intermediateSeconds).time();
+                    navigation.insert(QStringLiteral("intermediateArrival"), locale.toString(eta, QLocale::ShortFormat));
+                    const int minutes = qMax(1, int(intermediateSeconds / 60));
+                    navigation.insert(QStringLiteral("intermediateTimeLeft"), minutes < 60
+                        ? tr("%n min", nullptr, minutes)
+                        : tr("%1 h %2 min").arg(locale.toString(minutes / 60), locale.toString(minutes % 60)));
+                }
+            }
             const auto seconds = qRound64(progress.remainingSeconds);
             if (seconds > 0) {
                 const QLocale locale;
