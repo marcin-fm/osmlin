@@ -1562,7 +1562,9 @@ Kirigami.ApplicationWindow {
         id: weatherAction
         objectName: "weatherAction"
         text: qsTr("Weather")
-        icon.name: "weather-few-clouds"
+        icon.name: root.globalDrawer.isMenu ? "weather-few-clouds" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-weather-dark.svg") : Qt.resolvedUrl("drawer-weather-light.svg")
         visible: root.weatherActive
         onTriggered: weatherDialog.open()
     }
