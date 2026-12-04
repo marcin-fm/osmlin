@@ -121,7 +121,7 @@ Finish actionable source-port workflows before starting visual parity. Keep item
     - [x] Retry a failed manual download after restart.
     - [x] Restore the previous catalog region after restart.
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
-    - [ ] Install and manage downloadable terrain, raster, font, and star resources.
+    - [x] Install and manage downloadable terrain, raster, font, and star resources.
     - [x] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
     - [ ] Support backing up and restoring GPX tracks with their linked markers; currently backup refuses to move a linked track.
     - [x] Install and manage regional forecast packages, including safe replacement of an open forecast.
