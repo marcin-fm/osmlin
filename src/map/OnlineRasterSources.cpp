@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <utility>
 
 namespace {
@@ -71,7 +72,8 @@ bool httpUrl(const QUrl &url)
         && (url.scheme() == QStringLiteral("https") || url.scheme() == QStringLiteral("http"));
 }
 
-std::shared_ptr<const OsmAnd::OnlineTileSources::Source> readSource(const QXmlStreamAttributes &attributes)
+std::shared_ptr<const OsmAnd::OnlineTileSources::Source> readSource(const QXmlStreamAttributes &attributes,
+                                                                  std::optional<long> exactExpiration = std::nullopt)
 {
     const auto name = attributes.value(QStringLiteral("name"));
     const auto rule = attributes.value(QStringLiteral("rule"));
@@ -109,6 +111,8 @@ std::shared_ptr<const OsmAnd::OnlineTileSources::Source> readSource(const QXmlSt
     const auto expiration = attributes.value(QStringLiteral("expiration_time_minutes")).toLongLong(&expirationValid);
     if (expirationValid && expiration == 0)
         source->expirationTimeMillis = 0;
+    if (exactExpiration)
+        source->expirationTimeMillis = *exactExpiration;
     return source;
 }
 }
@@ -273,6 +277,7 @@ QList<OnlineRasterSources::Source> OnlineRasterSources::readPluginSources(const 
     QSet<QString> names;
     for (const auto &item : items) {
         const auto definition = item.toObject();
+        std::optional<long> exactExpiration;
         // Android's SQL-backed source definitions may still carry an online
         // URL. Expose that URL through our isolated online cache; this does not
         // import or modify any separately stored Android SQLite tiles.
@@ -293,11 +298,13 @@ QList<OnlineRasterSources::Source> OnlineRasterSources::readPluginSources(const 
         }
         if (definition.value(QStringLiteral("timesupported")).toBool()) {
             const auto expiry = definition.value(QStringLiteral("expire")).toInteger(-1);
+            if (expiry >= 3600000 && expiry <= std::numeric_limits<long>::max())
+                exactExpiration = static_cast<long>(expiry);
             const auto minutes = expiry >= 3600000 ? expiry / 60000 : expiry;
             if (minutes >= 0)
                 attributes.append(QStringLiteral("expiration_time_minutes"), QString::number(minutes));
         }
-        const auto source = readSource(attributes);
+        const auto source = readSource(attributes, exactExpiration);
         if (!source || names.contains(source->name))
             continue;
         names.insert(source->name);
