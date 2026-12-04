@@ -601,6 +601,7 @@ public:
         if (!(m_routeLayers == view->m_routeLayers)) {
             m_routeLayers = view->m_routeLayers;
             m_stylePending |= m_mapSource == MapView::OfflineVector;
+            m_tracksPending = true;
         }
         if (m_renderAttributes != effectiveAttributes) {
             m_renderAttributes = std::move(effectiveAttributes);
@@ -1647,8 +1648,10 @@ private:
         QHash<QString, QString> renderSettings;
         for (const auto &option : m_renderOptions)
             renderSettings.insert(option, QStringLiteral("true"));
-        if (m_style)
+        if (m_style) {
+            m_routeLayers.addTo(renderSettings, *m_style);
             MapRenderAttributes::apply(renderSettings, *m_style, m_renderAttributes);
+        }
         for (const auto &segment : std::as_const(m_tracks)) {
             auto style = styles.constFind(segment.width);
             if (style == styles.cend())

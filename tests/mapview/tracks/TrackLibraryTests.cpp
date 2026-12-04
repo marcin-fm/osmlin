@@ -382,7 +382,9 @@ void MapViewTest::rendersImportedRouteInfo()
     const auto rasterStylePath = directory.filePath("raster-route.render.xml");
     QVERIFY(MapDownloadFixtures::writeFile(rasterStylePath, R"(<renderingStyle name="Raster route" depends="default">
       <renderingProperty attr="routeTestOption" type="boolean" category="details"/>
+      <renderingProperty attr="showCycleRoutes" type="boolean" category="routes"/>
       <renderingAttribute name="routeInfo_surface">
+        <case additional="surface=gravel" showCycleRoutes="true" attrColorValue="#22dd11" attrStringValue="cycling"/>
         <case additional="surface=gravel" routeTestOption="true" attrColorValue="#1122dd" attrStringValue="enabled"/>
         <case additional="surface=gravel" attrColorValue="#dd2211" attrStringValue="disabled"/>
       </renderingAttribute></renderingStyle>)"));
@@ -393,6 +395,8 @@ void MapViewTest::rendersImportedRouteInfo()
     QTRY_VERIFY(showsTrack(mapImage(window), 0xffdd2211));
     QVERIFY(map->setRenderAttribute(QStringLiteral("routeTestOption"), QStringLiteral("true")));
     QTRY_VERIFY(showsTrack(mapImage(window), 0xff1122dd));
+    QVERIFY(map->setRouteLayerEnabled(QStringLiteral("showCycleRoutes"), true));
+    QTRY_VERIFY(showsTrack(mapImage(window), 0xff22dd11));
     map->setMapSource(MapView::OfflineVector);
     QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
     QVERIFY(legacy.setBatchAppearance({"legacy.gpx"}, {{"coloring", "routeInfo_smoothness"}}));
