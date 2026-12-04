@@ -105,6 +105,12 @@ void RouteInfoClassifierTest::decodesRouteSegments()
     QCOMPARE(ranges->at(1).firstEdge, 2);
     QCOMPARE(ranges->at(1).endEdge, 3);
     QCOMPARE(ranges->at(0).tags.at(2).second, QStringLiteral("gravel"));
+    segment->routeSegments[1]->length = QStringLiteral("-2");
+    const auto reversed = RouteInfoSegments::decode(*segment);
+    QVERIFY(reversed);
+    QCOMPARE(reversed->at(1).firstEdge, 2);
+    QCOMPARE(reversed->at(1).endEdge, 3);
+    segment->routeSegments[1]->length = QStringLiteral("2");
     segment->routeSegments[1]->types = QStringLiteral("0,999");
     QVERIFY(!RouteInfoSegments::decode(*segment));
     segment->routeSegments[1]->types = QStringLiteral("0,3");
@@ -112,6 +118,8 @@ void RouteInfoClassifierTest::decodesRouteSegments()
     QVERIFY(!RouteInfoSegments::decode(*segment));
     segment->routeSegments[1]->startTrackPointIndex = QStringLiteral("2");
     segment->routeSegments[1]->length = QStringLiteral("5000000000");
+    QVERIFY(!RouteInfoSegments::decode(*segment));
+    segment->routeSegments[1]->length = QStringLiteral("-9223372036854775808");
     QVERIFY(!RouteInfoSegments::decode(*segment));
 }
 

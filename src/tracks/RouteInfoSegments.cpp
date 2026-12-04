@@ -15,7 +15,10 @@ std::optional<QList<RouteInfoSegments::Range>> RouteInfoSegments::decode(
             return std::nullopt;
         bool startOk = false, lengthOk = false;
         const auto start = road->startTrackPointIndex.toLongLong(&startOk);
-        const auto length = road->length.toLongLong(&lengthOk);
+        const auto signedLength = road->length.toLongLong(&lengthOk);
+        if (!lengthOk || signedLength == std::numeric_limits<qint64>::min())
+            return std::nullopt;
+        const auto length = signedLength < 0 ? -signedLength : signedLength;
         if (!startOk || !lengthOk || start < previousEnd || length < 2
             || start >= segment.points.size() || length > segment.points.size() - start)
             return std::nullopt;
