@@ -1557,6 +1557,7 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!item("confirmDetachMediaFavorite") || !item("confirmDetachMediaFavorite")->isVisible());
     QCOMPARE(notes.attachedFavorites(fileName).size(), 1);
+    revealControl(item("detachMediaFavorite"));
     tap(sceneCenter(item("detachMediaFavorite")));
     QTRY_VERIFY(item("confirmDetachMediaFavorite") && item("confirmDetachMediaFavorite")->isVisible());
     QVERIFY(!window->grabWindow().isNull());
@@ -1566,8 +1567,24 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(notes.attachToFavorite(fileName, 0, favorites.favoriteDetails(0)));
     QTRY_VERIFY(item("mediaAttachedFavorite") && item("mediaAttachedFavorite")->isVisible());
     revealControl(item("mediaAttachedFavorite"));
+    // revealControl only brings the center inside the flickable; give the
+    // touch target some clearance from the window edge as well.
+    auto *favoriteControl = item("mediaAttachedFavorite");
+    for (auto *parent = favoriteControl->parentItem(); parent; parent = parent->parentItem()) {
+        const auto offset = parent->property("contentY");
+        const auto height = parent->property("contentHeight");
+        if (!offset.isValid() || !height.isValid() || parent->height() <= 0)
+            continue;
+        const auto origin = parent->property("originY").toReal();
+        const auto end = origin + qMax(0.0, height.toReal() - parent->height());
+        parent->setProperty("contentY", qBound(origin, offset.toReal() + 100.0, end));
+        break;
+    }
+    QTRY_VERIFY(favoriteControl->isVisible() && favoriteControl->isEnabled()
+                && sceneCenter(favoriteControl).y() < window->height() - 30);
     QVERIFY(!window->grabWindow().isNull());
-    tap(sceneCenter(item("mediaAttachedFavorite")));
+    saveScreenshot(window, QStringLiteral("phone-media-favorite-before-map.png"));
+    tap(sceneCenter(favoriteControl));
     QTRY_VERIFY(QLineF(map->center(), favoriteLocation).length() < 0.00005);
 
     const auto videoFixture = QFINDTESTDATA("../../fixtures/media-details.webm");
