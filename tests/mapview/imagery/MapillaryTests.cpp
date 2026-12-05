@@ -28,7 +28,7 @@ using namespace MapViewTestSupport;
 
 namespace {
 
-QByteArray sampleMapillaryTile(bool withNeighbors = false)
+QByteArray sampleMapillaryTile(bool withNeighbors = false, const char *sequence = "river")
 {
     using namespace OsmAnd::VectorTile;
     Tile tile;
@@ -47,7 +47,7 @@ QByteArray sampleMapillaryTile(bool withNeighbors = false)
         return images->add_values();
     };
     tag("id")->set_uint_value(9007199254740993ULL);
-    tag("sequence_id")->set_string_value("river");
+    tag("sequence_id")->set_string_value(sequence);
     tag("captured_at")->set_uint_value(1721289600000ULL);
     tag("compass_angle")->set_double_value(112.5);
     tag("is_pano")->set_bool_value(true);
@@ -79,7 +79,7 @@ QByteArray sampleMapillaryTile(bool withNeighbors = false)
 
 void MapViewTest::navigatesLoadedImagerySequence()
 {
-    StreetImageryTileServer server(sampleMapillaryTile(true), QStringLiteral("/tiles/"));
+    StreetImageryTileServer server(sampleMapillaryTile(true, "river+&=test"), QStringLiteral("/tiles/"));
     QVERIFY(server.listen(QHostAddress::LocalHost));
     QTemporaryDir directory;
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -121,21 +121,24 @@ void MapViewTest::navigatesLoadedImagerySequence()
     layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
     server.sequenceBody = R"({"data":[],"paging":{"next":"?after=next-page"}})";
     server.sequenceBodies.insert("/api/images?after=next-page", R"({"data":[
-      {"id":"offscreen","sequence":"river","captured_at":1721320000000,
+      {"id":"offscreen","sequence":"river+&=test","captured_at":1721320000000,
        "geometry":{"coordinates":[3,48]}}
     ]})");
     QVERIFY(layer.setFilters({}, {}, false));
     layer.loadSequence(first);
+    QTRY_VERIFY(std::any_of(server.requests.cbegin(), server.requests.cend(), [](const auto &request) {
+        return request.contains("sequence_ids=river%2B%26%3Dtest");
+    }));
     QTRY_COMPARE(layer.sequenceNeighbor(first, 1).value(QStringLiteral("id")).toString(),
                  QStringLiteral("offscreen"));
     QVERIFY(server.requests.contains("/api/images?after=next-page"));
     QVERIFY(layer.sequenceStatus(QStringLiteral("missing")).contains(QStringLiteral("no longer")));
     server.sequenceBody = R"({"data":[
-      {"id":"overflow","sequence":"river","captured_at":1e100,"geometry":{"coordinates":[3,48]}},
-      {"id":"underflow","sequence":"river","captured_at":-1e100,"geometry":{"coordinates":[3,48]}},
-      {"id":"fraction","sequence":"river","captured_at":1.5,"geometry":{"coordinates":[3,48]}},
-      {"id":"valid-time","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}},
-      {"id":"pic+&id=other","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
+      {"id":"overflow","sequence":"river+&=test","captured_at":1e100,"geometry":{"coordinates":[3,48]}},
+      {"id":"underflow","sequence":"river+&=test","captured_at":-1e100,"geometry":{"coordinates":[3,48]}},
+      {"id":"fraction","sequence":"river+&=test","captured_at":1.5,"geometry":{"coordinates":[3,48]}},
+      {"id":"valid-time","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}},
+      {"id":"pic+&id=other","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
     ]})";
     layer.retrySequence(first);
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("valid-time")).isEmpty());
@@ -193,11 +196,11 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QCOMPARE(server.requests.size() - beforeCycle, 3);
     server.sequenceBody = R"({"data":[
-      {"id":"duplicate","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
+      {"id":"duplicate","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
     ],"paging":{"next":"?after=overlap"}})";
     server.sequenceBodies.insert("/api/images?after=overlap", R"({"data":[
-      {"id":"duplicate","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[4,49]}},
-      {"id":"unique","sequence":"river","captured_at":1721321000000,"geometry":{"coordinates":[5,50]}}
+      {"id":"duplicate","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[4,49]}},
+      {"id":"unique","sequence":"river+&=test","captured_at":1721321000000,"geometry":{"coordinates":[5,50]}}
     ]})");
     layer.retrySequence(first);
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("unique")).isEmpty());
@@ -208,7 +211,7 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QJsonArray many;
     for (int i = 0; i < 10001; ++i)
         many.append(QJsonObject{{QStringLiteral("id"), QString::number(i)},
-            {QStringLiteral("sequence"), QStringLiteral("river")},
+            {QStringLiteral("sequence"), QStringLiteral("river+&=test")},
             {QStringLiteral("captured_at"), 1721320000000.0},
             {QStringLiteral("geometry"), QJsonObject{{QStringLiteral("coordinates"), QJsonArray{3, 48}}}}});
     many.prepend(many.first());

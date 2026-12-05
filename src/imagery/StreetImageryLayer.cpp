@@ -511,7 +511,7 @@ void StreetImageryLayer::startSequence(const QString &pictureId, bool force)
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("limit"), m_provider == PanoramaxProvider ? QStringLiteral("100") : QStringLiteral("2000"));
     if (m_provider == MapillaryProvider) {
-        query.addQueryItem(QStringLiteral("sequence_ids"), sequence);
+        query.addQueryItem(QStringLiteral("sequence_ids"), QString::fromLatin1(QUrl::toPercentEncoding(sequence)));
         query.addQueryItem(QStringLiteral("fields"), QStringLiteral("id,geometry,captured_at,compass_angle,is_pano,sequence"));
     }
     url.setQuery(query);
