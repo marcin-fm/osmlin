@@ -217,4 +217,11 @@ void MapViewTest::showsDepthContoursWithTouch()
     QVERIFY(map->setRenderAttribute(QStringLiteral("depthContourWidth"), QStringLiteral("thick")));
     QCOMPARE(item("mapAttribute-depthContourWidth")->property("currentText").toString(), QStringLiteral("thick"));
     saveScreenshot(window, QStringLiteral("phone-depth-contours.png"));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    window->grabWindow();
+    tap("mapAttributes-depth");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("mapAttribute-depthContourWidth") && item("mapAttribute-depthContourWidth")->isVisible());
+    QCOMPARE(item("mapAttribute-depthContourWidth")->property("currentText").toString(), QStringLiteral("thick"));
 }
