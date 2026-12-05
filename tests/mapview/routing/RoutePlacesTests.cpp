@@ -170,6 +170,134 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(restored.places().isEmpty());
 }
 
+void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.01, 0.02}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Rest");
+    waypoint->position = {0.0001, 0.005};
+    document->points.append(waypoint);
+
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    const auto original = planner.points();
+    QCOMPARE(original.size(), 3);
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
+    QVERIFY(places.places().isEmpty());
+
+    planner.refreshUnits();
+    QVERIFY(places.places().isEmpty());
+    QSignalSpy successes(&planner, &RoutePlanner::routeCalculationSucceeded);
+    auto failed = planner.m_route;
+    failed.error = QStringLiteral("Synthetic routing failure");
+    planner.m_rerouting = true;
+    planner.m_requestedStopOffset = planner.m_passedStops;
+    planner.finishReroute(failed);
+    QCOMPARE(successes.size(), 0);
+    QCOMPARE(planner.points(), original);
+    QVERIFY(places.places().isEmpty());
+
+    planner.m_rerouting = true;
+    planner.m_requestedStopOffset = planner.m_passedStops + 1;
+    planner.finishReroute(planner.m_route);
+    QCOMPARE(successes.size(), 0);
+    QCOMPARE(planner.points(), original);
+    QVERIFY(places.places().isEmpty());
+
+    planner.setRouteRecalculationDistance(20);
+    planner.startGuidance();
+    QGeoPositionInfo offRoute({0.00035, 0}, QDateTime::currentDateTimeUtc());
+    offRoute.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+    const QGeoCoordinate first(original.first().y(), original.first().x());
+    QVERIFY(offRoute.coordinate().distanceTo(first) > 20);
+    QVERIFY(offRoute.coordinate().distanceTo(first) < 60);
+    QSignalSpy routes(&planner, &RoutePlanner::routeChanged);
+    planner.updatePosition(offRoute);
+    QVERIFY(planner.m_rerouting);
+    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_rerouting, 15000);
+    QCOMPARE(routes.size(), 1);
+    QCOMPARE(successes.size(), 1);
+    QVERIFY(planner.m_route.error.isEmpty());
+    QVERIFY(planner.guiding());
+    QCOMPARE(planner.points(), original);
+    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Rest"));
+    places.dismiss(0);
+    QVERIFY(places.places().isEmpty());
+
+    // An observer of the accepted route may immediately dismiss the restored waypoint.
+    int observed = 0;
+    int dismissedOnChange = 0;
+    int acceptedAtDismissal = -1;
+    const auto successesBeforeFollow = successes.size();
+    QObject followObserver;
+    const auto connection = connect(&planner, &RoutePlanner::routeChanged, &followObserver, [&] {
+        ++observed;
+        if (!places.places().isEmpty()) {
+            ++dismissedOnChange;
+            acceptedAtDismissal = successes.size();
+            places.dismiss(0);
+        }
+    });
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QVERIFY(observed > 0);
+    QCOMPARE(dismissedOnChange, 1);
+    QCOMPARE(successes.size(), successesBeforeFollow + 1);
+    QCOMPARE(acceptedAtDismissal, successesBeforeFollow + 1);
+    QVERIFY(places.places().isEmpty());
+    disconnect(connection);
+
+    // The same ordering must hold for an accepted navigation reroute.
+    int rerouteObserved = 0;
+    int rerouteDismissed = 0;
+    int acceptedAtRerouteDismissal = -1;
+    const auto successesBeforeReroute = successes.size();
+    QObject rerouteObserver;
+    const auto rerouteConnection = connect(&planner, &RoutePlanner::routeChanged, &rerouteObserver, [&] {
+        ++rerouteObserved;
+        if (!places.places().isEmpty()) {
+            ++rerouteDismissed;
+            acceptedAtRerouteDismissal = successes.size();
+            places.dismiss(0);
+        }
+    });
+    planner.m_rerouting = true;
+    planner.m_requestedStopOffset = planner.m_passedStops;
+    planner.finishReroute(planner.m_route);
+    QCOMPARE(rerouteObserved, 1);
+    QCOMPARE(rerouteDismissed, 1);
+    QCOMPARE(successes.size(), successesBeforeReroute + 1);
+    QCOMPARE(acceptedAtRerouteDismissal, successesBeforeReroute + 1);
+    QVERIFY(places.places().isEmpty());
+    disconnect(rerouteConnection);
+
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(places.places().size(), 1);
+}
+
 void MapViewTest::recognizesRouteAlarms()
 {
     using RouteProvider::AlarmType;

@@ -87,6 +87,10 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
     m_planner = planner;
     if (planner) {
         connect(planner, &RoutePlanner::routeChanged, this, &RoutePlaces::resetForRoute);
+        connect(planner, &RoutePlanner::routeCalculationSucceeded, this, [this] {
+            m_dismissed.removeIf([](const auto &place) { return place.kind == Waypoint; });
+            resetForRoute();
+        });
         connect(planner, &RoutePlanner::trackChanged, this, &RoutePlaces::rebuild);
         connect(planner, &RoutePlanner::routeEdgeChanged, this, &RoutePlaces::publish);
         connect(planner, &RoutePlanner::measuredRouteProgress, this, &RoutePlaces::announcePoints);
@@ -316,7 +320,7 @@ void RoutePlaces::resetForRoute()
     const auto points = m_planner ? m_planner->points() : QList<QPointF>{};
     if (m_route != points) {
         m_route = points;
-        m_dismissed.clear();
+        m_dismissed.removeIf([](const auto &place) { return place.kind != Waypoint; });
         m_announcementStates.clear();
         queuePoiSearch();
     }

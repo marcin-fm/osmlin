@@ -344,6 +344,7 @@ signals:
     void canAvoidRoadChanged();
     void roadAvoidanceFailed(const QString &message);
     void routeChanged();
+    void routeCalculationSucceeded();
     void routeEdgeChanged();
     void measuredRouteProgress(const QGeoPositionInfo &fix);
     void guidanceChanged();

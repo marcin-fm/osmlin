@@ -190,6 +190,8 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent)
         m_transitIndex = 0;
         m_rerouteStopOffset = 0;
         setState(m_route.error.isEmpty() ? Ready : Failed);
+        if (m_route.error.isEmpty())
+            emit routeCalculationSucceeded();
         emit routeChanged();
         emit nextTargetChanged();
         if (m_resuming) {
@@ -3113,6 +3115,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
         m_announcements.reset();
         resetRouteWarnings();
         emit stopSpeaking();
+        emit routeCalculationSucceeded();
         emit routeChanged();
         m_deviationRepeatAfter = 0;
         if (m_announcements.recalculationDue(m_latestFix.timestamp().toMSecsSinceEpoch(), againstMovement))

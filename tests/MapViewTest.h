@@ -109,6 +109,7 @@ private slots:
     void spacesRecalculationAnnouncements();
     void findsFavoritesNearRoute();
     void showsFollowedTrackWaypoints();
+    void restoresDismissedWaypointOnIdenticalReroute();
     void handlesDegenerateRouteLegs();
     void showsFavoritesAlongRouteWithTouch();
     void findsPoisAlongRoute();
