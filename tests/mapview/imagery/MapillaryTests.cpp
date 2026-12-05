@@ -229,7 +229,7 @@ void MapViewTest::retriesFailedImageryTile()
     server.malformed = true;
     QTemporaryDir directory;
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, nullptr, {}, server.endpoint());
+    StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, nullptr, QStringLiteral("test+&=token"), server.endpoint());
     layer.setEnabled(true);
     layer.setShowOnMap(true);
     layer.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
@@ -240,6 +240,12 @@ void MapViewTest::retriesFailedImageryTile()
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     QVERIFY(layer.error().isEmpty());
     QCOMPARE(server.requests.size(), 2);
+    for (const auto &request : server.requests) {
+        const QUrlQuery query(QUrl::fromEncoded(request));
+        QCOMPARE(query.queryItems(QUrl::FullyDecoded).size(), 1);
+        QCOMPARE(query.queryItemValue(QStringLiteral("access_token"), QUrl::FullyDecoded), QStringLiteral("test+&=token"));
+        QVERIFY(request.contains("access_token=test%2B%26%3Dtoken"));
+    }
 }
 
 void MapViewTest::decodesMapillaryTiles()
