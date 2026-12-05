@@ -209,6 +209,19 @@ void MapViewTest::navigatesLoadedImagerySequence()
              QGeoCoordinate(48, 3));
     QCOMPARE(layer.sequenceNeighbor(QStringLiteral("duplicate"), 1).value(QStringLiteral("id")).toString(),
              QStringLiteral("unique"));
+    server.sequenceBody = R"({"data":[
+      {"id":"partial","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
+    ],"paging":{"next":42}})";
+    layer.retrySequence(first);
+    QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
+    QVERIFY(!layer.pictureDetails(QStringLiteral("partial")).isEmpty());
+    server.sequenceBody = R"({"data":[
+      {"id":"recovered","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
+    ]})";
+    layer.retrySequence(first);
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("recovered")).isEmpty());
+    QVERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
+    QVERIFY(layer.pictureDetails(QStringLiteral("partial")).isEmpty());
     QJsonArray many;
     for (int i = 0; i < 10001; ++i)
         many.append(QJsonObject{{QStringLiteral("id"), QString::number(i)},
