@@ -1045,6 +1045,17 @@ void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
     QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
     QTRY_VERIFY(!item("mediaPhotoError")->isVisible());
     QTRY_COMPARE(item("mediaNotePhotoPreview")->property("status").toInt(), 1);
+    auto *nameDetail = item("mediaNoteName");
+    QVERIFY(nameDetail && nameDetail->isVisible());
+    QCOMPARE(nameDetail->property("detailValue").toString(), QStringLiteral("A"));
+    revealControl(nameDetail);
+    QGuiApplication::clipboard()->setText(QStringLiteral("sentinel"));
+    const auto namePoint = sceneCenter(nameDetail);
+    QTest::touchEvent(window, touch).press(0, namePoint, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+    QTest::touchEvent(window, touch).release(0, namePoint, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("A"));
+    saveScreenshot(window, QStringLiteral("phone-media-copy-name.png"));
     auto *created = item("mediaNoteCreated");
     QVERIFY(created && created->isVisible());
     revealControl(created);

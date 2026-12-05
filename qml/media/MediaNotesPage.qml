@@ -421,11 +421,18 @@ Kirigami.ScrollablePage {
             visible: page.noteId.length > 0
 
             Kirigami.Heading {
+                id: nameDetail
+                objectName: "mediaNoteName"
                 Layout.fillWidth: true
                 level: 2
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: page.note?.title ?? qsTr("Note unavailable")
+                readonly property string detailValue: page.note?.title ?? ""
+                text: detailValue || qsTr("Note unavailable")
+                TapHandler {
+                    enabled: nameDetail.detailValue.length > 0
+                    onLongPressed: page.mediaNotes.copyDetail(nameDetail.detailValue)
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
