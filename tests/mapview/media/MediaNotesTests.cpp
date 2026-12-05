@@ -103,6 +103,20 @@ void MapViewTest::managesMediaNotes()
     notes.setSortReference(QPointF(135, 67.5));
     QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), legacy);
     QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), current);
+    QVERIFY(!notes.notes().at(0).toMap().value(QStringLiteral("distanceText")).toString().isEmpty());
+    QVERIFY(!notes.notes().last().toMap().contains(QStringLiteral("distanceText")));
+    const auto metricDistance = notes.notes().at(1).toMap().value(QStringLiteral("distanceText")).toString();
+    const auto previousUnit = profiles.distanceUnit();
+    const auto unitChange = previousUnit == UnitFormatter::KilometersMeters
+        ? UnitFormatter::MilesFeet : UnitFormatter::KilometersMeters;
+    const auto updateCount = updates.size();
+    profiles.setDistanceUnit(unitChange);
+    QVERIFY(updates.size() > updateCount);
+    QVERIFY(notes.notes().at(1).toMap().value(QStringLiteral("distanceText")).toString() != metricDistance);
+    profiles.setDistanceUnit(previousUnit);
+    notes.setSortReference(QPointF(181, 91));
+    QVERIFY(!notes.notes().at(0).toMap().contains(QStringLiteral("distanceText")));
+    notes.setSortReference(QPointF(135, 67.5));
     notes.setSortReference(QPointF(0, 0));
     QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), current);
     QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), legacy);
@@ -1190,6 +1204,7 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(!action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(id, true));
     QTRY_VERIFY(action->property("visible").toBool());
+    notes.setSortMode(MediaNotes::Nearest);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
 
@@ -1202,6 +1217,9 @@ void MapViewTest::opensMediaNotePinWithTouch()
         QTest::touchEvent(window, touch).release(0, point, window);
     };
     QTRY_VERIFY(item("showMediaNotes") && item("showMediaNotes")->isVisible());
+    QTRY_VERIFY(item("mediaNoteDescription-0") && item("mediaNoteDescription-0")->isVisible());
+    QTRY_VERIFY(item("mediaNoteDescription-0")->property("text").toString().contains(QStringLiteral(" | ")));
+    saveScreenshot(window, QStringLiteral("phone-media-list-distance.png"));
     QTRY_VERIFY(item("groupMediaNotes") && item("groupMediaNotes")->isVisible());
     tap(sceneCenter(item("groupMediaNotes")));
     QTRY_VERIFY(notes.grouped());

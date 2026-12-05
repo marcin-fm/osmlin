@@ -125,6 +125,10 @@ MediaNotes::MediaNotes(const QString &directory, QSettings &settings, Applicatio
     m_grouped = m_settings.value(QStringLiteral("mediaNotes/grouped"), false).toBool();
     m_gridView = m_settings.value(QStringLiteral("mediaNotes/gridView"), false).toBool();
     connect(&profiles, &ApplicationProfiles::activeChanged, this, &MediaNotes::loadVisibility);
+    connect(&profiles, &ApplicationProfiles::unitsChanged, this, [this] {
+        if (m_sortMode == Nearest)
+            emit notesChanged();
+    });
     loadVisibility();
     refresh();
 }
@@ -179,8 +183,17 @@ QVariantList MediaNotes::notes() const
     }
     QVariantList items;
     items.reserve(ordered.size());
-    for (const auto *note : ordered)
-        items.append(note->details());
+    for (const auto *note : ordered) {
+        auto details = note->details();
+        if (m_sortMode == Nearest && m_sortReference && note->location) {
+            const QGeoCoordinate reference(m_sortReference->y(), m_sortReference->x());
+            const QGeoCoordinate target(note->location->y(), note->location->x());
+            if (reference.isValid() && target.isValid())
+                details.insert(QStringLiteral("distanceText"),
+                               UnitFormatter::distance(reference.distanceTo(target), m_profiles.distanceUnit()));
+        }
+        items.append(details);
+    }
     return items;
 }
 

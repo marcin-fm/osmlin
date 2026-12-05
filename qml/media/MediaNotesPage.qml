@@ -890,13 +890,15 @@ Kirigami.ScrollablePage {
                                                 ? String(minutes).padStart(2, "0") + ":" + tail
                                                 : Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0") + ":" + tail
                                         }
-                                        text: (page.mediaNotes.sortMode === MediaNotes.LongestFirst
+                                        readonly property string metadataText: (page.mediaNotes.sortMode === MediaNotes.LongestFirst
                                                || page.mediaNotes.sortMode === MediaNotes.ShortestFirst
                                                ? [durationText, dateText, sizeText]
                                                : page.mediaNotes.sortMode === MediaNotes.SizeAscending
                                                || page.mediaNotes.sortMode === MediaNotes.SizeDescending
                                                ? [sizeText, dateText, durationText] : [dateText, sizeText, durationText])
-                                            .filter(value => value.length > 0).join(" • ")
+                                             .filter(value => value.length > 0).join(" • ")
+                                        text: [noteRow.modelData.distanceText || "", metadataText]
+                                            .filter(value => value.length > 0).join(" | ")
                                         textFormat: Text.PlainText
                                         elide: Text.ElideRight
                                     }
