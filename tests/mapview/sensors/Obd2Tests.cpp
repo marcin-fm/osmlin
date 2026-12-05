@@ -9,6 +9,7 @@
 #include "mapview/TestSupport.h"
 
 #include <QBuffer>
+#include <QAccessible>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -248,8 +249,18 @@ void MapViewTest::configuresObd2WithTouch()
     QTRY_VERIFY(item(QStringLiteral("scanObd2LeAdapters"))
                 && item(QStringLiteral("scanObd2LeAdapters"))->isVisible());
     saveScreenshot(window, QStringLiteral("phone-obd2-adapter.png"));
+    adapter.fail(QStringLiteral("Adapter connection lost"));
+    auto *error = item(QStringLiteral("obd2AdapterError"));
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), adapter.error());
+    QCOMPARE(adapter.error(), QStringLiteral("Adapter connection lost"));
     tap(QStringLiteral("forgetObd2Adapter"));
     QTRY_VERIFY(adapter.savedAddress().isEmpty());
+    QTRY_VERIFY(adapter.error().isEmpty());
+    QTRY_VERIFY(!error->isVisible());
     QTRY_VERIFY(!forget->isVisible());
     QVERIFY(!settings.contains(adapterKey));
     QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("obd2AdapterPage")), "closeRequested"));

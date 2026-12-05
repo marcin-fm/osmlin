@@ -144,10 +144,13 @@ Kirigami.ScrollablePage {
             }
         }
         Kirigami.InlineMessage {
+            objectName: "obd2AdapterError"
             Layout.fillWidth: true
             visible: text.length > 0
             text: page.adapter.error
             type: Kirigami.MessageType.Error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         QQC.Label {
             Layout.fillWidth: true
