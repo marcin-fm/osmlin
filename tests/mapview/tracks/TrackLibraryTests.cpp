@@ -2037,7 +2037,12 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     tap(sceneCenter(item("batchTrackEndpoints-hide")));
     QTRY_COMPARE(item("batchTrackEndpoints")->property("currentValue").toString(), QStringLiteral("hide"));
     revealBatch("batchTrack3d");
-    tap(sceneCenter(item("batchTrack3d")));
+    auto *visualization = item("batchTrack3d");
+    auto *accessibleVisualization = QAccessible::queryAccessibleInterface(visualization);
+    QVERIFY(accessibleVisualization);
+    QCOMPARE(accessibleVisualization->role(), QAccessible::ComboBox);
+    QCOMPARE(accessibleVisualization->text(QAccessible::Name), QStringLiteral("Track 3D visualization"));
+    tap(sceneCenter(visualization));
     QTRY_VERIFY(item("batchTrack3d-fixed_height") && item("batchTrack3d-fixed_height")->isVisible());
     tap(sceneCenter(item("batchTrack3d-fixed_height")));
     QTRY_COMPARE(item("batchTrack3d")->property("currentValue").toString(), QStringLiteral("fixed_height"));

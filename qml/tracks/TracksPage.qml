@@ -982,6 +982,7 @@ Kirigami.ScrollablePage {
                 id: batch3d
                 objectName: "batchTrack3d"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track 3D visualization")
                 textRole: "name"; valueRole: "value"
                 delegate: QQC.ItemDelegate {
                     required property var modelData
