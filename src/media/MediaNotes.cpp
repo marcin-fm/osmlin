@@ -135,6 +135,11 @@ MediaNotes::MediaNotes(const QString &directory, QSettings &settings, Applicatio
 
 QVariantMap MediaNotes::Note::details() const
 {
+    auto format = QFileInfo(id).suffix().toUpper();
+    if (format == QLatin1String("JPG"))
+        format = QStringLiteral("JPEG");
+    else if (format == QLatin1String("3GPP") || format == QLatin1String("3GA"))
+        format = QStringLiteral("3GP");
     return {
         {QStringLiteral("id"), id},
         {QStringLiteral("title"), title},
@@ -143,7 +148,7 @@ QVariantMap MediaNotes::Note::details() const
         {QStringLiteral("icon"), icon},
         {QStringLiteral("modified"), modified},
         {QStringLiteral("created"), recorded.isValid() ? recorded : modified},
-        {QStringLiteral("format"), QFileInfo(id).suffix().toUpper()},
+        {QStringLiteral("format"), format},
         {QStringLiteral("size"), size},
         {QStringLiteral("duration"), duration.value_or(0)},
         {QStringLiteral("hasLocation"), location.has_value()},

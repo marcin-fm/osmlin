@@ -81,6 +81,14 @@ void MapViewTest::managesMediaNotes()
     const QString legacy = QStringLiteral("Wind_@AAAAAAA--.1.3gp");
     const QString withoutLocation = QStringLiteral("Video_2026-03-09_13-00-00_1.mp4");
     const QString invalidDate = QStringLiteral("Photo_2026-02-29_13-00-00_wAAAAAAA--.jpg");
+    for (const auto &suffix : {QStringLiteral("3ga"), QStringLiteral("3gpp")}) {
+        const auto source = directory.filePath(QStringLiteral("alias.") + suffix);
+        QVERIFY(writeFixture(source, "test fixture"));
+        QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+        QCOMPARE(notes.details(QStringLiteral("alias.") + suffix).value(QStringLiteral("format")).toString(), QStringLiteral("3GP"));
+        QVERIFY(notes.removeNote(QStringLiteral("alias.") + suffix));
+    }
+    updates.clear();
     QVERIFY(!notes.importFile(QUrl(QStringLiteral("https://example.test/recording.wav"))));
     for (const auto &name : {current, legacy, withoutLocation, invalidDate}) {
         const auto source = directory.filePath(name);
@@ -127,6 +135,9 @@ void MapViewTest::managesMediaNotes()
     const int updatesAfterSorting = updates.size();
     QCOMPARE(notes.pins().size(), 2);
     QCOMPARE(notes.details(current).value(QStringLiteral("title")).toString(), QStringLiteral("River"));
+    QCOMPARE(notes.details(current).value(QStringLiteral("format")).toString(), QStringLiteral("JPEG"));
+    QCOMPARE(notes.details(legacy).value(QStringLiteral("format")).toString(), QStringLiteral("3GP"));
+    QCOMPARE(notes.details(withoutLocation).value(QStringLiteral("format")).toString(), QStringLiteral("MP4"));
     QCOMPARE(notes.details(current).value(QStringLiteral("size")).toLongLong(), 12);
     QCOMPARE(notes.details(current).value(QStringLiteral("location")).toPointF(), QPointF());
     QVERIFY(notes.details(current).value(QStringLiteral("hasLocation")).toBool());
@@ -1158,6 +1169,8 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     saveScreenshot(window, QStringLiteral("phone-media-attachment-list.png"));
     tap("mediaNote-0");
     QTRY_VERIFY(item("showAllMediaNotes") && item("showAllMediaNotes")->isVisible());
+    QTRY_VERIFY(item("mediaNoteDetails") && item("mediaNoteDetails")->property("text").toString().startsWith(QStringLiteral("JPEG · ")));
+    saveScreenshot(window, QStringLiteral("phone-media-jpeg-format.png"));
     tap("showAllMediaNotes");
     QTRY_VERIFY(item("mediaNoteAttachment-0") && item("mediaNoteAttachment-0")->isVisible());
     QTest::qWait(500); // Allow the scrollable page to settle after returning from details.
