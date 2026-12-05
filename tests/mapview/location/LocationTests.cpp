@@ -7,6 +7,7 @@
 #include "search/CoordinateFormats.h"
 #include "map/MapSession.h"
 
+#include <QAccessible>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -741,6 +742,9 @@ void MapViewTest::showsLiveLocationWidgets()
     QVERIFY(!item("mapWidget-trueBearing")->isVisible());
     QVERIFY(markers.add(QStringLiteral("North"), origin + QPointF(0, 0.01)));
     QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("0°"));
+    auto *bearingAccessible = QAccessible::queryAccessibleInterface(item("mapWidget-trueBearing"));
+    QVERIFY(bearingAccessible);
+    QCOMPARE(bearingAccessible->text(QAccessible::Name), QStringLiteral("True bearing: 0°"));
     QVERIFY(item("mapWidget-trueBearing")->mapToScene(QPointF()).x() < window->width() / 2);
     QTRY_VERIFY(item("mapWidget-plain_time") && item("mapWidget-plain_time")->isVisible());
     QTRY_VERIFY(item("mapWidget-plain_time")->mapToScene(QPointF()).y()
@@ -753,6 +757,7 @@ void MapViewTest::showsLiveLocationWidgets()
     const auto stop = origin + QPointF(0, -0.01);
     QVERIFY(map->routePlanner()->beginThrough({origin, stop, origin + QPointF(0, 0.02)}));
     QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("3200 mil"));
+    QTRY_COMPARE(bearingAccessible->text(QAccessible::Name), QStringLiteral("True bearing: 3200 mil"));
     profiles.setAltitudeUnit(UnitFormatter::Feet);
     QTRY_COMPARE(item("mapWidget-altitude")->property("text").toString(), QStringLiteral("115 ft"));
     map->routePlanner()->clear();
