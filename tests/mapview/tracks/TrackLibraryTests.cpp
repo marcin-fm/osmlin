@@ -2107,6 +2107,32 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     }
     QTRY_COMPARE(item("batchTrack3dLine")->property("currentValue").toString(), QStringLiteral("top"));
     QTRY_COMPARE(item("batchTrack3dWall")->property("currentValue").toString(), QStringLiteral("none"));
+    for (const auto &entry : {
+             qMakePair("batchTrack3dHeight", "Track wall height in meters"),
+             qMakePair("batchTrack3dScale", "Track vertical exaggeration in tenths")}) {
+        auto *control = item(entry.first);
+        QVERIFY(control);
+        QVERIFY(!control->isEnabled());
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::SpinBox);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(entry.second));
+    }
+    for (const auto &entry : {qMakePair("batchTrack3dHeightEnabled", "batchTrack3dHeight"),
+                              qMakePair("batchTrack3dScaleEnabled", "batchTrack3dScale")}) {
+        revealBatch(entry.first);
+        auto *toggle = item(entry.first);
+        auto *control = item(entry.second);
+        toggle->forceActiveFocus();
+        QTRY_VERIFY(toggle->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(control->isEnabled());
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(control->hasActiveFocus() || control->isAncestorOf(window->activeFocusItem()));
+        QTest::keyClick(window, Qt::Key_Up);
+    }
+    QTRY_COMPARE(item("batchTrack3dHeight")->property("value").toInt(), 1001);
+    QTRY_COMPARE(item("batchTrack3dScale")->property("value").toInt(), 11);
     revealBatch("batchTrackSplit");
     auto *split = item("batchTrackSplit");
     auto *accessibleSplit = QAccessible::queryAccessibleInterface(split);
@@ -2158,6 +2184,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QCOMPARE(applyClicks.count(), 1);
     QCOMPARE(combo->property("currentValue").toString(), QStringLiteral("custom"));
     QCOMPARE(customWidth->property("value").toInt(), 7);
+    QCOMPARE(item("batchTrack3dHeight")->property("value").toInt(), 1001);
+    QCOMPARE(item("batchTrack3dScale")->property("value").toInt(), 11);
     auto *accessibleAppearanceError = QAccessible::queryAccessibleInterface(appearanceError);
     QVERIFY(accessibleAppearanceError);
     QCOMPARE(accessibleAppearanceError->role(), QAccessible::AlertMessage);
@@ -2180,6 +2208,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QVERIFY(!appearance.value("showStartFinish").toBool());
         QCOMPARE(appearance.value("lineStyle").toString(), QStringLiteral("solid"));
         QCOMPARE(appearance.value("visualization").toString(), QStringLiteral("fixed_height"));
+        QCOMPARE(appearance.value("fixedHeight").toDouble(), 1001.0);
+        QCOMPARE(appearance.value("exaggeration").toDouble(), 1.1);
         QCOMPARE(appearance.value("linePosition").toString(), QStringLiteral("top"));
         QCOMPARE(appearance.value("wallColor").toString(), QStringLiteral("none"));
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));

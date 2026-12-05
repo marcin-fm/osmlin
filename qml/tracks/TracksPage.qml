@@ -1039,21 +1039,25 @@ Kirigami.ScrollablePage {
             }
             QQC.CheckBox {
                 id: batchHeightEnabled
+                objectName: "batchTrack3dHeightEnabled"
                 text: qsTr("Change wall height (meters)")
             }
             QQC.SpinBox {
                 id: batchHeight
                 objectName: "batchTrack3dHeight"
+                Accessible.name: qsTr("Track wall height in meters")
                 enabled: batchHeightEnabled.checked
                 from: 1; to: 10000; editable: true
             }
             QQC.CheckBox {
                 id: batchScaleEnabled
+                objectName: "batchTrack3dScaleEnabled"
                 text: qsTr("Change vertical exaggeration (tenths)")
             }
             QQC.SpinBox {
                 id: batchScale
                 objectName: "batchTrack3dScale"
+                Accessible.name: qsTr("Track vertical exaggeration in tenths")
                 enabled: batchScaleEnabled.checked
                 from: 1; to: 100; editable: true
             }
