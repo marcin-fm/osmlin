@@ -179,6 +179,8 @@ void MapViewTest::refreshesRegionalWeatherForecast()
     settings.setValue(QStringLiteral("weatherRegions/installed"), installed);
     {
         WeatherForecast restored(settings, cache, client);
+        // The restored forecast briefly becomes idle before the queued refresh starts.
+        QTRY_VERIFY_WITH_TIMEOUT(settings.value(QStringLiteral("weather/file")).toString() != path, 30000);
         QTRY_VERIFY(!restored.busy());
         QCOMPARE(restored.updateInterval(), WeatherForecast::Daily);
         QCOMPARE(restored.downloadedRegion(), region);
