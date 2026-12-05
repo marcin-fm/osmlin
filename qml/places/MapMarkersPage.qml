@@ -364,10 +364,13 @@ Kirigami.ScrollablePage {
                 }
             }
             Kirigami.InlineMessage {
+                objectName: "waypointMarkerGroupsError"
                 Layout.fillWidth: true
                 visible: page.markers.error.length > 0
                 text: page.markers.error
                 type: Kirigami.MessageType.Error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "applyWaypointMarkers"
