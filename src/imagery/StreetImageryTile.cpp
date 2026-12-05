@@ -255,7 +255,7 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                         timestamp = qlonglong(value);
                         hasTimestamp = true;
                     }
-                } else {
+                } else if (rawTimestamp.metaType().id() != QMetaType::Bool) {
                     timestamp = rawTimestamp.toLongLong(&hasTimestamp);
                 }
                 const auto panorama = tags.value(QStringLiteral("is_pano"));

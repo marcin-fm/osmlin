@@ -265,11 +265,22 @@ void MapViewTest::decodesMapillaryTiles()
     oversized->CopyFrom(images->features(0));
     oversized->set_tags(5, images->values_size());
     images->add_values()->set_uint_value(std::numeric_limits<quint64>::max());
+    for (const bool bad : {false, true}) {
+        auto *feature = images->add_features();
+        feature->CopyFrom(images->features(0));
+        feature->set_tags(5, images->values_size());
+        images->add_values()->set_bool_value(bad);
+    }
+    auto *epoch = images->add_features();
+    epoch->CopyFrom(images->features(0));
+    epoch->set_tags(5, images->values_size());
+    images->add_values()->set_uint_value(0);
     const auto checked = Mapillary::decodeTile(QByteArray::fromStdString(malformedTile.SerializeAsString()),
                                                Mapillary::ImageZoom, 8192, 8192);
     QVERIFY(checked);
-    QCOMPARE(checked->pictures.size(), 1);
+    QCOMPARE(checked->pictures.size(), 2);
     QCOMPARE(checked->pictures.first().capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
+    QCOMPARE(checked->pictures.last().capturedAt.toMSecsSinceEpoch(), 0LL);
     const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
     QVERIFY(overview);
     QCOMPARE(overview->pictures.size(), 0);
