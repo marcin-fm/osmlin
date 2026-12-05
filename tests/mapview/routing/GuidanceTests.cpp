@@ -1629,6 +1629,26 @@ void MapViewTest::speaksNamedRouteTurns()
     QCOMPARE(nowCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
     QCOMPARE(nowCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
 
+    // VoiceRouter.playMakeTurn uses turn, not takeExit, for a following turn.
+    planner.m_route.steps[1].turn = QStringLiteral("TR");
+    for (bool enabled : {true, false}) {
+        planner.setSpeakExitNumbers(enabled);
+        for (const auto &ref : {QStringLiteral("12"), QStringLiteral("24A")}) {
+            planner.m_route.steps[1].exitRef = ref;
+            planner.m_announcements.reset();
+            planner.announce(approach, fix);
+            QCOMPARE(recorded.size(), 1);
+            const auto sequence = recorded.takeFirst().at(1).toList();
+            QCOMPARE(sequence.size(), 3);
+            QCOMPARE(sequence.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+            QCOMPARE(sequence.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+            const auto next = sequence.at(2).toMap();
+            QCOMPARE(next.value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+            QCOMPARE(next.value(QStringLiteral("args")).toList().first().toString(), QStringLiteral("right"));
+            QVERIFY(speech.isEmpty());
+        }
+    }
+
     planner.m_route.steps = {
         {{0.003, 0}, QStringLiteral("Continue straight"), 0, 1, QStringLiteral("C")},
         {{0.003, 0.001}, QStringLiteral("Turn right"), 0, 2, QStringLiteral("TR")}
