@@ -622,10 +622,13 @@ Kirigami.ScrollablePage {
                     .arg(page.basename(folderPicker.conflictingFile))
             }
             Kirigami.InlineMessage {
+                objectName: "trackFolderMoveError"
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Error
                 text: folderPicker.moveError
                 visible: text.length > 0
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "confirmTrackFolderMove"

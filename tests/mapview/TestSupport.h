@@ -22,7 +22,7 @@ public:
     PositioningMethods supportedPositioningMethods() const override { return AllPositioningMethods; }
     int minimumUpdateInterval() const override { return 100; }
     Error error() const override { return NoError; }
-    void startUpdates() override { ++starts; if (synchronous.isValid()) emit positionUpdated(synchronous); }
+    void startUpdates() override { methodsAtStart = preferredPositioningMethods(); ++starts; if (synchronous.isValid()) emit positionUpdated(synchronous); }
     void stopUpdates() override { ++stops; }
     void requestUpdate(int) override {}
 
@@ -30,6 +30,7 @@ public:
                 double speed = 2.5, double altitude = 35);
 
     int starts = 0;
+    PositioningMethods methodsAtStart = NoPositioningMethods;
     int stops = 0;
     QGeoPositionInfo cached;
     QGeoPositionInfo synchronous;

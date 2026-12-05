@@ -30,6 +30,7 @@ private slots:
     void firstRunManualNavigationCancelsNearby();
     void firstRunManualAfterNearbyFallback();
     void nearbyIgnoresRejectedDeviceFixes();
+    void locationRequestsAvailableMethods();
     void firstRunLowSpaceRecovery();
     void storageSettingsRestartWithTouch();
     void migratedStorageReopensLibraries();

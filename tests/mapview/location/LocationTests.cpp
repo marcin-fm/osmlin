@@ -21,6 +21,20 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::locationRequestsAvailableMethods()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QCOMPARE(source->preferredPositioningMethods(), QGeoPositionInfoSource::NoPositioningMethods);
+    QVERIFY(location.startUpdates());
+    QCOMPARE(source->methodsAtStart, QGeoPositionInfoSource::AllPositioningMethods);
+    location.prepareForSleep(true);
+    source->setPreferredPositioningMethods(QGeoPositionInfoSource::NoPositioningMethods);
+    location.prepareForSleep(false);
+    QCOMPARE(source->starts, 2);
+    QCOMPARE(source->methodsAtStart, QGeoPositionInfoSource::AllPositioningMethods);
+}
+
 void MapViewTest::nearbyIgnoresRejectedDeviceFixes()
 {
     auto *source = new TestPositionSource;

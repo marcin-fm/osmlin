@@ -1450,6 +1450,18 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QTRY_VERIFY(item("trackFolder-Journeys/Spring") && item("trackFolder-Journeys/Spring")->isVisible());
     tap("moveTrackToFolder");
     QTRY_VERIFY(item("trackFolderDestination") && item("trackFolderDestination")->isVisible());
+    const auto sourceTrack = directory.filePath(QStringLiteral("tracks/Journeys/River.gpx"));
+    const auto parkedTrack = sourceTrack + QStringLiteral(".parked");
+    QVERIFY(QFile::rename(sourceTrack, parkedTrack));
+    tap("confirmTrackFolderMove");
+    auto *moveError = item("trackFolderMoveError");
+    QTRY_VERIFY(moveError && moveError->isVisible());
+    auto *accessibleMoveError = QAccessible::queryAccessibleInterface(moveError);
+    QVERIFY(accessibleMoveError);
+    QCOMPARE(accessibleMoveError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleMoveError->text(QAccessible::Name), tracks.error());
+    QCOMPARE(tracks.fileName(0), QStringLiteral("Journeys/River.gpx"));
+    QVERIFY(QFile::rename(parkedTrack, sourceTrack));
     tap("confirmTrackFolderMove");
     QTRY_COMPARE(tracks.fileName(0), QStringLiteral("River.gpx"));
     QTRY_VERIFY(!popupVisible("trackFolderPicker"));
