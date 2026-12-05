@@ -146,11 +146,12 @@ QDateTime captureTime(const QVariant &value)
         return QDateTime(QDate::fromString(text, Qt::ISODate), QTime(0, 0), QTimeZone::utc());
 
     static const QRegularExpression stamp(
-        QStringLiteral("^(\\d{4}-\\d{2}-\\d{2})[T ](\\d{2}:\\d{2})(?::(\\d{2}))?"
-                       "(?:\\.(\\d+))?\\s*(Z|[+-]\\d{2}(?::?\\d{2})?)?$"));
+        QStringLiteral("^(\\d{4}-\\d{2}-\\d{2})(?:[T ](\\d{2}:\\d{2})(?::(\\d{2}))?"
+                       "(?:\\.(\\d+))?)?\\s*(Z|[+-]\\d{2}(?::?\\d{2})?)?$"));
     const auto match = stamp.match(text);
     if (!match.hasMatch())
         return {};
+    const QString hoursMinutes = match.captured(2).isEmpty() ? QStringLiteral("00:00") : match.captured(2);
     const QString seconds = match.captured(3).isEmpty() ? QStringLiteral("00") : match.captured(3);
     const QString millis = match.captured(4).left(3).leftJustified(3, QLatin1Char('0'));
     QString offset = match.captured(5);
@@ -160,7 +161,7 @@ QDateTime captureTime(const QVariant &value)
         offset += QStringLiteral(":00");
     else if (offset.size() == 5)
         offset.insert(3, QLatin1Char(':'));
-    return QDateTime::fromString(match.captured(1) + u'T' + match.captured(2) + u':'
+    return QDateTime::fromString(match.captured(1) + u'T' + hoursMinutes + u':'
                                 + seconds + u'.' + millis + offset, Qt::ISODateWithMs).toUTC();
 }
 

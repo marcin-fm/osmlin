@@ -456,6 +456,27 @@ void MapViewTest::decodesPanoramaxTiles()
         }
     }
 
+    const QList<QPair<QByteArray, QByteArray>> dates = {
+        {"2024-07-18Z", "2024-07-18T00:00:00.000Z"},
+        {"2024-07-18 +02", "2024-07-17T22:00:00.000Z"},
+        {"2024-07-18-0530", "2024-07-18T05:30:00.000Z"},
+        {"2024-07-18+02:30", "2024-07-17T21:30:00.000Z"},
+        {"2024-07-18", "2024-07-18T00:00:00.000Z"},
+        {"2024-07-18 07:48:24.248987+02", "2024-07-18T05:48:24.248Z"},
+        {"2024-02-30Z", ""},
+        {"2024-07-18+99", ""},
+        {"2024-07-18garbage", ""}
+    };
+    for (const auto &fixture : dates) {
+        const auto result = Panoramax::decodeTile(sampleTile(fixture.first.constData()), 17, 65536, 65536);
+        QVERIFY(result && result->pictures.size() == 1);
+        const auto actual = result->pictures.front().capturedAt;
+        const auto expected = QDateTime::fromString(QString::fromLatin1(fixture.second), Qt::ISODateWithMs);
+        QCOMPARE(actual.isValid(), expected.isValid());
+        if (expected.isValid())
+            QCOMPARE(actual.toMSecsSinceEpoch(), expected.toMSecsSinceEpoch());
+    }
+
     const auto overview = Panoramax::decodeTile(bytes, 15, 16384, 16384);
     QVERIFY(overview && overview->pictures.isEmpty());
     QCOMPARE(overview->sequences.size(), 2);
