@@ -31,6 +31,7 @@ public:
     QGeoCoordinate deviceCoordinate() const { return m_deviceFix.coordinate(); }
     double displaySpeed() const { return m_displaySpeed; }
     Q_INVOKABLE double averageSpeed(qint64 now) const;
+    Q_INVOKABLE double magneticBearing(const QGeoCoordinate &origin, const QGeoCoordinate &destination, qint64 now) const;
 
     Q_INVOKABLE void recenter();
     Q_INVOKABLE bool startUpdates();

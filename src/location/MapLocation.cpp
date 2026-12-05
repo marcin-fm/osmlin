@@ -1,4 +1,5 @@
 #include "MapLocation.h"
+#include "map/AndroidGeomagneticField.h"
 
 #include <QGeoPositionInfoSource>
 #include <QDateTime>
@@ -263,4 +264,40 @@ void MapLocation::setMessage(const QString &message)
         return;
     m_message = message;
     emit messageChanged();
+}
+double MapLocation::magneticBearing(const QGeoCoordinate &origin, const QGeoCoordinate &destination, qint64 now) const
+{
+    if (!origin.isValid() || !destination.isValid())
+        return std::numeric_limits<double>::quiet_NaN();
+    // OsmAnd Location.computeDistanceAndBearing: WGS84 Vincenty inverse, 20 iterations.
+    constexpr double rad = 3.14159265358979323846 / 180.0;
+    constexpr double f = (6378137.0 - 6356752.3142) / 6378137.0;
+    const double u1 = std::atan((1 - f) * std::tan(origin.latitude() * rad));
+    const double u2 = std::atan((1 - f) * std::tan(destination.latitude() * rad));
+    const double cu1 = std::cos(u1), cu2 = std::cos(u2), su1 = std::sin(u1), su2 = std::sin(u2);
+    const double l = (destination.longitude() - origin.longitude()) * rad;
+    double lambda = l, sinLambda = 0, cosLambda = 0;
+    for (int i = 0; i < 20; ++i) {
+        const double previous = lambda;
+        sinLambda = std::sin(lambda);
+        cosLambda = std::cos(lambda);
+        const double x = cu2 * sinLambda, y = cu1 * su2 - su1 * cu2 * cosLambda;
+        const double sinSigma = std::sqrt(x * x + y * y);
+        const double cosSigma = su1 * su2 + cu1 * cu2 * cosLambda;
+        const double sigma = std::atan2(sinSigma, cosSigma);
+        const double sinAlpha = sinSigma == 0 ? 0 : cu1 * cu2 * sinLambda / sinSigma;
+        const double cosSqAlpha = 1 - sinAlpha * sinAlpha;
+        const double cos2sm = cosSqAlpha == 0 ? 0 : cosSigma - 2 * su1 * su2 / cosSqAlpha;
+        const double c = f / 16 * cosSqAlpha * (4 + f * (4 - 3 * cosSqAlpha));
+        lambda = l + (1 - c) * f * sinAlpha
+            * (sigma + c * sinSigma * (cos2sm + c * cosSigma * (-1 + 2 * cos2sm * cos2sm)));
+        if (std::abs((lambda - previous) / lambda) < 1e-12)
+            break;
+    }
+    float trueBearing = static_cast<float>(std::atan2(cu2 * sinLambda, cu1 * su2 - su1 * cu2 * cosLambda));
+    trueBearing = static_cast<float>(trueBearing * (180.0 / 3.14159265358979323846));
+    // Android constructs a destination Location with no altitude: getAltitude() returns zero.
+    const auto field = AndroidGeomagneticField::calculate(float(destination.latitude()),
+                                                           float(destination.longitude()), 0.0f, now);
+    return static_cast<int>(trueBearing - field.declination());
 }
