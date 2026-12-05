@@ -205,7 +205,8 @@ void CloudBackup::resolveConflictWithCloud()
 {
     const auto row = m_conflict.value("remoteRow").toMap();
     if (busy() || m_syncing || !m_backup || m_state != SignedIn || row.isEmpty()
-        || row.value("deleted").toBool() || row.value("type").toString() != u"FAVOURITES")
+        || row.value("deleted").toBool()
+        || (row.value("type").toString() != u"FAVOURITES" && row.value("type").toString() != u"SEARCH_HISTORY"))
         return;
     m_resolvingCloud = true;
     listFiles(ConflictCloudList);
@@ -682,13 +683,17 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
                 m_error = tr("Could not safely download the cloud version; the conflict remains.");
             } else {
                 const auto data = CloudGpx::decodeGzip(response, CloudGpx::downloadLimit);
-                if (data.isEmpty() || !m_backup->replaceCloudFavorites(data, m_conflict.value("key").toString()))
+                const bool history = local.type == u"SEARCH_HISTORY";
+                if (data.isEmpty() || !(history ? m_backup->importCloudHistory(data)
+                                                : m_backup->replaceCloudFavorites(data, m_conflict.value("key").toString())))
                     m_error = data.isEmpty() ? tr("The cloud download is invalid.") : m_backup->error();
                 else {
                     m_syncTimer.stop();
                     m_settings.setValue(syncKey() + "/enabled", false);
                     m_conflict.clear();
-                    m_result = tr("Restored the cloud favorites and kept a local copy. Automatic backup is paused for review.");
+                    m_result = history
+                        ? tr("Merged cloud search history. Automatic backup is paused for review; the merged history has not been uploaded.")
+                        : tr("Restored the cloud favorites and kept a local copy. Automatic backup is paused for review.");
                 }
             }
             emit changed();

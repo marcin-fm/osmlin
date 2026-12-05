@@ -23,6 +23,44 @@ constexpr int historyLimit = 1500;
 constexpr qint64 millisPerMinute = 60'000;
 const auto enabledKey = QStringLiteral("search/historyEnabled");
 
+// Mirrors PointDescription.deserializeFromString and equals on Android.
+struct HistoryDescription {
+    QString type;
+    QString typeName;
+    QString name;
+    double latitude = 0;
+    double longitude = 0;
+
+    bool operator==(const HistoryDescription &other) const
+    {
+        return type == other.type && typeName == other.typeName && name == other.name
+            && latitude == other.latitude && longitude == other.longitude;
+    }
+};
+
+HistoryDescription historyDescription(const QString &serialized, const QPointF &location)
+{
+    HistoryDescription result;
+    const auto separator = serialized.indexOf(u'#');
+    if (separator < 0) {
+        result.type = QStringLiteral("location");
+    } else {
+        const auto type = serialized.left(separator);
+        const auto dot = type.indexOf(u'.');
+        result.type = dot < 0 ? type : type.left(dot);
+        if (dot >= 0)
+            result.typeName = type.mid(dot + 1);
+        const auto icon = serialized.indexOf(u'#', separator + 1);
+        result.name = (icon < 0 ? serialized.mid(separator + 1)
+                                : serialized.mid(separator + 1, icon - separator - 1)).trimmed();
+    }
+    if (result.type == QLatin1String("location")) {
+        result.latitude = location.y();
+        result.longitude = location.x();
+    }
+    return result;
+}
+
 bool isTrack(const QJsonObject &metadata)
 {
     return metadata.value(QStringLiteral("objectType")).toString() == QLatin1String("GPX_TRACK")
@@ -333,14 +371,12 @@ bool SearchHistory::planBackup(const QJsonArray &items, QList<Entry> &entries) c
                 entry.frequency[i] = amount;
             }
         }
+        const auto incomingDescription = historyDescription(description, entry.location);
         const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &old) {
-            if (old.title != entry.title || old.detail != entry.detail || old.location != entry.location)
-                return false;
-            if (old.backupMetadata.isEmpty())
-                return object.value("pointDescription").toString() == QStringLiteral("location#") + old.title
-                    && object.value("objectType").toString().isEmpty();
-            return old.backupMetadata.value("pointDescription") == entry.backupMetadata.value("pointDescription")
-                && old.backupMetadata.value("objectType") == entry.backupMetadata.value("objectType");
+            const auto oldDescription = old.backupMetadata.contains("pointDescription")
+                ? old.backupMetadata.value("pointDescription").toString()
+                : QStringLiteral("location#") + old.title;
+            return historyDescription(oldDescription, old.location) == incomingDescription;
         });
         if (found == entries.end())
             entries.append(entry);

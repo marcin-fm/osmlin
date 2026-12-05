@@ -12,6 +12,7 @@
 
 #include <QByteArray>
 #include <QAccessible>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
@@ -663,6 +664,85 @@ void MapViewTest::resolvesPersonalCloudConflict()
     QCOMPARE(favorites.favoriteDetails(1).value("name").toString(), QStringLiteral("Cloud home"));
     Favorites reopened(directory.filePath("favorites.gpx"));
     QCOMPARE(reopened.rowCount(), 2);
+}
+
+void MapViewTest::mergesCloudHistoryConflict()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory history(directory.filePath("history.json"));
+    PlaceBackup local(favorites, tracks);
+    local.setSearchHistory(&history);
+    const auto entry = [](const QString &name, qint64 time, const QString &description, const QString &address) {
+        return QJsonObject{{"latitude", 1.0}, {"longitude", 2.0}, {"pointDescription", description},
+                           {"displayName", name}, {"address", address}, {"source", "SEARCH"},
+                           {"lastAccessedTime", time}};
+    };
+    const QJsonArray initial{
+        entry("Local only", 100, "location#Local only", ""),
+        entry("Local newer", 300, "poi#Same#old-icon", "local"),
+        entry("Tie", 200, "location#Tie", "local"),
+        entry("Cloud newer", 100, "location#Cloud newer", "local")};
+    QVERIFY(history.importBackup(initial));
+    const QJsonArray incoming{
+        entry("Cloud only", 150, "location#Cloud only", ""),
+        entry("Different display", 200, "poi#Same#new-icon", "cloud"),
+        entry("Tie", 200, "location#Tie", "cloud"),
+        entry("Cloud newer", 400, "location#Cloud newer", "cloud")};
+    const QByteArray remote = QJsonDocument(QJsonObject{{"items", incoming}}).toJson();
+    const QByteArray inventory = R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":1235}]})";
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
+        {"200 OK", inventory}, {"200 OK", inventory}, {"500 Unavailable", "{}"},
+        {"200 OK", inventory}, {"200 OK", QByteArray("not gzip")},
+        {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("history@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("SEARCH_HISTORY", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
+    const auto before = history.backupEntries();
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(!cloud.conflict().isEmpty());
+    QCOMPARE(history.backupEntries(), before);
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(!cloud.conflict().isEmpty());
+    QCOMPARE(history.backupEntries(), before);
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QVERIFY(cloud.conflict().isEmpty());
+    QVERIFY(!cloud.autoSync());
+    const auto merged = history.backupEntries();
+    QCOMPARE(merged.size(), 5);
+    const auto find = [&merged](const QString &name) {
+        for (const auto &item : merged) {
+            const auto object = item.toObject();
+            if (object.value("displayName").toString() == name)
+                return object;
+        }
+        return QJsonObject{};
+    };
+    QVERIFY(!find("Local only").isEmpty());
+    QVERIFY(!find("Cloud only").isEmpty());
+    QCOMPARE(find("Local newer").value("address").toString(), QStringLiteral("local"));
+    QCOMPARE(find("Tie").value("address").toString(), QStringLiteral("local"));
+    QCOMPARE(find("Cloud newer").value("address").toString(), QStringLiteral("cloud"));
+    SearchHistory reopened(directory.filePath("history.json"));
+    QCOMPARE(reopened.backupEntries(), merged);
 }
 
 void MapViewTest::restoresCloudGpxVersions()

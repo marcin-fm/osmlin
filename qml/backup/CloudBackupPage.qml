@@ -40,7 +40,9 @@ Kirigami.ScrollablePage {
         onAccepted: page.backup.resolveConflictWithCloud()
         QQC.Label {
             width: parent.width
-            text: qsTr("Replace this favorites group with the cloud version and keep the local group as a copy?")
+            text: page.backup.conflict.type === "SEARCH_HISTORY"
+                  ? qsTr("Merge cloud search history with local history? Automatic backup will be paused for review.")
+                  : qsTr("Replace this favorites group with the cloud version and keep the local group as a copy?")
             wrapMode: Text.Wrap
         }
         footer: QQC.DialogButtonBox {
@@ -237,8 +239,8 @@ Kirigami.ScrollablePage {
             }
             QQC.Button {
                 objectName: "resolveCloudConflictCloud"
-                text: qsTr("Choose cloud version…")
-                visible: page.backup.conflict.type === "FAVOURITES"
+                text: page.backup.conflict.type === "SEARCH_HISTORY" ? qsTr("Merge cloud history…") : qsTr("Choose cloud version…")
+                visible: page.backup.conflict.type === "FAVOURITES" || page.backup.conflict.type === "SEARCH_HISTORY"
                 enabled: !page.backup.busy && !!page.backup.conflict.remoteRow
                     && !!page.backup.conflict.remoteRow.name && !page.backup.conflict.remoteRow.deleted
                 onClicked: confirmConflictCloud.open()
