@@ -191,10 +191,13 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         Kirigami.InlineMessage {
+            objectName: "cloudBackupError"
             Layout.fillWidth: true
             visible: page.backup.error.length > 0
             type: Kirigami.MessageType.Error
             text: page.backup.error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         ColumnLayout {
             objectName: "cloudConflictReview"

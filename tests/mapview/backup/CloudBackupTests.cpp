@@ -11,6 +11,7 @@
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QByteArray>
+#include <QAccessible>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
@@ -391,9 +392,21 @@ void MapViewTest::opensCloudInventoryWithTouch()
         }
     };
     QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
+    QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("invalid")));
+    tap("cloudSignIn");
+    auto *error = item("cloudBackupError");
+    QTRY_VERIFY(error && error->isVisible());
+    auto *accessible = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessible->text(QAccessible::Name), backup.error());
+    QVERIFY(!backup.error().isEmpty());
+    QVERIFY(server.requests.isEmpty());
     QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("dev@example.org")));
     tap("cloudSignIn");
     QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
+    QTRY_VERIFY(backup.error().isEmpty());
+    QTRY_VERIFY(!error->isVisible());
     QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("123456")));
     saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
     tap("cloudVerify");
