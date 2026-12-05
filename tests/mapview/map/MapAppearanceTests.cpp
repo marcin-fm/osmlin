@@ -1016,17 +1016,34 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     auto *minimumZoom = sceneItem(window->contentItem(), QStringLiteral("terrainMinimumZoom"));
     auto *maximumZoom = sceneItem(window->contentItem(), QStringLiteral("terrainMaximumZoom"));
     QVERIFY(minimumZoom && maximumZoom);
-    const auto tapSpinIncrement = [&](QQuickItem *control) {
-        const auto point = control->mapToScene(QPointF(control->width() - 8, control->height() * 0.25)).toPoint();
+    const auto tapSpinIncrement = [&](QQuickItem *control) -> bool {
+        auto *up = control->property("up").value<QObject *>();
+        auto *indicator = up ? qobject_cast<QQuickItem *>(up->property("indicator").value<QObject *>()) : nullptr;
+        if (!indicator || !indicator->isVisible() || !indicator->isEnabled())
+            return false;
+        QRectF previousRect;
+        int stableSamples = 0;
+        for (int sample = 0; sample < 30 && stableSamples < 3; ++sample) {
+            QTest::qWait(100);
+            const auto currentRect = indicator->mapRectToScene(indicator->boundingRect());
+            stableSamples = !currentRect.isEmpty() && currentRect == previousRect ? stableSamples + 1 : 0;
+            previousRect = currentRect;
+        }
+        if (stableSamples < 3)
+            return false;
+        const auto point = indicator->mapToScene(indicator->boundingRect().center()).toPoint();
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
+        return true;
     };
     const int initialMaximumZoom = map->terrainMaximumZoom();
-    tapSpinIncrement(maximumZoom);
+    QVERIFY(tapSpinIncrement(maximumZoom));
     QTRY_COMPARE(map->terrainMaximumZoom(), initialMaximumZoom + 1);
+    QCOMPARE(map->terrainOpacity(), 80);
     const int initialMinimumZoom = map->terrainMinimumZoom();
-    tapSpinIncrement(minimumZoom);
+    QVERIFY(tapSpinIncrement(minimumZoom));
     QTRY_COMPARE(map->terrainMinimumZoom(), initialMinimumZoom + 1);
+    QCOMPARE(map->terrainOpacity(), 80);
     tap(QStringLiteral("terrainPalette"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainPaletteOptiontest_magenta")));
     tap(QStringLiteral("terrainPaletteOptiontest_magenta"));
