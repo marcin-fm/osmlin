@@ -112,6 +112,10 @@ void MapViewTest::browsesTransitStopWithTouch()
         return entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("S-Bahnhof Strehlen");
     }));
     waitForLayers(window);
+    auto *linesView = item(QStringLiteral("transportStopLines"));
+    QVERIFY(linesView);
+    QVERIFY(QMetaObject::invokeMethod(linesView, "positionViewAtIndex",
+                                      Q_ARG(int, int(std::distance(lines.cbegin(), line))), Q_ARG(int, 2)));
     QTRY_VERIFY(item(QStringLiteral("transportLine-63")) && item(QStringLiteral("transportLine-63"))->isVisible());
     saveScreenshot(window, QStringLiteral("phone-transport-stop.png"));
     tap(sceneCenter(item(QStringLiteral("transportLine-63"))));
