@@ -222,6 +222,21 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("recovered")).isEmpty());
     QVERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QVERIFY(layer.pictureDetails(QStringLiteral("partial")).isEmpty());
+    server.sequenceBody = R"({"data":[
+      {"id":"bad-link-partial","sequence":"river+&=test","captured_at":1721320000000,
+       "geometry":{"coordinates":[3,48]}}],"paging":{"next":"?after=%ZZ"}})";
+    const auto requestsBeforeBadLink = server.requests.size();
+    layer.retrySequence(first);
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("bad-link-partial")).isEmpty());
+    QVERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
+    QCOMPARE(server.requests.size() - requestsBeforeBadLink, 1);
+    server.sequenceBody = R"({"data":[
+      {"id":"bad-link-recovered","sequence":"river+&=test","captured_at":1721320000000,
+       "geometry":{"coordinates":[3,48]}}]})";
+    layer.retrySequence(first);
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("bad-link-recovered")).isEmpty());
+    QVERIFY(!layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
+    QVERIFY(layer.pictureDetails(QStringLiteral("bad-link-partial")).isEmpty());
     for (const auto &paging : {QByteArrayLiteral("\"paging\":42"),
                                QByteArrayLiteral("\"paging\":{\"next\":false}")}) {
         server.sequenceBody = QByteArrayLiteral(R"({"data":[
