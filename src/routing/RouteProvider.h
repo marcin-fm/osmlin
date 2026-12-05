@@ -175,6 +175,16 @@ RoadSpeed nearbyRoadSpeed(const QList<QUrl> &maps, const QPointF &point, const Q
 Route calculate(const QList<QUrl> &maps, const QPointF &start, const QPointF &end,
                 const QString &profile, const QList<QPointF> &stops = {},
                 const Options &options = {}, const Options &walkingOptions = {});
+
+// A guidance-only copy: direction indices correspond to stops in their original order.
+// The route and its geometry remain unchanged.
+struct IntermediateDirections {
+    QList<Step> directions;
+    QList<qsizetype> stopDirections;
+};
+bool shouldSplitIntermediateDirection(qsizetype directionPoint, qsizetype stopPoint, double targetDistance);
+std::optional<IntermediateDirections> associateIntermediateDirections(
+    const Route &route, const QList<QPointF> &stops);
 struct ApproximationProgress {
     std::atomic_bool cancelled{false};
     std::atomic<float> fraction{0};
