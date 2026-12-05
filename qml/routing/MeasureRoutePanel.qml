@@ -219,9 +219,13 @@ QQC.Pane {
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
         title: qsTr("Approximate track")
         modal: true
-        closePolicy: QQC.Popup.NoAutoClose
+        closePolicy: QQC.Popup.CloseOnEscape
         property bool pendingCalculation: false
         onOpened: recalculate()
+        onClosed: {
+            pendingCalculation = false
+            panel.editor.cancelApproximation()
+        }
 
         function recalculate() {
             if (!opened || approximationProfile.count === 0)
@@ -297,11 +301,7 @@ QQC.Pane {
                 QQC.Button {
                     objectName: "cancelApproximation"
                     text: qsTr("Cancel")
-                    onClicked: {
-                        approximationDialog.pendingCalculation = false
-                        panel.editor.cancelApproximation()
-                        approximationDialog.close()
-                    }
+                    onClicked: approximationDialog.close()
                 }
                 QQC.Button {
                     objectName: "applyApproximation"
