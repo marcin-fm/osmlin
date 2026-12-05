@@ -109,10 +109,7 @@ QQC.Pane {
                 objectName: "approximateMeasurement"
                 text: qsTr("Approximate track")
                 enabled: panel.editor.points.length > 1 && !panel.editor.approximating
-                onClicked: {
-                    approximationProfile.currentIndex = 0
-                    approximationDialog.open()
-                }
+                onClicked: panel.openApproximation()
             }
             QQC.Button {
                 objectName: "measurementEditPoints"
@@ -174,6 +171,12 @@ QQC.Pane {
         routingDialog.open()
     }
 
+    function openApproximation() {
+        const index = approximationProfile.indexOfValue(panel.editor.routingProfile)
+        approximationProfile.currentIndex = index >= 0 ? index : approximationProfile.indexOfValue("car")
+        approximationDialog.open()
+    }
+
     QQC.Dialog {
         id: snapWarning
         objectName: "measurementSnapWarning"
@@ -194,8 +197,7 @@ QQC.Pane {
                 text: qsTr("Attach to roads")
                 onClicked: {
                     snapWarning.close()
-                    approximationProfile.currentIndex = 0
-                    approximationDialog.open()
+                    panel.openApproximation()
                 }
             }
             QQC.Button {

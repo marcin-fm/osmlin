@@ -273,6 +273,9 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *warningApproximation = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
     QVERIFY(warningApproximation);
     QTRY_VERIFY(warningApproximation->property("opened").toBool());
+    auto *approximationProfile = find("approximationProfile");
+    QVERIFY(approximationProfile);
+    QCOMPARE(approximationProfile->property("currentValue").toString(), QStringLiteral("car"));
     warningTap(find("cancelApproximation"));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QCOMPARE(measurement->points(), recordedPoints);
@@ -302,10 +305,14 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTRY_VERIFY(item("measurementRouting") && item("measurementRouting")->isVisible());
     waitForLayers(window);
     const auto originalPaths = measurement->paths();
+    QVERIFY(measurement->setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::NewPoints));
     tap(item("approximateMeasurement"));
     auto *approximation = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
     QVERIFY(approximation);
     QTRY_VERIFY(approximation->property("opened").toBool());
+    approximationProfile = item("approximationProfile");
+    QVERIFY(approximationProfile);
+    QCOMPARE(approximationProfile->property("currentValue").toString(), QStringLiteral("bicycle"));
     auto *distance = item("approximationDistance");
     QVERIFY(distance);
     QCOMPARE(distance->property("value").toInt(), 50);
@@ -315,6 +322,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY(!measurement->approximationPreview());
     QCOMPARE(measurement->paths(), originalPaths);
+    QCOMPARE(measurement->routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(measurement->undo());
     tap(item("approximateMeasurement"));
     QTRY_VERIFY(approximation->property("opened").toBool());
     // This sparse Riga fixture needs a wider matching threshold than the
