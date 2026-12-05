@@ -336,6 +336,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Apply current French, German and Arabic Android opening-hours tokens in plugin POI filters; retain English token compatibility.
     - [x] Apply unambiguous supported Android additional-attribute key tokens to plugin POI filters alongside names, categories and opening hours.
     - [ ] Support other Android POI filter tokens, including localized opening-hours and translated or unsupported additional-attribute predicates.
+      - [x] Recognize Spanish Android opening-hours tokens when the system interface locale is Spanish.
     - [x] Use the online URL of an Android SQLite-backed map source from a plugin with an independent online tile cache.
     - [ ] Import and use the existing SQLite tile database belonging to an Android plugin source.
   - [ ] Complete dynamic download-feed field mappings.

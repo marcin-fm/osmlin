@@ -462,6 +462,23 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(localized->first().name, QStringLiteral("coffee unrelated"));
     QVERIFY(localized->first().conditions.openNow);
     QVERIFY(localized->first().conditions.openAlways);
+    {
+        const QLocale previousLocale;
+        struct RestoreLocale {
+            QLocale locale;
+            ~RestoreLocale() { QLocale::setDefault(locale); }
+        } restoreLocale{previousLocale};
+        QLocale::setDefault(QLocale(QStringLiteral("es_ES")));
+        const auto spanish = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+            QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("spanish")},
+                                   {QStringLiteral("name"), QStringLiteral("Spanish")},
+                                   {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                   {QStringLiteral("filterByName"), QStringLiteral("coffee ABIERTO_AHORA abierto_24/7 abierto_manana")}}});
+        QVERIFY(spanish && spanish->size() == 1);
+        QCOMPARE(spanish->first().name, QStringLiteral("coffee abierto_manana"));
+        QVERIFY(spanish->first().conditions.openNow);
+        QVERIFY(spanish->first().conditions.openAlways);
+    }
     const auto attributes = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
         QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("access")},
                                {QStringLiteral("name"), QStringLiteral("Accessible")},

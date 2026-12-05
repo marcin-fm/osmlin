@@ -1283,6 +1283,12 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
         // Android derives these tokens from the current locale's resource strings.
         auto openToken = QCoreApplication::translate("PluginPoiTokens", "Open now").toLower().replace(u' ', u'_');
         auto alwaysToken = QCoreApplication::translate("PluginPoiTokens", "Open 24/7").toLower().replace(u' ', u'_');
+        // Spanish Android imports use these strings even when osmlin has no
+        // Spanish UI translation catalog.
+        if (QLocale().language() == QLocale::Spanish) {
+            openToken = QStringLiteral("abierto_ahora");
+            alwaysToken = QStringLiteral("abierto_24/7");
+        }
         PoiConditions conditions;
         QStringList nameWords;
         const auto available = availableConditionGroups(categories);
