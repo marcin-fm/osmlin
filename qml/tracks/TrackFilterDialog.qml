@@ -285,20 +285,21 @@ QQC.Dialog {
                         id: minimumDistance
                         objectName: "filterTrackMinDistance"
                         placeholderText: qsTr("Minimum distance")
+                        Accessible.name: qsTr("Minimum distance (km)")
                     }
-                    NumberField { id: maximumDistance; placeholderText: qsTr("Maximum distance") }
+                    NumberField { id: maximumDistance; objectName: "filterTrackMaxDistance"; placeholderText: qsTr("Maximum distance"); Accessible.name: qsTr("Maximum distance (km)") }
                 }
                 QQC.Label { text: qsTr("Duration (min)") }
                 RowLayout {
                     Layout.fillWidth: true
-                    NumberField { id: minimumDuration; placeholderText: qsTr("Minimum duration") }
-                    NumberField { id: maximumDuration; placeholderText: qsTr("Maximum duration") }
+                    NumberField { id: minimumDuration; objectName: "filterTrackMinDuration"; placeholderText: qsTr("Minimum duration"); Accessible.name: qsTr("Minimum duration (min)") }
+                    NumberField { id: maximumDuration; objectName: "filterTrackMaxDuration"; placeholderText: qsTr("Maximum duration"); Accessible.name: qsTr("Maximum duration (min)") }
                 }
                 QQC.Label { text: qsTr("Maximum altitude (m)") }
                 RowLayout {
                     Layout.fillWidth: true
-                    NumberField { id: minimumAltitude; placeholderText: qsTr("Minimum altitude") }
-                    NumberField { id: maximumAltitude; placeholderText: qsTr("Maximum altitude") }
+                    NumberField { id: minimumAltitude; objectName: "filterTrackMinAltitude"; placeholderText: qsTr("Minimum altitude"); Accessible.name: qsTr("Minimum altitude (m)") }
+                    NumberField { id: maximumAltitude; objectName: "filterTrackMaxAltitude"; placeholderText: qsTr("Maximum altitude"); Accessible.name: qsTr("Maximum altitude (m)") }
                 }
                 Repeater {
                     id: metricFields
