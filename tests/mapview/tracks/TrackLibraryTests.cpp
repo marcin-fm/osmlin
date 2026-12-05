@@ -1623,6 +1623,11 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QTRY_COMPARE(page->property("selectionCount").toInt(), 1);
     QVERIFY(page->property("folder").toString().isEmpty());
     QVERIFY(item("selectTrackFolder-Trips")->property("checked").toBool());
+    auto *accessibleFolder = QAccessible::queryAccessibleInterface(item("selectTrackFolder-Trips"));
+    QVERIFY(accessibleFolder);
+    QCOMPARE(accessibleFolder->role(), QAccessible::CheckBox);
+    QCOMPARE(accessibleFolder->text(QAccessible::Name), QStringLiteral("Folder: Trips"));
+    QVERIFY(accessibleFolder->state().checked);
     QVERIFY(!item("trackFolderStatistics")->isVisible());
     QVERIFY(item("selectedTracksOptions")->isEnabled());
     tap("selectAllTracks");
@@ -1630,6 +1635,7 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     QVERIFY(item("selectAllTracks")->property("checked").toBool());
     tap("selectAllTracks");
     QTRY_COMPARE(page->property("selectionCount").toInt(), 0);
+    QVERIFY(!accessibleFolder->state().checked);
     tap("selectTrackFolder-Trips");
     tap("selectTrack-River.gpx");
     QTRY_COMPARE(page->property("selectionCount").toInt(), 2);

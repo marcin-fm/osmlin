@@ -1422,7 +1422,7 @@ Kirigami.ScrollablePage {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         visible: page.selecting
-                        Accessible.name: folderEntry.text
+                        Accessible.name: qsTr("Folder: %1").arg(folderEntry.text)
                         checked: page.selection?.folders.includes(folderEntry.modelData) ?? false
                         nextCheckState: () => checkState
                         onClicked: page.modifySelection("folders", folderEntry.modelData, false)
