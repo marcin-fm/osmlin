@@ -8,6 +8,7 @@
 #include "backup/CloudGpx.h"
 #include "backup/PlaceBackup.h"
 #include "search/SearchHistory.h"
+#include "settings/ApplicationProfiles.h"
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QByteArray>
@@ -938,6 +939,60 @@ void MapViewTest::restoresCloudGpxAppearance()
         QVERIFY(tracks.appearance(0).isEmpty());
         QCOMPARE(cloud.result().contains(QStringLiteral("unavailable")), !infoStatus.isEmpty());
     }
+}
+
+void MapViewTest::uploadsCloudProfile()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks, &profiles);
+    const auto profileId = profiles.active();
+    const auto archivePath = directory.filePath("profile.osf");
+    QVERIFY(profiles.exportProfile(QUrl::fromLocalFile(archivePath)).isEmpty());
+    const auto exported = ProfileArchive::read(archivePath);
+    QVERIFY(exported.has_value());
+    QCOMPARE(exported->size(), 1);
+    const auto profile = exported->first();
+    QCOMPARE(profile.id, profileId);
+    const auto item = local.prepareCloudItem("PROFILE", profileId);
+    QVERIFY(!item.data.isEmpty());
+    QCOMPARE(item.name, QStringLiteral("profile_%1.json").arg(profile.id));
+    QCOMPARE(QJsonDocument::fromJson(item.data).object(), profile.preferences);
+    QCOMPARE(QJsonDocument::fromJson(item.info).object(), ProfileArchive::manifestItem(profile));
+    QVERIFY(local.prepareCloudItem("PROFILE", "missing-profile").data.isEmpty());
+    for (const auto &unsafe : {QStringLiteral("../escape"), QStringLiteral("a/b"),
+                              QStringLiteral("a\\b"), QStringLiteral("a.json"), QStringLiteral("")}) {
+        auto invalid = profile;
+        invalid.id = unsafe;
+        QVERIFY(ProfileArchive::manifestItem(invalid).isEmpty());
+        QVERIFY(local.prepareCloudItem("PROFILE", unsafe).data.isEmpty());
+    }
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
+        {"200 OK", R"({"allFiles":[]})"},
+        {"200 OK", R"({"status":"ok"})"},
+        {"200 OK", R"({"status":"ok"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.upload("PROFILE", profileId);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.at(2).fields.queryItemValue("type"), QStringLiteral("PROFILE"));
+    QCOMPARE(uploadedData(server.requests.at(2), item.name.toUtf8()), item.data);
+    QCOMPARE(uploadedData(server.requests.at(3), (item.name + ".info").toUtf8()), item.info);
+    const auto after = local.prepareCloudItem("PROFILE", profileId);
+    QCOMPARE(after.data, item.data);
+    QCOMPARE(after.info, item.info);
 }
 
 void MapViewTest::cloudSearchHistory()
