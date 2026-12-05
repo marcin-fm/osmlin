@@ -499,6 +499,7 @@ void MapViewTest::publishesOsmPoiWithTouch()
     server.uploadStatus = "403 Forbidden";
     tap("confirmPublishOsmPoi");
     QTRY_VERIFY(!edits.error().isEmpty());
+    QTRY_VERIFY(edits.publishingId().isEmpty());
     auto *error = item("osmPoiPublicationError");
     QTRY_VERIFY(error && error->isVisible());
     auto *accessibleError = QAccessible::queryAccessibleInterface(error);
@@ -512,8 +513,15 @@ void MapViewTest::publishesOsmPoiWithTouch()
     for (const char ch : QByteArray("Surveyed the entrance"))
         QTest::keyClick(window, ch);
     tap("confirmPublishOsmPoi");
-    QTRY_COMPARE(server.requests.size(), 5);
     QTRY_VERIFY(edits.drafts().isEmpty());
+    QTRY_VERIFY(edits.publishingId().isEmpty());
+    QCOMPARE(server.requests.size(), 6);
+    QCOMPARE(server.requests.at(0).line, "PUT /api/0.6/changeset/create HTTP/1.1");
+    QCOMPARE(server.requests.at(1).line, "POST /api/0.6/changeset/789/upload HTTP/1.1");
+    QCOMPARE(server.requests.at(2).line, "PUT /api/0.6/changeset/789/close HTTP/1.1");
+    QCOMPARE(server.requests.at(3).line, "PUT /api/0.6/changeset/create HTTP/1.1");
+    QCOMPARE(server.requests.at(4).line, "POST /api/0.6/changeset/789/upload HTTP/1.1");
+    QCOMPARE(server.requests.at(5).line, "PUT /api/0.6/changeset/789/close HTTP/1.1");
     QTRY_VERIFY(item("osmPoiPublicationStatus")->height() >= 20);
     QCOMPARE(item("osmPoiPublicationStatus")->property("text").toString(), QStringLiteral("Published to OpenStreetMap."));
     auto *status = QAccessible::queryAccessibleInterface(item("osmPoiPublicationStatus"));
