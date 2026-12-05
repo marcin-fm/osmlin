@@ -260,6 +260,7 @@ private slots:
     void arrivalDistanceProfilesAndThresholds();
     void snapToRoadProjection();
     void recordsTrackWithTouch();
+    void opensRecordingFromDrawerWithTouch();
     void sendsLiveMonitoringSamples();
     void retriesLiveMonitoringSamples();
     void configuresLiveMonitoringWithTouch();

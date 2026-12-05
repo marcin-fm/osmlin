@@ -3476,7 +3476,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         objectName: "recordAction"
 
         text: qsTr("Trip recording")
-        icon.name: "media-record"
+        icon.name: root.globalDrawer.isMenu ? "media-record" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-record-dark.svg") : Qt.resolvedUrl("drawer-record-light.svg")
         visible: root.recordingAvailable
         onTriggered: recordingDialog.open()
     }
