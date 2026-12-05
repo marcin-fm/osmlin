@@ -534,6 +534,22 @@ void MapViewTest::loadsPanoramaxViewport()
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("recovered")).isEmpty());
     QVERIFY(!layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
     QVERIFY(layer.pictureDetails(QStringLiteral("partial")).isEmpty());
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+      {"id":"bad-link-partial","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z"}}],
+      "links":[{"rel":"next","href":"?page=%ZZ"}]})");
+    const auto requestsBeforeBadLink = server.requests.size();
+    layer.retrySequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("bad-link-partial")).isEmpty());
+    QVERIFY(layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    QCOMPARE(server.requests.size() - requestsBeforeBadLink, 1);
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+      {"id":"bad-link-recovered","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z"}}],"links":[]})");
+    layer.retrySequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("bad-link-recovered")).isEmpty());
+    QVERIFY(!layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    QVERIFY(layer.pictureDetails(QStringLiteral("bad-link-partial")).isEmpty());
     for (const auto &links : {QByteArrayLiteral("\"links\":42"),
                               QByteArrayLiteral("\"links\":[42]")}) {
         server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[

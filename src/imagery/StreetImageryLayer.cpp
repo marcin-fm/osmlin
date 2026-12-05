@@ -609,8 +609,13 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             invalidPagination = (!paging.isUndefined() && !paging.isNull() && !paging.isObject())
                 || (!nextValue.isUndefined() && !nextValue.isNull() && !nextValue.isString());
             const auto href = nextValue.toString();
-            if (!href.isEmpty())
-                next = url.resolved(QUrl(href));
+            if (!href.isEmpty()) {
+                const QUrl link(href, QUrl::StrictMode);
+                if (!link.isValid())
+                    invalidPagination = true;
+                else
+                    next = url.resolved(link);
+            }
         } else {
             const auto links = root.value(QStringLiteral("links"));
             invalidPagination = !links.isUndefined() && !links.isNull() && !links.isArray();
@@ -625,8 +630,13 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
                     const auto href = hrefValue.toString();
                     if (!hrefValue.isString() || href.isEmpty())
                         invalidPagination = true;
-                    else
-                        next = url.resolved(QUrl(href));
+                    else {
+                        const QUrl nextLink(href, QUrl::StrictMode);
+                        if (!nextLink.isValid())
+                            invalidPagination = true;
+                        else
+                            next = url.resolved(nextLink);
+                    }
                     break;
                 }
             }
