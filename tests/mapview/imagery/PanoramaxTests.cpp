@@ -156,6 +156,15 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     StreetImageryLayer namedRestored(settings, &profiles, server.endpoint());
     QCOMPARE(namedRestored.contributor(), QStringLiteral("sample-account"));
     QCOMPARE(namedRestored.contributorLabel(), QStringLiteral("Alice@federated.example"));
+    server.usersStatus = "206 Partial Content";
+    server.usersBody = R"({"features":[{"id":"other","name":"Other"}]})";
+    layer.lookupContributor(QStringLiteral("other"));
+    QTRY_VERIFY(!layer.contributorLookupError().isEmpty());
+    QVERIFY(layer.contributorLookupId().isEmpty());
+    QCOMPARE(layer.contributor(), QStringLiteral("sample-account"));
+    server.usersStatus = "200 OK";
+    layer.lookupContributor(QStringLiteral("other"));
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("other"));
     server.usersBody = QByteArray("invalid");
     layer.lookupContributor(QStringLiteral("bad"));
     QTRY_VERIFY(!layer.contributorLookupError().isEmpty());

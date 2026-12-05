@@ -239,7 +239,9 @@ void StreetImageryLayer::lookupContributor(const QString &name)
             body->append(reply->read(MaxContributorResponse + 1 - body->size()));
         QJsonParseError error;
         const auto document = QJsonDocument::fromJson(*body, &error);
-        if (reply->error() != QNetworkReply::NoError || body->size() > MaxContributorResponse
+        if (reply->error() != QNetworkReply::NoError
+            || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200
+            || body->size() > MaxContributorResponse
             || error.error != QJsonParseError::NoError || !document.isObject()
             || !document.object().value(QStringLiteral("features")).isArray()) {
             m_contributorLookupError = tr("Could not look up contributors. Your current filters are unchanged.");
