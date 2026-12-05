@@ -103,14 +103,23 @@ bool LocalRasterSource::readDatabase()
         if (storedZoom < -13 || storedZoom > 30)
             continue;
         const int zoom = m_bigPlanet ? 17 - int(storedZoom) : int(storedZoom);
-        if (!setInitialTile(sqlite3_column_int(sample.get(), 0), sqlite3_column_int(sample.get(), 1), zoom))
-            continue;
         const auto image = OsmAnd::SkiaUtilities::createImageFromData(QByteArray(
             static_cast<const char *>(sqlite3_column_blob(sample.get(), 3)), sqlite3_column_bytes(sample.get(), 3)));
         if (!image || image->width() != image->height() || !validTileSize(image->width()))
             continue;
+        if (!setInitialTile(sqlite3_column_int(sample.get(), 0), sqlite3_column_int(sample.get(), 1), zoom))
+            continue;
         const int size = integer(metadata, QStringLiteral("tilesize"), image->width());
         m_tileSize = validTileSize(size) ? size : image->width();
+        m_database = std::move(database);
+        return true;
+    }
+    // An Android-created database can have a valid schema but no tiles yet.
+    // A nonempty database with undecodable tiles must not be accepted as empty.
+    const auto anyTile = prepare(connection, "SELECT 1 FROM tiles LIMIT 1");
+    if (anyTile && sqlite3_step(anyTile.get()) == SQLITE_DONE) {
+        const int size = integer(metadata, QStringLiteral("tilesize"), 256);
+        m_tileSize = validTileSize(size) ? size : 256;
         m_database = std::move(database);
         return true;
     }
