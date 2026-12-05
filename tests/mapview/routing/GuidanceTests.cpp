@@ -2179,6 +2179,46 @@ void MapViewTest::announcesTrackTurns()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    // Saved, speakable straight directions survive real GPX import and can
+    // follow a turn inside its approach window.
+    QFile straightSource(directory.filePath(QStringLiteral("straight-following.gpx")));
+    QVERIFY(straightSource.open(QIODevice::WriteOnly));
+    const QByteArray straightGpx = R"(<gpx version="1.1" creator="OsmAndRouterV2"
+        xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
+        <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.00225"/>
+        <trkpt lat="0.00045" lon="0.00225"/><trkpt lat="0.002" lon="0.00225"/>
+        <extensions><osmand:route>
+        <osmand:segment startTrkptIdx="1" length="2" segmentTime="60" turnType="TL"/>
+        <osmand:segment startTrkptIdx="2" length="2" segmentTime="60" turnType="C"/>
+        </osmand:route></extensions></trkseg></trk></gpx>)";
+    QCOMPARE(straightSource.write(straightGpx), straightGpx.size());
+    straightSource.close();
+    Tracks straightTracks(directory.filePath(QStringLiteral("straight-tracks")));
+    QVERIFY(straightTracks.importGpx(QUrl::fromLocalFile(straightSource.fileName())));
+    RoutePlanner straightPlanner;
+    QVERIFY(straightPlanner.followTrack(&straightTracks, 0, -1, -1, {}));
+    QTRY_COMPARE(straightPlanner.state(), RoutePlanner::Ready);
+    straightPlanner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+    straightPlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+    straightPlanner.m_progress.reset(straightPlanner.m_route);
+    QGeoPositionInfo straightFix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+    straightFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+    const auto straightProgress = straightPlanner.m_progress.advance(straightFix, straightPlanner.m_route, 12);
+    QVERIFY(straightProgress.spokenStep >= 0);
+    QVERIFY(straightProgress.followingStep >= 0);
+    QCOMPARE(straightPlanner.m_route.steps.at(straightProgress.spokenStep).turn, QStringLiteral("TL"));
+    QCOMPARE(straightPlanner.m_route.steps.at(straightProgress.followingStep).turn, QStringLiteral("C"));
+    QVERIFY(straightProgress.spokenDistance > 187.5 && straightProgress.spokenDistance < 275);
+    QVERIFY(straightProgress.followingDistance > 0 && straightProgress.followingDistance < 100);
+    QSignalSpy straightCommands(&straightPlanner, &RoutePlanner::speakCommands);
+    QSignalSpy straightText(&straightPlanner, &RoutePlanner::speak);
+    straightPlanner.announce(straightProgress, straightFix);
+    QCOMPARE(straightCommands.size(), 1);
+    const auto firstTurn = straightCommands.first().at(1).toList();
+    QCOMPARE(firstTurn.size(), 1);
+    QCOMPARE(firstTurn.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    QVERIFY(straightText.isEmpty());
+
     QFile leftSource(directory.filePath(QStringLiteral("left-roundabout.gpx")));
     QVERIFY(leftSource.open(QIODevice::WriteOnly));
     const QByteArray leftGpx = R"(<gpx version="1.1" creator="OsmAndRouterV2"

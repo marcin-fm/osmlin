@@ -2882,7 +2882,8 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                     const bool roundabout = (following->turn.startsWith(QLatin1String("RNDB"))
                                              || following->turn.startsWith(QLatin1String("RNLB")))
                         && validExit && exit > 0;
-                    if (prompt != RouteAnnouncements::Approach || !roundabout)
+                    if (prompt != RouteAnnouncements::Approach
+                        || (!roundabout && following->turn != QLatin1String("C")))
                         commands.clear();
                 }
             }
