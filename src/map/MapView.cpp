@@ -3071,7 +3071,10 @@ void MapView::setMapSource(MapSource source)
     m_mapSource = source;
     if (source == LocalRaster && !m_mapAvailable && !mapsLoading() && m_restoreZoom <= 0) {
         const auto &raster = m_localRasterSources[BaseRaster];
-        restoreMaps(requestedMaps(), raster->center(), raster->initialZoom());
+        if (raster->initialZoom() > 0)
+            restoreMaps(requestedMaps(), raster->center(), raster->initialZoom());
+        else
+            restoreMaps(requestedMaps(), m_center, m_zoom > 0 ? m_zoom : std::max(1, int(raster->getMinZoom())));
     }
     update();
     emit mapSourceChanged();
@@ -3315,8 +3318,12 @@ void MapView::setRasterUnderlay(bool enabled)
     layers.underlay = enabled;
     setRasterLayers(layers);
     if (enabled && !m_mapAvailable && !mapsLoading() && m_restoreZoom <= 0) {
-        if (const auto &underlay = m_localRasterSources[UnderlayRaster])
-            restoreMaps(requestedMaps(), underlay->center(), underlay->initialZoom());
+        if (const auto &underlay = m_localRasterSources[UnderlayRaster]) {
+            if (underlay->initialZoom() > 0)
+                restoreMaps(requestedMaps(), underlay->center(), underlay->initialZoom());
+            else
+                restoreMaps(requestedMaps(), m_center, m_zoom > 0 ? m_zoom : std::max(1, int(underlay->getMinZoom())));
+        }
     }
 }
 

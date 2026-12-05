@@ -869,8 +869,106 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.sqlite","name":{"":"Tiles"}},)"
         R"({"type":"MAP_SOURCES","pluginId":"example.sqlite","items":[{"name":"Offline tiles","sql":true}]},)"
         R"({"type":"FILE","pluginId":"example.sqlite","subtype":"tiles_map","file":"tiles/Offline tiles.sqlitedb"}]})");
+    const auto emptyDatabase = directory.filePath(QStringLiteral("empty.sqlitedb"));
+    QVERIFY(QFile::copy(database, emptyDatabase));
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("empty-package-raster"));
+        db.setDatabaseName(emptyDatabase);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("DELETE FROM tiles")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("empty-package-raster"));
+    QFile emptyInput(emptyDatabase);
+    QVERIFY(emptyInput.open(QIODevice::ReadOnly));
+    const auto emptyPackage = directory.filePath(QStringLiteral("empty.osf"));
+    QVERIFY(writeBytes(emptyPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"tiles/Offline tiles.sqlitedb", emptyInput.readAll()}})));
+    const auto emptyStorage = directory.filePath(QStringLiteral("empty-package"));
+    QSettings emptySettings(directory.filePath(QStringLiteral("empty-package.ini")), QSettings::IniFormat);
+    QUrl emptyIdentity;
+    {
+        QQmlApplicationEngine engine;
+        engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+        engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZE"))
+            window->showMaximized();
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        auto *map = window->findChild<MapView *>();
+        QVERIFY(map);
+        PluginPackages plugins(emptyStorage);
+        plugins.restoreEnabledStyles(*map, emptySettings);
+        MapSession session(*map, emptySettings);
+        QVERIFY(plugins.importPackage(QUrl::fromLocalFile(emptyPackage)));
+        QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
+        QCOMPARE(map->pluginRasterSources().size(), 1);
+        emptyIdentity = map->pluginRasterSources().first().toMap().value(QStringLiteral("url")).toUrl();
+        const QPointF location(24.159547, 56.92607);
+        map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, location, 12);
+        QTRY_COMPARE(map->zoom(), 12);
+        QTRY_VERIFY(map->mapAvailable());
+        QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00005);
+        auto *configure = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+        QVERIFY(configure && QMetaObject::invokeMethod(configure, "trigger"));
+        waitForLayers(window);
+        const auto item = [window](const char *name) {
+            return sceneItem(window->contentItem(), QString::fromLatin1(name));
+        };
+        auto *touch = QTest::createTouchDevice();
+        const auto tap = [window, touch](QQuickItem *control) {
+            const auto center = sceneCenter(control);
+            QTest::touchEvent(window, touch).press(0, center, window);
+            QTest::touchEvent(window, touch).release(0, center, window);
+        };
+        QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
+        tap(item("localRasterSource"));
+        QTRY_VERIFY(item("downloadedRasterSource") && item("downloadedRasterSource")->isVisible());
+        QTest::qWait(500);
+        tap(item("downloadedRasterSource"));
+        QTRY_COMPARE(map->localRasterSource(MapView::BaseRaster), emptyIdentity);
+        QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
+        auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
+        QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
+        waitForLayers(window);
+        QTRY_VERIFY(map->mapAvailable());
+        QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00005);
+        QCOMPARE(map->zoom(), 12);
+        const auto corrupt = directory.filePath(QStringLiteral("corrupt-empty-test.sqlitedb"));
+        QVERIFY(QFile::copy(database, corrupt));
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("corrupt-empty-test"));
+            db.setDatabaseName(corrupt);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET image=X'00'")));
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("corrupt-empty-test"));
+        QVERIFY(!map->setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(corrupt)));
+        QCOMPARE(map->localRasterSource(MapView::BaseRaster), emptyIdentity);
+        QCOMPARE(map->mapSource(), MapView::LocalRaster);
+        QTest::qWait(100);
+        QVERIFY(QLineF(map->center(), location).length() < 0.00005);
+        QCOMPARE(map->zoom(), 12);
+        saveScreenshot(window, QStringLiteral("phone-plugin-empty-sqlite.png"));
+        emptySettings.sync();
+    }
+    {
+        MapView map;
+        PluginPackages plugins(emptyStorage);
+        plugins.restoreEnabledStyles(map, emptySettings);
+        MapSession session(map, emptySettings);
+        QCOMPARE(map.localRasterSource(MapView::BaseRaster), emptyIdentity);
+        QCOMPARE(map.mapSource(), MapView::LocalRaster);
+    }
     const auto package = directory.filePath(QStringLiteral("tiles.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"tiles/Offline tiles.sqlitedb", bytes}})));
+    auto stringSqlManifest = manifest;
+    stringSqlManifest.replace("\"sql\":true", "\"sql\":\"TrUe\"");
+    const auto stringSqlPackage = directory.filePath(QStringLiteral("string-sql.osf"));
+    QVERIFY(writeBytes(stringSqlPackage, MapDownloadFixtures::archiveBytes({{"items.json", stringSqlManifest},
         {"tiles/Offline tiles.sqlitedb", bytes}})));
     // Android stores BigPlanet zoom as 17 - logical zoom, with x and y unchanged.
     QTcpServer tileServer;
@@ -895,7 +993,7 @@ void MapViewTest::managesPackagedSqliteRasterSources()
     const auto bigPackage = directory.filePath(QStringLiteral("bigplanet.osf"));
     QVERIFY(writeBytes(bigPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
         {"tiles/Offline tiles.sqlitedb", bigInput.readAll()}})));
-    for (const auto &candidate : {package, bigPackage}) {
+    for (const auto &candidate : {package, bigPackage, stringSqlPackage}) {
         MapView map;
         const auto suffix = QFileInfo(candidate).baseName();
         QSettings isolatedSettings(directory.filePath(suffix + QStringLiteral("-lookup.ini")), QSettings::IniFormat);
@@ -944,6 +1042,9 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         {"tiles/Offline tiles.sqlitedb", updatedInput.readAll()}})));
     const auto badPackage = directory.filePath(QStringLiteral("bad.osf"));
     QVERIFY(writeBytes(badPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"tiles/Offline tiles.sqlitedb", QByteArrayLiteral("not sqlite")}})));
+    const auto badStringSqlPackage = directory.filePath(QStringLiteral("bad-string-sql.osf"));
+    QVERIFY(writeBytes(badStringSqlPackage, MapDownloadFixtures::archiveBytes({{"items.json", stringSqlManifest},
         {"tiles/Offline tiles.sqlitedb", QByteArrayLiteral("not sqlite")}})));
     const auto missingPackage = directory.filePath(QStringLiteral("missing.osf"));
     QVERIFY(writeBytes(missingPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
@@ -1053,6 +1154,7 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
         QVERIFY(!QFile::exists(activePath));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badPackage)));
+        QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badStringSqlPackage)));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(missingPackage)));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badMultiPackage)));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badStylePackage)));

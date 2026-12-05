@@ -327,6 +327,41 @@ void MapViewTest::opensLocalRasterSources()
         QVERIFY(database.seek(0));
         QCOMPARE(database.readAll(), before);
     }
+    for (const bool bigPlanet : {false, true}) {
+        const auto path = directory.filePath(bigPlanet ? QStringLiteral("empty-big.sqlitedb")
+                                                       : QStringLiteral("empty-simple.sqlitedb"));
+        QVERIFY(writeRasterDatabase(path, png, x, y, zoom, bigPlanet));
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("empty-raster"));
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("DELETE FROM tiles")));
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("empty-raster"));
+        const auto source = LocalRasterSource::open(path);
+        QVERIFY(source);
+        QCOMPARE(int(source->getMinZoom()), zoom);
+        QCOMPARE(int(source->getMaxZoom()), zoom + 1);
+        QCOMPARE(source->initialZoom(), 0);
+        QCOMPARE(source->getTileSize(), 256u);
+        OsmAnd::IRasterMapLayerProvider::Request request;
+        request.zoom = OsmAnd::ZoomLevel(zoom);
+        request.tileId.x = x;
+        request.tileId.y = y;
+        std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
+        QVERIFY(source->obtainData(request, data));
+        QVERIFY(!data);
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("corrupt-raster"));
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("INSERT INTO tiles(x,y,z,image) VALUES(1,1,1,X'00')")));
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("corrupt-raster"));
+        QVERIFY(!LocalRasterSource::open(path));
+    }
 
     const auto tileDirectory = directory.filePath(QStringLiteral("Survey"));
     QVERIFY(QDir().mkpath(tileDirectory + QStringLiteral("/12/373")));
@@ -337,6 +372,26 @@ void MapViewTest::opensLocalRasterSources()
     const auto invalid = directory.filePath(QStringLiteral("Invalid.sqlitedb"));
     QVERIFY(MapDownloadFixtures::writeFile(invalid, "not a database"));
     QVERIFY(!LocalRasterSource::open(invalid));
+    const auto malformed = directory.filePath(QStringLiteral("malformed.sqlitedb"));
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("malformed-raster"));
+        db.setDatabaseName(malformed);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE tiles(x, y, z)")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("malformed-raster"));
+    QVERIFY(!LocalRasterSource::open(malformed));
+    const auto queryError = directory.filePath(QStringLiteral("query-error.sqlitedb"));
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("query-error-raster"));
+        db.setDatabaseName(queryError);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("CREATE VIEW tiles AS SELECT 1 AS x, 1 AS y, 1 AS z, X'00' AS image WHERE abs(-9223372036854775808) > 0")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("query-error-raster"));
+    QVERIFY(!LocalRasterSource::open(queryError));
     QVERIFY(!LocalRasterSource::open(directory.path()));
 }
 

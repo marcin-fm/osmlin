@@ -714,7 +714,7 @@ bool PluginPackages::applyStyles(const Package &package, Plugin &plugin, bool en
                 const auto basename = filename.left(filename.size() - QStringLiteral(".sqlitedb").size());
                 const bool associated = std::any_of(items.cbegin(), items.cend(), [&basename](const QJsonValue &value) {
                     const auto item = value.toObject();
-                    return item.value(QStringLiteral("sql")).toBool()
+                    return androidBoolean(item.value(QStringLiteral("sql")))
                         && item.value(QStringLiteral("name")).toString() == basename;
                 });
                 if (!associated)
