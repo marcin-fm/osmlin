@@ -40,6 +40,13 @@ QQC.Dialog {
             placeholderText: qsTr("Search activities")
             Accessible.name: placeholderText
             onTextChanged: activities.positionViewAtBeginning()
+            Keys.onDownPressed: event => {
+                if (activities.count > 0) {
+                    activities.currentIndex = 0
+                    activities.forceActiveFocus()
+                    event.accepted = true
+                }
+            }
         }
         QQC.Label {
             objectName: "trackActivityError"
@@ -65,6 +72,15 @@ QQC.Dialog {
             Layout.preferredHeight: Math.min(contentHeight, Kirigami.Units.gridUnit * 17, dialog.parent.height / 2)
             clip: true
             model: dialog.results
+            activeFocusOnTab: true
+            Keys.onReturnPressed: {
+                if (currentIndex >= 0 && currentIndex < count)
+                    dialog.chosen(dialog.results[currentIndex].id)
+            }
+            Keys.onEnterPressed: {
+                if (currentIndex >= 0 && currentIndex < count)
+                    dialog.chosen(dialog.results[currentIndex].id)
+            }
             delegate: QQC.ItemDelegate {
                 required property var modelData
                 objectName: "trackActivity-" + modelData.id

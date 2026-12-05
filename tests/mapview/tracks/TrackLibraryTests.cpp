@@ -1912,10 +1912,17 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     waitForLayers(window);
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
+    QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("no such activity xyz")));
+    QTRY_VERIFY(item("noTrackActivities") && item("noTrackActivities")->isVisible());
+    item("searchTrackActivities")->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Down);
+    QVERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Hiking")));
     QTRY_VERIFY(item("trackActivity-hiking") && item("trackActivity-hiking")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-activity.png"));
-    tap(sceneCenter(item("trackActivity-hiking")));
+    item("searchTrackActivities")->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("hiking"));
     QCOMPARE(item("editTrackActivity")->property("text").toString(), QStringLiteral("Activity: Hiking"));
     QTRY_VERIFY(!item("searchTrackActivities") || !item("searchTrackActivities")->isVisible());
