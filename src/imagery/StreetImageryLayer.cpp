@@ -641,6 +641,8 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
                 }
             }
         }
+        if (next.hasFragment())
+            next.setFragment(QString());
         if (!next.isEmpty() && next.scheme() == m_sequenceEndpoint.scheme()
             && next.host() == m_sequenceEndpoint.host() && next.port() == m_sequenceEndpoint.port()
             && next.userInfo().isEmpty() && !m_sequencePages.contains(next) && page < 99
