@@ -277,6 +277,7 @@ set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg
     qml/map/drawer-help-light.svg qml/map/drawer-help-dark.svg
     qml/map/drawer-plugins-light.svg qml/map/drawer-plugins-dark.svg
     qml/map/drawer-dashboard-light.svg qml/map/drawer-dashboard-dark.svg
+    qml/map/drawer-backup-light.svg qml/map/drawer-backup-dark.svg
     qml/map/drawer-plan-light.svg qml/map/drawer-plan-dark.svg)
 # Keep the Osmlin module flat in both resource bundles while organizing source by feature.
 foreach(source IN LISTS osmlin_qml_files osmlin_qml_resources)

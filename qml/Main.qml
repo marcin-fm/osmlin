@@ -1618,7 +1618,9 @@ Kirigami.ApplicationWindow {
         id: placeBackupAction
         objectName: "placeBackupAction"
         text: qsTr("Backup and restore")
-        icon.name: "document-export"
+        icon.name: root.globalDrawer.isMenu ? "document-export" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-backup-dark.svg") : Qt.resolvedUrl("drawer-backup-light.svg")
         visible: root.placeBackup !== null
         onTriggered: placeBackupDialog.open()
     }
