@@ -130,6 +130,7 @@ QQC.Dialog {
                 objectName: "stageTrackVisibility-" + fileName
                 width: tracksList.width
                 text: fileName.includes("/") ? fileName : name
+                Accessible.name: qsTr("Show track on map: %1").arg(text)
                 checked: dialog.draft.includes(fileName)
                 onToggled: dialog.stage([fileName], checked)
             }
