@@ -34,6 +34,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTcpServer>
@@ -704,7 +705,18 @@ void MapViewTest::firstRunResumesMapSelection()
 {
     resetFirstRunSettings();
     QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto oldRegionsFile = qgetenv("OSMLIN_REGIONS_FILE");
+    const bool regionsFileWasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    const auto restoreRegionsFile = qScopeGuard([&] {
+        if (regionsFileWasSet)
+            qputenv("OSMLIN_REGIONS_FILE", oldRegionsFile);
+        else
+            qunsetenv("OSMLIN_REGIONS_FILE");
+    });
+    qputenv("OSMLIN_REGIONS_FILE", directory.filePath("regions.ocbf").toUtf8());
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
+    QVERIFY(!downloads.regionBoundariesAvailable());
     {
         QQmlApplicationEngine engine;
         engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
@@ -816,6 +828,7 @@ void MapViewTest::firstRunResumesMapSelection()
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
         waitForLayers(window);
+        QVERIFY(!downloads.regionBoundariesAvailable());
         auto *button = sceneItem(window->contentItem(), "downloadRegionBoundaries");
         QTRY_VERIFY(button && button->isVisible());
         revealControl(button);
