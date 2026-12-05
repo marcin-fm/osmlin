@@ -860,6 +860,7 @@ Kirigami.ScrollablePage {
                 objectName: "batchTrackPalette"
                 Layout.fillWidth: true
                 visible: batchColoring.currentValue === "speed" || batchColoring.currentValue === "elevation"
+                Accessible.name: qsTr("Track gradient palette")
                 textRole: "name"; valueRole: "value"
                 model: [{ name: qsTr("Unchanged"), value: "unchanged" }].concat(
                            page.tracks.gradientPalettes(batchColoring.currentValue ?? ""))

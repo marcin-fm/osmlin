@@ -1961,6 +1961,10 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(item("batchTrackColoring-elevation") && item("batchTrackColoring-elevation")->isVisible());
     tap(sceneCenter(item("batchTrackColoring-elevation")));
     QTRY_VERIFY(item("batchTrackPalette") && item("batchTrackPalette")->isVisible());
+    auto *accessiblePalette = QAccessible::queryAccessibleInterface(item("batchTrackPalette"));
+    QVERIFY(accessiblePalette);
+    QCOMPARE(accessiblePalette->role(), QAccessible::ComboBox);
+    QCOMPARE(accessiblePalette->text(QAccessible::Name), QStringLiteral("Track gradient palette"));
     tap(sceneCenter(item("batchTrackPalette")));
     QTRY_VERIFY(item("batchTrackPalette-test") && item("batchTrackPalette-test")->isVisible());
     tap(sceneCenter(item("batchTrackPalette-test")));
