@@ -1065,6 +1065,43 @@ void MapViewTest::selectsMediaWithLongPress()
     QTRY_VERIFY(item("deleteMediaSelection")->isVisible() && item("deleteMediaSelection")->isEnabled());
     QVERIFY(item("mediaNote-1")->property("text").toString().contains(QStringLiteral("☑")));
     QVERIFY(!item("openMediaNote") || !item("openMediaNote")->isVisible());
+    gesture("selectMediaNotes", false);
+    QTRY_VERIFY(!item("deleteMediaSelection")->isVisible());
+    gesture("mediaNotesGridView", false);
+    QTRY_VERIFY(!notes.gridView());
+    const auto video = QFINDTESTDATA("../../fixtures/media-details.webm");
+    QVERIFY(!video.isEmpty());
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(video)));
+    const auto hourPath = directory.filePath(QStringLiteral("Hour.wav"));
+    QFile hour(hourPath);
+    QVERIFY(hour.open(QIODevice::WriteOnly));
+    QDataStream out(&hour);
+    out.setByteOrder(QDataStream::LittleEndian);
+    const quint32 hourDataSize = 16000u * 3602u;
+    out.writeRawData("RIFF", 4);
+    out << quint32(36 + hourDataSize);
+    out.writeRawData("WAVEfmt ", 8);
+    out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
+        << quint32(16000) << quint16(2) << quint16(16);
+    out.writeRawData("data", 4);
+    out << hourDataSize;
+    QVERIFY(hour.resize(44 + hourDataSize));
+    hour.close();
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(hourPath)));
+    QTRY_COMPARE(notes.details(QStringLiteral("Hour.wav")).value(QStringLiteral("duration")).toLongLong(), 3602000);
+    QTRY_COMPARE(notes.details(QStringLiteral("media-details.webm")).value(QStringLiteral("duration")).toLongLong(), 2000);
+    QTRY_VERIFY(item("mediaNoteDescription-0")->property("text").toString().startsWith(QStringLiteral("1:00:02 • ")));
+    bool videoDisplayed = false;
+    for (int i = 0; i < notes.notes().size(); ++i) {
+        if (notes.notes().at(i).toMap().value(QStringLiteral("id")).toString() == QStringLiteral("media-details.webm")) {
+            auto *videoDescription = item(qPrintable(QStringLiteral("mediaNoteDescription-%1").arg(i)));
+            QVERIFY(videoDescription);
+            QTRY_VERIFY(videoDescription->property("text").toString().startsWith(QStringLiteral("00:02 • ")));
+            videoDisplayed = true;
+        }
+    }
+    QVERIFY(videoDisplayed);
+    saveScreenshot(window, QStringLiteral("phone-media-video-hour-duration.png"));
 }
 
 void MapViewTest::reportsPartialMediaDeletionWithTouch()
