@@ -139,6 +139,7 @@ public:
     Q_INVOKABLE void updateAll();
     Q_INVOKABLE void updateLive(const QString &baseMap);
     Q_INVOKABLE void confirmMeteredDownload(bool accepted);
+    Q_INVOKABLE void confirmLowSpaceDownload(bool accepted);
     Q_INVOKABLE QVariantMap liveUpdatePreferences(const QString &baseMap) const;
     Q_INVOKABLE void setLiveUpdatePreferences(const QString &baseMap, int frequency, int timeOfDay, bool wifiOnly);
     Q_INVOKABLE void cancel();
@@ -164,6 +165,7 @@ signals:
     void localOperationsRefreshing();
     void dueLiveUpdatesFinished();
     void meteredDownloadConfirmationRequested();
+    void lowSpaceDownloadConfirmationRequested();
 
 private:
     std::function<QString(const QUrl &)> m_localOperationGuard;
@@ -202,6 +204,7 @@ private:
     void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);
     void checkDueLiveUpdates();
     bool deferMeteredDownload(std::function<void()> resume);
+    bool lowSpaceConfirmationPending() const;
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
     void startDownload(const MapCatalog::Entry &entry);
     void finishDownload(QString error = {});
@@ -225,6 +228,10 @@ private:
     std::function<bool()> m_meteredConnection;
     std::function<void()> m_pendingMeteredDownload;
     bool m_meteredDownloadConfirmed = false;
+    QString m_pendingLowSpaceDownload;
+    QString m_approvedLowSpaceDownload;
+    bool m_pendingLowSpaceBatch = false;
+    bool m_approvedLowSpaceBatch = false;
     QTimer m_liveTimer;
     QSettings *m_settings = nullptr;
     QNetworkReply *m_reply = nullptr;
