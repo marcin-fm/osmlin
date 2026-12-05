@@ -251,10 +251,13 @@ Kirigami.ScrollablePage {
                 Accessible.name: qsTr("Destination group")
             }
             Kirigami.InlineMessage {
+                objectName: "moveFavoriteError"
                 Layout.fillWidth: true
                 visible: text.length > 0
                 type: Kirigami.MessageType.Error
                 text: page.favorites.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "confirmFavoriteMove"
