@@ -395,6 +395,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Decode Panoramax date-only capture times with UTC offsets.
     - [x] Fall back to the Panoramax picture date when its timestamp is absent.
     - [x] Filter Panoramax date-only pictures by their calendar date regardless of time zone.
+    - [x] Filter Panoramax sequences by offset-bearing calendar dates or local timestamp dates.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
     - [x] Copy a media note's creation date by long-pressing its details.
