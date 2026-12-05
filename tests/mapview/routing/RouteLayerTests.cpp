@@ -211,4 +211,10 @@ void MapViewTest::showsRouteLayersWithTouch()
     tap("routeLayer-pisteRoutes");
     QTRY_VERIFY(map->routeLayerSettings().value(QStringLiteral("enabled")).toStringList()
                     .contains(QStringLiteral("pisteRoutes")));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    window->grabWindow();
+    tap("routeLayers");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("routeLayer-pisteRoutes") && item("routeLayer-pisteRoutes")->property("checked").toBool());
 }

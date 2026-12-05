@@ -37,7 +37,7 @@ QQC.Dialog {
             spacing: 0
 
             Repeater {
-                model: dialog.mapView.renderAttributeGroups[dialog.group] || []
+                model: dialog.visible ? (dialog.mapView.renderAttributeGroups[dialog.group] || []) : []
                 delegate: ColumnLayout {
                     id: row
                     required property var modelData

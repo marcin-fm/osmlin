@@ -30,7 +30,7 @@ QQC.Dialog {
             spacing: 0
 
             Repeater {
-                model: dialog.mapView.routeLayerChoices
+                model: dialog.visible ? dialog.mapView.routeLayerChoices : []
                 delegate: ColumnLayout {
                     id: row
                     required property var modelData
@@ -122,11 +122,11 @@ QQC.Dialog {
             }
             QQC.Label {
                 Layout.fillWidth: true
-                visible: dialog.mapView.routeClassChoices.length > 0
+                visible: dialog.visible && dialog.mapView.routeClassChoices.length > 0
                 text: qsTr("Route details")
             }
             Repeater {
-                model: dialog.mapView.routeClassChoices
+                model: dialog.visible ? dialog.mapView.routeClassChoices : []
                 QQC.SwitchDelegate {
                     required property var modelData
                     Layout.fillWidth: true
