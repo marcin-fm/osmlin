@@ -33,7 +33,7 @@ public:
                     }
                     const QByteArray body = users ? usersBody : sequence ? sequenceBodies.value(target, sequenceBody) : photo ? photoBody : malformed ? QByteArray("\x0a", 1)
                         : selectedPath.isEmpty() || target == selectedPath ? m_tile : QByteArray();
-                    socket->write("HTTP/1.1 200 OK\r\nContent-Type: "
+                    socket->write(QByteArray("HTTP/1.1 ") + (users ? usersStatus : QByteArray("200 OK")) + "\r\nContent-Type: "
                                    + QByteArray(sequence || users ? "application/json" : photo ? "image/png" : "application/vnd.mapbox-vector-tile") + "\r\n"
                                   "Connection: close\r\nContent-Length: " + QByteArray::number(body.size())
                                   + "\r\n\r\n" + body);
@@ -53,6 +53,7 @@ public:
     QByteArray photoBody;
     QByteArray sequenceBody;
     QByteArray usersBody;
+    QByteArray usersStatus = "200 OK";
     QHash<QByteArray, QByteArray> sequenceBodies;
     bool malformed = false;
     bool holdSequence = false;
