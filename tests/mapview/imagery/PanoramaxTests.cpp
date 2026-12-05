@@ -429,7 +429,7 @@ void MapViewTest::decodesPanoramaxTiles()
     QCOMPARE(decoded->sequences.back().capturedOn, QDate(2024, 7, 18));
     QCOMPARE(decoded->sequences.back().accountId, QStringLiteral("sample-account"));
 
-    for (const int fixture : {0, 1, 2, 3, 4, 5, 6, 7}) {
+    for (const int fixture : {0, 1, 2, 3, 4, 5, 6, 7, 8}) {
         OsmAnd::VectorTile::Tile source;
         QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
         auto *pictures = source.mutable_layers(0);
@@ -444,14 +444,16 @@ void MapViewTest::decodesPanoramaxTiles()
         case 5: value->set_double_value(std::numeric_limits<double>::infinity()); break;
         case 6: value->set_double_value(1.5); break;
         case 7: value->set_bool_value(true); break;
+        case 8: value->set_double_value(-1.5); break;
         }
         const auto modified = QByteArray::fromStdString(source.SerializeAsString());
         const auto result = Panoramax::decodeTile(modified, 17, 65536, 65536);
         QVERIFY(result && result->pictures.size() == 1);
         const auto time = result->pictures.front().capturedAt;
-        QCOMPARE(time.isValid(), fixture < 4);
-        if (fixture < 4) {
-            const qint64 expected[] = {0, -86400000, 1721289600000LL, 1721289600000LL};
+        const bool valid = fixture < 4 || fixture == 6 || fixture == 8;
+        QCOMPARE(time.isValid(), valid);
+        if (valid) {
+            const qint64 expected[] = {0, -86400000, 1721289600000LL, 1721289600000LL, 0, 0, 1, 0, -1};
             QCOMPARE(time.toMSecsSinceEpoch(), expected[fixture]);
         }
     }

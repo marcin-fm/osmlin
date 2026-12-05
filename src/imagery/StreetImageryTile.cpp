@@ -135,7 +135,7 @@ QDateTime captureTime(const QVariant &value)
     }
     if (type == QMetaType::Double) {
         const double millis = value.toDouble();
-        if (std::isfinite(millis) && std::trunc(millis) == millis && millis >= -0x1p63 && millis < 0x1p63)
+        if (std::isfinite(millis) && millis >= -0x1p63 && millis < 0x1p63)
             return QDateTime::fromMSecsSinceEpoch(qint64(millis), QTimeZone::utc());
         return {};
     }
