@@ -983,6 +983,17 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
     for (const auto &[name, expected] : {
+             std::pair{"filter-cities-", "Nearest city: Not specified"},
+             std::pair{"filter-colors-", "Color: Not specified"},
+             std::pair{"filter-widths-", "Width: Not specified"}}) {
+        auto *control = item(name);
+        QVERIFY2(control, name);
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
+        QCOMPARE(accessible->role(), QAccessible::CheckBox);
+    }
+    for (const auto &[name, expected] : {
              std::pair{"filterTrackFromDate", "From date (YYYY-MM-DD)"},
              std::pair{"filterTrackToDate", "To date (YYYY-MM-DD)"},
              std::pair{"filterTrackMinDistance", "Minimum distance (km)"},

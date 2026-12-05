@@ -254,6 +254,7 @@ QQC.Dialog {
                                 objectName: "filter-" + fieldKey + "-" + modelData
                                 Layout.fillWidth: true
                                 text: modelData === "" ? qsTr("Not specified") : modelData
+                                Accessible.name: qsTr("%1: %2").arg(fieldGroup.modelData.label).arg(text)
                                 checked: dialog.selectedFields[fieldKey].includes(modelData)
                                 onToggled: dialog.toggleField(fieldKey, modelData, checked)
                             }
