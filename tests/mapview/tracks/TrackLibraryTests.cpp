@@ -2215,8 +2215,20 @@ void MapViewTest::stagesTrackVisibilityWithTouch()
     tap("allVisibilityTracksTab");
     QTRY_COMPARE(item("visibilityTrackList")->property("count").toInt(), 2);
     QTRY_VERIFY(item("stageTrackVisibility-Hikes/River.gpx"));
+    auto *riverCheck = QAccessible::queryAccessibleInterface(item("stageTrackVisibility-Hikes/River.gpx"));
+    auto *coastCheck = QAccessible::queryAccessibleInterface(item("stageTrackVisibility-Coast.gpx"));
+    QVERIFY(riverCheck && coastCheck);
+    QCOMPARE(riverCheck->role(), QAccessible::CheckBox);
+    QCOMPARE(riverCheck->text(QAccessible::Name), QStringLiteral("Show track on map: Hikes/River.gpx"));
+    QCOMPARE(coastCheck->role(), QAccessible::CheckBox);
+    QCOMPARE(coastCheck->text(QAccessible::Name),
+             QStringLiteral("Show track on map: %1").arg(item("stageTrackVisibility-Coast.gpx")->property("text").toString()));
+    QVERIFY(!riverCheck->state().checked);
+    QVERIFY(coastCheck->state().checked);
     tap("stageTrackVisibility-Hikes/River.gpx");
     tap("stageTrackVisibility-Coast.gpx");
+    QTRY_VERIFY(riverCheck->state().checked);
+    QTRY_VERIFY(!coastCheck->state().checked);
     QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
     saveScreenshot(window, QStringLiteral("phone-tracks-on-map.png"));
     const auto selection = directory.filePath(QStringLiteral("tracks/selection.ini"));
