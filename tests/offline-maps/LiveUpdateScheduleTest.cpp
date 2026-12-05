@@ -10,6 +10,8 @@ class LiveUpdateScheduleTest : public QObject
 private slots:
     void normalizesPreferences();
     void preservesLocalTimeAcrossDaylightSaving();
+    void weeklyInitialAlarmAndRetry();
+    void weeklyRepeatsKeepElapsedAnchor();
     void retriesTwiceWithoutMovingRegularAlarm();
     void hourlyFailureWaitsForRegularAlarm();
 };
@@ -38,6 +40,60 @@ void LiveUpdateScheduleTest::preservesLocalTimeAcrossDaylightSaving()
     QCOMPARE(now.secsTo(daily), 23 * 60 * 60);
     QCOMPARE(nextRegularCheck(now, {Weekly, Night, false}),
              QDateTime(QDate(2026, 4, 4), QTime(21, 0), zone));
+}
+
+void LiveUpdateScheduleTest::weeklyRepeatsKeepElapsedAnchor()
+{
+    const QTimeZone zone("Europe/Warsaw");
+    QVERIFY(zone.isValid());
+    const Preferences weekly{Weekly, Morning, false};
+    const QDateTime first(QDate(2026, 3, 28), QTime(8, 34, 56, 123), zone);
+    const auto due = afterAttempt(first, weekly, {first, {}, 0, true}, true);
+    QCOMPARE(due.next, first.addSecs(7 * 24 * 3600));
+    QCOMPARE(due.next.time(), QTime(9, 34, 56, 123));
+    const auto delayed = first.addSecs(17 * 24 * 3600);
+    const auto resumed = afterAttempt(delayed, weekly, {first, {}, 0, true}, true);
+    QCOMPARE(resumed.next, first.addSecs(21 * 24 * 3600));
+    const auto failed = afterAttempt(delayed, weekly, {first, {}, 0, true}, false);
+    QCOMPARE(failed.next, resumed.next);
+    QCOMPARE(failed.retry, delayed.addSecs(3600));
+    const auto manual = afterAttempt(delayed.addSecs(60), weekly, failed, true);
+    QCOMPARE(manual.next, resumed.next);
+    QVERIFY(!manual.retry.isValid());
+    const auto legacy = afterAttempt(delayed, weekly, {{}, {}, 0}, true);
+    QCOMPARE(legacy.next, nextRegularCheck(delayed, weekly));
+    QVERIFY(legacy.fixedWeekly);
+}
+
+void LiveUpdateScheduleTest::weeklyInitialAlarmAndRetry()
+{
+    const QTimeZone zone("Europe/Warsaw");
+    QVERIFY(zone.isValid());
+    const QDateTime now(QDate(2026, 3, 28), QTime(12, 34, 56, 123), zone);
+    const Preferences weekly{Weekly, Morning, true};
+    const QDateTime first(QDate(2026, 3, 29), QTime(8, 34, 56, 123), zone);
+    const auto initial = initialCheck(now, weekly, true);
+    QCOMPARE(initial.next, first);
+    QCOMPARE(nextAttempt(initial), now);
+    const auto blocked = afterAttempt(now, weekly, initial, false);
+    QCOMPARE(blocked.next, first);
+    QCOMPARE(blocked.retries, 1);
+    QCOMPARE(nextAttempt(blocked), now.addSecs(3600));
+    const auto success = afterAttempt(blocked.retry, weekly, blocked, true);
+    QCOMPARE(nextAttempt(success), first);
+    QCOMPARE(success.retries, 0);
+    const auto regular = afterAttempt(first, weekly, success, true);
+    QCOMPARE(regular.next, QDateTime(QDate(2026, 4, 5), QTime(8, 34, 56, 123), zone));
+    const auto overdue = afterAttempt(first.addSecs(1), weekly, blocked, false);
+    QCOMPARE(overdue.next, regular.next);
+    QCOMPARE(overdue.retries, 1);
+    QCOMPARE(overdue.retry, first.addSecs(3601));
+    const auto switched = initialCheck(now, {Weekly, Night, false}, false);
+    QCOMPARE(switched.next, QDateTime(QDate(2026, 3, 29), QTime(21, 34, 56, 123), zone));
+    QVERIFY(!switched.retry.isValid());
+    QCOMPARE(initialCheck(now, {Daily, Morning, false}, false).next,
+             QDateTime(QDate(2026, 3, 29), QTime(8, 0), zone));
+    QVERIFY(!initialCheck(now, {Off}, false).next.isValid());
 }
 
 void LiveUpdateScheduleTest::retriesTwiceWithoutMovingRegularAlarm()

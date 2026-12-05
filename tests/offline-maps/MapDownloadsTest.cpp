@@ -77,6 +77,13 @@ private slots:
     void installsLiveUpdateAndTracksBaseMap();
     void stopsLiveSeriesIfAnyPatchFails();
     void checksDueLiveMapsAfterRestart();
+    void weeklyInitialScheduleSurvivesRestart();
+    void manualWeeklyCheckPreservesPendingAlarm();
+    void elapsedWeeklyRetryRunsAfterRestart();
+    void delayedWeeklyAlarmKeepsAnchorAfterRestart();
+    void upgradesLegacyWeeklySchedules();
+    void upgradesLegacyWeeklyMissingAlarm_data();
+    void upgradesLegacyWeeklyMissingAlarm();
     void pausesAutomaticLiveUpdatesAcrossRestart();
     void aggregateLiveSpaceRejectsAndRetries();
     void wifiRestrictionRetriesPerRegionAndAllowsManualChecks();
@@ -1621,6 +1628,266 @@ void MapDownloadsTest::checksDueLiveMapsAfterRestart()
         downloads.setLiveUpdatePreferences(fileName, 0, 0, false);
         QVERIFY(!settings.value(key + u"next").toDateTime().isValid());
     }
+}
+
+void MapDownloadsTest::weeklyInitialScheduleSurvivesRestart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    QDateTime first;
+    QDateTime immediate;
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), {}, {}, {});
+        downloads.setSettings(settings);
+        downloads.setAutomaticLiveUpdates(false);
+        downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Morning, true);
+        first = settings.value(key + u"next").toDateTime();
+        immediate = settings.value(key + u"retry").toDateTime();
+        QVERIFY(immediate.isValid());
+        QCOMPARE(first.date(), immediate.date().addDays(1));
+        QCOMPARE(first.time(), QTime(8, immediate.time().minute(), immediate.time().second(), immediate.time().msec()));
+        QCOMPARE(settings.value(key + u"retries").toInt(), 0);
+        settings.sync();
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), {}, {}, {});
+        downloads.setSettings(settings);
+        QCOMPARE(settings.value(key + u"next").toDateTime(), first);
+        QCOMPARE(settings.value(key + u"retry").toDateTime(), immediate);
+        downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Morning, false);
+        QCOMPARE(settings.value(key + u"next").toDateTime(), first);
+        QCOMPARE(settings.value(key + u"retry").toDateTime(), immediate);
+        downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Night, false);
+        QCOMPARE(settings.value(key + u"next").toDateTime().time().hour(), 21);
+        QVERIFY(settings.value(key + u"retry").toDateTime().isValid());
+        QCOMPARE(settings.value(key + u"retries").toInt(), 0);
+        const auto saved = QDateTime::currentDateTime().addDays(6);
+        settings.setValue(key + u"next", saved);
+        settings.remove(key + u"retry");
+        settings.sync();
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), {}, {}, {});
+        downloads.setSettings(settings);
+        const auto saved = settings.value(key + u"next").toDateTime();
+        downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Night, false);
+        QCOMPARE(settings.value(key + u"next").toDateTime(), saved);
+        downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Daily, LiveUpdateSchedule::Morning, false);
+        QCOMPARE(settings.value(key + u"next").toDateTime().time(), QTime(8, 0));
+        QVERIFY(!settings.value(key + u"retry").toDateTime().isValid());
+    }
+}
+
+void MapDownloadsTest::delayedWeeklyAlarmKeepsAnchorAfterRestart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates/>"));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    const auto anchor = QDateTime::currentDateTime().addDays(-16);
+    const auto expected = anchor.addSecs(21 * 24 * 3600);
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue(key + u"frequency", int(LiveUpdateSchedule::Weekly));
+        settings.setValue(key + u"next", anchor);
+        settings.setValue(key + u"weeklyScheduleGeneration", 1);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        const auto url = QUrl::fromLocalFile(feed);
+        MapDownloads downloads(directory.path(), url, url, url);
+        downloads.setSettings(settings);
+        QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+        downloads.runDueLiveUpdatesOnce();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(settings.value(key + u"next").toDateTime(), expected);
+        settings.sync();
+    }
+    QSettings restored(settingsPath, QSettings::IniFormat);
+    QCOMPARE(restored.value(key + u"next").toDateTime(), expected);
+}
+
+void MapDownloadsTest::upgradesLegacyWeeklySchedules()
+{
+    for (const bool immediate : {true, false}) {
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto feed = directory.filePath(QStringLiteral("live.xml"));
+        QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+        QVERIFY(writeFile(feed, "<updates/>"));
+        const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+        const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+        const auto due = QDateTime::currentDateTime().addSecs(immediate ? -10 : -16 * 86400);
+        const auto retry = due.addSecs(immediate ? 0 : 3600);
+        {
+            QSettings old(settingsPath, QSettings::IniFormat);
+            old.setValue(key + u"frequency", int(LiveUpdateSchedule::Weekly));
+            old.setValue(key + u"timeOfDay", int(LiveUpdateSchedule::Morning));
+            old.setValue(key + u"next", due);
+            if (!immediate) {
+                old.setValue(key + u"retry", retry);
+                old.setValue(key + u"retries", 1);
+            }
+            old.sync();
+            QCOMPARE(old.status(), QSettings::NoError);
+        }
+        {
+            QSettings settings(settingsPath, QSettings::IniFormat);
+            const auto url = QUrl::fromLocalFile(feed);
+            MapDownloads downloads(directory.path(), url, url, url);
+            downloads.setSettings(settings);
+            QCOMPARE(settings.value(key + u"next").toDateTime(), due);
+            QCOMPARE(settings.value(key + u"retries").toInt(), immediate ? 0 : 1);
+            if (!immediate)
+                QCOMPARE(settings.value(key + u"retry").toDateTime(), retry);
+            const auto before = QDateTime::currentDateTime();
+            QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+            downloads.runDueLiveUpdatesOnce();
+            QTRY_COMPARE(finished.size(), 1);
+            QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+            const auto after = QDateTime::currentDateTime();
+            const LiveUpdateSchedule::Preferences preferences{LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Morning, false};
+            const auto next = settings.value(key + u"next").toDateTime();
+            QVERIFY(next == LiveUpdateSchedule::nextRegularCheck(before, preferences)
+                    || next == LiveUpdateSchedule::nextRegularCheck(after, preferences));
+            QCOMPARE(settings.value(key + u"weeklyScheduleGeneration").toInt(), 1);
+            QVERIFY(!settings.value(key + u"retry").toDateTime().isValid());
+            settings.sync();
+        }
+        QSettings restored(settingsPath, QSettings::IniFormat);
+        QCOMPARE(restored.value(key + u"weeklyScheduleGeneration").toInt(), 1);
+    }
+}
+
+void MapDownloadsTest::upgradesLegacyWeeklyMissingAlarm_data()
+{
+    QTest::addColumn<bool>("zero");
+    QTest::newRow("missing") << false;
+    QTest::newRow("integer-zero") << true;
+}
+
+void MapDownloadsTest::upgradesLegacyWeeklyMissingAlarm()
+{
+    QFETCH(bool, zero);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates/>"));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue(key + u"frequency", int(LiveUpdateSchedule::Weekly));
+        settings.setValue(key + u"timeOfDay", int(LiveUpdateSchedule::Morning));
+        if (zero)
+            settings.setValue(key + u"next", 0);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    QDateTime next;
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        QVERIFY(!settings.value(key + u"next").toDateTime().isValid());
+        QVERIFY(!settings.contains(key + u"weeklyScheduleGeneration"));
+        const auto url = QUrl::fromLocalFile(feed);
+        MapDownloads downloads(directory.path(), url, url, url);
+        downloads.setSettings(settings);
+        const auto before = QDateTime::currentDateTime();
+        QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+        downloads.runDueLiveUpdatesOnce();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        const auto after = QDateTime::currentDateTime();
+        const LiveUpdateSchedule::Preferences preferences{LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Morning, false};
+        next = settings.value(key + u"next").toDateTime();
+        QVERIFY(next == LiveUpdateSchedule::nextRegularCheck(before, preferences)
+                || next == LiveUpdateSchedule::nextRegularCheck(after, preferences));
+        QCOMPARE(settings.value(key + u"weeklyScheduleGeneration").toInt(), 1);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    {
+        QSettings restored(settingsPath, QSettings::IniFormat);
+        QCOMPARE(restored.value(key + u"next").toDateTime(), next);
+        QCOMPARE(restored.value(key + u"weeklyScheduleGeneration").toInt(), 1);
+    }
+}
+
+void MapDownloadsTest::elapsedWeeklyRetryRunsAfterRestart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates/>"));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    const auto regular = QDateTime::currentDateTime().addDays(3);
+    const auto retry = QDateTime::currentDateTime().addSecs(-60);
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue(key + u"frequency", int(LiveUpdateSchedule::Weekly));
+        settings.setValue(key + u"next", regular);
+        settings.setValue(key + u"retry", retry);
+        settings.setValue(key + u"retries", 1);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        const auto url = QUrl::fromLocalFile(feed);
+        MapDownloads downloads(directory.path(), url, url, url);
+        downloads.setSettings(settings);
+        QCOMPARE(downloads.liveUpdatePreferences(fileName).value(QStringLiteral("nextCheck")).toDateTime(), retry);
+        QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+        downloads.runDueLiveUpdatesOnce();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(settings.value(key + u"next").toDateTime(), regular);
+        QVERIFY(!settings.value(key + u"retry").toDateTime().isValid());
+        QCOMPARE(settings.value(key + u"retries").toInt(), 0);
+        QCOMPARE(downloads.liveUpdatePreferences(fileName).value(QStringLiteral("nextCheck")).toDateTime(), regular);
+        QVERIFY(downloads.liveUpdatePreferences(fileName).value(QStringLiteral("lastSuccessful")).toDateTime().isValid());
+    }
+}
+
+void MapDownloadsTest::manualWeeklyCheckPreservesPendingAlarm()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates/>"));
+    const auto url = QUrl::fromLocalFile(feed);
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    MapDownloads downloads(directory.path(), url, url, url);
+    downloads.setSettings(settings);
+    downloads.setAutomaticLiveUpdates(false);
+    downloads.setLiveUpdatePreferences(fileName, LiveUpdateSchedule::Weekly, LiveUpdateSchedule::Morning, false);
+    const auto first = settings.value(key + u"next").toDateTime();
+    QVERIFY(first.isValid());
+    QVERIFY(settings.value(key + u"retry").toDateTime().isValid());
+    QSignalSpy state(&downloads, &MapDownloads::stateChanged);
+    downloads.updateLive(fileName);
+    QTRY_VERIFY(state.size() >= 2 && downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(settings.value(key + u"next").toDateTime(), first);
+    QVERIFY(!settings.value(key + u"retry").toDateTime().isValid());
+    QCOMPARE(settings.value(key + u"retries").toInt(), 0);
 }
 
 void MapDownloadsTest::pausesAutomaticLiveUpdatesAcrossRestart()

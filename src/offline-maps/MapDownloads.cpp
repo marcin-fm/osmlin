@@ -1550,9 +1550,11 @@ void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequenc
     m_settings->setValue(key + u"/wifiOnly", preferences.wifiOnly);
     if (preferences.frequency != previous.frequency || preferences.timeOfDay != previous.timeOfDay) {
         const auto now = QDateTime::currentDateTime();
-        const auto next = previous.frequency == LiveUpdateSchedule::Off && preferences.frequency != LiveUpdateSchedule::Off
-            ? now : LiveUpdateSchedule::nextRegularCheck(now, preferences);
-        writeLiveSchedule(key, {next, {}, 0});
+        const auto oldSchedule = readLiveSchedule(key);
+        const bool pendingInitial = oldSchedule.retry.isValid() && oldSchedule.retries == 0;
+        const bool immediate = preferences.frequency != LiveUpdateSchedule::Off
+            && (previous.frequency == LiveUpdateSchedule::Off || pendingInitial);
+        writeLiveSchedule(key, LiveUpdateSchedule::initialCheck(now, preferences, immediate));
     }
     m_liveTimer.start(0);
 }
@@ -1560,7 +1562,8 @@ void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequenc
 LiveUpdateSchedule::Check MapDownloads::readLiveSchedule(const QString &key) const
 {
     return {m_settings->value(key + u"/next").toDateTime(), m_settings->value(key + u"/retry").toDateTime(),
-            std::clamp(m_settings->value(key + u"/retries").toInt(), 0, 2)};
+            std::clamp(m_settings->value(key + u"/retries").toInt(), 0, 2),
+            m_settings->value(key + u"/weeklyScheduleGeneration").toInt() == 1};
 }
 
 void MapDownloads::writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule)
@@ -1568,6 +1571,10 @@ void MapDownloads::writeLiveSchedule(const QString &key, const LiveUpdateSchedul
     m_settings->setValue(key + u"/next", schedule.next);
     m_settings->setValue(key + u"/retry", schedule.retry);
     m_settings->setValue(key + u"/retries", schedule.retries);
+    if (schedule.fixedWeekly)
+        m_settings->setValue(key + u"/weeklyScheduleGeneration", 1);
+    else
+        m_settings->remove(key + u"/weeklyScheduleGeneration");
     emit liveUpdateScheduleChanged();
 }
 
