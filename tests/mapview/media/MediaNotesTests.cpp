@@ -1009,6 +1009,16 @@ void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), created->property("detailValue").toString());
     QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-media-copy-created.png"));
+    auto *resolution = item("mediaNoteResolution");
+    QVERIFY(resolution && resolution->isVisible());
+    revealControl(resolution);
+    QGuiApplication::clipboard()->clear();
+    const auto resolutionPoint = sceneCenter(resolution);
+    QTest::touchEvent(window, touch).press(0, resolutionPoint, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+    QTest::touchEvent(window, touch).release(0, resolutionPoint, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("20 × 20"));
+    saveScreenshot(window, QStringLiteral("phone-media-copy-resolution.png"));
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/A.png"))));
     tap("saveMediaNoteCopy");
     QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
