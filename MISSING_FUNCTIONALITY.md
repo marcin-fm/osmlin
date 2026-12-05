@@ -358,6 +358,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Follow paginated Mapillary sequences to pictures outside the current map tiles.
     - [x] Ignore overlapping sequence-page pictures when applying the unique-picture limit.
     - [x] Reject malformed Mapillary sequence timestamps without losing valid pictures.
+    - [x] Reject malformed Mapillary tile timestamps without losing valid pictures.
     - [x] Find a Panoramax contributor by name and retain the selected account across restarts.
     - [x] Preserve reserved characters in Panoramax contributor searches.
     - [x] Preserve reserved characters in Mapillary photo request and viewer IDs.

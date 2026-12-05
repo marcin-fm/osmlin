@@ -9,6 +9,7 @@
 #include <QVariant>
 
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace {
@@ -239,8 +240,24 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 picture.accountId = tags.value(QStringLiteral("organization_id")).toString();
                 bool hasHeading = false;
                 const double heading = tags.value(QStringLiteral("compass_angle")).toDouble(&hasHeading);
+                const auto rawTimestamp = tags.value(QStringLiteral("captured_at"));
                 bool hasTimestamp = false;
-                const auto timestamp = tags.value(QStringLiteral("captured_at")).toLongLong(&hasTimestamp);
+                qlonglong timestamp = 0;
+                if (rawTimestamp.metaType().id() == QMetaType::Double) {
+                    const double value = rawTimestamp.toDouble();
+                    if (std::isfinite(value) && std::trunc(value) == value && value >= 0 && value < 0x1p63) {
+                        timestamp = qlonglong(value);
+                        hasTimestamp = true;
+                    }
+                } else if (rawTimestamp.metaType().id() == QMetaType::ULongLong) {
+                    const auto value = rawTimestamp.toULongLong();
+                    if (value <= quint64(std::numeric_limits<qlonglong>::max())) {
+                        timestamp = qlonglong(value);
+                        hasTimestamp = true;
+                    }
+                } else {
+                    timestamp = rawTimestamp.toLongLong(&hasTimestamp);
+                }
                 const auto panorama = tags.value(QStringLiteral("is_pano"));
                 if (picture.id.isEmpty() || picture.id.size() > 128 || picture.sequenceId.isEmpty()
                     || !hasHeading || !std::isfinite(heading) || !hasTimestamp || timestamp < 0

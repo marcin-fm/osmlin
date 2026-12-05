@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <limits>
 
 using namespace MapViewTestSupport;
 
@@ -251,6 +252,24 @@ void MapViewTest::retriesFailedImageryTile()
 void MapViewTest::decodesMapillaryTiles()
 {
     const auto bytes = sampleMapillaryTile();
+    OsmAnd::VectorTile::Tile malformedTile;
+    QVERIFY(malformedTile.ParseFromArray(bytes.constData(), int(bytes.size())));
+    auto *images = malformedTile.mutable_layers(0);
+    for (const double bad : {1.5, 1e100}) {
+        auto *feature = images->add_features();
+        feature->CopyFrom(images->features(0));
+        feature->set_tags(5, images->values_size());
+        images->add_values()->set_double_value(bad);
+    }
+    auto *oversized = images->add_features();
+    oversized->CopyFrom(images->features(0));
+    oversized->set_tags(5, images->values_size());
+    images->add_values()->set_uint_value(std::numeric_limits<quint64>::max());
+    const auto checked = Mapillary::decodeTile(QByteArray::fromStdString(malformedTile.SerializeAsString()),
+                                               Mapillary::ImageZoom, 8192, 8192);
+    QVERIFY(checked);
+    QCOMPARE(checked->pictures.size(), 1);
+    QCOMPARE(checked->pictures.first().capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
     const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
     QVERIFY(overview);
     QCOMPARE(overview->pictures.size(), 0);
