@@ -1054,6 +1054,19 @@ void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), created->property("detailValue").toString());
     QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-media-copy-created.png"));
+    for (const char *name : {"mediaNoteDetails", "mediaNoteSize"}) {
+        auto *detail = item(name);
+        QVERIFY(detail && detail->isVisible());
+        revealControl(detail);
+        QGuiApplication::clipboard()->clear();
+        const auto point = sceneCenter(detail);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), detail->property("detailValue").toString());
+        QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+    }
+    saveScreenshot(window, QStringLiteral("phone-media-copy-format-size.png"));
     auto *resolution = item("mediaNoteResolution");
     QVERIFY(resolution && resolution->isVisible());
     revealControl(resolution);
@@ -1255,7 +1268,7 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     saveScreenshot(window, QStringLiteral("phone-media-attachment-list.png"));
     tap("mediaNote-0");
     QTRY_VERIFY(item("showAllMediaNotes") && item("showAllMediaNotes")->isVisible());
-    QTRY_VERIFY(item("mediaNoteDetails") && item("mediaNoteDetails")->property("text").toString().startsWith(QStringLiteral("JPEG · ")));
+    QTRY_VERIFY(item("mediaNoteDetails") && item("mediaNoteDetails")->property("text").toString() == QStringLiteral("Format: JPEG"));
     saveScreenshot(window, QStringLiteral("phone-media-jpeg-format.png"));
     tap("showAllMediaNotes");
     QTRY_VERIFY(item("mediaNoteAttachment-0") && item("mediaNoteAttachment-0")->isVisible());
@@ -1435,7 +1448,7 @@ void MapViewTest::opensMediaNotePinWithTouch()
     const auto created = QDateTime(QDate(2026, 1, 2), QTime(3, 4, 5));
     QCOMPARE(item("mediaNoteCreated")->property("text").toString(),
              QStringLiteral("Created: %1").arg(QLocale().toString(created, QLocale::ShortFormat)));
-    QVERIFY(item("mediaNoteDetails")->property("text").toString().startsWith(QStringLiteral("PNG · ")));
+    QCOMPARE(item("mediaNoteDetails")->property("text").toString(), QStringLiteral("Format: PNG"));
     QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
     QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 8 × 8"));
     saveScreenshot(window, QStringLiteral("phone-media-note.png"));
