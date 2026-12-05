@@ -82,9 +82,12 @@ void MapViewTest::browsesHelpWithTouch()
     QTRY_VERIFY(mapPage->mapToScene(QPointF()).y() < 1.0);
     auto *compactMenu = item("compactMapMenu");
     QVERIFY(compactMenu && compactMenu->isVisible());
+    QTRY_VERIFY(!drawer->property("handleVisible").toBool());
+    saveScreenshot(window, QStringLiteral("phone-map-menu-single.png"));
     QVERIFY(compactMenu->width() >= 48 && compactMenu->height() >= 48);
     tap(sceneCenter(compactMenu));
     QTRY_VERIFY(drawer->property("opened").toBool());
+    QTRY_VERIFY(drawer->property("handleVisible").toBool());
     QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QTest::qWait(500);
@@ -104,6 +107,15 @@ void MapViewTest::browsesHelpWithTouch()
     QVERIFY(sceneCenter(compactRoute).y() > window->height() / 2);
     tap(sceneCenter(compactSearch));
     QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
+    QTRY_VERIFY(item("searchAddress")->mapToScene(QPointF()).x() < window->width());
+    QTRY_VERIFY(item("searchAddress")->mapToScene(QPointF()).y() > 0);
+    QTRY_VERIFY(drawer->property("handleVisible").toBool());
+    QTest::qWait(700);
+    saveScreenshot(window, QStringLiteral("phone-search-drawer-affordance.png"));
+    tap(QPoint(20, 20));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
     QVERIFY(item("searchAddress")->mapToScene(QPointF()).y() > 0);
     auto *searchPage = item("searchAddress");
     while (searchPage && searchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
