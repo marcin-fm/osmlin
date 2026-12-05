@@ -772,10 +772,12 @@ void StreetImageryLayer::collectFeatures()
         if (!tile)
             continue;
         for (const auto &sequence : tile->sequences) {
+            const auto sequenceDate = sequence.capturedOn.isValid()
+                ? sequence.capturedOn : sequence.capturedAt.toLocalTime().date();
             if (m_provider == PanoramaxProvider
                 && ((!m_contributor.isEmpty() && sequence.accountId != m_contributor)
-                    || (m_filters.from.isValid() && (!sequence.capturedOn.isValid() || sequence.capturedOn < m_filters.from))
-                    || (m_filters.through.isValid() && (!sequence.capturedOn.isValid() || sequence.capturedOn > m_filters.through))
+                    || (m_filters.from.isValid() && (!sequenceDate.isValid() || sequenceDate < m_filters.from))
+                    || (m_filters.through.isValid() && (!sequenceDate.isValid() || sequenceDate > m_filters.through))
                     || m_filters.panoramaOnly))
                 continue;
             if (sequence.path.size() > MaxVisibleSequencePoints - sequencePoints)

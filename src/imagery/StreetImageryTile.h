@@ -26,6 +26,7 @@ struct Sequence
     QList<QGeoCoordinate> path;
     QDate capturedOn;
     QString accountId;
+    QDateTime capturedAt;
 };
 
 struct Tile

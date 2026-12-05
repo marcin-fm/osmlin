@@ -165,6 +165,16 @@ QDateTime captureTime(const QVariant &value)
                                 + seconds + u'.' + millis + offset, Qt::ISODateWithMs).toUTC();
 }
 
+QDate captureDate(const QVariant &timestamp, const QVariant &date)
+{
+    if (timestamp.isValid())
+        return {};
+    static const QRegularExpression dateOnly(
+        QStringLiteral("^(\\d{4}-\\d{2}-\\d{2})\\s*(?:Z|[+-]\\d{2}(?::?\\d{2})?)?$"));
+    const auto match = dateOnly.match(date.toString().trimmed());
+    return match.hasMatch() ? QDate::fromString(match.captured(1), Qt::ISODate) : QDate{};
+}
+
 }
 
 std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, int zoom, int x, int y)
@@ -200,13 +210,7 @@ std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, in
                     picture.heading = heading;
                 const auto timestamp = tags.value(QStringLiteral("ts"));
                 picture.capturedAt = captureTime(timestamp.isValid() ? timestamp : tags.value(QStringLiteral("date")));
-                if (!timestamp.isValid()) {
-                    static const QRegularExpression dateOnly(
-                        QStringLiteral("^(\\d{4}-\\d{2}-\\d{2})\\s*(?:Z|[+-]\\d{2}(?::?\\d{2})?)?$"));
-                    const auto match = dateOnly.match(tags.value(QStringLiteral("date")).toString().trimmed());
-                    if (match.hasMatch())
-                        picture.capturedOn = QDate::fromString(match.captured(1), Qt::ISODate);
-                }
+                picture.capturedOn = captureDate(timestamp, tags.value(QStringLiteral("date")));
                 picture.sequenceId = tags.value(QStringLiteral("first_sequence")).toString();
                 picture.accountId = tags.value(QStringLiteral("account_id")).toString();
                 picture.panorama = tags.value(QStringLiteral("type")).toString().compare(
@@ -220,10 +224,13 @@ std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, in
             } else if (sequences && feature.type() == OsmAnd::VectorTile::Tile_GeomType_LINESTRING) {
                 const auto tags = properties(layer, feature);
                 auto paths = geometry(feature, false, x, y, count, layer.extent());
-                const QDate date = QDate::fromString(tags.value(QStringLiteral("date")).toString(), Qt::ISODate);
+                const auto timestamp = tags.value(QStringLiteral("ts"));
+                const auto value = tags.value(QStringLiteral("date"));
+                const QDate date = captureDate(timestamp, value);
+                const QDateTime instant = captureTime(timestamp.isValid() ? timestamp : value);
                 const QString account = tags.value(QStringLiteral("account_id")).toString();
                 for (auto &path : paths)
-                    result.sequences.append({std::move(path), date, account});
+                    result.sequences.append({std::move(path), date, account, instant});
             }
         }
     }

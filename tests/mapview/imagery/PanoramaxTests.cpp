@@ -38,7 +38,8 @@ void addProperty(Tile_Layer *layer, Tile_Feature *feature, const char *name, con
     layer->add_values()->set_string_value(text);
 }
 
-QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02")
+QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02",
+                      const char *sequenceDate = "2024-07-18")
 {
     OsmAnd::VectorTile::Tile tile;
     auto *pictures = tile.add_layers();
@@ -74,7 +75,7 @@ QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02")
     line->set_type(OsmAnd::VectorTile::Tile_GeomType_LINESTRING);
     for (const int word : {9, 0, 0, 18, 1024, 1024, 511, 0, 9, 1024, 0, 10, 0, 511})
         line->add_geometry(word);
-    addProperty(sequences, line, "date", "2024-07-18");
+    addProperty(sequences, line, "date", sequenceDate);
     addProperty(sequences, line, "account_id", "sample-account");
     return QByteArray::fromStdString(tile.SerializeAsString());
 }
@@ -761,6 +762,32 @@ void MapViewTest::loadsPanoramaxViewport()
         QVERIFY(dateLayer.features().pictures.isEmpty());
         QVERIFY(dateLayer.setFilters(QDate(2024, 7, 19), QDate(2024, 7, 19), false));
         QVERIFY(dateLayer.features().pictures.isEmpty());
+    }
+    qputenv("TZ", "America/Los_Angeles");
+    tzset();
+
+    for (const auto &fixture : QList<QPair<QByteArray, int>>{
+             {"2024-07-18+02:00", 18}, {"2024-07-18-0530", 18},
+             {"2024-07-18 05:00:00Z", 17}, {"invalid", 0}}) {
+        StreetImageryTileServer sequenceServer(sampleTile(nullptr, fixture.first.constData()));
+        QVERIFY(sequenceServer.listen(QHostAddress::LocalHost));
+        QSettings sequenceSettings(directory.filePath(QStringLiteral("sequence-%1.ini").arg(QString::fromLatin1(fixture.first.toHex()))),
+                                   QSettings::IniFormat);
+        ApplicationProfiles sequenceProfiles(sequenceSettings);
+        StreetImageryLayer sequenceLayer(sequenceSettings, &sequenceProfiles, sequenceServer.endpoint());
+        sequenceLayer.setViewport(bounds, 17);
+        sequenceLayer.setShowOnMap(true);
+        sequenceLayer.setEnabled(true);
+        QTRY_COMPARE(sequenceLayer.features().sequences.size(), 2);
+        for (const QByteArray zone : {QByteArray("America/Los_Angeles"), QByteArray("Pacific/Kiritimati")}) {
+            qputenv("TZ", zone);
+            tzset();
+            const int expected = fixture.second == 17 && zone == "Pacific/Kiritimati" ? 18 : fixture.second;
+            for (const int day : {17, 18, 19}) {
+                QVERIFY(sequenceLayer.setFilters(QDate(2024, 7, day), QDate(2024, 7, day), false));
+                QCOMPARE(sequenceLayer.features().sequences.size(), expected == day ? 2 : 0);
+            }
+        }
     }
     qputenv("TZ", "America/Los_Angeles");
     tzset();
