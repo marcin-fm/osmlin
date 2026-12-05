@@ -24,6 +24,7 @@ public:
 private:
     qsizetype m_maneuver = -1;
     Prompt m_stage = None;
+    bool m_longPreparePassed = false;
     double m_continueAt = 0;
     std::optional<qint64> m_speedWarningStarted;
     std::optional<qint64> m_lastSpeedWarning;

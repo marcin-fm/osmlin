@@ -906,6 +906,15 @@ void MapViewTest::timesSpokenManeuvers()
     QCOMPARE(voice.update(0, 6, 1.11, pedestrian, false, 0.5), Prompt::Now);
     voice.reset();
     QCOMPARE(voice.update(0, 10, 0.5, pedestrian, false, 0.5), Prompt::Now);
+
+    voice.reset();
+    QCOMPARE(voice.update(0, 60001, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    QCOMPARE(voice.update(0, 60000, 200, QStringLiteral("aircraft"), false), Prompt::Prepare);
+    QCOMPARE(voice.update(0, 55000, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    QCOMPARE(voice.update(0, 22999, 200, QStringLiteral("aircraft"), false), Prompt::Prepare);
+    voice.reset();
+    QCOMPARE(voice.update(0, 50000, 200, QStringLiteral("aircraft"), false), Prompt::None);
+    QCOMPARE(voice.update(0, 49000, 200, QStringLiteral("aircraft"), false), Prompt::None);
 }
 
 void MapViewTest::measuresDistanceToFollowingTurn()

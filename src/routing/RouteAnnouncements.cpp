@@ -134,6 +134,7 @@ void RouteAnnouncements::reset()
 {
     m_maneuver = -1;
     m_stage = None;
+    m_longPreparePassed = false;
     m_continueAt = 0;
 }
 
@@ -155,6 +156,7 @@ RouteAnnouncements::Prompt RouteAnnouncements::update(qsizetype maneuver, double
         const bool first = m_maneuver < 0;
         m_maneuver = maneuver;
         m_stage = None;
+        m_longPreparePassed = false;
         m_continueAt = first || distance > int(timing.defaultSpeed * 300) ? distance - 10 * timing.speed : 0;
     }
 
@@ -169,6 +171,13 @@ RouteAnnouncements::Prompt RouteAnnouncements::update(qsizetype maneuver, double
     if (m_stage < Prepare && distance <= prepareDistance) {
         m_stage = Prepare;
         return !keep && prepareEnd - approachDistance >= 150 && distance > prepareEnd ? Prepare : None;
+    }
+    if (timing.defaultSpeed >= 30 && m_stage < Prepare && !m_longPreparePassed
+        && distance <= int(timing.defaultSpeed * 300)) {
+        m_longPreparePassed = true;
+        m_stage = Continue;
+        const int longPrepareEnd = int(timing.defaultSpeed * 250);
+        return distance > longPrepareEnd ? Prepare : None;
     }
     if (m_stage == None && distance < m_continueAt) {
         m_stage = Continue;
