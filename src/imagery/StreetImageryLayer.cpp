@@ -565,8 +565,13 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             picture.id = obj.value(QStringLiteral("id")).toString();
             picture.sequenceId = m_sequenceId;
             picture.coordinate = QGeoCoordinate(coords.at(1).toDouble(), coords.at(0).toDouble());
-            if (m_provider == MapillaryProvider && !props.value(QStringLiteral("captured_at")).isDouble())
-                continue;
+            if (m_provider == MapillaryProvider) {
+                const auto timestamp = props.value(QStringLiteral("captured_at"));
+                const double millis = timestamp.toDouble();
+                if (!timestamp.isDouble() || !std::isfinite(millis) || std::trunc(millis) != millis
+                    || millis < -0x1p63 || millis >= 0x1p63)
+                    continue;
+            }
             picture.capturedAt = m_provider == PanoramaxProvider
                 ? QDateTime::fromString(props.value(QStringLiteral("datetime")).toString(), Qt::ISODate)
                 : QDateTime::fromMSecsSinceEpoch(qint64(props.value(QStringLiteral("captured_at")).toDouble()), Qt::UTC);

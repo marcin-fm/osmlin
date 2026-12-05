@@ -130,6 +130,18 @@ void MapViewTest::navigatesLoadedImagerySequence()
                  QStringLiteral("offscreen"));
     QVERIFY(server.requests.contains("/api/images?after=next-page"));
     QVERIFY(layer.sequenceStatus(QStringLiteral("missing")).contains(QStringLiteral("no longer")));
+    server.sequenceBody = R"({"data":[
+      {"id":"overflow","sequence":"river","captured_at":1e100,"geometry":{"coordinates":[3,48]}},
+      {"id":"underflow","sequence":"river","captured_at":-1e100,"geometry":{"coordinates":[3,48]}},
+      {"id":"fraction","sequence":"river","captured_at":1.5,"geometry":{"coordinates":[3,48]}},
+      {"id":"valid-time","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
+    ]})";
+    layer.retrySequence(first);
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("valid-time")).isEmpty());
+    QVERIFY(layer.pictureDetails(QStringLiteral("overflow")).isEmpty());
+    QVERIFY(layer.pictureDetails(QStringLiteral("underflow")).isEmpty());
+    QVERIFY(layer.pictureDetails(QStringLiteral("fraction")).isEmpty());
+    server.sequenceBody = R"({"data":[],"paging":{"next":"?after=next-page"}})";
     const auto requestCount = server.requests.size();
     layer.retrySequence(first);
     QTRY_VERIFY(server.requests.size() > requestCount);
