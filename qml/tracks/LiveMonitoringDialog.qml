@@ -69,16 +69,20 @@ QQC.Dialog {
         QQC.Label { text: qsTr("Send interval (seconds)") }
         QQC.SpinBox {
             id: interval
+            objectName: "liveMonitoringInterval"
             from: 1
             to: 3600
             editable: true
+            Accessible.name: qsTr("Send interval (seconds)")
         }
         QQC.Label { text: qsTr("Discard unsent locations after (seconds)") }
         QQC.SpinBox {
             id: maximumAge
+            objectName: "liveMonitoringMaximumAge"
             from: 1
             to: 86400
             editable: true
+            Accessible.name: qsTr("Discard unsent locations after (seconds)")
         }
         Kirigami.InlineMessage {
             objectName: "liveMonitoringError"

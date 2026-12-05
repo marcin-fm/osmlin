@@ -197,6 +197,16 @@ void MapViewTest::configuresLiveMonitoringWithTouch()
     window->grabWindow();
     tap(QStringLiteral("liveMonitoringOptions"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("liveMonitoringUrl")));
+    for (const auto &[name, expected] : {
+             std::pair{"liveMonitoringInterval", "Send interval (seconds)"},
+             std::pair{"liveMonitoringMaximumAge", "Discard unsent locations after (seconds)"}}) {
+        auto *control = sceneItem(window->contentItem(), QString::fromLatin1(name));
+        QVERIFY(control);
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
+        QCOMPARE(accessible->role(), QAccessible::SpinBox);
+    }
     window->grabWindow();
     tap(QStringLiteral("enableLiveMonitoring"));
     tap(QStringLiteral("applyLiveMonitoring"));
