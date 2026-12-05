@@ -534,6 +534,27 @@ void MapViewTest::loadsPanoramaxViewport()
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("recovered")).isEmpty());
     QVERIFY(!layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
     QVERIFY(layer.pictureDetails(QStringLiteral("partial")).isEmpty());
+    for (const auto &links : {QByteArrayLiteral("\"links\":42"),
+                              QByteArrayLiteral("\"links\":[42]")}) {
+        server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+          {"id":"partial-again","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+           "properties":{"datetime":"2024-07-18T05:49:24Z"}}],)")
+            + links + '}';
+        layer.retrySequence(QStringLiteral("sample-image"));
+        QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("partial-again")).isEmpty());
+        QVERIFY(layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    }
+    for (const auto &links : {QByteArrayLiteral("\"links\":null"),
+                              QByteArrayLiteral("\"links\":[]")}) {
+        server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+          {"id":"recovered-again","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+           "properties":{"datetime":"2024-07-18T05:49:24Z"}}],)")
+            + links + '}';
+        layer.retrySequence(QStringLiteral("sample-image"));
+        QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("recovered-again")).isEmpty());
+        QVERIFY(!layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+        QVERIFY(layer.pictureDetails(QStringLiteral("partial-again")).isEmpty());
+    }
     layer.clearCache();
     QTRY_COMPARE(layer.features().pictures.size(), 1);
     server.requests = {"/api/map/2/15/16384/16384.mvt", "/api/map/2/17/65536/65536.mvt"};
