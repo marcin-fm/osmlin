@@ -983,6 +983,8 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
     for (const auto &[name, expected] : {
+             std::pair{"filterTrackFromDate", "From date (YYYY-MM-DD)"},
+             std::pair{"filterTrackToDate", "To date (YYYY-MM-DD)"},
              std::pair{"filterTrackMinDistance", "Minimum distance (km)"},
              std::pair{"filterTrackMaxDistance", "Maximum distance (km)"},
              std::pair{"filterTrackMinDuration", "Minimum duration (min)"},

@@ -265,17 +265,19 @@ QQC.Dialog {
                     Layout.fillWidth: true
                     QQC.TextField {
                         id: fromDate
+                        objectName: "filterTrackFromDate"
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         placeholderText: qsTr("From")
-                        Accessible.name: qsTr("From date")
+                        Accessible.name: qsTr("From date (YYYY-MM-DD)")
                     }
                     QQC.TextField {
                         id: toDate
+                        objectName: "filterTrackToDate"
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         placeholderText: qsTr("To")
-                        Accessible.name: qsTr("To date")
+                        Accessible.name: qsTr("To date (YYYY-MM-DD)")
                     }
                 }
                 QQC.Label { text: qsTr("Distance (km)") }
