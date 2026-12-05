@@ -183,6 +183,7 @@ void MapViewTest::browsesHelpWithTouch()
     auto *helpEntry = findHelp(findHelp, drawerContent);
     revealControl(helpEntry);
     QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(helpEntry)));
+    saveScreenshot(window, QStringLiteral("phone-drawer-help-icon.png"));
     tap(sceneCenter(helpEntry));
     QTRY_VERIFY(!drawer->property("opened").toBool());
 

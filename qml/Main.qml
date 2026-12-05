@@ -1343,7 +1343,9 @@ Kirigami.ApplicationWindow {
         id: helpAction
         objectName: "helpAction"
         text: qsTr("Help")
-        icon.name: "help-contents"
+        icon.name: root.globalDrawer.isMenu ? "help-contents" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-help-dark.svg") : Qt.resolvedUrl("drawer-help-light.svg")
         onTriggered: root.pageStack.layers.push(helpPage)
     }
 
