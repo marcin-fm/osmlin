@@ -51,6 +51,8 @@ void MapViewTest::recordsTrackWithTouch()
             < legacyIds.indexOf(QStringLiteral("trip_recording_moving_time")));
     QVERIFY(legacyIds.indexOf(QStringLiteral("trip_recording_moving_time"))
             < legacyIds.indexOf(QStringLiteral("trip_recording_uphill")));
+    QVERIFY(legacyIds.indexOf(QStringLiteral("trip_recording_uphill"))
+            < legacyIds.indexOf(QStringLiteral("trip_recording_downhill")));
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
     Tracks tracks(path);
@@ -284,6 +286,16 @@ void MapViewTest::recordsTrackWithTouch()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("widgetPlacementOption-left")));
     tap(QStringLiteral("widgetPlacementOption-left"));
     tap(QStringLiteral("widgetPlacementConfirm"));
+    placement = sceneItem(window->contentItem(), QStringLiteral("widgetPlacement-trip_recording_uphill"));
+    QVERIFY(placement);
+    const auto ascentY = placement->mapToItem(content, QPointF(0, placement->height() / 2)).y();
+    QVERIFY(scroll->setProperty("contentY", qBound(origin, ascentY - scroll->height() / 2, origin + overflow)));
+    QTRY_VERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(placement))));
+    tap(QStringLiteral("widgetPlacement-trip_recording_uphill"));
+    tap(QStringLiteral("widgetPlacementChoice"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("widgetPlacementOption-left")));
+    tap(QStringLiteral("widgetPlacementOption-left"));
+    tap(QStringLiteral("widgetPlacementConfirm"));
     QVERIFY(profiles.setWidgetPlacement(QStringLiteral("plain_time"), QStringLiteral("left")));
     QVERIFY(profiles.setWidgetVisible(QStringLiteral("plain_time"), true));
     const auto leftIds = [&profiles](const QString &layout) {
@@ -296,11 +308,11 @@ void MapViewTest::recordsTrackWithTouch()
         return ids;
     };
     QCOMPARE(leftIds(QStringLiteral("portrait")),
-             (QStringList{QStringLiteral("plain_time"), QStringLiteral("trip_recording_max_speed"), QStringLiteral("trip_recording_avg_speed"), QStringLiteral("trip_recording_moving_time")}));
+             (QStringList{QStringLiteral("plain_time"), QStringLiteral("trip_recording_max_speed"), QStringLiteral("trip_recording_avg_speed"), QStringLiteral("trip_recording_moving_time"), QStringLiteral("trip_recording_uphill")}));
     const auto landscape = profiles.widgetsForLayout(QStringLiteral("landscape"));
-    QVERIFY(profiles.moveWidgetInPanel(QStringLiteral("trip_recording_moving_time"), -1, QStringLiteral("portrait")));
+    QVERIFY(profiles.moveWidgetInPanel(QStringLiteral("trip_recording_uphill"), -1, QStringLiteral("portrait")));
     QCOMPARE(leftIds(QStringLiteral("portrait")),
-             (QStringList{QStringLiteral("plain_time"), QStringLiteral("trip_recording_max_speed"), QStringLiteral("trip_recording_moving_time"), QStringLiteral("trip_recording_avg_speed")}));
+             (QStringList{QStringLiteral("plain_time"), QStringLiteral("trip_recording_max_speed"), QStringLiteral("trip_recording_avg_speed"), QStringLiteral("trip_recording_uphill"), QStringLiteral("trip_recording_moving_time")}));
     QCOMPARE(profiles.widgetsForLayout(QStringLiteral("landscape")), landscape);
     ApplicationProfiles placementReopened(settings);
     QCOMPARE(placementReopened.widgetsForLayout(QStringLiteral("portrait")), profiles.widgetsForLayout(QStringLiteral("portrait")));
@@ -308,7 +320,7 @@ void MapViewTest::recordsTrackWithTouch()
     placementReopened.setActive(QStringLiteral("car"));
     for (const auto &entry : placementReopened.widgets()) {
         const auto w = entry.toMap();
-        if (w.value(QStringLiteral("id")) == QLatin1String("trip_recording_moving_time"))
+        if (w.value(QStringLiteral("id")) == QLatin1String("trip_recording_uphill"))
             QCOMPARE(w.value(QStringLiteral("placement")).toString(), QStringLiteral("right"));
     }
     placementReopened.setActive(QStringLiteral("default"));
@@ -325,11 +337,13 @@ void MapViewTest::recordsTrackWithTouch()
     QVERIFY(widget(QStringLiteral("trip_recording_avg_speed"))->mapToScene(QPointF()).x() < window->width() / 2);
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_moving_time")) && widget(QStringLiteral("trip_recording_moving_time"))->isVisible());
     QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->mapToScene(QPointF()).x() < window->width() / 2);
-    QVERIFY(widget(QStringLiteral("trip_recording_max_speed"))->mapToScene(QPointF()).y()
+    QTRY_VERIFY(widget(QStringLiteral("trip_recording_uphill")) && widget(QStringLiteral("trip_recording_uphill"))->isVisible());
+    QVERIFY(widget(QStringLiteral("trip_recording_uphill"))->mapToScene(QPointF()).x() < window->width() / 2);
+    QVERIFY(widget(QStringLiteral("trip_recording_avg_speed"))->mapToScene(QPointF()).y()
+            < widget(QStringLiteral("trip_recording_uphill"))->mapToScene(QPointF()).y());
+    QVERIFY(widget(QStringLiteral("trip_recording_uphill"))->mapToScene(QPointF()).y()
             < widget(QStringLiteral("trip_recording_moving_time"))->mapToScene(QPointF()).y());
-    QVERIFY(widget(QStringLiteral("trip_recording_moving_time"))->mapToScene(QPointF()).y()
-            < widget(QStringLiteral("trip_recording_avg_speed"))->mapToScene(QPointF()).y());
-    saveScreenshot(window, QStringLiteral("phone-recording-moving-time-placement.png"));
+    saveScreenshot(window, QStringLiteral("phone-recording-ascent-placement.png"));
     tap(QStringLiteral("mapWidget-trip_recording_max_speed"));
     QTRY_VERIFY(widget(QStringLiteral("trip_recording_max_speed"))->property("text").toString().contains(QStringLiteral("last downhill")));
     tap(QStringLiteral("mapWidget-trip_recording_avg_speed"));
