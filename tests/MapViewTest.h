@@ -205,6 +205,7 @@ private slots:
     void colorsTracksByElevationWithTouch();
     void rendersImportedRouteInfo();
     void selectsRouteSurfaceWithTouch();
+    void trackAppearanceKeyboardFocusAndCancel();
     void sortsSavedTracksWithTouch();
     void managesPhysicalTrackFolders();
     void importsKmlAndKmzTracks();

@@ -558,6 +558,89 @@ void MapViewTest::rendersImportedRouteInfo()
     saveScreenshot(window, QStringLiteral("track-route-winter-ice.png"));
 }
 
+void MapViewTest::trackAppearanceKeyboardFocusAndCancel()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("tracks");
+    QVERIFY(QDir().mkpath(path));
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.004"/></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(path).filePath("route.gpx"), gpx));
+    Tracks tracks(path);
+    const int row = tracks.rowForFile("route.gpx");
+    QVERIFY(row >= 0);
+    const auto original = tracks.appearance(row);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+        window->showMaximized();
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    waitForLayers(window);
+    const auto entry = item("trackEntry")->mapToScene(QPointF(40, item("trackEntry")->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, entry, window);
+    QTest::touchEvent(window, touch).release(0, entry, window);
+    QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
+    waitForLayers(window);
+    auto *appearance = item("trackAppearance");
+    appearance->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_COMPARE(window->activeFocusItem(), appearance);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(item("trackAppearanceScroll") && item("trackAppearanceScroll")->isVisible());
+
+    // The popup is reparented to the overlay; locate its visual root rather than
+    // assuming a particular initial focus control or QObject parent.
+    auto *popup = item("trackAppearanceScroll");
+    while (popup && !QByteArray(popup->metaObject()->className()).contains("PopupItem"))
+        popup = popup->parentItem();
+    QVERIFY2(popup, "Appearance popup visual root not found");
+    const auto usableDialogFocus = [&] {
+        auto *focused = window->activeFocusItem();
+        if (!focused || !focused->isVisible() || !focused->isEnabled()
+            || !focused->activeFocusOnTab())
+            return false;
+        for (auto *parent = focused; parent; parent = parent->parentItem())
+            if (parent == popup)
+                return true;
+        return false;
+    };
+    // A popup focus scope may initially own focus; keyboard Tab must reach a
+    // usable child without selecting a particular control.
+    for (int i = 0; i < 20 && !usableDialogFocus(); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY2(usableDialogFocus(), "Keyboard focus did not reach a usable appearance control");
+    auto *arrows = item("trackShowArrows");
+    QVERIFY(arrows && arrows->isVisible());
+    const bool originalArrows = arrows->property("checked").toBool();
+    for (int i = 0; i < 30 && window->activeFocusItem() != arrows; ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QCOMPARE(window->activeFocusItem(), arrows);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(arrows->property("checked").toBool(), !originalArrows);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("trackAppearanceScroll") || !item("trackAppearanceScroll")->isVisible());
+    QTRY_COMPARE(window->activeFocusItem(), appearance);
+    QCOMPARE(tracks.appearance(row), original);
+    Tracks reopened(path);
+    const auto reopenedRow = reopened.rowForFile("route.gpx");
+    QVERIFY(reopenedRow >= 0);
+    QCOMPARE(reopened.appearance(reopenedRow), original);
+}
+
 void MapViewTest::selectsRouteSurfaceWithTouch()
 {
     QTemporaryDir directory;
