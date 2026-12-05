@@ -1136,6 +1136,31 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
 void MapViewTest::speaksNamedRouteTurns()
 {
     {
+        RouteProvider::Route route;
+        route.points = {{0, 0}, {0.001, 0}, {0.001, 0}, {0.002, 0}, {0.003, 0}, {0.004, 0}};
+        route.steps = {{route.points.at(1), QStringLiteral("Left"), 0, 1, QStringLiteral("TL")},
+                       {route.points.at(2), QStringLiteral("Right"), 0, 2, QStringLiteral("TR")},
+                       {route.points.at(3), QStringLiteral("Skip"), 0, 3, QStringLiteral("C"), true},
+                       {route.points.at(4), QStringLiteral("Left"), 0, 4, QStringLiteral("TL")}};
+        route.stopIndices = {4};
+        RouteProgress tracker;
+        tracker.reset(route, {route.points.at(4)});
+        const auto timestamp = QDateTime::currentDateTimeUtc();
+        const QGeoPositionInfo start(QGeoCoordinate(0, 0), timestamp);
+        const auto first = tracker.advance(start, route, 12);
+        QCOMPARE(first.guidanceStep, 0);
+        QCOMPARE(first.guidanceFollowingDistance, 0);
+        QCOMPARE(first.guidanceFollowingStep, -1);
+        QCOMPARE(first.followingStep, -1);
+        const QGeoPositionInfo forward(QGeoCoordinate(0, 0.002), timestamp.addSecs(1));
+        const auto progressed = tracker.advance(forward, route, 12);
+        QCOMPARE(progressed.guidanceStep, 3);
+        const auto backwards = tracker.advance(start, route, 12);
+        QCOMPARE(backwards.guidanceStep, 3);
+        tracker.reset(route, {route.points.at(4)});
+        QCOMPARE(tracker.advance(start, route, 12).guidanceStep, 0);
+    }
+    {
         RoutePlanner associatedPlanner;
         // A 222 m intermediate is inside the car approach window but beyond
         // its suppressed approach-end distance.

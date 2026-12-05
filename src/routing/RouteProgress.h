@@ -50,6 +50,7 @@ private:
     QGeoCoordinate m_previous;
     qsizetype m_node = 0;
     qsizetype m_step = 0;
+    qsizetype m_guidanceStep = 0;
     std::optional<RouteProvider::IntermediateDirections> m_guidanceDirections;
     bool m_deviceHasBearing = false;
     QDateTime m_oppositeDirectionSince;

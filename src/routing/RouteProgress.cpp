@@ -20,6 +20,7 @@ void RouteProgress::reset(const RouteProvider::Route &route, const QList<QPointF
                                            : RouteProvider::associateIntermediateDirections(route, stops);
     m_node = 0;
     m_step = 0;
+    m_guidanceStep = 0;
     m_previous = {};
     m_deviceHasBearing = false;
     m_oppositeDirectionSince = {};
@@ -211,8 +212,10 @@ RouteProgress::Update RouteProgress::advance(const QGeoPositionInfo &fix, const 
     }
     if (m_guidanceDirections) {
         const auto &directions = m_guidanceDirections->directions;
-        qsizetype index = 0;
-        while (index < directions.size() && (directions.at(index).pointIndex <= start || directions.at(index).skipSpeech))
+        while (m_guidanceStep < directions.size() && directions.at(m_guidanceStep).pointIndex <= start)
+            ++m_guidanceStep;
+        auto index = m_guidanceStep;
+        while (index < directions.size() && directions.at(index).skipSpeech)
             ++index;
         update.guidanceStep = index;
         const double after = index < directions.size() ? m_remaining.at(directions.at(index).pointIndex) : 0;
@@ -222,8 +225,9 @@ RouteProgress::Update RouteProgress::advance(const QGeoPositionInfo &fix, const 
                || directions.at(following).pointIndex <= directions.at(index).pointIndex))
             ++following;
         if (following < directions.size()) {
-            update.guidanceFollowingStep = following;
             update.guidanceFollowingDistance = after - m_remaining.at(directions.at(following).pointIndex);
+            if (update.guidanceFollowingDistance > 0)
+                update.guidanceFollowingStep = following;
         }
         update.guidanceIntermediate = passedStops < m_guidanceDirections->stopDirections.size()
             && m_guidanceDirections->stopDirections.at(passedStops) == index;
