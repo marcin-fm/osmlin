@@ -421,6 +421,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Request direction haptics through the feedback service, with a themed-event fallback.
     - [ ] Verify and, if necessary, adapt physical direction vibration on Phosh with a supported feedback service and hardware.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
+    - [x] Identify the metric and bounds of smart-track numeric filters for screen readers.
     - [x] Name live-monitoring interval and unsent-location age controls for screen readers.
     - [x] Expose cloud backup errors as screen-reader alerts.
     - [x] Expose Bluetooth heart-rate sensor errors as screen-reader alerts.

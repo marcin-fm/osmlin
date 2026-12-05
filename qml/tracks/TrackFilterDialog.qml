@@ -304,6 +304,7 @@ QQC.Dialog {
                     id: metricFields
                     model: dialog.metricRanges
                     delegate: ColumnLayout {
+                        id: metricGroup
                         required property var modelData
                         property alias minimum: minField.text
                         property alias maximum: maxField.text
@@ -311,8 +312,18 @@ QQC.Dialog {
                         QQC.Label { text: modelData.label }
                         RowLayout {
                             Layout.fillWidth: true
-                            NumberField { id: minField; placeholderText: qsTr("Minimum") }
-                            NumberField { id: maxField; placeholderText: qsTr("Maximum") }
+                            NumberField {
+                                id: minField
+                                objectName: "filterMinimum" + metricGroup.modelData.key
+                                placeholderText: qsTr("Minimum")
+                                Accessible.name: qsTr("Minimum %1").arg(metricGroup.modelData.label)
+                            }
+                            NumberField {
+                                id: maxField
+                                objectName: "filterMaximum" + metricGroup.modelData.key
+                                placeholderText: qsTr("Maximum")
+                                Accessible.name: qsTr("Maximum %1").arg(metricGroup.modelData.label)
+                            }
                         }
                     }
                 }

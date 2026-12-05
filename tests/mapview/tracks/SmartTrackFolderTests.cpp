@@ -982,6 +982,18 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("trackFilterDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    for (const auto &[name, expected] : {
+             std::pair{"filterMinimumMovingTime", "Minimum Time in motion (min)"},
+             std::pair{"filterMaximumMovingTime", "Maximum Time in motion (min)"},
+             std::pair{"filterMinimumHeartRate", "Minimum Average heart rate (bpm)"},
+             std::pair{"filterMaximumHeartRate", "Maximum Average heart rate (bpm)"}}) {
+        auto *control = item(name);
+        QVERIFY2(control, name);
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
+        QCOMPARE(accessible->role(), QAccessible::EditableText);
+    }
     QTRY_VERIFY(item("filterActivity-") && item("filterActivity-")->isVisible());
     tap("filterActivity-");
     QTRY_VERIFY(dialog->property("selectedActivities").toStringList().contains(""));
