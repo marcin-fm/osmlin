@@ -373,6 +373,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Reject malformed Mapillary tile timestamps without losing valid pictures.
     - [x] Reject boolean Mapillary tile timestamps while retaining the numeric Unix epoch.
     - [x] Truncate fractional numeric Mapillary tile timestamps toward zero.
+    - [x] Truncate fractional numeric Mapillary remote-sequence timestamps toward zero.
     - [x] Find a Panoramax contributor by name and retain the selected account across restarts.
     - [x] Preserve reserved characters in Panoramax contributor searches.
     - [x] Preserve reserved characters in Mapillary photo request and viewer IDs.

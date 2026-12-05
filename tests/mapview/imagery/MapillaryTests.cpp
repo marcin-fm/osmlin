@@ -137,7 +137,10 @@ void MapViewTest::navigatesLoadedImagerySequence()
     server.sequenceBody = R"({"data":[
       {"id":"overflow","sequence":"river+&=test","captured_at":1e100,"geometry":{"coordinates":[3,48]}},
       {"id":"underflow","sequence":"river+&=test","captured_at":-1e100,"geometry":{"coordinates":[3,48]}},
-      {"id":"fraction","sequence":"river+&=test","captured_at":1.5,"geometry":{"coordinates":[3,48]}},
+      {"id":"fraction","sequence":"river+&=test","captured_at":1721320000000.75,"geometry":{"coordinates":[3,48]}},
+      {"id":"fraction-after","sequence":"river+&=test","captured_at":1721320000001.25,"geometry":{"coordinates":[3,48]}},
+      {"id":"negative-fraction","sequence":"river+&=test","captured_at":-1.75,"geometry":{"coordinates":[3,48]}},
+      {"id":"bad-time","sequence":"river+&=test","captured_at":true,"geometry":{"coordinates":[3,48]}},
       {"id":"valid-time","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}},
       {"id":"pic+&id=other","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
     ]})";
@@ -145,7 +148,15 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("valid-time")).isEmpty());
     QVERIFY(layer.pictureDetails(QStringLiteral("overflow")).isEmpty());
     QVERIFY(layer.pictureDetails(QStringLiteral("underflow")).isEmpty());
-    QVERIFY(layer.pictureDetails(QStringLiteral("fraction")).isEmpty());
+    QVERIFY(layer.pictureDetails(QStringLiteral("bad-time")).isEmpty());
+    QCOMPARE(layer.pictureDetails(QStringLiteral("fraction")).value(QStringLiteral("capturedAt")).toDateTime().toMSecsSinceEpoch(),
+             1721320000000LL);
+    QCOMPARE(layer.pictureDetails(QStringLiteral("negative-fraction")).value(QStringLiteral("capturedAt")).toDateTime().toMSecsSinceEpoch(),
+             -1LL);
+    QCOMPARE(layer.sequenceNeighbor(QStringLiteral("fraction"), 1).value(QStringLiteral("id")).toString(),
+             QStringLiteral("pic+&id=other"));
+    QCOMPARE(layer.sequenceNeighbor(QStringLiteral("valid-time"), 1).value(QStringLiteral("id")).toString(),
+             QStringLiteral("fraction-after"));
     const QUrl reservedViewer = layer.pictureDetails(QStringLiteral("pic+&id=other")).value(QStringLiteral("url")).toUrl();
     QVERIFY(reservedViewer.toEncoded().contains("photo_id=pic%2B%26id%3Dother"));
     QCOMPARE(QUrlQuery(reservedViewer).queryItemValue(QStringLiteral("photo_id"), QUrl::FullyDecoded),

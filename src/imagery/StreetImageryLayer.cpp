@@ -568,7 +568,7 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             if (m_provider == MapillaryProvider) {
                 const auto timestamp = props.value(QStringLiteral("captured_at"));
                 const double millis = timestamp.toDouble();
-                if (!timestamp.isDouble() || !std::isfinite(millis) || std::trunc(millis) != millis
+                if (!timestamp.isDouble() || !std::isfinite(millis)
                     || millis < -0x1p63 || millis >= 0x1p63)
                     continue;
             }
