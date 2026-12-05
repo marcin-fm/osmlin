@@ -372,6 +372,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Provide date pickers for imagery filters.
     - [x] Preserve early calendar years when navigating imagery filter date pickers.
     - [x] Keep imagery date-picker navigation within supported calendar years.
+    - [x] Prevent imagery date-picker selection outside supported calendar years.
     - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
     - [x] Apply Mapillary picture date filters in the local time zone.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).

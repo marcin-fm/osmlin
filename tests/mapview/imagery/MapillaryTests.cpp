@@ -473,6 +473,26 @@ void MapViewTest::opensMapillaryPictureWithTouch()
     QTRY_VERIFY(item("imageryMonthGrid")->isVisible());
     QCOMPARE(item("imageryMonthGrid")->property("year").toInt(), 9999);
     QVERIFY(!item("imageryNextMonth")->isEnabled());
+    const QString selectedBoundary = item("imagerySelectedDate")->property("text").toString();
+    saveScreenshot(window, QStringLiteral("phone-mapillary-picker-upper-boundary.png"));
+    auto *grid = item("imageryMonthGrid");
+    QList<QQuickItem *> pending{grid};
+    QQuickItem *invalidCell = nullptr;
+    while (!pending.isEmpty()) {
+        auto *candidate = pending.takeLast();
+        pending.append(candidate->childItems());
+        if (candidate->property("calendarIndex").isValid() && !candidate->isEnabled()
+            && candidate->isVisible()) {
+            invalidCell = candidate;
+            break;
+        }
+    }
+    QVERIFY2(invalidCell, "No disabled visible out-of-range calendar cell at upper boundary");
+    tap(invalidCell);
+    QCOMPARE(item("imagerySelectedDate")->property("text").toString(), selectedBoundary);
+    QVERIFY(QMetaObject::invokeMethod(item("imageryMonthGrid"), "clicked",
+                                     Q_ARG(QDateTime, QDateTime(QDate(10000, 1, 1), QTime(12, 0), Qt::UTC))));
+    QCOMPARE(item("imagerySelectedDate")->property("text").toString(), selectedBoundary);
     tap(item("imageryPreviousMonth"));
     QTRY_COMPARE(item("imageryMonthGrid")->property("month").toInt(), 10);
     QVERIFY(item("imageryNextMonth")->isEnabled());

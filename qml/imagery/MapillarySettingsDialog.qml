@@ -80,6 +80,9 @@ QQC.Dialog {
         property date chosen: new Date()
         property int shownYear: chosen.getFullYear()
         property int shownMonth: chosen.getMonth()
+        function validChoice(date) {
+            return date && !isNaN(date.getTime()) && date.getFullYear() >= 1 && date.getFullYear() <= 9999
+        }
         function monthDate(year, month) {
             const date = new Date(2000, 0, 1)
             date.setFullYear(year, month, 1)
@@ -138,9 +141,12 @@ QQC.Dialog {
                 delegate: QQC.Label {
                     required property date date
                     required property int month
+                    required property int index
+                    enabled: datePicker.validChoice(date)
                     readonly property bool chosen: Qt.formatDate(date, "yyyy-MM-dd")
                         === Qt.formatDate(datePicker.chosen, "yyyy-MM-dd")
                     objectName: "imageryDay-" + Qt.formatDate(date, "yyyy-MM-dd")
+                    property int calendarIndex: index
                     activeFocusOnTab: month === datePicker.shownMonth
                     Accessible.role: Accessible.Button
                     Accessible.name: Qt.locale().toString(date, Locale.LongFormat)
@@ -159,7 +165,10 @@ QQC.Dialog {
                         radius: 4
                     }
                 }
-                onClicked: function(date) { datePicker.chosen = date }
+                onClicked: function(date) {
+                    if (datePicker.validChoice(date))
+                        datePicker.chosen = date
+                }
             }
             QQC.Label {
                 objectName: "imagerySelectedDate"
