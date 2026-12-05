@@ -612,11 +612,20 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             if (!href.isEmpty())
                 next = url.resolved(QUrl(href));
         } else {
-            for (const auto &link : root.value(QStringLiteral("links")).toArray()) {
+            const auto links = root.value(QStringLiteral("links"));
+            invalidPagination = !links.isUndefined() && !links.isNull() && !links.isArray();
+            for (const auto &link : links.toArray()) {
+                if (!link.isObject()) {
+                    invalidPagination = true;
+                    continue;
+                }
                 const auto obj = link.toObject();
                 if (obj.value(QStringLiteral("rel")).toString() == QStringLiteral("next")) {
-                    const auto href = obj.value(QStringLiteral("href")).toString();
-                    if (!href.isEmpty())
+                    const auto hrefValue = obj.value(QStringLiteral("href"));
+                    const auto href = hrefValue.toString();
+                    if (!hrefValue.isString() || href.isEmpty())
+                        invalidPagination = true;
+                    else
                         next = url.resolved(QUrl(href));
                     break;
                 }
