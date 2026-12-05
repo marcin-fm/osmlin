@@ -648,9 +648,8 @@ int main(int argc, char **argv)
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
                     accessible = QAccessible::isActive();
 #endif
-                    if (!recordedVoice.dispatchCommands(planner->voiceProvider(), planner->voiceMuted(), accessible,
-                                                        profiles.distanceUnit(), commands))
-                        speak(text);
+                    recordedVoice.dispatchCommandsOrSpeak(planner->voiceProvider(), planner->voiceMuted(), accessible,
+                                                          profiles.distanceUnit(), commands, text, speak);
                 });
                 QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&, planner] {
                     if (!planner->guiding())

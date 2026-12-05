@@ -185,8 +185,13 @@ void RecordedVoiceTest::commandSequences()
         {"a.ogg", audio}, {"b.ogg", audio}})));
     const auto beforeIntermediate = started.size();
     const QVariantList intermediate{cmd("go_ahead", {50, QVariantMap{}}),
-                                    cmd("and_arrive_intermediate", {QString()})};
-    QVERIFY(call(intermediate));
+                                     cmd("and_arrive_intermediate", {QString()})};
+    QStringList spoken;
+    const auto speak = [&](const QString &text) { spoken.append(text); };
+    const auto descriptive = QStringLiteral("Continue to the intermediate destination.");
+    voice.dispatchCommandsOrSpeak(QStringLiteral("recorded:en_0.voice.zip"), false, false,
+                                  UnitFormatter::KilometersMeters, intermediate, descriptive, speak);
+    QVERIFY(spoken.isEmpty());
     QTRY_COMPARE_WITH_TIMEOUT(done.size(), 11, 10000);
     QCOMPARE(started.size(), beforeIntermediate + 2);
     QCOMPARE(started.at(beforeIntermediate).at(0).toString(), QStringLiteral("a.ogg"));
@@ -196,7 +201,9 @@ void RecordedVoiceTest::commandSequences()
                       "function go_ahead(d,s){return 'a.ogg';} "
                       "function and_arrive_intermediate(n){return 'missing.ogg';}"},
         {"a.ogg", audio}})));
-    QVERIFY(!call(intermediate));
+    voice.dispatchCommandsOrSpeak(QStringLiteral("recorded:en_0.voice.zip"), false, false,
+                                  UnitFormatter::KilometersMeters, intermediate, descriptive, speak);
+    QCOMPARE(spoken, QStringList{descriptive});
     QCOMPARE(started.size(), beforeIntermediate + 2);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "

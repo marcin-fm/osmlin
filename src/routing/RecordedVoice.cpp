@@ -66,6 +66,14 @@ bool RecordedVoice::dispatchCommands(const QString &provider, bool muted, bool a
     return commands(provider.mid(9), items, metric);
 }
 
+void RecordedVoice::dispatchCommandsOrSpeak(const QString &provider, bool muted, bool accessible,
+                                           UnitFormatter::DistanceUnit unit, const QVariantList &items,
+                                           const QString &text, const std::function<void(const QString &)> &speak)
+{
+    if (!dispatchCommands(provider, muted, accessible, unit, items))
+        speak(text);
+}
+
 QStringList RecordedVoice::providers() const
 {
     return QDir(m_directory).entryList({QStringLiteral("*_0.voice.zip")}, QDir::Files | QDir::NoSymLinks);

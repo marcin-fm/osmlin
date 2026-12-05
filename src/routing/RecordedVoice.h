@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <QStringList>
 #include <QVariantList>
+#include <functional>
 #include "settings/UnitFormatter.h"
 
 class QAudioOutput;
@@ -21,6 +22,9 @@ public:
                       const QString &direction, double metres, bool prepare);
     bool dispatchCommands(const QString &provider, bool muted, bool accessible, UnitFormatter::DistanceUnit unit,
                           const QVariantList &commands);
+    void dispatchCommandsOrSpeak(const QString &provider, bool muted, bool accessible, UnitFormatter::DistanceUnit unit,
+                                 const QVariantList &commands, const QString &text,
+                                 const std::function<void(const QString &)> &speak);
     void stop();
 signals:
     void clipStarted(const QString &name);
