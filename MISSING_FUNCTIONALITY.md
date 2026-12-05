@@ -206,6 +206,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Place and independently order the trip-recording moving-time widget.
       - [x] Place and independently order the trip-recording ascent widget.
       - [x] Place and independently order the trip-recording descent widget.
+      - [x] Place and independently order the trip-recording average-slope widget.
     - [x] Show distance and arrival time or time remaining to the next intermediate destination.
     - [ ] Add map-center altitude and relative and magnetic bearing widgets.
     - [x] Add the per-profile maximum-speed widget.
