@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFile>
 #include <QSettings>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QSignalSpy>
@@ -31,6 +32,7 @@ class MapDownloadsTest : public QObject
 private slots:
     void initTestCase();
     void reportsMissingRegionBoundaries();
+    void packagedRegionFallbackAndUpdates();
     void downloadsRegionBoundariesAndRetries();
     void matchesDownloadedMapBoundaries();
     void parsesOrdinaryMapEntries();
@@ -810,6 +812,45 @@ void MapDownloadsTest::selectsWikipediaCoverageAndFallback()
     downloads.selectWikipediaAt(QPointF(0, 0), QStringLiteral("no match"));
     QCOMPARE(downloads.rowCount(), 0);
     QVERIFY(downloads.activity().isEmpty());
+}
+
+void MapDownloadsTest::packagedRegionFallbackAndUpdates()
+{
+    const auto fixture = qEnvironmentVariable("OSMLIN_TEST_REGIONS");
+    if (fixture.isEmpty())
+        QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
+    const auto old = qgetenv("OSMLIN_REGIONS_FILE");
+    const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
+    const auto restore = qScopeGuard([&] {
+        if (wasSet) qputenv("OSMLIN_REGIONS_FILE", old);
+        else qunsetenv("OSMLIN_REGIONS_FILE");
+    });
+    qunsetenv("OSMLIN_REGIONS_FILE");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto writable = directory.filePath("maps/regions.ocbf");
+    const auto packaged = directory.filePath("packaged.ocbf");
+    QVERIFY(QFile::copy(fixture, packaged));
+    MapDownloads downloads(directory.filePath("maps"), {}, {}, {}, packaged);
+    QCOMPARE(downloads.regionBoundariesPath(), writable);
+    QVERIFY(downloads.regionBoundariesAvailable());
+    QVERIFY(!QFile::exists(writable));
+    downloads.setRegionDownloadUrl(QUrl::fromLocalFile(fixture));
+    downloads.downloadRegionBoundaries();
+    QTRY_VERIFY_WITH_TIMEOUT(!downloads.regionDownloadActive(), 30000);
+    QVERIFY2(downloads.regionDownloadError().isEmpty(), qPrintable(downloads.regionDownloadError()));
+    QVERIFY(QFile::exists(writable));
+    QVERIFY(QFile::remove(packaged));
+    {
+        MapDownloads reopened(directory.filePath("maps"), {}, {}, {}, packaged);
+        QVERIFY(reopened.regionBoundariesAvailable());
+    }
+    QVERIFY(QFile::remove(writable));
+    QVERIFY(QFile::copy(fixture, packaged));
+    qputenv("OSMLIN_REGIONS_FILE", directory.filePath("missing-explicit.ocbf").toUtf8());
+    MapDownloads explicitMissing(directory.filePath("maps"), {}, {}, {}, packaged);
+    QVERIFY(!explicitMissing.regionBoundariesAvailable());
+    QCOMPARE(explicitMissing.regionBoundariesPath(), directory.filePath("missing-explicit.ocbf"));
 }
 
 void MapDownloadsTest::downloadsRegionBoundariesAndRetries()
