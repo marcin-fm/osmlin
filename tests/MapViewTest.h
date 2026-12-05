@@ -68,6 +68,7 @@ private slots:
     void searchesOfflinePostcodes();
     void selectsMapPoiWithTouch();
     void routesOffline();
+    void associatesIntermediateDirections();
     void respectsTemporaryRoutingLimitations();
     void selectsOfflineRoutingMethod();
     void routesWithFastCoverage();

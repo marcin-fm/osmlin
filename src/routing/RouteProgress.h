@@ -29,9 +29,15 @@ public:
         double distanceFromRoute = 0;
         bool turnAround = false;
         qsizetype currentNode = 0;
+        qsizetype guidanceStep = -1;
+        double guidanceDistance = 0;
+        qsizetype guidanceFollowingStep = -1;
+        double guidanceFollowingDistance = 0;
+        bool guidanceIntermediate = false;
     };
 
-    void reset(const RouteProvider::Route &route);
+    void reset(const RouteProvider::Route &route, const QList<QPointF> &stops = {});
+    const std::optional<RouteProvider::IntermediateDirections> &guidanceDirections() const { return m_guidanceDirections; }
     double distanceToPoint(const Update &progress, qsizetype point) const;
     QGeoPositionInfo estimateInTunnel(const QGeoPositionInfo &fix, const Update &progress,
                                       const RouteProvider::Route &route, qint64 elapsedMs) const;
@@ -44,6 +50,7 @@ private:
     QGeoCoordinate m_previous;
     qsizetype m_node = 0;
     qsizetype m_step = 0;
+    std::optional<RouteProvider::IntermediateDirections> m_guidanceDirections;
     bool m_deviceHasBearing = false;
     QDateTime m_oppositeDirectionSince;
 };

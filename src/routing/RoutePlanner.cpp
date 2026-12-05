@@ -2211,7 +2211,7 @@ void RoutePlanner::initializeGuidance(bool paused, bool restarting)
     m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch();
     setArrivalPending(false);
     m_discardRoadLookup = true;
-    m_progress.reset(m_route);
+    m_progress.reset(m_route, m_stops.sliced(std::min(m_rerouteStopOffset, m_stops.size())));
     m_latestFix = {};
     m_progressFix = {};
     m_latestProgress = {};
@@ -2691,12 +2691,21 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
     }
 }
 
-void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPositionInfo &fix)
+void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const QGeoPositionInfo &fix)
 {
+    auto progress = originalProgress;
+    const auto *directions = &m_route.steps;
+    if (progress.guidanceStep >= 0 && m_progress.guidanceDirections()) {
+        directions = &m_progress.guidanceDirections()->directions;
+        progress.spokenStep = progress.guidanceStep;
+        progress.spokenDistance = progress.guidanceDistance;
+        progress.followingStep = progress.guidanceFollowingStep;
+        progress.followingDistance = progress.guidanceFollowingDistance;
+    }
     if (progress.spokenStep < 0)
         return;
-    const bool destination = progress.spokenStep == m_route.steps.size();
-    const auto *step = destination ? nullptr : &m_route.steps.at(progress.spokenStep);
+    const bool destination = progress.spokenStep == directions->size();
+    const auto *step = destination ? nullptr : &directions->at(progress.spokenStep);
     const bool keep = step && (step->turn == QStringLiteral("KL") || step->turn == QStringLiteral("KR"));
     const double speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     const auto now = QDateTime::currentMSecsSinceEpoch();
@@ -2714,7 +2723,7 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
     const auto *following = progress.followingStep >= 0
         && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance, speed, m_profile,
                                                       arrivalDistanceFactors[arrivalDistance()])
-        ? &m_route.steps.at(progress.followingStep) : nullptr;
+        ? &directions->at(progress.followingStep) : nullptr;
     const auto spokenInstruction = [&](const RouteProvider::Step *turn) {
         if (!turn)
             return QString();
@@ -2750,6 +2759,11 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
         break;
     case RouteAnnouncements::Prepare:
     case RouteAnnouncements::Approach:
+        if (progress.guidanceIntermediate && step && step->turn == QLatin1String("C")
+            && prompt == RouteAnnouncements::Approach) {
+            message = tr("Continue for %1, then arrive at the intermediate destination.").arg(distance);
+            break;
+        }
         if (destination) {
             message = tr("Destination in %1.").arg(distance);
             break;
@@ -2840,7 +2854,11 @@ void RoutePlanner::announce(const RouteProgress::Update &progress, const QGeoPos
                 else
                     commands.clear();
             }
-        } else if (destination)
+        } else if (progress.guidanceIntermediate && step && step->turn == QLatin1String("C")
+                   && prompt == RouteAnnouncements::Approach)
+            commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}})
+                     << command(QStringLiteral("and_arrive_intermediate"), {QString()});
+        else if (destination)
             commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}})
                      << command(QStringLiteral("and_arrive_destination"), {QString()});
         else if (const auto first = maneuver(step, prompt == RouteAnnouncements::Now ? -1 : progress.spokenDistance,
@@ -3088,7 +3106,7 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
             m_rerouteWait = 3000;
         m_route = std::move(route);
         m_rerouteStopOffset = m_requestedStopOffset;
-        m_progress.reset(m_route);
+        m_progress.reset(m_route, m_stops.sliced(std::min(m_rerouteStopOffset, m_stops.size())));
         m_latestProgress = {};
         m_latestMeasuredProgress = {};
         setRouteEdge(-1);

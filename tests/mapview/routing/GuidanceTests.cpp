@@ -1135,6 +1135,57 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
 
 void MapViewTest::speaksNamedRouteTurns()
 {
+    {
+        RoutePlanner associatedPlanner;
+        // A 222 m intermediate is inside the car approach window but beyond
+        // its suppressed approach-end distance.
+        associatedPlanner.m_route.points = {{0, 0}, {0.002, 0}, {0.003, 0}, {0.004, 0}};
+        associatedPlanner.m_route.steps = {
+            {{0.004, 0}, QStringLiteral("Turn left"), 444, 3, QStringLiteral("TL")}
+        };
+        associatedPlanner.m_route.stopIndices = {1};
+        associatedPlanner.m_progress.reset(associatedPlanner.m_route, {{0.002, 0}});
+        QGeoPositionInfo atStart(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        atStart.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+        auto associatedProgress = associatedPlanner.m_progress.advance(atStart, associatedPlanner.m_route, 12);
+        QCOMPARE(associatedProgress.immediateStep, 0);
+        QCOMPARE(associatedProgress.spokenStep, 0);
+        QCOMPARE(associatedProgress.guidanceStep, 0);
+        QVERIFY(associatedProgress.guidanceIntermediate);
+        QSignalSpy associatedSpeech(&associatedPlanner, &RoutePlanner::speak);
+        associatedPlanner.announce(associatedProgress, atStart);
+        QCOMPARE(associatedSpeech.size(), 1);
+        QVERIFY(associatedSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
+        QCOMPARE(associatedPlanner.m_route.steps.first().turn, QStringLiteral("TL"));
+
+        // A reroute contains only unpassed stops, while the planner retains the
+        // complete stop list. The old stop must not enter the association.
+        associatedPlanner.m_stops = {{-0.01, 0}, {0.002, 0}};
+        associatedPlanner.m_passedStops = 1;
+        associatedPlanner.m_requestedStopOffset = 1;
+        const auto rerouted = associatedPlanner.m_route;
+        associatedPlanner.finishReroute(rerouted);
+        QCOMPARE(associatedPlanner.m_rerouteStopOffset, 1);
+        QVERIFY(associatedPlanner.m_progress.guidanceDirections().has_value());
+        QCOMPARE(associatedPlanner.m_progress.guidanceDirections()->stopDirections.size(), 1);
+        const auto &associated = *associatedPlanner.m_progress.guidanceDirections();
+        QCOMPARE(associated.directions.at(associated.stopDirections.first()).pointIndex, 1);
+        QCOMPARE(associated.directions.at(associated.stopDirections.first()).turn, QStringLiteral("C"));
+
+        // A mismatched route/stop count must not suppress or reindex normal speech.
+        associatedPlanner.m_progress.reset(associatedPlanner.m_route, {{0.002, 0}, {0.003, 0}});
+        QVERIFY(!associatedPlanner.m_progress.guidanceDirections());
+        QGeoPositionInfo afterStop(QGeoCoordinate(0, 0.002), atStart.timestamp());
+        afterStop.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+        const auto fallback = associatedPlanner.m_progress.advance(afterStop, associatedPlanner.m_route, 12);
+        QCOMPARE(fallback.guidanceStep, -1);
+        QCOMPARE(fallback.immediateStep, 0);
+        associatedPlanner.m_announcements.reset();
+        associatedSpeech.clear();
+        associatedPlanner.announce(fallback, afterStop);
+        QCOMPARE(associatedSpeech.size(), 1);
+        QVERIFY(associatedSpeech.first().first().toString().contains(QStringLiteral("Turn left")));
+    }
     RoutePlanner planner;
     planner.setProfile(QStringLiteral("pedestrian"));
     planner.setArrivalDistance(RoutePlanner::ArrivalLate);

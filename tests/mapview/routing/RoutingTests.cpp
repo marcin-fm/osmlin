@@ -22,6 +22,55 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::associatesIntermediateDirections()
+{
+    RouteProvider::Route route;
+    route.points = {{0, 0}, {0.001, 0}, {0.002, 0}, {0.003, 0},
+                    {0.004, 0}, {0.005, 0}, {0.006, 0}};
+    route.steps = {{route.points.at(0), QStringLiteral("Start"), 0, 0, QStringLiteral("C")},
+                   {route.points.at(2), QStringLiteral("Left"), 0, 2, QStringLiteral("TL")},
+                   {route.points.at(5), QStringLiteral("Right"), 0, 5, QStringLiteral("TR")}};
+    route.stopIndices = {1, 3, 4};
+    // The first stop is within 50 m of the turn, despite a different point index.
+    const QList<QPointF> stops{{0.0017, 0}, {0.003, 0}, {0.0047, 0}};
+    const auto associated = RouteProvider::associateIntermediateDirections(route, stops);
+    QVERIFY(associated.has_value());
+    QCOMPARE(associated->stopDirections, (QList<qsizetype>{1, 2, 3}));
+    QCOMPARE(associated->directions.size(), 4);
+    QCOMPARE(associated->directions.at(1).turn, QStringLiteral("TL"));
+    QCOMPARE(associated->directions.at(2).turn, QStringLiteral("C"));
+    QCOMPARE(associated->directions.at(2).pointIndex, 3);
+    QCOMPARE(associated->directions.at(3).turn, QStringLiteral("TR"));
+    QCOMPARE(route.steps.size(), 3);
+    QCOMPARE(route.stopIndices, (QList<qsizetype>{1, 3, 4}));
+
+    // Test the threshold independently of geodesic floating point roundoff.
+    QVERIFY(!RouteProvider::shouldSplitIntermediateDirection(2, 1, 50.0));
+    QVERIFY(RouteProvider::shouldSplitIntermediateDirection(2, 1, 50.001));
+    QVERIFY(!RouteProvider::shouldSplitIntermediateDirection(1, 1, 100.0));
+    const QGeoCoordinate turn(0, 0.002);
+    const auto atThreshold = turn.atDistanceAndAzimuth(50, 270);
+    route.stopIndices = {1};
+    const auto threshold = RouteProvider::associateIntermediateDirections(
+        route, {{atThreshold.longitude(), atThreshold.latitude()}});
+    QVERIFY(threshold.has_value());
+    QVERIFY(threshold->directions.at(threshold->stopDirections.first()).pointIndex >= 1);
+    const auto beyond = turn.atDistanceAndAzimuth(50.1, 270);
+    const auto split = RouteProvider::associateIntermediateDirections(route, {{beyond.longitude(), beyond.latitude()}});
+    QVERIFY(split.has_value());
+    QCOMPARE(split->directions.at(split->stopDirections.first()).pointIndex, 1);
+    QCOMPARE(split->directions.at(split->stopDirections.first()).turn, QStringLiteral("C"));
+
+    route.stopIndices = {5, 6};
+    const auto trailing = RouteProvider::associateIntermediateDirections(route, {route.points.at(5), route.points.at(6)});
+    QVERIFY(trailing.has_value());
+    QCOMPARE(trailing->stopDirections, (QList<qsizetype>{2, 3}));
+    QCOMPARE(trailing->directions.at(3).pointIndex, 6);
+    route.stopIndices = {4, 3};
+    QVERIFY(!RouteProvider::associateIntermediateDirections(route, {route.points.at(4), route.points.at(3)}));
+    QVERIFY(!RouteProvider::associateIntermediateDirections(route, {route.points.at(4)}));
+}
+
 void MapViewTest::routesOffline()
 {
     const QPointF start(24.159547, 56.92607);

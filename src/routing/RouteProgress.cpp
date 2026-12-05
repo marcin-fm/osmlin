@@ -14,8 +14,10 @@ double angleDifference(double a, double b)
 }
 }
 
-void RouteProgress::reset(const RouteProvider::Route &route)
+void RouteProgress::reset(const RouteProvider::Route &route, const QList<QPointF> &stops)
 {
+    m_guidanceDirections = stops.isEmpty() ? std::nullopt
+                                           : RouteProvider::associateIntermediateDirections(route, stops);
     m_node = 0;
     m_step = 0;
     m_previous = {};
@@ -195,14 +197,36 @@ RouteProgress::Update RouteProgress::advance(const QGeoPositionInfo &fix, const 
     const auto stop = route.stopIndices.value(passedStops, last);
     const auto remainingToStop = std::max(0.0, remaining - m_remaining.value(stop));
     const auto secondsToStop = std::max(0.0, remainingSeconds - m_remainingTime.value(stop));
+    Update update;
     if (m_step < route.steps.size()) {
         const auto &next = route.steps.at(m_step);
-        return {next.instruction, remaining, std::max(0.0, remaining - m_remaining.at(next.pointIndex)),
+        update = {next.instruction, remaining, std::max(0.0, remaining - m_remaining.at(next.pointIndex)),
                  offRoute, arrived, passedStops, spokenStep, spokenDistance, remainingSeconds,
                  followingStep, followingDistance, m_step, start, remainingToStop, secondsToStop, wrongDirection,
                  distanceFromRoute, turnAround, m_node};
+    } else {
+        update = {{}, remaining, remaining, offRoute, arrived, passedStops, spokenStep, spokenDistance,
+                  remainingSeconds, followingStep, followingDistance, -1, start, remainingToStop, secondsToStop,
+                  wrongDirection, distanceFromRoute, turnAround, m_node};
     }
-    return {{}, remaining, remaining, offRoute, arrived, passedStops, spokenStep, spokenDistance,
-            remainingSeconds, followingStep, followingDistance, -1, start, remainingToStop, secondsToStop,
-            wrongDirection, distanceFromRoute, turnAround, m_node};
+    if (m_guidanceDirections) {
+        const auto &directions = m_guidanceDirections->directions;
+        qsizetype index = 0;
+        while (index < directions.size() && (directions.at(index).pointIndex <= start || directions.at(index).skipSpeech))
+            ++index;
+        update.guidanceStep = index;
+        const double after = index < directions.size() ? m_remaining.at(directions.at(index).pointIndex) : 0;
+        update.guidanceDistance = std::max(0.0, remaining - after);
+        auto following = index + 1;
+        while (following < directions.size() && (directions.at(following).skipSpeech
+               || directions.at(following).pointIndex <= directions.at(index).pointIndex))
+            ++following;
+        if (following < directions.size()) {
+            update.guidanceFollowingStep = following;
+            update.guidanceFollowingDistance = after - m_remaining.at(directions.at(following).pointIndex);
+        }
+        update.guidanceIntermediate = passedStops < m_guidanceDirections->stopDirections.size()
+            && m_guidanceDirections->stopDirections.at(passedStops) == index;
+    }
+    return update;
 }
