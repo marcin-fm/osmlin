@@ -150,6 +150,7 @@ private slots:
     void reviewsCloudConflictWithTouch();
     void reviewsCloudFavoriteChoiceWithTouch();
     void resolvesPersonalCloudConflict();
+    void retainsUnsupportedCloudGpxConflict();
     void mergesCloudHistoryConflict();
     void restoresCloudGpxVersions();
     void restoresCloudGpxAppearance_data();
