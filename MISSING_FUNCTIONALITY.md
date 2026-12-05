@@ -438,6 +438,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Request direction haptics through the feedback service, with a themed-event fallback.
     - [ ] Verify and, if necessary, adapt physical direction vibration on Phosh with a supported feedback service and hardware.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
+    - [x] Focus the activity search when opening individual and batch track activity dialogs.
     - [x] Traverse track activity results by keyboard and return focus to the search field.
     - [x] Select the first filtered track activity with the keyboard and retain query focus when there are no results.
     - [x] Identify the batch track direction-arrows selector for screen readers.

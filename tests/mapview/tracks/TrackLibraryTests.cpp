@@ -1912,9 +1912,9 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     waitForLayers(window);
     tap(sceneCenter(item("editTrackActivity")));
     QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
+    QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("no such activity xyz")));
     QTRY_VERIFY(item("noTrackActivities") && item("noTrackActivities")->isVisible());
-    item("searchTrackActivities")->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_Down);
     QVERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QString()));
@@ -1952,6 +1952,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(item("setSelectedTrackActivity") && item("setSelectedTrackActivity")->isVisible());
     tap(sceneCenter(item("setSelectedTrackActivity")));
     QTRY_VERIFY(item("searchTrackActivities") && item("searchTrackActivities")->isVisible());
+    QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Driving")));
     QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible()
                 && window->contentItem()->contains(sceneCenter(item("trackActivity-car"))));

@@ -31,6 +31,7 @@ QQC.Dialog {
         error = ""
         activities.positionViewAtBeginning()
     }
+    onOpened: search.forceActiveFocus()
 
     contentItem: ColumnLayout {
         QQC.TextField {
