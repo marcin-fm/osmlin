@@ -179,8 +179,10 @@ RouteAnnouncements::Prompt RouteAnnouncements::update(qsizetype maneuver, double
         const int longPrepareEnd = int(timing.defaultSpeed * 250);
         return distance > longPrepareEnd ? Prepare : None;
     }
-    if (m_stage == None && distance < m_continueAt) {
-        m_stage = Continue;
+    if (m_stage < Prepare && m_continueAt > 0 && distance < m_continueAt) {
+        m_continueAt = 0;
+        if (m_stage == None)
+            m_stage = Continue;
         return Continue;
     }
     return None;
