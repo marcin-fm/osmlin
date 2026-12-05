@@ -5,6 +5,7 @@
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
 
+#include <QAccessible>
 #include <QDateTime>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -490,6 +491,10 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(approximationProfile->property("currentValue").toString(), QStringLiteral("bicycle"));
     auto *distance = item("approximationDistance");
     QVERIFY(distance);
+    auto *accessibleDistance = QAccessible::queryAccessibleInterface(distance);
+    QVERIFY(accessibleDistance);
+    QCOMPARE(accessibleDistance->role(), QAccessible::Slider);
+    QCOMPARE(accessibleDistance->text(QAccessible::Name), QStringLiteral("Threshold distance (m)"));
     // The same dialog retains the threshold selected in the partial preview.
     QCOMPARE(distance->property("value").toInt(), selectedMixedDistance);
     QVERIFY(measurement->approximating());
@@ -508,6 +513,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTest::touchEvent(window, touch).press(0, sliderRight, window);
     QTest::touchEvent(window, touch).release(0, sliderRight, window);
     QTRY_VERIFY(distance->property("value").toDouble() > 50);
+    QCOMPARE(accessibleDistance->text(QAccessible::Name), QStringLiteral("Threshold distance (m)"));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY2(measurement->approximationError().isEmpty(), qPrintable(measurement->approximationError()));
     QVERIFY(measurement->approximationPreview());
