@@ -4,6 +4,7 @@
 #include "plugins/BundledPlugins.h"
 #include "places/Favorites.h"
 #include "map/MapView.h"
+#include "location/MapLocation.h"
 #include "media/MediaCapture.h"
 #include "media/MediaNotes.h"
 #include "offline-maps/MapDownloads.h"
@@ -16,6 +17,7 @@
 #include <QFile>
 #include <QMediaDevices>
 #include <QMediaPlayer>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -1350,6 +1352,119 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     tap("confirmDeleteMediaSelection");
     QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("C.jpg"))));
     QVERIFY(!Favorites(favoritesPath).hasMediaLink(QUrl(QStringLiteral("osmand://media/C.jpg"))));
+}
+
+void MapViewTest::showsMediaLibraryRowOnMapWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    MediaNotes notes(directory.filePath(QStringLiteral("avnotes")), settings, profiles);
+    BundledPlugins plugins(settings);
+    const auto fileName = QStringLiteral("River Photo_2024-02-29_09-10-11_wAAAAAAA--_2.png");
+    const auto source = directory.filePath(fileName);
+    QImage photo(8, 8, QImage::Format_RGB32);
+    photo.fill(Qt::red);
+    QVERIFY(photo.save(source));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(source)));
+    QVERIFY(photo.save(directory.filePath(QStringLiteral("Second.png"))));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(directory.filePath(QStringLiteral("Second.png")))));
+    QVERIFY(!notes.details(QStringLiteral("Second.png")).value(QStringLiteral("hasLocation")).toBool());
+    const auto target = notes.details(fileName).value(QStringLiteral("location")).toPointF();
+    QVERIFY(notes.details(fileName).value(QStringLiteral("hasLocation")).toBool());
+    QCOMPARE(target, QPointF(0, 0));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *action = window->findChild<QObject *>(QStringLiteral("mediaNotesAction"));
+    QVERIFY(map && action);
+    map->restoreMaps({testMap()}, QPointF(24.159547, 56.92607), 16);
+    QTRY_VERIFY(map->mapAvailable());
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto menuName = QStringLiteral("mediaNoteMenu-") + fileName;
+    const auto rowMenuButton = [&] { return sceneItem(window->contentItem(), menuName); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [touch](QQuickItem *control) {
+        auto *targetWindow = control->window();
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(targetWindow, touch).press(0, point, targetWindow);
+        QTest::touchEvent(targetWindow, touch).release(0, point, targetWindow);
+    };
+    auto *page = window->findChild<QObject *>(QStringLiteral("mediaNotesPage"));
+    QVERIFY(page);
+    QPointer<QObject> pageGuard(page);
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    auto *menu = page->findChild<QObject *>(QStringLiteral("mediaLibraryItemMenu"));
+    QVERIFY(menu);
+    QSignalSpy requests(page, SIGNAL(mapRequested(QPointF)));
+    QVERIFY(requests.isValid());
+    QTRY_VERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
+    tap(item("selectMediaNotes"));
+    QTRY_VERIFY(!rowMenuButton() || !rowMenuButton()->isVisible());
+    tap(item("selectMediaNotes"));
+    QTRY_VERIFY(rowMenuButton() && rowMenuButton()->isVisible());
+    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Second.png"))
+            || !sceneItem(window->contentItem(), QStringLiteral("mediaNoteMenu-Second.png"))->isVisible());
+    revealControl(rowMenuButton());
+    waitForLayers(window);
+    QTRY_VERIFY(window->contentItem()->contains(rowMenuButton()->mapToItem(window->contentItem(),
+                     QPointF(rowMenuButton()->width() / 2, rowMenuButton()->height() / 2))));
+    const auto settledCenter = sceneCenter(rowMenuButton());
+    QTest::qWait(150);
+    QCOMPARE(sceneCenter(rowMenuButton()), settledCenter);
+    QVERIFY(!window->grabWindow().isNull());
+    saveScreenshot(window, QStringLiteral("phone-media-row-map-before.png"));
+    tap(rowMenuButton());
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *mapItem = sceneItem(content, QStringLiteral("mediaLibraryShowOnMap"));
+    QVERIFY(mapItem && mapItem->isVisible() && mapItem->window());
+    saveScreenshot(window, QStringLiteral("phone-media-row-map-menu.png"));
+    QVERIFY(menu->setProperty("targetId", QStringLiteral("missing.png")));
+    tap(mapItem);
+    QTRY_VERIFY(!menu->property("opened").toBool());
+    QCOMPARE(requests.size(), 0);
+
+    QTRY_VERIFY(rowMenuButton() && rowMenuButton()->isVisible());
+    rowMenuButton()->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    content = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    mapItem = sceneItem(content, QStringLiteral("mediaLibraryShowOnMap"));
+    QVERIFY(mapItem && mapItem->isVisible() && mapItem->window());
+    const auto priorCenter = map->center();
+    QVERIFY(QLineF(priorCenter, target).length() > 0.00001);
+    MapLocation location;
+    location.beginSimulation();
+    map->setLocation(&location);
+    location.recenter();
+    QVERIFY(location.following());
+    tap(mapItem);
+    QTRY_VERIFY(!location.following());
+    QTRY_VERIFY_WITH_TIMEOUT(QLineF(map->center(), target).length() < 0.0001, 10000);
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
+    QTRY_VERIFY(pageGuard.isNull() || (qobject_cast<QQuickItem *>(pageGuard.data())
+                && !qobject_cast<QQuickItem *>(pageGuard.data())->isVisible()));
+    map->setLocation(nullptr);
+    // The map handler clears the page stack; do not dereference page or menu here.
 }
 
 void MapViewTest::opensMediaNotePinWithTouch()

@@ -366,6 +366,7 @@ private slots:
     void showsDepthContoursWithTouch();
     void showsRouteLayersWithTouch();
     void opensMediaNotePinWithTouch();
+    void showsMediaLibraryRowOnMapWithTouch();
     void reportsPartialMediaDeletionWithTouch();
     void autoplaysAudioLibraryRowWithTouch();
     void selectsMediaWithLongPress();

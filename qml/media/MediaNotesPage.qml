@@ -98,6 +98,21 @@ Kirigami.ScrollablePage {
     signal closeRequested
     signal mapRequested(point location)
 
+    QQC.Menu {
+        id: libraryItemMenu
+        objectName: "mediaLibraryItemMenu"
+        property string targetId: ""
+        QQC.MenuItem {
+            objectName: "mediaLibraryShowOnMap"
+            text: qsTr("Show on map")
+            onTriggered: {
+                const current = page.mediaNotes.notes.find(item => item.id === libraryItemMenu.targetId)
+                if (!page.selecting && current && current.hasLocation)
+                    page.mapRequested(current.location)
+            }
+        }
+    }
+
     title: qsTr("Audio/video notes")
     actions: [
         Kirigami.Action {
@@ -893,10 +908,27 @@ Kirigami.ScrollablePage {
                                 Layout.fillWidth: true
                                 readonly property bool selected: page.selectedIds.includes(modelData.id)
                                 readonly property var attachment: page.favoriteSummaries[page.mediaNotes.attachmentKey(modelData.id)]
+                                leftPadding: mirrored && moreButton.visible
+                                    ? moreButton.width + Kirigami.Units.smallSpacing : padding
+                                rightPadding: !mirrored && moreButton.visible
+                                    ? moreButton.width + Kirigami.Units.smallSpacing : padding
                                 text: (page.selecting ? (selected ? "☑ " : "☐ ") : "") + modelData.title
                                 icon.name: modelData.icon
                                 Accessible.description: page.selecting
                                     ? (selected ? qsTr("Selected") : qsTr("Not selected")) : ""
+                                QQC.ToolButton {
+                                    id: moreButton
+                                    objectName: "mediaNoteMenu-" + noteRow.modelData.id
+                                    x: noteRow.mirrored ? 0 : noteRow.width - width
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: !page.selecting && noteRow.modelData.hasLocation
+                                    text: "⋮"
+                                    Accessible.name: qsTr("Actions for %1").arg(noteRow.modelData.title)
+                                    onClicked: {
+                                        libraryItemMenu.targetId = noteRow.modelData.id
+                                        libraryItemMenu.popup(moreButton)
+                                    }
+                                }
                                 contentItem: ColumnLayout {
                                     Image {
                                         visible: page.mediaNotes.gridView && noteRow.modelData.type === "Photo"
