@@ -286,7 +286,7 @@ void MapViewTest::simulatesNavigationWithTouch()
         QVERIFY(QMetaObject::invokeMethod(map, "advanceSimulation", Qt::DirectConnection));
     QVERIFY(!planner->guiding());
     QCOMPARE(planner->guidance(), QStringLiteral("You have arrived."));
-    QCOMPARE(location.fix().timestamp().toSecsSinceEpoch(), 8);
+    QCOMPARE(location.fix().timestamp(), source->epoch.addSecs(8));
     QCOMPARE(recorder.pointCount(), 2);
 
     // A standalone GPX simulation uses the same location provider without
@@ -309,7 +309,7 @@ void MapViewTest::simulatesNavigationWithTouch()
     QVERIFY(map->gpxSimulationActive());
     map->stopGpxSimulation();
     QVERIFY(!map->gpxSimulationActive());
-    QCOMPARE(location.fix().timestamp().toSecsSinceEpoch(), 8);
+    QCOMPARE(location.fix().timestamp(), source->epoch.addSecs(8));
     map->setRecorder(&recorder);
     QVERIFY(map->startGpxSimulation({}, 1, 0, true));
     QVERIFY(map->gpxSimulationActive());

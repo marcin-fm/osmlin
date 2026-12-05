@@ -15,7 +15,7 @@ const QByteArray waypointGroupGpx = QByteArrayLiteral(
 void TestPositionSource::report(const QPointF &point, int seconds, double accuracy, double bearing,
                                 double speed, double altitude)
 {
-    QGeoPositionInfo fix({point.y(), point.x(), altitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+    QGeoPositionInfo fix({point.y(), point.x(), altitude}, epoch.addSecs(seconds));
     if (accuracy >= 0)
         fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, accuracy);
     if (speed >= 0)

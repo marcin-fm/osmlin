@@ -197,7 +197,12 @@ void MapLocation::connectSource()
 
 bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
 {
+    // Providers may return a cached position as their first callback even
+    // when lastKnownPosition() is empty. Do not display it as current.
+    constexpr qint64 initialFixMaxAgeMs = 20 * 60 * 1000;
     if (m_sleeping || !fix.isValid()
+        || (!m_deviceFix.isValid()
+            && fix.timestamp().msecsTo(QDateTime::currentDateTimeUtc()) > initialFixMaxAgeMs)
         || (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp())
         || (m_waitingForFreshFix && m_deviceFix.isValid() && fix.timestamp() == m_deviceFix.timestamp()))
         return false;

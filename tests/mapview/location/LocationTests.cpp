@@ -22,6 +22,52 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::rejectsStaleInitialDeviceFix()
+{
+    const auto now = QDateTime::currentDateTimeUtc();
+    const QGeoPositionInfo stale(QGeoCoordinate(1, 1), now.addSecs(-3600));
+    QGeoPositionInfo recent(QGeoCoordinate(2, 2), now.addSecs(-30));
+    recent.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5000);
+    auto *source = new TestPositionSource;
+    source->cached = stale;
+    MapLocation location(source);
+    QSignalSpy updates(&location, &MapLocation::devicePositionUpdated);
+    QSignalSpy navigation(&location, &MapLocation::positionForNavigation);
+    QSignalSpy centers(&location, &MapLocation::centerRequested);
+    location.recenter();
+    QVERIFY(location.following());
+    QVERIFY(!location.fix().isValid());
+    emit source->positionUpdated(stale);
+    QVERIFY(!location.fix().isValid());
+    QCOMPARE(updates.size(), 0);
+    QCOMPARE(navigation.size(), 0);
+    QCOMPARE(centers.size(), 0);
+    QVERIFY(!location.message().isEmpty());
+    emit source->positionUpdated(recent);
+    QCOMPARE(location.fix(), recent);
+    QCOMPARE(updates.size(), 1);
+    QCOMPARE(centers.size(), 1);
+    location.unlink();
+    location.recenter();
+    QCOMPARE(centers.size(), 2);
+    location.beginSimulation();
+    location.setSimulatedFix(stale);
+    QCOMPARE(location.fix(), stale);
+    location.endSimulation();
+    QCOMPARE(location.fix(), recent);
+
+    auto *callbackSource = new TestPositionSource;
+    MapLocation callbackLocation(callbackSource);
+    QSignalSpy callbackUpdates(&callbackLocation, &MapLocation::devicePositionUpdated);
+    QVERIFY(callbackLocation.startUpdates());
+    emit callbackSource->positionUpdated(stale);
+    QVERIFY(!callbackLocation.fix().isValid());
+    QCOMPARE(callbackUpdates.size(), 0);
+    emit callbackSource->positionUpdated(recent);
+    QCOMPARE(callbackLocation.fix(), recent);
+    QCOMPARE(callbackUpdates.size(), 1);
+}
+
 void MapViewTest::showsWideDesktopCompass()
 {
     QQmlApplicationEngine engine;

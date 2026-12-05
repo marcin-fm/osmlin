@@ -52,15 +52,17 @@ static void resetFirstRunSettings()
 
 void MapViewTest::firstRunWaitsForPositionUpdate()
 {
-    const auto fix = [](double lon, int seconds) {
-        return QGeoPositionInfo(QGeoCoordinate(48, lon), QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+    const auto now = QDateTime::currentDateTimeUtc().addSecs(-10);
+    const auto fix = [now](double lon, int seconds) {
+        return QGeoPositionInfo(QGeoCoordinate(48, lon), now.addSecs(seconds));
     };
-    for (int scenario = 0; scenario < 5; ++scenario) {
+    for (int scenario = 0; scenario < 6; ++scenario) {
         resetFirstRunSettings();
         QTemporaryDir directory;
         MapDownloads downloads(directory.path());
         auto *source = new TestPositionSource;
-        source->cached = fix(2, 1);
+        if (scenario != 5)
+            source->cached = fix(2, 1);
         MapLocation location(source);
         if (scenario == 0) {
             QVERIFY(location.startUpdates());
@@ -90,6 +92,11 @@ void MapViewTest::firstRunWaitsForPositionUpdate()
             QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
         } else {
             QVERIFY(window->property("firstRunLocating").toBool());
+            if (scenario == 5) {
+                emit source->positionUpdated(QGeoPositionInfo(QGeoCoordinate(48, 9), now.addSecs(-3600)));
+                QVERIFY(window->property("firstRunLocating").toBool());
+                QVERIFY(!location.fix().isValid());
+            }
             if (scenario == 4) {
                 auto *timer = window->findChild<QObject *>("firstRunLocationTimer");
                 QVERIFY(timer);
@@ -107,6 +114,8 @@ void MapViewTest::firstRunWaitsForPositionUpdate()
                 emit source->positionUpdated(source->cached);
                 QVERIFY(window->property("firstRunLocating").toBool());
                 emit source->positionUpdated(fix(7, 5));
+            } else if (scenario == 5) {
+                emit source->positionUpdated(fix(2, 1));
             } else {
                 // Same timestamp as the existing device fix still counts as a callback.
                 emit source->positionUpdated(source->cached);
