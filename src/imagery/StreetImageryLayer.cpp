@@ -755,7 +755,7 @@ bool StreetImageryLayer::acceptsPicture(const StreetImagery::Picture &picture) c
 {
     if (m_provider != PanoramaxProvider)
         return m_filters.accepts(picture);
-    const auto date = picture.capturedAt.toLocalTime().date();
+    const auto date = picture.capturedOn.isValid() ? picture.capturedOn : picture.capturedAt.toLocalTime().date();
     return (!m_filters.panoramaOnly || picture.panorama)
         && (!m_filters.from.isValid() || (date.isValid() && date >= m_filters.from))
         && (!m_filters.through.isValid() || (date.isValid() && date <= m_filters.through));
