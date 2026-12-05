@@ -172,10 +172,13 @@ QQC.Dialog {
                 placeholderText: Accessible.name
             }
             QQC.Label {
+                objectName: "gpsFilterError"
                 Layout.fillWidth: true
                 visible: dialog.error !== ""
                 wrapMode: Text.Wrap
                 text: dialog.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
                 color: Kirigami.Theme.negativeTextColor
             }
             QQC.Button {

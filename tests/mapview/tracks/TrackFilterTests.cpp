@@ -175,6 +175,18 @@ void MapViewTest::filtersTrackWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter.png"));
     auto *save = item("saveFilteredTrack");
     QVERIFY(save && save->isVisible() && save->isEnabled());
+    auto *copyName = item("gpsFilterCopyName");
+    QVERIFY(copyName && copyName->setProperty("text", QStringLiteral("morning")));
+    tap(sceneCenter(save));
+    auto *copyError = item("gpsFilterError");
+    QTRY_VERIFY(copyError && copyError->isVisible());
+    auto *accessibleCopyError = QAccessible::queryAccessibleInterface(copyError);
+    QVERIFY(accessibleCopyError);
+    QCOMPARE(accessibleCopyError->role(), QAccessible::AlertMessage);
+    QVERIFY(!tracks.error().isEmpty());
+    QCOMPARE(accessibleCopyError->text(QAccessible::Name), tracks.error());
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(copyName->setProperty("text", QStringLiteral("filtered copy")));
     tap(sceneCenter(save));
     QTRY_COMPARE(tracks.rowCount(), 2);
     QTRY_VERIFY(!dialog->property("visible").toBool());
