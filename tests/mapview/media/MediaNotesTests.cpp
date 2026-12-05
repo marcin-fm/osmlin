@@ -1178,6 +1178,13 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     QCOMPARE(notes.notes().size(), 3);
     QVERIFY(!item("mediaNote-2") || !item("mediaNote-2")->isVisible());
     QVERIFY(QFile::remove(QDir(library).filePath(QStringLiteral("A.jpg"))));
+    tap("shareMediaSelection");
+    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
+    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
+    QVERIFY(item("shareMediaSelection")->isEnabled());
+    QVERIFY(item("deleteMediaSelection")->isEnabled());
+    QTest::qWait(1000); // Allow the inline error's reveal animation to finish.
+    saveScreenshot(window, QStringLiteral("phone-media-share-missing.png"));
     tap("deleteMediaSelection");
     QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
     tap("confirmDeleteMediaSelection");
