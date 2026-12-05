@@ -14,6 +14,7 @@
 #include <OsmAndCore/Map/ResolvedMapStyle.h>
 #include "fixtures/MapDownloadFixtures.h"
 
+#include <QAccessible>
 #include <QByteArray>
 #include <QBuffer>
 #include <QDateTime>
@@ -1913,10 +1914,22 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Driving")));
     QTRY_VERIFY(item("trackActivity-car") && item("trackActivity-car")->isVisible()
                 && window->contentItem()->contains(sceneCenter(item("trackActivity-car"))));
+    const auto missingTrack = directory.filePath("tracks/Trips/River.gpx");
+    const auto savedTrack = directory.filePath("temporarily-missing.gpx");
+    QVERIFY(QFile::rename(missingTrack, savedTrack));
     window->grabWindow();
     tap(sceneCenter(item("trackActivity-car")));
-    QTRY_COMPARE(tracks.activity(tracks.rowForFile("Trips/River.gpx")), QStringLiteral("car"));
+    QTRY_VERIFY(item("trackActivityError") && item("trackActivityError")->isVisible());
+    auto *activityError = QAccessible::queryAccessibleInterface(item("trackActivityError"));
+    QVERIFY(activityError);
+    QCOMPARE(activityError->role(), QAccessible::AlertMessage);
+    QVERIFY(!activityError->text(QAccessible::Name).isEmpty());
+    QCOMPARE(activityError->text(QAccessible::Name), item("trackActivityError")->property("text").toString());
     QCOMPARE(tracks.activity(tracks.rowForFile("River.gpx")), QStringLiteral("car"));
+    QVERIFY(QFile::rename(savedTrack, missingTrack));
+    tap(sceneCenter(item("trackActivity-car")));
+    QTRY_COMPARE(tracks.activity(tracks.rowForFile("Trips/River.gpx")), QStringLiteral("car"));
+    QTRY_VERIFY(!item("trackActivityError") || !item("trackActivityError")->isVisible());
     selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());

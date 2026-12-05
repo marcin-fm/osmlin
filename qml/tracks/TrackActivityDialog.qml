@@ -42,9 +42,12 @@ QQC.Dialog {
             onTextChanged: activities.positionViewAtBeginning()
         }
         QQC.Label {
+            objectName: "trackActivityError"
             Layout.fillWidth: true
             visible: text.length > 0
             text: dialog.error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
