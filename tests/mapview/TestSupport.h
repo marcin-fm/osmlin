@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QPoint>
 #include <QQuickItem>
+#include <QTimeZone>
 #include <QUrl>
 
 class QQuickWindow;
@@ -16,7 +17,8 @@ extern const QByteArray waypointGroupGpx;
 class TestPositionSource : public QGeoPositionInfoSource
 {
 public:
-    TestPositionSource() : QGeoPositionInfoSource(nullptr) {}
+    TestPositionSource() : QGeoPositionInfoSource(nullptr),
+        epoch(QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch() - 600, QTimeZone::UTC)) {}
 
     QGeoPositionInfo lastKnownPosition(bool) const override { return cached; }
     PositioningMethods supportedPositioningMethods() const override { return AllPositioningMethods; }
@@ -32,6 +34,7 @@ public:
     int starts = 0;
     PositioningMethods methodsAtStart = NoPositioningMethods;
     int stops = 0;
+    QDateTime epoch;
     QGeoPositionInfo cached;
     QGeoPositionInfo synchronous;
 };

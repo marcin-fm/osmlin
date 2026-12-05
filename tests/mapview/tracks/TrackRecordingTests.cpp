@@ -521,11 +521,11 @@ void MapViewTest::recordsTrackWithTouch()
     const auto segments = saved->tracks.first()->segments;
     QCOMPARE(segments.size(), 2);
     const auto point = segments.first()->points.first();
-    QCOMPARE(point->timestamp.toSecsSinceEpoch(), 2);
+    QCOMPARE(point->timestamp.toSecsSinceEpoch(), source->epoch.toSecsSinceEpoch() + 2);
     QCOMPARE(point->elevation, 35.0);
     QCOMPARE(point->horizontalDilutionOfPrecision, 20.0);
     QCOMPARE(point->speed, 2.5);
-    QCOMPARE(segments.last()->points.first()->timestamp.toSecsSinceEpoch(), 4);
+    QCOMPARE(segments.last()->points.first()->timestamp.toSecsSinceEpoch(), source->epoch.toSecsSinceEpoch() + 4);
 }
 
 void MapViewTest::filtersRecordingFixes()
@@ -535,11 +535,13 @@ void MapViewTest::filtersRecordingFixes()
     QSettings settings(directory.filePath(QStringLiteral("trip.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+    const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     const QPointF first(24.159547, 56.92607);
     const QPointF second(24.1612, 56.92632);
+    QDateTime recordingEpoch;
     {
         auto *source = new TestPositionSource;
+        recordingEpoch = source->epoch;
         MapLocation location(source);
         TrackRecorder recorder(tracks, location, database, &settings, &profiles);
         QVERIFY(!recorder.setOptions(-1, 0, 0, 0));
@@ -576,6 +578,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
 
     profiles.setActive(QStringLiteral("bicycle"));
     auto *source = new TestPositionSource;
+    source->epoch = recordingEpoch;
     MapLocation location(source);
     TrackRecorder recorder(tracks, location, database, &settings, &profiles);
     QCOMPARE(recorder.state(), TrackRecorder::Paused);
@@ -618,8 +621,10 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     // Android records an unavailable location speed as zero. Its analysis derives
     // speed only until the first positive recorded speed, including after recovery.
     const auto fallbackDatabase = directory.filePath(QStringLiteral("fallback.sqlite"));
+    QDateTime fallbackEpoch;
     {
         auto *fallbackSource = new TestPositionSource;
+        fallbackEpoch = fallbackSource->epoch;
         MapLocation fallbackLocation(fallbackSource);
         TrackRecorder fallback(tracks, fallbackLocation, fallbackDatabase, &settings, &profiles);
         QVERIFY(fallback.setOptions(0, 0, 0, 0));
@@ -631,6 +636,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     }
     {
         auto *fallbackSource = new TestPositionSource;
+        fallbackSource->epoch = fallbackEpoch;
         MapLocation fallbackLocation(fallbackSource);
         TrackRecorder fallback(tracks, fallbackLocation, fallbackDatabase, &settings, &profiles);
         QCOMPARE(fallback.movingTime(), 2.0);
@@ -646,6 +652,7 @@ const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     }
     {
         auto *fallbackSource = new TestPositionSource;
+        fallbackSource->epoch = fallbackEpoch;
         MapLocation fallbackLocation(fallbackSource);
         TrackRecorder fallback(tracks, fallbackLocation, fallbackDatabase, &settings, &profiles);
         QCOMPARE(fallback.movingTime(), 4.0);
@@ -796,8 +803,10 @@ QCOMPARE(tracks.rowCount(), 1);
     const auto pauseDb = directory.filePath(QStringLiteral("pause.sqlite"));
     const auto pausePath = directory.filePath(QStringLiteral("pause-tracks"));
     Tracks pauseTracks(pausePath);
+    QDateTime pauseEpoch;
     {
         auto *source = new TestPositionSource;
+        pauseEpoch = source->epoch;
         MapLocation pausedLocation(source);
         TrackRecorder paused(pauseTracks, pausedLocation, pauseDb);
         QVERIFY(paused.setOptions(0, 0, 0, 0));
@@ -821,6 +830,7 @@ QCOMPARE(tracks.rowCount(), 1);
     }
     {
         auto *source = new TestPositionSource;
+        source->epoch = pauseEpoch;
         MapLocation resumedLocation(source);
         TrackRecorder resumed(pauseTracks, resumedLocation, pauseDb);
         QVERIFY(resumed.segmentPending());
