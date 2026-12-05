@@ -412,7 +412,30 @@ void MapViewTest::decodesMapillaryTiles()
 
 void MapViewTest::loadsMapillaryWithFilters()
 {
-    StreetImageryTileServer server(sampleMapillaryTile(), QStringLiteral("/tiles/"));
+    OsmAnd::VectorTile::Tile source;
+    QVERIFY(source.ParseFromString(sampleMapillaryTile().toStdString()));
+    auto *sequences = source.mutable_layers(1);
+    auto *line = sequences->mutable_features(0);
+    sequences->add_keys("captured_at");
+    sequences->add_keys("is_pano");
+    sequences->add_values()->set_uint_value(1721289600000ULL);
+    sequences->add_values()->set_bool_value(true);
+    sequences->add_values()->set_bool_value(false);
+    sequences->add_values()->set_uint_value(1721462400000ULL);
+    line->add_tags(0);
+    line->add_tags(0);
+    line->add_tags(1);
+    line->add_tags(1);
+    auto *flat = sequences->add_features();
+    flat->CopyFrom(*line);
+    flat->set_tags(3, 2);
+    auto *later = sequences->add_features();
+    later->CopyFrom(*line);
+    later->set_tags(1, 3);
+    auto *missing = sequences->add_features();
+    missing->CopyFrom(*line);
+    missing->clear_tags();
+    StreetImageryTileServer server(QByteArray::fromStdString(source.SerializeAsString()), QStringLiteral("/tiles/"));
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -443,7 +466,18 @@ void MapViewTest::loadsMapillaryWithFilters()
     QCOMPARE(server.requests.first(), QByteArray("/tiles/13/4096/4095/?access_token=fixture-token"));
     QTRY_VERIFY(!layer.loading());
     QCOMPARE(layer.features().pictures.size(), 0);
+    QCOMPARE(layer.features().sequences.size(), 4);
+    const auto captureDate = QDateTime::fromMSecsSinceEpoch(1721289600000LL, QTimeZone::utc()).toLocalTime().date();
+    QVERIFY(layer.setFilters(captureDate, captureDate, false));
+    QCOMPARE(layer.features().sequences.size(), 2);
+    QVERIFY(layer.setFilters(captureDate, captureDate, true));
     QCOMPARE(layer.features().sequences.size(), 1);
+    QVERIFY(layer.setFilters({}, {}, true));
+    QCOMPARE(layer.features().sequences.size(), 2);
+    QVERIFY(layer.setFilters(captureDate.addDays(10), {}, false));
+    QVERIFY(layer.features().sequences.isEmpty());
+    QVERIFY(layer.setFilters({}, {}, false));
+    QCOMPARE(layer.features().sequences.size(), 4);
 
     layer.setViewport(bounds, 17);
     QTRY_COMPARE(server.requests.size(), 2);

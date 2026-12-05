@@ -27,6 +27,7 @@ struct Sequence
     QDate capturedOn;
     QString accountId;
     QDateTime capturedAt;
+    std::optional<bool> panorama;
 };
 
 struct Tile

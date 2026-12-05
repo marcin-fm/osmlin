@@ -780,6 +780,11 @@ void StreetImageryLayer::collectFeatures()
                     || (m_filters.through.isValid() && (!sequenceDate.isValid() || sequenceDate > m_filters.through))
                     || m_filters.panoramaOnly))
                 continue;
+            if (m_provider == MapillaryProvider
+                && ((m_filters.from.isValid() && (!sequenceDate.isValid() || sequenceDate < m_filters.from))
+                    || (m_filters.through.isValid() && (!sequenceDate.isValid() || sequenceDate > m_filters.through))
+                    || (m_filters.panoramaOnly && !sequence.panorama.value_or(false))))
+                continue;
             if (sequence.path.size() > MaxVisibleSequencePoints - sequencePoints)
                 break;
             visible.sequences.append(sequence);
