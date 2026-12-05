@@ -1966,6 +1966,17 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     batchFlick->setProperty("contentY", batchFlick->property("contentHeight").toReal() - batchFlick->height());
     QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
     saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
+    const auto settings = directory.filePath(QStringLiteral("tracks/selection.ini"));
+    QVERIFY(!QFile::exists(settings));
+    QVERIFY(QDir().mkdir(settings));
+    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    auto *appearanceError = item("batchTrackAppearanceError");
+    QTRY_VERIFY(appearanceError && appearanceError->isVisible());
+    auto *accessibleAppearanceError = QAccessible::queryAccessibleInterface(appearanceError);
+    QVERIFY(accessibleAppearanceError);
+    QCOMPARE(accessibleAppearanceError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleAppearanceError->text(QAccessible::Name), tracks.error());
+    QVERIFY(QDir().rmdir(settings));
     tap(sceneCenter(item("applyBatchTrackAppearance")));
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("width").toString(),
                  QStringLiteral("bold"));
