@@ -1464,6 +1464,18 @@ void MapViewTest::managesTrackFoldersWithTouch()
     QVERIFY(tracks.folders().contains(QStringLiteral("Journeys")));
     QVERIFY2(chooseFolderAction("deleteTrackFolderAction"), "deleteTrackFolderAction");
     QTRY_VERIFY(item("confirmTrackFolderDelete") && item("confirmTrackFolderDelete")->isVisible());
+    const auto folderPath = directory.filePath(QStringLiteral("tracks/Journeys"));
+    const auto parkedPath = directory.filePath(QStringLiteral("tracks/Journeys.parked"));
+    QVERIFY(QDir().rename(folderPath, parkedPath));
+    tap("confirmTrackFolderDelete");
+    auto *deleteError = item("deleteTrackFolderError");
+    QTRY_VERIFY(deleteError && deleteError->isVisible());
+    auto *accessibleDeleteError = QAccessible::queryAccessibleInterface(deleteError);
+    QVERIFY(accessibleDeleteError);
+    QCOMPARE(accessibleDeleteError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleDeleteError->text(QAccessible::Name), tracks.error());
+    QVERIFY(tracks.folders().contains(QStringLiteral("Journeys")));
+    QVERIFY(QDir().rename(parkedPath, folderPath));
     tap("confirmTrackFolderDelete");
     QTRY_VERIFY(tracks.folders().isEmpty());
     QTRY_COMPARE(item("tracksPage")->property("folder").toString(), QString());

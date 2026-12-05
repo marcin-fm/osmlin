@@ -103,6 +103,7 @@ QQC.Dialog {
                     objectName: "imageryPreviousMonth"
                     text: "‹"
                     Accessible.name: qsTr("Previous month")
+                    enabled: datePicker.shownYear > 1 || datePicker.shownMonth > 0
                     onClicked: {
                         const d = datePicker.monthDate(datePicker.shownYear, datePicker.shownMonth - 1)
                         datePicker.shownYear = d.getFullYear()
@@ -119,6 +120,7 @@ QQC.Dialog {
                     objectName: "imageryNextMonth"
                     text: "›"
                     Accessible.name: qsTr("Next month")
+                    enabled: datePicker.shownYear < 9999 || datePicker.shownMonth < 11
                     onClicked: {
                         const d = datePicker.monthDate(datePicker.shownYear, datePicker.shownMonth + 1)
                         datePicker.shownYear = d.getFullYear()

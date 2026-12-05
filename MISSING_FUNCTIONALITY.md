@@ -365,6 +365,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Explain when a Panoramax contributor search exceeds the supported query length.
     - [x] Provide date pickers for imagery filters.
     - [x] Preserve early calendar years when navigating imagery filter date pickers.
+    - [x] Keep imagery date-picker navigation within supported calendar years.
     - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
     - [x] Apply Mapillary picture date filters in the local time zone.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
@@ -440,6 +441,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Expose favorite-marker group persistence errors as named screen-reader alerts.
     - [x] Expose track deletion errors as named screen-reader alerts.
     - [x] Expose track move errors as named screen-reader alerts.
+    - [x] Expose track-folder deletion errors as named screen-reader alerts.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.
