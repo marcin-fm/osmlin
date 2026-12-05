@@ -848,10 +848,13 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
             }
             Kirigami.InlineMessage {
+                objectName: "deleteTrackError"
                 Layout.fillWidth: true
                 visible: text.length > 0
                 type: Kirigami.MessageType.Error
                 text: page.tracks.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "confirmTrackDelete"

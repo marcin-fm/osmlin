@@ -1570,6 +1570,17 @@ void MapViewTest::showsImportedTrack()
     QVERIFY(removeButton);
     QTRY_VERIFY(removeButton->isVisible());
     QCOMPARE(tracks.rowCount(), 1);
+    const auto parkedPath = movedPath + QStringLiteral(".parked");
+    QVERIFY(QFile::rename(movedPath, parkedPath));
+    tap(sceneCenter(removeButton));
+    auto *deleteError = sceneItem(window->contentItem(), QStringLiteral("deleteTrackError"));
+    QTRY_VERIFY(deleteError && deleteError->isVisible());
+    auto *accessibleDeleteError = QAccessible::queryAccessibleInterface(deleteError);
+    QVERIFY(accessibleDeleteError);
+    QCOMPARE(accessibleDeleteError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleDeleteError->text(QAccessible::Name), tracks.error());
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(QFile::rename(parkedPath, movedPath));
     tap(sceneCenter(removeButton));
     QTRY_COMPARE(tracks.rowCount(), 0);
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
