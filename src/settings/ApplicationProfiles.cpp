@@ -449,7 +449,8 @@ const Widget *findWidget(const QString &id)
 
 bool supportsPlacement(const Widget *widget)
 {
-    return widget && (QLatin1String(widget->panel) == QLatin1String("device")
+    return widget && (QLatin1String(widget->id) == QLatin1String("trueBearing")
+                      || QLatin1String(widget->panel) == QLatin1String("device")
                       || QLatin1String(widget->panel) == QLatin1String("development"));
 }
 
