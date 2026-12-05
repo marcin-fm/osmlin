@@ -242,11 +242,11 @@ Kirigami.ScrollablePage {
         }
         contentItem: ColumnLayout {
             QQC.Label { text: qsTr("Move waypoints to group") }
-            QQC.TextField { id: groupName; objectName: "waypointGroupName"; Layout.fillWidth: true }
+            QQC.TextField { id: groupName; objectName: "waypointGroupName"; Layout.fillWidth: true; Accessible.name: qsTr("Waypoint group name") }
             QQC.Label { text: qsTr("Appearance (leave blank to keep)") }
-            QQC.TextField { id: groupColor; objectName: "waypointGroupColor"; Layout.fillWidth: true; placeholderText: qsTr("Color, e.g. #e6a530") }
-            QQC.TextField { id: groupIcon; objectName: "waypointGroupIcon"; Layout.fillWidth: true; placeholderText: qsTr("Icon") }
-            QQC.TextField { id: groupBackground; objectName: "waypointGroupBackground"; Layout.fillWidth: true; placeholderText: qsTr("Background") }
+            QQC.TextField { id: groupColor; objectName: "waypointGroupColor"; Layout.fillWidth: true; placeholderText: qsTr("Color, e.g. #e6a530"); Accessible.name: qsTr("Waypoint color, leave blank to keep") }
+            QQC.TextField { id: groupIcon; objectName: "waypointGroupIcon"; Layout.fillWidth: true; placeholderText: qsTr("Icon"); Accessible.name: qsTr("Waypoint icon, leave blank to keep") }
+            QQC.TextField { id: groupBackground; objectName: "waypointGroupBackground"; Layout.fillWidth: true; placeholderText: qsTr("Background"); Accessible.name: qsTr("Waypoint background, leave blank to keep") }
             QQC.CheckBox {
                 id: updateGroupPoints
                 objectName: "updateWaypointGroupPoints"

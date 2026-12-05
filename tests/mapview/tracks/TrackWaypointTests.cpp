@@ -468,6 +468,18 @@ void MapViewTest::editsWaypointGroupWithTouch()
     QTRY_VERIFY(tracks.visibleWaypointPins().isEmpty());
     tap(item("editWaypointGroup"));
     QTRY_VERIFY(item("waypointGroupName") && item("waypointGroupName")->isVisible());
+    for (const auto &[name, expected] : {
+             std::pair{"waypointGroupName", "Waypoint group name"},
+             std::pair{"waypointGroupColor", "Waypoint color, leave blank to keep"},
+             std::pair{"waypointGroupIcon", "Waypoint icon, leave blank to keep"},
+             std::pair{"waypointGroupBackground", "Waypoint background, leave blank to keep"}}) {
+        auto *control = item(name);
+        QVERIFY2(control, name);
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(expected));
+        QCOMPARE(accessible->role(), QAccessible::EditableText);
+    }
     tap(item("waypointGroupName"));
     QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
     for (const char key : QByteArray("hike")) QTest::keyClick(window, key);
