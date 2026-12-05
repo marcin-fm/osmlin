@@ -23,6 +23,8 @@ private slots:
     void destinationDisappearsDuringCopy();
     void interruptedProcessCanRetry();
     void migrationWorker();
+    void migratedStorageReconnectsAcrossProcesses();
+    void reconnectWorker();
 };
 
 static void put(const QString &path, const QByteArray &data)
@@ -328,6 +330,65 @@ void StorageLocationTest::interruptedProcessCanRetry()
     QVERIFY(QFile::exists(root.path() + "/data/item"));
     QVERIFY(retry.migrate());
     QCOMPARE(QFileInfo(retry.dataPath() + "/item").size(), qint64(8 * 1024 * 1024));
+}
+
+void StorageLocationTest::reconnectWorker()
+{
+    const auto root = qEnvironmentVariable("OSMLIN_STORAGE_RECONNECT_ROOT");
+    if (root.isEmpty())
+        return;
+    const auto selected = qEnvironmentVariable("OSMLIN_STORAGE_RECONNECT_PATH");
+    const bool present = qEnvironmentVariable("OSMLIN_STORAGE_RECONNECT_PRESENT") == QStringLiteral("1");
+    QSettings settings(root + "/settings.ini", QSettings::IniFormat);
+    StorageLocation location(settings, root + "/data");
+    QCOMPARE(location.dataPath(), selected);
+    QCOMPARE(location.available(), present);
+    QCOMPARE(location.dataPath(), selected);
+    QVERIFY(!location.pending());
+    if (present) {
+        QFile item(selected + "/item");
+        QVERIFY(item.open(QIODevice::ReadOnly));
+        QCOMPARE(item.readAll(), QByteArray("saved map data"));
+    } else {
+        QVERIFY(!QFileInfo::exists(selected));
+        QVERIFY(!QFileInfo::exists(root + "/destination"));
+    }
+}
+
+void StorageLocationTest::migratedStorageReconnectsAcrossProcesses()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.path() + "/data/item", "saved map data");
+    QSettings settings(root.path() + "/settings.ini", QSettings::IniFormat);
+    StorageLocation location(settings, root.path() + "/data");
+    QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
+    QVERIFY2(location.migrate(), qPrintable(location.error()));
+    const auto selected = location.dataPath();
+    QVERIFY(QFileInfo::exists(selected + "/item"));
+
+    const auto runWorker = [&](bool present) {
+        QProcess child;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("OSMLIN_STORAGE_RECONNECT_ROOT"), root.path());
+        env.insert(QStringLiteral("OSMLIN_STORAGE_RECONNECT_PATH"), selected);
+        env.insert(QStringLiteral("OSMLIN_STORAGE_RECONNECT_PRESENT"), present ? "1" : "0");
+        child.setProcessEnvironment(env);
+        child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("reconnectWorker")});
+        QVERIFY(child.waitForStarted());
+        QVERIFY(child.waitForFinished(10000));
+        QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+        QVERIFY2(child.exitCode() == 0, child.readAllStandardOutput().constData());
+    };
+
+    QVERIFY(QDir(root.path()).rename("destination", "disconnected"));
+    runWorker(false);
+    QVERIFY(!QFileInfo::exists(root.path() + "/destination"));
+    QVERIFY(QDir(root.path()).rename("disconnected", "destination"));
+    runWorker(true);
+    QVERIFY(QFileInfo::exists(root.path() + "/data/item"));
 }
 
 QTEST_GUILESS_MAIN(StorageLocationTest)
