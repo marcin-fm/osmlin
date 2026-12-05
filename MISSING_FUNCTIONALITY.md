@@ -428,6 +428,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show the recording date, file format, and formatted size in the note viewer.
     - [x] Show video resolution and duration before playback.
     - [x] Show attached favorites in the note viewer and locate them on the map.
+    - [x] Open a media note's location on the map from its details row.
     - [x] Detach a note from a favorite after confirmation while keeping the media file.
     - [x] Rename a note and update its favorite attachments.
     - [x] Delete a note and remove its favorite attachments after confirmation.

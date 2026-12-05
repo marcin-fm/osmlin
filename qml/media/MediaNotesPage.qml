@@ -446,11 +446,13 @@ Kirigami.ScrollablePage {
                 text: page.note ? qsTr("%1 · %2").arg(page.note.format || page.note.type)
                     .arg(Qt.locale().formattedDataSize(page.note.size)) : ""
             }
-            QQC.Label {
+            QQC.Button {
+                objectName: "mediaNoteLocation"
                 Layout.fillWidth: true
                 visible: page.note?.hasLocation ?? false
                 text: visible ? qsTr("Latitude: %1, Longitude: %2")
                     .arg(page.note.location.y.toFixed(5)).arg(page.note.location.x.toFixed(5)) : ""
+                onClicked: page.mapRequested(page.note.location)
             }
             Item {
                 id: photoViewport
@@ -771,6 +773,7 @@ Kirigami.ScrollablePage {
                 onToggled: page.mediaNotes.gridView = checked
             }
             Flow {
+                objectName: "mediaSelectionActions"
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
                 QQC.Button {
