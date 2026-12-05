@@ -390,6 +390,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Prevent imagery date-picker selection outside supported calendar years.
     - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
     - [x] Apply Mapillary picture date filters in the local time zone.
+    - [x] Decode numeric Panoramax picture capture times in milliseconds.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
     - [x] Show available audio and video duration first in list rows when sorting by duration.

@@ -21,6 +21,7 @@
 #include <QTest>
 #include <QUrlQuery>
 #include <ctime>
+#include <limits>
 
 using namespace MapViewTestSupport;
 
@@ -427,6 +428,33 @@ void MapViewTest::decodesPanoramaxTiles()
     QCOMPARE(decoded->sequences.back().path.size(), 2);
     QCOMPARE(decoded->sequences.back().capturedOn, QDate(2024, 7, 18));
     QCOMPARE(decoded->sequences.back().accountId, QStringLiteral("sample-account"));
+
+    for (const int fixture : {0, 1, 2, 3, 4, 5, 6, 7}) {
+        OsmAnd::VectorTile::Tile source;
+        QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
+        auto *pictures = source.mutable_layers(0);
+        auto *value = pictures->mutable_values(1);
+        value->Clear();
+        switch (fixture) {
+        case 0: value->set_int_value(0); break;
+        case 1: value->set_sint_value(-86400000); break;
+        case 2: value->set_uint_value(1721289600000ULL); break;
+        case 3: value->set_double_value(1721289600000.0); break;
+        case 4: value->set_uint_value(std::numeric_limits<quint64>::max()); break;
+        case 5: value->set_double_value(std::numeric_limits<double>::infinity()); break;
+        case 6: value->set_double_value(1.5); break;
+        case 7: value->set_bool_value(true); break;
+        }
+        const auto modified = QByteArray::fromStdString(source.SerializeAsString());
+        const auto result = Panoramax::decodeTile(modified, 17, 65536, 65536);
+        QVERIFY(result && result->pictures.size() == 1);
+        const auto time = result->pictures.front().capturedAt;
+        QCOMPARE(time.isValid(), fixture < 4);
+        if (fixture < 4) {
+            const qint64 expected[] = {0, -86400000, 1721289600000LL, 1721289600000LL};
+            QCOMPARE(time.toMSecsSinceEpoch(), expected[fixture]);
+        }
+    }
 
     const auto overview = Panoramax::decodeTile(bytes, 15, 16384, 16384);
     QVERIFY(overview && overview->pictures.isEmpty());

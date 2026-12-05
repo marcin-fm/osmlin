@@ -123,9 +123,25 @@ QList<QList<QGeoCoordinate>> geometry(const Tile_Feature &feature, bool points,
     return paths;
 }
 
-QDateTime captureTime(QString text)
+QDateTime captureTime(const QVariant &value)
 {
-    text = text.trimmed();
+    const auto type = value.metaType().id();
+    if (type == QMetaType::LongLong)
+        return QDateTime::fromMSecsSinceEpoch(value.toLongLong(), QTimeZone::utc());
+    if (type == QMetaType::ULongLong) {
+        const auto millis = value.toULongLong();
+        return millis <= quint64(std::numeric_limits<qint64>::max())
+            ? QDateTime::fromMSecsSinceEpoch(qint64(millis), QTimeZone::utc()) : QDateTime{};
+    }
+    if (type == QMetaType::Double) {
+        const double millis = value.toDouble();
+        if (std::isfinite(millis) && std::trunc(millis) == millis && millis >= -0x1p63 && millis < 0x1p63)
+            return QDateTime::fromMSecsSinceEpoch(qint64(millis), QTimeZone::utc());
+        return {};
+    }
+    if (type != QMetaType::QString)
+        return {};
+    const QString text = value.toString().trimmed();
     if (text.size() == 10)
         return QDateTime(QDate::fromString(text, Qt::ISODate), QTime(0, 0), QTimeZone::utc());
 
@@ -181,7 +197,7 @@ std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, in
                 const double heading = tags.value(QStringLiteral("heading")).toDouble(&hasHeading);
                 if (hasHeading && std::isfinite(heading))
                     picture.heading = heading;
-                picture.capturedAt = captureTime(tags.value(QStringLiteral("ts")).toString());
+                picture.capturedAt = captureTime(tags.value(QStringLiteral("ts")));
                 picture.sequenceId = tags.value(QStringLiteral("first_sequence")).toString();
                 picture.accountId = tags.value(QStringLiteral("account_id")).toString();
                 picture.panorama = tags.value(QStringLiteral("type")).toString().compare(
