@@ -17,6 +17,13 @@ Kirigami.ScrollablePage {
     property var favorites
     property string noteId: ""
     property bool selecting: false
+    onSelectingChanged: {
+        if (selecting)
+            mediaNotes.beginSelection(page)
+        else
+            mediaNotes.endSelection(page)
+    }
+    Component.onDestruction: mediaNotes.endSelection(page)
     property var selectedIds: []
     property var selectionNotes: []
     readonly property var libraryNotes: selecting ? selectionNotes : mediaNotes.notes
@@ -227,7 +234,7 @@ Kirigami.ScrollablePage {
                     const errors = []
                     const deleted = []
                     for (const id of page.selectedIds) {
-                        if (!page.mediaNotes.removeNote(id)) {
+                        if (!page.mediaNotes.removeNote(id, page)) {
                             failed.push(id)
                             errors.push(qsTr("%1: %2").arg(id).arg(page.mediaNotes.error))
                         } else

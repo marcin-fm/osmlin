@@ -622,19 +622,52 @@ QString MediaNotes::renameNote(const QString &id, const QString &description)
     return newId;
 }
 
-bool MediaNotes::removeNote(const QString &id)
+void MediaNotes::beginSelection(QObject *owner)
 {
-    const auto path = notePath(id);
-    if (path.isEmpty())
-        return false;
+    if (!owner)
+        return;
+    if (!m_selectionNoteIds.contains(owner))
+        connect(owner, &QObject::destroyed, this, [this, owner] { m_selectionNoteIds.remove(owner); });
+    auto &ids = m_selectionNoteIds[owner];
+    ids.clear();
+    for (const auto &note : std::as_const(m_notes))
+        ids.insert(note.id);
+}
+
+void MediaNotes::endSelection(QObject *owner)
+{
+    auto it = m_selectionNoteIds.find(owner);
+    if (it != m_selectionNoteIds.end())
+        it->clear();
+}
+
+bool MediaNotes::removeNote(const QString &id, QObject *selectionOwner)
+{
+    // A selected item can outlive a refresh after its file was removed externally.
+    // Restrict missing-file cleanup to the active selection snapshot.
+    if (!QFileInfo(m_directory).isDir() || !prepareDirectory())
+        return fail(tr("The media notes storage is unavailable. Reconnect it and try again."));
+    if (id.isEmpty() || QFileInfo(id).fileName() != id)
+        return fail(tr("This media note is no longer available."));
+    const bool current = !details(id).isEmpty();
+    if (!current && !m_selectionNoteIds.value(selectionOwner).contains(id))
+        return fail(tr("This media note is no longer available."));
+    const QFileInfo file(QDir(m_directory).filePath(id));
+    if (file.isSymLink() || (file.exists() && (!current
+                                               || !file.isFile() || !file.isReadable() || file.size() <= 0)))
+        return fail(tr("This media note is no longer available."));
+    const bool missing = !file.exists();
+    const auto path = file.absoluteFilePath();
     const QUrl href(QStringLiteral("osmand://media/") + id);
     const bool attached = m_favorites && m_favorites->hasMediaLink(href);
     // Save the links first so a failed save never leaves a reference to a deleted file.
     if (attached && !m_favorites->replaceMediaLink(href, {}, {}))
         return fail(m_favorites->error());
-    if (!QFile::remove(path))
+    if (!missing && !QFile::remove(path))
         return fail(attached ? tr("Favorite attachments were removed, but the media file could not be deleted.")
                              : tr("Could not delete the media note."));
+    if (selectionOwner && m_selectionNoteIds.contains(selectionOwner))
+        m_selectionNoteIds[selectionOwner].remove(id);
     setError({});
     refresh();
     return true;

@@ -292,6 +292,47 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
     QVERIFY(notes.details(renamed).isEmpty());
 
+    const auto stale = QStringLiteral("Stale.jpg");
+    const auto stalePath = QDir(library).filePath(stale);
+    QVERIFY(writeFixture(stalePath, "photo"));
+    notes.refresh();
+    QVERIFY(notes.attachToFavorite(stale, 0, favorites.favoriteDetails(0)));
+    const QUrl staleHref(QStringLiteral("osmand://media/") + stale);
+    QObject selection;
+    QObject otherSelection;
+    notes.beginSelection(&selection);
+    notes.beginSelection(&otherSelection);
+    QVERIFY(QFile::remove(stalePath));
+    QVERIFY(!notes.localUrl(stale).isValid()); // Refresh drops the missing note.
+    QVERIFY(QFile::rename(favoritesPath, savedFavorites));
+    QVERIFY(QDir().mkdir(favoritesPath));
+    QVERIFY(!notes.removeNote(stale, &selection));
+    QVERIFY(favorites.hasMediaLink(staleHref));
+    QVERIFY(QDir().rmdir(favoritesPath));
+    QVERIFY(QFile::rename(savedFavorites, favoritesPath));
+    QVERIFY(QFile::link(copy, stalePath));
+    QVERIFY(!notes.removeNote(stale, &selection)); // A symlink is not a missing file.
+    QVERIFY(favorites.hasMediaLink(staleHref));
+    QVERIFY(QFile::remove(stalePath));
+    QVERIFY(!notes.removeNote(QStringLiteral("../Stale.jpg")));
+    notes.endSelection(&otherSelection);
+    QVERIFY(notes.removeNote(stale, &selection));
+    QVERIFY(!Favorites(favoritesPath).hasMediaLink(staleHref));
+    QVERIFY(!notes.removeNote(stale));
+    notes.endSelection(&selection);
+    const auto expired = QStringLiteral("Expired.jpg");
+    const auto expiredPath = QDir(library).filePath(expired);
+    QVERIFY(writeFixture(expiredPath, "photo"));
+    notes.refresh();
+    QVERIFY(notes.attachToFavorite(expired, 0, favorites.favoriteDetails(0)));
+    const QUrl expiredHref(QStringLiteral("osmand://media/") + expired);
+    notes.beginSelection(&selection);
+    QVERIFY(QFile::remove(expiredPath));
+    notes.refresh();
+    notes.endSelection(&selection);
+    QVERIFY(!notes.removeNote(expired, &selection));
+    QVERIFY(favorites.hasMediaLink(expiredHref));
+
     const auto importWave = [&](const QString &name, int milliseconds) {
         QByteArray wave;
         const quint32 dataSize = 16 * milliseconds;
@@ -379,7 +420,11 @@ void MapViewTest::migratesMediaLibrary()
         QVERIFY(!QFileInfo::exists(moved + QStringLiteral("/new.jpg")));
         QVERIFY(notes.localUrl(id).isEmpty());
         QVERIFY(QFile::remove(moved + QLatin1Char('/') + id));
+        QVERIFY(!notes.removeNote(id));
+        QVERIFY(favorites.hasMediaLink(href));
         QVERIFY(QDir().rmdir(moved));
+        QVERIFY(!notes.removeNote(id));
+        QVERIFY(favorites.hasMediaLink(href));
         QVERIFY(!notes.importFile(QUrl::fromLocalFile(source)));
         QVERIFY(!QFileInfo::exists(moved));
         QVERIFY(QDir().mkpath(moved));
@@ -1243,20 +1288,11 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
     tap("confirmDeleteMediaSelection");
     QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("B.jpg"))));
-    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
-    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("A.jpg")));
-    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
-    QTest::qWait(1000); // Let the inline message's reveal animation finish.
-    saveScreenshot(window, QStringLiteral("phone-media-partial-delete.png"));
+    QTRY_VERIFY(!favorites.hasMediaLink(QUrl(QStringLiteral("osmand://media/A.jpg"))));
+    QTRY_VERIFY(!item("deleteMediaSelection") || !item("deleteMediaSelection")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-media-stale-delete.png"));
     auto *back = window->findChild<QObject *>(QStringLiteral("mediaNotesBackAction"));
     QVERIFY(back);
-    QCOMPARE(back->property("text").toString(), QStringLiteral("Cancel selection"));
-    // The kiosk capture is 720x1280 at scale 1.5: the toolbar action
-    // spans approximately x=470..620, y=0..70 physical pixels.
-    const QPoint toolbarPoint(window->width() * 3 / 4, 24);
-    QTest::touchEvent(window, touch).press(0, toolbarPoint, window);
-    QTest::touchEvent(window, touch).release(0, toolbarPoint, window);
-    QTRY_VERIFY(!item("deleteMediaSelection") || !item("deleteMediaSelection")->isVisible());
     QCOMPARE(back->property("text").toString(), QStringLiteral("Back to map"));
     QVERIFY(item("selectMediaNotes") && item("selectMediaNotes")->isVisible());
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
@@ -1264,6 +1300,43 @@ void MapViewTest::reportsPartialMediaDeletionWithTouch()
     QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("C.jpg"));
     QCOMPARE(item("mediaNote-0")->property("text").toString(), QStringLiteral("C"));
     saveScreenshot(window, QStringLiteral("phone-media-selection-back.png"));
+
+    const auto fourth = directory.filePath(QStringLiteral("D.jpg"));
+    QVERIFY(writeFixture(fourth, "photo"));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(fourth)));
+    QVERIFY(notes.attachToFavorite(QStringLiteral("C.jpg"), 0, favorites.favoriteDetails(0)));
+    const auto favoritesPath = directory.filePath(QStringLiteral("favorites.gpx"));
+    const auto savedFavorites = directory.filePath(QStringLiteral("favorites-saved.gpx"));
+    QVERIFY(QFile::rename(favoritesPath, savedFavorites));
+    QVERIFY(QDir().mkdir(favoritesPath));
+    tap("selectMediaNotes");
+    QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
+    QTest::qWait(100); // Allow the newly visible selection actions to finish layout.
+    auto *page = item("mediaNotesPage");
+    QVERIFY(page);
+    QCOMPARE(page->property("selectedIds").toList().size(), 0);
+    QSignalSpy secondSelectAllClicked(item("selectAllMediaNotes"), SIGNAL(clicked()));
+    saveScreenshot(window, QStringLiteral("phone-media-second-selection-before.png"));
+    tap("selectAllMediaNotes");
+    QTRY_COMPARE(secondSelectAllClicked.size(), 1);
+    QTRY_COMPARE(page->property("selectedIds").toList().size(), 2);
+    QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
+    tap("deleteMediaSelection");
+    QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
+    tap("confirmDeleteMediaSelection");
+    QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("D.jpg"))));
+    QVERIFY(QFileInfo::exists(QDir(library).filePath(QStringLiteral("C.jpg"))));
+    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
+    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("C.jpg")));
+    QVERIFY(favorites.hasMediaLink(QUrl(QStringLiteral("osmand://media/C.jpg"))));
+    saveScreenshot(window, QStringLiteral("phone-media-partial-delete-failure.png"));
+    QVERIFY(QDir().rmdir(favoritesPath));
+    QVERIFY(QFile::rename(savedFavorites, favoritesPath));
+    tap("deleteMediaSelection");
+    QTRY_VERIFY(item("confirmDeleteMediaSelection") && item("confirmDeleteMediaSelection")->isVisible());
+    tap("confirmDeleteMediaSelection");
+    QTRY_VERIFY(!QFileInfo::exists(QDir(library).filePath(QStringLiteral("C.jpg"))));
+    QVERIFY(!Favorites(favoritesPath).hasMediaLink(QUrl(QStringLiteral("osmand://media/C.jpg"))));
 }
 
 void MapViewTest::opensMediaNotePinWithTouch()
