@@ -238,15 +238,17 @@ bool MeasureRoute::hasRoutedLegs() const
     return false;
 }
 
+const RouteProvider::Route *MeasureRoute::matchedSegment(qsizetype index, bool includePreview) const
+{
+    if (includePreview && index < m_preview.size() && m_preview.at(index).geometry)
+        return &m_preview.at(index);
+    if (index < m_state.matchedSegments.size() && m_state.matchedSegments.at(index).geometry)
+        return &m_state.matchedSegments.at(index);
+    return nullptr;
+}
+
 QList<QList<QPointF>> MeasureRoute::geometry() const
 {
-    const auto &matched = m_preview.isEmpty() ? m_state.matchedSegments : m_preview;
-    if (!matched.isEmpty()) {
-        QList<QList<QPointF>> result;
-        for (const auto &segment : matched)
-            result.append(segment.points);
-        return result;
-    }
     QList<QList<QPointF>> paths;
     for (qsizetype i = 0; i < m_state.points.size(); ++i) {
         const auto &point = m_state.points.at(i);
@@ -269,8 +271,12 @@ QList<QList<QPointF>> MeasureRoute::geometry() const
             path.append(point.location);
         }
     }
-    for (qsizetype i = 0; i < paths.size() && i < m_state.savedSegments.size(); ++i) {
-        const auto &saved = m_state.savedSegments.at(i);
+    for (qsizetype i = 0; i < paths.size(); ++i) {
+        if (const auto *matched = matchedSegment(i, true)) {
+            paths[i] = matched->points;
+            continue;
+        }
+        const auto saved = m_state.savedSegments.value(i);
         if (!saved)
             continue;
         paths[i].clear();
@@ -306,7 +312,7 @@ void MeasureRoute::scheduleRoutes()
         if (i > 0 && m_state.points.at(i).startsSegment)
             ++segmentIndex;
         if ((segmentIndex < m_state.savedSegments.size() && m_state.savedSegments.at(segmentIndex))
-            || segmentIndex < m_state.matchedSegments.size())
+            || matchedSegment(segmentIndex, false))
             continue;
         const auto leg = legAt(i);
         if (leg.profile.isEmpty() || leg.start == leg.end)
@@ -650,12 +656,11 @@ std::shared_ptr<Gpx> MeasureRoute::toGpx() const
             first = end;
             continue;
         }
-        const bool matched = segmentIndex < m_state.matchedSegments.size()
-            && m_state.matchedSegments.at(segmentIndex).geometry;
+        const auto *matched = matchedSegment(segmentIndex, false);
         if (matched) {
             points = {points.first(), points.last()};
-            profiles = {m_state.profile, m_state.profile};
-            legs = {m_state.matchedSegments.at(segmentIndex)};
+            profiles = {profiles.first(), profiles.last()};
+            legs = {*matched};
         }
         const auto output = (roadGeometry || matched) ? RouteProvider::exportMeasurement(points, profiles, legs) : nullptr;
         const auto segment = output ? output->tracks.first()->segments.first().shared_ptr()
@@ -692,7 +697,7 @@ std::shared_ptr<Gpx> MeasureRoute::toGpx() const
                 continue;
             }
             if (matched) {
-                const auto &indices = m_state.matchedSegments.at(segmentIndex).approximationIndices;
+                const auto &indices = matched->approximationIndices;
                 if (indices.size() != end - first || indices.at(i - first) >= segment->points.size())
                     return {};
                 waypoint->removeExtension(QStringLiteral("profile"));
@@ -703,7 +708,7 @@ std::shared_ptr<Gpx> MeasureRoute::toGpx() const
                 waypoint->addExtension(index);
                 auto profile = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
                 profile->name = QStringLiteral("profile");
-                profile->value = m_state.profile;
+                profile->value = point.profile;
                 waypoint->addExtension(profile);
                 controls->points.append(waypoint);
                 continue;
@@ -725,45 +730,31 @@ std::shared_ptr<Gpx> MeasureRoute::toGpx() const
 
 double MeasureRoute::distanceMeters() const
 {
-    const auto &matched = m_preview.isEmpty() ? m_state.matchedSegments : m_preview;
-    if (!matched.isEmpty()) {
-        double total = 0;
-        for (const auto &segment : matched)
-            total += segment.distance;
-        return total;
-    }
     double distance = 0;
-    if (!m_state.savedSegments.isEmpty()) {
-        const auto paths = geometry();
-        qsizetype segment = 0;
-        for (qsizetype i = 0; i < m_state.points.size();) {
-            qsizetype end = i + 1;
-            while (end < m_state.points.size() && !m_state.points.at(end).startsSegment)
-                ++end;
-            if (segment < m_state.savedSegments.size() && m_state.savedSegments.at(segment)) {
-                const auto &path = paths.at(segment);
-                for (qsizetype j = 1; j < path.size(); ++j)
-                    distance += coordinate(path.at(j - 1)).distanceTo(coordinate(path.at(j)));
-            } else {
-                for (qsizetype j = i + 1; j < end; ++j) {
-                    const auto leg = legAt(j - 1);
-                    const auto route = m_routes.constFind(leg);
-                    distance += route != m_routes.cend() && route->error.isEmpty()
-                        ? route->distance : coordinate(leg.start).distanceTo(coordinate(leg.end));
-                }
+    qsizetype segment = 0;
+    for (qsizetype first = 0; first < m_state.points.size(); ++segment) {
+        qsizetype end = first + 1;
+        while (end < m_state.points.size() && !m_state.points.at(end).startsSegment)
+            ++end;
+        if (const auto *matched = matchedSegment(segment, true)) {
+            distance += matched->distance;
+        } else if (const auto saved = m_state.savedSegments.value(segment)) {
+            const auto &points = saved->segment->points;
+            for (qsizetype i = 1; i < points.size(); ++i) {
+                const auto &from = points.at(i - 1)->position;
+                const auto &to = points.at(i)->position;
+                distance += QGeoCoordinate(from.latitude, from.longitude)
+                    .distanceTo(QGeoCoordinate(to.latitude, to.longitude));
             }
-            i = end;
-            ++segment;
+        } else {
+            for (qsizetype i = first + 1; i < end; ++i) {
+                const auto leg = legAt(i - 1);
+                const auto route = m_routes.constFind(leg);
+                distance += route != m_routes.cend() && route->error.isEmpty()
+                    ? route->distance : coordinate(leg.start).distanceTo(coordinate(leg.end));
+            }
         }
-        return distance;
-    }
-    for (qsizetype i = 1; i < m_state.points.size(); ++i) {
-        if (m_state.points.at(i).startsSegment)
-            continue;
-        const auto leg = legAt(i - 1);
-        const auto route = m_routes.constFind(leg);
-        distance += route != m_routes.cend() && route->error.isEmpty()
-            ? route->distance : coordinate(leg.start).distanceTo(coordinate(leg.end));
+        first = end;
     }
     return distance;
 }
@@ -1103,6 +1094,8 @@ bool MeasureRoute::previewApproximation(const QString &profile, double distance)
     m_approximationWorker.setFuture(QtConcurrent::run([paths, maps = m_maps, profile, distance, options, revision, progress = m_approximationProgress] {
         ApproximationResult result;
         result.revision = revision;
+        QString unmatchedError;
+        bool hasMatch = false;
         for (qsizetype i = 0; i < paths.size(); ++i) {
             const auto &path = paths.at(i);
             if (progress->cancelled.load())
@@ -1111,18 +1104,26 @@ bool MeasureRoute::previewApproximation(const QString &profile, double distance)
             progress->segmentScale.store(1.0f / float(paths.size()));
             progress->fraction.store(float(i) / float(paths.size()));
             if (path.size() == 1) {
-                RouteProvider::Route unchanged;
-                unchanged.points = path;
-                result.segments.append(unchanged);
+                result.segments.append(RouteProvider::Route{});
                 continue;
             }
             auto route = RouteProvider::approximateTrack(maps, path, profile, distance, options, progress);
+            if (route.approximationUnmatched) {
+                unmatchedError = route.error;
+                result.segments.append(RouteProvider::Route{});
+                continue;
+            }
             if (!route.error.isEmpty()) {
                 result.error = route.error;
                 result.segments.clear();
                 return result;
             }
+            hasMatch = true;
             result.segments.append(std::move(route));
+        }
+        if (!hasMatch) {
+            result.error = unmatchedError;
+            result.segments.clear();
         }
         progress->fraction.store(1);
         return result;
@@ -1147,15 +1148,24 @@ bool MeasureRoute::applyApproximation()
         return false;
     m_undo.append(m_state);
     m_redo.clear();
-    m_state.matchedSegments = std::move(m_preview);
-    m_state.savedSegments.clear();
+    m_state.matchedSegments.resize(m_preview.size());
+    qsizetype segment = 0;
+    for (qsizetype first = 0; first < m_state.points.size(); ++segment) {
+        qsizetype end = first + 1;
+        while (end < m_state.points.size() && !m_state.points.at(end).startsSegment)
+            ++end;
+        if (m_preview.at(segment).geometry) {
+            m_state.matchedSegments[segment] = std::move(m_preview[segment]);
+            if (segment < m_state.savedSegments.size())
+                m_state.savedSegments[segment].reset();
+            for (qsizetype i = first; i < end; ++i)
+                m_state.points[i].profile = m_previewProfile;
+        }
+        first = end;
+    }
     m_state.profile = m_previewProfile;
-    for (auto &point : m_state.points)
-        point.profile = m_previewProfile;
     m_preview.clear();
-    invalidateRoutes();
-    m_calculating = false;
-    m_routingError.clear();
+    scheduleRoutes();
     emit changed();
     return true;
 }
