@@ -370,6 +370,23 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
                 && memoryLabel().endsWith(QStringLiteral("MiB")));
     tap(memoryName);
     QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Virtual:")));
+    // widgetsChanged rebuilds the panel's Repeater; let its ColumnLayout
+    // position the replacement delegate before targeting the next touch.
+    window->grabWindow();
+    QRectF memoryBounds;
+    QTRY_VERIFY(([&] {
+        QTest::qWait(100);
+        const auto *widget = item(memoryName);
+        if (!widget) {
+            memoryBounds = {};
+            return false;
+        }
+        const auto next = widget->mapRectToScene(widget->boundingRect());
+        const bool stable = !next.isEmpty() && window->contentItem()->boundingRect().contains(next)
+            && next == memoryBounds;
+        memoryBounds = next;
+        return stable;
+    }()));
     tap(memoryName);
     QTRY_VERIFY(memoryLabel().contains(QStringLiteral("Peak resident:")));
     QVERIFY(map->measureFrameRate());
