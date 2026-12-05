@@ -11,6 +11,7 @@
 #include "fixtures/MapDownloadFixtures.h"
 #include "offline-maps/MapDownloads.h"
 #include "search/MapSearch.h"
+#include "search/PoiAdditionalNames.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
@@ -497,6 +498,18 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QVERIFY(textOnly && textOnly->size() == 1);
     QCOMPARE(textOnly->first().name, QStringLiteral("wheelchair_yes wheelchair:maybe"));
     QVERIFY(textOnly->first().conditions.groups.isEmpty());
+    // OBF subtype name and tagName may differ; Android uses only the former.
+    auto subtype = std::make_shared<OsmAnd::ObfPoiSectionSubtype>();
+    subtype->name = QStringLiteral("contact_phone");
+    subtype->tagName = QStringLiteral("telephone");
+    OsmAnd::Amenity::DecodedValue decoded;
+    decoded.declaration = subtype;
+    decoded.value = QStringLiteral("");
+    QCOMPARE(poiRemainingName(QStringLiteral("Cafe CONTACT:PHONE telephone"), {decoded}),
+             QStringLiteral("Cafe telephone"));
+    QCOMPARE(poiRemainingName(QStringLiteral("Cafe CONTACT:PHONE"), {}), QStringLiteral("Cafe CONTACT:PHONE"));
+    decoded.declaration.reset();
+    QCOMPARE(poiRemainingName(QStringLiteral("CONTACT:PHONE"), {decoded}), QStringLiteral("CONTACT:PHONE"));
     OsmAnd::Amenity place(nullptr);
     const auto now = QDateTime(QDate(2026, 12, 1), QTime(12, 0), QTimeZone::UTC);
     place.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
@@ -651,6 +664,18 @@ void MapViewTest::activatesAndroidPluginProfiles()
         candidate.decodedValuesOverride[QStringLiteral("wheelchair")] = QStringLiteral("yes");
         candidate.nativeName = QStringLiteral("Other cafe");
         QVERIFY(!query->matches(candidate));
+        auto attributeQuery = *query;
+        attributeQuery.name = QStringLiteral("cafe CONTACT:PHONE");
+        candidate.decodedValuesOverride.insert(QStringLiteral("contact_phone"), QStringLiteral("+33 1 23"));
+        QVERIFY(attributeQuery.matches(candidate));
+        candidate.decodedValuesOverride.remove(QStringLiteral("contact_phone"));
+        QVERIFY(!attributeQuery.matches(candidate));
+        candidate.decodedValuesOverride.insert(QStringLiteral("contact_phone"), QStringLiteral(""));
+        QVERIFY(attributeQuery.matches(candidate));
+        attributeQuery.name = QStringLiteral("missing CONTACT:PHONE");
+        QVERIFY(!attributeQuery.matches(candidate));
+        attributeQuery.name = QStringLiteral("CONTACT:PHONE");
+        QVERIFY(attributeQuery.matches(candidate));
         candidate.nativeName = QStringLiteral("Ski cafe");
         candidate.decodedCategoriesOverride.clear();
         QVERIFY(!query->matches(candidate));

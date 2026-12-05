@@ -11,6 +11,7 @@
 
 #include <OsmAndCore.h>
 #include <OsmAndCore/Data/Amenity.h>
+#include "PoiAdditionalNames.h"
 #include <OsmAndCore/Data/Building.h>
 #include <OsmAndCore/Data/ObfAddressSectionInfo.h>
 #include <OsmAndCore/Data/Road.h>
@@ -75,7 +76,8 @@ bool matchesPoi(const OsmAnd::Amenity &poi, bool checkName,
                 const QString &name,
                 const PoiConditions &conditions, const QDateTime &now)
 {
-    const bool matchesName = !checkName || OsmPoiEdits::matchesName(poi, name);
+    const auto remaining = checkName ? poiRemainingName(name, poi.getDecodedValues()) : QString{};
+    const bool matchesName = remaining.isEmpty() || OsmPoiEdits::matchesName(poi, remaining);
     return matchesName && conditions.matches(poi, now);
 }
 struct PoiFilter {
