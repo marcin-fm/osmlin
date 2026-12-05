@@ -339,6 +339,12 @@ void MapViewTest::decodesMapillaryTiles()
         feature->set_tags(5, images->values_size());
         images->add_values()->set_bool_value(bad);
     }
+    for (const auto *bad : {"1721289600000", "not-a-timestamp"}) {
+        auto *feature = images->add_features();
+        feature->CopyFrom(images->features(0));
+        feature->set_tags(5, images->values_size());
+        images->add_values()->set_string_value(bad);
+    }
     auto *epoch = images->add_features();
     epoch->CopyFrom(images->features(0));
     epoch->set_tags(5, images->values_size());
@@ -347,13 +353,28 @@ void MapViewTest::decodesMapillaryTiles()
     fraction->CopyFrom(images->features(0));
     fraction->set_tags(5, images->values_size());
     images->add_values()->set_double_value(1721289600000.75);
+    for (int kind = 0; kind < 3; ++kind) {
+        auto *feature = images->add_features();
+        feature->CopyFrom(images->features(0));
+        feature->set_tags(5, images->values_size());
+        auto *value = images->add_values();
+        if (kind == 0)
+            value->set_int_value(12);
+        else if (kind == 1)
+            value->set_sint_value(13);
+        else
+            value->set_float_value(14.5f);
+    }
     const auto checked = Mapillary::decodeTile(QByteArray::fromStdString(malformedTile.SerializeAsString()),
                                                Mapillary::ImageZoom, 8192, 8192);
     QVERIFY(checked);
-    QCOMPARE(checked->pictures.size(), 3);
+    QCOMPARE(checked->pictures.size(), 6);
     QCOMPARE(checked->pictures.first().capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
     QCOMPARE(checked->pictures.at(1).capturedAt.toMSecsSinceEpoch(), 0LL);
-    QCOMPARE(checked->pictures.last().capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
+    QCOMPARE(checked->pictures.at(2).capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
+    QCOMPARE(checked->pictures.at(3).capturedAt.toMSecsSinceEpoch(), 12LL);
+    QCOMPARE(checked->pictures.at(4).capturedAt.toMSecsSinceEpoch(), 13LL);
+    QCOMPARE(checked->pictures.at(5).capturedAt.toMSecsSinceEpoch(), 14LL);
     const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
     QVERIFY(overview);
     QCOMPARE(overview->pictures.size(), 0);
