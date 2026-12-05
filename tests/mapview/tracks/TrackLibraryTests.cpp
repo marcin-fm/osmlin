@@ -720,6 +720,10 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("elevation"));
     auto *palette = item("trackGradientPalette");
     QTRY_VERIFY(palette && palette->isVisible());
+    auto *accessiblePalette = QAccessible::queryAccessibleInterface(palette);
+    QVERIFY(accessiblePalette);
+    QCOMPARE(accessiblePalette->role(), QAccessible::ComboBox);
+    QCOMPARE(accessiblePalette->text(QAccessible::Name), QStringLiteral("Track gradient palette"));
     tap(sceneCenter(palette));
     QTRY_VERIFY(item("trackGradientPalette-test") && item("trackGradientPalette-test")->isVisible());
     tap(sceneCenter(item("trackGradientPalette-test")));
