@@ -1007,6 +1007,17 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("trackFilterDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *folder = item("filterFolder-");
+    QTRY_VERIFY(folder && folder->isVisible());
+    auto *accessibleFolder = QAccessible::queryAccessibleInterface(folder);
+    QVERIFY(accessibleFolder);
+    QCOMPARE(accessibleFolder->role(), QAccessible::CheckBox);
+    QCOMPARE(accessibleFolder->text(QAccessible::Name), QStringLiteral("Track folder: All folders"));
+    QVERIFY(!accessibleFolder->state().checked);
+    tap("filterFolder-");
+    QTRY_VERIFY(accessibleFolder->state().checked);
+    tap("filterFolder-");
+    QTRY_VERIFY(!accessibleFolder->state().checked);
     for (const auto &[name, expected] : {
              std::pair{"filter-cities-", "Nearest city: Not specified"},
              std::pair{"filter-colors-", "Color: Not specified"},

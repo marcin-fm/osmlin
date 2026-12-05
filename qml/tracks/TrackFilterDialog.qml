@@ -203,8 +203,10 @@ QQC.Dialog {
                     model: [""].concat(dialog.availableFolders)
                     delegate: QQC.CheckBox {
                         required property string modelData
+                        objectName: "filterFolder-" + modelData
                         Layout.fillWidth: true
                         text: modelData === "" ? qsTr("All folders") : modelData
+                        Accessible.name: qsTr("Track folder: %1").arg(text)
                         checked: dialog.selectedFolders.includes(modelData)
                         onToggled: {
                             let selected = dialog.selectedFolders.slice()
