@@ -997,6 +997,14 @@ void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
     QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
     QTRY_VERIFY(!item("mediaPhotoError")->isVisible());
     QTRY_COMPARE(item("mediaNotePhotoPreview")->property("status").toInt(), 1);
+    QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/A.png"))));
+    tap("saveMediaNoteCopy");
+    QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());
+    QVERIFY(item("mediaNotesError")->property("text").toString().contains(QStringLiteral("no longer available")));
+    auto *picker = window->findChild<QObject *>(QStringLiteral("saveMediaNotePicker"));
+    QVERIFY(picker);
+    QVERIFY(!picker->property("visible").toBool());
+    saveScreenshot(window, QStringLiteral("phone-media-copy-missing.png"));
 }
 
 void MapViewTest::selectsMediaWithLongPress()

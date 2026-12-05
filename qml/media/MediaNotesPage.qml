@@ -634,7 +634,10 @@ Kirigami.ScrollablePage {
                 text: qsTr("Save a copy…")
                 icon.name: "document-save-as"
                 onClicked: {
-                    saveCopyPicker.selectedFile = page.mediaNotes.localUrl(page.noteId)
+                    const source = page.mediaNotes.localUrl(page.noteId)
+                    if (!source.toString().length)
+                        return
+                    saveCopyPicker.selectedFile = source
                     saveCopyPicker.open()
                 }
             }
