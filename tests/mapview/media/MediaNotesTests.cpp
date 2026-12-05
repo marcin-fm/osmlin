@@ -1692,22 +1692,30 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QVERIFY(QFileInfo::exists(notes.localUrl(fileName).toLocalFile()));
     QVERIFY(notes.attachToFavorite(fileName, 0, favorites.favoriteDetails(0)));
     QTRY_VERIFY(item("mediaAttachedFavorite") && item("mediaAttachedFavorite")->isVisible());
-    revealControl(item("mediaAttachedFavorite"));
-    // revealControl only brings the center inside the flickable; give the
-    // touch target some clearance from the window edge as well.
     auto *favoriteControl = item("mediaAttachedFavorite");
-    for (auto *parent = favoriteControl->parentItem(); parent; parent = parent->parentItem()) {
-        const auto offset = parent->property("contentY");
-        const auto height = parent->property("contentHeight");
-        if (!offset.isValid() || !height.isValid() || parent->height() <= 0)
-            continue;
-        const auto origin = parent->property("originY").toReal();
-        const auto end = origin + qMax(0.0, height.toReal() - parent->height());
-        parent->setProperty("contentY", qBound(origin, offset.toReal() + 100.0, end));
-        break;
+    auto visibleRect = [&] {
+        QRectF bounds(QPointF(0, 0), QSizeF(window->size()));
+        for (auto *parent = favoriteControl->parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip())
+                bounds = bounds.intersected(parent->mapRectToScene(parent->boundingRect()));
+        }
+        return bounds;
+    };
+    auto controlRect = [&] { return favoriteControl->mapRectToScene(favoriteControl->boundingRect()); };
+    for (int attempt = 0; attempt < 4 && !visibleRect().contains(controlRect()); ++attempt) {
+        const auto clip = visibleRect();
+        const QPoint start(qRound(clip.center().x()), qRound(clip.top() + clip.height() * 0.75));
+        const QPoint end(qRound(clip.center().x()), qRound(clip.top() + clip.height() * 0.30));
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(25);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(500);
     }
     QTRY_VERIFY(favoriteControl->isVisible() && favoriteControl->isEnabled()
-                && sceneCenter(favoriteControl).y() < window->height() - 30);
+                && visibleRect().contains(controlRect()));
     QVERIFY(!window->grabWindow().isNull());
     saveScreenshot(window, QStringLiteral("phone-media-favorite-before-map.png"));
     tap(sceneCenter(favoriteControl));
