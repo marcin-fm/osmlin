@@ -1,0 +1,12 @@
+Android Code
+Copyright 2005-2008 Android Open Source Project
+This product includes software developed part
+Android Open Source Project (http://source.android.com).
+
+The geomagnetic field implementation is derived from
+frameworks/base/core/java/android/hardware/GeomagneticField.java
+in Android Open Source Project android-17.0.0_r1.
+Copyright (C) 2009 The Android Open Source Project.
+It has been modified and translated from Java to C++ for osmlin.
+The source attributes the WMM-2020 coefficients and equations to NOAA's
+US/UK World Magnetic Model for 2020-2025 technical report.

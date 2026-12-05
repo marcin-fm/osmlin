@@ -386,6 +386,8 @@ add_dependencies(osmlin osmlin-proj-data)
 include(GNUInstallDirs)
 install(TARGETS osmlin RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/osmlin COMPONENT Runtime)
+install(FILES third_party/aosp-geomagnetic/LICENSE third_party/aosp-geomagnetic/NOTICE
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/osmlin/aosp-geomagnetic COMPONENT Runtime)
 install(FILES osmlin.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications COMPONENT Runtime)
 install(FILES osmlin.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps COMPONENT Runtime)
 install(FILES osmlin-mime.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/mime/packages COMPONENT Runtime)
@@ -402,6 +404,9 @@ target_compile_definitions(osmlin PRIVATE
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(osmlin-geomagnetic-test
+        tests/map/AndroidGeomagneticFieldTest.cpp src/map/AndroidGeomagneticField.cpp)
+    add_test(NAME geomagnetic-model COMMAND osmlin-geomagnetic-test)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     add_executable(osmlin-launch-file-test tests/desktop/LaunchFileTest.cpp src/desktop/LaunchFile.h)
     target_include_directories(osmlin-launch-file-test PRIVATE src)
