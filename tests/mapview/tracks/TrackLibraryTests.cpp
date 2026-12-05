@@ -1993,6 +1993,10 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
     tap(sceneCenter(item("batchTrackWidth")));
     auto *combo = item("batchTrackWidth");
+    auto *accessibleWidth = QAccessible::queryAccessibleInterface(combo);
+    QVERIFY(accessibleWidth);
+    QCOMPARE(accessibleWidth->role(), QAccessible::ComboBox);
+    QCOMPARE(accessibleWidth->text(QAccessible::Name), QStringLiteral("Track width"));
     QTRY_VERIFY(item("batchTrackWidth-bold") && item("batchTrackWidth-bold")->isVisible());
     window->grabWindow();
     tap(sceneCenter(item("batchTrackWidth-bold")));

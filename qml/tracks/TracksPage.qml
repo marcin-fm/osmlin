@@ -899,6 +899,7 @@ Kirigami.ScrollablePage {
                 id: batchWidth
                 objectName: "batchTrackWidth"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track width")
                 textRole: "name"; valueRole: "value"
                 delegate: QQC.ItemDelegate {
                     required property var modelData
