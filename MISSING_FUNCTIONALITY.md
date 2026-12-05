@@ -451,6 +451,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
     - [x] Identify the batch track split selector and its distance or time interval for screen readers.
     - [x] Identify the batch track 3D line-position and wall-color selectors for screen readers.
+    - [x] Identify the batch track wall-height and vertical-exaggeration inputs for screen readers.
     - [x] Identify the batch track line-style selector for screen readers.
     - [x] Identify the batch track solid-color selector for screen readers.
     - [x] Identify the batch track coloring selector for screen readers.
