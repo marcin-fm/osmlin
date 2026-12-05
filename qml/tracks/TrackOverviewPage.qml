@@ -161,10 +161,13 @@ Kirigami.ScrollablePage {
                     .arg(moveDialog.conflictFile.split("/").pop())
             }
             Kirigami.InlineMessage {
+                objectName: "overviewTrackMoveError"
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Error
                 visible: moveDialog.moveError.length > 0
                 text: moveDialog.moveError
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "confirmOverviewTrackMove"

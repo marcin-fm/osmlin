@@ -1529,6 +1529,17 @@ void MapViewTest::showsImportedTrack()
     QVERIFY(destination->setProperty("currentIndex", 1));
     auto *moveButton = sceneItem(window->contentItem(), QStringLiteral("confirmOverviewTrackMove"));
     QVERIFY(moveButton);
+    const auto parkedMovePath = renamedPath + QStringLiteral(".parked");
+    QVERIFY(QFile::rename(renamedPath, parkedMovePath));
+    tap(sceneCenter(moveButton));
+    auto *moveError = sceneItem(window->contentItem(), QStringLiteral("overviewTrackMoveError"));
+    QTRY_VERIFY(moveError && moveError->isVisible());
+    auto *accessibleMoveError = QAccessible::queryAccessibleInterface(moveError);
+    QVERIFY(accessibleMoveError);
+    QCOMPARE(accessibleMoveError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleMoveError->text(QAccessible::Name), tracks.error());
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(QFile::rename(parkedMovePath, renamedPath));
     QFile conflict(QDir(path).filePath(QStringLiteral("Trips/River walk.gpx")));
     QVERIFY(conflict.open(QIODevice::WriteOnly));
     QCOMPARE(conflict.write("existing"), qint64(8));
