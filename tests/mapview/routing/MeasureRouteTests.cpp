@@ -177,6 +177,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
+    if (qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TEST"))
+        window->showMaximized();
     auto *map = window->findChild<MapView *>();
     auto *measurement = window->findChild<MeasureRoute *>();
     QVERIFY(map && measurement);
@@ -222,7 +224,43 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     map->restoreMaps({fixture}, (start + finish) / 2, 15);
     QTRY_VERIFY(map->mapAvailable());
     auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(action);
+    auto *entryTouch = QTest::createTouchDevice();
+    const auto entryTap = [window, entryTouch](QQuickItem *target) {
+        QVERIFY(target && target->isVisible() && target->isEnabled());
+        const auto position = sceneCenter(target);
+        QVERIFY(QRect(QPoint(), window->size()).contains(position));
+        QTest::touchEvent(window, entryTouch).press(0, position, window);
+        QTest::touchEvent(window, entryTouch).release(0, position, window);
+    };
+    auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
+    QTRY_VERIFY(menu && menu->isVisible());
+    entryTap(menu);
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    const auto findAction = [action](auto &&find, QQuickItem *parent) -> QQuickItem * {
+        if (parent->property("tAction").value<QObject *>() == action
+            && parent->property("pressed").isValid() && parent->isVisible())
+            return parent;
+        for (auto *child : parent->childItems()) {
+            if (auto *match = find(find, child))
+                return match;
+        }
+        return nullptr;
+    };
+    QTRY_VERIFY(findAction(findAction, drawerContent));
+    auto *entry = findAction(findAction, drawerContent);
+    revealControl(entry);
+    QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(entry)));
+    entryTap(entry);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(!drawer->property("visible").toBool());
+    QTRY_VERIFY(window->property("measuring").toBool());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"))
+                && sceneItem(window->contentItem(), QStringLiteral("measureRoutePanel"))->isVisible());
     auto recorded = std::make_shared<OsmAnd::GpxDocument>();
     auto recordedTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
     auto recordedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
@@ -283,6 +321,89 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(!whollyUncovered.approximationPreview());
     QVERIFY(!whollyUncovered.applyApproximation());
     QCOMPARE(whollyUncovered.paths().first(), originalMixedPaths.first());
+
+    // Exercise the same partial result through the editor's visible controls.
+    QVERIFY(measurement->load(*recorded));
+    const auto mixedBeforeTouch = measurement->paths();
+    const auto mixedItem = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *mixedTouch = QTest::createTouchDevice();
+    const auto mixedTap = [window, mixedTouch](QQuickItem *target) {
+        QVERIFY(target && target->isVisible());
+        const auto position = sceneCenter(target);
+        QTest::touchEvent(window, mixedTouch).press(0, position, window);
+        QTest::touchEvent(window, mixedTouch).release(0, position, window);
+    };
+    QTRY_VERIFY(mixedItem("approximateMeasurement") && mixedItem("approximateMeasurement")->isVisible());
+    waitForLayers(window);
+    auto *approximate = mixedItem("approximateMeasurement");
+    QTRY_VERIFY(approximate->isEnabled());
+    QTRY_VERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(approximate)));
+    saveScreenshot(window, QStringLiteral("phone-measurement-partial-before-approximate.png"));
+    mixedTap(approximate);
+    auto *mixedDialog = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
+    QVERIFY(mixedDialog);
+    QTRY_VERIFY(mixedDialog->property("opened").toBool());
+    auto *mixedDistance = mixedItem("approximationDistance");
+    QVERIFY(mixedDistance && mixedDistance->isVisible() && mixedDistance->isEnabled());
+    QTRY_VERIFY(mixedDistance->width() > 0 && mixedDistance->height() > 0);
+    const auto endSlider = mixedDistance->mapToScene(QPointF(mixedDistance->width() * 0.95, mixedDistance->height() / 2)).toPoint();
+    QVERIFY(QRect(QPoint(), window->size()).contains(endSlider));
+    QTest::touchEvent(window, mixedTouch).press(0, endSlider, window);
+    QTest::touchEvent(window, mixedTouch).release(0, endSlider, window);
+    QTRY_VERIFY(mixedDistance->property("value").toDouble() > 50);
+    const auto selectedMixedDistance = mixedDistance->property("value").toInt();
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
+    QCOMPARE(measurement->paths().first(), mixedBeforeTouch.first());
+    QVERIFY(measurement->paths().last() != mixedBeforeTouch.last());
+    auto *mixedStatus = mixedItem("approximationStatus");
+    QVERIFY(mixedStatus);
+    QVERIFY(mixedStatus->property("text").toString().isEmpty());
+    QVERIFY(mixedItem("applyApproximation")->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-measurement-partial-preview.png"));
+    mixedTap(mixedItem("applyApproximation"));
+    QTRY_VERIFY(!mixedDialog->property("opened").toBool());
+    QVERIFY(!measurement->approximationPreview());
+    QCOMPARE(measurement->paths().first(), mixedBeforeTouch.first());
+    QVERIFY(measurement->paths().last() != mixedBeforeTouch.last());
+    const auto mixedApplied = measurement->toGpx();
+    QVERIFY(mixedApplied);
+    QCOMPARE(mixedApplied->tracks.first()->segments.size(), 2);
+    const auto untouched = mixedApplied->tracks.first()->segments.first();
+    const auto routed = mixedApplied->tracks.first()->segments.last();
+    QCOMPARE(untouched->points.size(), uncoveredSegment->points.size());
+    for (qsizetype i = 0; i < untouched->points.size(); ++i) {
+        QCOMPARE(untouched->points.at(i)->position.latitude, uncoveredSegment->points.at(i)->position.latitude);
+        QCOMPARE(untouched->points.at(i)->position.longitude, uncoveredSegment->points.at(i)->position.longitude);
+        QCOMPARE(untouched->points.at(i)->timestamp, uncoveredSegment->points.at(i)->timestamp);
+    }
+    QVERIFY(untouched->routeSegments.isEmpty());
+    QVERIFY(!routed->routeSegments.isEmpty());
+    QCOMPARE(mixedApplied->routes.size(), 2);
+    const auto routedControls = mixedApplied->routes.last()->points;
+    QCOMPARE(routedControls.size(), observed.size());
+    int lastIndex = -1;
+    for (const auto &control : routedControls) {
+        const int index = control->getValues().value(QStringLiteral("trkpt_idx")).toInt();
+        QVERIFY(index >= lastIndex && index < routed->points.size());
+        lastIndex = index;
+    }
+    QCOMPARE(lastIndex, routed->points.size() - 1);
+    for (const auto &part : routed->routeSegments) {
+        QVERIFY(part->startTrackPointIndex.toInt() >= 0);
+        QVERIFY(part->startTrackPointIndex.toInt() + part->length.toInt() <= routed->points.size());
+    }
+    saveScreenshot(window, QStringLiteral("phone-measurement-partial-applied.png"));
+    QTRY_VERIFY(mixedItem("undoMeasureRoute") && mixedItem("undoMeasureRoute")->isEnabled());
+    mixedTap(mixedItem("undoMeasureRoute"));
+    QTRY_COMPARE(measurement->paths(), mixedBeforeTouch);
+    const auto mixedUndone = measurement->toGpx();
+    QVERIFY(mixedUndone);
+    QCOMPARE(mixedUndone->tracks.first()->segments.size(), 2);
+    QVERIFY(mixedUndone->tracks.first()->segments.first()->routeSegments.isEmpty());
+    QVERIFY(mixedUndone->tracks.first()->segments.last()->routeSegments.isEmpty());
     recordedTrack->segments.removeFirst();
 
     QVERIFY(measurement->load(*recorded));
@@ -369,7 +490,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(approximationProfile->property("currentValue").toString(), QStringLiteral("bicycle"));
     auto *distance = item("approximationDistance");
     QVERIFY(distance);
-    QCOMPARE(distance->property("value").toInt(), 50);
+    // The same dialog retains the threshold selected in the partial preview.
+    QCOMPARE(distance->property("value").toInt(), selectedMixedDistance);
     QVERIFY(measurement->approximating());
     QVERIFY(item("approximationProgress")->isVisible());
     tap(item("cancelApproximation"));
