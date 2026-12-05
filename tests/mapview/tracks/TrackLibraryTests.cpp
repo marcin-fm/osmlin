@@ -1977,6 +1977,12 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
     tap(sceneCenter(item("setSelectedTrackAppearance")));
     QTRY_VERIFY(item("batchTrackWidth") && item("batchTrackWidth")->isVisible());
+    auto *color = item("batchTrackColor");
+    QVERIFY(color);
+    auto *accessibleColor = QAccessible::queryAccessibleInterface(color);
+    QVERIFY(accessibleColor);
+    QCOMPARE(accessibleColor->role(), QAccessible::ComboBox);
+    QCOMPARE(accessibleColor->text(QAccessible::Name), QStringLiteral("Track color"));
     auto *coloring = item("batchTrackColoring");
     auto *accessibleColoring = QAccessible::queryAccessibleInterface(coloring);
     QVERIFY(accessibleColoring);

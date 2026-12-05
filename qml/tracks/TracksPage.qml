@@ -877,6 +877,7 @@ Kirigami.ScrollablePage {
                 id: batchColor
                 objectName: "batchTrackColor"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track color")
                 textRole: "name"; valueRole: "value"
                 model: [
                     { name: qsTr("Unchanged"), value: "unchanged" },
