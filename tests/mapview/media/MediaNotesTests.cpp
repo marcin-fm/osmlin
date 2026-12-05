@@ -10,6 +10,7 @@
 #include "storage/StorageLocation.h"
 
 #include <QAudioDevice>
+#include <QClipboard>
 #include <QDataStream>
 #include <QDir>
 #include <QFile>
@@ -997,6 +998,17 @@ void MapViewTest::reportsPhotoLibraryFailuresWithTouch()
     QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
     QTRY_VERIFY(!item("mediaPhotoError")->isVisible());
     QTRY_COMPARE(item("mediaNotePhotoPreview")->property("status").toInt(), 1);
+    auto *created = item("mediaNoteCreated");
+    QVERIFY(created && created->isVisible());
+    revealControl(created);
+    QGuiApplication::clipboard()->clear();
+    const auto createdPoint = sceneCenter(created);
+    QTest::touchEvent(window, touch).press(0, createdPoint, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+    QTest::touchEvent(window, touch).release(0, createdPoint, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), created->property("detailValue").toString());
+    QVERIFY(!QGuiApplication::clipboard()->text().isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-media-copy-created.png"));
     QVERIFY(QFile::remove(directory.filePath(QStringLiteral("avnotes/A.png"))));
     tap("saveMediaNoteCopy");
     QTRY_VERIFY(item("mediaNotesError") && item("mediaNotesError")->isVisible());

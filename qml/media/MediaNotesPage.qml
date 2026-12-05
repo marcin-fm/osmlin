@@ -429,10 +429,15 @@ Kirigami.ScrollablePage {
             }
             QQC.Label {
                 objectName: "mediaNoteCreated"
+                id: createdDetail
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: page.note ? qsTr("Created: %1")
-                    .arg(page.note.created.toLocaleString(Qt.locale(), Locale.ShortFormat)) : ""
+                readonly property string detailValue: page.note
+                    ? page.note.created.toLocaleString(Qt.locale(), Locale.ShortFormat) : ""
+                text: detailValue.length ? qsTr("Created: %1").arg(detailValue) : ""
+                TapHandler {
+                    onLongPressed: page.mediaNotes.copyDetail(createdDetail.detailValue)
+                }
             }
             QQC.Label {
                 objectName: "mediaNoteDetails"
