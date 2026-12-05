@@ -451,6 +451,7 @@ bool supportsPlacement(const Widget *widget)
 {
     return widget && (QLatin1String(widget->id) == QLatin1String("trueBearing")
                       || QLatin1String(widget->id) == QLatin1String("trip_recording_max_speed")
+                      || QLatin1String(widget->id) == QLatin1String("trip_recording_avg_speed")
                       || QLatin1String(widget->panel) == QLatin1String("device")
                       || QLatin1String(widget->panel) == QLatin1String("development"));
 }
@@ -1335,9 +1336,10 @@ QVariantList ApplicationProfiles::widgetsForLayout(const QString &layout) const
     // Existing layouts predate placement for this recording widget: keep its old
     // catalog/order slot until that layout has explicitly saved it as movable.
     const auto participates = [&saved](const QVariantMap &entry) {
-        return entry.contains(QStringLiteral("placement"))
-            && (entry.value(QStringLiteral("id")) != QLatin1String("trip_recording_max_speed")
-                || saved.contains(QStringLiteral("trip_recording_max_speed")));
+        const auto id = entry.value(QStringLiteral("id")).toString();
+        const auto recordingSpeed = id == QLatin1String("trip_recording_max_speed")
+            || id == QLatin1String("trip_recording_avg_speed");
+        return entry.contains(QStringLiteral("placement")) && (!recordingSpeed || saved.contains(id));
     };
     QVariantList movable;
     for (const auto &id : saved) {
