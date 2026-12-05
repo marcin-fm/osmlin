@@ -112,20 +112,36 @@ void MapViewTest::browsesTransitStopWithTouch()
         return entry.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("S-Bahnhof Strehlen");
     }));
     waitForLayers(window);
+    auto *page = item(QStringLiteral("transportStopPage"));
+    QVERIFY(page);
+    QTRY_VERIFY(!page->property("loading").toBool());
+    QCOMPARE(page->property("selectedLine").toInt(), -1);
     auto *linesView = item(QStringLiteral("transportStopLines"));
     QVERIFY(linesView);
+    QTRY_COMPARE(linesView->property("count").toInt(), int(lines.size()));
+    QVERIFY(QMetaObject::invokeMethod(linesView, "forceLayout"));
     QVERIFY(QMetaObject::invokeMethod(linesView, "positionViewAtIndex",
                                       Q_ARG(int, int(std::distance(lines.cbegin(), line))), Q_ARG(int, 2)));
-    QTRY_VERIFY(item(QStringLiteral("transportLine-63")) && item(QStringLiteral("transportLine-63"))->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(linesView, "forceLayout"));
+    QQuickItem *lineItem = nullptr;
+    const auto findLine = [&] {
+        lineItem = nullptr;
+        return QMetaObject::invokeMethod(linesView, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, lineItem),
+                                         Q_ARG(int, int(std::distance(lines.cbegin(), line))))
+            && lineItem && lineItem->objectName() == QStringLiteral("transportLine-63")
+            && lineItem->isVisible();
+    };
+    QTRY_VERIFY(findLine());
+    const auto lineCenter = sceneCenter(lineItem);
+    QVERIFY(QRect(QPoint(), window->size()).contains(lineCenter));
+    QVERIFY(linesView->contains(linesView->mapFromScene(lineCenter)));
     saveScreenshot(window, QStringLiteral("phone-transport-stop.png"));
-    tap(sceneCenter(item(QStringLiteral("transportLine-63"))));
+    tap(lineCenter);
     QTRY_VERIFY(item(QStringLiteral("transportLineStop-0")) && item(QStringLiteral("transportLineStop-0"))->isVisible());
     QTRY_VERIFY(item(QStringLiteral("transportLineGeometryWarning")));
     QCOMPARE(item(QStringLiteral("transportLineGeometryWarning"))->isVisible(),
              line->toMap().value(QStringLiteral("estimated")).toBool());
     saveScreenshot(window, QStringLiteral("phone-transport-line.png"));
-    auto *page = item(QStringLiteral("transportStopPage"));
-    QVERIFY(page);
     const int initialStop = page->property("selectedStop").toInt();
     QVERIFY(initialStop >= 0);
     auto *previous = item(QStringLiteral("previousTransportStop"));
