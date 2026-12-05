@@ -983,6 +983,12 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
     for (const auto &[name, expected] : {
+             std::pair{"filterTrackMinDistance", "Minimum distance (km)"},
+             std::pair{"filterTrackMaxDistance", "Maximum distance (km)"},
+             std::pair{"filterTrackMinDuration", "Minimum duration (min)"},
+             std::pair{"filterTrackMaxDuration", "Maximum duration (min)"},
+             std::pair{"filterTrackMinAltitude", "Minimum altitude (m)"},
+             std::pair{"filterTrackMaxAltitude", "Maximum altitude (m)"},
              std::pair{"filterMinimumMovingTime", "Minimum Time in motion (min)"},
              std::pair{"filterMaximumMovingTime", "Maximum Time in motion (min)"},
              std::pair{"filterMinimumHeartRate", "Minimum Average heart rate (bpm)"},
