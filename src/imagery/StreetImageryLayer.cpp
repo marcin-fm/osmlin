@@ -290,6 +290,7 @@ void StreetImageryLayer::clearCache()
         m_sequenceReply.clear();
     }
     m_sequencePictures.clear();
+    m_sequencePictureIds.clear();
     m_sequencePhotos.clear();
     m_sequencePages.clear();
     m_sequenceId.clear();
@@ -490,6 +491,7 @@ void StreetImageryLayer::startSequence(const QString &pictureId, bool force)
     }
     m_sequenceId = sequence;
     m_sequencePictures.clear();
+    m_sequencePictureIds.clear();
     m_sequencePhotos.clear();
     m_sequencePages.clear();
     m_sequenceError.clear();
@@ -579,6 +581,8 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             }
             if (picture.id.isEmpty() || picture.id.size() > 128 || !picture.coordinate.isValid() || !picture.capturedAt.isValid())
                 continue;
+            if (m_sequencePictureIds.contains(picture.id))
+                continue;
             if (m_sequencePictures.size() >= 10000) {
                 truncated = true;
                 break;
@@ -588,6 +592,7 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
                 || (url.host() == QStringLiteral("127.0.0.1") && photo.scheme() == QStringLiteral("http") && photo.host() == url.host()))
                 m_sequencePhotos.insert(picture.id, photo);
             m_sequencePictures.append(picture);
+            m_sequencePictureIds.insert(picture.id);
         }
         QUrl next;
         if (m_provider == MapillaryProvider) {

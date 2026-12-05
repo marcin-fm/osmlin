@@ -175,12 +175,26 @@ void MapViewTest::navigatesLoadedImagerySequence()
     layer.retrySequence(first);
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QCOMPARE(server.requests.size() - beforeCycle, 3);
+    server.sequenceBody = R"({"data":[
+      {"id":"duplicate","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
+    ],"paging":{"next":"?after=overlap"}})";
+    server.sequenceBodies.insert("/api/images?after=overlap", R"({"data":[
+      {"id":"duplicate","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[4,49]}},
+      {"id":"unique","sequence":"river","captured_at":1721321000000,"geometry":{"coordinates":[5,50]}}
+    ]})");
+    layer.retrySequence(first);
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("unique")).isEmpty());
+    QCOMPARE(layer.pictureDetails(QStringLiteral("duplicate")).value(QStringLiteral("coordinate")).value<QGeoCoordinate>(),
+             QGeoCoordinate(48, 3));
+    QCOMPARE(layer.sequenceNeighbor(QStringLiteral("duplicate"), 1).value(QStringLiteral("id")).toString(),
+             QStringLiteral("unique"));
     QJsonArray many;
     for (int i = 0; i < 10001; ++i)
         many.append(QJsonObject{{QStringLiteral("id"), QString::number(i)},
             {QStringLiteral("sequence"), QStringLiteral("river")},
             {QStringLiteral("captured_at"), 1721320000000.0},
             {QStringLiteral("geometry"), QJsonObject{{QStringLiteral("coordinates"), QJsonArray{3, 48}}}}});
+    many.prepend(many.first());
     server.sequenceBody = QJsonDocument(QJsonObject{{QStringLiteral("data"), many}}).toJson(QJsonDocument::Compact);
     layer.retrySequence(first);
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));

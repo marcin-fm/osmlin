@@ -138,6 +138,7 @@ private:
     QPointer<QNetworkReply> m_sequenceReply;
     QPointer<QNetworkReply> m_contributorReply;
     QList<StreetImagery::Picture> m_sequencePictures;
+    QSet<QString> m_sequencePictureIds;
     QHash<QString, QUrl> m_sequencePhotos;
     QSet<QUrl> m_sequencePages;
     QString m_sequenceId;
