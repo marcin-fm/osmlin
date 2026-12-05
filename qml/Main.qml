@@ -4800,6 +4800,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 objectName: "compactMapMenu"
                 text: "☰"
                 Accessible.name: qsTr("Menu")
+                palette.buttonText: map.nightColors ? "#cccccc" : "#727272"
                 Layout.preferredWidth: 48
                 Layout.preferredHeight: 48
                 font.pixelSize: 24
