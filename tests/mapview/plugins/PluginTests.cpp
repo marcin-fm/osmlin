@@ -965,6 +965,11 @@ void MapViewTest::managesPackagedSqliteRasterSources()
     const auto package = directory.filePath(QStringLiteral("tiles.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
         {"tiles/Offline tiles.sqlitedb", bytes}})));
+    auto stringSqlManifest = manifest;
+    stringSqlManifest.replace("\"sql\":true", "\"sql\":\"TrUe\"");
+    const auto stringSqlPackage = directory.filePath(QStringLiteral("string-sql.osf"));
+    QVERIFY(writeBytes(stringSqlPackage, MapDownloadFixtures::archiveBytes({{"items.json", stringSqlManifest},
+        {"tiles/Offline tiles.sqlitedb", bytes}})));
     // Android stores BigPlanet zoom as 17 - logical zoom, with x and y unchanged.
     QTcpServer tileServer;
     QVERIFY(tileServer.listen(QHostAddress::LocalHost));
@@ -988,7 +993,7 @@ void MapViewTest::managesPackagedSqliteRasterSources()
     const auto bigPackage = directory.filePath(QStringLiteral("bigplanet.osf"));
     QVERIFY(writeBytes(bigPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
         {"tiles/Offline tiles.sqlitedb", bigInput.readAll()}})));
-    for (const auto &candidate : {package, bigPackage}) {
+    for (const auto &candidate : {package, bigPackage, stringSqlPackage}) {
         MapView map;
         const auto suffix = QFileInfo(candidate).baseName();
         QSettings isolatedSettings(directory.filePath(suffix + QStringLiteral("-lookup.ini")), QSettings::IniFormat);
@@ -1037,6 +1042,9 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         {"tiles/Offline tiles.sqlitedb", updatedInput.readAll()}})));
     const auto badPackage = directory.filePath(QStringLiteral("bad.osf"));
     QVERIFY(writeBytes(badPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"tiles/Offline tiles.sqlitedb", QByteArrayLiteral("not sqlite")}})));
+    const auto badStringSqlPackage = directory.filePath(QStringLiteral("bad-string-sql.osf"));
+    QVERIFY(writeBytes(badStringSqlPackage, MapDownloadFixtures::archiveBytes({{"items.json", stringSqlManifest},
         {"tiles/Offline tiles.sqlitedb", QByteArrayLiteral("not sqlite")}})));
     const auto missingPackage = directory.filePath(QStringLiteral("missing.osf"));
     QVERIFY(writeBytes(missingPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
@@ -1146,6 +1154,7 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), false));
         QVERIFY(!QFile::exists(activePath));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badPackage)));
+        QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badStringSqlPackage)));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(missingPackage)));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badMultiPackage)));
         QVERIFY(!plugins.updatePackage(key, QUrl::fromLocalFile(badStylePackage)));
