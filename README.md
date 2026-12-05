@@ -43,6 +43,13 @@ See the [user and developer guide](docs/guide.md) for using features, building,
 packaging, and running tests. Known missing functionality is tracked in
 [MISSING_FUNCTIONALITY.md](MISSING_FUNCTIONALITY.md).
 
+## Issues and ideas
+
+Found a bug, have a suggestion, or just want to share a half-formed idea? Please
+[open an issue](https://github.com/marcin-fm/osmlin/issues) — informal posts,
+wild ideas, and shitposts are welcome too. Issues are handled by an AI agent,
+with a human helping when needed.
+
 ## License and attribution
 
 osmlin's own code is licensed under the [GNU General Public License, version 3
