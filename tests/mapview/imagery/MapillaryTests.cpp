@@ -312,7 +312,7 @@ void MapViewTest::decodesMapillaryTiles()
     OsmAnd::VectorTile::Tile malformedTile;
     QVERIFY(malformedTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *images = malformedTile.mutable_layers(0);
-    for (const double bad : {1.5, 1e100}) {
+    for (const double bad : {1e100, -1.5, std::numeric_limits<double>::infinity()}) {
         auto *feature = images->add_features();
         feature->CopyFrom(images->features(0));
         feature->set_tags(5, images->values_size());
@@ -332,12 +332,17 @@ void MapViewTest::decodesMapillaryTiles()
     epoch->CopyFrom(images->features(0));
     epoch->set_tags(5, images->values_size());
     images->add_values()->set_uint_value(0);
+    auto *fraction = images->add_features();
+    fraction->CopyFrom(images->features(0));
+    fraction->set_tags(5, images->values_size());
+    images->add_values()->set_double_value(1721289600000.75);
     const auto checked = Mapillary::decodeTile(QByteArray::fromStdString(malformedTile.SerializeAsString()),
                                                Mapillary::ImageZoom, 8192, 8192);
     QVERIFY(checked);
-    QCOMPARE(checked->pictures.size(), 2);
+    QCOMPARE(checked->pictures.size(), 3);
     QCOMPARE(checked->pictures.first().capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
-    QCOMPARE(checked->pictures.last().capturedAt.toMSecsSinceEpoch(), 0LL);
+    QCOMPARE(checked->pictures.at(1).capturedAt.toMSecsSinceEpoch(), 0LL);
+    QCOMPARE(checked->pictures.last().capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
     const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
     QVERIFY(overview);
     QCOMPARE(overview->pictures.size(), 0);
