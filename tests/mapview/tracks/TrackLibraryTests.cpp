@@ -2012,6 +2012,25 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     window->grabWindow();
     tap(sceneCenter(item("batchTrackWidth-bold")));
     QTRY_COMPARE(combo->property("currentIndex").toInt(), 4);
+    auto *customWidth = item("batchCustomTrackWidth");
+    QVERIFY(customWidth);
+    QVERIFY(!customWidth->isVisible());
+    combo->forceActiveFocus();
+    QTRY_VERIFY(combo->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(combo->property("currentValue").toString(), QStringLiteral("custom"));
+    QTRY_VERIFY(customWidth->isVisible());
+    auto *accessibleCustomWidth = QAccessible::queryAccessibleInterface(customWidth);
+    QVERIFY(accessibleCustomWidth);
+    QCOMPARE(accessibleCustomWidth->role(), QAccessible::SpinBox);
+    QCOMPARE(accessibleCustomWidth->text(QAccessible::Name), QStringLiteral("Custom track width"));
+    QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_VERIFY(customWidth->hasActiveFocus() || customWidth->isAncestorOf(window->activeFocusItem()));
+    QCOMPARE(customWidth->property("value").toInt(), 6);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_COMPARE(customWidth->property("value").toInt(), 7);
     auto *batchScroll = item("batchTrackAppearanceScroll");
     QVERIFY(batchScroll);
     auto *batchFlick = batchScroll->property("contentItem").value<QQuickItem *>();
@@ -2137,7 +2156,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     auto *appearanceError = item("batchTrackAppearanceError");
     QTRY_VERIFY(appearanceError && appearanceError->isVisible());
     QCOMPARE(applyClicks.count(), 1);
-    QCOMPARE(combo->property("currentValue").toString(), QStringLiteral("bold"));
+    QCOMPARE(combo->property("currentValue").toString(), QStringLiteral("custom"));
+    QCOMPARE(customWidth->property("value").toInt(), 7);
     auto *accessibleAppearanceError = QAccessible::queryAccessibleInterface(appearanceError);
     QVERIFY(accessibleAppearanceError);
     QCOMPARE(accessibleAppearanceError->role(), QAccessible::AlertMessage);
@@ -2150,11 +2170,12 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     tap(sceneCenter(applyAppearance));
     QTRY_COMPARE(applyClicks.count(), 2);
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("width").toString(),
-                 QStringLiteral("bold"));
-    QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("width").toString(), QStringLiteral("bold"));
+                 QStringLiteral("7"));
+    QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("width").toString(), QStringLiteral("7"));
     Tracks reopened(directory.filePath("tracks"));
     for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
         const auto appearance = reopened.appearance(reopened.rowForFile(file));
+        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
         QVERIFY(appearance.value("showArrows").toBool());
         QVERIFY(!appearance.value("showStartFinish").toBool());
         QCOMPARE(appearance.value("lineStyle").toString(), QStringLiteral("solid"));
@@ -2189,7 +2210,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
         const auto appearance = surfaceReopened.appearance(surfaceReopened.rowForFile(file));
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_surface"));
-        QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
+        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
     }
     selectAll();
@@ -2240,7 +2261,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
         const auto appearance = firmReopened.appearance(firmReopened.rowForFile(file));
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_tracktype"));
-        QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
+        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
     }
     selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));
@@ -2266,7 +2287,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
         const auto appearance = winterReopened.appearance(winterReopened.rowForFile(file));
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("routeInfo_winter_ice_road"));
-        QCOMPARE(appearance.value("width").toString(), QStringLiteral("bold"));
+        QCOMPARE(appearance.value("width").toString(), QStringLiteral("7"));
     }
     QVERIFY(QFile::remove(directory.filePath("tracks/selection.ini")));
     QVERIFY(QDir().mkdir(directory.filePath("tracks/selection.ini")));
