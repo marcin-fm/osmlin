@@ -2726,6 +2726,12 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance, speed, m_profile,
                                                       arrivalDistanceFactors[arrivalDistance()])
         ? &directions->at(progress.followingStep) : nullptr;
+    const bool followingIntermediate = prompt == RouteAnnouncements::Now && step
+        && step->turn != QLatin1String("C") && progress.guidanceStep >= 0
+        && m_progress.guidanceDirections() && progress.followingStep >= 0
+        && m_progress.guidanceDirections()->stopDirections.contains(progress.followingStep)
+        && directions->at(progress.followingStep).turn == QLatin1String("C")
+        && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance / 1.2, 0, m_profile);
     const auto spokenInstruction = [&](const RouteProvider::Step *turn) {
         if (!turn)
             return QString();
@@ -2789,6 +2795,9 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
             && !following->instruction.isEmpty()) {
             message = tr("%1. Then in %2: %3.").arg(spokenInstruction(step),
                 formatDistance(progress.followingDistance), spokenInstruction(following));
+        } else if (followingIntermediate) {
+            message = tr("%1. Continue for %2, then arrive at the intermediate destination.")
+                          .arg(spokenInstruction(step), formatDistance(progress.followingDistance));
         } else if (step->turn != QStringLiteral("C")) {
             message = spokenInstruction(step);
         }
@@ -2866,7 +2875,11 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         else if (const auto first = maneuver(step, prompt == RouteAnnouncements::Now ? -1 : progress.spokenDistance,
                                              prompt == RouteAnnouncements::Prepare); first.isValid()) {
             commands << first;
-            if (following) {
+            if (followingIntermediate) {
+                commands << command(QStringLiteral("then"))
+                         << command(QStringLiteral("go_ahead"), {progress.followingDistance, QVariantMap{}})
+                         << command(QStringLiteral("and_arrive_intermediate"), {QString()});
+            } else if (following) {
                 QVariant next;
                 if (prompt == RouteAnnouncements::Now)
                     next = maneuver(following, progress.followingDistance, false);
