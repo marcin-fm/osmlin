@@ -356,6 +356,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
   - [ ] Complete imagery sequence navigation, filtering and cache controls — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
     - [x] Follow paginated Mapillary sequences to pictures outside the current map tiles.
+    - [x] Ignore overlapping sequence-page pictures when applying the unique-picture limit.
     - [x] Find a Panoramax contributor by name and retain the selected account across restarts.
     - [x] Offer Panoramax contributor suggestions as the user types.
     - [x] Ignore invalid contributor suggestions when choosing a valid exact or fallback match.
