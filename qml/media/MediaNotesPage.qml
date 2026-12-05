@@ -17,6 +17,13 @@ Kirigami.ScrollablePage {
     property var favorites
     property string noteId: ""
     property bool selecting: false
+    onSelectingChanged: {
+        if (selecting)
+            mediaNotes.beginSelection()
+        else
+            mediaNotes.endSelection()
+    }
+    Component.onDestruction: mediaNotes.endSelection()
     property var selectedIds: []
     property var selectionNotes: []
     readonly property var libraryNotes: selecting ? selectionNotes : mediaNotes.notes

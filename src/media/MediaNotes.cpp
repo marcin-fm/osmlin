@@ -622,19 +622,44 @@ QString MediaNotes::renameNote(const QString &id, const QString &description)
     return newId;
 }
 
+void MediaNotes::beginSelection()
+{
+    m_selectionNoteIds.clear();
+    for (const auto &note : std::as_const(m_notes))
+        m_selectionNoteIds.insert(note.id);
+}
+
+void MediaNotes::endSelection()
+{
+    m_selectionNoteIds.clear();
+}
+
 bool MediaNotes::removeNote(const QString &id)
 {
-    const auto path = notePath(id);
-    if (path.isEmpty())
-        return false;
+    // A selected item can outlive a refresh after its file was removed externally.
+    // Restrict missing-file cleanup to the active selection snapshot.
+    if (!QFileInfo(m_directory).isDir() || !prepareDirectory())
+        return fail(tr("The media notes storage is unavailable. Reconnect it and try again."));
+    if (id.isEmpty() || QFileInfo(id).fileName() != id)
+        return fail(tr("This media note is no longer available."));
+    const bool current = !details(id).isEmpty();
+    if (!current && !m_selectionNoteIds.contains(id))
+        return fail(tr("This media note is no longer available."));
+    const QFileInfo file(QDir(m_directory).filePath(id));
+    if (file.isSymLink() || (file.exists() && (!current
+                                               || !file.isFile() || !file.isReadable() || file.size() <= 0)))
+        return fail(tr("This media note is no longer available."));
+    const bool missing = !file.exists();
+    const auto path = file.absoluteFilePath();
     const QUrl href(QStringLiteral("osmand://media/") + id);
     const bool attached = m_favorites && m_favorites->hasMediaLink(href);
     // Save the links first so a failed save never leaves a reference to a deleted file.
     if (attached && !m_favorites->replaceMediaLink(href, {}, {}))
         return fail(m_favorites->error());
-    if (!QFile::remove(path))
+    if (!missing && !QFile::remove(path))
         return fail(attached ? tr("Favorite attachments were removed, but the media file could not be deleted.")
                              : tr("Could not delete the media note."));
+    m_selectionNoteIds.remove(id);
     setError({});
     refresh();
     return true;
