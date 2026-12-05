@@ -2732,6 +2732,9 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         && m_progress.guidanceDirections()->stopDirections.contains(progress.followingStep)
         && directions->at(progress.followingStep).turn == QLatin1String("C")
         && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance / 1.2, 0, m_profile);
+    const bool intermediateTurnArrival = progress.guidanceIntermediate && step
+        && step->turn != QLatin1String("C")
+        && m_announcements.intermediateTurnArrival(progress.spokenStep, progress.spokenDistance, m_profile, prompt);
     const auto spokenInstruction = [&](const RouteProvider::Step *turn) {
         if (!turn)
             return QString();
@@ -2787,6 +2790,8 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                 message = tr("In %1: %2. Then bear right.").arg(distance, spokenInstruction(step));
             }
         }
+        if (intermediateTurnArrival)
+            message += tr(" Then arrive at the intermediate destination.");
         break;
     case RouteAnnouncements::Now:
         if (!step)
@@ -2901,6 +2906,8 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                 }
             }
         }
+        if (intermediateTurnArrival && !commands.isEmpty())
+            commands << command(QStringLiteral("and_arrive_intermediate"), {QString()});
         if (voiceProvider().startsWith(QLatin1String("recorded:")) && !commands.isEmpty())
             emit speakCommands(message, commands);
         else

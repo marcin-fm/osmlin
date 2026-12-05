@@ -701,6 +701,70 @@ void MapViewTest::tracksRouteProgress()
     QTemporaryDir navigationDirectory;
     QVERIFY(navigationDirectory.isValid());
     QSettings navigationSettings(navigationDirectory.filePath(QStringLiteral("route.ini")), QSettings::IniFormat);
+    {
+        RouteAnnouncements timing;
+        const auto limit = int(RouteProvider::profileSpeed(QStringLiteral("car")) * 22);
+        QVERIFY(!timing.intermediateTurnArrival(0, 2 * limit + 2, QStringLiteral("car"), RouteAnnouncements::Prepare));
+        QVERIFY(timing.intermediateTurnArrival(0, 2 * limit + 1, QStringLiteral("car"), RouteAnnouncements::Prepare));
+        QVERIFY(!timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+        QVERIFY(timing.intermediateTurnArrival(1, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+        timing.reset();
+        QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+        timing.update(0, 200, 12.5, QStringLiteral("car"), false);
+        QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+        timing.update(1, 200, 12.5, QStringLiteral("car"), false);
+        timing.update(0, 200, 12.5, QStringLiteral("car"), false);
+        QVERIFY(timing.intermediateTurnArrival(0, 200, QStringLiteral("car"), RouteAnnouncements::Approach));
+
+        RoutePlanner turnStop;
+        turnStop.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
+        turnStop.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
+        turnStop.m_route.points = {{0, 0}, {0.0045, 0}, {0.006, 0}};
+        turnStop.m_route.steps = {{{0.0045, 0}, QStringLiteral("Turn left"), 500, 1, QStringLiteral("TL")}};
+        turnStop.m_route.stopIndices = {1};
+        turnStop.m_progress.reset(turnStop.m_route, {{0.0045, 0}});
+        QGeoPositionInfo moving(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        moving.setAttribute(QGeoPositionInfo::GroundSpeed, 25);
+        const auto atTurn = turnStop.m_progress.advance(moving, turnStop.m_route, 12);
+        QVERIFY(atTurn.guidanceIntermediate);
+        QSignalSpy recordedTurn(&turnStop, &RoutePlanner::speakCommands);
+        turnStop.announce(atTurn, moving);
+        QCOMPARE(recordedTurn.size(), 1);
+        const auto recordedCommands = recordedTurn.first().at(1).toList();
+        QCOMPARE(recordedCommands.size(), 2);
+        QCOMPARE(recordedCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+        QCOMPARE(recordedCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("and_arrive_intermediate"));
+        QVERIFY(recordedTurn.first().first().toString().contains(QStringLiteral("intermediate destination")));
+        QTemporaryDir voiceDirectory;
+        QVERIFY(voiceDirectory.isValid());
+        QVERIFY(MapDownloadFixtures::writeFile(voiceDirectory.filePath(QStringLiteral("en_0.voice.zip")),
+            MapDownloadFixtures::archiveBytes({
+                {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                              "function turn(){return 'turn.ogg';} "
+                              "function and_arrive_intermediate(){return 'missing.ogg';}"},
+                {"turn.ogg", "audio"}})));
+        RecordedVoice voice(voiceDirectory.path());
+        QSignalSpy started(&voice, &RecordedVoice::clipStarted);
+        const bool dispatched = voice.dispatchCommands(turnStop.voiceProvider(), false, false,
+                                                        UnitFormatter::KilometersMeters, recordedCommands);
+        QVERIFY(!dispatched);
+        QVERIFY(started.isEmpty());
+        // main.cpp speaks the supplied text when dispatchCommands rejects.
+        const auto fallbackText = dispatched ? QString() : recordedTurn.first().first().toString();
+        QVERIFY(fallbackText.contains(QStringLiteral("Turn left")));
+        QVERIFY(fallbackText.contains(QStringLiteral("intermediate destination")));
+        turnStop.announce(atTurn, moving);
+        QCOMPARE(recordedTurn.size(), 1);
+
+        // Unknown recorded maneuver falls back to complete text, including arrival.
+        turnStop.m_route.steps[0].turn = QStringLiteral("unsupported");
+        turnStop.m_progress.reset(turnStop.m_route, {{0.0045, 0}});
+        turnStop.m_announcements.reset();
+        QSignalSpy fallbackSpeech(&turnStop, &RoutePlanner::speak);
+        turnStop.announce(turnStop.m_progress.advance(moving, turnStop.m_route, 12), moving);
+        QCOMPARE(fallbackSpeech.size(), 1);
+        QVERIFY(fallbackSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
+    }
     RoutePlanner planner;
     planner.setSettings(navigationSettings);
     planner.m_route = route;

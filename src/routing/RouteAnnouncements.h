@@ -13,6 +13,7 @@ public:
                   bool keep, double arrivalFactor = 1.0);
     static bool includesFollowingTurn(Prompt prompt, double distance, double groundSpeed,
                                       const QString &profile, double arrivalFactor = 1.0);
+    bool intermediateTurnArrival(qsizetype maneuver, double distance, const QString &profile, Prompt prompt);
     static QString spokenStreet(const QString &ref, const QString &name, const QString &language);
     bool speedingWarningDue(qint64 timestamp);
     void clearPendingSpeedWarning();
@@ -26,6 +27,7 @@ private:
     Prompt m_stage = None;
     bool m_longPreparePassed = false;
     double m_continueAt = 0;
+    qsizetype m_intermediateArrivalManeuver = -1;
     std::optional<qint64> m_speedWarningStarted;
     std::optional<qint64> m_lastSpeedWarning;
     std::optional<qint64> m_firstSuppressedRecalculation;
