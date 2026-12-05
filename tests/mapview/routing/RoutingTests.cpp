@@ -69,6 +69,34 @@ void MapViewTest::associatesIntermediateDirections()
     route.stopIndices = {4, 3};
     QVERIFY(!RouteProvider::associateIntermediateDirections(route, {route.points.at(4), route.points.at(3)}));
     QVERIFY(!RouteProvider::associateIntermediateDirections(route, {route.points.at(4)}));
+
+    // Both stops are within 50 m of the same last turn: retain distinct,
+    // ordered associations instead of appending the second behind the turn.
+    RouteProvider::Route shared;
+    shared.points = {{0, 0}, {0.0007, 0}, {0.0008, 0}, {0.001, 0}, {0.002, 0}};
+    shared.steps = {{shared.points.at(3), QStringLiteral("Left"), 0, 3, QStringLiteral("TL")}};
+    shared.stopIndices = {1, 2};
+    const auto close = RouteProvider::associateIntermediateDirections(shared, {shared.points.at(1), shared.points.at(2)});
+    QVERIFY(close);
+    QCOMPARE(close->stopDirections, (QList<qsizetype>{0, 1}));
+    QCOMPARE(close->directions.at(0).pointIndex, 1);
+    QCOMPARE(close->directions.at(1).pointIndex, 3);
+    shared.stopIndices = {1, 1};
+    const auto coincident = RouteProvider::associateIntermediateDirections(shared, {shared.points.at(1), shared.points.at(1)});
+    QVERIFY(coincident);
+    QCOMPARE(coincident->stopDirections, (QList<qsizetype>{0, 1}));
+    QCOMPARE(coincident->directions.at(0).pointIndex, 1);
+    QCOMPARE(coincident->directions.at(1).pointIndex, 3);
+    shared.stopIndices = {3, 3};
+    const auto atTurn = RouteProvider::associateIntermediateDirections(shared, {shared.points.at(3), shared.points.at(3)});
+    QVERIFY(atTurn);
+    QCOMPARE(atTurn->stopDirections, (QList<qsizetype>{0, 1}));
+    QCOMPARE(atTurn->directions.at(0).pointIndex, 3);
+    QCOMPARE(atTurn->directions.at(1).pointIndex, 3);
+    for (const auto *result : {&*close, &*coincident, &*atTurn}) {
+        for (qsizetype i = 1; i < result->directions.size(); ++i)
+            QVERIFY(result->directions.at(i - 1).pointIndex <= result->directions.at(i).pointIndex);
+    }
 }
 
 void MapViewTest::routesOffline()

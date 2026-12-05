@@ -94,10 +94,12 @@ std::optional<RouteProvider::IntermediateDirections> RouteProvider::associateInt
             Step straight{route.points.at(location), QCoreApplication::translate("RouteProvider", "Continue"),
                           0, location, QStringLiteral("C")};
             result.directions.append(straight);
-        } else if (result.directions.at(direction).pointIndex > location) {
+        } else if (result.directions.at(direction).pointIndex >= location) {
             const auto &next = result.directions.at(direction).location;
             const auto target = stops.at(stop);
-            if (shouldSplitIntermediateDirection(result.directions.at(direction).pointIndex, location,
+            const bool reserveDirection = stop + 1 < stops.size()
+                && route.stopIndices.at(stop + 1) <= result.directions.at(direction).pointIndex;
+            if (reserveDirection || shouldSplitIntermediateDirection(result.directions.at(direction).pointIndex, location,
                     QGeoCoordinate(next.y(), next.x()).distanceTo(QGeoCoordinate(target.y(), target.x())))) {
                 Step straight{route.points.at(location), QCoreApplication::translate("RouteProvider", "Continue"),
                               0, location, QStringLiteral("C")};
