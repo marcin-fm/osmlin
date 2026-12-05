@@ -144,14 +144,14 @@ void MapLocation::setSimulatedFix(const QGeoPositionInfo &fix)
 
 void MapLocation::setEstimatedFix(const QGeoPositionInfo &fix)
 {
-    if (!m_simulating && fix.isValid())
+    if (!m_simulating && !m_sleeping && !m_waitingForFreshFix && fix.isValid())
         displayFix(fix, true);
 }
 
 void MapLocation::clearEstimatedFix()
 {
     if (m_estimated)
-        displayFix(m_deviceFix, false, false);
+        displayFix(m_sleeping || m_waitingForFreshFix ? QGeoPositionInfo() : m_deviceFix, false, false);
 }
 
 void MapLocation::endSimulation()
@@ -160,7 +160,7 @@ void MapLocation::endSimulation()
         return;
     m_simulating = false;
     unlink();
-    displayFix(m_deviceFix);
+    displayFix(m_sleeping || m_waitingForFreshFix ? QGeoPositionInfo() : m_deviceFix);
 }
 
 void MapLocation::connectSource()

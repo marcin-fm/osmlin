@@ -21,6 +21,39 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::locationSuspendDoesNotRestoreStaleFix()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QVERIFY(location.startUpdates());
+    source->report(QPointF(1, 1), 1);
+    const auto oldFix = location.fix();
+    QVERIFY(oldFix.isValid());
+    location.beginSimulation();
+    location.setSimulatedFix(oldFix);
+    location.prepareForSleep(true);
+    location.endSimulation();
+    QVERIFY(!location.fix().isValid());
+    location.setEstimatedFix(oldFix);
+    QVERIFY(!location.fix().isValid());
+    location.prepareForSleep(false);
+    location.setEstimatedFix(oldFix);
+    QVERIFY(!location.fix().isValid());
+    source->report(QPointF(1, 1), 1);
+    QVERIFY(!location.fix().isValid());
+    source->report(QPointF(2, 2), 2);
+    QVERIFY(location.fix().isValid());
+    const auto freshFix = location.fix();
+    location.setEstimatedFix(oldFix);
+    QCOMPARE(location.fix(), oldFix);
+    location.clearEstimatedFix();
+    QCOMPARE(location.fix(), freshFix);
+    location.beginSimulation();
+    location.setSimulatedFix(oldFix);
+    location.endSimulation();
+    QCOMPARE(location.fix(), freshFix);
+}
+
 void MapViewTest::locationRequestsAvailableMethods()
 {
     auto *source = new TestPositionSource;
