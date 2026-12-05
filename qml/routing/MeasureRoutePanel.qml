@@ -267,6 +267,17 @@ QQC.Pane {
                 stepSize: 5
                 snapMode: QQC.Slider.SnapAlways
                 value: 50
+                Keys.onPressed: function(event) {
+                    if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
+                        increase()
+                    } else if (event.key === Qt.Key_Minus) {
+                        decrease()
+                    } else {
+                        return
+                    }
+                    event.accepted = true
+                    approximationDialog.recalculate()
+                }
                 onMoved: if (!pressed) approximationDialog.recalculate()
                 onPressedChanged: if (!pressed) approximationDialog.recalculate()
             }
