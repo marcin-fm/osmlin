@@ -200,6 +200,13 @@ std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, in
                     picture.heading = heading;
                 const auto timestamp = tags.value(QStringLiteral("ts"));
                 picture.capturedAt = captureTime(timestamp.isValid() ? timestamp : tags.value(QStringLiteral("date")));
+                if (!timestamp.isValid()) {
+                    static const QRegularExpression dateOnly(
+                        QStringLiteral("^(\\d{4}-\\d{2}-\\d{2})\\s*(?:Z|[+-]\\d{2}(?::?\\d{2})?)?$"));
+                    const auto match = dateOnly.match(tags.value(QStringLiteral("date")).toString().trimmed());
+                    if (match.hasMatch())
+                        picture.capturedOn = QDate::fromString(match.captured(1), Qt::ISODate);
+                }
                 picture.sequenceId = tags.value(QStringLiteral("first_sequence")).toString();
                 picture.accountId = tags.value(QStringLiteral("account_id")).toString();
                 picture.panorama = tags.value(QStringLiteral("type")).toString().compare(

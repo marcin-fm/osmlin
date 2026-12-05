@@ -14,6 +14,7 @@ struct Picture
     QString id;
     QGeoCoordinate coordinate;
     QDateTime capturedAt;
+    QDate capturedOn;
     std::optional<double> heading;
     QString sequenceId;
     QString accountId;

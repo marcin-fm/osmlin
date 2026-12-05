@@ -51,7 +51,7 @@ QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02")
     image->add_geometry(1024);
     image->add_geometry(1024);
     addProperty(pictures, image, "id", "sample-image");
-    addProperty(pictures, image, "ts", timestamp);
+    addProperty(pictures, image, timestamp ? "ts" : "date", timestamp ? timestamp : "2024-07-18");
     addProperty(pictures, image, "type", "equirectangular");
     addProperty(pictures, image, "first_sequence", "sample-sequence");
     addProperty(pictures, image, "account_id", "sample-account");
@@ -742,6 +742,28 @@ void MapViewTest::loadsPanoramaxViewport()
     QVERIFY(mapillary.accepts(Panoramax::decodeTile(sampleTile(), 17, 65536, 65536)->pictures.first()));
     mapillary.from = mapillary.through = QDate(2024, 7, 18);
     QVERIFY(!mapillary.accepts(Panoramax::decodeTile(sampleTile(), 17, 65536, 65536)->pictures.first()));
+
+    StreetImageryTileServer dateServer(sampleTile(nullptr));
+    QVERIFY(dateServer.listen(QHostAddress::LocalHost));
+    QSettings dateSettings(directory.filePath(QStringLiteral("date-only.ini")), QSettings::IniFormat);
+    ApplicationProfiles dateProfiles(dateSettings);
+    StreetImageryLayer dateLayer(dateSettings, &dateProfiles, dateServer.endpoint());
+    dateLayer.setViewport(bounds, 17);
+    dateLayer.setShowOnMap(true);
+    dateLayer.setEnabled(true);
+    QTRY_COMPARE(dateLayer.features().pictures.size(), 1);
+    for (const QByteArray zone : {QByteArray("America/Los_Angeles"), QByteArray("Pacific/Kiritimati")}) {
+        qputenv("TZ", zone);
+        tzset();
+        QVERIFY(dateLayer.setFilters(QDate(2024, 7, 18), QDate(2024, 7, 18), false));
+        QCOMPARE(dateLayer.features().pictures.size(), 1);
+        QVERIFY(dateLayer.setFilters(QDate(2024, 7, 17), QDate(2024, 7, 17), false));
+        QVERIFY(dateLayer.features().pictures.isEmpty());
+        QVERIFY(dateLayer.setFilters(QDate(2024, 7, 19), QDate(2024, 7, 19), false));
+        QVERIFY(dateLayer.features().pictures.isEmpty());
+    }
+    qputenv("TZ", "America/Los_Angeles");
+    tzset();
 
     // The local date uses the daylight-saving offset at the capture instant,
     // not the current offset.
