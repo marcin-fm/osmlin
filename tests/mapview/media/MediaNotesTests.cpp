@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QFile>
 #include <QMediaDevices>
+#include <QMediaPlayer>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -544,7 +545,7 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     window->grabWindow();
     tap("startAudioNote");
     QTRY_VERIFY2(capture.state() == MediaCapture::Recording, qPrintable(capture.error()));
-    QTRY_VERIFY(capture.duration() >= 1200);
+    QTRY_VERIFY(capture.duration() >= 5000);
     saveScreenshot(window, QStringLiteral("phone-recording-audio-note.png"));
     QTRY_VERIFY(item("saveAudioNote") && item("saveAudioNote")->isEnabled());
     tap("saveAudioNote");
@@ -568,10 +569,20 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     tap("mediaNote-0");
     QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
     QTRY_VERIFY(item("mediaNoteSeek") && item("mediaNoteSeek")->isVisible());
+    auto *player = window->findChild<QMediaPlayer *>(QStringLiteral("mediaNotePlayer"));
+    QVERIFY(player);
+    // Audio notes start playing when selected, unlike video and photos.
+    QTRY_COMPARE(player->playbackState(), QMediaPlayer::PlayingState);
+    QTRY_VERIFY2(player->position() > 0, qPrintable(player->errorString()));
+    QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     tap("openMediaNote");
-    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
-    tap("openMediaNote");
+    QTRY_COMPARE(player->playbackState(), QMediaPlayer::PausedState);
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+    const auto pausedPosition = player->position();
+    tap("openMediaNote");
+    QTRY_COMPARE(player->playbackState(), QMediaPlayer::PlayingState);
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
+    QTRY_VERIFY2(player->position() > pausedPosition, qPrintable(player->errorString()));
 }
 
 void MapViewTest::recordsAudioNoteWithTouch()

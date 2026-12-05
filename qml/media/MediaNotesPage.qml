@@ -152,6 +152,7 @@ Kirigami.ScrollablePage {
     }
     MediaPlayer {
         id: player
+        objectName: "mediaNotePlayer"
         audioOutput: AudioOutput {}
         videoOutput: videoPreview
         source: page.visible && page.note && page.note.type !== "Photo"
