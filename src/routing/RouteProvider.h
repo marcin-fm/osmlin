@@ -162,6 +162,7 @@ struct Route {
     std::shared_ptr<const RouteGeometry> geometry;
     // Original GPX control index -> exported matched track point index.
     QList<qsizetype> approximationIndices;
+    bool approximationUnmatched = false;
     QList<Route> alternatives;
 
     double maximumSpeedAt(qsizetype edge) const;

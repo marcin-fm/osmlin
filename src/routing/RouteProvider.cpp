@@ -1872,8 +1872,10 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
     }
     if (progress && progress->cancelled.load())
         return fail("Track approximation cancelled.");
-    if (approximation->fullRoute.empty())
+    if (approximation->fullRoute.empty()) {
+        result.approximationUnmatched = true;
         return fail("No matching roads found. Check offline map coverage.");
+    }
     auto geometry = std::make_shared<RouteGeometry>();
     geometry->segments = approximation->fullRoute;
     bool hasRoad = false;
@@ -1891,8 +1893,10 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
         }
         result.distance += segment->distance;
     }
-    if (!hasRoad || result.points.size() < 2)
+    if (!hasRoad || result.points.size() < 2) {
+        result.approximationUnmatched = true;
         return fail("No matching roads found. Check offline map coverage.");
+    }
 
     // Native finalPoints identify the original input index at the beginning of
     // each run of route segments. Count exactly as exportMeasurement does,

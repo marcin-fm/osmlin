@@ -208,6 +208,9 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     const auto uncovered = RouteProvider::approximateTrack({fixture},
         {{0.0, 0.0}, {0.01, 0.01}}, QStringLiteral("car"), 50, {});
     QVERIFY(!uncovered.error.isEmpty());
+    QVERIFY(uncovered.approximationUnmatched);
+    QVERIFY(!unavailable.approximationUnmatched);
+    QVERIFY(!cancelledResult.approximationUnmatched);
     QList<QPointF> dense;
     for (int i = 0; i <= 1000; ++i)
         dense.append(start + (finish - start) * (i / 1000.0));
@@ -231,6 +234,57 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     }
     recordedTrack->segments.append(recordedSegment);
     recorded->tracks.append(recordedTrack);
+
+    // A segment outside the offline map must not prevent applying the
+    // matching segment or lose its original coordinates and timestamps.
+    auto uncoveredSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const QPointF coordinate : {QPointF(0.0, 0.0), QPointF(0.01, 0.01)}) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {coordinate.y(), coordinate.x()};
+        point->timestamp = recordedSegment->points.first()->timestamp;
+        uncoveredSegment->points.append(point);
+    }
+    recordedTrack->segments.prepend(uncoveredSegment);
+    MeasureRoute partial;
+    partial.setRoutingMaps({fixture});
+    QVERIFY(partial.load(*recorded));
+    const auto originalMixedPaths = partial.paths();
+    QVERIFY(partial.previewApproximation(QStringLiteral("car"), 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!partial.approximating(), 30000);
+    QVERIFY2(partial.approximationPreview(), qPrintable(partial.approximationError()));
+    QCOMPARE(partial.paths().first(), originalMixedPaths.first());
+    QVERIFY(partial.paths().last().toList().size() > observed.size());
+    const double uncoveredDistance = QGeoCoordinate(0, 0).distanceTo(QGeoCoordinate(0.01, 0.01));
+    QVERIFY(qAbs(partial.distanceMeters() - matched.distance - uncoveredDistance) < 0.01);
+    QVERIFY(partial.applyApproximation());
+    const auto partialGpx = partial.toGpx();
+    QVERIFY(partialGpx);
+    const auto partialSegments = partialGpx->tracks.first()->segments;
+    QCOMPARE(partialSegments.size(), 2);
+    QVERIFY(partialSegments.first()->routeSegments.isEmpty());
+    QCOMPARE(partialSegments.first()->points.size(), 2);
+    QCOMPARE(partialSegments.first()->points.last()->timestamp, uncoveredSegment->points.last()->timestamp);
+    QVERIFY(!partialSegments.last()->routeSegments.isEmpty());
+    QCOMPARE(partialGpx->routes.size(), 2);
+    QVERIFY(partialGpx->routes.first()->points.isEmpty());
+    QCOMPARE(partialGpx->routes.last()->points.size(), observed.size());
+    const auto appliedPaths = partial.paths();
+    QVERIFY(partial.undo());
+    QCOMPARE(partial.paths(), originalMixedPaths);
+    QVERIFY(partial.redo());
+    QCOMPARE(partial.paths(), appliedPaths);
+
+    MeasureRoute whollyUncovered;
+    whollyUncovered.setRoutingMaps({fixture});
+    QVERIFY(whollyUncovered.load(*recorded, 0));
+    QVERIFY(whollyUncovered.previewApproximation(QStringLiteral("car"), 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!whollyUncovered.approximating(), 30000);
+    QVERIFY(!whollyUncovered.approximationError().isEmpty());
+    QVERIFY(!whollyUncovered.approximationPreview());
+    QVERIFY(!whollyUncovered.applyApproximation());
+    QCOMPARE(whollyUncovered.paths().first(), originalMixedPaths.first());
+    recordedTrack->segments.removeFirst();
+
     QVERIFY(measurement->load(*recorded));
     QVERIFY(measurement->approximationWarningNeeded());
     const auto recordedPoints = measurement->points();
@@ -378,6 +432,66 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(savedApproximation);
     QCOMPARE(savedApproximation->routes.first()->points.size(), 3);
     QVERIFY(!savedApproximation->tracks.first()->segments.first()->routeSegments.isEmpty());
+    // Relocate an embedded route outside the fixture while keeping its route
+    // metadata and distinct profile. A second segment remains matchable.
+    const auto relocated = std::const_pointer_cast<OsmAnd::GpxDocument>(savedTracks.document(0));
+    auto embedded = relocated->tracks.first()->segments.first();
+    auto embeddedControls = relocated->routes.first();
+    for (auto &point : embedded->points) {
+        point->position.latitude -= 56.9;
+        point->position.longitude -= 24.1;
+    }
+    for (auto &point : embeddedControls->points) {
+        point->position.latitude -= 56.9;
+        point->position.longitude -= 24.1;
+        point->removeExtension(QStringLiteral("profile"));
+        auto profile = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+        profile->name = QStringLiteral("profile");
+        profile->value = QStringLiteral("bicycle");
+        point->addExtension(profile);
+    }
+    relocated->tracks.first()->segments.append(recordedSegment);
+    relocated->routes.append(std::make_shared<OsmAnd::GpxDocument::Route>());
+    MeasureRoute mixedSaved;
+    mixedSaved.setRoutingMaps({fixture});
+    QVERIFY(mixedSaved.load(*relocated));
+    const auto embeddedPath = mixedSaved.paths().first();
+    const auto embeddedParts = embedded->routeSegments.size();
+    const auto embeddedTypes = embedded->routeTypes.size();
+    QVERIFY(mixedSaved.previewApproximation(QStringLiteral("car"), 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!mixedSaved.approximating(), 30000);
+    QVERIFY2(mixedSaved.approximationPreview(), qPrintable(mixedSaved.approximationError()));
+    QCOMPARE(mixedSaved.paths().first(), embeddedPath);
+    QVERIFY(mixedSaved.applyApproximation());
+    const auto mixedAppliedPaths = mixedSaved.paths();
+    auto mixedExport = mixedSaved.toGpx();
+    QVERIFY(mixedExport);
+    QCOMPARE(mixedExport->tracks.first()->segments.first()->routeSegments.size(), embeddedParts);
+    QCOMPARE(mixedExport->tracks.first()->segments.first()->routeTypes.size(), embeddedTypes);
+    QCOMPARE(mixedExport->routes.first()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
+             QStringLiteral("bicycle"));
+    QCOMPARE(mixedExport->routes.last()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
+             QStringLiteral("car"));
+    QVERIFY(mixedSaved.undo());
+    QCOMPARE(mixedSaved.paths().first(), embeddedPath);
+    QVERIFY(mixedSaved.redo());
+    QCOMPARE(mixedSaved.paths(), mixedAppliedPaths);
+    const QTemporaryDir mixedDirectory;
+    QVERIFY(mixedDirectory.isValid());
+    Tracks mixedTracks(mixedDirectory.path());
+    QVERIFY2(mixedTracks.saveRoute(*mixedExport, QStringLiteral("Mixed partial"), true), qPrintable(mixedTracks.error()));
+    const auto mixedReloaded = mixedTracks.document(0);
+    QVERIFY(mixedReloaded);
+    MeasureRoute reopenedMixed;
+    QVERIFY(reopenedMixed.load(*mixedReloaded));
+    QVERIFY2(reopenedMixed.routingError().isEmpty(), qPrintable(reopenedMixed.routingError()));
+    QCOMPARE(reopenedMixed.paths().first(), embeddedPath);
+    const auto mixedRoundTrip = reopenedMixed.toGpx();
+    QVERIFY(mixedRoundTrip);
+    QCOMPARE(mixedRoundTrip->tracks.first()->segments.first()->routeSegments.size(), embeddedParts);
+    QCOMPARE(mixedRoundTrip->tracks.first()->segments.first()->routeTypes.size(), embeddedTypes);
+    QCOMPARE(mixedRoundTrip->routes.first()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
+             QStringLiteral("bicycle"));
     MeasureRoute reopenedApproximation;
     QVERIFY(reopenedApproximation.load(*savedApproximation));
     QCOMPARE(reopenedApproximation.points().size(), 3);

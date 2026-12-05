@@ -149,6 +149,7 @@ private:
     bool insert(int index, const QPointF &point);
     void commit(State next);
     Leg legAt(qsizetype index) const;
+    const RouteProvider::Route *matchedSegment(qsizetype index, bool includePreview) const;
     QList<QList<QPointF>> geometry() const;
     void invalidateRoutes();
     void scheduleRoutes();
