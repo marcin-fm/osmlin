@@ -66,6 +66,27 @@ QHash<QString, QVariant> properties(const Tile_Layer &layer, const Tile_Feature 
     return result;
 }
 
+QDateTime mapillaryCaptureTime(const QVariant &rawTimestamp)
+{
+    qlonglong timestamp = 0;
+    if (rawTimestamp.metaType().id() == QMetaType::Double) {
+        const double value = rawTimestamp.toDouble();
+        if (!std::isfinite(value) || value < 0 || value >= 0x1p63)
+            return {};
+        timestamp = qlonglong(value);
+    } else if (rawTimestamp.metaType().id() == QMetaType::ULongLong) {
+        const auto value = rawTimestamp.toULongLong();
+        if (value > quint64(std::numeric_limits<qlonglong>::max()))
+            return {};
+        timestamp = qlonglong(value);
+    } else if (rawTimestamp.metaType().id() == QMetaType::LongLong) {
+        timestamp = rawTimestamp.toLongLong();
+    } else {
+        return {};
+    }
+    return timestamp < 0 ? QDateTime{} : QDateTime::fromMSecsSinceEpoch(timestamp, QTimeZone::utc());
+}
+
 double radiansToDegrees(double radians)
 {
     return radians * 180 / Pi;
@@ -272,32 +293,14 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 picture.accountId = tags.value(QStringLiteral("organization_id")).toString();
                 bool hasHeading = false;
                 const double heading = tags.value(QStringLiteral("compass_angle")).toDouble(&hasHeading);
-                const auto rawTimestamp = tags.value(QStringLiteral("captured_at"));
-                bool hasTimestamp = false;
-                qlonglong timestamp = 0;
-                if (rawTimestamp.metaType().id() == QMetaType::Double) {
-                    const double value = rawTimestamp.toDouble();
-                    if (std::isfinite(value) && value >= 0 && value < 0x1p63) {
-                        timestamp = qlonglong(value);
-                        hasTimestamp = true;
-                    }
-                } else if (rawTimestamp.metaType().id() == QMetaType::ULongLong) {
-                    const auto value = rawTimestamp.toULongLong();
-                    if (value <= quint64(std::numeric_limits<qlonglong>::max())) {
-                        timestamp = qlonglong(value);
-                        hasTimestamp = true;
-                    }
-                } else if (rawTimestamp.metaType().id() == QMetaType::LongLong) {
-                    timestamp = rawTimestamp.toLongLong(&hasTimestamp);
-                }
+                picture.capturedAt = mapillaryCaptureTime(tags.value(QStringLiteral("captured_at")));
                 const auto panorama = tags.value(QStringLiteral("is_pano"));
                 if (picture.id.isEmpty() || picture.id.size() > 128 || picture.sequenceId.isEmpty()
-                    || !hasHeading || !std::isfinite(heading) || !hasTimestamp || timestamp < 0
+                    || !hasHeading || !std::isfinite(heading) || !picture.capturedAt.isValid()
                     || panorama.metaType().id() != QMetaType::Bool) {
                     continue;
                 }
                 picture.heading = heading;
-                picture.capturedAt = QDateTime::fromMSecsSinceEpoch(timestamp, QTimeZone::utc());
                 picture.panorama = panorama.toBool();
                 const auto paths = geometry(feature, true, x, y, count, layer.extent());
                 for (const auto &path : paths) {
@@ -307,9 +310,14 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                     }
                 }
             } else if (sequences && feature.type() == OsmAnd::VectorTile::Tile_GeomType_LINESTRING) {
+                const auto tags = properties(layer, feature);
+                const auto capturedAt = mapillaryCaptureTime(tags.value(QStringLiteral("captured_at")));
+                const auto rawPanorama = tags.value(QStringLiteral("is_pano"));
+                const std::optional<bool> panorama = rawPanorama.metaType().id() == QMetaType::Bool
+                    ? std::optional<bool>(rawPanorama.toBool()) : std::nullopt;
                 auto paths = geometry(feature, false, x, y, count, layer.extent());
                 for (auto &path : paths)
-                    result.sequences.append({std::move(path), {}, {}});
+                    result.sequences.append({std::move(path), {}, {}, capturedAt, panorama});
             }
         }
     }
