@@ -5456,6 +5456,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                                 + (map.nightColors ? "-night.svg" : "-day.svg"))
                         }
                         QQC.Label {
+                            objectName: "desktopCompassArrow"
                             visible: !page.compactMapChrome
                             anchors.fill: parent
                             text: "↑"
