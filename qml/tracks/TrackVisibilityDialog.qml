@@ -98,7 +98,7 @@ QQC.Dialog {
                 width: visible ? implicitWidth : 0
                 visible: dialog.scopeTitle.length > 0
                 text: qsTr("Folder")
-                Accessible.name: dialog.scopeTitle
+                Accessible.name: qsTr("Folder: %1").arg(dialog.scopeTitle)
             }
         }
 

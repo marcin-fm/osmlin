@@ -473,6 +473,14 @@ void MapViewTest::organizesSmartFolderWithTouch()
     auto *visibility = window->findChild<QObject *>(QStringLiteral("trackVisibilityDialog"));
     QVERIFY(visibility);
     QTRY_VERIFY(visibility->property("opened").toBool());
+    auto *folderTab = item("folderVisibilityTracksTab");
+    QVERIFY(folderTab && folderTab->isVisible());
+    auto *accessibleFolderTab = QAccessible::queryAccessibleInterface(folderTab);
+    QVERIFY(accessibleFolderTab);
+    QCOMPARE(accessibleFolderTab->role(), QAccessible::PageTab);
+    const auto scopeTitle = visibility->property("scopeTitle").toString();
+    QVERIFY(!scopeTitle.isEmpty());
+    QCOMPARE(accessibleFolderTab->text(QAccessible::Name), QStringLiteral("Folder: %1").arg(scopeTitle));
     QCOMPARE(item("visibilityTrackList")->property("count").toInt(), 1);
     tap("applyTrackVisibility");
     QTRY_VERIFY(!visibility->property("visible").toBool());
