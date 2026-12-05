@@ -96,6 +96,7 @@ Kirigami.ScrollablePage {
     }
 
     ListView {
+        objectName: "transportStopLines"
         model: page.line ? page.line.stops : page.lines
         header: Column {
             width: ListView.view.width
