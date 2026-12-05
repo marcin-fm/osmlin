@@ -968,10 +968,13 @@ Kirigami.ScrollablePage {
                 text: qsTr("Segments")
             }
             Kirigami.InlineMessage {
+                objectName: "trackSegmentAnalysisError"
                 Layout.fillWidth: true
                 visible: page.segmentError.length > 0
                 text: page.segmentError
                 type: Kirigami.MessageType.Warning
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             Repeater {
                 model: page.overview.segmentChoices ?? []

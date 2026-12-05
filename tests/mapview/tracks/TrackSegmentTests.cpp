@@ -3,6 +3,7 @@
 #include "tracks/Tracks.h"
 
 #include <cmath>
+#include <QAccessible>
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -130,6 +131,19 @@ void MapViewTest::deletesTrackSegmentWithTouch()
     QTest::touchEvent(window, touch).release(0, entryPosition, window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("trackOverviewPage")));
     waitForLayers(window);
+    auto *analyze = sceneItem(window->contentItem(), QStringLiteral("analyzeTrackSegment-0"));
+    QVERIFY(analyze && analyze->isVisible());
+    const auto analyzePosition = sceneCenter(analyze);
+    QTest::touchEvent(window, touch).press(0, analyzePosition, window);
+    QTest::touchEvent(window, touch).release(0, analyzePosition, window);
+    auto *analysisError = sceneItem(window->contentItem(), QStringLiteral("trackSegmentAnalysisError"));
+    QTRY_VERIFY(analysisError && analysisError->isVisible());
+    auto *accessibleAnalysisError = QAccessible::queryAccessibleInterface(analysisError);
+    QVERIFY(accessibleAnalysisError);
+    QCOMPARE(accessibleAnalysisError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleAnalysisError->text(QAccessible::Name),
+             QStringLiteral("This segment has no elevation or speed data to chart."));
+    QCOMPARE(choices(tracks).size(), 2);
     auto *button = sceneItem(window->contentItem(), QStringLiteral("deleteTrackSegment-0"));
     QVERIFY(button && button->isVisible());
     const auto position = sceneCenter(button);
