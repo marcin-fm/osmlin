@@ -1649,6 +1649,23 @@ void MapViewTest::speaksNamedRouteTurns()
         }
     }
 
+    planner.m_route.steps[1].exitRef.clear();
+    // VoiceRouter.playMakeTurn appends a following TU, but not a following TRU.
+    for (const auto &turn : {QStringLiteral("TU"), QStringLiteral("TRU")}) {
+        planner.m_route.steps[1].turn = turn;
+        planner.m_announcements.reset();
+        planner.announce(approach, fix);
+        QCOMPARE(recorded.size(), 1);
+        const auto commands = recorded.takeFirst().at(1).toList();
+        QCOMPARE(commands.size(), turn == QLatin1String("TU") ? 3 : 1);
+        QCOMPARE(commands.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+        if (turn == QLatin1String("TU")) {
+            QCOMPARE(commands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+            QCOMPARE(commands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("make_ut"));
+        }
+        QVERIFY(speech.isEmpty());
+    }
+
     planner.m_route.steps = {
         {{0.003, 0}, QStringLiteral("Continue straight"), 0, 1, QStringLiteral("C")},
         {{0.003, 0.001}, QStringLiteral("Turn right"), 0, 2, QStringLiteral("TR")}
