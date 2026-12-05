@@ -5667,7 +5667,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
                 && (((widget.panel === "device" || widget.id === "trueBearing") && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
                      || (root.recordingActive && root.recorder !== null && widget.panel === "recording"
-                         && ((widget.id !== "trip_recording_max_speed" && widget.id !== "trip_recording_avg_speed" && widget.id !== "trip_recording_moving_time") || widget.placement === "right"))
+                         && ((widget.id !== "trip_recording_max_speed" && widget.id !== "trip_recording_avg_speed" && widget.id !== "trip_recording_moving_time" && widget.id !== "trip_recording_uphill") || widget.placement === "right"))
                      || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
                 && widgets.length > 0
@@ -5687,7 +5687,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled && widget.placement === placement
                 && (widget.panel === "device" || widget.id === "trueBearing"
-                    || ((widget.id === "trip_recording_max_speed" || widget.id === "trip_recording_avg_speed" || widget.id === "trip_recording_moving_time") && root.recordingActive && root.recorder !== null)
+                    || ((widget.id === "trip_recording_max_speed" || widget.id === "trip_recording_avg_speed" || widget.id === "trip_recording_moving_time" || widget.id === "trip_recording_uphill") && root.recordingActive && root.recorder !== null)
                     || (root.developmentActive && widget.panel === "development"))) ?? []
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
                 && widgets.length > 0
