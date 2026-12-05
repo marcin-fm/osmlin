@@ -14,6 +14,7 @@
 #include "search/PoiAdditionalNames.h"
 #include "map/MapSession.h"
 #include "map/MapView.h"
+#include "map/LocalRasterSource.h"
 #include "map/OnlineRasterSources.h"
 #include "plugins/PluginPackages.h"
 #include "routing/RouteProvider.h"
@@ -871,6 +872,54 @@ void MapViewTest::managesPackagedSqliteRasterSources()
     const auto package = directory.filePath(QStringLiteral("tiles.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
         {"tiles/Offline tiles.sqlitedb", bytes}})));
+    // Android stores BigPlanet zoom as 17 - logical zoom, with x and y unchanged.
+    QTcpServer tileServer;
+    QVERIFY(tileServer.listen(QHostAddress::LocalHost));
+    const auto bigDatabase = directory.filePath(QStringLiteral("bigplanet.sqlitedb"));
+    QVERIFY(QFile::copy(database, bigDatabase));
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("bigplanet-raster-test"));
+        db.setDatabaseName(bigDatabase);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("UPDATE info SET tilenumbering='BigPlanet', minzoom=-1, maxzoom=16")));
+        QVERIFY(query.exec(QStringLiteral("ALTER TABLE info ADD COLUMN url")));
+        QVERIFY(query.prepare(QStringLiteral("UPDATE info SET url=?")));
+        query.addBindValue(QStringLiteral("http://127.0.0.1:%1/{z}/{x}/{y}").arg(tileServer.serverPort()));
+        QVERIFY(query.exec());
+        QVERIFY(query.exec(QStringLiteral("UPDATE tiles SET z=17-z")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("bigplanet-raster-test"));
+    QFile bigInput(bigDatabase);
+    QVERIFY(bigInput.open(QIODevice::ReadOnly));
+    const auto bigPackage = directory.filePath(QStringLiteral("bigplanet.osf"));
+    QVERIFY(writeBytes(bigPackage, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
+        {"tiles/Offline tiles.sqlitedb", bigInput.readAll()}})));
+    for (const auto &candidate : {package, bigPackage}) {
+        MapView map;
+        const auto suffix = QFileInfo(candidate).baseName();
+        QSettings isolatedSettings(directory.filePath(suffix + QStringLiteral("-lookup.ini")), QSettings::IniFormat);
+        PluginPackages plugins(directory.filePath(suffix + QStringLiteral("-lookup-packages")));
+        plugins.restoreEnabledStyles(map, isolatedSettings);
+        QVERIFY(plugins.importPackage(QUrl::fromLocalFile(candidate)));
+        QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.sqlite"), true), qPrintable(plugins.error()));
+        QCOMPARE(map.pluginRasterSources().size(), 1);
+        const auto path = map.pluginRasterSources().first().toMap().value(QStringLiteral("path")).toString();
+        const auto source = LocalRasterSource::open(path);
+        QVERIFY(source);
+        OsmAnd::IRasterMapLayerProvider::Request request;
+        request.zoom = OsmAnd::ZoomLevel(2);
+        request.tileId.x = 1;
+        request.tileId.y = 1;
+        std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
+        QVERIFY(source->obtainData(request, data));
+        QVERIFY(data);
+        ++request.tileId.y;
+        QVERIFY(source->obtainData(request, data));
+        QVERIFY(!data);
+        QTest::qWait(100);
+        QVERIFY(!tileServer.hasPendingConnections());
+    }
     tile.fill(Qt::magenta);
     QByteArray updatedPng;
     QBuffer updatedBuffer(&updatedPng);
@@ -983,6 +1032,8 @@ void MapViewTest::managesPackagedSqliteRasterSources()
         QTRY_VERIFY(item("localRasterSource") && item("localRasterSource")->isVisible());
         tap(item("localRasterSource"));
         QTRY_VERIFY(item("downloadedRasterSource") && item("downloadedRasterSource")->isVisible());
+        // Let the modal dialog finish its opening transition before deriving the touch point.
+        QTest::qWait(500);
         tap(item("downloadedRasterSource"));
         QTRY_COMPARE(map->localRasterSource(MapView::BaseRaster), url);
         QTRY_COMPARE(map->mapSource(), MapView::LocalRaster);
