@@ -210,7 +210,29 @@ void MapViewTest::togglesBundledPluginsWithTouch()
     QVERIFY(map && weatherAction && pluginsAction);
     QCOMPARE(map->weather(), &weather);
     QVERIFY(weatherAction->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(pluginsAction, "trigger"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    const auto findPlugin = [pluginsAction](auto &&find, QQuickItem *parent) -> QQuickItem * {
+        if (parent->property("tAction").value<QObject *>() == pluginsAction
+            && parent->property("pressed").isValid() && parent->isVisible())
+            return parent;
+        for (auto *child : parent->childItems()) {
+            if (auto *match = find(find, child))
+                return match;
+        }
+        return nullptr;
+    };
+    QTRY_VERIFY(findPlugin(findPlugin, content));
+    auto *entry = findPlugin(findPlugin, content);
+    revealControl(entry);
+    saveScreenshot(window, QStringLiteral("phone-drawer-plugins-icon.png"));
+    auto *drawerTouch = QTest::createTouchDevice();
+    const auto entryPoint = sceneCenter(entry);
+    QTest::touchEvent(window, drawerTouch).press(0, entryPoint, window);
+    QTest::touchEvent(window, drawerTouch).release(0, entryPoint, window);
     waitForLayers(window);
 
     const auto weatherSwitch = [window] {
