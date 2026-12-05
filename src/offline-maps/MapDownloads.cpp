@@ -480,7 +480,7 @@ bool MapDownloads::retryRecoverableDownload()
         return false;
     }
     download(id);
-    return m_recoverableActive;
+    return m_recoverableActive || m_pendingLowSpaceDownload == id;
 }
 
 void MapDownloads::discardRecoverableDownload()
@@ -1200,7 +1200,7 @@ QList<MapDownloads::Row> MapDownloads::regionRows(const QString &current) const
 
 void MapDownloads::changeLocalMap(const QString &name, bool backedUp, LocalOperation operation)
 {
-    if (!m_activity.isEmpty() || !validLocalOperation(name, backedUp, operation))
+    if (!m_activity.isEmpty() || !m_pendingLowSpaceDownload.isEmpty() || !validLocalOperation(name, backedUp, operation))
         return;
 
     m_error = applyLocalOperation(name, backedUp, operation);
@@ -1347,7 +1347,7 @@ QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperat
         const auto name = map.value(QStringLiteral("name")).toString();
         const auto backedUp = map.value(QStringLiteral("backedUp")).toBool();
         QString error;
-        if (!m_activity.isEmpty())
+        if (!m_activity.isEmpty() || !m_pendingLowSpaceDownload.isEmpty())
             error = tr("Another map operation is in progress.");
         else if (!validLocalOperation(name, backedUp, operation))
             error = tr("Invalid map or operation.");
@@ -1484,6 +1484,18 @@ void MapDownloads::confirmMeteredDownload(bool accepted)
     }
 }
 
+void MapDownloads::confirmLowSpaceDownload(bool accepted)
+{
+    const auto id = std::exchange(m_pendingLowSpaceDownload, {});
+    if (accepted && !id.isEmpty()) {
+        m_approvedLowSpaceDownload = id;
+        download(id);
+        m_approvedLowSpaceDownload.clear();
+    }
+    if (!id.isEmpty() && m_liveOneShot && m_activity.isEmpty())
+        m_liveTimer.start(0);
+}
+
 LiveUpdateSchedule::Preferences MapDownloads::livePreferences(const QString &key) const
 {
     if (!m_settings || key.isEmpty())
@@ -1553,7 +1565,7 @@ void MapDownloads::checkDueLiveUpdates()
 {
     if (!m_liveOneShot)
         m_liveTimer.start(60000);
-    if (!m_activity.isEmpty() || m_pendingMeteredDownload)
+    if (!m_activity.isEmpty() || m_pendingMeteredDownload || !m_pendingLowSpaceDownload.isEmpty())
         return;
     const auto now = QDateTime::currentDateTime();
     const auto files = automaticLiveUpdates() ? localFiles(QDir(m_directory)) : QStringList();
@@ -1596,7 +1608,7 @@ qint64 MapDownloads::liveDataTimestamp(const QString &baseMap, const QString &re
 
 void MapDownloads::updateLive(const QString &baseMap)
 {
-    if (!m_activity.isEmpty())
+    if (!m_activity.isEmpty() || !m_pendingLowSpaceDownload.isEmpty())
         return;
     const auto region = MapCatalog::liveRegion(baseMap);
     if (region.isEmpty())
@@ -1615,7 +1627,7 @@ void MapDownloads::updateLive(const QString &baseMap)
 
 void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QString &region, qint64 since)
 {
-    if (!m_activity.isEmpty())
+    if (!m_activity.isEmpty() || !m_pendingLowSpaceDownload.isEmpty())
         return;
     m_error.clear();
     m_downloadError.clear();
@@ -1686,7 +1698,7 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
 
 void MapDownloads::download(const QString &archiveName)
 {
-    if (!m_activity.isEmpty())
+    if (!m_activity.isEmpty() || !m_pendingLowSpaceDownload.isEmpty())
         return;
     const auto entry = std::find_if(m_entries.cbegin(), m_entries.cend(), [&archiveName](const auto &candidate) {
         return candidate.catalogId() == archiveName;
@@ -1695,6 +1707,19 @@ void MapDownloads::download(const QString &archiveName)
         return;
     if (deferMeteredDownload([this, archiveName] { download(archiveName); }))
         return;
+    const auto compressed = std::max<qint64>(0, entry->downloadSize);
+    const auto expanded = std::max<qint64>(0, entry->installedSize);
+    const auto max = std::numeric_limits<qint64>::max();
+    const auto required = compressed > max - expanded ? max : compressed + expanded;
+    const auto directory = QFileInfo(localPath(*entry)).absolutePath();
+    const auto available = m_availableSpace ? m_availableSpace(directory) : QStorageInfo(directory).bytesAvailable();
+    constexpr qint64 reserve = 10 * 1024 * 1024;
+    if (available >= required && available - required < reserve && (compressed || expanded)
+        && m_approvedLowSpaceDownload != archiveName) {
+        m_pendingLowSpaceDownload = archiveName;
+        emit lowSpaceDownloadConfirmationRequested();
+        return;
+    }
     if (m_settings) {
         auto ids = recoverableDownloads();
         if (!ids.contains(archiveName))
@@ -1713,7 +1738,7 @@ void MapDownloads::download(const QString &archiveName)
 
 void MapDownloads::updateAll()
 {
-    if (!m_activity.isEmpty())
+    if (!m_activity.isEmpty() || !m_pendingLowSpaceDownload.isEmpty())
         return;
     QList<MapCatalog::Entry> queue;
     for (const auto &entry : m_entries) {

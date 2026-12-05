@@ -1856,9 +1856,11 @@ void MapViewTest::activatesNewDownloadOnPhone_data()
 {
     QTest::addColumn<bool>("validArchive");
     QTest::addColumn<bool>("metered");
-    QTest::newRow("completed-download") << true << false;
-    QTest::newRow("failed-download") << false << false;
-    QTest::newRow("metered-download") << true << true;
+    QTest::addColumn<bool>("lowSpace");
+    QTest::newRow("completed-download") << true << false << false;
+    QTest::newRow("failed-download") << false << false << false;
+    QTest::newRow("metered-download") << true << true << false;
+    QTest::newRow("low-space-download") << true << false << true;
 }
 
 void MapViewTest::activatesNewDownloadOnPhone()
@@ -1866,6 +1868,7 @@ void MapViewTest::activatesNewDownloadOnPhone()
     using namespace MapDownloadFixtures;
     QFETCH(bool, validArchive);
     QFETCH(bool, metered);
+    QFETCH(bool, lowSpace);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QFile source(testMap().toLocalFile());
@@ -1880,6 +1883,8 @@ void MapViewTest::activatesNewDownloadOnPhone()
 
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(catalog), QUrl::fromLocalFile(archive));
     downloads.setMeteredConnectionProvider([metered] { return metered; });
+    if (lowSpace)
+        downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(zip.size()); });
     QVERIFY(downloads.installedMaps().isEmpty());
     QQmlApplicationEngine engine;
     QQmlComponent notifications(&engine);
@@ -1953,6 +1958,24 @@ void MapViewTest::activatesNewDownloadOnPhone()
     });
     saveScreenshot(window, QStringLiteral("phone-nested-catalog.png"));
     tap(row());
+    if (lowSpace) {
+        auto *dialog = window->findChild<QObject *>(QStringLiteral("lowSpaceDownloadDialog"));
+        QVERIFY(dialog);
+        const auto control = [window](const char *name) {
+            return sceneItem(window->contentItem(), QString::fromLatin1(name));
+        };
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(downloads.activity().isEmpty());
+        saveScreenshot(window, QStringLiteral("phone-low-space-download.png"));
+        QTRY_VERIFY(control("cancelLowSpaceMapDownload"));
+        tap(control("cancelLowSpaceMapDownload"));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QVERIFY(downloads.installedMaps().isEmpty());
+        tap(row());
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(control("confirmLowSpaceMapDownload"));
+        tap(control("confirmLowSpaceMapDownload"));
+    }
     if (metered) {
         auto *dialog = window->findChild<QObject *>(QStringLiteral("meteredDownloadDialog"));
         QVERIFY(dialog);
