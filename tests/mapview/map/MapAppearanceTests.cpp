@@ -361,6 +361,16 @@ void MapViewTest::radiusRulerTouchAndState()
     auto *layer = item(QStringLiteral("radiusRulerLayer"));
     QVERIFY(layer->property("spacing").toDouble() > 0);
     QVERIFY(layer->property("roundedDistance").toDouble() > 0);
+    saveScreenshot(window, QStringLiteral("phone-radius-ruler-before-touch.png"));
+    auto *mapPage = item(QStringLiteral("mainMapPage"));
+    QVERIFY(mapPage);
+    if (mapPage->property("compactMapChrome").toBool()) {
+        auto *rulerButton = item(QStringLiteral("mapWidget-radius_ruler"));
+        auto *compass = item(QStringLiteral("mapCompass"));
+        QVERIFY(rulerButton && compass && compass->isVisible());
+        QVERIFY(rulerButton->mapToScene(QPointF()).y()
+                >= compass->mapToScene(QPointF(0, compass->height())).y());
+    }
     tap(QStringLiteral("mapWidget-radius_ruler"));
     QTRY_COMPARE(profiles.radiusRulerMode(), 1);
     tap(QStringLiteral("mapWidget-radius_ruler"));

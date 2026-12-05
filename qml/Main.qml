@@ -5587,6 +5587,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
         RadiusRuler {
             anchors.fill: map
+            buttonTopMargin: page.compactMapChrome ? 120 : Kirigami.Units.largeSpacing
             mapView: map
             profiles: root.profiles
             location: root.location

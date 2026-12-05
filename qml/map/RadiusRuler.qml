@@ -11,6 +11,7 @@ Item {
     required property var mapView
     required property var profiles
     required property var location
+    property real buttonTopMargin: Kirigami.Units.largeSpacing
     readonly property int mode: profiles?.radiusRulerMode ?? 0
     readonly property real metersPerPixel: mapView.metersPerPixel
     readonly property real referenceDistance: Math.max(0.001, metersPerPixel * 120)
@@ -109,6 +110,7 @@ Item {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.margins: Kirigami.Units.largeSpacing
+        anchors.topMargin: ruler.buttonTopMargin
         readonly property var coordinate: ruler.location?.coordinate
         readonly property real distance: ruler.location?.following ? 0
             : coordinate?.isValid ? coordinate.distanceTo(QtPositioning.coordinate(
