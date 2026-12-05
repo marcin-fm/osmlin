@@ -204,6 +204,7 @@ private:
     void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);
     void checkDueLiveUpdates();
     bool deferMeteredDownload(std::function<void()> resume);
+    bool lowSpaceConfirmationPending() const;
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
     void startDownload(const MapCatalog::Entry &entry);
     void finishDownload(QString error = {});
@@ -229,6 +230,8 @@ private:
     bool m_meteredDownloadConfirmed = false;
     QString m_pendingLowSpaceDownload;
     QString m_approvedLowSpaceDownload;
+    bool m_pendingLowSpaceBatch = false;
+    bool m_approvedLowSpaceBatch = false;
     QTimer m_liveTimer;
     QSettings *m_settings = nullptr;
     QNetworkReply *m_reply = nullptr;
