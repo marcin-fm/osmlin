@@ -100,13 +100,22 @@ void MapViewTest::firstRunWaitsForPositionUpdate()
                 QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
                 QVERIFY(window->property("firstRunLocating").toBool());
             }
-            // Same timestamp as the existing device fix must still count as a callback.
-            emit source->positionUpdated(source->cached);
+            if (scenario == 4) {
+                // Retry must ignore the older cached fix and accept a callback at
+                // the same timestamp as the device fix received after timeout.
+                emit source->positionUpdated(source->cached);
+                QVERIFY(window->property("firstRunLocating").toBool());
+                emit source->positionUpdated(fix(7, 5));
+            } else {
+                // Same timestamp as the existing device fix still counts as a callback.
+                emit source->positionUpdated(source->cached);
+            }
             QTRY_VERIFY(!window->property("firstRunLocating").toBool());
             QTRY_VERIFY(sceneItem(window->contentItem(), "skipFirstRunDownload"));
         }
         QSettings settings;
-        QCOMPARE(settings.value(QStringLiteral("firstRun/longitude")).toDouble(), scenario == 1 ? 3.0 : 2.0);
+        QCOMPARE(settings.value(QStringLiteral("firstRun/longitude")).toDouble(),
+                 scenario == 1 ? 3.0 : scenario == 4 ? 7.0 : 2.0);
     }
     resetFirstRunSettings();
 }
