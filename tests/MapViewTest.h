@@ -405,6 +405,7 @@ private slots:
     void cyclesOrientationWithQuickAction();
     void formatsProfileUnits();
     void changesUnitsWithTouch();
+    void changesUnitsOnDesktop();
     void roundTripsCoordinateFormats();
     void searchesProjectedCoordinateSystems();
     void changesCoordinateFormatsWithTouch();

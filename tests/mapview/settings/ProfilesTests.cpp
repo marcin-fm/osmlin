@@ -1235,6 +1235,36 @@ void MapViewTest::formatsProfileUnits()
     QVERIFY(UnitFormatter::altitudeRange(100, -100, UnitFormatter::Feet).isEmpty());
 }
 
+void MapViewTest::changesUnitsOnDesktop()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("desktop-units.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("profileDistanceUnit") && item("profileDistanceUnit")->isVisible());
+    QVERIFY(!item("profileDistanceUnitMobile")->isVisible());
+    waitForLayers(window);
+    auto *combo = item("profileDistanceUnit");
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
+    QTRY_VERIFY(combo->property("popup").value<QObject *>()->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+}
+
 void MapViewTest::changesUnitsWithTouch()
 {
     QTemporaryDir directory;
@@ -1265,10 +1295,15 @@ void MapViewTest::changesUnitsWithTouch()
     };
     auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
     QVERIFY(sheet);
+    revealControl(item("profileDistanceUnitMobile"));
     tap(item("profileDistanceUnitMobile"));
     QTRY_VERIFY(sheet->property("visible").toBool());
     auto *choice = item(qPrintable(QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::NauticalFeet))));
     QTRY_VERIFY(choice && choice->isVisible());
+    const auto normalHeight = choice->height();
+    QVERIFY(choice->setProperty("text", QStringLiteral("A deliberately long translated nautical distance unit label that wraps across multiple lines on a narrow phone")));
+    QTRY_VERIFY(choice->height() > normalHeight);
+    revealControl(choice);
     saveScreenshot(window, QStringLiteral("phone-profile-units-sheet.png"));
     tap(choice);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
@@ -1278,6 +1313,7 @@ void MapViewTest::changesUnitsWithTouch()
     tap(item("profileDistanceUnitMobile"));
     QTRY_VERIFY(sheet->property("visible").toBool());
     QTRY_VERIFY(choice->isVisible());
+    revealControl(choice);
     tap(choice);
     tap(item("applyProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());

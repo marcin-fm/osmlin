@@ -46,6 +46,7 @@ Kirigami.ScrollablePage {
         x: 0
         y: parent.height - height
         width: parent.width
+        height: Math.min(implicitHeight, parent.height)
         modal: true
         focus: true
         closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
@@ -57,15 +58,34 @@ Kirigami.ScrollablePage {
                 font.bold: true
                 Layout.fillWidth: true
             }
-            Repeater {
-                model: page.distanceUnits
-                QQC.RadioDelegate {
-                    required property var modelData
-                    objectName: "profileDistanceChoice-" + modelData.unit
-                    text: modelData.name
-                    checked: distanceSheet.selectedUnit === modelData.unit
-                    Layout.fillWidth: true
-                    onClicked: distanceSheet.selectedUnit = modelData.unit
+            QQC.ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: choices.implicitHeight
+                clip: true
+                contentWidth: availableWidth
+                ColumnLayout {
+                    id: choices
+                    width: parent.width
+                    spacing: 0
+                    Repeater {
+                        model: page.distanceUnits
+                        QQC.RadioDelegate {
+                            required property var modelData
+                            objectName: "profileDistanceChoice-" + modelData.unit
+                            text: modelData.name
+                            checked: distanceSheet.selectedUnit === modelData.unit
+                            Layout.fillWidth: true
+                            contentItem: QQC.Label {
+                                text: parent.text
+                                wrapMode: Text.Wrap
+                                verticalAlignment: Text.AlignVCenter
+                                leftPadding: parent.mirrored ? parent.indicator.width + parent.spacing : 0
+                                rightPadding: parent.mirrored ? 0 : parent.indicator.width + parent.spacing
+                            }
+                            onClicked: distanceSheet.selectedUnit = modelData.unit
+                        }
+                    }
                 }
             }
             RowLayout {
