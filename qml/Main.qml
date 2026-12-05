@@ -1536,7 +1536,9 @@ Kirigami.ApplicationWindow {
         id: pluginsAction
         objectName: "pluginsAction"
         text: qsTr("Plugins")
-        icon.name: "preferences-plugin"
+        icon.name: root.globalDrawer.isMenu ? "preferences-plugin" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-plugins-dark.svg") : Qt.resolvedUrl("drawer-plugins-light.svg")
         visible: root.plugins !== null
         onTriggered: root.pageStack.layers.push(pluginsPage)
     }
