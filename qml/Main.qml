@@ -2949,7 +2949,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         id: dashboardAction
         objectName: "dashboardAction"
         text: qsTr("Dashboard")
-        icon.name: "view-dashboard"
+        icon.name: root.globalDrawer.isMenu ? "view-dashboard" : ""
+        icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
+            ? Qt.resolvedUrl("drawer-dashboard-dark.svg") : Qt.resolvedUrl("drawer-dashboard-light.svg")
         onTriggered: root.pageStack.layers.push(dashboardPage)
     }
 

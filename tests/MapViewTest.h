@@ -418,5 +418,6 @@ private slots:
     void showsSatelliteStatusWithTouch();
     void opensProfilesAndLauncherActions();
     void opensDashboardAndMyPlacesWithTouch();
+    void opensDashboardFromDrawerWithTouch();
     void orientsMapWithTouchAndBearing();
 };

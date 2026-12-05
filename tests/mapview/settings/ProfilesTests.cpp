@@ -2054,6 +2054,47 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(window->property("pendingShortcut").toString().isEmpty());
 }
 
+void MapViewTest::opensDashboardFromDrawerWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *dashboard = window->findChild<QObject *>(QStringLiteral("dashboardAction"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(dashboard && drawer && QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    const auto findDashboard = [dashboard](auto &&find, QQuickItem *parent) -> QQuickItem * {
+        if (parent->property("tAction").value<QObject *>() == dashboard
+            && parent->property("pressed").isValid() && parent->isVisible())
+            return parent;
+        for (auto *child : parent->childItems()) {
+            if (auto *match = find(find, child))
+                return match;
+        }
+        return nullptr;
+    };
+    QTRY_VERIFY(findDashboard(findDashboard, content));
+    auto *entry = findDashboard(findDashboard, content);
+    revealControl(entry);
+    saveScreenshot(window, QStringLiteral("phone-drawer-dashboard-icon.png"));
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(entry);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("dashboardPage"))
+                && sceneItem(window->contentItem(), QStringLiteral("dashboardPage"))->isVisible());
+}
+
 void MapViewTest::opensDashboardAndMyPlacesWithTouch()
 {
     const QTemporaryDir directory;
