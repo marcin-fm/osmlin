@@ -180,6 +180,26 @@ void RecordedVoiceTest::commandSequences()
     QCOMPARE(started.size(), beforeExit + 2);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function go_ahead(d,s){return d===50?'a.ogg':'missing.ogg';} "
+                      "function and_arrive_intermediate(n){return n===''?'b.ogg':'missing.ogg';}"},
+        {"a.ogg", audio}, {"b.ogg", audio}})));
+    const auto beforeIntermediate = started.size();
+    const QVariantList intermediate{cmd("go_ahead", {50, QVariantMap{}}),
+                                    cmd("and_arrive_intermediate", {QString()})};
+    QVERIFY(call(intermediate));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 11, 10000);
+    QCOMPARE(started.size(), beforeIntermediate + 2);
+    QCOMPARE(started.at(beforeIntermediate).at(0).toString(), QStringLiteral("a.ogg"));
+    QCOMPARE(started.at(beforeIntermediate + 1).at(0).toString(), QStringLiteral("b.ogg"));
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function go_ahead(d,s){return 'a.ogg';} "
+                      "function and_arrive_intermediate(n){return 'missing.ogg';}"},
+        {"a.ogg", audio}})));
+    QVERIFY(!call(intermediate));
+    QCOMPARE(started.size(), beforeIntermediate + 2);
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(){return 'a'.repeat(4096);}"},
         {"a.ogg", audio}})));
     QVERIFY(!call({cmd("turn")}));
