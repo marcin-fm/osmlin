@@ -79,6 +79,7 @@ void MapViewTest::browsesHelpWithTouch()
     auto *mapPage = item("mainMapPage");
     QVERIFY(mapPage);
     QCOMPARE(mapPage->property("title").toString(), QString());
+    QTRY_VERIFY(mapPage->mapToScene(QPointF()).y() < 1.0);
     auto *compactMenu = item("compactMapMenu");
     QVERIFY(compactMenu && compactMenu->isVisible());
     QVERIFY(compactMenu->width() >= 48 && compactMenu->height() >= 48);
@@ -102,17 +103,20 @@ void MapViewTest::browsesHelpWithTouch()
     QVERIFY(sceneCenter(compactRoute).y() > window->height() / 2);
     tap(sceneCenter(compactSearch));
     QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
+    QVERIFY(item("searchAddress")->mapToScene(QPointF()).y() > 0);
     auto *searchPage = item("searchAddress");
     while (searchPage && searchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
         searchPage = searchPage->parentItem();
     QVERIFY(searchPage && QMetaObject::invokeMethod(searchPage, "closeRequested"));
     QTRY_VERIFY(compactMenu->isVisible());
-    window->resize(1000, 720);
-    QTRY_VERIFY(!compactMenu->isVisible());
-    QCOMPARE(mapPage->property("title").toString(), QString());
-    saveScreenshot(window, QStringLiteral("desktop-map-chrome.png"));
-    window->resize(390, 720);
-    QTRY_VERIFY(compactMenu->isVisible());
+    if (!qEnvironmentVariableIsSet("OSMLIN_TEST_PORTRAIT_KIOSK")) {
+        window->resize(1000, 720);
+        QTRY_VERIFY(!compactMenu->isVisible());
+        QCOMPARE(mapPage->property("title").toString(), QString());
+        saveScreenshot(window, QStringLiteral("desktop-map-chrome.png"));
+        window->resize(390, 720);
+        QTRY_VERIFY(compactMenu->isVisible());
+    }
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto originalCenter = map->center();

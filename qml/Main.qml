@@ -4732,6 +4732,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         }
     }
 
+    pageStack.globalToolBar.style: !root.globalDrawer.isMenu && root.pageStack.layers.depth === 1
+        ? Kirigami.ApplicationHeaderStyle.None : Kirigami.ApplicationHeaderStyle.Auto
+
     pageStack.initialPage: Kirigami.Page {
         id: page
         objectName: "mainMapPage"
