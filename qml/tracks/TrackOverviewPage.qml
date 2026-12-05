@@ -617,7 +617,8 @@ Kirigami.ScrollablePage {
                 id: splitInterval
                 objectName: "trackSplitInterval"
                 Layout.fillWidth: true
-                Accessible.name: qsTr("Interval")
+                Accessible.name: splitType.currentValue === "distance" ? qsTr("Distance interval")
+                    : splitType.currentValue === "time" ? qsTr("Time interval") : qsTr("Interval")
                  visible: splitType.currentValue === "distance" || splitType.currentValue === "time"
                 textRole: "name"
                 valueRole: "value"
