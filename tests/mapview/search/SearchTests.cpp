@@ -2155,11 +2155,8 @@ void MapViewTest::selectsMapPoiWithTouch()
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
     QVERIFY(panel);
     QSignalSpy poiSelected(map, &MapView::poiSelected);
-    QTRY_VERIFY_WITH_TIMEOUT(([&] {
-        if (poiSelected.isEmpty())
-            tap(sceneCenter(map));
-        return !poiSelected.isEmpty();
-    }()), 5000);
+    tap(sceneCenter(map));
+    QTRY_VERIFY_WITH_TIMEOUT(!poiSelected.isEmpty(), 5000);
     QTRY_VERIFY(panel->isVisible());
     const auto name = sceneItem(panel, QStringLiteral("placeName"))->property("text").toString();
     const auto description = name + QStringLiteral(" / ") + panel->property("detail").toString();
