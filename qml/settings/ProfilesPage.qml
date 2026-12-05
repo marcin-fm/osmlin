@@ -14,6 +14,15 @@ Kirigami.ScrollablePage {
     required property ApplicationProfiles profiles
     required property MapView mapView
     required property var orientationModes
+    property bool compactLayout: false
+    readonly property var distanceUnits: [
+        {name: qsTr("Kilometers and meters"), unit: UnitFormatter.KilometersMeters},
+        {name: qsTr("Miles and feet"), unit: UnitFormatter.MilesFeet},
+        {name: qsTr("Miles and meters"), unit: UnitFormatter.MilesMeters},
+        {name: qsTr("Miles and yards"), unit: UnitFormatter.MilesYards},
+        {name: qsTr("Nautical miles and meters"), unit: UnitFormatter.NauticalMeters},
+        {name: qsTr("Nautical miles and feet"), unit: UnitFormatter.NauticalFeet}
+    ]
     signal closeRequested
     signal configureWidgetsRequested
     signal configureQuickActionsRequested
@@ -28,6 +37,57 @@ Kirigami.ScrollablePage {
         text: qsTr("Back to map")
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
+    }
+
+    QQC.Popup {
+        id: distanceSheet
+        objectName: "profileDistanceSheet"
+        parent: QQC.Overlay.overlay
+        x: 0
+        y: parent.height - height
+        width: parent.width
+        modal: true
+        focus: true
+        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
+        property int selectedUnit: page.profiles.distanceUnit
+        onAboutToShow: selectedUnit = page.profiles.distanceUnit
+        contentItem: ColumnLayout {
+            QQC.Label {
+                text: qsTr("Length")
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            Repeater {
+                model: page.distanceUnits
+                QQC.RadioDelegate {
+                    required property var modelData
+                    objectName: "profileDistanceChoice-" + modelData.unit
+                    text: modelData.name
+                    checked: distanceSheet.selectedUnit === modelData.unit
+                    Layout.fillWidth: true
+                    onClicked: distanceSheet.selectedUnit = modelData.unit
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                QQC.Button {
+                    objectName: "cancelProfileDistance"
+                    text: qsTr("Cancel")
+                    Layout.fillWidth: true
+                    onClicked: distanceSheet.close()
+                }
+                QQC.Button {
+                    objectName: "applyProfileDistance"
+                    text: qsTr("Apply")
+                    highlighted: true
+                    Layout.fillWidth: true
+                    onClicked: {
+                        page.profiles.distanceUnit = distanceSheet.selectedUnit
+                        distanceSheet.close()
+                    }
+                }
+            }
+        }
     }
 
     Kirigami.FormLayout {
@@ -167,6 +227,7 @@ Kirigami.ScrollablePage {
             id: distanceUnit
             objectName: "profileDistanceUnit"
             Kirigami.FormData.label: qsTr("Units of length:")
+            visible: !page.compactLayout
             FontMetrics {
                 id: distanceUnitMetrics
                 font: distanceUnit.font
@@ -176,16 +237,16 @@ Kirigami.ScrollablePage {
                     + 2 * Kirigami.Units.gridUnit)))
             textRole: "name"
             valueRole: "unit"
-            model: [
-                {name: qsTr("Kilometers and meters"), unit: UnitFormatter.KilometersMeters},
-                {name: qsTr("Miles and feet"), unit: UnitFormatter.MilesFeet},
-                {name: qsTr("Miles and meters"), unit: UnitFormatter.MilesMeters},
-                {name: qsTr("Miles and yards"), unit: UnitFormatter.MilesYards},
-                {name: qsTr("Nautical miles and meters"), unit: UnitFormatter.NauticalMeters},
-                {name: qsTr("Nautical miles and feet"), unit: UnitFormatter.NauticalFeet}
-            ]
+            model: page.distanceUnits
             currentValue: page.profiles.distanceUnit
             onActivated: page.profiles.distanceUnit = currentValue
+        }
+        QQC.Button {
+            objectName: "profileDistanceUnitMobile"
+            Kirigami.FormData.label: qsTr("Units of length:")
+            visible: page.compactLayout
+            text: page.distanceUnits.find(option => option.unit === page.profiles.distanceUnit)?.name ?? ""
+            onClicked: distanceSheet.open()
         }
         QQC.ComboBox {
             objectName: "profileSpeedUnit"

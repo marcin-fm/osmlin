@@ -1946,6 +1946,7 @@ Kirigami.ApplicationWindow {
         ProfilesPage {
             profiles: root.profiles
             mapView: map
+            compactLayout: !root.globalDrawer.isMenu
             orientationModes: root.orientationModes
             onCloseRequested: root.pageStack.layers.pop()
             onConfigureWidgetsRequested: root.pageStack.layers.push(widgetsPage)
