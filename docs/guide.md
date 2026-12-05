@@ -172,9 +172,12 @@ private to each batch. Omit the option for cold-cache diagnosis.
 
 The full gate requires `OSMLIN_REGIONS_FILE` (the OsmAnd `regions.ocbf`),
 `OSMLIN_TEST_MONACO` (the standard Monaco map), `OSMLIN_TEST_CONTOURS`, and
-`OSMLIN_TEST_WIKIPEDIA` (the Monaco contour and Wikipedia OBFs). It also runs
-the synthetic microphone and OAuth tests, requiring the audio tools below
-and Qt NetworkAuth 6.9 or later.
+`OSMLIN_TEST_WIKIPEDIA` (the Monaco contour and Wikipedia OBFs). The launcher
+uses the same regions fixture to test downloading boundaries unless
+`OSMLIN_TEST_REGIONS` specifies another fixture. The first-run restart case runs
+in two processes with private shared settings and maps, and saves logs and XML
+for both phases. The gate also runs the synthetic microphone and OAuth tests,
+requiring the audio tools below and Qt NetworkAuth 6.9 or later.
 
 With Weston and Qt's Wayland runtime installed, run the map-view tests on a private headless display:
 

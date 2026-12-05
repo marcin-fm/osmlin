@@ -22,10 +22,14 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 SOURCE_CASE = re.compile(r"^void MapViewTest::(\w+)\(", re.MULTILINE)
+RESTART_CASE = "firstRunNearbyProcessRestart"
 FIXTURES = {}
 for cases, variables in (
     (("matchesDownloadedMapBoundaries", "weatherRealRegionManifest", "togglesDownloadedMapBoundariesWithTouch"),
      ("OSMLIN_REGIONS_FILE",)),
+    (("downloadsRegionBoundariesAndRetries", "firstRunDownloadsRegionsAndRetries",
+      "firstRunManualNavigationCancelsNearby", "firstRunManualAfterNearbyFallback", RESTART_CASE),
+     ("OSMLIN_TEST_REGIONS",)),
     (("readsOfflineArticleWithTouch",), ("OSMLIN_TEST_WIKIPEDIA", "OSMLIN_TEST_MONACO")),
     (("groupsTracksByNearestCity", "opensNearestCityGroupWithTouch", "routesWithFastCoverage"),
      ("OSMLIN_TEST_MONACO",)),
@@ -74,8 +78,12 @@ def private_environment(directory, runtime, qml_cache=None):
     env = os.environ.copy()
     for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DBUS_SESSION_BUS_ADDRESS",
                 "PULSE_SERVER", "PULSE_SOURCE", "PULSE_SINK", "PIPEWIRE_REMOTE",
-                "PIPEWIRE_RUNTIME_DIR", "OSMLIN_TEST_AUDIO_INPUT"):
+                "PIPEWIRE_RUNTIME_DIR", "OSMLIN_TEST_AUDIO_INPUT", "OSMLIN_TEST_SETTINGS_DIR",
+                "OSMLIN_TEST_RESTART_DIR", "OSMLIN_TEST_RESTART_PHASE"):
         env.pop(key, None)
+    test_regions = env.get("OSMLIN_TEST_REGIONS") or env.get("OSMLIN_REGIONS_FILE")
+    if test_regions:
+        env["OSMLIN_TEST_REGIONS"] = str(Path(test_regions).absolute())
     for key, name in (
         ("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
         ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state"),
@@ -168,6 +176,8 @@ def preflight(cases, args):
     required = {key for case in cases for key in FIXTURES.get(case.function, ())}
     for key in sorted(required):
         path = os.environ.get(key)
+        if key == "OSMLIN_TEST_REGIONS":
+            path = path or os.environ.get("OSMLIN_REGIONS_FILE")
         if not path or not Path(path).is_file() or not os.access(path, os.R_OK):
             raise ValueError(f"set {key} to a readable fixture file before running this selection")
     commands = {"bash", "weston", "dbus-run-session"} if any(
@@ -186,7 +196,8 @@ def groups(cases, order, batch_size=None, parallel_reviewed=False):
     for case in cases:
         feature = case.feature if "gui" in case.suite.labels else ""
         key = (case.suite.name, feature, case.function in AUDIO_CASES)
-        if order == "isolated" or (parallel_reviewed and case.selector in REVIEWED_CASES):
+        if (order == "isolated" or case.function == RESTART_CASE
+                or (parallel_reviewed and case.selector in REVIEWED_CASES)):
             key += (case.selector,)
         batches[key].append(case)
     ordered = list(batches.values())
@@ -274,12 +285,44 @@ def private_runtime():
 def run_batch(build, directory, cases, allow_no_oauth, qml_cache=None):
     # Keep Unix socket paths independent of the depth of the artifact directory.
     with private_runtime() as runtime:
+        if cases[0].function == RESTART_CASE:
+            return run_restart_case(build, directory, cases[0], allow_no_oauth, runtime, qml_cache)
         return run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml_cache)
 
 
-def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml_cache=None):
+def run_restart_case(build, directory, case, allow_no_oauth, runtime, qml_cache):
+    maps = directory / "maps"
+    settings = directory / "settings"
+    directory.mkdir()
+    maps.mkdir(mode=0o700)
+    settings.mkdir(mode=0o700)
+    phases = {}
+    for phase in ("write", "read"):
+        phase_env = {
+            "OSMLIN_TEST_RESTART_PHASE": phase,
+            "OSMLIN_TEST_RESTART_DIR": str(maps),
+            "OSMLIN_TEST_SETTINGS_DIR": str(settings),
+        }
+        result = run_batch_with_runtime(
+            build, directory / phase, [case], allow_no_oauth, runtime, qml_cache, phase_env,
+        )
+        phases[phase] = result
+        if not result["ok"]:
+            break
+    return {
+        **result,
+        "wall_seconds": round(sum(item["wall_seconds"] for item in phases.values()), 3),
+        "artifacts": str(directory),
+        "phases": phases,
+    }
+
+
+def run_batch_with_runtime(build, directory, cases, allow_no_oauth, runtime, qml_cache=None,
+                           extra_env=None):
     suite = cases[0].suite
     env = private_environment(directory, runtime, qml_cache)
+    if extra_env:
+        env.update(extra_env)
     xml = directory / "results.xml"
     if "qt-test" in suite.labels:
         selectors = [case.selector for case in cases]
