@@ -673,10 +673,13 @@ Kirigami.ScrollablePage {
                            page.tracks?.countInFolder(page.folder) ?? 0).arg(page.basename(page.folder))
             }
             Kirigami.InlineMessage {
+                objectName: "deleteTrackFolderError"
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Error
                 text: page.tracks.error
                 visible: text.length > 0
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "confirmTrackFolderDelete"
