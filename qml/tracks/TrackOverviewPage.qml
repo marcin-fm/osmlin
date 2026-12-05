@@ -637,10 +637,13 @@ Kirigami.ScrollablePage {
                 }
             }
             Kirigami.InlineMessage {
+                objectName: "trackSplitError"
                 Layout.fillWidth: true
                 visible: page.tracks.error.length > 0
                 text: page.tracks.error
                 type: Kirigami.MessageType.Error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "saveTrackSplit"
