@@ -122,6 +122,13 @@ void MapViewTest::browsesHelpWithTouch()
         searchPage = searchPage->parentItem();
     QVERIFY(searchPage && QMetaObject::invokeMethod(searchPage, "closeRequested"));
     QTRY_VERIFY(compactMenu->isVisible());
+    auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(searchAction);
+    QTRY_VERIFY(searchAction->property("enabled").toBool());
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(!drawer->property("visible").toBool());
+    QTRY_VERIFY(!drawer->property("handleVisible").toBool());
+    QTest::qWait(700);
     if (!qEnvironmentVariableIsSet("OSMLIN_TEST_PORTRAIT_KIOSK")) {
         window->resize(1000, 720);
         QTRY_VERIFY(!compactMenu->isVisible());
@@ -139,6 +146,10 @@ void MapViewTest::browsesHelpWithTouch()
     QVERIFY(compactSearch->isVisible());
     QVERIFY(compass->isVisible());
     saveScreenshot(window, QStringLiteral("phone-map-night-controls.png"));
+    tap(sceneCenter(compactMenu));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
     map->setPalette(previousPalette);
     const auto originalCenter = map->center();
     QVERIFY(!drawer->property("isMenu").toBool());
