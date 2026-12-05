@@ -1135,6 +1135,67 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
 
 void MapViewTest::speaksNamedRouteTurns()
 {
+    // VoiceRouter.updateStatus announces a close straight intermediate after
+    // the current turn; a sufficiently distant intermediate must wait.
+    for (const double followingMetres : {50.0, 200.0, 230.0, 435.0}) {
+        RoutePlanner targetPlanner;
+        const bool near = followingMetres <= 224.4;
+        const double stopX = 0.00009 + followingMetres / 111319.49;
+        targetPlanner.m_route.points = {{0, 0}, {0.00009, 0}, {stopX, 0}, {stopX + 0.002, 0}};
+        targetPlanner.m_route.steps = {
+            {targetPlanner.m_route.points.at(1), QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")},
+            {targetPlanner.m_route.points.at(3), QStringLiteral("Turn right"), 0, 3, QStringLiteral("TR")}
+        };
+        targetPlanner.m_route.stopIndices = {2};
+        targetPlanner.m_progress.reset(targetPlanner.m_route, {targetPlanner.m_route.points.at(2)});
+        const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+        targetPlanner.setAvailableVoiceEngines({provider});
+        targetPlanner.setVoiceProvider(provider);
+        QGeoPositionInfo targetFix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        targetFix.setAttribute(QGeoPositionInfo::GroundSpeed, 12.5);
+        const auto targetProgress = targetPlanner.m_progress.advance(targetFix, targetPlanner.m_route, 12);
+        QVERIFY(targetPlanner.m_progress.guidanceDirections().has_value());
+        const auto &guidance = *targetPlanner.m_progress.guidanceDirections();
+        QCOMPARE(targetProgress.guidanceStep, 0);
+        QCOMPARE(targetProgress.guidanceFollowingStep, guidance.stopDirections.first());
+        QCOMPARE(guidance.directions.at(targetProgress.guidanceStep).turn, QStringLiteral("TL"));
+        QCOMPARE(guidance.directions.at(targetProgress.guidanceFollowingStep).turn, QStringLiteral("C"));
+        QVERIFY(targetProgress.guidanceDistance > 0 && targetProgress.guidanceDistance < 12);
+        QVERIFY(qAbs(targetProgress.guidanceFollowingDistance - followingMetres) < 1);
+        QSignalSpy recorded(&targetPlanner, &RoutePlanner::speakCommands);
+        QSignalSpy speech(&targetPlanner, &RoutePlanner::speak);
+        targetPlanner.announce(targetProgress, targetFix);
+        QVariantList commands;
+        for (const auto &event : recorded)
+            commands.append(event.at(1).toList());
+        QVERIFY(!commands.isEmpty());
+        QCOMPARE(commands.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+        bool arrival = false;
+        bool distance = false;
+        for (const auto &entry : commands) {
+            const auto command = entry.toMap();
+            const auto name = command.value(QStringLiteral("name")).toString();
+            if (name == QLatin1String("and_arrive_intermediate"))
+                arrival = true;
+            if (name == QLatin1String("go_ahead")) {
+                const auto args = command.value(QStringLiteral("args")).toList();
+                if (!args.isEmpty() && qAbs(args.first().toDouble() - targetProgress.guidanceFollowingDistance) < 0.01)
+                    distance = true;
+            }
+        }
+        QCOMPARE(arrival, near);
+        QCOMPARE(distance, near);
+        if (near) {
+            QCOMPARE(commands.size(), 4);
+            QCOMPARE(commands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+            QCOMPARE(commands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+            QCOMPARE(commands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+            QCOMPARE(commands.at(3).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("and_arrive_intermediate"));
+        } else {
+            QCOMPARE(commands.size(), 1);
+        }
+        QVERIFY(speech.isEmpty());
+    }
     {
         RouteProvider::Route route;
         route.points = {{0, 0}, {0.001, 0}, {0.001, 0}, {0.002, 0}, {0.003, 0}, {0.004, 0}};
