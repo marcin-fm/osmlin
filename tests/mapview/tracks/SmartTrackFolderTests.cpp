@@ -1039,10 +1039,17 @@ void MapViewTest::managesSmartTrackFoldersWithTouch()
         QCOMPARE(accessible->role(), QAccessible::EditableText);
     }
     QTRY_VERIFY(item("filterActivity-") && item("filterActivity-")->isVisible());
+    auto *activity = QAccessible::queryAccessibleInterface(item("filterActivity-"));
+    QVERIFY(activity);
+    QCOMPARE(activity->role(), QAccessible::CheckBox);
+    QCOMPARE(activity->text(QAccessible::Name), QStringLiteral("Activity: No activity"));
+    QVERIFY(!activity->state().checked);
     tap("filterActivity-");
     QTRY_VERIFY(dialog->property("selectedActivities").toStringList().contains(""));
+    QTRY_VERIFY(activity->state().checked);
     tap("filterActivity-");
     QTRY_VERIFY(!dialog->property("selectedActivities").toStringList().contains(""));
+    QTRY_VERIFY(!activity->state().checked);
     tap("filterTrackName");
     QVERIFY(item("filterTrackName")->setProperty("text", QStringLiteral("river")));
     QVERIFY(item("filterTrackMinDistance")->setProperty("text", QStringLiteral("-1")));

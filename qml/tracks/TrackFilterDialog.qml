@@ -225,6 +225,7 @@ QQC.Dialog {
                         objectName: "filterActivity-" + modelData.id
                         Layout.fillWidth: true
                         text: modelData.label
+                        Accessible.name: qsTr("Activity: %1").arg(text)
                         checked: dialog.selectedActivities.includes(modelData.id)
                         onToggled: {
                             let selected = dialog.selectedActivities.slice()
