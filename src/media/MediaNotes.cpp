@@ -622,19 +622,26 @@ QString MediaNotes::renameNote(const QString &id, const QString &description)
     return newId;
 }
 
-void MediaNotes::beginSelection()
+void MediaNotes::beginSelection(QObject *owner)
 {
-    m_selectionNoteIds.clear();
+    if (!owner)
+        return;
+    if (!m_selectionNoteIds.contains(owner))
+        connect(owner, &QObject::destroyed, this, [this, owner] { m_selectionNoteIds.remove(owner); });
+    auto &ids = m_selectionNoteIds[owner];
+    ids.clear();
     for (const auto &note : std::as_const(m_notes))
-        m_selectionNoteIds.insert(note.id);
+        ids.insert(note.id);
 }
 
-void MediaNotes::endSelection()
+void MediaNotes::endSelection(QObject *owner)
 {
-    m_selectionNoteIds.clear();
+    auto it = m_selectionNoteIds.find(owner);
+    if (it != m_selectionNoteIds.end())
+        it->clear();
 }
 
-bool MediaNotes::removeNote(const QString &id)
+bool MediaNotes::removeNote(const QString &id, QObject *selectionOwner)
 {
     // A selected item can outlive a refresh after its file was removed externally.
     // Restrict missing-file cleanup to the active selection snapshot.
@@ -643,7 +650,7 @@ bool MediaNotes::removeNote(const QString &id)
     if (id.isEmpty() || QFileInfo(id).fileName() != id)
         return fail(tr("This media note is no longer available."));
     const bool current = !details(id).isEmpty();
-    if (!current && !m_selectionNoteIds.contains(id))
+    if (!current && !m_selectionNoteIds.value(selectionOwner).contains(id))
         return fail(tr("This media note is no longer available."));
     const QFileInfo file(QDir(m_directory).filePath(id));
     if (file.isSymLink() || (file.exists() && (!current
@@ -659,7 +666,8 @@ bool MediaNotes::removeNote(const QString &id)
     if (!missing && !QFile::remove(path))
         return fail(attached ? tr("Favorite attachments were removed, but the media file could not be deleted.")
                              : tr("Could not delete the media note."));
-    m_selectionNoteIds.remove(id);
+    if (selectionOwner && m_selectionNoteIds.contains(selectionOwner))
+        m_selectionNoteIds[selectionOwner].remove(id);
     setError({});
     refresh();
     return true;

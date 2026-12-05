@@ -74,9 +74,9 @@ public:
     Q_INVOKABLE QString attachmentKey(const QString &id) const;
     Q_INVOKABLE bool detachFromFavorite(const QString &id, const QString &favoriteId);
     Q_INVOKABLE QString renameNote(const QString &id, const QString &description);
-    Q_INVOKABLE void beginSelection();
-    Q_INVOKABLE void endSelection();
-    Q_INVOKABLE bool removeNote(const QString &id);
+    Q_INVOKABLE void beginSelection(QObject *owner);
+    Q_INVOKABLE void endSelection(QObject *owner);
+    Q_INVOKABLE bool removeNote(const QString &id, QObject *selectionOwner = nullptr);
     Q_INVOKABLE QVariantMap details(const QString &id) const;
 
 signals:
@@ -120,7 +120,7 @@ private:
     Favorites *m_favorites = nullptr;
     ApplicationProfiles &m_profiles;
     QList<Note> m_notes;
-    QSet<QString> m_selectionNoteIds;
+    QHash<QObject *, QSet<QString>> m_selectionNoteIds;
     bool m_showOnMap = true;
     int m_sortMode = NameAscending;
     std::optional<QPointF> m_sortReference;
