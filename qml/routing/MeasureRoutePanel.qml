@@ -174,6 +174,7 @@ QQC.Pane {
     function openApproximation() {
         const index = approximationProfile.indexOfValue(panel.editor.routingProfile)
         approximationProfile.currentIndex = index >= 0 ? index : approximationProfile.indexOfValue("car")
+        approximationDistance.value = 50
         approximationDialog.open()
     }
 

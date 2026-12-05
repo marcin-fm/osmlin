@@ -370,7 +370,6 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTest::touchEvent(window, mixedTouch).press(0, endSlider, window);
     QTest::touchEvent(window, mixedTouch).release(0, endSlider, window);
     QTRY_VERIFY(mixedDistance->property("value").toDouble() > 50);
-    const auto selectedMixedDistance = mixedDistance->property("value").toInt();
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
     QCOMPARE(measurement->paths().first(), mixedBeforeTouch.first());
@@ -511,8 +510,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(accessibleDistance);
     QCOMPARE(accessibleDistance->role(), QAccessible::Slider);
     QCOMPARE(accessibleDistance->text(QAccessible::Name), QStringLiteral("Threshold distance (m)"));
-    // The same dialog retains the threshold selected in the partial preview.
-    QCOMPARE(distance->property("value").toInt(), selectedMixedDistance);
+    // Each new approximation starts with Android's default threshold.
+    QCOMPARE(distance->property("value").toInt(), 50);
     QVERIFY(measurement->approximating());
     QVERIFY(item("approximationProgress")->isVisible());
     // Start from the adjacent profile control and reach the slider with Tab.
@@ -569,6 +568,12 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(measurement->paths(), originalPaths);
     tap(item("approximateMeasurement"));
     QTRY_VERIFY(approximation->property("opened").toBool());
+    QCOMPARE(distance->property("value").toInt(), 50);
+    const auto reopenedSliderRight = distance->mapToScene(
+        QPointF(distance->width() * 0.95, distance->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, reopenedSliderRight, window);
+    QTest::touchEvent(window, touch).release(0, reopenedSliderRight, window);
+    QTRY_VERIFY(distance->property("value").toDouble() > 50);
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
     tap(item("applyApproximation"));
