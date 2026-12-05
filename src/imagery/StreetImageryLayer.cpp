@@ -380,7 +380,7 @@ QUrl StreetImageryLayer::photoUrl(const QString &pictureId) const
     QUrl url = m_photoEndpoint;
     QUrlQuery query(url);
     query.addQueryItem(QStringLiteral("hires"), QStringLiteral("true"));
-    query.addQueryItem(QStringLiteral("photo_id"), pictureId);
+    query.addQueryItem(QStringLiteral("photo_id"), QString::fromLatin1(QUrl::toPercentEncoding(pictureId)));
     url.setQuery(query);
     return url;
 }
@@ -395,7 +395,7 @@ QVariantMap StreetImageryLayer::pictureDetails(const QString &pictureId) const
         if (m_provider == MapillaryProvider) {
             url = QUrl(QStringLiteral("https://osmand.net/api/mapillary/photo-viewer"));
             QUrlQuery query;
-            query.addQueryItem(QStringLiteral("photo_id"), picture.id);
+            query.addQueryItem(QStringLiteral("photo_id"), QString::fromLatin1(QUrl::toPercentEncoding(picture.id)));
             url.setQuery(query);
         }
         return {

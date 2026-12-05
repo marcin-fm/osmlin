@@ -360,6 +360,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Reject malformed Mapillary sequence timestamps without losing valid pictures.
     - [x] Find a Panoramax contributor by name and retain the selected account across restarts.
     - [x] Preserve reserved characters in Panoramax contributor searches.
+    - [x] Preserve reserved characters in Mapillary photo request and viewer IDs.
     - [x] Offer Panoramax contributor suggestions as the user types.
     - [x] Ignore invalid contributor suggestions when choosing a valid exact or fallback match.
     - [x] Use a contributor name when its suggested display label is only whitespace.

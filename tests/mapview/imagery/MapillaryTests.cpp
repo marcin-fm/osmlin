@@ -134,13 +134,18 @@ void MapViewTest::navigatesLoadedImagerySequence()
       {"id":"overflow","sequence":"river","captured_at":1e100,"geometry":{"coordinates":[3,48]}},
       {"id":"underflow","sequence":"river","captured_at":-1e100,"geometry":{"coordinates":[3,48]}},
       {"id":"fraction","sequence":"river","captured_at":1.5,"geometry":{"coordinates":[3,48]}},
-      {"id":"valid-time","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
+      {"id":"valid-time","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}},
+      {"id":"pic+&id=other","sequence":"river","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
     ]})";
     layer.retrySequence(first);
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("valid-time")).isEmpty());
     QVERIFY(layer.pictureDetails(QStringLiteral("overflow")).isEmpty());
     QVERIFY(layer.pictureDetails(QStringLiteral("underflow")).isEmpty());
     QVERIFY(layer.pictureDetails(QStringLiteral("fraction")).isEmpty());
+    const QUrl reservedViewer = layer.pictureDetails(QStringLiteral("pic+&id=other")).value(QStringLiteral("url")).toUrl();
+    QVERIFY(reservedViewer.toEncoded().contains("photo_id=pic%2B%26id%3Dother"));
+    QCOMPARE(QUrlQuery(reservedViewer).queryItemValue(QStringLiteral("photo_id"), QUrl::FullyDecoded),
+             QStringLiteral("pic+&id=other"));
     server.sequenceBody = R"({"data":[],"paging":{"next":"?after=next-page"}})";
     const auto requestCount = server.requests.size();
     layer.retrySequence(first);
@@ -289,6 +294,11 @@ void MapViewTest::loadsMapillaryWithFilters()
     QCOMPARE(photoUrl.host(), QStringLiteral("127.0.0.1"));
     QCOMPARE(QUrlQuery(photoUrl).queryItemValue(QStringLiteral("photo_id")),
              QStringLiteral("42&photo_id=other"));
+    const QUrl reservedPhoto = layer.photoUrl(QStringLiteral("42+&photo_id=other"));
+    QVERIFY(reservedPhoto.toEncoded().contains("photo_id=42%2B%26photo_id%3Dother"));
+    QCOMPARE(QUrlQuery(reservedPhoto).queryItems(QUrl::FullyDecoded).size(), 2);
+    QCOMPARE(QUrlQuery(reservedPhoto).queryItemValue(QStringLiteral("photo_id"), QUrl::FullyDecoded),
+             QStringLiteral("42+&photo_id=other"));
     QVERIFY(layer.photoUrl({}).isEmpty());
     QVERIFY(layer.available());
     layer.setEnabled(true);
