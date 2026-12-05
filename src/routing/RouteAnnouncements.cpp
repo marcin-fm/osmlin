@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 bool RouteAnnouncements::speedingWarningDue(qint64 timestamp)
 {
@@ -136,6 +137,20 @@ void RouteAnnouncements::reset()
     m_stage = None;
     m_longPreparePassed = false;
     m_continueAt = 0;
+    m_intermediateArrivalManeuver = -1;
+}
+
+bool RouteAnnouncements::intermediateTurnArrival(qsizetype maneuver, double distance,
+                                                  const QString &profile, Prompt prompt)
+{
+    // VoiceRouter checks integer distance / 2 at zero speed, and only from
+    // the prepare/turn-in branches, not from turn-now or periodic speech.
+    if ((prompt != Prepare && prompt != Approach) || maneuver == m_intermediateArrivalManeuver
+        || !std::isfinite(distance) || distance <= 0 || distance > std::numeric_limits<int>::max()
+        || int(distance) / 2 > int(RouteProvider::profileSpeed(profile) * 22))
+        return false;
+    m_intermediateArrivalManeuver = maneuver;
+    return true;
 }
 
 RouteAnnouncements::Prompt RouteAnnouncements::update(qsizetype maneuver, double distance,
@@ -155,6 +170,7 @@ RouteAnnouncements::Prompt RouteAnnouncements::update(qsizetype maneuver, double
     if (m_maneuver != maneuver) {
         const bool first = m_maneuver < 0;
         m_maneuver = maneuver;
+        m_intermediateArrivalManeuver = -1;
         m_stage = None;
         m_longPreparePassed = false;
         m_continueAt = first || distance > int(timing.defaultSpeed * 300) ? distance - 10 * timing.speed : 0;
