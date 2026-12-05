@@ -2819,11 +2819,11 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         const auto command = [](const QString &name, const QVariantList &args = {}) -> QVariant {
             return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
         };
-        const auto maneuver = [&](const RouteProvider::Step *target, double metres, bool prepare) -> QVariant {
+        const auto maneuver = [&](const RouteProvider::Step *target, double metres, bool prepare, bool allowExit = true) -> QVariant {
             if (!target)
                 return {};
             const auto code = target->turn;
-            if (turns.contains(code) && !prepare && speakExitNumbers() && !target->exitRef.isEmpty()) {
+            if (allowExit && turns.contains(code) && !prepare && speakExitNumbers() && !target->exitRef.isEmpty()) {
                 QString exitString = target->exitRef;
                 exitString.replace(u'-', u' ');
                 exitString.replace(u':', u' ');
@@ -2887,7 +2887,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
             } else if (following) {
                 QVariant next;
                 if (prompt == RouteAnnouncements::Now)
-                    next = maneuver(following, progress.followingDistance, false);
+                    next = maneuver(following, progress.followingDistance, false, false);
                 else if (turns.value(following->turn).startsWith(QLatin1String("left")) || following->turn == QLatin1String("TU"))
                     next = command(QStringLiteral("bear_left"), {QVariantMap{}});
                 else if (turns.value(following->turn).startsWith(QLatin1String("right")) || following->turn == QLatin1String("TRU"))
