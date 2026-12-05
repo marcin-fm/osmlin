@@ -450,6 +450,7 @@ const Widget *findWidget(const QString &id)
 bool supportsPlacement(const Widget *widget)
 {
     return widget && (QLatin1String(widget->id) == QLatin1String("trueBearing")
+                      || QLatin1String(widget->id) == QLatin1String("trip_recording_max_speed")
                       || QLatin1String(widget->panel) == QLatin1String("device")
                       || QLatin1String(widget->panel) == QLatin1String("development"));
 }
@@ -1331,21 +1332,28 @@ QVariantList ApplicationProfiles::widgetsForLayout(const QString &layout) const
     if (saved.isEmpty())
         return result;
     // Replace only movable entries, preserving the positions of other widget categories.
+    // Existing layouts predate placement for this recording widget: keep its old
+    // catalog/order slot until that layout has explicitly saved it as movable.
+    const auto participates = [&saved](const QVariantMap &entry) {
+        return entry.contains(QStringLiteral("placement"))
+            && (entry.value(QStringLiteral("id")) != QLatin1String("trip_recording_max_speed")
+                || saved.contains(QStringLiteral("trip_recording_max_speed")));
+    };
     QVariantList movable;
     for (const auto &id : saved) {
         for (const auto &entry : std::as_const(result)) {
             const auto map = entry.toMap();
             if (map.value(QStringLiteral("id")).toString() == id
-                && map.contains(QStringLiteral("placement")) && !movable.contains(entry))
+                && participates(map) && !movable.contains(entry))
                 movable.append(entry);
         }
     }
     for (const auto &entry : std::as_const(result))
-        if (entry.toMap().contains(QStringLiteral("placement")) && !movable.contains(entry))
+        if (participates(entry.toMap()) && !movable.contains(entry))
             movable.append(entry);
     int index = 0;
     for (auto &entry : result)
-        if (entry.toMap().contains(QStringLiteral("placement")))
+        if (participates(entry.toMap()))
             entry = movable.at(index++);
     return result;
 }
