@@ -145,7 +145,7 @@ QUrl StreetImageryLayer::tileUrl(const TileKey &tile) const
     QUrl url = m_tileEndpoint.resolved(QUrl(QStringLiteral("%1/%2/%3/").arg(tile.zoom).arg(tile.x).arg(tile.y)));
     if (!m_accessToken.isEmpty()) {
         QUrlQuery query;
-        query.addQueryItem(QStringLiteral("access_token"), m_accessToken);
+        query.addQueryItem(QStringLiteral("access_token"), QString::fromLatin1(QUrl::toPercentEncoding(m_accessToken)));
         url.setQuery(query);
     }
     return url;

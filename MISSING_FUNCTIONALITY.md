@@ -362,6 +362,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve reserved characters in Panoramax contributor searches.
     - [x] Preserve reserved characters in Mapillary photo request and viewer IDs.
     - [x] Preserve reserved characters in Mapillary sequence requests.
+    - [x] Preserve reserved characters in Mapillary tile access tokens.
     - [x] Offer Panoramax contributor suggestions as the user types.
     - [x] Ignore invalid contributor suggestions when choosing a valid exact or fallback match.
     - [x] Use a contributor name when its suggested display label is only whitespace.
