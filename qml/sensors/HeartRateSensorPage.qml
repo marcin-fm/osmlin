@@ -179,10 +179,13 @@ property AntHeartRateSensor antSensor
                 }
             }
             Kirigami.InlineMessage {
+                objectName: "antHeartRateError"
                 Layout.fillWidth: true
                 visible: text.length > 0
                 text: page.antSensor?.error ?? ""
                 type: Kirigami.MessageType.Error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
         }
 
@@ -277,10 +280,13 @@ property AntHeartRateSensor antSensor
             }
         }
         Kirigami.InlineMessage {
+            objectName: controls.running ? "runningSensorError" : "cyclingSensorError"
             Layout.fillWidth: true
             visible: controls.sensor && controls.sensor.error.length > 0
             text: controls.sensor ? controls.sensor.error : ""
             type: Kirigami.MessageType.Error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         Repeater {
             model: controls.sensor ? controls.sensor.devices : []

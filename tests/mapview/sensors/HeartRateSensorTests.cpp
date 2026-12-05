@@ -10,6 +10,7 @@
 #include "tracks/TrackRecorder.h"
 #include "tracks/Tracks.h"
 
+#include <QAccessible>
 #include <QBluetoothAddress>
 #include <QDir>
 #include <QFile>
@@ -465,6 +466,15 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     reveal(QStringLiteral("listenForAntHeartRate"));
     tap(QStringLiteral("listenForAntHeartRate"));
     QTRY_COMPARE(antSensor.error(), QStringLiteral("No ANT+ adapter in the test fixture."));
+    const auto verifyError = [window](const QString &name, const QString &message) {
+        auto *error = sceneItem(window->contentItem(), name);
+        QTRY_VERIFY(error && error->isVisible());
+        auto *accessible = QAccessible::queryAccessibleInterface(error);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::AlertMessage);
+        QCOMPARE(accessible->text(QAccessible::Name), message);
+    };
+    verifyError(QStringLiteral("antHeartRateError"), antSensor.error());
     QVERIFY(!antSensor.running());
     QVERIFY(!antSensor.recordingHeartRate());
     saveScreenshot(window, QStringLiteral("phone-ant-heart-rate.png"));
@@ -475,13 +485,19 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QVERIFY(runningStatus);
     QTRY_VERIFY(runningStatus->property("text").toString().contains(QStringLiteral("180 steps/min")));
     saveScreenshot(window, QStringLiteral("phone-running-sensor.png"));
+    runningSensor.fail(QStringLiteral("Running sensor disconnected"));
+    verifyError(QStringLiteral("runningSensorError"), runningSensor.error());
     tap(QStringLiteral("forgetRunningSensor"));
     QTRY_VERIFY(runningSensor.savedAddress().isEmpty());
+    QTRY_VERIFY(runningSensor.error().isEmpty());
     QVERIFY(!settings.contains(runningKey));
     QVERIFY(settings.contains(cyclingKey));
     reveal(QStringLiteral("forgetCyclingSensor"));
+    cyclingSensor.fail(QStringLiteral("Cycling sensor disconnected"));
+    verifyError(QStringLiteral("cyclingSensorError"), cyclingSensor.error());
     tap(QStringLiteral("forgetCyclingSensor"));
     QTRY_VERIFY(cyclingSensor.savedAddress().isEmpty());
+    QTRY_VERIFY(cyclingSensor.error().isEmpty());
     QVERIFY(!settings.contains(cyclingKey));
     saveScreenshot(window, QStringLiteral("phone-cycling-sensor.png"));
     QVERIFY(plugins.setEnabled(pluginId, false));

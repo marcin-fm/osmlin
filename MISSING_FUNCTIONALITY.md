@@ -419,6 +419,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Request direction haptics through the feedback service, with a themed-event fallback.
     - [ ] Verify and, if necessary, adapt physical direction vibration on Phosh with a supported feedback service and hardware.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
+    - [x] Expose ANT+ and running and cycling sensor errors as screen-reader alerts.
     - [x] Expose OBD adapter connection errors as screen-reader alerts.
     - [x] Expose waypoint-marker category save failures as screen-reader alerts.
     - [x] Expose a press action for search results to the Qt accessibility interface.
