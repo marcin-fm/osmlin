@@ -2876,8 +2876,15 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                     next = command(QStringLiteral("bear_right"), {QVariantMap{}});
                 if (next.isValid())
                     commands << command(QStringLiteral("then")) << next;
-                else
-                    commands.clear();
+                else {
+                    bool validExit = false;
+                    const int exit = following->turn.mid(4).toInt(&validExit);
+                    const bool roundabout = (following->turn.startsWith(QLatin1String("RNDB"))
+                                             || following->turn.startsWith(QLatin1String("RNLB")))
+                        && validExit && exit > 0;
+                    if (prompt != RouteAnnouncements::Approach || !roundabout)
+                        commands.clear();
+                }
             }
         }
         if (voiceProvider().startsWith(QLatin1String("recorded:")) && !commands.isEmpty())

@@ -1437,6 +1437,48 @@ void MapViewTest::speaksNamedRouteTurns()
     QCOMPARE(straightCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
     QCOMPARE(straightCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
     QCOMPARE(straightCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    // Android preserves the first turn-in command when the next turn is a
+    // roundabout, for which there is no "then bear" preparation.
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")},
+        {{0.003, 0.001}, QStringLiteral("Roundabout"), 0, 2, QStringLiteral("RNDB2")}
+    };
+    auto approach = straight;
+    approach.spokenDistance = 250;
+    approach.followingDistance = 50;
+    planner.m_announcements.reset();
+    planner.announce(approach, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto approachCommands = recorded.takeFirst().at(1).toList();
+    QCOMPARE(approachCommands.size(), 1);
+    QCOMPARE(approachCommands.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    QCOMPARE(approachCommands.first().toMap().value(QStringLiteral("args")).toList().first().toString(),
+             QStringLiteral("left"));
+    QVERIFY(speech.isEmpty());
+
+    // An unsupported first turn still falls back instead of losing it.
+    planner.m_route.steps[0].turn = QStringLiteral("unknown");
+    planner.m_announcements.reset();
+    planner.announce(approach, fix);
+    QVERIFY(recorded.isEmpty());
+    QCOMPARE(speech.size(), 1);
+    speech.clear();
+
+    // At turn-now the following roundabout is a full maneuver, not a bear cue.
+    planner.m_route.steps[0].turn = QStringLiteral("TL");
+    approach.spokenDistance = 10;
+    planner.m_announcements.reset();
+    planner.announce(approach, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto nowCommands = recorded.takeFirst().at(1).toList();
+    QCOMPARE(nowCommands.size(), 3);
+    QCOMPARE(nowCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
+    QCOMPARE(nowCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+
+    planner.m_route.steps = {
+        {{0.003, 0}, QStringLiteral("Continue straight"), 0, 1, QStringLiteral("C")},
+        {{0.003, 0.001}, QStringLiteral("Turn right"), 0, 2, QStringLiteral("TR")}
+    };
     planner.m_route.steps[0].turn = QStringLiteral("RNDB3");
     planner.m_route.steps[0].instruction = QStringLiteral("Take third exit");
     straight.followingStep = -1;
