@@ -370,6 +370,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Apply Mapillary picture date filters in the local time zone.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
+    - [x] Show available audio and video duration first in list rows when sorting by duration.
     - [x] Show date and size in list rows, prioritizing size for size sorting.
     - [x] Animate double-tap photo zoom and stop it when switching notes.
     - [x] Center the tapped photo point when double-tap zooming, within image bounds.
