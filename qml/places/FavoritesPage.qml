@@ -395,10 +395,13 @@ Kirigami.ScrollablePage {
                       : qsTr("Delete “%1”?").arg(deleteGroup.group || qsTr("Favorites"))
             }
             Kirigami.InlineMessage {
+                objectName: "deleteFavoriteGroupError"
                 Layout.fillWidth: true
                 visible: text.length > 0
                 type: Kirigami.MessageType.Error
                 text: page.favorites.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
         }
         footer: QQC.DialogButtonBox {
