@@ -1057,10 +1057,13 @@ Kirigami.ScrollablePage {
                 from: 1; to: 100000; editable: true
             }
             Kirigami.InlineMessage {
+                objectName: "batchTrackAppearanceError"
                 Layout.fillWidth: true
                 visible: page.tracks.error.length > 0
                 text: page.tracks.error
                 type: Kirigami.MessageType.Error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "applyBatchTrackAppearance"
