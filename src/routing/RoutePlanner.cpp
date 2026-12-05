@@ -2884,7 +2884,8 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                 commands << command(QStringLiteral("then"))
                          << command(QStringLiteral("go_ahead"), {progress.followingDistance, QVariantMap{}})
                          << command(QStringLiteral("and_arrive_intermediate"), {QString()});
-            } else if (following) {
+            } else if (following && !(prompt == RouteAnnouncements::Now
+                                      && following->turn == QLatin1String("TRU"))) {
                 QVariant next;
                 if (prompt == RouteAnnouncements::Now)
                     next = maneuver(following, progress.followingDistance, false);
