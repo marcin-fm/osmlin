@@ -298,8 +298,8 @@ QQC.Dialog {
                 QQC.Label { text: qsTr("Maximum altitude (m)") }
                 RowLayout {
                     Layout.fillWidth: true
-                    NumberField { id: minimumAltitude; objectName: "filterTrackMinAltitude"; placeholderText: qsTr("Minimum altitude"); Accessible.name: qsTr("Minimum altitude (m)") }
-                    NumberField { id: maximumAltitude; objectName: "filterTrackMaxAltitude"; placeholderText: qsTr("Maximum altitude"); Accessible.name: qsTr("Maximum altitude (m)") }
+                    NumberField { id: minimumAltitude; objectName: "filterTrackMinAltitude"; placeholderText: qsTr("Minimum altitude"); Accessible.name: qsTr("Lower bound for maximum altitude (m)") }
+                    NumberField { id: maximumAltitude; objectName: "filterTrackMaxAltitude"; placeholderText: qsTr("Maximum altitude"); Accessible.name: qsTr("Upper bound for maximum altitude (m)") }
                 }
                 Repeater {
                     id: metricFields
