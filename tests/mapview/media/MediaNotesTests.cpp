@@ -1330,7 +1330,14 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(!notes.grouped());
     tap(sceneCenter(item("selectMediaNotes")));
     QTRY_VERIFY(item("selectAllMediaNotes") && item("selectAllMediaNotes")->isVisible());
+    auto *selectionActions = item("mediaSelectionActions");
+    QVERIFY(selectionActions);
+    QVERIFY(QMetaObject::invokeMethod(selectionActions, "forceLayout"));
+    QSignalSpy selectAllClicked(item("selectAllMediaNotes"), SIGNAL(clicked()));
+    saveScreenshot(window, QStringLiteral("phone-media-select-before.png"));
     tap(sceneCenter(item("selectAllMediaNotes")));
+    saveScreenshot(window, QStringLiteral("phone-media-select-after.png"));
+    QTRY_COMPARE(selectAllClicked.size(), 1);
     QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isEnabled());
     QTRY_COMPARE(item("selectAllMediaNotes")->property("text").toString(), QStringLiteral("Deselect all"));
     tap(sceneCenter(item("selectAllMediaNotes")));
@@ -1359,9 +1366,10 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
     QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 8 × 8"));
     saveScreenshot(window, QStringLiteral("phone-media-note.png"));
-    revealControl(item("showMediaNoteOnMap"));
+    QTRY_VERIFY(item("mediaNoteLocation") && item("mediaNoteLocation")->isVisible());
+    revealControl(item("mediaNoteLocation"));
     QVERIFY(!window->grabWindow().isNull());
-    tap(sceneCenter(item("showMediaNoteOnMap")));
+    tap(sceneCenter(item("mediaNoteLocation")));
     waitForLayers(window);
     map->clearSelectedPlace();
     // Grabbing a frame synchronously competes with the map's symbol updates.
