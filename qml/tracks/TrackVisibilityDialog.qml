@@ -144,10 +144,13 @@ QQC.Dialog {
         }
 
         Kirigami.InlineMessage {
+            objectName: "trackVisibilityError"
             Layout.fillWidth: true
             type: Kirigami.MessageType.Error
             text: dialog.error
             visible: text.length > 0
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         RowLayout {
             Layout.fillWidth: true
