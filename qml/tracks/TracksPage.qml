@@ -923,6 +923,7 @@ Kirigami.ScrollablePage {
             QQC.SpinBox {
                 id: batchCustomWidth
                 objectName: "batchCustomTrackWidth"
+                Accessible.name: qsTr("Custom track width")
                 Layout.fillWidth: true
                 visible: batchWidth.currentValue === "custom"
                 from: 1; to: 24; editable: true

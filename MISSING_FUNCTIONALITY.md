@@ -457,6 +457,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Identify the batch track 3D visualization selector for screen readers.
     - [x] Identify the batch track start and finish selector for screen readers.
     - [x] Identify the batch track width selector for screen readers.
+    - [x] Identify the custom batch track width input for screen readers.
     - [x] Focus the activity search when opening individual and batch track activity dialogs.
     - [x] Traverse track activity results by keyboard and return focus to the search field.
     - [x] Select the first filtered track activity with the keyboard and retain query focus when there are no results.
