@@ -48,6 +48,7 @@ set(osmlin_shared_sources
     src/desktop/GeoLink.cpp
     src/desktop/GeoLink.h
     src/map/MapView.cpp
+    src/map/AndroidGeomagneticField.cpp
     src/map/MapView.h
     src/map/MapLabelPreferences.cpp
     src/map/MapLabelPreferences.h

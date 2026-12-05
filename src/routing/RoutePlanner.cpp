@@ -1874,6 +1874,16 @@ QGeoCoordinate RoutePlanner::nextTarget() const
     return {};
 }
 
+QGeoCoordinate RoutePlanner::bearingTarget() const
+{
+    const auto nextStop = m_guiding || m_guidancePaused ? m_passedStops : 0;
+    if (nextStop < m_stops.size()) {
+        const auto &point = m_stops.at(nextStop);
+        return {point.y(), point.x()};
+    }
+    return m_destinationSet ? QGeoCoordinate(m_end.y(), m_end.x()) : QGeoCoordinate();
+}
+
 QGeoCoordinate RoutePlanner::accessibilityDestination() const
 {
     if (m_destinationSet)

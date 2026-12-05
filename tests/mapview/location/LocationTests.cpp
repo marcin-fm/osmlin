@@ -809,6 +809,8 @@ void MapViewTest::showsLiveLocationWidgets()
     QTRY_VERIFY(item("showWidget-altitude")->property("checked").toBool());
     tap("showWidget-trueBearing");
     QTRY_VERIFY(item("showWidget-trueBearing")->property("checked").toBool());
+    tap("showWidget-magnetic_bearing");
+    QTRY_VERIFY(item("showWidget-magnetic_bearing")->property("checked").toBool());
     tap("widgetPlacement-trueBearing");
     auto *placementDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
     QVERIFY(placementDialog);
@@ -854,8 +856,19 @@ void MapViewTest::showsLiveLocationWidgets()
     source->report(origin, 102, 20, -1, 2.52);
     QCOMPARE(speedChanges.size(), 2);
     QVERIFY(!item("mapWidget-trueBearing")->isVisible());
+    QVERIFY(!item("mapWidget-magnetic_bearing")->isVisible());
     QVERIFY(markers.add(QStringLiteral("North"), origin + QPointF(0, 0.01)));
     QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("0°"));
+    QTRY_VERIFY(item("mapWidget-magnetic_bearing")->isVisible());
+    const auto expectedMagnetic = [&](const QPointF &target) {
+        const double value = location.magneticBearing(QGeoCoordinate(origin.y(), origin.x()),
+            QGeoCoordinate(target.y(), target.x()), QDateTime::currentMSecsSinceEpoch());
+        return UnitFormatter::azimuth(value, profiles.angleUnit()) + QStringLiteral(" M");
+    };
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
+                 expectedMagnetic(origin + QPointF(0, 0.01)));
+    QCOMPARE(location.magneticBearing(QGeoCoordinate(0, -1), QGeoCoordinate(0, 0), 1577836800000LL), 94.0);
+    QVERIFY(std::isnan(location.magneticBearing(QGeoCoordinate(), QGeoCoordinate(0, 0), 1577836800000LL)));
     auto *bearingAccessible = QAccessible::queryAccessibleInterface(item("mapWidget-trueBearing"));
     QVERIFY(bearingAccessible);
     QCOMPARE(bearingAccessible->text(QAccessible::Name), QStringLiteral("True bearing: 0°"));
@@ -871,15 +884,19 @@ void MapViewTest::showsLiveLocationWidgets()
     const auto stop = origin + QPointF(0, -0.01);
     QVERIFY(map->routePlanner()->beginThrough({origin, stop, origin + QPointF(0, 0.02)}));
     QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("3200 mil"));
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(), expectedMagnetic(stop));
     QTRY_COMPARE(bearingAccessible->text(QAccessible::Name), QStringLiteral("True bearing: 3200 mil"));
     profiles.setAltitudeUnit(UnitFormatter::Feet);
     QTRY_COMPARE(item("mapWidget-altitude")->property("text").toString(), QStringLiteral("115 ft"));
     map->routePlanner()->clear();
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
+                 expectedMagnetic(origin + QPointF(0, 0.01)));
     saveScreenshot(window, QStringLiteral("phone-location-widgets.png"));
     source->report(origin, 103, 20, -1, -1, std::numeric_limits<double>::quiet_NaN());
     QTRY_VERIFY(!item("mapWidget-speed")->isVisible() && !item("mapWidget-altitude")->isVisible());
     QVERIFY(markers.setPassed(0, true));
     QTRY_VERIFY(!item("mapWidget-trueBearing")->isVisible());
+    QTRY_VERIFY(!item("mapWidget-magnetic_bearing")->isVisible());
     profiles.setActive(QStringLiteral("car"));
     QTRY_VERIFY(!item("mapWidget-altitude"));
     QCOMPARE(profiles.angleUnit(), UnitFormatter::SignedDegrees);
