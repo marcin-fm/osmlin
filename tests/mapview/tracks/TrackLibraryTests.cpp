@@ -2118,6 +2118,11 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTest::keyClick(window, Qt::Key_Up);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(split->property("currentValue").toString(), QStringLiteral("distance"));
+    QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_VERIFY(interval->hasActiveFocus() || interval->isAncestorOf(window->activeFocusItem()));
+    QCOMPARE(interval->property("value").toInt(), 1000);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_COMPARE(interval->property("value").toInt(), 1001);
     batchFlick->setProperty("contentY", batchFlick->property("contentHeight").toReal() - batchFlick->height());
     QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
     saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
@@ -2160,7 +2165,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("elevation"));
         const auto splitOptions = reopened.splitOptions(reopened.rowForFile(file));
         QCOMPARE(splitOptions.value("type").toString(), QStringLiteral("distance"));
-        QCOMPARE(splitOptions.value("interval").toDouble(), 1000.0);
+        QCOMPARE(splitOptions.value("interval").toDouble(), 1001.0);
     }
     selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));
