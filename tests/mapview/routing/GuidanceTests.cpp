@@ -1183,6 +1183,35 @@ void MapViewTest::speaksNamedRouteTurns()
         QVERIFY(associatedSpeech.first().first().toString().contains(QStringLiteral("intermediate destination")));
         QCOMPARE(associatedPlanner.m_route.steps.first().turn, QStringLiteral("TL"));
 
+        // The associated straight intermediate must reach the recorded player
+        // as a distance followed by an intermediate-arrival command.
+        const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+        associatedPlanner.setAvailableVoiceEngines({provider});
+        associatedPlanner.setVoiceProvider(provider);
+        QCOMPARE(associatedPlanner.voiceProvider(), provider);
+        QSignalSpy associatedCommands(&associatedPlanner, &RoutePlanner::speakCommands);
+        associatedSpeech.clear();
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(associatedProgress, atStart);
+        QCOMPARE(associatedSpeech.size(), 0);
+        QCOMPARE(associatedCommands.size(), 1);
+        const auto recorded = associatedCommands.takeFirst();
+        QVERIFY(recorded.at(0).toString().contains(QStringLiteral("intermediate destination")));
+        const auto commands = recorded.at(1).toList();
+        QCOMPARE(commands.size(), 2);
+        const auto goAhead = commands.at(0).toMap();
+        QCOMPARE(goAhead.value(QStringLiteral("name")).toString(), QStringLiteral("go_ahead"));
+        const auto goAheadArgs = goAhead.value(QStringLiteral("args")).toList();
+        QCOMPARE(goAheadArgs.size(), 2);
+        QCOMPARE(goAheadArgs.at(0).toDouble(), associatedProgress.guidanceDistance);
+        QCOMPARE(goAheadArgs.at(1).toMap(), QVariantMap{});
+        const auto arrival = commands.at(1).toMap();
+        QCOMPARE(arrival.value(QStringLiteral("name")).toString(), QStringLiteral("and_arrive_intermediate"));
+        const auto arrivalArgs = arrival.value(QStringLiteral("args")).toList();
+        QCOMPARE(arrivalArgs.size(), 1);
+        QCOMPARE(arrivalArgs.first().toString(), QString());
+        associatedPlanner.setVoiceProvider(QStringLiteral("auto"));
+
         // A reroute contains only unpassed stops, while the planner retains the
         // complete stop list. The old stop must not enter the association.
         associatedPlanner.m_stops = {{-0.01, 0}, {0.002, 0}};
