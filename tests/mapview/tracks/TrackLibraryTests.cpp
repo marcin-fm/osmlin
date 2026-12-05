@@ -1639,6 +1639,18 @@ void MapViewTest::selectsTracksAndFoldersWithTouch()
     tap("selectTrackFolder-Trips");
     tap("selectTrack-River.gpx");
     QTRY_COMPARE(page->property("selectionCount").toInt(), 2);
+    auto *trackCheck = item("selectTrack-River.gpx");
+    QVERIFY(trackCheck);
+    auto *accessibleTrack = QAccessible::queryAccessibleInterface(trackCheck);
+    QVERIFY(accessibleTrack);
+    QCOMPARE(accessibleTrack->role(), QAccessible::CheckBox);
+    QCOMPARE(accessibleTrack->text(QAccessible::Name),
+             QStringLiteral("Track: %1").arg(item("trackEntry")->property("name").toString()));
+    QVERIFY(accessibleTrack->state().checked);
+    tap("selectTrack-River.gpx");
+    QTRY_VERIFY(!accessibleTrack->state().checked);
+    tap("selectTrack-River.gpx");
+    QTRY_VERIFY(accessibleTrack->state().checked);
     saveScreenshot(window, QStringLiteral("phone-track-selection.png"));
     trigger("backFromTracksAction");
     QTRY_VERIFY(!page->property("selecting").toBool());

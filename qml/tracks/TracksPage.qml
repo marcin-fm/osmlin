@@ -1521,7 +1521,7 @@ Kirigami.ScrollablePage {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 visible: page.selecting
-                Accessible.name: entry.name
+                Accessible.name: qsTr("Track: %1").arg(entry.name)
                 checked: page.selection?.tracks.includes(entry.fileName) ?? false
                 nextCheckState: () => checkState
                 onClicked: page.modifySelection("tracks", entry.fileName, false)
