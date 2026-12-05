@@ -1182,7 +1182,29 @@ void MapViewTest::opensPlaceBackupWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
     auto *action = window->findChild<QObject *>(QStringLiteral("placeBackupAction"));
     QVERIFY(dialog && action && action->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    const auto findAction = [action](auto &&find, QQuickItem *parent) -> QQuickItem * {
+        if (parent->property("tAction").value<QObject *>() == action
+            && parent->property("pressed").isValid() && parent->isVisible())
+            return parent;
+        for (auto *child : parent->childItems()) {
+            if (auto *match = find(find, child))
+                return match;
+        }
+        return nullptr;
+    };
+    QTRY_VERIFY(findAction(findAction, content));
+    auto *entry = findAction(findAction, content);
+    revealControl(entry);
+    saveScreenshot(window, QStringLiteral("phone-drawer-backup-icon.png"));
+    auto *drawerTouch = QTest::createTouchDevice();
+    const auto entryPoint = sceneCenter(entry);
+    QTest::touchEvent(window, drawerTouch).press(0, entryPoint, window);
+    QTest::touchEvent(window, drawerTouch).release(0, entryPoint, window);
     QTRY_VERIFY(dialog->property("opened").toBool());
     waitForLayers(window);
     QVERIFY(!backup.importArchive(QUrl(QStringLiteral("https://example.invalid/test.osf"))));
