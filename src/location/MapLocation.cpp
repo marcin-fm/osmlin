@@ -77,6 +77,9 @@ bool MapLocation::startUpdates()
         connectSource();
     }
     if (!m_started) {
+        // Request the best available fix while retaining non-satellite fallback.
+        // In Qt's GeoClue backend an unset preference requests no accuracy.
+        m_source->setPreferredPositioningMethods(QGeoPositionInfoSource::AllPositioningMethods);
         if (!m_fix.isValid() && !m_waitingForFreshFix)
             acceptFix(m_source->lastKnownPosition());
         m_started = true;
