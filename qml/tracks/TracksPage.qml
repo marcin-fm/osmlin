@@ -945,7 +945,14 @@ Kirigami.ScrollablePage {
                 id: batchArrows
                 objectName: "batchTrackArrows"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track direction arrows")
                 textRole: "name"; valueRole: "value"
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    objectName: "batchTrackArrows-" + modelData.value
+                    width: batchArrows.width
+                    text: modelData.name
+                }
                 model: [
                     { name: qsTr("Unchanged"), value: "unchanged" },
                     { name: qsTr("Show"), value: "show" },

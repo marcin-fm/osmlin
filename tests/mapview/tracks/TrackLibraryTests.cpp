@@ -1992,6 +1992,16 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         batchFlick->setProperty("contentY", qMax(0.0, control->y() - 50));
         QTRY_VERIFY(control->isVisible() && window->contentItem()->contains(sceneCenter(control)));
     };
+    revealBatch("batchTrackArrows");
+    auto *arrows = item("batchTrackArrows");
+    auto *accessibleArrows = QAccessible::queryAccessibleInterface(arrows);
+    QVERIFY(accessibleArrows);
+    QCOMPARE(accessibleArrows->role(), QAccessible::ComboBox);
+    QCOMPARE(accessibleArrows->text(QAccessible::Name), QStringLiteral("Track direction arrows"));
+    tap(sceneCenter(arrows));
+    QTRY_VERIFY(item("batchTrackArrows-show") && item("batchTrackArrows-show")->isVisible());
+    tap(sceneCenter(item("batchTrackArrows-show")));
+    QTRY_COMPARE(arrows->property("currentValue").toString(), QStringLiteral("show"));
     revealBatch("batchTrackEndpoints");
     tap(sceneCenter(item("batchTrackEndpoints")));
     QTRY_VERIFY(item("batchTrackEndpoints-hide") && item("batchTrackEndpoints-hide")->isVisible());
@@ -2023,6 +2033,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     Tracks reopened(directory.filePath("tracks"));
     for (const auto &file : {QStringLiteral("River.gpx"), QStringLiteral("Trips/River.gpx")}) {
         const auto appearance = reopened.appearance(reopened.rowForFile(file));
+        QVERIFY(appearance.value("showArrows").toBool());
         QVERIFY(!appearance.value("showStartFinish").toBool());
         QCOMPARE(appearance.value("visualization").toString(), QStringLiteral("fixed_height"));
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
