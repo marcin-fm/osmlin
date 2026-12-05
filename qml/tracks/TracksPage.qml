@@ -1462,7 +1462,7 @@ Kirigami.ScrollablePage {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         visible: page.selecting
-                        Accessible.name: groupEntry.text
+                        Accessible.name: qsTr("Group: %1").arg(groupEntry.text)
                         checked: page.selection?.groups.includes(groupEntry.modelData.key) ?? false
                         nextCheckState: () => checkState
                         onClicked: page.modifySelection("groups", groupEntry.modelData.key, false)

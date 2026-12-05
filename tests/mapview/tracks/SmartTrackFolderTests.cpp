@@ -462,6 +462,23 @@ void MapViewTest::organizesSmartFolderWithTouch()
                 && item("organizedTrackGroup-2023-01-01")
                 && sceneCenter(item("organizedTrackGroup-2024-01-01")).y()
                        < sceneCenter(item("organizedTrackGroup-2023-01-01")).y());
+    auto *selectAction = window->findChild<QObject *>(QStringLiteral("selectTracksAction"));
+    QVERIFY(selectAction && QMetaObject::invokeMethod(selectAction, "trigger"));
+    auto *groupCheck = item("selectOrganizedTrackGroup-2024-01-01");
+    QTRY_VERIFY(groupCheck && groupCheck->isVisible());
+    auto *accessibleGroup = QAccessible::queryAccessibleInterface(groupCheck);
+    QVERIFY(accessibleGroup);
+    QCOMPARE(accessibleGroup->role(), QAccessible::CheckBox);
+    QCOMPARE(accessibleGroup->text(QAccessible::Name),
+             QStringLiteral("Group: %1").arg(item("organizedTrackGroup-2024-01-01")->property("text").toString()));
+    QVERIFY(!accessibleGroup->state().checked);
+    tap("selectOrganizedTrackGroup-2024-01-01");
+    QTRY_VERIFY(accessibleGroup->state().checked);
+    tap("selectOrganizedTrackGroup-2024-01-01");
+    QTRY_VERIFY(!accessibleGroup->state().checked);
+    auto *backAction = window->findChild<QObject *>(QStringLiteral("backFromTracksAction"));
+    QVERIFY(backAction && QMetaObject::invokeMethod(backAction, "trigger"));
+    QTRY_VERIFY(!groupCheck->isVisible());
     saveScreenshot(window, QStringLiteral("phone-smart-track-groups.png"));
     tap("organizedTrackGroup-2024-01-01");
     QTRY_VERIFY(item("tracksPage")->property("organizedGroup").isValid()
