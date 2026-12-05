@@ -602,8 +602,13 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             m_sequencePictureIds.insert(picture.id);
         }
         QUrl next;
+        bool invalidPagination = false;
         if (m_provider == MapillaryProvider) {
-            const auto href = root.value(QStringLiteral("paging")).toObject().value(QStringLiteral("next")).toString();
+            const auto paging = root.value(QStringLiteral("paging"));
+            const auto nextValue = paging.toObject().value(QStringLiteral("next"));
+            invalidPagination = (!paging.isUndefined() && !paging.isNull() && !paging.isObject())
+                || (!nextValue.isUndefined() && !nextValue.isNull() && !nextValue.isString());
+            const auto href = nextValue.toString();
             if (!href.isEmpty())
                 next = url.resolved(QUrl(href));
         } else {
@@ -626,7 +631,8 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
             return;
         }
         m_sequenceLoading = false;
-        if (truncated || !next.isEmpty() || (m_provider == MapillaryProvider && entries.size() >= 2000))
+        if (truncated || invalidPagination || !next.isEmpty()
+            || (m_provider == MapillaryProvider && entries.size() >= 2000))
             m_sequenceError = tr("The sequence could not be loaded completely.");
         emit sequenceChanged();
     });
