@@ -931,6 +931,7 @@ Kirigami.ScrollablePage {
                 id: batchLineStyle
                 objectName: "batchTrackLineStyle"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track line style")
                 textRole: "name"; valueRole: "value"
                 model: [
                     { name: qsTr("Line: Unchanged"), value: "unchanged" },

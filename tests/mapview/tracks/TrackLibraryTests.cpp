@@ -2027,6 +2027,20 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         batchFlick->setProperty("contentY", qMax(0.0, control->y() - 50));
         QTRY_VERIFY(control->isVisible() && window->contentItem()->contains(sceneCenter(control)));
     };
+    revealBatch("batchTrackLineStyle");
+    auto *lineStyle = item("batchTrackLineStyle");
+    auto *accessibleLineStyle = QAccessible::queryAccessibleInterface(lineStyle);
+    QVERIFY(accessibleLineStyle);
+    QCOMPARE(accessibleLineStyle->role(), QAccessible::ComboBox);
+    QCOMPARE(accessibleLineStyle->text(QAccessible::Name), QStringLiteral("Track line style"));
+    QCOMPARE(lineStyle->property("currentValue").toString(), QStringLiteral("solid"));
+    lineStyle->forceActiveFocus();
+    QTRY_VERIFY(lineStyle->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(lineStyle->property("currentValue").toString(), QStringLiteral("solid"));
     revealBatch("batchTrackArrows");
     auto *arrows = item("batchTrackArrows");
     auto *accessibleArrows = QAccessible::queryAccessibleInterface(arrows);
@@ -2063,15 +2077,26 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     const auto settings = directory.filePath(QStringLiteral("tracks/selection.ini"));
     QVERIFY(!QFile::exists(settings));
     QVERIFY(QDir().mkdir(settings));
-    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    auto *applyAppearance = item("applyBatchTrackAppearance");
+    QVERIFY(applyAppearance);
+    QSignalSpy applyClicks(applyAppearance, SIGNAL(clicked()));
+    QVERIFY(applyClicks.isValid());
+    tap(sceneCenter(applyAppearance));
     auto *appearanceError = item("batchTrackAppearanceError");
     QTRY_VERIFY(appearanceError && appearanceError->isVisible());
+    QCOMPARE(applyClicks.count(), 1);
+    QCOMPARE(combo->property("currentValue").toString(), QStringLiteral("bold"));
     auto *accessibleAppearanceError = QAccessible::queryAccessibleInterface(appearanceError);
     QVERIFY(accessibleAppearanceError);
     QCOMPARE(accessibleAppearanceError->role(), QAccessible::AlertMessage);
     QCOMPARE(accessibleAppearanceError->text(QAccessible::Name), tracks.error());
     QVERIFY(QDir().rmdir(settings));
-    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    QTRY_VERIFY(!appearanceError->property("animating").toBool());
+    batchFlick->setProperty("contentY", batchFlick->property("contentHeight").toReal() - batchFlick->height());
+    QTRY_VERIFY(applyAppearance->isVisible() && applyAppearance->isEnabled()
+                && window->contentItem()->contains(sceneCenter(applyAppearance)));
+    tap(sceneCenter(applyAppearance));
+    QTRY_COMPARE(applyClicks.count(), 2);
     QTRY_COMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")).value("width").toString(),
                  QStringLiteral("bold"));
     QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")).value("width").toString(), QStringLiteral("bold"));
@@ -2080,6 +2105,7 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         const auto appearance = reopened.appearance(reopened.rowForFile(file));
         QVERIFY(appearance.value("showArrows").toBool());
         QVERIFY(!appearance.value("showStartFinish").toBool());
+        QCOMPARE(appearance.value("lineStyle").toString(), QStringLiteral("solid"));
         QCOMPARE(appearance.value("visualization").toString(), QStringLiteral("fixed_height"));
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("elevation"));
