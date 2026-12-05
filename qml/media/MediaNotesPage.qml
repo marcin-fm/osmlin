@@ -448,10 +448,28 @@ Kirigami.ScrollablePage {
             }
             QQC.Label {
                 objectName: "mediaNoteDetails"
+                id: formatDetail
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: page.note ? qsTr("%1 · %2").arg(page.note.format || page.note.type)
-                    .arg(Qt.locale().formattedDataSize(page.note.size)) : ""
+                readonly property string detailValue: page.note?.format ?? ""
+                visible: detailValue.length > 0
+                text: visible ? qsTr("Format: %1").arg(detailValue) : ""
+                TapHandler {
+                    onLongPressed: page.mediaNotes.copyDetail(formatDetail.detailValue)
+                }
+            }
+            QQC.Label {
+                id: sizeDetail
+                objectName: "mediaNoteSize"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                readonly property string detailValue: page.note && page.note.size > 0
+                    ? Qt.locale().formattedDataSize(page.note.size) : ""
+                visible: detailValue.length > 0
+                text: visible ? qsTr("Size: %1").arg(detailValue) : ""
+                TapHandler {
+                    onLongPressed: page.mediaNotes.copyDetail(sizeDetail.detailValue)
+                }
             }
             QQC.Button {
                 objectName: "mediaNoteLocation"
