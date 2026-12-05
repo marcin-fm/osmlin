@@ -964,6 +964,7 @@ Kirigami.ScrollablePage {
                 id: batchEndpoints
                 objectName: "batchTrackEndpoints"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track start and finish")
                 textRole: "name"; valueRole: "value"
                 delegate: QQC.ItemDelegate {
                     required property var modelData

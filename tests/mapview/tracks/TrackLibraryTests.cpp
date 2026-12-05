@@ -2027,7 +2027,12 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     tap(sceneCenter(item("batchTrackArrows-show")));
     QTRY_COMPARE(arrows->property("currentValue").toString(), QStringLiteral("show"));
     revealBatch("batchTrackEndpoints");
-    tap(sceneCenter(item("batchTrackEndpoints")));
+    auto *endpoints = item("batchTrackEndpoints");
+    auto *accessibleEndpoints = QAccessible::queryAccessibleInterface(endpoints);
+    QVERIFY(accessibleEndpoints);
+    QCOMPARE(accessibleEndpoints->role(), QAccessible::ComboBox);
+    QCOMPARE(accessibleEndpoints->text(QAccessible::Name), QStringLiteral("Track start and finish"));
+    tap(sceneCenter(endpoints));
     QTRY_VERIFY(item("batchTrackEndpoints-hide") && item("batchTrackEndpoints-hide")->isVisible());
     tap(sceneCenter(item("batchTrackEndpoints-hide")));
     QTRY_COMPARE(item("batchTrackEndpoints")->property("currentValue").toString(), QStringLiteral("hide"));
