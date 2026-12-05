@@ -450,6 +450,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Expose individual track appearance errors as named screen-reader alerts.
     - [x] Expose batch track appearance errors as named screen-reader alerts.
     - [x] Expose track visibility save errors as named screen-reader alerts.
+    - [x] Expose smart-track-folder deletion errors as named screen-reader alerts.
 - [ ] **Complete desktop and Phosh integration** — [main.cpp](src/main.cpp), [desktop entry](osmlin.desktop), [MIME definitions](osmlin-mime.xml).
   - [ ] Complete supported file and URI associations, activation and sharing behavior.
     - [x] Forward geo links, GPX files, and launcher shortcuts to the running desktop window.

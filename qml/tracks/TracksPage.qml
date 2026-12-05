@@ -375,10 +375,13 @@ Kirigami.ScrollablePage {
                 text: qsTr("The tracks in this folder will stay in your library.")
             }
             Kirigami.InlineMessage {
+                objectName: "deleteSmartTrackFolderError"
                 Layout.fillWidth: true
                 type: Kirigami.MessageType.Error
                 text: page.smartFolders?.error ?? ""
                 visible: text.length > 0
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 Layout.alignment: Qt.AlignRight
