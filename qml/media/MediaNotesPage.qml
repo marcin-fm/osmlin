@@ -880,9 +880,22 @@ Kirigami.ScrollablePage {
                                             ? Qt.formatDate(noteRow.modelData.created, Qt.DefaultLocaleShortDate) : ""
                                         readonly property string sizeText: noteRow.modelData.size > 0
                                             ? Qt.locale().formattedDataSize(noteRow.modelData.size) : ""
-                                        text: (page.mediaNotes.sortMode === MediaNotes.SizeAscending
+                                        readonly property string durationText: {
+                                            const seconds = Math.floor(noteRow.modelData.duration / 1000)
+                                            if (noteRow.modelData.duration <= 0)
+                                                return ""
+                                            const minutes = Math.floor(seconds / 60)
+                                            const tail = String(seconds % 60).padStart(2, "0")
+                                            return minutes < 60
+                                                ? String(minutes).padStart(2, "0") + ":" + tail
+                                                : Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0") + ":" + tail
+                                        }
+                                        text: (page.mediaNotes.sortMode === MediaNotes.LongestFirst
+                                               || page.mediaNotes.sortMode === MediaNotes.ShortestFirst
+                                               ? [durationText, dateText, sizeText]
+                                               : page.mediaNotes.sortMode === MediaNotes.SizeAscending
                                                || page.mediaNotes.sortMode === MediaNotes.SizeDescending
-                                               ? [sizeText, dateText] : [dateText, sizeText])
+                                               ? [sizeText, dateText, durationText] : [dateText, sizeText, durationText])
                                             .filter(value => value.length > 0).join(" • ")
                                         textFormat: Text.PlainText
                                         elide: Text.ElideRight

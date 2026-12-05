@@ -973,7 +973,19 @@ void MapViewTest::selectsMediaWithLongPress()
     BundledPlugins plugins(settings);
     for (const auto &name : {QStringLiteral("A.wav"), QStringLiteral("B.wav")}) {
         const auto path = directory.filePath(name);
-        QVERIFY(writeFixture(path, "audio fixture"));
+        QByteArray wave;
+        const quint32 dataSize = 16000 * 2;
+        QDataStream out(&wave, QIODevice::WriteOnly);
+        out.setByteOrder(QDataStream::LittleEndian);
+        out.writeRawData("RIFF", 4);
+        out << quint32(36 + dataSize);
+        out.writeRawData("WAVEfmt ", 8);
+        out << quint32(16) << quint16(1) << quint16(1) << quint32(8000)
+            << quint32(16000) << quint16(2) << quint16(16);
+        out.writeRawData("data", 4);
+        out << dataSize;
+        wave.append(QByteArray(dataSize, '\0'));
+        QVERIFY(writeFixture(path, wave));
         QVERIFY(notes.importFile(QUrl::fromLocalFile(path)));
     }
     QQmlApplicationEngine engine;
@@ -1017,6 +1029,10 @@ void MapViewTest::selectsMediaWithLongPress()
     QCOMPARE(pieces.size(), 2);
     QTRY_COMPARE(description->property("text").toString(), pieces.at(1) + QStringLiteral(" • ") + pieces.at(0));
     saveScreenshot(window, QStringLiteral("phone-media-list-description.png"));
+    notes.setSortMode(MediaNotes::LongestFirst);
+    QTRY_COMPARE(notes.details(QStringLiteral("A.wav")).value(QStringLiteral("duration")).toLongLong(), 2000);
+    QTRY_VERIFY(item("mediaNoteDescription-0")->property("text").toString().startsWith(QStringLiteral("00:02 • ")));
+    saveScreenshot(window, QStringLiteral("phone-media-list-duration.png"));
     gesture("mediaNote-0", true);
     QTRY_VERIFY(item("deleteMediaSelection") && item("deleteMediaSelection")->isVisible());
     QVERIFY(item("deleteMediaSelection")->isEnabled());
