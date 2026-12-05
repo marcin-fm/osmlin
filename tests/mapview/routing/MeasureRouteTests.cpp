@@ -564,8 +564,10 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
     QCOMPARE(measurement->points(), originalPoints);
-    tap(item("cancelApproximation"));
+    QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!approximation->property("opened").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY(!measurement->approximationPreview());
     QCOMPARE(measurement->paths(), originalPaths);
     tap(item("approximateMeasurement"));
     QTRY_VERIFY(approximation->property("opened").toBool());
