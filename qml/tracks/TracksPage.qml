@@ -1010,6 +1010,7 @@ Kirigami.ScrollablePage {
                 id: batch3dLine
                 objectName: "batchTrack3dLine"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track 3D line position")
                 textRole: "name"; valueRole: "value"
                 model: [
                     { name: qsTr("Line: Unchanged"), value: "unchanged" },
@@ -1022,6 +1023,7 @@ Kirigami.ScrollablePage {
                 id: batch3dWall
                 objectName: "batchTrack3dWall"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track 3D wall color")
                 textRole: "name"; valueRole: "value"
                 model: [
                     { name: qsTr("Wall: Unchanged"), value: "unchanged" },

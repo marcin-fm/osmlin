@@ -2071,6 +2071,23 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QTRY_VERIFY(item("batchTrack3d-fixed_height") && item("batchTrack3d-fixed_height")->isVisible());
     tap(sceneCenter(item("batchTrack3d-fixed_height")));
     QTRY_COMPARE(item("batchTrack3d")->property("currentValue").toString(), QStringLiteral("fixed_height"));
+    for (const auto &entry : {qMakePair("batchTrack3dLine", "Track 3D line position"),
+                              qMakePair("batchTrack3dWall", "Track 3D wall color")}) {
+        revealBatch(entry.first);
+        auto *control = item(entry.first);
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::ComboBox);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(entry.second));
+        QCOMPARE(control->property("currentValue").toString(), QStringLiteral("unchanged"));
+        control->forceActiveFocus();
+        QTRY_VERIFY(control->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Space);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Return);
+    }
+    QTRY_COMPARE(item("batchTrack3dLine")->property("currentValue").toString(), QStringLiteral("top"));
+    QTRY_COMPARE(item("batchTrack3dWall")->property("currentValue").toString(), QStringLiteral("none"));
     batchFlick->setProperty("contentY", batchFlick->property("contentHeight").toReal() - batchFlick->height());
     QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
     saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
@@ -2107,6 +2124,8 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QVERIFY(!appearance.value("showStartFinish").toBool());
         QCOMPARE(appearance.value("lineStyle").toString(), QStringLiteral("solid"));
         QCOMPARE(appearance.value("visualization").toString(), QStringLiteral("fixed_height"));
+        QCOMPARE(appearance.value("linePosition").toString(), QStringLiteral("top"));
+        QCOMPARE(appearance.value("wallColor").toString(), QStringLiteral("none"));
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("elevation"));
     }
