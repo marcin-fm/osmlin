@@ -261,6 +261,7 @@ QQC.Pane {
                 id: approximationDistance
                 objectName: "approximationDistance"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Threshold distance (m)")
                 from: 0
                 to: 100
                 stepSize: 5
