@@ -127,7 +127,18 @@ void MapViewTest::recordsTrackWithTouch()
         return sceneItem(window->contentItem(), QStringLiteral("searchTrackActivities"));
     };
     QTRY_VERIFY(activitySearch() && activitySearch()->isVisible());
+    auto *accessibleSearch = QAccessible::queryAccessibleInterface(activitySearch());
+    QVERIFY(accessibleSearch);
+    QCOMPARE(accessibleSearch->role(), QAccessible::EditableText);
+    QCOMPARE(accessibleSearch->text(QAccessible::Name), QStringLiteral("Search activities"));
+    QVERIFY(activitySearch()->setProperty("text", QStringLiteral("no such activity 12345")));
+    auto *noActivities = sceneItem(window->contentItem(), QStringLiteral("noTrackActivities"));
+    QTRY_VERIFY(noActivities && noActivities->isVisible());
+    auto *accessibleEmpty = QAccessible::queryAccessibleInterface(noActivities);
+    QVERIFY(accessibleEmpty);
+    QCOMPARE(accessibleEmpty->text(QAccessible::Name), QStringLiteral("No matching activities"));
     QVERIFY(activitySearch()->setProperty("text", QStringLiteral("Hiking")));
+    QTRY_VERIFY(!noActivities->isVisible());
     const auto hiking = QStringLiteral("trackActivity-hiking");
     const auto activityRow = [window, hiking] {
         return sceneItem(window->contentItem(), hiking);
