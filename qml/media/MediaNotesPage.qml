@@ -429,10 +429,15 @@ Kirigami.ScrollablePage {
             }
             QQC.Label {
                 objectName: "mediaNoteCreated"
+                id: createdDetail
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: page.note ? qsTr("Created: %1")
-                    .arg(page.note.created.toLocaleString(Qt.locale(), Locale.ShortFormat)) : ""
+                readonly property string detailValue: page.note
+                    ? page.note.created.toLocaleString(Qt.locale(), Locale.ShortFormat) : ""
+                text: detailValue.length ? qsTr("Created: %1").arg(detailValue) : ""
+                TapHandler {
+                    onLongPressed: page.mediaNotes.copyDetail(createdDetail.detailValue)
+                }
             }
             QQC.Label {
                 objectName: "mediaNoteDetails"
@@ -566,13 +571,18 @@ Kirigami.ScrollablePage {
             }
             QQC.Label {
                 objectName: "mediaNoteResolution"
+                id: resolutionDetail
                 Layout.fillWidth: true
                 readonly property var resolution: photoPreview.visible && photoPreview.status === Image.Ready
                     ? photoPreview.sourceSize : videoPreview.visible
                     ? player.metaData.value(MediaMetaData.Resolution) : undefined
                 visible: !!resolution && resolution.width > 0 && resolution.height > 0
-                text: visible ? qsTr("Resolution: %1 × %2")
-                    .arg(resolution.width).arg(resolution.height) : ""
+                readonly property string detailValue: visible
+                    ? "%1 × %2".arg(resolution.width).arg(resolution.height) : ""
+                text: detailValue.length ? qsTr("Resolution: %1").arg(detailValue) : ""
+                TapHandler {
+                    onLongPressed: page.mediaNotes.copyDetail(resolutionDetail.detailValue)
+                }
             }
             VideoOutput {
                 id: videoPreview

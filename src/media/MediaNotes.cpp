@@ -4,10 +4,12 @@
 #include "places/Favorites.h"
 
 #include <QDateTime>
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QGeoCoordinate>
+#include <QGuiApplication>
 #include <QMediaPlayer>
 #include <QProcess>
 #include <QRegularExpression>
@@ -471,6 +473,11 @@ QUrl MediaNotes::localUrl(const QString &id)
         return {};
     setError({});
     return QUrl::fromLocalFile(path);
+}
+
+void MediaNotes::copyDetail(const QString &value)
+{
+    QGuiApplication::clipboard()->setText(value);
 }
 
 bool MediaNotes::openFile(const QString &id)

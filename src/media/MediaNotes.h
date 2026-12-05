@@ -65,6 +65,7 @@ public:
     Q_INVOKABLE bool importFile(const QUrl &source);
     Q_INVOKABLE bool openFile(const QString &id);
     Q_INVOKABLE QUrl localUrl(const QString &id);
+    Q_INVOKABLE void copyDetail(const QString &value);
     Q_INVOKABLE bool saveCopy(const QString &id, const QUrl &destination);
     Q_INVOKABLE bool shareNotes(const QStringList &ids);
     Q_INVOKABLE bool attachToFavorite(const QString &id, int row, const QVariantMap &original);
