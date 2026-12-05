@@ -33,14 +33,14 @@ Flatpak signing key, and set `FLATPAK_GPG_FINGERPRINT` as a variable containing
 its full fingerprint. In **Secrets and variables → Actions**, set the
 repository variable `FLATPAK_PUBLISH` to `true`. Keep the same signing key
 across releases so existing installations continue to trust updates. If the
-environment restricts deployment branches, allow `phase2.5/flatpak`.
+environment restricts deployment branches, allow `master`.
 
 Pushes and pull requests do not start Flatpak builds. To publish an update,
-fast-forward `phase2.5/flatpak` to the intended `master` commit and push that
-branch. Then open **Actions → Flatpak → Run workflow** and select
-`phase2.5/flatpak`. The workflow builds the selected branch, and the publishing
-job runs only on that branch and only after both architecture smoke tests
-pass. Each deployment includes both builds, signed repository metadata, and
+ensure the intended commit is on `master`, then open **Actions → Flatpak → Run
+workflow** and select `master`. The workflow builds the selected branch; the
+publishing job runs only for a manual run on `refs/heads/master` when
+`FLATPAK_PUBLISH` is `true` and both architecture jobs succeed. Each
+deployment includes both builds, signed repository metadata, and
 AppStream catalogs for software centers. The `.flatpakref` and `.flatpakrepo`
 links stay the same between deployments.
 
