@@ -5441,14 +5441,31 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         radius: width / 2
                         color: map.nightColors ? "#80000000" : "#80ffffff"
                     }
-                    contentItem: QQC.Label {
-                        text: "↑"
-                        rotation: -map.azimuth
-                        color: map.nightColors ? "#cccccc" : "#727272"
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
-                        font.bold: true
+                    contentItem: Item {
+                        Image {
+                            objectName: "compactCompassIcon"
+                            visible: page.compactMapChrome
+                            anchors.centerIn: parent
+                            width: 24
+                            height: 24
+                            rotation: -map.azimuth
+                            source: Qt.resolvedUrl("compass-"
+                                + (map.orientation === MapView.NorthUp ? "north"
+                                   : map.orientation === MapView.MovementDirection ? "bearing"
+                                   : map.orientation === MapView.CompassDirection ? "direction" : "manual")
+                                + (map.nightColors ? "-night.svg" : "-day.svg"))
+                        }
+                        QQC.Label {
+                            visible: !page.compactMapChrome
+                            anchors.fill: parent
+                            text: "↑"
+                            rotation: -map.azimuth
+                            color: map.nightColors ? "#cccccc" : "#727272"
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.5
+                            font.bold: true
+                        }
                     }
 
                     TapHandler {

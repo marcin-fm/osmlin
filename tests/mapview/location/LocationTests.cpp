@@ -530,6 +530,18 @@ void MapViewTest::orientsMapWithTouchAndBearing()
         QTRY_COMPARE(map->zoom(), 16);
         QCOMPARE(map->orientation(), MapView::ManualRotation);
         QTRY_COMPARE(map->azimuth(), 22);
+        auto *compassIcon = sceneItem(window->contentItem(), QStringLiteral("compactCompassIcon"));
+        QVERIFY(compassIcon && compassIcon->isVisible());
+        map->setPalette(MapView::Day);
+        QTRY_VERIFY(compassIcon->property("source").toUrl().toString().endsWith(QStringLiteral("compass-manual-day.svg")));
+        QTRY_COMPARE(compassIcon->property("status").toInt(), 1);
+        QTRY_COMPARE(compassIcon->rotation(), -map->azimuth());
+        saveScreenshot(window, QStringLiteral("phone-compass-day.png"));
+        map->setPalette(MapView::Night);
+        QTRY_VERIFY(compassIcon->property("source").toUrl().toString().endsWith(QStringLiteral("compass-manual-night.svg")));
+        QTRY_COMPARE(compassIcon->property("status").toInt(), 1);
+        saveScreenshot(window, QStringLiteral("phone-compass-night.png"));
+        map->setPalette(MapView::Day);
         const auto center = sceneCenter(map);
         auto *touch = QTest::createTouchDevice();
         const auto rotate = [&] {
@@ -567,11 +579,19 @@ void MapViewTest::orientsMapWithTouchAndBearing()
         QTest::touchEvent(window, touch).release(0, sceneCenter(north), window);
         QTRY_COMPARE(map->orientation(), MapView::NorthUp);
         QTRY_COMPARE(map->azimuth(), 0);
+        QTRY_VERIFY(compassIcon->property("source").toUrl().toString().endsWith(QStringLiteral("compass-north-day.svg")));
+        QTRY_COMPARE(compassIcon->property("status").toInt(), 1);
         rotate();
         QTest::qWait(100);
         QCOMPARE(map->azimuth(), 0);
 
         location.recenter();
+        map->setOrientation(MapView::MovementDirection);
+        QTRY_VERIFY(compassIcon->property("source").toUrl().toString().endsWith(QStringLiteral("compass-bearing-day.svg")));
+        QTRY_COMPARE(compassIcon->property("status").toInt(), 1);
+        map->setOrientation(MapView::CompassDirection);
+        QTRY_VERIFY(compassIcon->property("source").toUrl().toString().endsWith(QStringLiteral("compass-direction-day.svg")));
+        QTRY_COMPARE(compassIcon->property("status").toInt(), 1);
         map->setOrientation(MapView::MovementDirection);
         source->report(first, 1, 10, 87);
         QTRY_COMPARE(map->azimuth(), 87);
