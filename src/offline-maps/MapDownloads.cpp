@@ -34,6 +34,18 @@ const auto backupFolder = QStringLiteral("backup");
 const auto liveFolder = QStringLiteral("live");
 const auto monthlySuffix = QStringLiteral("_00.live.obf");
 
+QString existingStoragePath(const QString &path)
+{
+    auto directory = QDir::cleanPath(QDir(path).absolutePath());
+    while (!QDir(directory).exists()) {
+        const auto parent = QFileInfo(directory).absolutePath();
+        if (parent == directory)
+            break;
+        directory = parent;
+    }
+    return directory;
+}
+
 QStringList localFiles(const QDir &directory)
 {
     return directory.entryList(mapFilter, QDir::Files | QDir::Readable, QDir::Name);
@@ -1729,7 +1741,8 @@ void MapDownloads::download(const QString &archiveName)
     const auto max = std::numeric_limits<qint64>::max();
     const auto required = compressed > max - expanded ? max : compressed + expanded;
     const auto directory = QFileInfo(localPath(*entry)).absolutePath();
-    const auto available = m_availableSpace ? m_availableSpace(directory) : QStorageInfo(directory).bytesAvailable();
+    const auto spacePath = existingStoragePath(directory);
+    const auto available = m_availableSpace ? m_availableSpace(spacePath) : QStorageInfo(spacePath).bytesAvailable();
     constexpr qint64 reserve = 10 * 1024 * 1024;
     if (available >= required && available - required < reserve && (compressed || expanded)
         && m_approvedLowSpaceDownload != archiveName) {
