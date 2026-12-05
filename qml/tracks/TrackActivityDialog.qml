@@ -68,11 +68,19 @@ QQC.Dialog {
         }
         ListView {
             id: activities
+            objectName: "trackActivityResults"
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(contentHeight, Kirigami.Units.gridUnit * 17, dialog.parent.height / 2)
             clip: true
             model: dialog.results
             activeFocusOnTab: true
+            Keys.onUpPressed: event => {
+                if (currentIndex <= 0) {
+                    search.forceActiveFocus()
+                    event.accepted = true
+                } else
+                    event.accepted = false
+            }
             Keys.onReturnPressed: {
                 if (currentIndex >= 0 && currentIndex < count)
                     dialog.chosen(dialog.results[currentIndex].id)
@@ -86,7 +94,8 @@ QQC.Dialog {
                 objectName: "trackActivity-" + modelData.id
                 width: ListView.view.width
                 text: qsTr("%1 — %2").arg(modelData.label).arg(modelData.group)
-                highlighted: !dialog.batch && dialog.currentActivity === modelData.id
+                highlighted: (activities.activeFocus && ListView.isCurrentItem)
+                             || (!dialog.batch && dialog.currentActivity === modelData.id)
                 onClicked: dialog.chosen(modelData.id)
             }
             QQC.ScrollBar.vertical: QQC.ScrollBar {}

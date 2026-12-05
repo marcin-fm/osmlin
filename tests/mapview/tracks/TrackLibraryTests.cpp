@@ -1917,6 +1917,18 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     item("searchTrackActivities")->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_Down);
     QVERIFY(item("searchTrackActivities")->hasActiveFocus());
+    QVERIFY(item("searchTrackActivities")->setProperty("text", QString()));
+    auto *activityResults = item("trackActivityResults");
+    QTRY_VERIFY(activityResults && activityResults->property("count").toInt() > 1);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_VERIFY(activityResults->hasActiveFocus());
+    QCOMPARE(activityResults->property("currentIndex").toInt(), 0);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(activityResults->property("currentIndex").toInt(), 1);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_COMPARE(activityResults->property("currentIndex").toInt(), 0);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(item("searchTrackActivities")->hasActiveFocus());
     QVERIFY(item("searchTrackActivities")->setProperty("text", QStringLiteral("Hiking")));
     QTRY_VERIFY(item("trackActivity-hiking") && item("trackActivity-hiking")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-track-activity.png"));
