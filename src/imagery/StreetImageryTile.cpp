@@ -277,7 +277,7 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 qlonglong timestamp = 0;
                 if (rawTimestamp.metaType().id() == QMetaType::Double) {
                     const double value = rawTimestamp.toDouble();
-                    if (std::isfinite(value) && std::trunc(value) == value && value >= 0 && value < 0x1p63) {
+                    if (std::isfinite(value) && value >= 0 && value < 0x1p63) {
                         timestamp = qlonglong(value);
                         hasTimestamp = true;
                     }
