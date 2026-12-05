@@ -2830,7 +2830,9 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     auto track = std::make_shared<Document::Track>();
     auto segment = std::make_shared<Document::TrkSegment>();
     const QList<QPointF> path{{0, 0}, {0.005, 0}, {0.01, 0}, {0.01, 0.005}, {0.01, 0.01},
-                             {0.005, 0.01}, {0, 0.01}, {0, 0.005}, {0, 0.001}, {0, 0.0001}};
+                             {0.005, 0.01}, {0, 0.01}, {0, 0.005}, {0, 0.001}, {0, 0.0004}};
+    QVERIFY(QGeoCoordinate(path.constFirst().y(), path.constFirst().x()).distanceTo(
+                QGeoCoordinate(path.constLast().y(), path.constLast().x())) > 25);
     for (const auto &point : path) {
         auto entry = std::make_shared<Document::WptPt>();
         entry->position = {point.y(), point.x()};
@@ -2910,6 +2912,8 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     QVERIFY(restored.quickActionPoint(changedEnd, 2));
     QTRY_COMPARE(restored.state(), RoutePlanner::Ready);
     QVERIFY(restored.guiding());
+    QCOMPARE(restored.m_route.stopIndices.size(), 1);
+    QCOMPARE(restored.m_route.points.at(restored.m_route.stopIndices.constFirst()), path.constLast());
     QCOMPARE(restored.nextTarget(), QGeoCoordinate(path.constLast().y(), path.constLast().x()));
     QCOMPARE(restored.points().constLast(), changedEnd);
     QVERIFY(restored.quickActionRemoveNext());
