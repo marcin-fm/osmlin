@@ -38,6 +38,7 @@ QQC.Dialog {
             objectName: "searchTrackActivities"
             Layout.fillWidth: true
             placeholderText: qsTr("Search activities")
+            Accessible.name: placeholderText
             onTextChanged: activities.positionViewAtBeginning()
         }
         QQC.Label {
@@ -72,9 +73,11 @@ QQC.Dialog {
             QQC.ScrollBar.vertical: QQC.ScrollBar {}
         }
         QQC.Label {
+            objectName: "noTrackActivities"
             Layout.fillWidth: true
             visible: dialog.results.length === 0
             text: qsTr("No matching activities")
+            Accessible.name: text
             wrapMode: Text.Wrap
         }
     }
