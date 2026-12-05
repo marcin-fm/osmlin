@@ -392,6 +392,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Apply Mapillary picture date filters in the local time zone.
     - [x] Decode numeric Panoramax picture capture times in milliseconds.
     - [x] Decode Panoramax date-only capture times with UTC offsets.
+    - [x] Fall back to the Panoramax picture date when its timestamp is absent.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
     - [x] Report a missing source instead of opening the save-copy picker.

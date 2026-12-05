@@ -477,6 +477,35 @@ void MapViewTest::decodesPanoramaxTiles()
             QCOMPARE(actual.toMSecsSinceEpoch(), expected.toMSecsSinceEpoch());
     }
 
+    for (const bool explicitInvalid : {false, true}) {
+        OsmAnd::VectorTile::Tile source;
+        QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
+        auto *pictures = source.mutable_layers(0);
+        auto *feature = pictures->mutable_features(0);
+        if (explicitInvalid) {
+            pictures->mutable_values(1)->set_string_value("not-a-date");
+        } else {
+            for (int i = 2; i + 2 < feature->tags_size(); ++i)
+                feature->mutable_tags()->Set(i, feature->tags(i + 2));
+            feature->mutable_tags()->RemoveLast();
+            feature->mutable_tags()->RemoveLast();
+        }
+        addProperty(pictures, feature, "date", "2024-07-18");
+        const auto result = Panoramax::decodeTile(QByteArray::fromStdString(source.SerializeAsString()), 17, 65536, 65536);
+        QVERIFY(result && result->pictures.size() == 1);
+        const auto time = result->pictures.front().capturedAt;
+        QCOMPARE(time.isValid(), !explicitInvalid);
+        if (!explicitInvalid) {
+            QCOMPARE(time.toUTC().date(), QDate(2024, 7, 18));
+            Mapillary::Filters filter;
+            filter.from = QDate(2024, 7, 17);
+            filter.through = QDate(2024, 7, 19);
+            QVERIFY(filter.accepts(result->pictures.front()));
+            filter.from = QDate(2025, 1, 1);
+            QVERIFY(!filter.accepts(result->pictures.front()));
+        }
+    }
+
     const auto overview = Panoramax::decodeTile(bytes, 15, 16384, 16384);
     QVERIFY(overview && overview->pictures.isEmpty());
     QCOMPARE(overview->sequences.size(), 2);

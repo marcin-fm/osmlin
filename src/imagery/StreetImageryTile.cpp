@@ -198,7 +198,8 @@ std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, in
                 const double heading = tags.value(QStringLiteral("heading")).toDouble(&hasHeading);
                 if (hasHeading && std::isfinite(heading))
                     picture.heading = heading;
-                picture.capturedAt = captureTime(tags.value(QStringLiteral("ts")));
+                const auto timestamp = tags.value(QStringLiteral("ts"));
+                picture.capturedAt = captureTime(timestamp.isValid() ? timestamp : tags.value(QStringLiteral("date")));
                 picture.sequenceId = tags.value(QStringLiteral("first_sequence")).toString();
                 picture.accountId = tags.value(QStringLiteral("account_id")).toString();
                 picture.panorama = tags.value(QStringLiteral("type")).toString().compare(
