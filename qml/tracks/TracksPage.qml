@@ -828,6 +828,7 @@ Kirigami.ScrollablePage {
                 id: batchColoring
                 objectName: "batchTrackColoring"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track coloring")
                 textRole: "name"; valueRole: "value"
                 delegate: QQC.ItemDelegate {
                     required property var modelData
