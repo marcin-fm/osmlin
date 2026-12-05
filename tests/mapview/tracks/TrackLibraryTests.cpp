@@ -2168,18 +2168,31 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QCOMPARE(interval->property("value").toInt(), 1000);
     QTest::keyClick(window, Qt::Key_Up);
     QTRY_COMPARE(interval->property("value").toInt(), 1001);
-    batchFlick->setProperty("contentY", batchFlick->property("contentHeight").toReal() - batchFlick->height());
-    QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
+    auto *applyAppearance = item("applyBatchTrackAppearance");
+    QVERIFY(applyAppearance);
+    const auto scrollToApply = [&](const char *capture) {
+        const auto start = batchScroll->mapToScene({batchScroll->width() - 45, batchScroll->height() - 35}).toPoint();
+        const auto end = batchScroll->mapToScene({batchScroll->width() - 45, 35}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        QTest::touchEvent(window, touch).move(0, end, window);
+        QTest::touchEvent(window, touch).release(0, end, window);
+        const bool settled = QTest::qWaitFor([&] { return !batchFlick->property("moving").toBool(); }, 5000);
+        saveScreenshot(window, QString::fromLatin1(capture));
+        return settled;
+    };
+    QVERIFY(scrollToApply("phone-batch-apply-first-swipe.png"));
+    QTRY_VERIFY(batchScroll->contains(batchScroll->mapFromScene(sceneCenter(applyAppearance))));
+    QCOMPARE(split->property("currentValue").toString(), QStringLiteral("distance"));
+    QCOMPARE(interval->property("value").toInt(), 1001);
     saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
     const auto settings = directory.filePath(QStringLiteral("tracks/selection.ini"));
     QVERIFY(!QFile::exists(settings));
     QVERIFY(QDir().mkdir(settings));
-    auto *applyAppearance = item("applyBatchTrackAppearance");
-    QVERIFY(applyAppearance);
     QSignalSpy applyClicks(applyAppearance, SIGNAL(clicked()));
     QVERIFY(applyClicks.isValid());
     tap(sceneCenter(applyAppearance));
     auto *appearanceError = item("batchTrackAppearanceError");
+    saveScreenshot(window, QStringLiteral("phone-batch-apply-first-tap.png"));
     QTRY_VERIFY(appearanceError && appearanceError->isVisible());
     QCOMPARE(applyClicks.count(), 1);
     QCOMPARE(combo->property("currentValue").toString(), QStringLiteral("custom"));
@@ -2192,7 +2205,10 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     QCOMPARE(accessibleAppearanceError->text(QAccessible::Name), tracks.error());
     QVERIFY(QDir().rmdir(settings));
     QTRY_VERIFY(!appearanceError->property("animating").toBool());
-    batchFlick->setProperty("contentY", batchFlick->property("contentHeight").toReal() - batchFlick->height());
+    QVERIFY(scrollToApply("phone-batch-apply-retry-swipe.png"));
+    QTRY_VERIFY(batchScroll->contains(batchScroll->mapFromScene(sceneCenter(applyAppearance))));
+    QCOMPARE(split->property("currentValue").toString(), QStringLiteral("distance"));
+    QCOMPARE(interval->property("value").toInt(), 1001);
     QTRY_VERIFY(applyAppearance->isVisible() && applyAppearance->isEnabled()
                 && window->contentItem()->contains(sceneCenter(applyAppearance)));
     tap(sceneCenter(applyAppearance));
