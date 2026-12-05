@@ -348,6 +348,22 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTRY_VERIFY(mixedDialog->property("opened").toBool());
     auto *mixedDistance = mixedItem("approximationDistance");
     QVERIFY(mixedDistance && mixedDistance->isVisible() && mixedDistance->isEnabled());
+    // Compare the keyboard-selected preview against the same recorded fixture
+    // approximated directly, and require a distinguishable zero-threshold oracle.
+    MeasureRoute zeroThreshold;
+    zeroThreshold.setRoutingMaps({fixture});
+    QVERIFY(zeroThreshold.load(*recorded));
+    QVERIFY(zeroThreshold.previewApproximation(QStringLiteral("car"), 0));
+    QTRY_VERIFY_WITH_TIMEOUT(!zeroThreshold.approximating(), 30000);
+    QVERIFY(!zeroThreshold.approximationPreview() || zeroThreshold.paths() != appliedPaths);
+    mixedDistance->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(mixedDistance->hasActiveFocus());
+    for (int i = 0; i < 20; ++i)
+        QTest::keyClick(window, Qt::Key_Right);
+    QCOMPARE(mixedDistance->property("value").toInt(), 100);
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
+    QCOMPARE(measurement->paths(), appliedPaths);
     QTRY_VERIFY(mixedDistance->width() > 0 && mixedDistance->height() > 0);
     const auto endSlider = mixedDistance->mapToScene(QPointF(mixedDistance->width() * 0.95, mixedDistance->height() / 2)).toPoint();
     QVERIFY(QRect(QPoint(), window->size()).contains(endSlider));
@@ -499,6 +515,28 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(distance->property("value").toInt(), selectedMixedDistance);
     QVERIFY(measurement->approximating());
     QVERIFY(item("approximationProgress")->isVisible());
+    // Start from the adjacent profile control and reach the slider with Tab.
+    approximationProfile->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(approximationProfile->hasActiveFocus());
+    for (int i = 0; i < 10 && !distance->hasActiveFocus(); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY(distance->hasActiveFocus());
+    const int initialDistance = distance->property("value").toInt();
+    QVERIFY(initialDistance >= 10 && initialDistance <= 100);
+    QTest::keyClick(window, Qt::Key_Left);
+    QCOMPARE(distance->property("value").toInt(), initialDistance - 5);
+    QTest::keyClick(window, Qt::Key_Left);
+    QCOMPARE(distance->property("value").toInt(), initialDistance - 10);
+    QTest::keyClick(window, Qt::Key_Right);
+    QCOMPARE(distance->property("value").toInt(), initialDistance - 5);
+    // Android Material Slider also accepts plus, equals and minus.
+    QTest::keyClick(window, Qt::Key_Plus);
+    QCOMPARE(distance->property("value").toInt(), initialDistance);
+    QTest::keyClick(window, Qt::Key_Minus);
+    QCOMPARE(distance->property("value").toInt(), initialDistance - 5);
+    QTest::keyClick(window, Qt::Key_Equal);
+    QCOMPARE(distance->property("value").toInt(), initialDistance);
+    QVERIFY(distance->hasActiveFocus());
     tap(item("cancelApproximation"));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QVERIFY(!measurement->approximationPreview());

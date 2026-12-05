@@ -243,6 +243,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve control points and route information when saving the result.
     - [x] Cancel and retry routing without changing the measurement's control points.
     - [x] Preview approximation with a profile and adjustable distance threshold, then apply or cancel it.
+      - [x] Reach the approximation threshold slider by keyboard and adjust it with arrow, plus, equals and minus keys.
     - [x] Offer Android's approximation warning and straight-line alternative when snapping a timestamped track that needs approximation.
 
 ## Favorites, markers, tracks and profiles
