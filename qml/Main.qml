@@ -5407,7 +5407,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     id: compass
                     objectName: "mapCompass"
                     parent: page.compactMapChrome ? page : zoomControls
-                    x: page.compactMapChrome ? Kirigami.Units.largeSpacing : 0
+                    x: page.compactMapChrome
+                        ? (Qt.application.layoutDirection === Qt.RightToLeft
+                            ? page.width - width - Kirigami.Units.largeSpacing : Kirigami.Units.largeSpacing)
+                        : 0
                     y: page.compactMapChrome ? Kirigami.Units.largeSpacing + 56 : 0
                     z: page.compactMapChrome ? 40 : 0
                     width: page.compactMapChrome ? 48 : implicitWidth

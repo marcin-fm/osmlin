@@ -96,6 +96,7 @@ void MapViewTest::browsesHelpWithTouch()
     auto *compactRoute = item("compactAction-routeAction");
     QVERIFY(compactConfigure && compactConfigure->isVisible());
     QVERIFY(compass && compass->isVisible());
+    QVERIFY(sceneCenter(compass).x() < window->width() / 2);
     QVERIFY(compactRoute && compactRoute->isVisible());
     QVERIFY(sceneCenter(compactConfigure).y() < sceneCenter(compass).y());
     QVERIFY(sceneCenter(compactSearch).x() > sceneCenter(compactConfigure).x());
@@ -119,6 +120,14 @@ void MapViewTest::browsesHelpWithTouch()
     }
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
+    const auto previousPalette = map->palette();
+    map->setPalette(MapView::Night);
+    QTRY_VERIFY(map->nightColors());
+    QVERIFY(compactMenu->isVisible());
+    QVERIFY(compactSearch->isVisible());
+    QVERIFY(compass->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-map-night-controls.png"));
+    map->setPalette(previousPalette);
     const auto originalCenter = map->center();
     QVERIFY(!drawer->property("isMenu").toBool());
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
@@ -139,6 +148,8 @@ void MapViewTest::browsesHelpWithTouch()
     const auto direction = QGuiApplication::layoutDirection();
     QGuiApplication::setLayoutDirection(Qt::RightToLeft);
     QTRY_VERIFY(compactMenu->isVisible());
+    QTRY_VERIFY(sceneCenter(compass).x() > window->width() / 2);
+    QVERIFY(sceneCenter(compass).y() > sceneCenter(compactConfigure).y());
     QTest::qWait(500);
     saveScreenshot(window, QStringLiteral("rtl-map-chrome.png"));
     tap(sceneCenter(compactMenu));
