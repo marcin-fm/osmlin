@@ -197,6 +197,16 @@ void MapViewTest::navigatesLoadedImagerySequence()
     QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
     QCOMPARE(server.requests.size() - beforeCycle, 3);
     server.sequenceBody = R"({"data":[
+      {"id":"fragment-partial","sequence":"river+&=test","captured_at":1721320000000,
+       "geometry":{"coordinates":[3,48]}}],"paging":{"next":"?after=fragment#first"}})";
+    server.sequenceBodies.insert("/api/images?after=fragment",
+                                 R"({"data":[],"paging":{"next":"?after=fragment#second"}})");
+    const auto beforeFragment = server.requests.size();
+    layer.retrySequence(first);
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("fragment-partial")).isEmpty());
+    QTRY_VERIFY(layer.sequenceStatus(first).contains(QStringLiteral("could not be loaded completely")));
+    QCOMPARE(server.requests.size() - beforeFragment, 2);
+    server.sequenceBody = R"({"data":[
       {"id":"duplicate","sequence":"river+&=test","captured_at":1721320000000,"geometry":{"coordinates":[3,48]}}
     ],"paging":{"next":"?after=overlap"}})";
     server.sequenceBodies.insert("/api/images?after=overlap", R"({"data":[

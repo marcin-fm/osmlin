@@ -550,6 +550,17 @@ void MapViewTest::loadsPanoramaxViewport()
     QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("bad-link-recovered")).isEmpty());
     QVERIFY(!layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
     QVERIFY(layer.pictureDetails(QStringLiteral("bad-link-partial")).isEmpty());
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+      {"id":"fragment-partial","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z"}}],
+      "links":[{"rel":"next","href":"?page=fragment#first"}]})");
+    server.sequenceBodies["/api/collections/sample-sequence/items?page=fragment"] =
+        QByteArrayLiteral(R"({"features":[],"links":[{"rel":"next","href":"?page=fragment#second"}]})");
+    const auto beforeFragment = server.requests.size();
+    layer.retrySequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("fragment-partial")).isEmpty());
+    QTRY_VERIFY(layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    QCOMPARE(server.requests.size() - beforeFragment, 2);
     for (const auto &links : {QByteArrayLiteral("\"links\":42"),
                               QByteArrayLiteral("\"links\":[42]")}) {
         server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
