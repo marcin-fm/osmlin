@@ -2088,6 +2088,36 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
     }
     QTRY_COMPARE(item("batchTrack3dLine")->property("currentValue").toString(), QStringLiteral("top"));
     QTRY_COMPARE(item("batchTrack3dWall")->property("currentValue").toString(), QStringLiteral("none"));
+    revealBatch("batchTrackSplit");
+    auto *split = item("batchTrackSplit");
+    auto *accessibleSplit = QAccessible::queryAccessibleInterface(split);
+    QVERIFY(accessibleSplit);
+    QCOMPARE(accessibleSplit->role(), QAccessible::ComboBox);
+    QCOMPARE(accessibleSplit->text(QAccessible::Name), QStringLiteral("Track split"));
+    auto *interval = item("batchTrackSplitInterval");
+    QVERIFY(interval);
+    QVERIFY(!interval->isVisible());
+    split->forceActiveFocus();
+    QTRY_VERIFY(split->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(split->property("currentValue").toString(), QStringLiteral("distance"));
+    QTRY_VERIFY(interval->isVisible());
+    auto *accessibleInterval = QAccessible::queryAccessibleInterface(interval);
+    QVERIFY(accessibleInterval);
+    QCOMPARE(accessibleInterval->role(), QAccessible::SpinBox);
+    QCOMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Track split interval in meters"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(split->property("currentValue").toString(), QStringLiteral("time"));
+    QCOMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Track split interval in seconds"));
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(split->property("currentValue").toString(), QStringLiteral("distance"));
     batchFlick->setProperty("contentY", batchFlick->property("contentHeight").toReal() - batchFlick->height());
     QTRY_VERIFY(window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
     saveScreenshot(window, QStringLiteral("phone-batch-track-appearance.png"));
@@ -2128,6 +2158,9 @@ void MapViewTest::setsIndividualAndSelectedTrackActivityWithTouch()
         QCOMPARE(appearance.value("wallColor").toString(), QStringLiteral("none"));
         QCOMPARE(appearance.value("gradientPalette").toString(), QStringLiteral("test"));
         QCOMPARE(appearance.value("coloring").toString(), QStringLiteral("elevation"));
+        const auto splitOptions = reopened.splitOptions(reopened.rowForFile(file));
+        QCOMPARE(splitOptions.value("type").toString(), QStringLiteral("distance"));
+        QCOMPARE(splitOptions.value("interval").toDouble(), 1000.0);
     }
     selectAll();
     tap(sceneCenter(item("selectedTracksOptions")));

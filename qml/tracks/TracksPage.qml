@@ -1059,6 +1059,7 @@ Kirigami.ScrollablePage {
             QQC.ComboBox {
                 id: batchSplit
                 objectName: "batchTrackSplit"
+                Accessible.name: qsTr("Track split")
                 Layout.fillWidth: true
                 textRole: "name"; valueRole: "value"
                 model: [
@@ -1072,6 +1073,9 @@ Kirigami.ScrollablePage {
             QQC.SpinBox {
                 id: batchSplitInterval
                 objectName: "batchTrackSplitInterval"
+                Accessible.name: batchSplit.currentValue === "time"
+                                 ? qsTr("Track split interval in seconds")
+                                 : qsTr("Track split interval in meters")
                 visible: batchSplit.currentValue === "distance" || batchSplit.currentValue === "time"
                 from: 1; to: 100000; editable: true
             }
