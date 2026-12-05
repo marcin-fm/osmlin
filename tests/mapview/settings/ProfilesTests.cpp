@@ -487,7 +487,13 @@ void MapViewTest::overlayQuickActionsWithTouch()
     QTRY_VERIFY(visibility->property("opened").toBool());
     auto *recordingVisibility = sceneItem(window->contentItem(), "stageCurrentRecordingVisibility");
     QTRY_VERIFY(recordingVisibility && recordingVisibility->isVisible());
+    auto *accessibleRecording = QAccessible::queryAccessibleInterface(recordingVisibility);
+    QVERIFY(accessibleRecording);
+    QCOMPARE(accessibleRecording->role(), QAccessible::CheckBox);
+    QCOMPARE(accessibleRecording->text(QAccessible::Name), QStringLiteral("Show current track recording on map"));
+    QVERIFY(accessibleRecording->state().checked);
     tap(recordingVisibility);
+    QTRY_VERIFY(!accessibleRecording->state().checked);
     auto *applyVisibility = sceneItem(window->contentItem(), "applyTrackVisibility");
     QTRY_VERIFY(applyVisibility && applyVisibility->isEnabled());
     tap(applyVisibility);

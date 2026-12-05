@@ -77,6 +77,7 @@ QQC.Dialog {
             objectName: "stageCurrentRecordingVisibility"
             visible: dialog.recorder !== null
             text: qsTr("Current track recording")
+            Accessible.name: qsTr("Show current track recording on map")
             checked: dialog.draftRecording
             onToggled: dialog.draftRecording = checked
         }
