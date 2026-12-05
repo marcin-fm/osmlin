@@ -5658,9 +5658,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             profiles: root.profiles
             mapView: map
             recorder: root.recorder
+            trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
             onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
-                && ((widget.panel === "device" && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
+                && (((widget.panel === "device" || widget.id === "trueBearing") && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
                      || (root.recordingActive && root.recorder !== null && widget.panel === "recording")
                      || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
@@ -5677,9 +5678,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             profiles: root.profiles
             mapView: map
             recorder: root.recorder
+            trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
             onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled && widget.placement === placement
-                && (widget.panel === "device" || (root.developmentActive && widget.panel === "development"))) ?? []
+                && (widget.panel === "device" || widget.id === "trueBearing" || (root.developmentActive && widget.panel === "development"))) ?? []
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
                 && widgets.length > 0
         }
@@ -5779,7 +5781,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
             Repeater {
                 model: root.profiles?.widgets.filter(widget =>
-                    widget.enabled && (widget.panel === "location" || widget.id === "speed")) ?? []
+                    widget.enabled && ((widget.panel === "location" && widget.id !== "trueBearing") || widget.id === "speed")) ?? []
                 delegate: QQC.Label {
                     required property var modelData
                     objectName: "mapWidget-" + modelData.id

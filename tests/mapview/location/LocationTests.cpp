@@ -7,6 +7,7 @@
 #include "search/CoordinateFormats.h"
 #include "map/MapSession.h"
 
+#include <QAccessible>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -694,6 +695,35 @@ void MapViewTest::showsLiveLocationWidgets()
     QTRY_VERIFY(item("showWidget-altitude")->property("checked").toBool());
     tap("showWidget-trueBearing");
     QTRY_VERIFY(item("showWidget-trueBearing")->property("checked").toBool());
+    tap("widgetPlacement-trueBearing");
+    auto *placementDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
+    QVERIFY(placementDialog);
+    QTRY_VERIFY(placementDialog->property("opened").toBool());
+    auto *placementChoice = item("widgetPlacementChoice");
+    QVERIFY(placementChoice);
+    tap("widgetPlacementChoice");
+    QTRY_VERIFY(item("widgetPlacementOption-left") && item("widgetPlacementOption-left")->isVisible());
+    tap("widgetPlacementOption-left");
+    QTRY_COMPARE(placementChoice->property("currentValue").toString(), QStringLiteral("left"));
+    tap("widgetPlacementConfirm");
+    QTRY_VERIFY(!placementDialog->property("opened").toBool());
+    QVERIFY(profiles.setWidgetPlacement(QStringLiteral("plain_time"), QStringLiteral("left")));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("plain_time"), true));
+    const auto leftIds = [&profiles](const QString &layout) {
+        QStringList ids;
+        for (const auto &entry : profiles.widgetsForLayout(layout)) {
+            const auto widget = entry.toMap();
+            if (widget.value(QStringLiteral("placement")) == QLatin1String("left"))
+                ids.append(widget.value(QStringLiteral("id")).toString());
+        }
+        return ids;
+    };
+    const auto landscape = leftIds(QStringLiteral("landscape"));
+    QVERIFY(profiles.moveWidgetInPanel(QStringLiteral("plain_time"), -1, QStringLiteral("portrait")));
+    const auto portrait = leftIds(QStringLiteral("portrait"));
+    QVERIFY(portrait.indexOf(QStringLiteral("plain_time")) < portrait.indexOf(QStringLiteral("trueBearing")));
+    QVERIFY(landscape.indexOf(QStringLiteral("plain_time")) > landscape.indexOf(QStringLiteral("trueBearing")));
+    QCOMPARE(leftIds(QStringLiteral("landscape")), landscape);
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     waitForLayers(window);
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
@@ -712,10 +742,22 @@ void MapViewTest::showsLiveLocationWidgets()
     QVERIFY(!item("mapWidget-trueBearing")->isVisible());
     QVERIFY(markers.add(QStringLiteral("North"), origin + QPointF(0, 0.01)));
     QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("0°"));
+    auto *bearingAccessible = QAccessible::queryAccessibleInterface(item("mapWidget-trueBearing"));
+    QVERIFY(bearingAccessible);
+    QCOMPARE(bearingAccessible->text(QAccessible::Name), QStringLiteral("True bearing: 0°"));
+    QVERIFY(item("mapWidget-trueBearing")->mapToScene(QPointF()).x() < window->width() / 2);
+    QTRY_VERIFY(item("mapWidget-plain_time") && item("mapWidget-plain_time")->isVisible());
+    QTRY_VERIFY(item("mapWidget-plain_time")->mapToScene(QPointF()).y()
+                < item("mapWidget-trueBearing")->mapToScene(QPointF()).y());
+    auto *compass = item("mapCompass");
+    QVERIFY(compass && compass->isVisible());
+    QTRY_VERIFY(item("mapWidget-plain_time")->mapToScene(QPointF()).y()
+                >= compass->mapToScene(QPointF()).y() + compass->height());
     profiles.setAngleUnit(UnitFormatter::Mils);
     const auto stop = origin + QPointF(0, -0.01);
     QVERIFY(map->routePlanner()->beginThrough({origin, stop, origin + QPointF(0, 0.02)}));
     QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("3200 mil"));
+    QTRY_COMPARE(bearingAccessible->text(QAccessible::Name), QStringLiteral("True bearing: 3200 mil"));
     profiles.setAltitudeUnit(UnitFormatter::Feet);
     QTRY_COMPARE(item("mapWidget-altitude")->property("text").toString(), QStringLiteral("115 ft"));
     map->routePlanner()->clear();
@@ -732,6 +774,7 @@ void MapViewTest::showsLiveLocationWidgets()
     QCOMPARE(profiles.angleUnit(), UnitFormatter::Mils);
     ApplicationProfiles reopened(settings);
     QCOMPARE(reopened.widgets(), profiles.widgets());
+    QCOMPARE(reopened.widgetsForLayout(QStringLiteral("landscape")), profiles.widgetsForLayout(QStringLiteral("landscape")));
     reopened.resetWidgets();
     const auto widgets = reopened.widgets();
     QVERIFY(std::none_of(widgets.cbegin(), widgets.cend(), [](const QVariant &entry) {

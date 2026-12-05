@@ -17,6 +17,7 @@ ColumnLayout {
     property ApplicationProfiles profiles
     property MapView mapView
     property TrackRecorder recorder
+    property string trueBearingText: ""
     signal recordingRequested
     property CyclingSensor cyclingSensor
     property CyclingSensor runningSensor
@@ -57,6 +58,8 @@ ColumnLayout {
 
     function widgetText(widget) {
         switch (widget.id) {
+        case "trueBearing":
+            return trueBearingText
         case "battery": {
             const percentage = battery?.percentage ?? -1
             return percentage >= 0 ? qsTr("%1%").arg(percentage) : "?"
@@ -205,8 +208,10 @@ ColumnLayout {
             readonly property bool isSlope: modelData.id === "trip_recording_slope"
             objectName: "mapWidget-" + modelData.id
             Layout.alignment: Qt.AlignRight
-            text: qsTr("%1 · %2").arg(isSpeed && modelData.speedMode === 1 ? qsTr("%1 (last downhill)").arg(modelData.label) : isSpeed && modelData.speedMode === 2 ? qsTr("%1 (last uphill)").arg(modelData.label) : isMovingTime && modelData.movingTimeMode === 1 ? qsTr("Last downhill moving time") : isMovingTime && modelData.movingTimeMode === 2 ? qsTr("Last uphill moving time") : isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
-            Accessible.name: isBattery && panel.battery?.charging ? qsTr("%1, charging").arg(text) : text
+            visible: modelData.id !== "trueBearing" || panel.trueBearingText.length > 0
+            text: modelData.id === "trueBearing" ? panel.trueBearingText : qsTr("%1 · %2").arg(isSpeed && modelData.speedMode === 1 ? qsTr("%1 (last downhill)").arg(modelData.label) : isSpeed && modelData.speedMode === 2 ? qsTr("%1 (last uphill)").arg(modelData.label) : isMovingTime && modelData.movingTimeMode === 1 ? qsTr("Last downhill moving time") : isMovingTime && modelData.movingTimeMode === 2 ? qsTr("Last uphill moving time") : isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
+            Accessible.name: modelData.id === "trueBearing" ? qsTr("%1: %2").arg(modelData.label).arg(text)
+                : isBattery && panel.battery?.charging ? qsTr("%1, charging").arg(text) : text
             Accessible.role: isMemory || isZoom || isRecording || isSlope || isMovingTime || isSpeed ? Accessible.Button : Accessible.StaticText
             Accessible.onPressAction: {
                 if (isMemory)

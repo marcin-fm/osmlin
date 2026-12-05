@@ -231,6 +231,7 @@ Kirigami.ScrollablePage {
         anchors.centerIn: QQC.Overlay.overlay
         modal: true
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
+        Component.onCompleted: standardButton(QQC.Dialog.Ok).objectName = "widgetPlacementConfirm"
         onAccepted: page.profiles.setWidgetPlacement(widgetId, placementChoice.currentValue)
         contentItem: QQC.ComboBox {
             id: placementChoice
@@ -239,6 +240,14 @@ Kirigami.ScrollablePage {
             valueRole: "id"
             model: [{id: "left", title: qsTr("Left")}, {id: "right", title: qsTr("Right")},
                     {id: "top", title: qsTr("Top")}, {id: "bottom", title: qsTr("Bottom")}]
+            delegate: QQC.ItemDelegate {
+                required property int index
+                required property var modelData
+                objectName: "widgetPlacementOption-" + modelData.id
+                text: modelData.title
+                width: placementChoice.width
+                highlighted: placementChoice.highlightedIndex === index
+            }
         }
     }
 
