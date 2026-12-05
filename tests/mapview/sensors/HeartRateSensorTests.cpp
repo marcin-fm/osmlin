@@ -446,8 +446,18 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     tap(QStringLiteral("saveHeartRateWithTrack"));
     QTRY_VERIFY(!sensor.saveWithTrack());
     saveScreenshot(window, QStringLiteral("phone-external-sensors.png"));
+    sensor.failConnection(QStringLiteral("Heart-rate sensor disconnected"));
+    auto *heartError = sceneItem(window->contentItem(), QStringLiteral("heartRateSensorError"));
+    QTRY_VERIFY(heartError && heartError->isVisible());
+    auto *heartAccessible = QAccessible::queryAccessibleInterface(heartError);
+    QVERIFY(heartAccessible);
+    QCOMPARE(heartAccessible->role(), QAccessible::AlertMessage);
+    QCOMPARE(heartAccessible->text(QAccessible::Name), sensor.error());
+    QCOMPARE(sensor.error(), QStringLiteral("Heart-rate sensor disconnected"));
     tap(QStringLiteral("forgetHeartRateSensor"));
     QTRY_VERIFY(sensor.savedAddress().isEmpty());
+    QTRY_VERIFY(sensor.error().isEmpty());
+    QTRY_VERIFY(!heartError->isVisible());
     QVERIFY(!settings.contains(deviceKey));
     auto *page = window->findChild<QObject *>(QStringLiteral("heartRateSensorPage"));
     QVERIFY(page);

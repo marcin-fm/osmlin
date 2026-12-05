@@ -73,6 +73,7 @@ signals:
     void errorChanged();
 
 private:
+    friend class MapViewTest;
     QString trackPreferenceKey() const;
     void restoreTrackPreference();
     void finishScan();

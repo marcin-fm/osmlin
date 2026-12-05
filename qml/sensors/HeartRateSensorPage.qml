@@ -126,10 +126,13 @@ property AntHeartRateSensor antSensor
             }
         }
         Kirigami.InlineMessage {
+            objectName: "heartRateSensorError"
             Layout.fillWidth: true
             visible: text.length > 0
             text: page.sensor.error
             type: Kirigami.MessageType.Error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         QQC.Label {
             Layout.fillWidth: true
