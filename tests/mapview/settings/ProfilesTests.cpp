@@ -1262,6 +1262,9 @@ void MapViewTest::changesUnitsWithTouch()
     QTest::touchEvent(window, touch).press(0, point, window);
     QTest::touchEvent(window, touch).release(0, point, window);
     QTRY_VERIFY(item("profileDistanceUnit")->property("popup").value<QObject *>()->property("visible").toBool());
+    auto *distancePopup = item("profileDistanceUnit")->property("popup").value<QObject *>();
+    QVERIFY(distancePopup->property("width").toReal() > item("profileDistanceUnit")->width());
+    saveScreenshot(window, QStringLiteral("phone-profile-units-popup.png"));
     QTest::keyClick(window, Qt::Key_End);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);

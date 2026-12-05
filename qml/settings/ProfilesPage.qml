@@ -164,8 +164,16 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
         }
         QQC.ComboBox {
+            id: distanceUnit
             objectName: "profileDistanceUnit"
             Kirigami.FormData.label: qsTr("Units of length:")
+            FontMetrics {
+                id: distanceUnitMetrics
+                font: distanceUnit.font
+            }
+            popup.width: Math.min(page.width, Math.max(distanceUnit.width,
+                ...distanceUnit.model.map(option => distanceUnitMetrics.advanceWidth(option.name)
+                    + 2 * Kirigami.Units.gridUnit)))
             textRole: "name"
             valueRole: "unit"
             model: [
