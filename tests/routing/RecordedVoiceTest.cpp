@@ -160,6 +160,64 @@ void RecordedVoiceTest::commandSequences()
     QCOMPARE(started.at(afterPoi).at(0).toString(), QStringLiteral("a.ogg"));
     QCOMPARE(started.at(afterPoi + 1).at(0).toString(), QStringLiteral("b.ogg"));
     QCOMPARE(started.at(afterPoi + 2).at(0).toString(), QStringLiteral("a.ogg"));
+    // A package implementing Android's take_exit receives all five arguments,
+    // including the -1 sentinel for an immediate maneuver.
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function take_exit(t,d,s,n,street){"
+                      "if(t!=='left'||s!=='12'||n!==12||street.marker!=='road') return 'missing.ogg';"
+                      "return d===100?'a.ogg':d===-1?'b.ogg':'missing.ogg';}"},
+        {"a.ogg", audio}, {"b.ogg", audio}})));
+    const QVariantMap street{{QStringLiteral("marker"), QStringLiteral("road")}};
+    const auto beforeExit = started.size();
+    QVERIFY(call({cmd("take_exit", {"left", 100, "12", 12, street})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 9, 10000);
+    QVERIFY(call({cmd("take_exit", {"left", -1, "12", 12, street})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 10, 10000);
+    QCOMPARE(started.at(beforeExit).at(0).toString(), QStringLiteral("a.ogg"));
+    QCOMPARE(started.at(beforeExit + 1).at(0).toString(), QStringLiteral("b.ogg"));
+    QVERIFY(!call({cmd("take_exit", {"left", 100, "13", 13, street})}));
+    QCOMPARE(started.size(), beforeExit + 2);
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function go_ahead(d,s){return d===50?'a.ogg':'missing.ogg';} "
+                      "function and_arrive_intermediate(n){return n===''?'b.ogg':'missing.ogg';}"},
+        {"a.ogg", audio}, {"b.ogg", audio}})));
+    const auto beforeIntermediate = started.size();
+    const QVariantList intermediate{cmd("go_ahead", {50, QVariantMap{}}),
+                                    cmd("and_arrive_intermediate", {QString()})};
+    QVERIFY(call(intermediate));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 11, 10000);
+    QCOMPARE(started.size(), beforeIntermediate + 2);
+    QCOMPARE(started.at(beforeIntermediate).at(0).toString(), QStringLiteral("a.ogg"));
+    QCOMPARE(started.at(beforeIntermediate + 1).at(0).toString(), QStringLiteral("b.ogg"));
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function go_ahead(d,s){return 'a.ogg';} "
+                      "function and_arrive_intermediate(n){return 'missing.ogg';}"},
+        {"a.ogg", audio}})));
+    QVERIFY(!call(intermediate));
+    QCOMPARE(started.size(), beforeIntermediate + 2);
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function reached_intermediate(n){return n===''?'a.ogg':'missing.ogg';} "
+                      "function reached_destination(n){return n===''?'b.ogg':'missing.ogg';}"},
+        {"a.ogg", audio}, {"b.ogg", audio}})));
+    const auto beforeArrivals = started.size();
+    const QVariantList arrivals{cmd("reached_intermediate", {QString()}),
+                                cmd("reached_destination", {QString()})};
+    QVERIFY(call(arrivals));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 12, 10000);
+    QCOMPARE(started.size(), beforeArrivals + 2);
+    QCOMPARE(started.at(beforeArrivals).at(0).toString(), QStringLiteral("a.ogg"));
+    QCOMPARE(started.at(beforeArrivals + 1).at(0).toString(), QStringLiteral("b.ogg"));
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function reached_intermediate(n){return 'a.ogg';} "
+                      "function reached_destination(n){return 'missing.ogg';}"},
+        {"a.ogg", audio}})));
+    QVERIFY(!call(arrivals));
+    QCOMPARE(started.size(), beforeArrivals + 2);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(){return 'a'.repeat(4096);}"},
