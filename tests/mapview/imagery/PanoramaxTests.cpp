@@ -115,6 +115,13 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
     QCOMPARE(layer.contributorLookupLabel(), QStringLiteral("Alice@federated.example"));
     QVERIFY(server.requests.contains("/api/users/search?q=aLiCe"));
+    layer.lookupContributor(QStringLiteral("A&B=1+# Café"));
+    QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("wrong"));
+    const QUrl encodedLookup = QUrl::fromEncoded(server.requests.last());
+    const auto lookupItems = QUrlQuery(encodedLookup).queryItems(QUrl::FullyDecoded);
+    QCOMPARE(lookupItems.size(), 1);
+    QCOMPARE(lookupItems.first().first, QStringLiteral("q"));
+    QCOMPARE(lookupItems.first().second, QStringLiteral("A&B=1+# Café"));
     layer.lookupContributor(QStringLiteral("Alice@federated.example"));
     QTRY_COMPARE(layer.contributorLookupId(), QStringLiteral("sample-account"));
     layer.lookupContributor(QStringLiteral("unknown"));

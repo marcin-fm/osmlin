@@ -217,7 +217,7 @@ void StreetImageryLayer::lookupContributor(const QString &name)
     }
     QUrl url = m_contributorEndpoint;
     QUrlQuery query(url);
-    query.addQueryItem(QStringLiteral("q"), queryText);
+    query.addQueryItem(QStringLiteral("q"), QString::fromLatin1(QUrl::toPercentEncoding(queryText)));
     url.setQuery(query);
     QNetworkRequest request(url);
     request.setTransferTimeout(10000);
