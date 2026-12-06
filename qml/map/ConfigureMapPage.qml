@@ -79,7 +79,7 @@ Kirigami.ScrollablePage {
             objectName: "poiCategoriesList"
             implicitHeight: contentHeight
             clip: true
-            model: page.mapView.search.filterableCategories()
+            model: poiCategoriesDialog.visible ? page.mapView.search.filterableCategories() : []
             delegate: QQC.CheckDelegate {
                 required property var modelData
                 width: ListView.view.width
@@ -709,8 +709,9 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Button {
+                objectName: "useDownloadedElevationFiles"
                 text: qsTr("Use downloaded elevation files")
-                enabled: page.downloads && page.downloads.installedElevationFiles().length > 0
+                enabled: terrainSettings.visible && page.downloads && page.downloads.installedElevationFiles().length > 0
                 onClicked: terrainSettings.invalidFiles = !page.mapView.setTerrainFiles(page.downloads.installedElevationFiles())
             }
             QQC.ComboBox {
