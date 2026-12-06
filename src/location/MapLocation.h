@@ -40,6 +40,7 @@ public:
     void setSimulatedFix(const QGeoPositionInfo &fix);
     void setEstimatedFix(const QGeoPositionInfo &fix);
     void clearEstimatedFix();
+    void clearLostFix();
     void endSimulation();
 
 public slots:
