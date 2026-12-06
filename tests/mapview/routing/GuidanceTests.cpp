@@ -671,7 +671,27 @@ void MapViewTest::tracksRouteProgress()
         result.setAttribute(QGeoPositionInfo::Direction, bearing);
         return result;
     };
+    // Android retains routeIndex == currentRoute and skips only earlier points.
+    // At the exact start currentRoute is zero even though a first edge is matched.
+    const auto atStart = progress.advance(fix(0, 0, 90), route, 12);
+    QCOMPARE(atStart.currentNode, qsizetype(0));
+    QCOMPARE(atStart.matchedEdge, qsizetype(0));
+    QVERIFY(qsizetype(1) >= atStart.currentNode);
     const auto start = progress.advance(fix(0.001, 0, 90), route, 12);
+    QCOMPARE(start.currentNode, qsizetype(1));
+    QCOMPARE(start.matchedEdge, qsizetype(0));
+    QVERIFY(qsizetype(1) >= start.currentNode);
+    // For routeIndex 1 Android asks getDistanceToPoint(projection, 0).
+    // Its integer route-distance part is zero because 0 <= currentRoute;
+    // it then adds distance to node 1, before subtracting lateral deviation.
+    const QGeoCoordinate fixOnFirstEdge(0, 0.001);
+    const QGeoCoordinate firstEdgeEnd(0, 0.003);
+    const QGeoCoordinate waypointProjection(0, 0.0015);
+    const int androidDistance = int(fixOnFirstEdge.distanceTo(firstEdgeEnd));
+    const double projectedWaypointDistance = fixOnFirstEdge.distanceTo(waypointProjection);
+    QVERIFY(androidDistance > 220 && androidDistance < 225);
+    QVERIFY(projectedWaypointDistance > 55 && projectedWaypointDistance < 57);
+    QVERIFY(androidDistance > projectedWaypointDistance + 160);
     QCOMPARE(start.instruction, QStringLiteral("Turn left"));
     QVERIFY(start.nextTurn > 210 && start.nextTurn < 230);
     QVERIFY(start.remaining > 550 && start.remaining < 570);
@@ -687,6 +707,10 @@ void MapViewTest::tracksRouteProgress()
     progress.reset(route);
     progress.advance(fix(0.001, 0, 90), route, 12);
     const auto afterTurn = progress.advance(fix(0.003, 0.001, 0), route, 12);
+    QCOMPARE(afterTurn.currentNode, qsizetype(2));
+    QCOMPARE(afterTurn.matchedEdge, qsizetype(1));
+    QVERIFY(qsizetype(1) < afterTurn.currentNode);
+    QVERIFY(qsizetype(2) >= afterTurn.currentNode);
     QVERIFY(afterTurn.instruction.isEmpty());
     QVERIFY(!afterTurn.offRoute);
     QVERIFY(!afterTurn.arrived);

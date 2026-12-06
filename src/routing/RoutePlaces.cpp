@@ -89,6 +89,7 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
         connect(planner, &RoutePlanner::routeChanged, this, &RoutePlaces::resetForRoute);
         connect(planner, &RoutePlanner::routeCalculationSucceeded, this, [this] {
             m_dismissed.removeIf([](const auto &place) { return place.kind == Waypoint; });
+            m_announcementStates.clear();
             resetForRoute();
         });
         connect(planner, &RoutePlanner::trackChanged, this, &RoutePlaces::rebuild);
@@ -331,6 +332,18 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
 {
     if (!m_planner || !m_planner->guiding())
         return;
+    const auto node = m_planner->measuredRouteNode();
+    if (!fix.coordinate().isValid() || node < 0 || node >= m_route.size())
+        return;
+    const auto location = node == 0 ? fix.coordinate()
+        : RouteProjection::ontoSegment(fix.coordinate(), m_route.at(node - 1), m_route.at(node)).coordinate;
+    QList<qint64> distances(m_route.size(), 0);
+    for (auto i = node + 1; i < m_route.size(); ++i) {
+        const auto &a = m_route.at(i - 1);
+        const auto &b = m_route.at(i);
+        distances[i] = distances.at(i - 1)
+            + qRound(QGeoCoordinate(a.y(), a.x()).distanceTo({b.y(), b.x()}));
+    }
     const bool audible = !m_planner->voiceMuted() && m_planner->voiceProvider() != QStringLiteral("disabled");
     const double speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     const auto announce = [&](const QList<RouteProximity::Match> &matches, Kind kind, bool enabled) {
@@ -340,8 +353,10 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
         QStringList reached;
         double approachDistance = 0;
         for (const auto &match : matches) {
-            if (match.routeIndex <= m_planner->routeEdge())
+            if (match.routeIndex < 1 || match.routeIndex < node || match.routeIndex >= m_route.size())
                 continue;
+            if (distances.at(match.routeIndex) / 2.0 > m_planner->pointAnnouncementRadius(speed, 60))
+                break;
             const auto &place = match.place;
             if (std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
                     return dismissed.kind == kind && dismissed.place.title == place.title
@@ -351,12 +366,9 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
             const QString key = QStringLiteral("%1/%2/%3/%4/%5")
                 .arg(int(kind)).arg(place.title, place.group)
                 .arg(place.location.x(), 0, 'g', 17).arg(place.location.y(), 0, 'g', 17);
-            const auto projected = RouteProjection::ontoSegment({place.location.y(), place.location.x()},
-                                                                 m_route.at(match.routeIndex - 1),
-                                                                 m_route.at(match.routeIndex));
-            const auto &end = m_route.at(match.routeIndex);
-            const double tail = projected.coordinate.distanceTo({end.y(), end.x()});
-            const double distance = std::max(0.0, m_planner->distanceToRoutePoint(match.routeIndex) - tail);
+            const auto &next = m_route.at(node);
+            const auto distance = std::max(0.0, double(distances.at(match.routeIndex - 1))
+                + int(location.distanceTo({next.y(), next.x()})) - match.deviation);
             int &state = m_announcementStates[key];
             if (state == 1 && distance <= m_planner->pointAnnouncementRadius(speed, 15)) {
                 state = 2;
