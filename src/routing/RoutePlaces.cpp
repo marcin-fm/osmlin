@@ -485,9 +485,12 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
             // clears its states before publishing the new list.
             const QString key = kind == Poi
                 ? QStringLiteral("%1/index/%2").arg(int(kind)).arg(matchIndex)
-                : QStringLiteral("%1/%2/%3/%4/%5")
-                    .arg(int(kind)).arg(place.title, place.group)
-                    .arg(place.location.x(), 0, 'g', 17).arg(place.location.y(), 0, 'g', 17);
+                : QString::number(int(kind)) + QLatin1Char('/')
+                    + QString::number(place.title.size()) + QLatin1Char(':') + place.title
+                    + QString::number(place.group.size()) + QLatin1Char(':') + place.group
+                    + (kind == Waypoint ? QString::number(place.description.size()) + QLatin1Char(':') + place.description : QString())
+                    + QLatin1Char('/') + QString::number(place.location.x(), 'g', 17)
+                    + QLatin1Char('/') + QString::number(place.location.y(), 'g', 17);
             const auto &next = m_route.at(node);
             const auto distance = std::max(0.0, double(distances.at(match.routeIndex - 1))
                 + int(location.distanceTo({next.y(), next.x()})) - match.deviation);

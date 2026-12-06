@@ -351,6 +351,30 @@ void MapViewTest::showsFollowedTrackWaypoints()
         fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
         planner.updatePosition(fix);
     };
+    // Distinct names and groups can contain separators. Android compares the
+    // fields rather than concatenating them into an ambiguous identity.
+    const auto originalWaypoints = restored.m_waypointMatches;
+    restored.m_waypointMatches = RouteProximity::find(planner.points(), {
+        {QStringLiteral("A/B"), QStringLiteral("C"), {0.005, 0.0001}},
+        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}},
+        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}, QStringLiteral("different description")},
+        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}}
+    }, 100);
+    QCOMPARE(restored.m_waypointMatches.size(), 4);
+    report(0.005, 1);
+    QCOMPARE(restored.m_announcementStates.size(), 3);
+    // A derived-list rebuild must not discard point identities; an
+    // actual route recalculation must reset all announcement states.
+    const auto identities = restored.m_announcementStates;
+    restored.rebuildWaypoints();
+    QCOMPARE(restored.m_announcementStates, identities);
+    restored.publish();
+    QCOMPARE(restored.m_announcementStates, identities);
+    emit planner.routeCalculationSucceeded();
+    QVERIFY(restored.m_announcementStates.isEmpty());
+    restored.m_waypointMatches = originalWaypoints;
+    restored.m_announcementStates.clear();
+    speech.clear();
     report(0.005, 1);
     QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Approaching Rest"));
