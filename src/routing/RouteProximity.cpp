@@ -34,7 +34,9 @@ QList<RouteProximity::Match> RouteProximity::find(const QList<QPointF> &route, c
             const auto deviation = location.distanceTo(projected.coordinate);
             if (deviation < nearest.deviation) {
                 nearest.routeIndex = i;
-                nearest.deviation = deviation;
+                // Android's dist() compares each double distance to the
+                // previously selected float, and stores the result as float.
+                nearest.deviation = static_cast<float>(deviation);
                 nearest.right = projected.right;
             }
         }
@@ -42,9 +44,11 @@ QList<RouteProximity::Match> RouteProximity::find(const QList<QPointF> &route, c
             matches.append(std::move(nearest));
     }
 
+    // WaypointHelper.sortList compares the stored float deviation rather than
+    // the original double precision distance.
     std::stable_sort(matches.begin(), matches.end(), [](const Match &first, const Match &second) {
         return first.routeIndex != second.routeIndex ? first.routeIndex < second.routeIndex
-                                                    : first.deviation < second.deviation;
+            : static_cast<float>(first.deviation) < static_cast<float>(second.deviation);
     });
     return matches;
 }
