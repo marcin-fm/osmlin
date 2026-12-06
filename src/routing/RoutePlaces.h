@@ -28,6 +28,7 @@ class RoutePlaces : public QObject
     Q_PROPERTY(bool announceFavorites READ announceFavorites WRITE setAnnounceFavorites NOTIFY optionsChanged FINAL)
     Q_PROPERTY(bool announcePoi READ announcePoi WRITE setAnnouncePoi NOTIFY optionsChanged FINAL)
     Q_PROPERTY(bool showAlarms READ showAlarms WRITE setShowAlarms NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(int visibleAlarmTypes READ visibleAlarmTypes NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int radius READ radius WRITE setRadius NOTIFY optionsChanged FINAL)
     Q_PROPERTY(QString poiFilter READ poiFilter WRITE setPoiFilter NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int poiRadius READ poiRadius WRITE setPoiRadius NOTIFY optionsChanged FINAL)
@@ -36,6 +37,8 @@ class RoutePlaces : public QObject
     Q_PROPERTY(QVariantList places READ places NOTIFY placesChanged FINAL)
 
 public:
+    enum VisibleAlarm { Traffic = 1, Cameras = 2, Pedestrians = 4, Tunnels = 8 };
+    Q_ENUM(VisibleAlarm)
     RoutePlaces(QSettings &settings, ApplicationProfiles &profiles, Favorites &favorites);
     ~RoutePlaces() override;
 
@@ -53,6 +56,8 @@ public:
     void setAnnouncePoi(bool enabled);
     bool showAlarms() const;
     void setShowAlarms(bool show);
+    int visibleAlarmTypes() const;
+    Q_INVOKABLE bool setVisibleAlarmType(VisibleAlarm type, bool visible);
     int radius() const;
     void setRadius(int metres);
     QString poiFilter() const;

@@ -549,6 +549,54 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
         QCOMPARE(alarmIndex(), qsizetype(-1));
         observer.setShowAlarms(true);
         QVERIFY(alarmIndex() >= 0);
+        // Show and speak are independent profile preferences; railway is
+        // included even when all other alarm categories are disabled.
+        using AlarmType = RouteProvider::AlarmType;
+        transient->m_route.alarms = {{AlarmType::SpeedCamera, 1, 1},
+                                    {AlarmType::PedestrianCrossing, 1, 1},
+                                    {AlarmType::Tunnel, 1, 1},
+                                    {AlarmType::Stop, 1, 1},
+                                    {AlarmType::RailwayCrossing, 1, 1}};
+        for (const auto warning : {RoutePlanner::Cameras, RoutePlanner::Pedestrians,
+                                   RoutePlanner::Tunnels, RoutePlanner::TrafficWarnings})
+            transient->setSpokenWarning(warning, false);
+        for (const auto category : {RoutePlaces::Cameras, RoutePlaces::Pedestrians,
+                                    RoutePlaces::Tunnels, RoutePlaces::Traffic})
+            QVERIFY(observer.setVisibleAlarmType(category, false));
+        const auto countAlarms = [&observer] {
+            int count = 0;
+            for (const auto &row : observer.places())
+                count += row.toMap().value(QStringLiteral("alarm")).toBool();
+            return count;
+        };
+        observer.publish();
+        QCOMPARE(countAlarms(), 1);
+        QVERIFY(observer.setVisibleAlarmType(RoutePlaces::Cameras, true));
+        QCOMPARE(countAlarms(), 2);
+        transient->setSpokenWarning(RoutePlanner::Pedestrians, true);
+        QCOMPARE(countAlarms(), 3);
+        transient->setSpokenWarning(RoutePlanner::Pedestrians, false);
+        QCOMPARE(countAlarms(), 2);
+        QVERIFY(!observer.setVisibleAlarmType(static_cast<RoutePlaces::VisibleAlarm>(3), true));
+        QCOMPARE(countAlarms(), 2);
+        RoutePlaces restored(settings, profiles, favorites);
+        QCOMPARE(restored.visibleAlarmTypes(), int(RoutePlaces::Cameras));
+        profiles.setActive(QStringLiteral("car"));
+        QCOMPARE(restored.visibleAlarmTypes(), int(RoutePlaces::Traffic | RoutePlaces::Pedestrians | RoutePlaces::Tunnels));
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(restored.visibleAlarmTypes(), int(RoutePlaces::Cameras));
+        const QString invalidSettingsPath = directory.filePath(QStringLiteral("not-a-directory/settings.ini"));
+        QFile blockingFile(directory.filePath(QStringLiteral("not-a-directory")));
+        QVERIFY(blockingFile.open(QIODevice::WriteOnly));
+        blockingFile.close();
+        QSettings failingSettings(invalidSettingsPath, QSettings::IniFormat);
+        ApplicationProfiles failingProfiles(failingSettings);
+        RoutePlaces failing(failingSettings, failingProfiles, favorites);
+        const int beforeFailure = failing.visibleAlarmTypes();
+        QSignalSpy failureSignals(&failing, &RoutePlaces::optionsChanged);
+        QVERIFY(!failing.setVisibleAlarmType(RoutePlaces::Cameras, true));
+        QCOMPARE(failing.visibleAlarmTypes(), beforeFailure);
+        QCOMPARE(failureSignals.count(), 0);
         transient->m_route.alarms.clear();
         observer.publish();
         // A replaced planner must no longer change the current observer.
@@ -921,6 +969,17 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QTRY_VERIFY(item("showAlarmsAlongRoute") && item("showAlarmsAlongRoute")->isVisible());
     tap(item("showAlarmsAlongRoute"));
     QTRY_VERIFY(places.showAlarms());
+    QTRY_VERIFY(item("visibleRouteAlarm-cameras") && item("visibleRouteAlarm-cameras")->isVisible());
+    QVERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
+    tap(item("visibleRouteAlarm-cameras"));
+    QTRY_VERIFY(places.visibleAlarmTypes() & RoutePlaces::Cameras);
+    settings.sync();
+    QSettings reloadedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles reloadedProfiles(reloadedSettings);
+    RoutePlaces reloaded(reloadedSettings, reloadedProfiles, favorites);
+    QVERIFY(reloaded.visibleAlarmTypes() & RoutePlaces::Cameras);
+    tap(item("visibleRouteAlarm-cameras"));
+    QTRY_VERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
     tap(item("showAlarmsAlongRoute"));
     QTRY_VERIFY(!places.showAlarms());
     tap(item("showFavoritesAlongRoute"));

@@ -12,6 +12,7 @@
 #include <OsmAndCore/IFavoriteLocationsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <QSettings>
+#include <QSet>
 #include <QtConcurrentRun>
 
 #include <algorithm>
@@ -107,6 +108,7 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
         });
         connect(planner, &RoutePlanner::trackChanged, this, &RoutePlaces::rebuild);
         connect(planner, &RoutePlanner::routeEdgeChanged, this, &RoutePlaces::publish);
+        connect(planner, &RoutePlanner::spokenWarningsChanged, this, &RoutePlaces::publish);
         connect(planner, &RoutePlanner::measuredRouteProgress, this, &RoutePlaces::announcePoints);
         connect(planner, &RoutePlanner::guidanceStarted, this, [this] { m_announcementStates.clear(); });
         connect(planner, &QObject::destroyed, this, &RoutePlaces::resetForRoute);
@@ -200,6 +202,60 @@ void RoutePlaces::setShowFavorites(bool show)
 bool RoutePlaces::showAlarms() const
 {
     return m_settings.value(profileKey() + QStringLiteral("alarms"), true).toBool();
+}
+
+int RoutePlaces::visibleAlarmTypes() const
+{
+    // Android profile defaults inherit from the profile's parent, not router.
+    QString profile = m_profiles.active();
+    const auto profiles = m_profiles.profiles();
+    QSet<QString> seen;
+    bool car = false;
+    while (!profile.isEmpty() && !seen.contains(profile)) {
+        seen.insert(profile);
+        if (profile == QLatin1String("car")) {
+            car = true;
+            break;
+        }
+        QString parent;
+        for (const auto &entry : profiles) {
+            const auto row = entry.toMap();
+            if (row.value(QStringLiteral("id")).toString() == profile) {
+                parent = row.value(QStringLiteral("parent")).toString();
+                break;
+            }
+        }
+        profile = parent;
+    }
+    const int defaults = car ? Traffic | Pedestrians | Tunnels : 0;
+    return m_settings.value(profileKey() + QStringLiteral("visibleAlarmTypes"), defaults).toInt()
+        & (Traffic | Cameras | Pedestrians | Tunnels);
+}
+
+bool RoutePlaces::setVisibleAlarmType(VisibleAlarm type, bool visible)
+{
+    if (type != Traffic && type != Cameras && type != Pedestrians && type != Tunnels)
+        return false;
+    const int current = visibleAlarmTypes();
+    const int next = visible ? current | type : current & ~type;
+    if (next == current)
+        return true;
+    const auto key = profileKey() + QStringLiteral("visibleAlarmTypes");
+    const bool existed = m_settings.contains(key);
+    const auto previous = m_settings.value(key);
+    m_settings.setValue(key, next);
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) {
+        if (existed)
+            m_settings.setValue(key, previous);
+        else
+            m_settings.remove(key);
+        return false;
+    }
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Alarm; });
+    emit optionsChanged();
+    publish();
+    return true;
 }
 
 void RoutePlaces::setShowAlarms(bool show)
@@ -511,9 +567,21 @@ void RoutePlaces::publish()
     }
     if (m_planner && showAlarms()) {
         const auto &alarms = m_planner->alarms();
+        const int enabledTypes = visibleAlarmTypes() | m_planner->spokenWarnings();
         for (qsizetype i = 0; i < alarms.size(); ++i) {
             const auto &alarm = alarms.at(i);
             if (alarm.first < 0 || alarm.first >= m_route.size())
+                continue;
+            int category = Traffic;
+            switch (alarm.type) {
+            case RouteProvider::AlarmType::SpeedCamera:
+            case RouteProvider::AlarmType::RedLightCamera: category = Cameras; break;
+            case RouteProvider::AlarmType::PedestrianCrossing: category = Pedestrians; break;
+            case RouteProvider::AlarmType::Tunnel: category = Tunnels; break;
+            case RouteProvider::AlarmType::RailwayCrossing: category = 0; break;
+            default: break;
+            }
+            if (category && !(enabledTypes & category))
                 continue;
             const RouteProximity::Match match{
                 {RouteProvider::alarmName(alarm.type), {}, m_route.at(alarm.first)}, alarm.first, 0, false

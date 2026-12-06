@@ -124,6 +124,24 @@ Kirigami.ScrollablePage {
                 onToggled: page.routePlaces.showAlarms = checked
             }
 
+            Repeater {
+                model: [
+                    { name: "traffic", label: qsTr("Show traffic warnings"), flag: RoutePlaces.Traffic },
+                    { name: "cameras", label: qsTr("Show cameras"), flag: RoutePlaces.Cameras },
+                    { name: "pedestrians", label: qsTr("Show pedestrian warnings"), flag: RoutePlaces.Pedestrians },
+                    { name: "tunnels", label: qsTr("Show tunnels"), flag: RoutePlaces.Tunnels }
+                ]
+                delegate: QQC.SwitchDelegate {
+                    required property var modelData
+                    objectName: "visibleRouteAlarm-" + modelData.name
+                    Layout.fillWidth: true
+                    visible: page.routePlaces.showAlarms
+                    text: modelData.label
+                    checked: (page.routePlaces.visibleAlarmTypes & modelData.flag) !== 0
+                    onClicked: page.routePlaces.setVisibleAlarmType(modelData.flag, checked)
+                }
+            }
+
             QQC.Label {
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.largeSpacing
