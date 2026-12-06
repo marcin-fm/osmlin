@@ -20,6 +20,11 @@ Kirigami.ScrollablePage {
     readonly property bool showingHistory: history !== null && tabs.currentIndex === 2
         && !search.favoriteScope.length && !search.query.trim().length
     property int historyRevision: 0
+    property string historyFilter: ""
+    onHistoryFilterChanged: {
+        selectingHistory = false
+        selectedHistoryRows = []
+    }
     property bool selectingHistory: false
     property var selectedHistoryRows: []
     onShowingHistoryChanged: {
@@ -33,6 +38,32 @@ Kirigami.ScrollablePage {
         return history && tabs.currentIndex !== 1 && search.addressMode === MapSearch.Everywhere
             && !search.favoriteScope.length && search.query.trim().length
             ? history.matchingWithNavigation(search.query, navigationHistory) : []
+    }
+    readonly property var combinedHistory: {
+        const revision = historyRevision
+        return history ? history.filteredHistory(navigationHistory, historyFilter) : []
+    }
+    readonly property bool anyHistoryEnabled: (history?.enabled ?? false) || (navigationHistory?.enabled ?? false)
+
+    function accessHistoryEntry(navigation, token) {
+        const source = navigation ? navigationHistory : history
+        if (source && token)
+            source.accessEntry(token)
+    }
+
+    function removeHistoryRows(selected) {
+        const searchRows = []
+        const navigationRows = []
+        for (const index of selected) {
+            const entry = combinedHistory[index]
+            if (entry)
+                (entry.historyNavigation ? navigationRows : searchRows).push(entry.historySourceRow)
+        }
+        // Each store commits independently; retain and display either store's error.
+        if (searchRows.length)
+            history.removeSelected(searchRows)
+        if (navigationRows.length && navigationHistory)
+            navigationHistory.removeSelected(navigationRows)
     }
     signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite)
     signal closeRequested
@@ -55,7 +86,7 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Ok
         QQC.Label {
             objectName: "historySourceNoticeMessage"
-            text: qsTr("Tracks and downloads can't be reopened from this history entry. Check My Places or Downloads.")
+            text: qsTr("This item can't be reopened from history yet. Check My Places, Downloads, or search filters.")
             wrapMode: Text.WordWrap
             width: Math.min(page.width - 80, Kirigami.Units.gridUnit * 22)
         }
@@ -68,13 +99,25 @@ Kirigami.ScrollablePage {
             page.selectingHistory = false
             page.selectedHistoryRows = []
         }
-        function onEnabledChanged() { page.historyRevision++ }
+        function onEnabledChanged() {
+            page.historyRevision++
+            page.selectingHistory = false
+            page.selectedHistoryRows = []
+        }
     }
 
     Connections {
         target: page.navigationHistory
-        function onModelReset() { page.historyRevision++ }
-        function onEnabledChanged() { page.historyRevision++ }
+        function onModelReset() {
+            page.historyRevision++
+            page.selectingHistory = false
+            page.selectedHistoryRows = []
+        }
+        function onEnabledChanged() {
+            page.historyRevision++
+            page.selectingHistory = false
+            page.selectedHistoryRows = []
+        }
     }
 
     title: qsTr("Search offline maps")
@@ -446,6 +489,14 @@ Kirigami.ScrollablePage {
     }
 
     header: ColumnLayout {
+        QQC.TextField {
+            objectName: "searchHistoryFilter"
+            visible: page.showingHistory
+            Layout.fillWidth: true
+            placeholderText: qsTr("Search history")
+            text: page.historyFilter
+            onTextEdited: page.historyFilter = text
+        }
         RowLayout {
             Layout.fillWidth: true
 
@@ -672,7 +723,7 @@ Kirigami.ScrollablePage {
         }
 
         RowLayout {
-            visible: page.showingHistory && page.history.enabled && page.history.count > 0
+            visible: page.showingHistory && page.combinedHistory.length > 0
             QQC.Button {
                 objectName: "selectSearchHistory"
                 text: page.selectingHistory ? qsTr("Cancel") : qsTr("Select")
@@ -685,7 +736,7 @@ Kirigami.ScrollablePage {
                 objectName: "selectAllSearchHistory"
                 visible: page.selectingHistory
                 text: qsTr("Select all")
-                onClicked: page.selectedHistoryRows = Array.from({length: page.history.count}, (_, i) => i)
+                onClicked: page.selectedHistoryRows = Array.from({length: page.combinedHistory.length}, (_, i) => i)
             }
             QQC.Button {
                 objectName: "deleteSelectedSearchHistory"
@@ -720,7 +771,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             visible: page.showingHistory && text.length > 0
             type: Kirigami.MessageType.Error
-            text: page.history?.error ?? ""
+            text: [page.history?.error, page.navigationHistory?.error].filter(error => error?.length).join("\n")
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
@@ -731,8 +782,8 @@ Kirigami.ScrollablePage {
         title: qsTr("Delete selected history?")
         modal: true
         standardButtons: QQC.Dialog.Yes | QQC.Dialog.Cancel
-        onAccepted: page.history.removeSelected(page.selectedHistoryRows)
-        QQC.Label { text: qsTr("Remove the selected places from search history?") }
+        onAccepted: page.removeHistoryRows(page.selectedHistoryRows)
+        QQC.Label { text: qsTr("Remove the selected places from history?") }
     }
 
     ListView {
@@ -740,6 +791,14 @@ Kirigami.ScrollablePage {
         objectName: "searchResults"
 
         model: page.choosingCategory ? categoryRows : placeRows
+        section.property: page.showingHistory ? "historySection" : ""
+        section.delegate: QQC.Label {
+            required property string section
+            width: list.width
+            text: section
+            padding: Kirigami.Units.smallSpacing
+            font.bold: true
+        }
         reuseItems: true
         keyNavigationEnabled: false
 
@@ -785,9 +844,12 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         if (modelData.requiresSource)
                             page.openHistorySource(modelData.trackFile ?? "")
-                        else
-                            page.placeChosen(modelData.location, modelData.title,
-                                             modelData.detail, false, ({}), true, "", false)
+                        else {
+                            const entry = modelData
+                            page.accessHistoryEntry(entry.historyNavigation, entry.historyEntryToken)
+                            page.placeChosen(entry.location, entry.title,
+                                             entry.detail, false, ({}), true, "", false)
+                        }
                     }
                 }
             }
@@ -835,7 +897,7 @@ Kirigami.ScrollablePage {
                 && !(page.search.canSearchMore && !page.choosingCategory && !page.showingHistory)
             icon.name: page.showingHistory ? "document-open-recent" : "edit-find"
             text: page.showingHistory
-                ? (page.history.enabled ? qsTr("No search history") : qsTr("Search history is disabled"))
+                ? (page.anyHistoryEnabled ? qsTr("No history") : qsTr("History is disabled"))
                 : page.search.category.length ? qsTr("No places in this category nearby")
                 : page.search.addressScope.length ? qsTr("No matching addresses")
                 : page.search.addressMode === MapSearch.Postcode && !page.search.query.trim().length
@@ -844,7 +906,7 @@ Kirigami.ScrollablePage {
                     ? qsTr("No nearby cities or towns")
                 : page.search.query.trim().length < 2 ? qsTr("Search by name or coordinates") : qsTr("No matching places")
             explanation: page.showingHistory
-                ? (page.history.enabled ? qsTr("Places you open from search will appear here.")
+                ? (page.anyHistoryEnabled ? qsTr("Places you open from search or navigation will appear here.")
                                         : qsTr("Turn on recording in History settings to see past places."))
                 : page.search.category.length ? qsTr("Move the map closer to where you want to search.")
                 : page.search.addressMode === MapSearch.Postcode && !page.search.query.trim().length ? ""
@@ -854,9 +916,19 @@ Kirigami.ScrollablePage {
         }
     }
 
+    ListModel { id: combinedHistoryModel }
+
+    function refreshCombinedHistory() {
+        combinedHistoryModel.clear()
+        for (const entry of combinedHistory)
+            combinedHistoryModel.append(entry)
+    }
+    onCombinedHistoryChanged: refreshCombinedHistory()
+    Component.onCompleted: refreshCombinedHistory()
+
     DelegateModel {
         id: placeRows
-        model: page.showingHistory ? (page.history.enabled ? page.history : null) : page.search
+        model: page.showingHistory ? combinedHistoryModel : page.search
         delegate: resultDelegate
     }
 
@@ -907,11 +979,17 @@ Kirigami.ScrollablePage {
                     query.focus = false
                     page.search.enterAddress(index)
                 } else {
-                    page.placeChosen(placeLocation, placeTitle, placeDetail,
-                                     !page.showingHistory && page.search.hasWikipedia(index),
-                                     page.showingHistory ? ({}) : page.search.osmPoi(index), page.showingHistory,
-                                     page.showingHistory ? "" : page.search.resultAddress(index),
-                                     !page.showingHistory && page.search.resultFavorite(index))
+                    if (page.showingHistory) {
+                        const location = placeLocation
+                        const title = placeTitle
+                        const detail = placeDetail
+                        page.accessHistoryEntry(model.historyNavigation, model.historyEntryToken)
+                        page.placeChosen(location, title, detail, false, ({}), true, "", false)
+                    } else {
+                        page.placeChosen(placeLocation, placeTitle, placeDetail,
+                                         page.search.hasWikipedia(index), page.search.osmPoi(index), false,
+                                         page.search.resultAddress(index), page.search.resultFavorite(index))
+                    }
                 }
             }
 
@@ -942,9 +1020,10 @@ Kirigami.ScrollablePage {
                     objectName: "removeSearchHistoryEntry"
                     visible: page.showingHistory && !page.selectingHistory
                     icon.name: "edit-delete"
-                    text: qsTr("Remove %1 from history").arg(row.placeTitle)
-                    display: QQC.AbstractButton.IconOnly
-                    onClicked: page.history.remove(row.index)
+                    text: qsTr("Remove")
+                    Accessible.name: qsTr("Remove %1 from history").arg(row.placeTitle)
+                    display: QQC.AbstractButton.TextBesideIcon
+                    onClicked: page.removeHistoryRows([row.index])
                 }
                 Kirigami.Icon {
                     visible: row.canEnterAddress || row.canEnterGroup || row.canEnterCategory

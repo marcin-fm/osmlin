@@ -4,6 +4,7 @@
 #include <QPointF>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QUuid>
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
@@ -33,8 +34,11 @@ public:
     void setEnabled(bool enabled);
 
     Q_INVOKABLE bool record(const QString &title, const QString &detail, const QPointF &location);
+    Q_INVOKABLE bool accessEntry(const QString &token);
     Q_INVOKABLE QVariantList matching(const QString &query) const;
     Q_INVOKABLE QVariantList matchingWithNavigation(const QString &query, SearchHistory *navigation) const;
+    Q_INVOKABLE QVariantList combinedHistory(SearchHistory *navigation) const;
+    Q_INVOKABLE QVariantList filteredHistory(SearchHistory *navigation, const QString &query) const;
     Q_INVOKABLE bool remove(int row);
     Q_INVOKABLE bool removeSelected(const QVariantList &rows);
     Q_INVOKABLE bool clear();
@@ -58,6 +62,7 @@ private:
         qint64 lastAccessed = 0;
         std::array<double, 6> frequency{};
         QJsonObject backupMetadata;
+        QString token = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
         void markAccessed(qint64 now);
         double rank(qint64 now) const;
