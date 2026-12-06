@@ -266,7 +266,7 @@ set(osmlin_qml_files
     qml/widgets/DeviceWidgetPanel.qml
     qml/widgets/WidgetsPage.qml
 )
-set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg
+set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg
     qml/map/drawer-search-light.svg qml/map/drawer-search-dark.svg
     qml/map/drawer-places-light.svg qml/map/drawer-places-dark.svg
     qml/map/drawer-marker-light.svg qml/map/drawer-marker-dark.svg

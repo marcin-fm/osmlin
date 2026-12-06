@@ -1264,8 +1264,11 @@ void MapViewTest::changesUnitsOnDesktop()
     QVERIFY(!item("profileDistanceUnitMobile")->isVisible());
     waitForLayers(window);
     auto *combo = item("profileDistanceUnit");
+    revealControl(combo);
+    saveScreenshot(window, QStringLiteral("desktop-profile-settings-scrolled.png"));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
     QTRY_VERIFY(combo->property("popup").value<QObject *>()->property("visible").toBool());
+    saveScreenshot(window, QStringLiteral("desktop-profile-units-popup.png"));
     QTest::keyClick(window, Qt::Key_End);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
@@ -1299,9 +1302,28 @@ void MapViewTest::changesUnitsWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
+    saveScreenshot(window, QStringLiteral("phone-profile-settings-initial.png"));
+    const auto beforeScroll = item("profileDistanceUnitMobile")->mapToScene(QPointF()).y();
+    // Start in the page gutter, not on the units button, which handles presses.
+    const QPoint start(8, window->height() * 3 / 4);
+    const QPoint end(8, window->height() / 3);
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTRY_VERIFY(item("profileDistanceUnitMobile")->mapToScene(QPointF()).y() < beforeScroll);
+    // Let the Flickable settle before deriving the row's touch coordinates.
+    QTest::qWait(1000);
+    saveScreenshot(window, QStringLiteral("phone-profile-settings-scrolled.png"));
     auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
     QVERIFY(sheet);
     revealControl(item("profileDistanceUnitMobile"));
+    QCOMPARE(item("profileDistanceUnitMobile")->property("text").toString(), QStringLiteral("Kilometers and meters"));
+    saveScreenshot(window, QStringLiteral("phone-profile-length-row.png"));
+    qInfo() << "Length row touch" << sceneCenter(item("profileDistanceUnitMobile"));
     tap(item("profileDistanceUnitMobile"));
     QTRY_VERIFY(sheet->property("visible").toBool());
     auto *choice = item(qPrintable(QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::NauticalFeet))));
@@ -1326,6 +1348,36 @@ void MapViewTest::changesUnitsWithTouch()
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
     QCOMPARE(item("profileAltitudeUnit")->property("currentText").toString(), QStringLiteral("Feet"));
     QCOMPARE(item("profileSpeedUnit")->property("currentText").toString(), QStringLiteral("Knots"));
+    auto *altitudeRow = item("profileAltitudeUnitMobile");
+    auto *speedRow = item("profileSpeedUnitMobile");
+    QVERIFY(altitudeRow && speedRow && altitudeRow->isVisible() && speedRow->isVisible());
+    QCOMPARE(altitudeRow->property("text").toString(), QStringLiteral("Feet"));
+    QCOMPARE(speedRow->property("text").toString(), QStringLiteral("Knots"));
+    revealControl(altitudeRow);
+    saveScreenshot(window, QStringLiteral("phone-profile-unit-rows.png"));
+    tap(altitudeRow);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    auto *meters = item(qPrintable(QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters))));
+    QTRY_VERIFY(meters && meters->isVisible());
+    tap(meters);
+    tap(item("cancelProfileDistance"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
+    revealControl(speedRow);
+    QTest::qWait(300);
+    saveScreenshot(window, QStringLiteral("phone-profile-speed-row.png"));
+    tap(speedRow);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    auto *kmh = item(qPrintable(QStringLiteral("profileSpeedChoice-%1").arg(int(UnitFormatter::KilometersPerHour))));
+    QTRY_VERIFY(kmh && kmh->isVisible());
+    QTest::qWait(300);
+    revealControl(kmh);
+    qInfo() << "Speed choice touch" << sceneCenter(kmh) << "size" << kmh->size();
+    tap(kmh);
+    QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::KilometersPerHour));
+    tap(item("applyProfileDistance"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QTRY_COMPARE(profiles.speedUnit(), UnitFormatter::KilometersPerHour);
     saveScreenshot(window, QStringLiteral("phone-profile-units.png"));
 }
 
