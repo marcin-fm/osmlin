@@ -3183,8 +3183,20 @@ bool Tracks::saveRoute(const OsmAnd::GpxDocument &route, const QString &name, bo
         track->segments = source->segments;
         document.tracks.append(track);
     }
-    if (!writeGpx(document, path))
+    if (!QDir().mkpath(m_directory)) {
+        setError(tr("Could not create the tracks directory."));
         return false;
+    }
+    QTemporaryFile staging(QDir(m_directory).filePath(QStringLiteral(".osmlin-route-XXXXXX")));
+    if (!staging.open() || !document.saveTo(staging, path, QStringLiteral("osmlin"))
+        || !staging.flush() || load(staging.fileName()).segments.isEmpty()) {
+        setError(tr("Could not save the GPX track."));
+        return false;
+    }
+    if (!renameFolderWithoutReplacement(staging.fileName(), path)) {
+        setError(tr("Could not save the GPX track; the destination may already exist."));
+        return false;
+    }
 
     auto track = load(path);
     if (track.segments.isEmpty()) {

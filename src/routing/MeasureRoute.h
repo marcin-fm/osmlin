@@ -39,6 +39,7 @@ class MeasureRoute : public QObject
     Q_PROPERTY(bool startingSegment READ startingSegment NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
+    Q_PROPERTY(bool modified READ modified NOTIFY changed)
     Q_PROPERTY(bool approximating READ approximating NOTIFY changed)
     Q_PROPERTY(bool approximationPreview READ approximationPreview NOTIFY changed)
     Q_PROPERTY(QString approximationError READ approximationError NOTIFY changed)
@@ -77,6 +78,8 @@ public:
     bool startingSegment() const { return m_state.startingSegment; }
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
+    bool modified() const { return m_state.serial != m_savedSerial; }
+    Q_INVOKABLE void markSaved();
     bool approximating() const { return m_approximating; }
     bool approximationPreview() const { return !m_preview.isEmpty(); }
     QString approximationError() const { return m_approximationError; }
@@ -133,6 +136,7 @@ private:
         QList<RouteProvider::Route> matchedSegments;
         QList<std::shared_ptr<const SavedSegment>> savedSegments;
         bool skipApproximationWarning = false;
+        quint64 serial = 0;
     };
 
     struct Leg {
@@ -170,6 +174,8 @@ private:
     void scheduleRoutes();
 
     State m_state;
+    quint64 m_nextSerial = 0;
+    quint64 m_savedSerial = 0;
     std::shared_ptr<const SourceDocument> m_source;
     QList<State> m_undo;
     QList<State> m_redo;

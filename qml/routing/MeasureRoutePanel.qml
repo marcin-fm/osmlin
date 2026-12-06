@@ -27,7 +27,7 @@ QQC.Pane {
 
     function finishSaving() {
         saveDialog.close()
-        closeRequested()
+        panel.editor.markSaved()
     }
 
     contentItem: ColumnLayout {
@@ -43,7 +43,7 @@ QQC.Pane {
                 icon.name: "window-close"
                 text: qsTr("Close")
                 onClicked: {
-                    if (panel.editor.points.length)
+                    if (panel.editor.modified)
                         discardDialog.open()
                     else
                         panel.closeRequested()
@@ -125,7 +125,7 @@ QQC.Pane {
             }
             QQC.Button {
                 objectName: "saveMeasurement"
-                text: qsTr("Save")
+                text: qsTr("Save as new track")
                 enabled: panel.canSave && panel.ready && panel.editor.points.length > 0
                 onClicked: {
                     trackName.text = panel.suggestedName
@@ -512,6 +512,11 @@ QQC.Pane {
         standardButtons: QQC.Dialog.Cancel
 
         contentItem: ColumnLayout {
+            QQC.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("A new track will be created. Existing tracks will not be changed.")
+            }
             QQC.TextField {
                 id: trackName
                 objectName: "measurementTrackName"
@@ -521,6 +526,7 @@ QQC.Pane {
             }
             Kirigami.InlineMessage {
                 id: saveError
+                objectName: "measurementSaveError"
                 Layout.fillWidth: true
                 visible: text.length > 0
                 type: Kirigami.MessageType.Error
@@ -538,6 +544,7 @@ QQC.Pane {
 
     QQC.Dialog {
         id: discardDialog
+        objectName: "discardMeasurementDialog"
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
         title: qsTr("Discard changes?")
