@@ -28,6 +28,9 @@ void MapViewTest::editsMeasuredRoute()
     QVERIFY(!route.addBefore(0, a));
     QVERIFY(!route.canUndo());
     QVERIFY(route.append(a));
+    // Programmatic editing still accepts coincident points.
+    QVERIFY(route.append(a));
+    QVERIFY(route.undo());
     QVERIFY(route.append(b));
     QVERIFY(route.distanceMeters() > 60000 && route.distanceMeters() < 61000);
     QVERIFY(route.addBefore(1, middle));
@@ -1072,6 +1075,58 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     };
     QTRY_VERIFY(item("measureRoutePanel") && item("measureRoutePanel")->isVisible());
     window->grabWindow();
+    QSignalSpy picked(map, &MapView::measurementPointPicked);
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(measurement->points().size(), 1);
+    QTRY_COMPARE(picked.size(), 1);
+    const auto pickedLocation = picked.first().first().toPointF();
+    QCOMPARE(measurement->points().first().toPointF(), pickedLocation);
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(picked.size(), 2);
+    QCOMPARE(picked.last().first().toPointF(), pickedLocation);
+    QCOMPARE(measurement->points().size(), 1);
+
+    // Imported metadata participates in Android waypoint equality. A named
+    // point at the same coordinate is not equal to a fresh map point.
+    OsmAnd::GpxDocument imported;
+    auto importedTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto importedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    auto importedPoint = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    importedPoint->position = {pickedLocation.y(), pickedLocation.x()};
+    importedPoint->name = QStringLiteral("Named");
+    importedSegment->points.append(importedPoint);
+    importedTrack->segments.append(importedSegment);
+    imported.tracks.append(importedTrack);
+    importedPoint->name = QString();
+    QVERIFY(measurement->load(imported));
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(picked.size(), 3);
+    QCOMPARE(picked.last().first().toPointF(), pickedLocation);
+    QCOMPARE(measurement->points().size(), 1);
+    importedPoint->name = QStringLiteral("Named");
+    QVERIFY(measurement->load(imported));
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(picked.size(), 4);
+    QCOMPARE(picked.last().first().toPointF(), pickedLocation);
+    QTRY_COMPARE(measurement->points().size(), 2);
+    auto *panel = item("measureRoutePanel");
+    QVERIFY(panel);
+    measurement->setSelectedIndex(1);
+    QVERIFY(panel->setProperty("inputMode", QStringLiteral("after")));
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(picked.size(), 5);
+    QCOMPARE(picked.last().first().toPointF(), pickedLocation);
+    QCOMPARE(measurement->points().size(), 2);
+    // Before the first point, Android's before-list is empty, so an
+    // identical map point is allowed even though the next point is named.
+    measurement->setSelectedIndex(0);
+    QVERIFY(panel->setProperty("inputMode", QStringLiteral("before")));
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(picked.size(), 6);
+    QCOMPARE(picked.last().first().toPointF(), pickedLocation);
+    QTRY_COMPARE(measurement->points().size(), 3);
+    saveScreenshot(window, QStringLiteral("phone-measure-map-duplicate.png"));
+    QVERIFY(measurement->clear());
     tap(map->mapToScene({135, 250}).toPoint());
     QTRY_COMPARE(measurement->points().size(), 1);
     tap(map->mapToScene({240, 295}).toPoint());
