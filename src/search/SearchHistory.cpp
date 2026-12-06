@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QSaveFile>
 #include <QSettings>
 #include <QRegularExpression>
@@ -74,7 +75,12 @@ bool isTrack(const QJsonObject &metadata)
 
 bool requiresSource(const QJsonObject &metadata)
 {
-    return isTrack(metadata) || metadata.value(QStringLiteral("objectType")).toString() == QLatin1String("INDEX_ITEM");
+    const auto type = metadata.value(QStringLiteral("pointDescription")).toString()
+                          .section(u'#', 0, 0).section(u'.', 0, 0);
+    return isTrack(metadata) || type == QLatin1String("poi_type")
+        || type == QLatin1String("custom_poi_filter")
+        || metadata.value(QStringLiteral("objectType")).toString() == QLatin1String("POI_TYPE")
+        || metadata.value(QStringLiteral("objectType")).toString() == QLatin1String("INDEX_ITEM");
 }
 
 QString trackFile(const QJsonObject &metadata)
@@ -236,9 +242,86 @@ bool SearchHistory::record(const QString &title, const QString &detail, const QP
     return save(std::move(entries));
 }
 
+bool SearchHistory::accessEntry(const QString &token)
+{
+    if (QThread::currentThread() != thread() || token.isEmpty())
+        return false;
+    if (!m_enabled)
+        return true;
+    auto entries = m_entries;
+    const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &entry) {
+        return entry.token == token;
+    });
+    if (found == entries.end())
+        return false;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    found->markAccessed(now);
+    sort(entries, now);
+    return save(std::move(entries));
+}
+
 QVariantList SearchHistory::matching(const QString &query) const
 {
     return matchingWithNavigation(query, nullptr);
+}
+
+QVariantList SearchHistory::combinedHistory(SearchHistory *navigation) const
+{
+    return filteredHistory(navigation, {});
+}
+
+QVariantList SearchHistory::filteredHistory(SearchHistory *navigation, const QString &query) const
+{
+    struct Row {
+        const Entry *entry;
+        int index;
+        bool navigation;
+    };
+    QList<Row> rows;
+    const QString needle = query.trimmed();
+    const auto append = [&rows, &needle](const SearchHistory *source, bool isNavigation) {
+        if (!source || !source->m_enabled)
+            return;
+        for (int i = 0; i < source->m_entries.size(); ++i) {
+            const auto &entry = source->m_entries.at(i);
+            const auto description = historyDescription(
+                entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location);
+            if (needle.isEmpty() || entry.title.contains(needle, Qt::CaseInsensitive)
+                || entry.detail.contains(needle, Qt::CaseInsensitive)
+                || entry.backupMetadata.value(QStringLiteral("typeName")).toString()
+                       .contains(needle, Qt::CaseInsensitive)
+                || description.typeName.contains(needle, Qt::CaseInsensitive))
+                rows.append({&entry, i, isNavigation});
+        }
+    };
+    append(this, false);
+    if (navigation && navigation != this && navigation->m_source == Source::Navigation)
+        append(navigation, true);
+    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+        return a.entry->lastAccessed > b.entry->lastAccessed;
+    });
+    QVariantList result;
+    const QDate today = QDate::currentDate();
+    for (const auto &row : std::as_const(rows)) {
+        const auto &entry = *row.entry;
+        const QDate date = QDateTime::fromMSecsSinceEpoch(entry.lastAccessed).date();
+        const qint64 days = date.daysTo(today);
+        const QString section = days == 0 ? tr("Today")
+            : days == 1 ? tr("Yesterday")
+            : days >= 2 && days <= 7 ? tr("Last week")
+            : QLocale().toString(date, QStringLiteral("MMMM yyyy"));
+        result.append(QVariantMap{{QStringLiteral("placeTitle"), entry.title},
+                                  {QStringLiteral("placeDetail"), entry.detail},
+                                  {QStringLiteral("placeLocation"), entry.location},
+                                  {QStringLiteral("canEnterAddress"), false},
+                                  {QStringLiteral("historyRequiresSource"), requiresSource(entry.backupMetadata)},
+                                  {QStringLiteral("historyTrackFile"), trackFile(entry.backupMetadata)},
+                                  {QStringLiteral("historyNavigation"), row.navigation},
+                                  {QStringLiteral("historyEntryToken"), entry.token},
+                                  {QStringLiteral("historySection"), section},
+                                  {QStringLiteral("historySourceRow"), row.index}});
+    }
+    return result;
 }
 
 QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchHistory *navigation) const
@@ -251,17 +334,27 @@ QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchH
     const QRegularExpression matcher(QStringLiteral("(?:^|[^\\p{L}\\p{N}])")
         + QRegularExpression::escape(words.first()),
         QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
-    QList<Entry> entries;
-    if (m_enabled)
-        entries = m_entries;
+    struct Match { Entry entry; bool navigation; };
+    QList<Match> entries;
+    if (m_enabled) {
+        for (const auto &entry : m_entries)
+            entries.append({entry, false});
+    }
     if (navigation && navigation != this && navigation->m_source == Source::Navigation && navigation->m_enabled)
-        entries.append(navigation->m_entries);
-    sort(entries, QDateTime::currentMSecsSinceEpoch());
-    for (const auto &entry : std::as_const(entries)) {
-        if (matcher.match(entry.title).hasMatch()) {
+        for (const auto &entry : navigation->m_entries)
+            entries.append({entry, true});
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    std::stable_sort(entries.begin(), entries.end(), [now](const Match &a, const Match &b) {
+        return a.entry.rank(now) > b.entry.rank(now);
+    });
+    for (const auto &match : std::as_const(entries)) {
+        const auto &entry = match.entry;
+        if (query.size() <= 1 || matcher.match(entry.title).hasMatch()) {
             matches.append(QVariantMap{{QStringLiteral("title"), entry.title},
                                        {QStringLiteral("detail"), entry.detail},
                                        {QStringLiteral("location"), entry.location},
+                                       {QStringLiteral("historyNavigation"), match.navigation},
+                                       {QStringLiteral("historyEntryToken"), entry.token},
                                        {QStringLiteral("requiresSource"), requiresSource(entry.backupMetadata)},
                                        {QStringLiteral("trackFile"), trackFile(entry.backupMetadata)}});
         }

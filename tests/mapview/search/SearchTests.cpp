@@ -1462,6 +1462,8 @@ void MapViewTest::storesSearchHistory()
         const auto titleRole = history.roleNames().key("placeTitle");
         QCOMPARE(history.data(history.index(0), titleRole).toString(), QStringLiteral("First"));
         QCOMPARE(history.matching(QStringLiteral("fir")).size(), 1);
+        QCOMPARE(history.matching(QStringLiteral("z")).size(), 2);
+        QVERIFY(history.matching(QStringLiteral("zz")).isEmpty());
         QCOMPARE(history.matching(QStringLiteral("FIR")).constFirst().toMap().value(QStringLiteral("location")).toPointF(), first);
         QVERIFY(history.matching(QStringLiteral("irs")).isEmpty());
         QVERIFY(history.matching(QStringLiteral(" ")).isEmpty());
@@ -1493,11 +1495,83 @@ void MapViewTest::storesSearchHistory()
     SearchHistory navigation(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
     QVERIFY(navigation.record(QStringLiteral("Second destination"), {}, first));
     QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigation).size(), 2);
+    auto combined = withSettings.combinedHistory(&navigation);
+    QCOMPARE(combined.size(), 2);
+    const auto navigationRow = std::find_if(combined.cbegin(), combined.cend(), [](const QVariant &row) {
+        return row.toMap().value(QStringLiteral("historyNavigation")).toBool();
+    });
+    QVERIFY(navigationRow != combined.cend());
+    QCOMPARE(navigationRow->toMap().value(QStringLiteral("historySourceRow")).toInt(), 0);
+    QCOMPARE(navigationRow->toMap().value(QStringLiteral("placeTitle")).toString(), QStringLiteral("Second destination"));
+    QVERIFY(navigation.record(QStringLiteral("Second"), {}, second));
+    combined = withSettings.combinedHistory(&navigation);
+    QCOMPARE(combined.size(), 3);
+    const auto sourceMatches = withSettings.matchingWithNavigation(QStringLiteral("second"), &navigation);
+    const auto navMatch = std::find_if(sourceMatches.cbegin(), sourceMatches.cend(), [](const QVariant &row) {
+        return row.toMap().value(QStringLiteral("historyNavigation")).toBool()
+            && row.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Second");
+    });
+    QVERIFY(navMatch != sourceMatches.cend());
+    const QString navToken = navMatch->toMap().value(QStringLiteral("historyEntryToken")).toString();
+    QVERIFY(!navToken.isEmpty());
+    const auto searchBeforeAccess = withSettings.backupEntries();
+    const auto navBeforeAccess = navigation.backupEntries();
+    QVERIFY(!withSettings.accessEntry(navToken));
+    QCOMPARE(withSettings.backupEntries(), searchBeforeAccess);
+    QVERIFY(navigation.accessEntry(navToken));
+    QCOMPARE(withSettings.backupEntries(), searchBeforeAccess);
+    QVERIFY(navigation.backupEntries() != navBeforeAccess);
+    SearchHistory navigationAfterAccess(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
+    QCOMPARE(navigationAfterAccess.backupEntries(), navigation.backupEntries());
+    combined = withSettings.combinedHistory(&navigation);
+    int sameNameCount = 0;
+    for (const auto &row : std::as_const(combined)) {
+        const auto entry = row.toMap();
+        if (entry.value(QStringLiteral("placeTitle")).toString() == QStringLiteral("Second")) {
+            ++sameNameCount;
+            auto *source = entry.value(QStringLiteral("historyNavigation")).toBool() ? &navigation : &withSettings;
+            const auto sourceIndex = source->index(entry.value(QStringLiteral("historySourceRow")).toInt());
+            QCOMPARE(source->data(sourceIndex, source->roleNames().key("placeTitle")).toString(),
+                     QStringLiteral("Second"));
+        }
+    }
+    QCOMPARE(sameNameCount, 2);
+    const auto duplicate = std::find_if(combined.cbegin(), combined.cend(), [](const QVariant &row) {
+        const auto item = row.toMap();
+        return item.value(QStringLiteral("historyNavigation")).toBool()
+            && item.value(QStringLiteral("placeTitle")).toString() == QStringLiteral("Second");
+    });
+    QVERIFY(duplicate != combined.cend());
+    QVERIFY(navigation.remove(duplicate->toMap().value(QStringLiteral("historySourceRow")).toInt()));
+    QCOMPARE(withSettings.count(), 1);
+    SearchHistory navigationAfterRemoval(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
+    QCOMPARE(navigationAfterRemoval.count(), 1);
+    // Each store saves separately. A failed navigation write must not remove
+    // that entry or alter the already committed search-store deletion.
+    QVERIFY(QFile::rename(navigationPath, navigationPath + QStringLiteral(".blocked")));
+    QVERIFY(QDir().mkdir(navigationPath));
+    QVERIFY(withSettings.removeSelected({0}));
+    QVERIFY(!navigation.removeSelected({0}));
+    QCOMPARE(withSettings.count(), 0);
+    QCOMPARE(navigation.count(), 1);
+    QVERIFY(!navigation.error().isEmpty());
+    SearchHistory searchAfterRemoval(path, &settings);
+    QCOMPARE(searchAfterRemoval.count(), 0);
+    QVERIFY(QDir().rmdir(navigationPath));
+    QVERIFY(QFile::rename(navigationPath + QStringLiteral(".blocked"), navigationPath));
+    QVERIFY(navigation.removeSelected({0}));
+    QVERIFY(navigation.error().isEmpty());
+    SearchHistory navigationAfterRetry(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
+    QCOMPARE(navigationAfterRetry.count(), 0);
+    QVERIFY(navigation.record(QStringLiteral("Second destination"), {}, first));
+    QVERIFY(withSettings.record(QStringLiteral("Second"), QStringLiteral("Coordinates"), second));
     withSettings.setEnabled(false);
     QVERIFY(withSettings.matching(QStringLiteral("second")).isEmpty());
     QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigation).size(), 1);
+    QCOMPARE(withSettings.combinedHistory(&navigation).size(), 1);
     navigation.setEnabled(false);
     QVERIFY(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigation).isEmpty());
+    QVERIFY(withSettings.combinedHistory(&navigation).isEmpty());
     SearchHistory navigationRestored(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
     QVERIFY(!navigationRestored.enabled());
     QCOMPARE(navigationRestored.count(), 1);
@@ -1526,6 +1600,76 @@ void MapViewTest::storesSearchHistory()
     SearchHistory afterClear(path, &settings);
     QCOMPARE(afterClear.count(), 0);
     QVERIFY(!afterClear.enabled());
+
+    SearchHistory recentSearch(directory.filePath(QStringLiteral("recent-search.json")));
+    SearchHistory recentNavigation(directory.filePath(QStringLiteral("recent-navigation.json")), nullptr, nullptr,
+                                   SearchHistory::Source::Navigation);
+    const QJsonObject older{{"latitude", 51.0}, {"longitude", 13.0},
+                            {"pointDescription", "location#Older"},
+                            {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
+    const QJsonObject newer{{"latitude", 51.0}, {"longitude", 13.0},
+                            {"pointDescription", "location#Newer"},
+                            {"lastAccessedTime", qint64(1700000001000)}, {"source", "NAVIGATION"}};
+    QVERIFY(recentSearch.importBackup(QJsonArray{older}));
+    QVERIFY(recentNavigation.importBackup(QJsonArray{newer}));
+    const auto ordered = recentSearch.combinedHistory(&recentNavigation);
+    QCOMPARE(ordered.size(), 2);
+    QCOMPARE(ordered.at(0).toMap().value(QStringLiteral("placeTitle")).toString(), QStringLiteral("Newer"));
+    QCOMPARE(ordered.at(1).toMap().value(QStringLiteral("placeTitle")).toString(), QStringLiteral("Older"));
+    // The History tab is chronological, while query suggestions use Android's
+    // frequency-sensitive rank across both sources.
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QJsonObject frequent{{"latitude", 51.0}, {"longitude", 13.0},
+                         {"pointDescription", "location#Shared frequent"},
+                         {"lastAccessedTime", now - 60'000}, {"source", "SEARCH"},
+                         {"intervals", "5,60,1440,7200,14400,43200"},
+                         {"intervalValues", "10000,10000,10000,10000,10000,10000"}};
+    QJsonObject recent{{"latitude", 51.0}, {"longitude", 14.0},
+                       {"pointDescription", "location#Shared recent"},
+                       {"lastAccessedTime", now - 30'000}, {"source", "NAVIGATION"}};
+    QVERIFY(recentSearch.importBackup(QJsonArray{frequent}));
+    QVERIFY(recentNavigation.importBackup(QJsonArray{recent}));
+    const auto chronological = recentSearch.combinedHistory(&recentNavigation);
+    QCOMPARE(chronological.at(0).toMap().value(QStringLiteral("placeTitle")).toString(),
+             QStringLiteral("Shared recent"));
+    const auto ranked = recentSearch.matchingWithNavigation(QStringLiteral("shared"), &recentNavigation);
+    QCOMPARE(ranked.size(), 2);
+    QCOMPARE(ranked.at(0).toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Shared frequent"));
+    QCOMPARE(ranked.at(1).toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Shared recent"));
+    const auto filtered = recentSearch.filteredHistory(&recentNavigation, QStringLiteral("  HaReD Fr  "));
+    QCOMPARE(filtered.size(), 1);
+    QCOMPARE(filtered.first().toMap().value(QStringLiteral("placeTitle")).toString(),
+             QStringLiteral("Shared frequent"));
+    QVERIFY(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("not present")).isEmpty());
+    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("  ")).size(), 4);
+    QCOMPARE(filtered.first().toMap().value(QStringLiteral("historySection")).toString(),
+             QDateTime::fromMSecsSinceEpoch(now - 60'000).date() == QDate::currentDate()
+                 ? SearchHistory::tr("Today") : SearchHistory::tr("Yesterday"));
+    QJsonObject typed{{"latitude", 51.0}, {"longitude", 15.0},
+                      {"pointDescription", "poi.Coffee shop#Espresso"},
+                      {"address", "Market square"},
+                      {"lastAccessedTime", now}, {"source", "SEARCH"}};
+    QVERIFY(recentSearch.importBackup(QJsonArray{typed}));
+    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("FEE SHOP")).size(), 1);
+    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("ket squ")).size(), 1);
+    QJsonObject storedType{{"latitude", 51.0}, {"longitude", 17.0},
+                           {"pointDescription", "location#Example"},
+                           {"typeName", "Historic landmark"},
+                           {"lastAccessedTime", now}, {"source", "SEARCH"}};
+    QVERIFY(recentSearch.importBackup(QJsonArray{storedType}));
+    QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("TORIC LAND")).size(), 1);
+    QJsonObject filter{{"latitude", 51.0}, {"longitude", 16.0},
+                       {"pointDescription", "custom_poi_filter#Cafes"},
+                       {"lastAccessedTime", now}, {"source", "SEARCH"}};
+    QVERIFY(recentSearch.importBackup(QJsonArray{filter}));
+    const auto filterRows = recentSearch.filteredHistory(&recentNavigation, QStringLiteral("cafes"));
+    QCOMPARE(filterRows.size(), 1);
+    QVERIFY(filterRows.first().toMap().value(QStringLiteral("historyRequiresSource")).toBool());
+    const auto filterMatches = recentSearch.matchingWithNavigation(QStringLiteral("cafes"), &recentNavigation);
+    QCOMPARE(filterMatches.size(), 1);
+    QVERIFY(filterMatches.first().toMap().value(QStringLiteral("requiresSource")).toBool());
 
     SearchHistory batch(directory.filePath(QStringLiteral("batch.json")));
     QVERIFY(batch.record(QStringLiteral("A"), {}, first));
@@ -1643,6 +1787,16 @@ void MapViewTest::reopensSearchHistoryWithTouch()
         waitForLayers(window);
     };
     openSearch();
+    tap(QStringLiteral("searchHistoryTab"));
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
+    history.setEnabled(false);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    history.setEnabled(true);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
+    QVERIFY(navigation.clear());
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    QVERIFY(navigation.record(QStringLiteral("NavigationOnly"), {}, {13, 51}));
+    tap(QStringLiteral("searchHistoryTab"));
     map->search()->setQuery(QStringLiteral("NavigationOnly"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
     navigation.setEnabled(false);
@@ -1696,6 +1850,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     saveScreenshot(window, QStringLiteral("phone-stale-favorite-history.png"));
     QCOMPARE(history.count(), 3);
     QVERIFY(history.clear());
+    QVERIFY(navigation.clear());
     waitForLayers(window);
     openSearch();
     map->search()->setQuery(QStringLiteral("56.95, 24.1"));
@@ -1734,9 +1889,19 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     tap(QStringLiteral("searchHistoryTab"));
     QVERIFY(history.record(QStringLiteral("A second place"), {}, {24.2, 56.9}));
     QCOMPARE(history.rowCount(), 2);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("removeSearchHistoryEntry")));
+    auto *remove = sceneItem(window->contentItem(), QStringLiteral("removeSearchHistoryEntry"));
+    QVERIFY(remove->isVisible());
+    const QPoint removeCenter = sceneCenter(remove);
+    qInfo() << "history remove target" << remove->size() << removeCenter
+            << "window size" << window->size();
+    QVERIFY(QRect(QPoint(0, 0), window->size()).contains(removeCenter));
+    saveScreenshot(window, QStringLiteral("phone-search-history-before-remove.png"));
     tap(QStringLiteral("removeSearchHistoryEntry"));
     QTRY_COMPARE(history.rowCount(), 1);
+    SearchHistory reloaded(directory.filePath(QStringLiteral("search-history.json")));
+    QCOMPARE(reloaded.rowCount(), 1);
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
@@ -1747,7 +1912,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     tap(QStringLiteral("closeSearchHistorySettings"));
     QTRY_VERIFY(item("searchPlaceholder") && item("searchPlaceholder")->isVisible());
     QTRY_COMPARE(item("searchResults")->property("count").toInt(), 0);
-    QCOMPARE(item("searchPlaceholder")->property("text").toString(), QStringLiteral("Search history is disabled"));
+    QCOMPARE(item("searchPlaceholder")->property("text").toString(), QStringLiteral("No history"));
     QVERIFY(history.record(QStringLiteral("Ignored"), {}, {0, 0}));
     QCOMPARE(history.count(), 1);
     tap(QStringLiteral("openSearchHistorySettings"));
