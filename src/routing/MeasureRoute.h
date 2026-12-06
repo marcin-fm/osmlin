@@ -14,17 +14,23 @@
 
 namespace OsmAnd { class GpxDocument; }
 class MapView;
+class ApplicationProfiles;
+class PluginPackages;
 
 class MeasureRoute : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     Q_MOC_INCLUDE("map/MapView.h")
+    Q_MOC_INCLUDE("settings/ApplicationProfiles.h")
+    Q_MOC_INCLUDE("plugins/PluginPackages.h")
     Q_PROPERTY(QVariantList points READ points NOTIFY changed)
     Q_PROPERTY(QVariantList paths READ paths NOTIFY changed)
     Q_PROPERTY(MapView *mapView READ mapView WRITE setMapView)
     Q_PROPERTY(QString routingProfile READ routingProfile NOTIFY changed)
-    Q_PROPERTY(QVariantList routingProfiles READ routingProfiles CONSTANT FINAL)
+    Q_PROPERTY(QVariantList routingProfiles READ routingProfiles NOTIFY routingProfilesChanged FINAL)
+    Q_PROPERTY(ApplicationProfiles *applicationProfiles READ applicationProfiles WRITE setApplicationProfiles NOTIFY routingProfilesChanged FINAL)
+    Q_PROPERTY(PluginPackages *pluginPackages READ pluginPackages WRITE setPluginPackages NOTIFY routingProfilesChanged FINAL)
     Q_PROPERTY(bool calculating READ calculating NOTIFY changed)
     Q_PROPERTY(double routingProgress READ routingProgress NOTIFY changed)
     Q_PROPERTY(QString routingError READ routingError NOTIFY changed)
@@ -55,7 +61,11 @@ public:
     void setMapView(MapView *map);
     void setRoutingMaps(const QList<QUrl> &maps);
     QString routingProfile() const { return m_state.profile; }
-    QVariantList routingProfiles() const { return RouteProvider::profiles(); }
+    QVariantList routingProfiles() const;
+    ApplicationProfiles *applicationProfiles() const;
+    void setApplicationProfiles(ApplicationProfiles *profiles);
+    PluginPackages *pluginPackages() const;
+    void setPluginPackages(PluginPackages *plugins);
     bool calculating() const { return m_calculating; }
     double routingProgress() const;
     QString routingError() const { return m_routingError; }
@@ -97,6 +107,7 @@ public:
 
 signals:
     void changed();
+    void routingProfilesChanged();
 
 private:
     struct SourcePoint;
@@ -159,6 +170,10 @@ private:
     QList<State> m_undo;
     QList<State> m_redo;
     QPointer<MapView> m_map;
+    QPointer<ApplicationProfiles> m_profiles;
+    QPointer<PluginPackages> m_plugins;
+    QString resolveProfile(const QString &profile) const;
+    void profileSourcesChanged();
     QList<QUrl> m_maps;
     QHash<Leg, RouteProvider::Route> m_routes;
     QFutureWatcher<Calculation> m_worker;
@@ -177,6 +192,7 @@ private:
     std::shared_ptr<RouteProvider::ApproximationProgress> m_approximationProgress;
     QList<RouteProvider::Route> m_preview;
     QString m_previewProfile;
+    quint64 m_previewRouterGeneration = 0;
     QString m_approximationError;
     bool m_approximating = false;
     int m_approximationRevision = 0;

@@ -582,10 +582,25 @@ QString ApplicationProfiles::routingProfile() const
 {
     const auto custom = customProfile(m_active);
     const auto router = RouteProvider::pluginRouterId(custom.value("pluginId").toString(),
-                                                     custom.value("pluginRoutingProfile").toString());
+                                                       custom.value("pluginRoutingProfile").toString());
     if (!router.isEmpty())
         return router;
     return custom.isEmpty() ? m_active : custom.value("routingProfile").toString();
+}
+
+QString ApplicationProfiles::routingProfileFor(const QString &id) const
+{
+    const auto custom = customProfile(id);
+    if (custom.isEmpty())
+        return builtInProfile(id) ? id : QString();
+    if (!custom.value("pluginEnabled", true).toBool())
+        return {};
+    if (!custom.value("pluginId").toString().isEmpty()) {
+        const auto router = RouteProvider::pluginRouterId(custom.value("pluginId").toString(),
+                                                          custom.value("pluginRoutingProfile").toString());
+        return router;
+    }
+    return custom.value("routingProfile").toString();
 }
 
 QString ApplicationProfiles::availableOrDefault(const QString &id) const

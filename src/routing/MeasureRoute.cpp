@@ -2,6 +2,8 @@
 
 #include "MeasureRoute.h"
 #include "map/MapView.h"
+#include "plugins/PluginPackages.h"
+#include "settings/ApplicationProfiles.h"
 
 #include <OsmAndCore/GpxDocument.h>
 #include <QGeoCoordinate>
@@ -16,11 +18,6 @@ using Gpx = OsmAnd::GpxDocument;
 QGeoCoordinate coordinate(const QPointF &point)
 {
     return QGeoCoordinate(point.y(), point.x());
-}
-
-bool supportedProfile(const QString &profile)
-{
-    return profile.isEmpty() || RouteProvider::usesOfflineRouter(profile);
 }
 
 void copyExtensions(const OsmAnd::GpxExtensions &source, OsmAnd::GpxExtensions &target)
@@ -90,12 +87,73 @@ MeasureRoute::MeasureRoute(QObject *parent)
         const auto result = m_approximationWorker.result();
         m_approximating = false;
         m_approximationTimer.stop();
-        if (result.revision == m_approximationRevision) {
+        if (result.revision == m_approximationRevision
+            && m_previewRouterGeneration == RouteProvider::pluginRouterGeneration()) {
             m_preview = result.segments;
             m_approximationError = result.error;
         }
         emit changed();
     });
+}
+
+ApplicationProfiles *MeasureRoute::applicationProfiles() const { return m_profiles; }
+PluginPackages *MeasureRoute::pluginPackages() const { return m_plugins; }
+
+void MeasureRoute::setApplicationProfiles(ApplicationProfiles *profiles)
+{
+    if (m_profiles == profiles)
+        return;
+    if (m_profiles)
+        disconnect(m_profiles, nullptr, this, nullptr);
+    m_profiles = profiles;
+    if (m_profiles)
+        connect(m_profiles, &ApplicationProfiles::availabilityChanged, this, &MeasureRoute::profileSourcesChanged);
+    profileSourcesChanged();
+}
+
+void MeasureRoute::setPluginPackages(PluginPackages *plugins)
+{
+    if (m_plugins == plugins)
+        return;
+    if (m_plugins)
+        disconnect(m_plugins, nullptr, this, nullptr);
+    m_plugins = plugins;
+    if (m_plugins)
+        connect(m_plugins, &PluginPackages::packagesChanged, this, &MeasureRoute::profileSourcesChanged);
+    profileSourcesChanged();
+}
+
+QString MeasureRoute::resolveProfile(const QString &profile) const
+{
+    return m_profiles ? m_profiles->routingProfileFor(profile) : profile;
+}
+
+QVariantList MeasureRoute::routingProfiles() const
+{
+    if (!m_profiles)
+        return RouteProvider::profiles();
+    QVariantList result;
+    for (const auto &value : m_profiles->profiles()) {
+        const auto row = value.toMap();
+        const auto id = row.value(QStringLiteral("id")).toString();
+        const auto router = resolveProfile(id);
+        if (!row.value(QStringLiteral("available")).toBool() || id == QLatin1String("default")
+            || router == QLatin1String("public_transport") || !RouteProvider::usesOfflineRouter(router))
+            continue;
+        result.append(QVariantMap{{QStringLiteral("id"), id},
+                                  {QStringLiteral("name"), row.value(QStringLiteral("label"))},
+                                  {QStringLiteral("offlineRouter"), true}});
+    }
+    return result;
+}
+
+void MeasureRoute::profileSourcesChanged()
+{
+    cancelApproximation();
+    invalidateRoutes();
+    scheduleRoutes();
+    emit routingProfilesChanged();
+    emit changed();
 }
 
 MeasureRoute::~MeasureRoute()
@@ -346,15 +404,22 @@ void MeasureRoute::scheduleRoutes()
     }
     if (m_workerRunning)
         return;
+    const auto router = resolveProfile(missing->profile);
+    if (!RouteProvider::usesOfflineRouter(router)) {
+        m_calculating = false;
+        m_routingTimer.stop();
+        m_routingError = tr("The selected routing profile is unavailable.");
+        return;
+    }
     const auto options = m_map ? m_map->routePlanner()->optionsForProfile(missing->profile)
                                : RouteProvider::Options();
     m_workerRunning = true;
     m_routingControl = std::make_shared<RouteProvider::ApproximationProgress>();
     m_routingTimer.start();
-    m_worker.setFuture(QtConcurrent::run([leg = *missing, options,
+    m_worker.setFuture(QtConcurrent::run([leg = *missing, router, options,
                                           maps = m_maps, revision = m_revision, control = m_routingControl] {
         return Calculation{revision, leg,
-            RouteProvider::snapMeasurementLeg(maps, leg.start, leg.end, leg.profile, options, control)};
+            RouteProvider::snapMeasurementLeg(maps, leg.start, leg.end, router, options, control)};
     }));
 }
 
@@ -462,7 +527,7 @@ bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int ro
             const auto profile = routed ? waypoint->getValues().value(QStringLiteral("profile")).toString()
                                         : QString();
             next.points.append({point, first, std::make_shared<SourcePoint>(SourcePoint{waypoint.shared_ptr(), segment}),
-                                supportedProfile(profile) ? profile : QString()});
+                                 profile});
             first = false;
         }
     };
@@ -943,7 +1008,8 @@ bool MeasureRoute::reverse()
 
 bool MeasureRoute::setRoutingProfile(const QString &profile, ProfileScope scope)
 {
-    if (!supportedProfile(profile) || scope < NewPoints || scope > OutgoingLeg)
+    if ((!profile.isEmpty() && !RouteProvider::usesOfflineRouter(resolveProfile(profile)))
+        || scope < NewPoints || scope > OutgoingLeg)
         return false;
     if ((scope == BeforePoint || scope == AfterPoint) && !contains(m_state.selected))
         return false;
@@ -1066,7 +1132,8 @@ void MeasureRoute::commit(State next)
 
 bool MeasureRoute::previewApproximation(const QString &profile, double distance)
 {
-    if (m_approximating || profile.isEmpty() || !supportedProfile(profile)
+    const auto router = resolveProfile(profile);
+    if (m_approximating || profile.isEmpty() || !RouteProvider::usesOfflineRouter(router)
         || m_state.points.size() < 2)
         return false;
     QList<QList<QPointF>> paths;
@@ -1086,12 +1153,13 @@ bool MeasureRoute::previewApproximation(const QString &profile, double distance)
     m_preview.clear();
     m_approximationError.clear();
     m_previewProfile = profile;
+    m_previewRouterGeneration = RouteProvider::pluginRouterGeneration();
     m_approximating = true;
     m_approximationProgress = std::make_shared<RouteProvider::ApproximationProgress>();
     m_approximationTimer.start();
     const int revision = ++m_approximationRevision;
     const auto options = m_map ? m_map->routePlanner()->optionsForProfile(profile) : RouteProvider::Options();
-    m_approximationWorker.setFuture(QtConcurrent::run([paths, maps = m_maps, profile, distance, options, revision, progress = m_approximationProgress] {
+    m_approximationWorker.setFuture(QtConcurrent::run([paths, maps = m_maps, router, distance, options, revision, progress = m_approximationProgress] {
         ApproximationResult result;
         result.revision = revision;
         QString unmatchedError;
@@ -1107,7 +1175,7 @@ bool MeasureRoute::previewApproximation(const QString &profile, double distance)
                 result.segments.append(RouteProvider::Route{});
                 continue;
             }
-            auto route = RouteProvider::approximateTrack(maps, path, profile, distance, options, progress);
+            auto route = RouteProvider::approximateTrack(maps, path, router, distance, options, progress);
             if (route.approximationUnmatched) {
                 unmatchedError = route.error;
                 result.segments.append(RouteProvider::Route{});
@@ -1144,7 +1212,9 @@ void MeasureRoute::cancelApproximation()
 
 bool MeasureRoute::applyApproximation()
 {
-    if (m_approximating || m_preview.isEmpty())
+    if (m_approximating || m_preview.isEmpty()
+        || m_previewRouterGeneration != RouteProvider::pluginRouterGeneration()
+        || !RouteProvider::usesOfflineRouter(resolveProfile(m_previewProfile)))
         return false;
     m_undo.append(m_state);
     m_redo.clear();

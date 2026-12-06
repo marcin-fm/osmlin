@@ -49,6 +49,7 @@ public:
     QVariantList profileIcons() const;
     QString active() const { return m_active; }
     QString routingProfile() const;
+    QString routingProfileFor(const QString &id) const;
     QString startup() const { return m_startup; }
     bool rememberLast() const { return m_rememberLast; }
     int myPlacesTab() const;

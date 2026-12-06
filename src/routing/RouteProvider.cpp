@@ -518,6 +518,7 @@ struct PluginRouter {
 };
 
 QMap<QString, QMap<QString, PluginRouter>> pluginRouters;
+quint64 pluginGeneration = 0;
 const auto pluginRouterPrefix = QStringLiteral("plugin:");
 
 std::optional<PluginRouter> findPluginRouter(const QString &id)
@@ -1127,10 +1128,17 @@ void RouteProvider::setPluginRouters(const QString &owner, const QMap<QString, Q
 {
     auto routers = readPluginRouters(files);
     const QMutexLocker lock(&pluginRoutersMutex);
+    ++pluginGeneration;
     if (routers.isEmpty())
         pluginRouters.remove(owner);
     else
         pluginRouters.insert(owner, std::move(routers));
+}
+
+quint64 RouteProvider::pluginRouterGeneration()
+{
+    const QMutexLocker lock(&pluginRoutersMutex);
+    return pluginGeneration;
 }
 
 QString RouteProvider::pluginRouterId(const QString &owner, const QString &reference)
