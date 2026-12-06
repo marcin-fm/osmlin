@@ -88,6 +88,8 @@ public:
     Q_INVOKABLE bool addBefore(int index, const QPointF &point);
     Q_INVOKABLE bool addAfter(int index, const QPointF &point);
     Q_INVOKABLE bool movePoint(int index, const QPointF &point);
+    Q_INVOKABLE bool canReorderPoint(int from, int to) const;
+    Q_INVOKABLE bool reorderPoint(int from, int to);
     Q_INVOKABLE bool removePoint(int index);
     Q_INVOKABLE bool canEditPoint(int index, PointOperation operation) const;
     Q_INVOKABLE bool editPoint(int index, PointOperation operation);
@@ -126,6 +128,8 @@ private:
         int selected = -1;
         QString profile;
         bool startingSegment = false;
+        // A gap travels with its preceding point, even when it is last.
+        bool trailingGap = false;
         QList<RouteProvider::Route> matchedSegments;
         QList<std::shared_ptr<const SavedSegment>> savedSegments;
         bool skipApproximationWarning = false;

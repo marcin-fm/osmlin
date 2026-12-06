@@ -394,6 +394,20 @@ QQC.Pane {
                 currentIndex: panel.editor.selectedIndex
                 onActivated: panel.editor.selectedIndex = currentIndex
             }
+            RowLayout {
+                QQC.Button {
+                    objectName: "measurementMovePointUp"
+                    text: qsTr("Move earlier")
+                    enabled: panel.editor.canReorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex - 1)
+                    onClicked: panel.editor.reorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex - 1)
+                }
+                QQC.Button {
+                    objectName: "measurementMovePointDown"
+                    text: qsTr("Move later")
+                    enabled: panel.editor.canReorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex + 1)
+                    onClicked: panel.editor.reorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex + 1)
+                }
+            }
             Repeater {
                 model: [
                     { mode: "move", label: qsTr("Move") },
