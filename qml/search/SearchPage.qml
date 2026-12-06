@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
     required property MapSearch search
     property ApplicationProfiles profiles
     property SearchHistory history
+    property SearchHistory navigationHistory
     property Tracks tracks
     readonly property bool choosingCategory: tabs.currentIndex === 1
         && !search.category.length && !search.favoriteScope.length && !search.query.trim().length
@@ -30,7 +31,8 @@ Kirigami.ScrollablePage {
     readonly property var matchingHistory: {
         const revision = historyRevision
         return history && tabs.currentIndex !== 1 && search.addressMode === MapSearch.Everywhere
-            && !search.favoriteScope.length && search.query.trim().length ? history.matching(search.query) : []
+            && !search.favoriteScope.length && search.query.trim().length
+            ? history.matchingWithNavigation(search.query, navigationHistory) : []
     }
     signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite)
     signal closeRequested
@@ -66,6 +68,12 @@ Kirigami.ScrollablePage {
             page.selectingHistory = false
             page.selectedHistoryRows = []
         }
+        function onEnabledChanged() { page.historyRevision++ }
+    }
+
+    Connections {
+        target: page.navigationHistory
+        function onModelReset() { page.historyRevision++ }
         function onEnabledChanged() { page.historyRevision++ }
     }
 

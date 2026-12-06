@@ -1489,8 +1489,26 @@ void MapViewTest::storesSearchHistory()
     QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
     SearchHistory withSettings(path, &settings);
     QVERIFY(withSettings.enabled());
+    const auto navigationPath = directory.filePath(QStringLiteral("navigation.json"));
+    SearchHistory navigation(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
+    QVERIFY(navigation.record(QStringLiteral("Second destination"), {}, first));
+    QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigation).size(), 2);
     withSettings.setEnabled(false);
     QVERIFY(withSettings.matching(QStringLiteral("second")).isEmpty());
+    QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigation).size(), 1);
+    navigation.setEnabled(false);
+    QVERIFY(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigation).isEmpty());
+    SearchHistory navigationRestored(navigationPath, &settings, nullptr, SearchHistory::Source::Navigation);
+    QVERIFY(!navigationRestored.enabled());
+    QCOMPARE(navigationRestored.count(), 1);
+    navigationRestored.setEnabled(true);
+    QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigationRestored).size(), 1);
+    QVERIFY(QFile::rename(navigationPath, navigationPath + QStringLiteral(".saved")));
+    QVERIFY(QDir().mkdir(navigationPath));
+    QVERIFY(!navigationRestored.record(QStringLiteral("Second failed"), {}, second));
+    QCOMPARE(withSettings.matchingWithNavigation(QStringLiteral("second"), &navigationRestored).size(), 1);
+    QVERIFY(QDir().rmdir(navigationPath));
+    QVERIFY(QFile::rename(navigationPath + QStringLiteral(".saved"), navigationPath));
     QVERIFY(withSettings.record(QStringLiteral("Ignored"), {}, first));
     QCOMPARE(withSettings.count(), 1);
     SearchHistory disabled(path, &settings);
@@ -1580,6 +1598,9 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     SearchHistory history(directory.filePath(QStringLiteral("search-history.json")));
+    SearchHistory navigation(directory.filePath(QStringLiteral("navigation-history.json")), nullptr, nullptr,
+                             SearchHistory::Source::Navigation);
+    QVERIFY(navigation.record(QStringLiteral("NavigationOnly"), {}, {13, 51}));
     QFile trackFile(directory.filePath(QStringLiteral("Deleted.gpx")));
     QVERIFY(trackFile.open(QIODevice::WriteOnly));
     QVERIFY(trackFile.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Test</name><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
@@ -1589,6 +1610,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
                                  {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+                                 {QStringLiteral("navigationHistory"), QVariant::fromValue(&navigation)},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -1621,6 +1643,12 @@ void MapViewTest::reopensSearchHistoryWithTouch()
         waitForLayers(window);
     };
     openSearch();
+    map->search()->setQuery(QStringLiteral("NavigationOnly"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    navigation.setEnabled(false);
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    navigation.setEnabled(true);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
     map->search()->setQuery(QStringLiteral("Deleted"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
     tap(QStringLiteral("matchingSearchHistoryEntry"));

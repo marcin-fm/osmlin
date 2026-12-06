@@ -238,9 +238,12 @@ bool SearchHistory::record(const QString &title, const QString &detail, const QP
 
 QVariantList SearchHistory::matching(const QString &query) const
 {
+    return matchingWithNavigation(query, nullptr);
+}
+
+QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchHistory *navigation) const
+{
     QVariantList matches;
-    if (!m_enabled)
-        return matches;
     const auto words = query.simplified().split(u' ', Qt::SkipEmptyParts);
     if (words.isEmpty())
         return matches;
@@ -248,7 +251,11 @@ QVariantList SearchHistory::matching(const QString &query) const
     const QRegularExpression matcher(QStringLiteral("(?:^|[^\\p{L}\\p{N}])")
         + QRegularExpression::escape(words.first()),
         QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
-    auto entries = m_entries;
+    QList<Entry> entries;
+    if (m_enabled)
+        entries = m_entries;
+    if (navigation && navigation != this && navigation->m_source == Source::Navigation && navigation->m_enabled)
+        entries.append(navigation->m_entries);
     sort(entries, QDateTime::currentMSecsSinceEpoch());
     for (const auto &entry : std::as_const(entries)) {
         if (matcher.match(entry.title).hasMatch()) {

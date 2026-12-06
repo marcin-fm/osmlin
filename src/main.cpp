@@ -545,6 +545,7 @@ int main(int argc, char **argv)
             {QStringLiteral("placeBackup"), QVariant::fromValue(&placeBackup)},
             {QStringLiteral("markers"), QVariant::fromValue(&markers)},
             {QStringLiteral("searchHistory"), QVariant::fromValue(&searchHistory)},
+            {QStringLiteral("navigationHistory"), QVariant::fromValue(&navigationHistory)},
             {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
             {QStringLiteral("location"), QVariant::fromValue(&location)},
             {QStringLiteral("averageSpeed"), QVariant::fromValue(&averageSpeed)},
