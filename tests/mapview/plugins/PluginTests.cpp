@@ -704,6 +704,60 @@ void MapViewTest::activatesAndroidPluginProfiles()
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
     };
+    auto *measureAction = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(measureAction && QMetaObject::invokeMethod(measureAction, "trigger"));
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(measurement);
+    QVERIFY(measurement->append(QPointF(24.159547, 56.92607)));
+    QVERIFY(measurement->append(QPointF(24.164, 56.925)));
+    QVERIFY(measurement->append(QPointF(24.169659, 56.923128)));
+    const auto originalMeasurementPoints = measurement->points();
+    auto *approximate = sceneItem(window->contentItem(), QStringLiteral("approximateMeasurement"));
+    QTRY_VERIFY(approximate && approximate->isVisible() && approximate->isEnabled());
+    tap(approximate);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("measurementApproximationDialog"));
+    QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+    auto *selector = sceneItem(window->contentItem(), QStringLiteral("approximationProfile"));
+    QVERIFY(selector);
+    auto *distance = sceneItem(window->contentItem(), QStringLiteral("approximationDistance"));
+    QVERIFY(distance && distance->isVisible());
+    const auto distanceEnd = distance->mapToScene(QPointF(distance->width() - 3, distance->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, distanceEnd, window);
+    QTest::touchEvent(window, touch).release(0, distanceEnd, window);
+    QTRY_COMPARE(distance->property("value").toInt(), 100);
+    int pluginIndex = -1;
+    const auto rows = measurement->routingProfiles();
+    for (int i = 0; i < rows.size(); ++i)
+        if (rows.at(i).toMap().value(QStringLiteral("id")).toString() == profileId)
+            pluginIndex = i;
+    QVERIFY(pluginIndex >= 0);
+    tap(selector);
+    auto *popup = selector->property("popup").value<QObject *>();
+    QTRY_VERIFY(popup && popup->property("visible").toBool());
+    auto *contentItem = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(contentItem);
+    QQuickItem *pluginChoice = nullptr;
+    const auto findChoice = [&](auto &&self, QQuickItem *entry) -> void {
+        if (entry->property("index").isValid() && entry->property("index").toInt() == pluginIndex
+            && entry->isVisible() && entry->width() > 0 && entry->height() > 0)
+            pluginChoice = entry;
+        for (auto *child : entry->childItems())
+            self(self, child);
+    };
+    QTRY_VERIFY(([&] { findChoice(findChoice, contentItem); return pluginChoice != nullptr; })());
+    tap(pluginChoice);
+    QTRY_COMPARE(selector->property("currentValue").toString(), profileId);
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QVERIFY2(measurement->approximationPreview(), qPrintable(measurement->approximationError()));
+    QCOMPARE(measurement->points(), originalMeasurementPoints);
+    saveScreenshot(window, QStringLiteral("phone-measurement-plugin-profile.png"));
+    auto *cancel = sceneItem(window->contentItem(), QStringLiteral("cancelApproximation"));
+    QVERIFY(cancel && cancel->isVisible());
+    tap(cancel);
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QCOMPARE(measurement->points(), originalMeasurementPoints);
+    QVERIFY(QMetaObject::invokeMethod(window, "stopMeasurement"));
+    waitForLayers(window);
     auto *quickActions = sceneItem(window->contentItem(), QStringLiteral("quickActionsButton"));
     QTRY_VERIFY(quickActions && quickActions->isVisible() && quickActions->isEnabled());
     tap(quickActions);
