@@ -5212,9 +5212,9 @@ void MapView::copyCoordinates(const QPointF &location, const QString &formatted)
         .arg(location.y(), 0, 'f', 6).arg(location.x(), 0, 'f', 6));
 }
 
-void MapView::routeToPlace(const QPointF &location)
+void MapView::routeToPlace(const QPointF &location, const QString &name)
 {
-    m_routePlanner.beginTo(location, m_location ? m_location->fix() : QGeoPositionInfo());
+    m_routePlanner.beginTo(location, m_location ? m_location->fix() : QGeoPositionInfo(), name);
 }
 
 bool MapView::openNavigationLink(const QUrl &url)

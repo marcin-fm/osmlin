@@ -6101,7 +6101,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 dismiss()
             }
             onDirectionsToRequested: {
-                map.routeToPlace(location)
+                map.routeToPlace(location, placeName)
                 dismiss()
             }
             onRouteStopPositionRequested: (location, position) => {

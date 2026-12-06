@@ -3234,14 +3234,14 @@ void RoutePlanner::beginFrom(const QPointF &point)
     choosePoint(point);
 }
 
-void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix)
+void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix, const QString &name)
 {
     if (!QGeoCoordinate(point.y(), point.x()).isValid())
         return;
     begin();
     m_end = point;
     m_destinationSet = true;
-    emit navigationTargetSelected(point);
+    emit navigationTargetSelected(point, name);
     emit nextTargetChanged();
     if (fix.isValid()) {
         const auto coordinate = fix.coordinate();
