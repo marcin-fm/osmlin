@@ -71,7 +71,10 @@ void RoutePlaces::setSearch(MapSearch *search)
             queuePoiSearch();
         });
         connect(search, &MapSearch::collectionChanged, this, &RoutePlaces::queuePoiSearch);
-        connect(search, &QObject::destroyed, this, &RoutePlaces::queuePoiSearch);
+        connect(search, &QObject::destroyed, this, [this] {
+            emit optionsChanged();
+            queuePoiSearch();
+        });
     }
     emit optionsChanged();
     queuePoiSearch();
@@ -88,7 +91,7 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
     if (planner) {
         connect(planner, &RoutePlanner::routeChanged, this, &RoutePlaces::resetForRoute);
         connect(planner, &RoutePlanner::routeCalculationSucceeded, this, [this] {
-            m_dismissed.removeIf([](const auto &place) { return place.kind == Waypoint; });
+            m_dismissed.clear();
             m_announcementStates.clear();
             resetForRoute();
         });
@@ -126,7 +129,12 @@ void RoutePlaces::setAnnounceWaypoints(bool enabled)
     if (enabled == announceWaypoints())
         return;
     m_settings.setValue(profileKey() + QStringLiteral("announceWaypoints"), enabled);
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Waypoint; });
+    m_waypointMatches.clear();
+    if (showWaypoints() && m_planner && m_route.size() >= 2)
+        m_waypointMatches = RouteProximity::find(m_route, m_planner->trackWaypoints(), radius());
     emit optionsChanged();
+    publish();
 }
 
 bool RoutePlaces::announceFavorites() const
@@ -139,7 +147,10 @@ void RoutePlaces::setAnnounceFavorites(bool enabled)
     if (enabled == announceFavorites())
         return;
     m_settings.setValue(profileKey() + QStringLiteral("announceFavorites"), enabled);
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Favorite; });
+    rebuildFavorites();
     emit optionsChanged();
+    publish();
 }
 
 bool RoutePlaces::announcePoi() const
@@ -160,6 +171,7 @@ void RoutePlaces::setShowWaypoints(bool show)
     if (show == showWaypoints())
         return;
     m_settings.setValue(QStringLiteral("routing/showGpxWaypoints"), show);
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Waypoint; });
     emit optionsChanged();
     rebuild();
 }
@@ -169,6 +181,7 @@ void RoutePlaces::setShowFavorites(bool show)
     if (show == showFavorites())
         return;
     m_settings.setValue(profileKey() + QStringLiteral("favorites"), show);
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Favorite; });
     emit optionsChanged();
     rebuild();
 }
@@ -183,6 +196,7 @@ void RoutePlaces::setShowAlarms(bool show)
     if (show == showAlarms())
         return;
     m_settings.setValue(profileKey() + QStringLiteral("alarms"), show);
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Alarm; });
     emit optionsChanged();
     publish();
 }
@@ -198,8 +212,10 @@ void RoutePlaces::setRadius(int metres)
     if (!validRadius(metres) || metres == radius())
         return;
     m_settings.setValue(profileKey() + QStringLiteral("radius"), metres);
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Favorite; });
     emit optionsChanged();
-    rebuild();
+    rebuildFavorites();
+    publish();
 }
 
 QString RoutePlaces::poiFilter() const
@@ -228,6 +244,7 @@ void RoutePlaces::setPoiRadius(int metres)
     if (!validRadius(metres) || metres == poiRadius())
         return;
     m_settings.setValue(profileKey() + QStringLiteral("poiRadius"), metres);
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Poi; });
     emit optionsChanged();
     queuePoiSearch();
 }
@@ -266,7 +283,7 @@ void RoutePlaces::queuePoiSearch()
 void RoutePlaces::startPoiSearch()
 {
     const auto filter = poiFilter();
-    const auto query = filter.isEmpty() ? std::nullopt : m_search->poiQuery(filter);
+    const auto query = filter.isEmpty() || !m_search ? std::nullopt : m_search->poiQuery(filter);
     if (!query || !query->collection || m_route.size() < 2) {
         setPoiBusy(false);
         return;
@@ -300,10 +317,16 @@ void RoutePlaces::dismiss(int index)
 
 void RoutePlaces::rebuild()
 {
-    m_matches.clear();
     m_waypointMatches.clear();
     if (showWaypoints() && m_planner && m_route.size() >= 2)
         m_waypointMatches = RouteProximity::find(m_route, m_planner->trackWaypoints(), radius());
+    rebuildFavorites();
+    publish();
+}
+
+void RoutePlaces::rebuildFavorites()
+{
+    m_matches.clear();
     if (showFavorites() && m_route.size() >= 2) {
         QList<RouteProximity::Place> places;
         const auto locations = m_favorites.mapLocations(true);
@@ -313,7 +336,6 @@ void RoutePlaces::rebuild()
         }
         m_matches = RouteProximity::find(m_route, places, radius());
     }
-    publish();
 }
 
 void RoutePlaces::resetForRoute()

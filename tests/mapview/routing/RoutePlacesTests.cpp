@@ -8,10 +8,13 @@
 #include "routing/RoutePlaces.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProximity.h"
+#include "search/MapSearch.h"
 #include "mapview/TestSupport.h"
 
 #include <QGeoCoordinate>
 #include <OsmAndCore/GpxDocument.h>
+#include <OsmAndCore/SimpleQueryController.h>
+#include <QPromise>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -21,6 +24,84 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::handlesRoutePoiSearchLifetime()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    auto search = std::make_unique<MapSearch>();
+    places.setSearch(search.get());
+    places.setPoiFilter(QStringLiteral("sustenance"));
+    QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
+    QSignalSpy changed(&places, &RoutePlaces::optionsChanged);
+    search.reset();
+    QCOMPARE(changed.size(), 1);
+    QVERIFY(places.poiFilter().isEmpty());
+    QVERIFY(!places.poiBusy());
+    QVERIFY(places.places().isEmpty());
+    auto replacement = std::make_unique<MapSearch>();
+    places.setSearch(replacement.get());
+    QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
+    auto oldSearch = std::move(replacement);
+    auto currentSearch = std::make_unique<MapSearch>();
+    places.setSearch(currentSearch.get());
+    changed.clear();
+    emit oldSearch->categoriesChanged();
+    QCOMPARE(changed.size(), 0);
+    oldSearch.reset();
+    QCOMPARE(changed.size(), 0);
+    QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
+    emit currentSearch->categoriesChanged();
+    QCOMPARE(changed.size(), 1);
+    places.setSearch(nullptr);
+    QVERIFY(places.poiFilter().isEmpty());
+    QVERIFY(!places.poiBusy());
+    changed.clear();
+    emit currentSearch->categoriesChanged();
+    QCOMPARE(changed.size(), 0);
+    places.setSearch(currentSearch.get());
+    QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
+
+    // Hold an in-flight result at the watcher boundary without relying on
+    // thread scheduling or the speed of a particular map fixture.
+    RoutePlaces controlled(settings, profiles, favorites);
+    controlled.m_poiController = std::make_shared<OsmAnd::SimpleQueryController>();
+    auto canceled = controlled.m_poiController;
+    QPromise<QList<RouteProximity::Match>> stale;
+    stale.start();
+    controlled.m_poiWorker.setFuture(stale.future());
+    controlled.setPoiBusy(true);
+    controlled.queuePoiSearch();
+    QVERIFY(canceled->isAborted());
+    const auto oldMatches = RouteProximity::find({{0, 0}, {0.01, 0}},
+        {{QStringLiteral("Stale cafe"), {}, {0.005, 0}}}, 100);
+    QCOMPARE(oldMatches.size(), 1);
+    stale.addResult(oldMatches);
+    stale.finish();
+    QTRY_VERIFY(!controlled.m_poiController);
+    QVERIFY(controlled.m_poiMatches.isEmpty());
+    QVERIFY(controlled.places().isEmpty());
+    QVERIFY(!controlled.poiBusy());
+
+    controlled.m_poiController = std::make_shared<OsmAnd::SimpleQueryController>();
+    QPromise<QList<RouteProximity::Match>> fresh;
+    fresh.start();
+    controlled.m_poiWorker.setFuture(fresh.future());
+    controlled.setPoiBusy(true);
+    const auto newMatches = RouteProximity::find({{0, 0}, {0.01, 0}},
+        {{QStringLiteral("Fresh cafe"), {}, {0.005, 0}}}, 100);
+    QCOMPARE(newMatches.size(), 1);
+    fresh.addResult(newMatches);
+    fresh.finish();
+    QTRY_VERIFY(!controlled.m_poiController);
+    QCOMPARE(controlled.m_poiMatches.size(), 1);
+    QCOMPARE(controlled.m_poiMatches.first().place.title, QStringLiteral("Fresh cafe"));
+    QVERIFY(!controlled.poiBusy());
+}
 
 void MapViewTest::showsFollowedTrackWaypoints()
 {
@@ -59,6 +140,26 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(places.places().first().toMap().value(QStringLiteral("waypoint")).toBool());
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());
+    QSignalSpy announcementOptions(&places, &RoutePlaces::optionsChanged);
+    places.setAnnounceWaypoints(true);
+    QVERIFY(places.places().isEmpty());
+    QCOMPARE(announcementOptions.size(), 0);
+    places.setAnnounceWaypoints(false);
+    QCOMPARE(announcementOptions.size(), 1);
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
+    places.setAnnounceWaypoints(false);
+    QVERIFY(places.places().isEmpty());
+    places.setAnnounceWaypoints(true);
+    QCOMPARE(places.places().size(), 1);
+    places.setShowWaypoints(false);
+    places.setAnnounceWaypoints(false);
+    QVERIFY(places.places().isEmpty());
+    places.setAnnounceWaypoints(true);
+    QVERIFY(places.places().isEmpty());
+    places.setShowWaypoints(true);
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
     places.setShowWaypoints(false);
     RoutePlaces restored(settings, profiles, favorites);
     restored.setPlanner(&planner);
@@ -211,6 +312,8 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     RoutePlanner planner;
     planner.setSettings(settings);
     places.setPlanner(&planner);
+    places.setShowFavorites(true);
+    QVERIFY(favorites.add(QStringLiteral("Cafe"), {}, {0.005, -0.0001}));
 
     auto document = std::make_shared<Document>();
     auto track = std::make_shared<Document::Track>();
@@ -224,16 +327,129 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     document->tracks.append(track);
     auto waypoint = std::make_shared<Document::WptPt>();
     waypoint->name = QStringLiteral("Rest");
-    waypoint->position = {0.0001, 0.005};
+    waypoint->position = {0.001, 0.005};
     document->points.append(waypoint);
+
+    // The planner can disappear before its observer. Its last route and
+    // published matches must not survive into the next planner.
+    {
+        RoutePlaces observer(settings, profiles, favorites);
+        auto transient = std::make_unique<RoutePlanner>();
+        transient->setSettings(settings);
+        observer.setPlanner(transient.get());
+        QVERIFY(transient->followTrack({document}, {}));
+        QTRY_COMPARE(transient->state(), RoutePlanner::Ready);
+        QVERIFY(!observer.places().isEmpty());
+        // Exercise the actual published alarm, not only dismissal storage.
+        transient->m_route.alarms = {{RouteProvider::AlarmType::Stop, 1, 1}};
+        observer.publish();
+        const auto alarmIndex = [&observer] {
+            const auto rows = observer.places();
+            for (qsizetype i = 0; i < rows.size(); ++i)
+                if (rows.at(i).toMap().value(QStringLiteral("alarm")).toBool())
+                    return i;
+            return qsizetype(-1);
+        };
+        QVERIFY(alarmIndex() >= 0);
+        observer.dismiss(alarmIndex());
+        QCOMPARE(alarmIndex(), qsizetype(-1));
+        observer.setShowAlarms(observer.showAlarms());
+        QCOMPARE(alarmIndex(), qsizetype(-1));
+        observer.setShowAlarms(false);
+        QCOMPARE(alarmIndex(), qsizetype(-1));
+        observer.setShowAlarms(true);
+        QVERIFY(alarmIndex() >= 0);
+        transient->m_route.alarms.clear();
+        observer.publish();
+        // A replaced planner must no longer change the current observer.
+        auto stalePlanner = std::make_unique<RoutePlanner>();
+        stalePlanner->setSettings(settings);
+        observer.setPlanner(stalePlanner.get());
+        observer.setPlanner(transient.get());
+        QVERIFY(!observer.places().isEmpty());
+        stalePlanner.reset();
+        QVERIFY(!observer.places().isEmpty());
+        observer.m_dismissed.append({{QStringLiteral("Rest"), {}, {0.005, 0.001}}, RoutePlaces::Waypoint, -1});
+        observer.m_dismissed.append({{QStringLiteral("Cafe"), {}, {0.005, -0.0001}}, RoutePlaces::Favorite, -1});
+        observer.setShowWaypoints(false);
+        QCOMPARE(observer.m_dismissed.size(), 1);
+        QCOMPARE(observer.m_dismissed.first().kind, RoutePlaces::Favorite);
+        observer.setShowWaypoints(true);
+        QCOMPARE(observer.m_dismissed.size(), 1);
+        observer.setShowFavorites(false);
+        QVERIFY(observer.m_dismissed.isEmpty());
+        observer.setShowFavorites(true);
+        observer.m_dismissed.append({{QStringLiteral("Rest"), {}, {0.005, 0.001}}, RoutePlaces::Waypoint, -1});
+        observer.m_dismissed.append({{QStringLiteral("Cafe"), {}, {0.005, -0.0001}}, RoutePlaces::Favorite, -1});
+        observer.setShowFavorites(false);
+        QCOMPARE(observer.m_dismissed.size(), 1);
+        QCOMPARE(observer.m_dismissed.first().kind, RoutePlaces::Waypoint);
+        observer.setShowFavorites(true);
+        QCOMPARE(observer.m_dismissed.size(), 1);
+        observer.setShowWaypoints(false);
+        QVERIFY(observer.m_dismissed.isEmpty());
+        observer.setShowWaypoints(true);
+        // A favorite radius change rebuilds only favorites. The shared Android
+        // radius is used for waypoints on their next recalculation, not now.
+        const auto waypointMatches = observer.m_waypointMatches.size();
+        QVERIFY(waypointMatches > 0);
+        observer.m_dismissed.append({{QStringLiteral("Rest"), {}, {0.005, 0.001}}, RoutePlaces::Waypoint, -1});
+        observer.m_dismissed.append({{QStringLiteral("Cafe"), {}, {0.005, -0.0001}}, RoutePlaces::Favorite, -1});
+        observer.m_dismissed.append({{QStringLiteral("POI"), {}, {0.005, 0}}, RoutePlaces::Poi, -1});
+        const int initialRadius = observer.radius();
+        observer.setRadius(initialRadius);
+        observer.setRadius(10);
+        QCOMPARE(observer.m_dismissed.size(), 3);
+        observer.setRadius(50);
+        QCOMPARE(observer.radius(), 50);
+        QCOMPARE(observer.m_waypointMatches.size(), waypointMatches);
+        QCOMPARE(observer.m_dismissed.size(), 2);
+        QVERIFY(std::none_of(observer.m_dismissed.cbegin(), observer.m_dismissed.cend(),
+                             [](const auto &place) { return place.kind == RoutePlaces::Favorite; }));
+        observer.setPoiRadius(observer.poiRadius());
+        QCOMPARE(observer.m_dismissed.size(), 2);
+        observer.setPoiRadius(200);
+        QCOMPARE(observer.m_dismissed.size(), 1);
+        QCOMPARE(observer.m_dismissed.first().kind, RoutePlaces::Waypoint);
+        observer.m_dismissed.append({{QStringLiteral("Warning"), {}, {0.005, 0}}, RoutePlaces::Alarm, 0});
+        const bool alarmsShown = observer.showAlarms();
+        observer.setShowAlarms(alarmsShown);
+        QCOMPARE(observer.m_dismissed.size(), 2);
+        observer.setShowAlarms(!alarmsShown);
+        QCOMPARE(observer.m_dismissed.size(), 1);
+        QCOMPARE(observer.m_dismissed.first().kind, RoutePlaces::Waypoint);
+        observer.setShowAlarms(alarmsShown);
+        observer.setShowWaypoints(false);
+        observer.setShowWaypoints(true);
+        QVERIFY(observer.m_waypointMatches.isEmpty());
+        observer.setRadius(initialRadius);
+        observer.setShowWaypoints(false);
+        observer.setShowWaypoints(true);
+        transient.reset();
+        QVERIFY(observer.m_route.isEmpty());
+        QVERIFY(observer.places().isEmpty());
+        QVERIFY(!observer.poiBusy());
+        RoutePlanner replacement;
+        replacement.setSettings(settings);
+        observer.setPlanner(&replacement);
+        QVERIFY(replacement.followTrack({document}, {}));
+        QTRY_COMPARE(replacement.state(), RoutePlanner::Ready);
+        QVERIFY(!observer.places().isEmpty());
+    }
 
     QVERIFY(planner.followTrack({document}, {}));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
     const auto original = planner.points();
     QCOMPARE(original.size(), 3);
-    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().size(), 2);
+    places.dismiss(1);
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());
+    // Include kinds for which this fixture has no map-backed result. Their
+    // dismissals must follow the same accepted-route lifecycle.
+    places.m_dismissed.append({{QStringLiteral("POI"), {}, {0.005, 0}}, RoutePlaces::Poi, -1});
+    places.m_dismissed.append({{QStringLiteral("Alarm"), {}, {0.005, 0}}, RoutePlaces::Alarm, 0});
+    QCOMPARE(places.m_dismissed.size(), 4);
 
     planner.refreshUnits();
     QVERIFY(places.places().isEmpty());
@@ -247,6 +463,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QCOMPARE(successes.size(), 0);
     QCOMPARE(planner.points(), original);
     QVERIFY(places.places().isEmpty());
+    QCOMPARE(places.m_dismissed.size(), 4);
     QCOMPARE(places.m_announcementStates.value(QStringLiteral("prior waypoint")), 1);
 
     planner.m_rerouting = true;
@@ -255,6 +472,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QCOMPARE(successes.size(), 0);
     QCOMPARE(planner.points(), original);
     QVERIFY(places.places().isEmpty());
+    QCOMPARE(places.m_dismissed.size(), 4);
     QCOMPARE(places.m_announcementStates.value(QStringLiteral("prior waypoint")), 1);
 
     planner.setRouteRecalculationDistance(20);
@@ -273,9 +491,15 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QVERIFY(planner.m_route.error.isEmpty());
     QVERIFY(planner.guiding());
     QCOMPARE(planner.points(), original);
-    QCOMPARE(places.places().size(), 1);
-    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Rest"));
+    QVERIFY(places.m_dismissed.isEmpty());
+    QCOMPARE(places.places().size(), 2);
+    QStringList restoredTitles;
+    for (const auto &place : places.places())
+        restoredTitles.append(place.toMap().value(QStringLiteral("title")).toString());
+    QVERIFY(restoredTitles.contains(QStringLiteral("Rest")));
+    QVERIFY(restoredTitles.contains(QStringLiteral("Cafe")));
     QVERIFY(places.m_announcementStates.isEmpty());
+    places.dismiss(1);
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());
 
@@ -290,6 +514,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
         if (!places.places().isEmpty()) {
             ++dismissedOnChange;
             acceptedAtDismissal = successes.size();
+            places.dismiss(1);
             places.dismiss(0);
         }
     });
@@ -313,6 +538,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
         if (!places.places().isEmpty()) {
             ++rerouteDismissed;
             acceptedAtRerouteDismissal = successes.size();
+            places.dismiss(1);
             places.dismiss(0);
         }
     });
@@ -328,7 +554,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
 
     QVERIFY(planner.followTrack({document}, {}));
     QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
-    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().size(), 2);
 }
 
 void MapViewTest::recognizesRouteAlarms()
@@ -479,6 +705,24 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
                 && item("dismissRouteFavorite-0")->height() > 0);
     tap(item("dismissRouteFavorite-0"));
     QTRY_VERIFY(places.places().isEmpty());
+    QSignalSpy favoriteOptions(&places, &RoutePlaces::optionsChanged);
+    places.setAnnounceFavorites(false);
+    QVERIFY(places.places().isEmpty());
+    QCOMPARE(favoriteOptions.size(), 0);
+    places.setAnnounceFavorites(true);
+    QCOMPARE(favoriteOptions.size(), 1);
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
+    places.setAnnounceFavorites(false);
+    QCOMPARE(places.places().size(), 1);
+    places.setShowFavorites(false);
+    places.setAnnounceFavorites(true);
+    QVERIFY(places.places().isEmpty());
+    places.setAnnounceFavorites(false);
+    QVERIFY(places.places().isEmpty());
+    places.setShowFavorites(true);
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
     RoutePlaces restored(settings, profiles, favorites);
     restored.setPlanner(planner);
     QVERIFY(restored.showFavorites());
