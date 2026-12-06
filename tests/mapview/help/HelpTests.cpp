@@ -3,6 +3,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 
+#include <QAccessible>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QGuiApplication>
@@ -88,8 +89,58 @@ void MapViewTest::browsesHelpWithTouch()
     tap(sceneCenter(compactMenu));
     QTRY_VERIFY(drawer->property("opened").toBool());
     QTRY_VERIFY(drawer->property("handleVisible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    auto *drawerSearch = item("compactDrawerAction-searchAction");
+    QTRY_VERIFY(drawerSearch && drawerSearch->isVisible());
+    QCOMPARE(drawerSearch->height(), 50.0);
+    auto *drawerSearchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(drawerSearchAction);
+    QCOMPARE(drawerSearch->isEnabled(), drawerSearchAction->property("enabled").toBool());
+    QCOMPARE(drawerSearch->isVisible(), drawerSearchAction->property("visible").toBool());
+    QVERIFY(drawerSearchAction->setProperty("enabled", false));
+    QTRY_VERIFY(!drawerSearch->isEnabled());
+    QVERIFY(drawerSearchAction->setProperty("enabled", true));
+    QTRY_VERIFY(drawerSearch->isEnabled());
+    QVERIFY(drawerSearchAction->setProperty("visible", false));
+    QTRY_VERIFY(!drawerSearch->isVisible());
+    QVERIFY(drawerSearchAction->setProperty("visible", true));
+    QTRY_VERIFY(drawerSearch->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-drawer-action-rows.png"));
+    drawerSearch->forceActiveFocus();
+    QTRY_VERIFY(drawerSearch->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Down);
+    auto *drawerRoute = item("compactDrawerAction-routeAction");
+    QVERIFY(drawerRoute && !drawerRoute->isEnabled());
+    auto *drawerConfigure = item("compactDrawerAction-configureMapAction");
+    QTRY_VERIFY(drawerConfigure && drawerConfigure->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_VERIFY(drawerSearch->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
+    auto *keyboardSearchPage = item("searchAddress");
+    while (keyboardSearchPage && keyboardSearchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
+        keyboardSearchPage = keyboardSearchPage->parentItem();
+    QVERIFY(keyboardSearchPage && QMetaObject::invokeMethod(keyboardSearchPage, "closeRequested"));
+    QTRY_VERIFY(compactMenu->isVisible());
+    QTRY_VERIFY(!drawer->property("visible").toBool());
+    QTest::qWait(700);
+    tap(sceneCenter(compactMenu));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    drawerSearch = item("compactDrawerAction-searchAction");
+    QVERIFY(drawerSearch && drawerSearch->isVisible());
+    auto *accessible = QAccessible::queryAccessibleInterface(drawerSearch);
+    QVERIFY(accessible);
+    auto *actions = accessible->actionInterface();
+    QVERIFY(actions);
+    QVERIFY(actions->actionNames().contains(QAccessibleActionInterface::pressAction()));
+    actions->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
+    auto *accessibleSearchPage = item("searchAddress");
+    while (accessibleSearchPage && accessibleSearchPage->metaObject()->indexOfSignal("closeRequested()") < 0)
+        accessibleSearchPage = accessibleSearchPage->parentItem();
+    QVERIFY(accessibleSearchPage && QMetaObject::invokeMethod(accessibleSearchPage, "closeRequested"));
+    QTRY_VERIFY(compactMenu->isVisible());
     QTest::qWait(500);
     auto *compactSearch = item("compactAction-searchAction");
     QVERIFY(compactSearch && compactSearch->isVisible());
