@@ -336,6 +336,7 @@ public:
     Q_INVOKABLE bool exportDirections(const QUrl &file) const;
 
 signals:
+    void navigationTargetSelected(const QPointF &point);
     void intermediateArrived();
     void applicationProfilesChanged();
     void unitsChanged();
