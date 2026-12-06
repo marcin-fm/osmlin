@@ -397,6 +397,8 @@ int main(int argc, char **argv)
         mediaNotes.setFavorites(&favorites);
         RoutePlaces routePlaces(settings, profiles, favorites);
         SearchHistory searchHistory(dataDir.filePath(QStringLiteral("search-history.json")), &settings);
+        SearchHistory navigationHistory(dataDir.filePath(QStringLiteral("navigation-history.json")), &settings, nullptr,
+                                       SearchHistory::Source::Navigation);
         LinkedGpxArchive::recover(dataDir.filePath(QStringLiteral("markers.json")));
         Tracks tracks(dataDir.filePath(QStringLiteral("tracks")));
         QObject::connect(&downloads, &MapDownloads::mapInstalled, &tracks, &Tracks::refreshDownloadedTrack);
@@ -406,6 +408,7 @@ int main(int argc, char **argv)
         placeBackup.setMapDirectory(dataDir.filePath(QStringLiteral("maps")));
         placeBackup.setMetadataFile(dataDir.filePath(QStringLiteral("backup-metadata.json")));
         placeBackup.setSearchHistory(&searchHistory);
+        placeBackup.setNavigationHistory(&navigationHistory);
         placeBackup.setStyleDirectory(dataDir.filePath(QStringLiteral("rendering")));
         MapMarkers markers(dataDir.filePath(QStringLiteral("markers.json")), &favorites, &tracks);
         QObject::connect(&downloads, &MapDownloads::localOperationsRefreshing, &markers, &MapMarkers::beginLocalOperationsRefresh);
@@ -566,6 +569,11 @@ int main(int argc, char **argv)
                 pluginPackages.restoreEnabledStyles(*map, settings, &onlineRasterSources, &profiles, &downloads);
                 map->search()->setSettings(settings);
                 auto *planner = map->routePlanner();
+                QObject::connect(planner, &RoutePlanner::navigationTargetSelected, &navigationHistory,
+                                 [&navigationHistory](const QPointF &point) {
+                    navigationHistory.record(QStringLiteral("%1, %2").arg(point.y(), 0, 'f', 5).arg(point.x(), 0, 'f', 5),
+                                             {}, point);
+                });
                 const auto refreshVoiceProviders = [&, planner] {
                     auto providers = QTextToSpeech::availableEngines();
                     for (const auto &name : recordedVoice.providers())

@@ -20,7 +20,9 @@ class SearchHistory : public QAbstractListModel
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-    explicit SearchHistory(const QString &path, QSettings *settings = nullptr, QObject *parent = nullptr);
+    enum class Source { Search, Navigation };
+    explicit SearchHistory(const QString &path, QSettings *settings = nullptr, QObject *parent = nullptr,
+                           Source source = Source::Search);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -67,6 +69,7 @@ private:
     bool fail(const QString &error);
 
     QString m_path;
+    Source m_source;
     QSettings *m_settings;
     QList<Entry> m_entries;
     QString m_error;

@@ -33,6 +33,9 @@ public:
 
     PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfiles *profiles = nullptr);
     void setSearchHistory(SearchHistory *history);
+    void setNavigationHistory(SearchHistory *history) { m_navigationHistory = history; }
+    Q_PROPERTY(bool supportsNavigationHistory READ supportsNavigationHistory CONSTANT FINAL)
+    bool supportsNavigationHistory() const { return m_navigationHistory != nullptr; }
     void setRoutePlanner(RoutePlanner *planner) { m_routePlanner = planner; emit routePlannerChanged(); }
     Q_PROPERTY(bool supportsAvoidedRoads READ supportsAvoidedRoads NOTIFY routePlannerChanged FINAL)
     bool supportsAvoidedRoads() const { return m_routePlanner != nullptr; }
@@ -59,11 +62,11 @@ public:
     bool replaceCloudFavorites(const QByteArray &data, const QString &group);
     Q_INVOKABLE bool exportArchive(const QUrl &destination);
     Q_INVOKABLE bool exportSelected(const QUrl &destination, bool favorites, bool tracks, bool smartFolders,
-                                    bool profile = false, bool searchHistory = false, bool styles = false, bool maps = false, bool avoidedRoads = false);
+                                    bool profile = false, bool searchHistory = false, bool styles = false, bool maps = false, bool avoidedRoads = false, bool navigationHistory = false);
     Q_INVOKABLE bool exportTracks(const QStringList &files, const QUrl &destination);
     Q_INVOKABLE bool importArchive(const QUrl &source);
     Q_INVOKABLE bool importSelected(const QUrl &source, bool favorites, bool tracks, bool smartFolders,
-                                    bool profiles = false, bool searchHistory = false, bool styles = false, bool maps = false, bool avoidedRoads = false);
+                                    bool profiles = false, bool searchHistory = false, bool styles = false, bool maps = false, bool avoidedRoads = false, bool navigationHistory = false);
 
 signals:
     void resultChanged();
@@ -73,7 +76,7 @@ signals:
 
 private:
     bool applyTrackAppearance(const QString &color, const QString &width);
-    bool writeArchive(const QStringList &files, bool favorites, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps, bool avoidedRoads,
+    bool writeArchive(const QStringList &files, bool favorites, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps, bool avoidedRoads, bool navigationHistory,
                       const QUrl &destination);
     bool finish(const QString &error, const QString &result = {});
 
@@ -81,6 +84,7 @@ private:
     Tracks &m_tracks;
     ApplicationProfiles *const m_profiles;
     SearchHistory *m_searchHistory = nullptr;
+    SearchHistory *m_navigationHistory = nullptr;
     RoutePlanner *m_routePlanner = nullptr;
     QString m_styleDirectory;
     QString m_mapDirectory;

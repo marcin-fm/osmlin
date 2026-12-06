@@ -21,7 +21,11 @@ namespace {
 constexpr std::array<int, 6> intervals{5, 60, 1440, 7200, 14400, 43200};
 constexpr int historyLimit = 1500;
 constexpr qint64 millisPerMinute = 60'000;
-const auto enabledKey = QStringLiteral("search/historyEnabled");
+QString enabledKey(SearchHistory::Source source)
+{
+    return source == SearchHistory::Source::Search ? QStringLiteral("search/historyEnabled")
+                                                  : QStringLiteral("navigation/historyEnabled");
+}
 
 // Mirrors PointDescription.deserializeFromString and equals on Android.
 struct HistoryDescription {
@@ -124,9 +128,9 @@ void SearchHistory::sort(QList<Entry> &entries, qint64 now)
     });
 }
 
-SearchHistory::SearchHistory(const QString &path, QSettings *settings, QObject *parent)
-    : QAbstractListModel(parent), m_path(path), m_settings(settings),
-      m_enabled(!settings || settings->value(enabledKey, true).toBool())
+SearchHistory::SearchHistory(const QString &path, QSettings *settings, QObject *parent, Source source)
+    : QAbstractListModel(parent), m_path(path), m_source(source), m_settings(settings),
+      m_enabled(!settings || settings->value(enabledKey(source), true).toBool())
 {
     QFile file(path);
     if (!file.exists())
@@ -197,7 +201,7 @@ void SearchHistory::setEnabled(bool enabled)
     if (m_enabled == enabled)
         return;
     if (m_settings)
-        m_settings->setValue(enabledKey, enabled);
+        m_settings->setValue(enabledKey(m_source), enabled);
     m_enabled = enabled;
     emit enabledChanged();
 }
@@ -314,7 +318,7 @@ QJsonArray SearchHistory::backupEntries() const
             item.insert("address", entry.detail);
         }
         item.insert("lastAccessedTime", entry.lastAccessed);
-        item.insert("source", QStringLiteral("SEARCH"));
+        item.insert("source", m_source == Source::Search ? QStringLiteral("SEARCH") : QStringLiteral("NAVIGATION"));
         item.insert("intervals", QStringLiteral("5,60,1440,7200,14400,43200"));
         item.insert("intervalValues", values.join(u','));
         items.append(item);
@@ -341,8 +345,11 @@ bool SearchHistory::planBackup(const QJsonArray &items, QList<Entry> &entries) c
         if (!value.isObject())
             return false;
         const auto object = value.toObject();
+        if (object.contains("source") && !object.value("source").isString())
+            return false;
         const auto source = object.value("source").toString();
-        if (!source.isEmpty() && source.compare(QLatin1String("SEARCH"), Qt::CaseInsensitive) != 0)
+        const auto expectedSource = m_source == Source::Search ? QLatin1String("SEARCH") : QLatin1String("NAVIGATION");
+        if (!source.isEmpty() && source.compare(expectedSource, Qt::CaseInsensitive) != 0)
             return false;
         const auto description = object.value("pointDescription").toString();
         const auto parts = description.split(u'#');

@@ -3191,6 +3191,7 @@ void RoutePlanner::choosePoint(const QPointF &point)
     } else if (m_state == PickDestination) {
         m_end = point;
         m_destinationSet = true;
+        emit navigationTargetSelected(point);
         emit nextTargetChanged();
         calculate();
     }
@@ -3210,9 +3211,12 @@ void RoutePlanner::beginFrom(const QPointF &point)
 
 void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix)
 {
+    if (!QGeoCoordinate(point.y(), point.x()).isValid())
+        return;
     begin();
     m_end = point;
     m_destinationSet = true;
+    emit navigationTargetSelected(point);
     emit nextTargetChanged();
     if (fix.isValid()) {
         const auto coordinate = fix.coordinate();
@@ -3229,9 +3233,14 @@ void RoutePlanner::beginLinkedRoute(const NavigationLink &link, const QGeoPositi
     }
     m_end = {link.end.longitude(), link.end.latitude()};
     m_destinationSet = true;
+    if (link.end.isValid())
+        emit navigationTargetSelected(m_end);
     if (!publicTransport()) {
-        for (const auto &stop : link.stops)
+        for (const auto &stop : link.stops) {
             m_stops.append({stop.longitude(), stop.latitude()});
+            if (stop.isValid())
+                emit navigationTargetSelected({stop.longitude(), stop.latitude()});
+        }
         if (!m_stops.isEmpty())
             emit stopsChanged();
     }
@@ -3307,6 +3316,9 @@ bool RoutePlanner::beginThrough(const QList<QPointF> &points)
     m_end = waypoints.takeLast();
     m_destinationSet = true;
     m_stops = std::move(waypoints);
+    emit navigationTargetSelected(m_end);
+    for (const auto &stop : std::as_const(m_stops))
+        emit navigationTargetSelected(stop);
     if (!m_stops.isEmpty()) {
         if (publicTransport())
             setProfile(QStringLiteral("car"));
@@ -3366,6 +3378,8 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         }
         emit stopsChanged();
         emit nextTargetChanged();
+        if (action != 0)
+            emit navigationTargetSelected(point);
         saveNavigation();
         m_resuming = true;
         m_quickActionRecalculation = true;
@@ -3396,6 +3410,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         return false; // The map view starts a new route using the current location.
     if (action == 1) {
         m_end = point;
+        emit navigationTargetSelected(point);
         emit nextTargetChanged();
         if (m_state != PickStart)
             calculate();
@@ -3412,6 +3427,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         }
         emit stopsChanged();
         emit nextTargetChanged();
+        emit navigationTargetSelected(point);
         return true;
     }
     if (followingTrack() || publicTransport()) {
@@ -3423,6 +3439,7 @@ bool RoutePlanner::quickActionPoint(const QPointF &point, int action)
         } else
             m_stops.prepend(point);
         emit stopsChanged();
+        emit navigationTargetSelected(point);
         calculate();
         return true;
     }
@@ -3489,6 +3506,7 @@ bool RoutePlanner::insertStop(const QPointF &point, int position)
         emit draftStopsChanged();
         return true;
     }
+    emit navigationTargetSelected(point);
     emit stopsChanged();
     emit nextTargetChanged();
     calculate();
@@ -3536,6 +3554,12 @@ bool RoutePlanner::applyStopEdit()
     const bool endChanged = m_end != m_draftEnd;
     const bool changed = stopsDiffer || startChanged || endChanged;
     if (changed) {
+        if (endChanged)
+            emit navigationTargetSelected(m_draftEnd);
+        for (const auto &stop : std::as_const(m_draftStops)) {
+            if (!m_stops.contains(stop) && stop != m_end)
+                emit navigationTargetSelected(stop);
+        }
         m_stops = m_draftStops;
         m_end = m_draftEnd;
         if (startChanged)

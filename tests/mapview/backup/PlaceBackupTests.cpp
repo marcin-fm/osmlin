@@ -469,6 +469,156 @@ void MapViewTest::roundTripsBackupSearchHistory()
     QCOMPARE(restoredHistory.count(), 1);
 }
 
+void MapViewTest::roundTripsBackupNavigationHistory()
+{
+    using namespace MapDownloadFixtures;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory search(directory.filePath("search.json"));
+    SearchHistory navigation(directory.filePath("navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
+    PlaceBackup backup(favorites, tracks);
+    backup.setSearchHistory(&search);
+    backup.setNavigationHistory(&navigation);
+    RoutePlanner planner;
+    QSignalSpy targets(&planner, &RoutePlanner::navigationTargetSelected);
+    planner.beginFrom({23.0, 55.0});
+    QCOMPARE(targets.size(), 0);
+    planner.choosePoint({25.0, 57.0});
+    QCOMPARE(targets.size(), 1);
+    QCOMPARE(targets.first().first().toPointF(), QPointF(25.0, 57.0));
+    QVERIFY(search.record("Search", {}, {24.15, 56.93}));
+    QVERIFY(navigation.record("Destination", {}, {25.0, 57.0}));
+    const auto archive = QUrl::fromLocalFile(directory.filePath("both.osf"));
+    QVERIFY2(backup.exportSelected(archive, false, false, false, false, true, false, false, false, true),
+             qPrintable(backup.error()));
+    const auto navigationOnly = QUrl::fromLocalFile(directory.filePath("navigation-only.osf"));
+    QVERIFY2(backup.exportSelected(navigationOnly, false, false, false, false, false, false, false, false, true),
+             qPrintable(backup.error()));
+
+    Favorites restoredFavorites(directory.filePath("restored/favorites.gpx"));
+    Tracks restoredTracks(directory.filePath("restored/tracks"));
+    SearchHistory restoredSearch(directory.filePath("restored/search.json"));
+    SearchHistory restoredNavigation(directory.filePath("restored/navigation.json"), nullptr, nullptr,
+                                     SearchHistory::Source::Navigation);
+    PlaceBackup restored(restoredFavorites, restoredTracks);
+    restored.setSearchHistory(&restoredSearch);
+    restored.setNavigationHistory(&restoredNavigation);
+    QVERIFY2(restored.importSelected(archive, false, false, false, false, true, false, false, false, true),
+             qPrintable(restored.error()));
+    QCOMPARE(restoredSearch.count(), 1);
+    QCOMPARE(restoredNavigation.count(), 1);
+    QCOMPARE(restoredSearch.matching("search").size(), 1);
+    QCOMPARE(restoredNavigation.matching("destination").size(), 1);
+    QCOMPARE(restoredSearch.matching("destination").size(), 0);
+    QCOMPARE(restoredNavigation.matching("search").size(), 0);
+    QVERIFY2(restored.importSelected(navigationOnly, false, false, false, false, false, false, false, false, true),
+             qPrintable(restored.error()));
+    QVERIFY(restored.importSelected(archive, false, false, false, false, true, false, false, false, true));
+    QCOMPARE(restoredNavigation.count(), 1);
+    SearchHistory reloaded(directory.filePath("restored/navigation.json"), nullptr, nullptr,
+                           SearchHistory::Source::Navigation);
+    QCOMPARE(reloaded.count(), 1);
+
+    SearchHistory metadataHistory(directory.filePath("metadata/navigation.json"), nullptr, nullptr,
+                                  SearchHistory::Source::Navigation);
+    const QJsonObject androidEntry{{"latitude", 5.0}, {"longitude", 6.0},
+        {"pointDescription", "location#Station"}, {"displayName", "Station"},
+        {"lastAccessedTime", 1000}, {"source", "NAVIGATION"},
+        {"intervals", "5,60,1440,7200,14400,43200"}, {"intervalValues", "1,2,3,4,5,6"},
+        {"objectType", "POI"}, {"poiCategoryKey", "transport"}, {"address", "Example street"}};
+    QVERIFY(metadataHistory.importBackup(QJsonArray{androidEntry}));
+    auto older = androidEntry;
+    older.insert("lastAccessedTime", 999);
+    older.insert("address", "Older");
+    QVERIFY(metadataHistory.importBackup(QJsonArray{older}));
+    QCOMPARE(metadataHistory.backupEntries().first().toObject(), androidEntry);
+    auto newer = androidEntry;
+    newer.insert("lastAccessedTime", 1001);
+    newer.insert("address", "Newer");
+    QVERIFY(metadataHistory.importBackup(QJsonArray{newer}));
+    SearchHistory metadataReloaded(directory.filePath("metadata/navigation.json"), nullptr, nullptr,
+                                   SearchHistory::Source::Navigation);
+    QCOMPARE(metadataReloaded.backupEntries().first().toObject(), newer);
+
+    const auto malformed = directory.filePath("malformed.osf");
+    QVERIFY(writeFile(malformed, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"}]})"},
+        {"search_history.json", R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#New","lastAccessedTime":1}]})"},
+        {"navigation_history.json", R"({"items":[{"latitude":999,"longitude":2,"pointDescription":"location#Bad","lastAccessedTime":1}]})"}
+    })));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(malformed), false, false, false, false, true, false, false, false, true));
+    QCOMPARE(restoredSearch.count(), 1);
+    QCOMPARE(restoredNavigation.count(), 1);
+
+    const auto wrongSource = directory.filePath("wrong-source.osf");
+    QVERIFY(writeFile(wrongSource, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"}]})"},
+        {"navigation_history.json", R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#Wrong","lastAccessedTime":1,"source":"SEARCH"}]})"}
+    })));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(wrongSource), false, false, false, false, false, false, false, false, true));
+    QCOMPARE(restoredNavigation.count(), 1);
+    const auto invalidSource = directory.filePath("invalid-source.osf");
+    QVERIFY(writeFile(invalidSource, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"}]})"},
+        {"navigation_history.json", R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#Wrong","lastAccessedTime":1,"source":42}]})"}
+    })));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(invalidSource), false, false, false, false, false, false, false, false, true));
+    QCOMPARE(restoredNavigation.count(), 1);
+
+    const auto mixedRoads = directory.filePath("roads-and-navigation.osf");
+    QVERIFY(writeFile(mixedRoads, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"},{"type":"AVOID_ROADS","file":"avoid_roads.json"}]})"},
+        {"navigation_history.json", R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#New","lastAccessedTime":1,"source":"NAVIGATION"}]})"},
+        {"avoid_roads.json", R"({"items":[{"latitude":1,"longitude":2,"roadId":999,"name":"Road","appModeKey":"car"}]})"}
+    })));
+    restored.setRoutePlanner(&planner);
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(mixedRoads), false, false, false, false, false, false, false, true, true));
+    QVERIFY(restored.error().contains(QStringLiteral("Restore avoided roads separately")));
+    QCOMPARE(restoredNavigation.count(), 1);
+    QVERIFY(planner.avoidedRoadsForBackup().isEmpty());
+
+    const auto mixedStyle = directory.filePath("style-and-navigation.osf");
+    QVERIFY(writeFile(mixedStyle, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"},{"type":"FILE","subtype":"rendering_style","file":"rendering/custom.render.xml"}]})"},
+        {"navigation_history.json", R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#New","lastAccessedTime":1,"source":"NAVIGATION"}]})"},
+        {"rendering/custom.render.xml", R"(<renderingStyle name="custom" depends="default"/>)"}
+    })));
+    const auto styleDir = directory.filePath("restored/rendering");
+    restored.setStyleDirectory(styleDir);
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(mixedStyle), false, false, false, false, false, true, false, false, true));
+    QVERIFY(restored.error().contains(QStringLiteral("Restore map resources separately")));
+    QCOMPARE(restoredNavigation.count(), 1);
+    QVERIFY(!QFileInfo::exists(styleDir + "/custom.render.xml"));
+
+    QSettings settings(directory.filePath("history-settings.ini"), QSettings::IniFormat);
+    SearchHistory disabledSearch(directory.filePath("disabled-search.json"), &settings);
+    SearchHistory independentNavigation(directory.filePath("independent-navigation.json"), &settings, nullptr,
+                                        SearchHistory::Source::Navigation);
+    disabledSearch.setEnabled(false);
+    QVERIFY(independentNavigation.enabled());
+    QVERIFY(independentNavigation.record("Independent", {}, {3.0, 4.0}));
+    QCOMPARE(independentNavigation.count(), 1);
+
+    const auto blockedParent = directory.filePath("blocked");
+    QVERIFY(writeFile(blockedParent, QByteArrayLiteral("not a directory")));
+    SearchHistory blockedNavigation(blockedParent + "/navigation.json", nullptr, nullptr,
+                                    SearchHistory::Source::Navigation);
+    Favorites rollbackFavorites(directory.filePath("rollback/favorites.gpx"));
+    Tracks rollbackTracks(directory.filePath("rollback/tracks"));
+    SearchHistory rollbackSearch(directory.filePath("rollback/search.json"));
+    QVERIFY(rollbackSearch.record("Existing", {}, {4.0, 5.0}));
+    const auto before = rollbackSearch.backupEntries();
+    PlaceBackup rollbackBackup(rollbackFavorites, rollbackTracks);
+    rollbackBackup.setSearchHistory(&rollbackSearch);
+    rollbackBackup.setNavigationHistory(&blockedNavigation);
+    QVERIFY(!rollbackBackup.importSelected(archive, false, false, false, false, true, false, false, false, true));
+    QCOMPARE(rollbackSearch.backupEntries(), before);
+    SearchHistory rollbackReloaded(directory.filePath("rollback/search.json"));
+    QCOMPARE(rollbackReloaded.backupEntries(), before);
+}
+
 void MapViewTest::roundTripsBackupStyles()
 {
     using namespace MapDownloadFixtures;
