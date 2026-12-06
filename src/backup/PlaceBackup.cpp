@@ -219,6 +219,12 @@ bool PlaceBackup::recoverResources(const QString &journal, const QString &mapDir
 QVariantList PlaceBackup::cloudItems() const
 {
     QVariantList items;
+    if (m_profiles) {
+        const auto profile = m_profiles->activeProfileForBackup();
+        if (!ProfileArchive::manifestItem(profile).isEmpty())
+            items.append(QVariantMap{{"type", QStringLiteral("PROFILE")}, {"key", profile.id},
+                                     {"label", tr("Active profile: %1").arg(profile.name.isEmpty() ? profile.id : profile.name)}});
+    }
     if (m_searchHistory && m_searchHistory->available() && !m_searchHistory->backupEntries().isEmpty())
         items.append(QVariantMap{{"type", QStringLiteral("SEARCH_HISTORY")}, {"key", QStringLiteral("search_history.json")},
                                  {"label", tr("Search history")}});
@@ -277,6 +283,30 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
 {
     CloudItem item;
     item.type = type;
+    if (type == u"PROFILE") {
+        if (!m_profiles) {
+            finish(tr("App profiles are not available."));
+            return {};
+        }
+        const auto profile = m_profiles->activeProfileForBackup();
+        const auto metadata = ProfileArchive::manifestItem(profile);
+        if (profile.id != key || metadata.isEmpty()) {
+            finish(tr("The selected profile is no longer available."));
+            return {};
+        }
+        item.name = metadata.value(QStringLiteral("file")).toString();
+        item.data = QJsonDocument(profile.preferences).toJson();
+        item.info = QJsonDocument(metadata).toJson(QJsonDocument::Compact);
+        // manifestItem validates the ID and constructs a single profile_<id>.json
+        // basename; the GPX path validator intentionally accepts only .gpx files.
+        if (item.data.size() > CloudGpx::downloadLimit
+            || item.info.size() > CloudGpx::downloadLimit) {
+            finish(tr("The profile exceeds the supported cloud backup size."));
+            return {};
+        }
+        finish({});
+        return item;
+    }
     if (type == u"SEARCH_HISTORY" && key == u"search_history.json") {
         if (!m_searchHistory || !m_searchHistory->available()) {
             finish(tr("Search history is not available."));

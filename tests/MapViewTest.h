@@ -158,6 +158,7 @@ private slots:
     void uploadsCloudGpxAndFavoriteGroup();
     void cloudSyncProcessRestart();
     void cloudSearchHistory();
+    void uploadsCloudProfile();
     void publishesOsmNoteDrafts();
     void signsInToOsmAndPublishesEdits();
     void publishesOsmNotesWithTouch_data();
