@@ -10,6 +10,7 @@ import Osmlin
 
 Kirigami.ScrollablePage {
     id: page
+    objectName: "searchPage"
 
     required property MapSearch search
     property ApplicationProfiles profiles
@@ -61,6 +62,8 @@ Kirigami.ScrollablePage {
         const key = search.historyPoiCategory(row.historyPoiCategoryKey, row.historyPoiSubtypeKey)
         if (key.length)
             return search.historyPoiCategoryTitle(key)
+        if (row.historyResolvedAddress)
+            return qsTr("Address")
         switch (row.historyPointType) {
         case "address": return qsTr("Address")
         case "poi": case "poi_type": case "custom_poi_filter": return qsTr("POI")

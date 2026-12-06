@@ -1782,6 +1782,32 @@ void MapViewTest::storesSearchHistory()
                            {"lastAccessedTime", now}, {"source", "SEARCH"}};
     QVERIFY(recentSearch.importBackup(QJsonArray{storedType}));
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("TORIC LAND")).size(), 1);
+    {
+        SearchHistory addresses(directory.filePath(QStringLiteral("history-resolved-address.json")));
+        const QStringList addressTypes{QStringLiteral("CITY"), QStringLiteral("VILLAGE"),
+                                       QStringLiteral("BOUNDARY"), QStringLiteral("POSTCODE"),
+                                       QStringLiteral("STREET"), QStringLiteral("HOUSE"),
+                                       QStringLiteral("STREET_INTERSECTION")};
+        for (const auto &type : addressTypes) {
+            const QJsonObject entry{{"latitude", 51.0}, {"longitude", 17.0},
+                                    {"pointDescription", QStringLiteral("location#") + type},
+                                    {"objectType", type}, {"lastAccessedTime", now}, {"source", "SEARCH"}};
+            QVERIFY(addresses.importBackup(QJsonArray{entry}));
+            const auto rows = addresses.filteredHistory(nullptr, type);
+            const auto found = std::find_if(rows.cbegin(), rows.cend(), [&type](const QVariant &row) {
+                return row.toMap().value(QStringLiteral("placeTitle")).toString() == type;
+            });
+            QVERIFY(found != rows.cend());
+            QVERIFY(found->toMap().value(QStringLiteral("historyResolvedAddress")).toBool());
+        }
+        const QJsonObject overridden{{"latitude", 51.0}, {"longitude", 17.0},
+                                     {"pointDescription", "poi_type#category_name"}, {"objectType", "CITY"},
+                                     {"lastAccessedTime", now}, {"source", "SEARCH"}};
+        QVERIFY(addresses.importBackup(QJsonArray{overridden}));
+        const auto rows = addresses.filteredHistory(nullptr, QStringLiteral("category_name"));
+        QCOMPARE(rows.size(), 1);
+        QVERIFY(!rows.first().toMap().value(QStringLiteral("historyResolvedAddress")).toBool());
+    }
     QJsonObject filter{{"latitude", 51.0}, {"longitude", 16.0},
                        {"pointDescription", "custom_poi_filter#Cafes"},
                        {"lastAccessedTime", now}, {"source", "SEARCH"}};
@@ -1951,6 +1977,14 @@ void MapViewTest::reopensSearchHistoryWithTouch()
         waitForLayers(window);
     };
     openSearch();
+    auto *searchPage = window->findChild<QObject *>(QStringLiteral("searchPage"));
+    QVERIFY(searchPage);
+    QVariant resolvedCategory;
+    const QVariant resolvedAddress = QVariantMap{{QStringLiteral("historyResolvedAddress"), true},
+                                                 {QStringLiteral("historyPointType"), QStringLiteral("location")}};
+    QVERIFY(QMetaObject::invokeMethod(searchPage, "historyCategoryName", Q_RETURN_ARG(QVariant, resolvedCategory),
+                                      Q_ARG(QVariant, resolvedAddress)));
+    QCOMPARE(resolvedCategory.toString(), QStringLiteral("Address"));
     tap(QStringLiteral("searchHistoryTab"));
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     auto *sourceFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter"));
@@ -2120,15 +2154,29 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QVERIFY(history.record(QStringLiteral("A second place"), {}, {24.2, 56.9}));
     QCOMPARE(history.rowCount(), 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("removeSearchHistoryEntry")));
-    auto *remove = sceneItem(window->contentItem(), QStringLiteral("removeSearchHistoryEntry"));
+    // DelegateModel can retain a removed delegate with index -1 during transitions.
+    // Find a live row, rather than the first matching object in the scene tree.
+    std::function<QQuickItem *(QQuickItem *)> liveRemove = [&](QQuickItem *item) -> QQuickItem * {
+        if (item->objectName() == QStringLiteral("searchHistoryEntry")
+            && item->property("index").toInt() >= 0 && item->isVisible())
+            return sceneItem(item, QStringLiteral("removeSearchHistoryEntry"));
+        for (auto *child : item->childItems())
+            if (auto *found = liveRemove(child))
+                return found;
+        return nullptr;
+    };
+    QTRY_VERIFY(liveRemove(window->contentItem()));
+    auto *remove = liveRemove(window->contentItem());
     QVERIFY(remove->isVisible());
+    QSignalSpy removeClicked(remove, SIGNAL(clicked()));
+    QVERIFY(removeClicked.isValid());
     const QPoint removeCenter = sceneCenter(remove);
-    qInfo() << "history remove target" << remove->size() << removeCenter
-            << "window size" << window->size();
     QVERIFY(QRect(QPoint(0, 0), window->size()).contains(removeCenter));
     saveScreenshot(window, QStringLiteral("phone-search-history-before-remove.png"));
-    tap(QStringLiteral("removeSearchHistoryEntry"));
+    QTest::touchEvent(window, touch).press(0, removeCenter, window);
+    QTest::touchEvent(window, touch).release(0, removeCenter, window);
+    QTest::qWait(300);
+    QTRY_COMPARE(removeClicked.size(), 1);
     QTRY_COMPARE(history.rowCount(), 1);
     SearchHistory reloaded(directory.filePath(QStringLiteral("search-history.json")));
     QCOMPARE(reloaded.rowCount(), 1);

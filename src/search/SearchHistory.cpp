@@ -90,6 +90,21 @@ QString trackFile(const QJsonObject &metadata)
         return {};
     return metadata.value(QStringLiteral("pointDescription")).toString().section(u'#', 1, 1).trimmed();
 }
+
+// SearchHistoryAPI.createSearchResult resolves these from persisted metadata
+// unless an earlier POI-type, custom-filter or GPX branch takes precedence.
+bool resolvesAddress(const QJsonObject &metadata, const QString &title, const QPointF &location)
+{
+    const auto description = historyDescription(metadata.value(QStringLiteral("pointDescription")).toString(), location);
+    if (title.isEmpty() || description.type == QLatin1String("poi_type")
+        || description.type == QLatin1String("custom_poi_filter") || description.type == QLatin1String("gpx_file"))
+        return false;
+    const auto type = metadata.value(QStringLiteral("objectType")).toString();
+    return type == QLatin1String("CITY") || type == QLatin1String("VILLAGE")
+        || type == QLatin1String("BOUNDARY") || type == QLatin1String("POSTCODE")
+        || type == QLatin1String("STREET") || type == QLatin1String("HOUSE")
+        || type == QLatin1String("STREET_INTERSECTION");
+}
 }
 
 void SearchHistory::Entry::markAccessed(qint64 now)
@@ -366,6 +381,7 @@ QVariantList SearchHistory::filteredHistory(SearchHistory *navigation, const QSt
                                   {QStringLiteral("historyTrackFile"), trackFile(entry.backupMetadata)},
                                   {QStringLiteral("historyPoiCategoryKey"), entry.backupMetadata.value(QStringLiteral("poiCategoryKey")).toString()},
                                   {QStringLiteral("historyPoiSubtypeKey"), entry.backupMetadata.value(QStringLiteral("poiSubtypeKey")).toString()},
+                                  {QStringLiteral("historyResolvedAddress"), resolvesAddress(entry.backupMetadata, entry.title, entry.location)},
                                   {QStringLiteral("historyPointType"), entry.backupMetadata.contains(QStringLiteral("pointDescription"))
                                        ? historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).type
                                        : QStringLiteral("location")},
