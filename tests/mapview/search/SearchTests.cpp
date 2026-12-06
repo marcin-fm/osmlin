@@ -9,6 +9,8 @@
 #include "search/SearchHistory.h"
 #include "map/MapSession.h"
 #include "routing/RoutePoiCorridor.h"
+#include "routing/RoutePlaces.h"
+#include "settings/ApplicationProfiles.h"
 #include "editing/OsmPoiEdits.h"
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
@@ -18,6 +20,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QPromise>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -318,6 +321,35 @@ void MapViewTest::findsPoisAlongRoute()
     QVERIFY(query->alongRoute({{0, 0}, {0.01, 0}}, 100, controller).isEmpty());
     controller->abort();
     QVERIFY(query->alongRoute(route, 100, controller).isEmpty());
+
+    QSettings settings(directory.filePath(QStringLiteral("route-settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("route-favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    places.setSearch(&search);
+    places.setPoiFilter(QStringLiteral("sustenance"));
+    places.m_route = route;
+
+    // Hold the old worker at completion, then let its cancellation launch an
+    // actual replacement query over the OBF through the normal watcher path.
+    places.m_poiController = std::make_shared<OsmAnd::SimpleQueryController>();
+    const auto oldController = places.m_poiController;
+    QPromise<QList<RouteProximity::Match>> oldWorker;
+    oldWorker.start();
+    places.m_poiWorker.setFuture(oldWorker.future());
+    places.setPoiBusy(true);
+    places.queuePoiSearch();
+    QVERIFY(oldController->isAborted());
+    const auto stale = RouteProximity::find(route, {{QStringLiteral("Stale"), {}, location}}, 100);
+    QCOMPARE(stale.size(), 1);
+    oldWorker.addResult(stale);
+    oldWorker.finish();
+    QTRY_VERIFY(!places.poiBusy());
+    QVERIFY(!places.m_poiController);
+    QVERIFY(std::any_of(places.m_poiMatches.cbegin(), places.m_poiMatches.cend(),
+        [&location](const auto &match) { return match.place.location == location; }));
+    QVERIFY(std::none_of(places.m_poiMatches.cbegin(), places.m_poiMatches.cend(),
+        [](const auto &match) { return match.place.title == QStringLiteral("Stale"); }));
 }
 
 void MapViewTest::parsesGeoLinks()
