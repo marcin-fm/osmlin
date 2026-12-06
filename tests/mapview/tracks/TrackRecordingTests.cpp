@@ -4,6 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "settings/ApplicationProfiles.h"
+#include "tracks/RecordingSplit.h"
 
 #include <QAccessible>
 #include <QDir>
@@ -15,6 +16,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
@@ -530,6 +532,56 @@ void MapViewTest::recordsTrackWithTouch()
 
 void MapViewTest::filtersRecordingFixes()
 {
+    // Export reconstruction differs from the live three-minute gap.
+    const qint64 base = QDateTime(QDate(2026, 12, 5), QTime(12, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+    // Both Android thresholds are strict; establish a short previous interval.
+    const QList<RecordingSplitEvent> gaps = {
+        {base, 0, false, false}, {base + 1000, 1, false, false},
+        {base + 361000, 2, false, false}, {base + 7561000, 3, false, false}
+    };
+    const auto split = splitRecordedEvents(gaps, true);
+    QCOMPARE(split.size(), 2);
+    QCOMPARE(split.at(0).segments.size(), 2);
+    QCOMPARE(split.at(0).segments.at(0), (QList<int>{0, 1}));
+    QCOMPARE(split.at(0).segments.at(1), (QList<int>{2}));
+    QCOMPARE(split.at(1).segments.first(), (QList<int>{3}));
+    const auto unsplit = splitRecordedEvents(gaps, false);
+    QCOMPARE(unsplit.size(), 1);
+    QCOMPARE(unsplit.first().segments.first(), (QList<int>{0, 1, 2, 3}));
+    const QList<RecordingSplitEvent> markers = {
+        {base, 0, false, false}, {base + 1000, -1, true, false},
+        {base + 2000, 1, false, false}, {base + 3000, 2, false, true}
+    };
+    const auto explicitAndLegacy = splitRecordedEvents(markers, false);
+    QCOMPARE(explicitAndLegacy.size(), 1);
+    QCOMPARE(explicitAndLegacy.first().segments.size(), 3);
+QCOMPARE(explicitAndLegacy.first().segments.at(1), (QList<int>{1}));
+QCOMPARE(explicitAndLegacy.first().segments.at(2), (QList<int>{2}));
+    // A legacy boundary survives the transition to new-format rows.
+    const auto migration = splitRecordedEvents({
+        {base, 0, false, false}, {base + 1000, 1, false, true},
+        {base + 2000, 2, false, false}}, false);
+    QCOMPARE(migration.size(), 1);
+    QCOMPARE(migration.first().segments.size(), 2);
+    QCOMPARE(migration.first().segments.last(), (QList<int>{1, 2}));
+    // Events are sorted by stored timestamp; equal times retain insertion order.
+    const auto ordering = splitRecordedEvents({
+        {base + 2000, 2, false, false}, {base, 0, false, false},
+        {base + 1000, 1, false, false}, {base + 1000, -1, true, false}}, false);
+    QCOMPARE(ordering.size(), 1);
+    QCOMPARE(ordering.first().segments.size(), 2);
+    QCOMPARE(ordering.first().segments.first(), (QList<int>{0, 1}));
+    QCOMPARE(ordering.first().segments.last(), (QList<int>{2}));
+    // Crossing midnight alone does not start a new Android GPX file: the
+    // date belongs to the event that created the track.
+    const auto midnight = QDateTime(QDate(2026, 12, 4), QTime(23, 59, 59),
+                                    QTimeZone::systemTimeZone()).toMSecsSinceEpoch();
+    const auto overnight = splitRecordedEvents({
+        {midnight, 0, false, false}, {midnight + 2000, 1, false, false}}, true);
+    QCOMPARE(overnight.size(), 1);
+    QCOMPARE(overnight.first().date, QDate(2026, 12, 4));
+    QCOMPARE(overnight.first().segments.first(), (QList<int>{0, 1}));
+
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("trip.ini")), QSettings::IniFormat);
@@ -547,6 +599,8 @@ void MapViewTest::filtersRecordingFixes()
         QVERIFY(!recorder.setOptions(-1, 0, 0, 0));
         QVERIFY(!recorder.startNewSegment());
         profiles.setActive(QStringLiteral("bicycle"));
+        QVERIFY(recorder.autoSplit());
+        QVERIFY(recorder.setAutoSplit(false));
         QVERIFY(recorder.setOptions(5, 50, 20, 7));
         QVERIFY(!recorder.setActivity(QStringLiteral("nonexistent-activity")));
         QVERIFY(recorder.setActivity(QStringLiteral("hiking")));
@@ -570,11 +624,26 @@ void MapViewTest::filtersRecordingFixes()
         QVERIFY(recorder.startNewSegment());
         QVERIFY(!recorder.startNewSegment());
         profiles.setActive(QStringLiteral("default"));
+        QVERIFY(recorder.autoSplit());
         QCOMPARE(recorder.minimumDistance(), 0);
         QCOMPARE(recorder.maximumAccuracy(), 50);
         QCOMPARE(recorder.minimumSpeed(), 0);
         QVERIFY(recorder.activity().isEmpty());
     }
+
+    {
+        auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("recording-break-inspection"));
+        inspection.setDatabaseName(database);
+        QVERIFY(inspection.open());
+        QSqlQuery query(inspection);
+        QVERIFY(query.exec(QStringLiteral("SELECT after_fix, marker_time FROM explicit_breaks")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toLongLong(), recordingEpoch.addSecs(12).toMSecsSinceEpoch());
+        QVERIFY(query.value(1).toLongLong() > 0);
+        QVERIFY(!query.next());
+        inspection.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("recording-break-inspection"));
 
     profiles.setActive(QStringLiteral("bicycle"));
     auto *source = new TestPositionSource;
@@ -582,6 +651,7 @@ void MapViewTest::filtersRecordingFixes()
     MapLocation location(source);
     TrackRecorder recorder(tracks, location, database, &settings, &profiles);
     QCOMPARE(recorder.state(), TrackRecorder::Paused);
+    QVERIFY(!recorder.autoSplit());
     QCOMPARE(recorder.minimumDistance(), 50);
     QCOMPARE(recorder.maximumAccuracy(), 20);
     QCOMPARE(recorder.minimumSpeed(), 7);
@@ -790,7 +860,10 @@ void MapViewTest::recoversUnfinishedTrack()
         QCOMPARE(tracks.rowCount(), 0);
         QVERIFY(obstruction.remove());
         QVERIFY(recorder.finish());
-        QCOMPARE(tracks.visibleSegments().size(), 2);
+        // These synthetic fixes predate the wall-clock resume marker.
+        // Android reconstructs in timestamp order, so the trailing marker
+        // does not split the already recorded fixes.
+        QCOMPARE(tracks.visibleSegments().size(), 1);
     }
     Tracks tracks(path);
     MapLocation location(new TestPositionSource);
@@ -851,7 +924,9 @@ QCOMPARE(tracks.rowCount(), 1);
     QCOMPARE(pauseFiles.size(), 1);
     const auto pauseSaved = OsmAnd::GpxDocument::loadFrom(QDir(pausePath).filePath(pauseFiles.first()));
     QVERIFY(pauseSaved);
-    QCOMPARE(pauseSaved->tracks.first()->segments.size(), 4);
+    // Both resume markers were recorded after the synthetic fix timestamps;
+    // the 180/181-second gaps are below Android's six-minute export threshold.
+    QCOMPARE(pauseSaved->tracks.first()->segments.size(), 1);
 
     // Android permits saving a draft containing a single fix, even after restart.
     const auto singlePath = directory.filePath(QStringLiteral("single-tracks"));
@@ -880,6 +955,54 @@ QCOMPARE(tracks.rowCount(), 1);
     const auto singleSaved = OsmAnd::GpxDocument::loadFrom(QDir(singlePath).filePath(singleFiles.first()));
     QVERIFY(singleSaved);
     QCOMPARE(singleSaved->tracks.first()->segments.first()->points.size(), 1);
+
+    // A failed later date must leave the entire draft available for retry,
+    // without creating a second copy of the already published first date.
+    const auto datedPath = directory.filePath(QStringLiteral("dated-tracks"));
+    const auto datedDb = directory.filePath(QStringLiteral("dated.sqlite"));
+    Tracks datedTracks(datedPath);
+    auto *datedSource = new TestPositionSource;
+    datedSource->epoch = QDateTime::currentDateTime().addSecs(-10);
+    const auto firstDate = datedSource->epoch.addSecs(1).date();
+    const auto secondDate = datedSource->epoch.addSecs(86401).date();
+    QVERIFY(firstDate != secondDate);
+    MapLocation datedLocation(datedSource);
+    TrackRecorder dated(datedTracks, datedLocation, datedDb);
+    QVERIFY(dated.setOptions(0, 0, 0, 0));
+    dated.start();
+    datedSource->report(first, 1);
+    datedSource->report(second, 2);
+    // The first Android interval is measured from epoch zero; establish a
+    // short preceding interval before crossing the two-hour track threshold.
+    datedSource->report(first, 86401);
+    QCOMPARE(dated.pointCount(), 3);
+    QString stem;
+    {
+        auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("dated-inspection"));
+        inspection.setDatabaseName(datedDb);
+        QVERIFY(inspection.open());
+        QSqlQuery query(inspection);
+        QVERIFY(query.exec(QStringLiteral("SELECT stem FROM fixes LIMIT 1")));
+        QVERIFY(query.next());
+        stem = query.value(0).toString();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("dated-inspection"));
+    const auto blockedName = stem + QLatin1Char('_') + secondDate.toString(Qt::ISODate) + QStringLiteral(".gpx");
+    QVERIFY(QDir().mkpath(QDir(datedPath).filePath(blockedName)));
+    QVERIFY(!dated.finish());
+    QCOMPARE(dated.pointCount(), 3);
+    QCOMPARE(QDir(datedPath).entryList({QStringLiteral("*.gpx")}, QDir::Files).size(), 1);
+    QVERIFY(QDir().rmdir(QDir(datedPath).filePath(blockedName)));
+    QVERIFY2(dated.finish(), qPrintable(dated.error()));
+    const auto datedFiles = QDir(datedPath).entryList({QStringLiteral("*.gpx")}, QDir::Files);
+    QCOMPARE(datedFiles.size(), 2);
+    const auto dayOne = OsmAnd::GpxDocument::loadFrom(QDir(datedPath).filePath(
+        stem + QLatin1Char('_') + firstDate.toString(Qt::ISODate) + QStringLiteral(".gpx")));
+    const auto dayTwo = OsmAnd::GpxDocument::loadFrom(QDir(datedPath).filePath(
+        stem + QLatin1Char('_') + secondDate.toString(Qt::ISODate) + QStringLiteral(".gpx")));
+    QVERIFY(dayOne && dayTwo);
+    QCOMPARE(dayOne->tracks.first()->segments.first()->points.size(), 2);
+    QCOMPARE(dayTwo->tracks.first()->segments.first()->points.size(), 1);
 }
 
 void MapViewTest::recoversRecordingWaypoints()

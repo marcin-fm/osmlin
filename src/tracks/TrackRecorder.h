@@ -47,6 +47,7 @@ class TrackRecorder : public QObject
     Q_PROPERTY(int minimumDistance READ minimumDistance NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int maximumAccuracy READ maximumAccuracy NOTIFY optionsChanged FINAL)
     Q_PROPERTY(int minimumSpeed READ minimumSpeed NOTIFY optionsChanged FINAL)
+    Q_PROPERTY(bool autoSplit READ autoSplit NOTIFY optionsChanged FINAL)
     Q_PROPERTY(QString activity READ activity NOTIFY optionsChanged FINAL)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
 
@@ -91,6 +92,7 @@ public:
     int minimumDistance() const { return m_minimumDistance; }
     int maximumAccuracy() const { return m_maximumAccuracy; }
     int minimumSpeed() const { return m_minimumSpeed; }
+    bool autoSplit() const { return m_autoSplit; }
     QString activity() const { return m_activity; }
     QString error() const;
     QList<Tracks::Segment> visibleSegments() const;
@@ -105,6 +107,7 @@ public:
     Q_INVOKABLE bool saveAndContinue();
     Q_INVOKABLE void discard();
     Q_INVOKABLE bool setOptions(int interval, int minimumDistance, int maximumAccuracy, int minimumSpeed);
+    Q_INVOKABLE bool setAutoSplit(bool enabled);
     Q_INVOKABLE bool setActivity(const QString &activity);
     Q_INVOKABLE QVariantList activityOptions() const;
     Q_INVOKABLE bool addWaypoint(const QPointF &location, const QString &name,
@@ -174,6 +177,7 @@ private:
     QString m_activity;
     int m_pointCount = 0;
     bool m_shown = true;
+    bool m_autoSplit = true;
     double m_distance = 0;
     double m_maximumSpeed = 0;
     double m_ascent = 0;
