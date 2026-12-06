@@ -442,14 +442,15 @@ if(BUILD_TESTING)
 
     add_executable(osmlin-coordinate-search-test
         tests/search/CoordinateSearchTest.cpp
-        src/desktop/GeoLink.cpp
-        src/search/MapSearch.cpp src/places/Favorites.cpp src/editing/OsmPoiEdits.cpp src/editing/OsmAccount.cpp
-        src/search/CoordinateFormats.cpp src/search/ProjectedCoordinates.cpp src/routing/RoutePoiCorridor.cpp
-        src/routing/RouteProximity.cpp src/search/SearchHistory.cpp src/search/PoiConditions.cpp
+        ${osmlin_shared_headers}
+        $<TARGET_OBJECTS:osmlin-shared-objects>
     )
     target_include_directories(osmlin-coordinate-search-test PRIVATE src)
     target_link_libraries(osmlin-coordinate-search-test PRIVATE
-        Qt6::Qml Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sql Qt6::Test OsmAndCore_shared)
+        osmlin-astronomy-engine
+        Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network Qt6::Positioning
+        Qt6::Sensors Qt6::Sql Qt6::Bluetooth Qt6::DBus Qt6::Multimedia Qt6::TextToSpeech
+        Qt6::Test LibArchive::LibArchive OsmAndCore_shared ZLIB::ZLIB)
     add_test(NAME coordinate-search COMMAND osmlin-coordinate-search-test)
 
     add_executable(osmlin-route-info-test tests/tracks/RouteInfoClassifierTest.cpp
@@ -698,6 +699,8 @@ if(TARGET PkgConfig::OSMLIN_ANT_USB)
     if(BUILD_TESTING)
         target_link_libraries(osmlin-map-test PRIVATE PkgConfig::OSMLIN_ANT_USB)
         target_compile_definitions(osmlin-map-test PRIVATE OSMLIN_HAS_ANT_USB)
+        target_link_libraries(osmlin-coordinate-search-test PRIVATE PkgConfig::OSMLIN_ANT_USB)
+        target_compile_definitions(osmlin-coordinate-search-test PRIVATE OSMLIN_HAS_ANT_USB)
     endif()
 endif()
 
@@ -709,6 +712,8 @@ if(TARGET Qt6::NetworkAuth)
     if(BUILD_TESTING)
         target_link_libraries(osmlin-map-test PRIVATE Qt6::NetworkAuth)
         target_compile_definitions(osmlin-map-test PRIVATE OSMLIN_OSM_OAUTH)
+        target_link_libraries(osmlin-coordinate-search-test PRIVATE Qt6::NetworkAuth)
+        target_compile_definitions(osmlin-coordinate-search-test PRIVATE OSMLIN_OSM_OAUTH)
     endif()
 endif()
 
