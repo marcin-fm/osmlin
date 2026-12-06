@@ -951,7 +951,9 @@ void MapViewTest::showsCoordinateWidgetsWithTouch()
     const auto tap = [&](const char *name) {
         auto *control = item(name);
         QVERIFY(control && control->isVisible() && control->isEnabled());
+        revealControl(control);
         const auto point = sceneCenter(control);
+        qInfo() << "coordinate widget touch" << name << point << window->size();
         QVERIFY(QRect(QPoint(), window->size()).contains(point));
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
