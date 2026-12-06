@@ -92,6 +92,14 @@ void MapViewTest::browsesHelpWithTouch()
     auto *drawerSearch = item("compactDrawerAction-searchAction");
     QTRY_VERIFY(drawerSearch && drawerSearch->isVisible());
     QCOMPARE(drawerSearch->height(), 50.0);
+    auto *drawerSearchIcon = item("compactDrawerAction-searchAction-icon");
+    auto *drawerSearchLabel = item("compactDrawerAction-searchAction-label");
+    QVERIFY(drawerSearchIcon && drawerSearchLabel);
+    QTRY_VERIFY(drawerSearchIcon->property("valid").toBool());
+    QCOMPARE(drawerSearchIcon->width(), 24.0);
+    const auto iconRect = drawerSearchIcon->mapRectToScene(drawerSearchIcon->boundingRect());
+    const auto labelRect = drawerSearchLabel->mapRectToScene(drawerSearchLabel->boundingRect());
+    QVERIFY(iconRect.right() < labelRect.left() || labelRect.right() < iconRect.left());
     auto *drawerSearchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
     QVERIFY(drawerSearchAction);
     QCOMPARE(drawerSearch->isEnabled(), drawerSearchAction->property("enabled").toBool());

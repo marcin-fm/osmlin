@@ -1297,6 +1297,25 @@ Kirigami.ApplicationWindow {
                     icon.color: modelData.icon.color
                     checked: modelData.checked
                     highlighted: checked
+                    contentItem: RowLayout {
+                        spacing: 16
+                        Kirigami.Icon {
+                            objectName: compactDrawerAction.objectName + "-icon"
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+                            source: compactDrawerAction.icon.source.toString().length
+                                    ? compactDrawerAction.icon.source : compactDrawerAction.icon.name
+                            color: compactDrawerAction.icon.color
+                        }
+                        QQC.Label {
+                            objectName: compactDrawerAction.objectName + "-label"
+                            Layout.fillWidth: true
+                            text: compactDrawerAction.text
+                            color: compactDrawerAction.palette.buttonText
+                            elide: Text.ElideRight
+                            opacity: compactDrawerAction.enabled ? 1 : 0.38
+                        }
+                    }
                     Accessible.name: Primitives.MnemonicData.plainTextLabel
                     Primitives.MnemonicData.enabled: enabled && visible
                     Primitives.MnemonicData.controlType: Primitives.MnemonicData.MenuItem
