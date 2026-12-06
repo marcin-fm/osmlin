@@ -851,17 +851,23 @@ bool MeasureRoute::insert(int index, const QPointF &point)
     if (!coordinate(point).isValid())
         return false;
     State next = m_state;
-    const auto profile = index == 0 || index == next.points.size() ? next.profile : next.points.at(index - 1).profile;
+    const bool followsGap = index > 0 && index < next.points.size() && next.points.at(index).startsSegment;
+    const auto profile = followsGap && index > 1 ? next.points.at(index - 2).profile
+        : index == 0 || index == next.points.size() ? next.profile : next.points.at(index - 1).profile;
+    if (followsGap && index > 1)
+        next.points[index - 1].profile = profile;
     const bool appending = index == next.points.size();
-    const bool newSegment = appending && next.startingSegment;
+    const bool newSegment = appending && (next.startingSegment || next.trailingGap);
     if (index > 0 && appending && !newSegment)
         next.points.last().profile = profile;
     next.points.insert(index, Point{point, index == 0 || newSegment, {}, profile});
     if (index == 0 && next.points.size() > 1)
         next.points[1].startsSegment = false;
     next.selected = index;
-    if (appending)
+    if (appending) {
         next.startingSegment = false;
+        next.trailingGap = false;
+    }
     commit(std::move(next));
     return true;
 }
@@ -901,13 +907,43 @@ bool MeasureRoute::movePoint(int index, const QPointF &point)
     return true;
 }
 
+bool MeasureRoute::canReorderPoint(int from, int to) const
+{
+    return contains(from) && contains(to) && from != to;
+}
+
+bool MeasureRoute::reorderPoint(int from, int to)
+{
+    if (!canReorderPoint(from, to))
+        return false;
+    State next = m_state;
+    QList<bool> gapAfter;
+    gapAfter.reserve(next.points.size());
+    for (int i = 0; i < next.points.size(); ++i)
+        gapAfter.append(i + 1 < next.points.size() ? next.points.at(i + 1).startsSegment : next.trailingGap);
+    next.points.move(from, to);
+    gapAfter.move(from, to);
+    for (int i = 0; i < next.points.size(); ++i)
+        next.points[i].startsSegment = i == 0 || gapAfter.at(i - 1);
+    next.trailingGap = gapAfter.last();
+    next.selected = to;
+    commit(std::move(next));
+    return true;
+}
+
 bool MeasureRoute::removePoint(int index)
 {
     if (!contains(index))
         return false;
     State next = m_state;
     const bool startsSegment = next.points.at(index).startsSegment;
+    const bool removedLast = index == next.points.size() - 1;
+    const bool precedingGap = removedLast && startsSegment;
     next.points.removeAt(index);
+    if (next.points.isEmpty())
+        next.trailingGap = false;
+    else if (removedLast)
+        next.trailingGap = next.trailingGap || precedingGap;
     if (next.points.size() < 2)
         next.startingSegment = false;
     if (startsSegment && index < next.points.size())
@@ -973,6 +1009,8 @@ bool MeasureRoute::editPoint(int index, PointOperation operation)
         next.points.first().startsSegment = true;
         break;
     case TrimAfter:
+        if (index + 1 < next.points.size())
+            next.trailingGap = false;
         next.points.resize(index + 1);
         break;
     case SplitBefore:
@@ -1002,13 +1040,22 @@ bool MeasureRoute::reverse()
         return false;
     State next = m_state;
     std::reverse(next.points.begin(), next.points.end());
+    // Android copies each preceding point's profile, including a gap, to
+    // the reversed point. The old first point retains its own terminal state.
+    QList<bool> reversedGaps;
+    reversedGaps.reserve(next.points.size());
     for (qsizetype i = 0; i < next.points.size(); ++i) {
         const auto originalIndex = next.points.size() - i - 1;
+        const bool gap = originalIndex > 0
+            ? m_state.points.at(originalIndex).startsSegment
+            : m_state.points.at(1).startsSegment;
+        reversedGaps.append(gap);
         auto &point = next.points[i];
-        point.startsSegment = i == 0 || m_state.points.at(originalIndex + 1).startsSegment;
-        point.profile = originalIndex > 0 && !m_state.points.at(originalIndex).startsSegment
-            ? m_state.points.at(originalIndex - 1).profile : next.profile;
+        point.startsSegment = i == 0 || reversedGaps.at(i - 1);
+        point.profile = originalIndex > 0
+            ? m_state.points.at(originalIndex - 1).profile : m_state.points.first().profile;
     }
+    next.trailingGap = reversedGaps.last();
     if (next.selected >= 0)
         next.selected = next.points.size() - 1 - next.selected;
     commit(std::move(next));
