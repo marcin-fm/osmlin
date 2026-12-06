@@ -1091,12 +1091,24 @@ title: qsTr("Search offline maps")
             readonly property bool canEnterGroup: !page.showingHistory && (model.favoriteGroupResult ?? false)
             readonly property bool canEnterCategory: !page.showingHistory && (model.categorySuggestion ?? false)
             required property var model
+            readonly property string deviceDistance: {
+                if (canEnterGroup || canEnterCategory || (model.historyRequiresSource ?? false))
+                    return ""
+                const origin = page.historyLocation?.deviceCoordinate
+                const destination = QtPositioning.coordinate(placeLocation.y, placeLocation.x)
+                if (!origin || !origin.isValid || !destination.isValid)
+                    return ""
+                const meters = origin.distanceTo(destination)
+                return Number.isFinite(meters)
+                    ? UnitFormatter.distance(meters, page.profiles?.distanceUnit ?? UnitFormatter.KilometersMeters)
+                    : ""
+            }
 
             width: ListView.view.width
             text: placeTitle
             Accessible.role: Accessible.Button
             Accessible.name: placeTitle
-            Accessible.description: placeDetail
+            Accessible.description: [placeDetail, deviceDistance].filter(s => s.length).join(", ")
             Accessible.onPressAction: row.clicked()
             onClicked: {
                 if (page.showingHistory && page.selectingHistory) {
@@ -1154,6 +1166,12 @@ title: qsTr("Search offline maps")
                         elide: Text.ElideRight
                         color: Kirigami.Theme.disabledTextColor
                     }
+                }
+                QQC.Label {
+                    objectName: "searchResultDistance"
+                    visible: row.deviceDistance.length > 0
+                    text: row.deviceDistance
+                    color: Kirigami.Theme.disabledTextColor
                 }
                 QQC.ToolButton {
                     objectName: "removeSearchHistoryEntry"

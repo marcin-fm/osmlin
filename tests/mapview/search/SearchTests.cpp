@@ -69,8 +69,11 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QVERIFY(directory.isValid());
     const auto file = searchMap(QStringLiteral("a13"), directory);
     QVERIFY(file.isLocalFile());
+    auto *source = new TestPositionSource;
+    MapLocation locationSource(source);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap(), file}},
+                                 {QStringLiteral("location"), QVariant::fromValue(&locationSource)},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -101,6 +104,15 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QCOMPARE(row()->property("placeTitle").toString(), QStringLiteral("A-13"));
     QCOMPARE(row()->property("placeDetail").toString(), QStringLiteral("Ramakrishna Puram"));
     const auto location = row()->property("placeLocation").toPointF();
+    auto *distance = sceneItem(row(), QStringLiteral("searchResultDistance"));
+    QVERIFY(distance);
+    QVERIFY(!distance->isVisible());
+    source->report({77.18, 28.57}, 1, 10, 0);
+    QTRY_VERIFY(distance->isVisible());
+    const auto firstDistance = distance->property("text").toString();
+    QVERIFY(!firstDistance.isEmpty());
+    source->report({77.18, 28.58}, 2, 10, 0);
+    QTRY_VERIFY(distance->property("text").toString() != firstDistance);
     saveScreenshot(window, QStringLiteral("phone-search.png"));
     const auto position = sceneCenter(row());
     QTest::touchEvent(window, touch).press(0, position, window);
