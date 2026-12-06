@@ -8,8 +8,10 @@
 #include "fixtures/MapDownloadFixtures.h"
 #include "map/MapSession.h"
 #include "settings/UnitFormatter.h"
+#include "offline-maps/MapDownloads.h"
 
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QStandardPaths>
 #include <QFile>
 #include <QGuiApplication>
@@ -970,8 +972,20 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
 
     QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
+    const auto downloadsPath = directory.filePath(QStringLiteral("downloads"));
+    QVERIFY(QDir().mkpath(downloadsPath));
+    MapDownloads downloads(downloadsPath);
+    const auto installed = QDir(downloadsPath).filePath(QStringLiteral("installed.tif"));
+    QVERIFY(QFile::copy(path, installed));
+    QStringList timingFiles;
+    for (int i = 0; i < 11; ++i) {
+        const auto file = QDir(downloadsPath).filePath(QStringLiteral("timing-%1.tif").arg(i));
+        QVERIFY(QFile::copy(path, file));
+        timingFiles.append(file);
+    }
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("downloads"), QVariant::fromValue(&downloads)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -994,8 +1008,11 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     const auto plain = mapImage(window);
 
     auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QElapsedTimer pageTimer;
+    pageTimer.start();
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
+    qInfo() << "terrain benchmark configure page ready ms" << pageTimer.elapsed();
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const QString &name) {
         auto *item = sceneItem(window->contentItem(), name);
@@ -1004,8 +1021,35 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
+    QElapsedTimer terrainTimer;
+    terrainTimer.start();
     tap(QStringLiteral("terrainOverlay"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainMode")));
+    qInfo() << "terrain benchmark dialog ready ms" << terrainTimer.elapsed();
+    auto *downloadButton = sceneItem(window->contentItem(), QStringLiteral("useDownloadedElevationFiles"));
+    QVERIFY(downloadButton);
+    QTRY_VERIFY(downloadButton->isEnabled());
+    auto *terrainDialog = window->findChild<QObject *>(QStringLiteral("terrainSettings"));
+    QVERIFY(terrainDialog && QMetaObject::invokeMethod(terrainDialog, "close"));
+    QTRY_VERIFY(!terrainDialog->property("visible").toBool());
+    for (const auto &file : timingFiles)
+        QVERIFY(QFile::remove(file));
+    QVERIFY(QFile::remove(installed));
+    tap(QStringLiteral("terrainOverlay"));
+    QTRY_VERIFY(!downloadButton->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(terrainDialog, "close"));
+    QTRY_VERIFY(!terrainDialog->property("visible").toBool());
+    QVERIFY(QFile::copy(path, installed));
+    tap(QStringLiteral("terrainOverlay"));
+    QTRY_VERIFY(downloadButton->isEnabled());
+    tap(QStringLiteral("useDownloadedElevationFiles"));
+    QTRY_COMPARE(map->terrainFiles(), QList<QUrl>{QUrl::fromLocalFile(installed)});
+    QVERIFY(QMetaObject::invokeMethod(terrainDialog, "close"));
+    QTRY_VERIFY(!terrainDialog->property("visible").toBool());
+    QVERIFY(QFile::remove(installed));
+    tap(QStringLiteral("terrainOverlay"));
+    QTRY_VERIFY(!downloadButton->isEnabled());
+    QVERIFY(map->setTerrainFiles({elevation}));
     tap(QStringLiteral("terrainMode"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("terrainMode3")));
     tap(QStringLiteral("terrainMode3"));

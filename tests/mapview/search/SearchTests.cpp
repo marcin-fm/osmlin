@@ -2552,6 +2552,11 @@ void MapViewTest::selectsMapPoiWithTouch()
     MapSession session(*map, settings);
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("configureMapAction")), "trigger"));
     waitForLayers(window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("poiCategoriesDialog"));
+    QVERIFY(dialog);
+    auto *categoryList = qobject_cast<QQuickItem *>(dialog->property("contentItem").value<QObject *>());
+    QVERIFY(categoryList);
+    QVERIFY(categoryList->property("model").toList().isEmpty());
     auto *category = sceneItem(window->contentItem(), QStringLiteral("poiCategory-sustenance"));
     QVERIFY(category && category->isVisible());
     auto *touch = QTest::createTouchDevice();
@@ -2576,10 +2581,7 @@ void MapViewTest::selectsMapPoiWithTouch()
     auto *more = sceneItem(window->contentItem(), QStringLiteral("openPoiCategories"));
     QTRY_VERIFY(more && more->isVisible());
     tap(sceneCenter(more));
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("poiCategoriesDialog"));
     QTRY_VERIFY(dialog && dialog->property("opened").toBool());
-    auto *categoryList = sceneItem(window->contentItem(), QStringLiteral("poiCategoriesList"));
-    QVERIFY(categoryList);
     const auto available = categoryList->property("model").toList();
     QVERIFY(!available.isEmpty());
     const auto key = available.first().toMap().value(QStringLiteral("key")).toString();
@@ -2593,6 +2595,11 @@ void MapViewTest::selectsMapPoiWithTouch()
     QCOMPARE(settings.value(QStringLiteral("map/poiCategories")).toStringList(), map->poiCategories());
     tap(sceneCenter(choice));
     QTRY_COMPARE(map->poiCategories().contains(key), wasSelected);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(categoryList->property("model").toList().isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(!categoryList->property("model").toList().isEmpty());
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     map->setPoiCategories({});
     const auto filterId = map->search()->saveCustomFilter({}, QStringLiteral("Beer garden overlay"), {},
