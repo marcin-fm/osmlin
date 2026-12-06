@@ -229,7 +229,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
         QCOMPARE(radiusPlaces.places().size(), 2);
         // Force different recalculation inputs to expose an accidental
         // favorites rebuild when the waypoint category is toggled.
-        radiusSettings.setValue(radiusPlaces.profileKey() + QStringLiteral("radius"), 50);
+        radiusPlaces.m_radius = 50;
         radiusPlaces.setAnnounceWaypoints(false);
         QCOMPARE(radiusPlaces.places().size(), 1);
         QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
@@ -242,7 +242,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
                  QStringLiteral("Boundary favorite"));
         radiusPlaces.setShowWaypoints(true);
         QCOMPARE(radiusPlaces.places().size(), 1);
-        radiusSettings.setValue(radiusPlaces.profileKey() + QStringLiteral("radius"), 500);
+        radiusPlaces.m_radius = 500;
         radiusPlaces.setShowWaypoints(false);
         radiusPlaces.setShowWaypoints(true);
         QCOMPARE(radiusPlaces.places().size(), 2);
@@ -277,9 +277,9 @@ void MapViewTest::showsFollowedTrackWaypoints()
         radiusPlaces.setRadius(42);
         QCOMPARE(radiusPlaces.radius(), 100);
         RoutePlaces restoredRadius(radiusSettings, radiusProfiles, radiusFavorites);
-        QCOMPARE(restoredRadius.radius(), 100);
-        // A corrupt saved value falls back to the supported default without
-        // overwriting the original setting; a later valid choice persists.
+        QCOMPARE(restoredRadius.radius(), 500);
+        // Legacy profile values remain untouched but do not override the
+        // Android helper's per-instance defaults.
         const auto radiusKey = restoredRadius.profileKey() + QStringLiteral("radius");
         radiusSettings.setValue(radiusKey, 42);
         RoutePlaces invalidRadius(radiusSettings, radiusProfiles, radiusFavorites);
@@ -287,7 +287,13 @@ void MapViewTest::showsFollowedTrackWaypoints()
         QCOMPARE(radiusSettings.value(radiusKey).toInt(), 42);
         invalidRadius.setRadius(200);
         RoutePlaces repairedRadius(radiusSettings, radiusProfiles, radiusFavorites);
-        QCOMPARE(repairedRadius.radius(), 200);
+        QCOMPARE(repairedRadius.radius(), 500);
+        QCOMPARE(radiusSettings.value(radiusKey).toInt(), 42);
+        invalidRadius.setPoiRadius(2000);
+        radiusProfiles.setActive(QStringLiteral("pedestrian"));
+        QCOMPARE(invalidRadius.radius(), 200);
+        QCOMPARE(invalidRadius.poiRadius(), 2000);
+        QCOMPARE(repairedRadius.poiRadius(), 100);
     }
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());
