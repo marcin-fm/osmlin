@@ -155,6 +155,15 @@ void MapLocation::clearEstimatedFix()
         displayFix(m_sleeping || m_waitingForFreshFix ? QGeoPositionInfo() : m_deviceFix, false, false);
 }
 
+void MapLocation::clearLostFix()
+{
+    if (m_simulating || m_sleeping)
+        return;
+    displayFix({}, false, false);
+    if (m_following)
+        setMessage(tr("Waiting for your location…"));
+}
+
 void MapLocation::endSimulation()
 {
     if (!m_simulating)

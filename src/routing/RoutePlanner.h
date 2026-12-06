@@ -293,6 +293,14 @@ public:
     RouteProvider::Options optionsForProfile(const QString &profile) const;
     void choosePoint(const QPointF &point);
     void updatePosition(const QGeoPositionInfo &fix, bool estimated = false);
+    static bool isRoutingFixAccurate(const QGeoPositionInfo &fix);
+    void resetGpsObservation();
+    void endTunnelEstimate() { m_tunnelEstimated = false; }
+    bool tunnelEstimateActive() const { return m_tunnelEstimated; }
+    bool hasNewerGpsObservation() const {
+        return m_gpsObservedTime.isValid() && m_gpsScheduledTime.isValid()
+            && m_gpsObservedTime > m_gpsScheduledTime;
+    }
     void setSimulatedNavigation(bool simulated);
     QGeoPositionInfo estimateTunnelPosition(qint64 elapsedMs) const;
     void beginLinkedRoute(const NavigationLink &link, const QGeoPositionInfo &fix);
@@ -337,6 +345,7 @@ public:
 
 signals:
     void navigationTargetSelected(const QPointF &point);
+    void gpsLocationLost();
     void intermediateArrived();
     void applicationProfilesChanged();
     void unitsChanged();
@@ -499,6 +508,9 @@ private:
     QTimer m_gpsLostTimer;
     bool m_gpsLost = false;
     bool m_simulatedNavigation = false;
+    bool m_tunnelEstimated = false;
+    QDateTime m_gpsObservedTime;
+    QDateTime m_gpsScheduledTime;
     std::optional<qint64> m_lastSpokenAt;
     QHash<QString, int> m_spokenWarnings;
     QHash<QString, double> m_speedLimitTolerances;

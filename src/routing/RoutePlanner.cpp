@@ -121,9 +121,12 @@ RoutePlanner::RoutePlanner(QObject *parent) : QObject(parent)
     m_gpsLostTimer.setSingleShot(true);
     m_gpsLostTimer.setInterval(18'000);
     connect(&m_gpsLostTimer, &QTimer::timeout, this, [this] {
-        if (!m_guiding || m_latestMeasuredProgress.remaining <= 0)
+        if (hasNewerGpsObservation())
+            return;
+        if (!m_guiding || m_simulatedNavigation || m_tunnelEstimated || m_latestMeasuredProgress.remaining <= 0)
             return;
         m_gpsLost = true;
+        emit gpsLocationLost();
         if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
             announceCommand(tr("GPS signal lost."), QStringLiteral("location_lost"));
     });
@@ -2218,8 +2221,7 @@ void RoutePlanner::startGuidance()
 
 void RoutePlanner::initializeGuidance(bool paused, bool restarting)
 {
-    m_gpsLostTimer.stop();
-    m_gpsLost = false;
+    resetGpsObservation();
     m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch();
     setArrivalPending(false);
     m_discardRoadLookup = true;
@@ -2255,8 +2257,7 @@ void RoutePlanner::pauseGuidance()
 {
     if (!m_guiding || m_arrivalPending)
         return;
-    m_gpsLostTimer.stop();
-    m_gpsLost = false;
+    resetGpsObservation();
     m_guiding = false;
     m_guidancePaused = true;
     if (m_quickActionRecalculation)
@@ -2277,8 +2278,7 @@ void RoutePlanner::pauseGuidance()
 
 void RoutePlanner::stopGuidance()
 {
-    m_gpsLostTimer.stop();
-    m_gpsLost = false;
+    resetGpsObservation();
     m_arrivalBeforeRecalculation.reset();
     m_arrivalError.clear();
     setArrivalPending(false);
@@ -2446,10 +2446,23 @@ QGeoPositionInfo RoutePlanner::estimateTunnelPosition(qint64 elapsedMs) const
 void RoutePlanner::setSimulatedNavigation(bool simulated)
 {
     m_simulatedNavigation = simulated;
-    if (simulated) {
-        m_gpsLostTimer.stop();
-        m_gpsLost = false;
-    }
+    if (simulated)
+        resetGpsObservation();
+}
+
+bool RoutePlanner::isRoutingFixAccurate(const QGeoPositionInfo &fix)
+{
+    return fix.isValid() && (!fix.hasAttribute(QGeoPositionInfo::HorizontalAccuracy)
+        || fix.attribute(QGeoPositionInfo::HorizontalAccuracy) < 50.0);
+}
+
+void RoutePlanner::resetGpsObservation()
+{
+    m_gpsLostTimer.stop();
+    m_gpsLost = false;
+    m_tunnelEstimated = false;
+    m_gpsObservedTime = {};
+    m_gpsScheduledTime = {};
 }
 
 void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
@@ -2459,23 +2472,35 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     if (!fix.isValid())
         return;
     if (m_quickActionRecalculation) {
-        if (!estimated)
+        if (!estimated && (m_simulatedNavigation || isRoutingFixAccurate(fix)))
             m_latestFix = fix;
         return;
     }
-    if (m_guidancePaused && !estimated)
+    if (!estimated)
+        m_gpsObservedTime = fix.timestamp();
+    if (estimated)
+        m_tunnelEstimated = true;
+    else if (isRoutingFixAccurate(fix))
+        m_tunnelEstimated = false;
+    if (m_guidancePaused && !estimated && (m_simulatedNavigation || isRoutingFixAccurate(fix)))
         m_latestFix = fix;
     if (!m_guiding)
         return;
 
-    if (!estimated && !m_simulatedNavigation) {
+    // OsmAndLocationProvider only schedules loss checks and announces recovery
+    // for measured fixes with absent accuracy or horizontal accuracy below 50 m.
+    const bool accurateForGpsStatus = isRoutingFixAccurate(fix);
+    if (!estimated && !m_simulatedNavigation && accurateForGpsStatus) {
         if (m_gpsLost) {
             m_gpsLost = false;
             if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
                 announceCommand(tr("GPS signal recovered."), QStringLiteral("location_recovered"));
         }
         m_gpsLostTimer.start();
+        m_gpsScheduledTime = fix.timestamp();
     }
+    if (!estimated && !m_simulatedNavigation && !accurateForGpsStatus)
+        return;
     m_progressFix = fix;
     if (estimated) {
         auto projectedProgress = m_progress;

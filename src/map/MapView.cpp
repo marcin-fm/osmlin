@@ -2942,6 +2942,10 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
     connect(&m_routePlanner, &RoutePlanner::unitsChanged, this, &MapView::refreshLinkedSpeedLimit);
     connect(&m_routePlanner, &RoutePlanner::navigationChanged, this, &MapView::refreshLinkedSpeedLimit);
     connect(&m_routePlanner, &RoutePlanner::guidanceChanged, this, &MapView::refreshLinkedSpeedLimit);
+    connect(&m_routePlanner, &RoutePlanner::gpsLocationLost, this, [this] {
+        if (m_location)
+            m_location->clearLostFix();
+    });
     connect(&m_routePlanner, &RoutePlanner::routeChanged, this, [this] {
         stopTunnelEstimate();
         if (m_transitLineIsLeg)
@@ -2965,7 +2969,8 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
             advanceSimulation();
         } else {
             m_routePlanner.updatePosition(m_location->fix());
-            startTunnelEstimate();
+            if (RoutePlanner::isRoutingFixAccurate(m_location->fix()))
+                startTunnelEstimate();
             m_location->recenter();
         }
     });
@@ -2989,7 +2994,8 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
             m_simulationPaused = false;
             m_simulationTimer.start();
         } else if (m_location) {
-            startTunnelEstimate();
+            if (RoutePlanner::isRoutingFixAccurate(m_location->fix()))
+                startTunnelEstimate();
             m_location->recenter();
         }
     });
@@ -4542,6 +4548,7 @@ void MapView::setLocation(MapLocation *location)
 {
     if (m_location == location)
         return;
+    m_routePlanner.resetGpsObservation();
     m_autoFollowTimer.stop();
     stopTunnelEstimate();
     if (m_gpxSimulationActive)
@@ -4560,7 +4567,7 @@ void MapView::setLocation(MapLocation *location)
         connect(m_location, &MapLocation::positionForNavigation, this,
                 [this](const QGeoPositionInfo &fix, bool estimated) {
             m_routePlanner.updatePosition(fix, estimated);
-            if (!estimated)
+            if (!estimated && RoutePlanner::isRoutingFixAccurate(fix))
                 startTunnelEstimate();
         });
         connect(m_location, &MapLocation::updatesStopped, this, &MapView::stopTunnelEstimate);
@@ -4791,6 +4798,12 @@ void MapView::startTunnelEstimate()
 
 void MapView::advanceTunnelEstimate()
 {
+    // Android checks the last observed position again before starting its
+    // tunnel simulation, even if the newer observation is inaccurate.
+    if (!m_routePlanner.tunnelEstimateActive() && m_routePlanner.hasNewerGpsObservation()) {
+        stopTunnelEstimate();
+        return;
+    }
     const auto estimate = m_routePlanner.estimateTunnelPosition(std::max<qint64>(2000, m_tunnelFixAge.elapsed()));
     if (!m_location || !estimate.isValid()) {
         stopTunnelEstimate();
@@ -4803,6 +4816,7 @@ void MapView::advanceTunnelEstimate()
 void MapView::stopTunnelEstimate()
 {
     m_tunnelTimer.stop();
+    m_routePlanner.endTunnelEstimate();
     if (m_location)
         m_location->clearEstimatedFix();
 }

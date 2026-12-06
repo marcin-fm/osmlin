@@ -525,11 +525,11 @@ signals:
 
 private slots:
     void advanceSimulation();
+    void advanceTunnelEstimate();
 
 private:
     friend class MapViewRenderer;
     void startTunnelEstimate();
-    void advanceTunnelEstimate();
     void stopTunnelEstimate();
     void setMapStyleError(QString error);
     struct Appearance {
