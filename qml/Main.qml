@@ -5717,9 +5717,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             mapView: map
             recorder: root.recorder
             trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
+            magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
             onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
-                && (((widget.panel === "device" || widget.id === "trueBearing") && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
+                && (((widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing") && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
                      || (root.recordingActive && root.recorder !== null && widget.panel === "recording"
                          && ((widget.id !== "trip_recording_max_speed" && widget.id !== "trip_recording_avg_speed" && widget.id !== "trip_recording_moving_time" && widget.id !== "trip_recording_uphill" && widget.id !== "trip_recording_downhill" && widget.id !== "trip_recording_slope") || widget.placement === "right"))
                      || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
@@ -5738,9 +5739,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             mapView: map
             recorder: root.recorder
             trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
+            magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
             onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled && widget.placement === placement
-                && (widget.panel === "device" || widget.id === "trueBearing"
+                && (widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing"
                     || ((widget.id === "trip_recording_max_speed" || widget.id === "trip_recording_avg_speed" || widget.id === "trip_recording_moving_time" || widget.id === "trip_recording_uphill" || widget.id === "trip_recording_downhill" || widget.id === "trip_recording_slope") && root.recordingActive && root.recorder !== null)
                     || (root.developmentActive && widget.panel === "development"))) ?? []
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
@@ -5821,6 +5823,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             readonly property var coordinate: root.location?.coordinate
             readonly property var target: map.routePlanner.nextTarget.isValid
                 ? map.routePlanner.nextTarget : root.markers?.firstActiveLocation
+            readonly property var magneticTarget: map.routePlanner.bearingTarget.isValid
+                ? map.routePlanner.bearingTarget : root.markers?.firstActiveLocation
             readonly property var values: ({
                 speed: !map.routePlanner.guiding && root.location
                     ? UnitFormatter.speed(root.location.displaySpeed,
@@ -5840,9 +5844,18 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                                              root.profiles?.angleUnit ?? UnitFormatter.SignedDegrees)
             }
 
+            function magneticBearingText(): string {
+                if (!coordinate?.isValid || !magneticTarget?.isValid || !root.location)
+                    return ""
+                const magnetic = root.location.magneticBearing(coordinate, magneticTarget, Date.now())
+                return isFinite(magnetic)
+                    ? UnitFormatter.azimuth(magnetic, root.profiles?.angleUnit ?? UnitFormatter.SignedDegrees) + " M" : ""
+            }
+
             Repeater {
                 model: root.profiles?.widgets.filter(widget =>
-                    widget.enabled && ((widget.panel === "location" && widget.id !== "trueBearing") || widget.id === "speed")) ?? []
+                    widget.enabled && ((widget.panel === "location" && widget.id !== "trueBearing"
+                                        && widget.id !== "magnetic_bearing") || widget.id === "speed")) ?? []
                 delegate: QQC.Label {
                     required property var modelData
                     objectName: "mapWidget-" + modelData.id

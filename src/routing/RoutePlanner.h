@@ -104,6 +104,7 @@ class RoutePlanner : public QObject
     Q_PROPERTY(QGeoCoordinate draftStart READ draftStart NOTIFY draftEndpointsChanged FINAL)
     Q_PROPERTY(QGeoCoordinate draftDestination READ draftDestination NOTIFY draftEndpointsChanged FINAL)
     Q_PROPERTY(QGeoCoordinate nextTarget READ nextTarget NOTIFY nextTargetChanged FINAL)
+    Q_PROPERTY(QGeoCoordinate bearingTarget READ bearingTarget NOTIFY nextTargetChanged FINAL)
     Q_PROPERTY(bool followingTrack READ followingTrack NOTIFY trackChanged FINAL)
     Q_PROPERTY(bool trackFromBeginning READ trackFromBeginning WRITE setTrackFromBeginning NOTIFY trackFromBeginningChanged FINAL)
     Q_PROPERTY(bool trackRouteConnections READ trackRouteConnections WRITE setTrackRouteConnections
@@ -266,6 +267,7 @@ public:
     QGeoCoordinate draftStart() const;
     QGeoCoordinate draftDestination() const;
     QGeoCoordinate nextTarget() const;
+    QGeoCoordinate bearingTarget() const;
     QGeoCoordinate accessibilityDestination() const;
     QGeoCoordinate accessibilityDirectionTarget() const;
     const RouteProgress::Update *progressForFix(const QGeoPositionInfo &fix) const;
