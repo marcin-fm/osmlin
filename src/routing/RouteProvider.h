@@ -31,6 +31,7 @@ bool supportsFastRouting(const QString &profile);
 bool validatePluginRouters(const QMap<QString, QByteArray> &files);
 void setPluginRouters(const QString &owner, const QMap<QString, QByteArray> &files);
 QString pluginRouterId(const QString &owner, const QString &reference);
+quint64 pluginRouterGeneration();
 
 enum class CalculationMethod { Automatic, StandardOnly, FastOnly };
 

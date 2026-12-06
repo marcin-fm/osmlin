@@ -18,6 +18,8 @@
 #include "map/OnlineRasterSources.h"
 #include "plugins/PluginPackages.h"
 #include "routing/RouteProvider.h"
+#include "routing/MeasureRoute.h"
+#include <OsmAndCore/GpxDocument.h>
 #include "weather/WeatherForecast.h"
 
 #include <QCryptographicHash>
@@ -780,6 +782,55 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(profiles.active(), profileId);
     QCOMPARE(profiles.routingProfile(), routingId);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    MeasureRoute measurement;
+    measurement.setApplicationProfiles(&profiles);
+    measurement.setPluginPackages(&restored);
+    measurement.setRoutingMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))});
+    const auto containsMeasurementProfile = [&measurement, &profileId] {
+        const auto rows = measurement.routingProfiles();
+        return std::any_of(rows.cbegin(), rows.cend(), [&profileId](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("id")).toString() == profileId;
+        });
+    };
+    QVERIFY(containsMeasurementProfile());
+    QCOMPARE(profiles.routingProfileFor(profileId), routingId);
+    QVERIFY(measurement.append(QPointF(24.159547, 56.92607)));
+    QVERIFY(measurement.append(QPointF(24.164, 56.925)));
+    QVERIFY(measurement.append(QPointF(24.169659, 56.923128)));
+    const auto originalPoints = measurement.points();
+    QVERIFY(measurement.previewApproximation(profileId, 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
+    QVERIFY2(measurement.approximationPreview(), qPrintable(measurement.approximationError()));
+    // Replacing a router under the same ID invalidates a completed preview.
+    RouteProvider::setPluginRouters(owner, {{QStringLiteral("winter.xml"), router}});
+    QVERIFY(!measurement.applyApproximation());
+    QCOMPARE(measurement.points(), originalPoints);
+    QVERIFY(measurement.previewApproximation(profileId, 100));
+    RouteProvider::setPluginRouters(owner, {{QStringLiteral("winter.xml"), router}});
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
+    QVERIFY(!measurement.approximationPreview());
+    QVERIFY(!measurement.applyApproximation());
+    QCOMPARE(measurement.points(), originalPoints);
+    QVERIFY(measurement.previewApproximation(profileId, 100));
+    // Removing the package while the worker is in flight must reject its result.
+    QVERIFY(restored.setStylePluginEnabled(owner, false));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
+    QVERIFY(!measurement.approximationPreview());
+    QVERIFY(!measurement.applyApproximation());
+    QVERIFY(!containsMeasurementProfile());
+    QCOMPARE(measurement.points(), originalPoints);
+    QVERIFY(!measurement.previewApproximation(profileId, 100));
+    QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QVERIFY(containsMeasurementProfile());
+    QVERIFY(measurement.previewApproximation(profileId, 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement.approximating(), 30000);
+    QVERIFY2(measurement.approximationPreview(), qPrintable(measurement.approximationError()));
+    QVERIFY(measurement.applyApproximation());
+    const auto savedMeasurement = measurement.toGpx();
+    QVERIFY(savedMeasurement);
+    QVERIFY(!savedMeasurement->routes.isEmpty());
+    QCOMPARE(savedMeasurement->routes.first()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
+             profileId);
     QVERIFY(hasFilter(*map.search()));
     QVERIFY(map.search()->poiQuery(filterId)->conditions.openNow);
     QCOMPARE(map.search()->poiQuery(filterId)->conditions.groups.value(QStringLiteral("wheelchair_accessibility")).size(), 1);

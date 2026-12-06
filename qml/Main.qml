@@ -2526,6 +2526,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         id: measurement
         objectName: "measurement"
         mapView: map
+        applicationProfiles: root.profiles
+        pluginPackages: root.pluginPackages
         onChanged: map.setMeasurementOverlay(paths, points, selectedIndex)
     }
 
