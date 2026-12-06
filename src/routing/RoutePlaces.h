@@ -93,6 +93,8 @@ private:
     QSettings &m_settings;
     ApplicationProfiles &m_profiles;
     Favorites &m_favorites;
+    int m_radius = 500;
+    int m_poiRadius = 100;
     QPointer<RoutePlanner> m_planner;
     QPointer<MapSearch> m_search;
     QList<RouteProximity::Match> m_matches;

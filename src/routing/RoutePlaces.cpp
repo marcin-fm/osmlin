@@ -17,9 +17,6 @@
 #include <algorithm>
 
 namespace {
-constexpr int defaultRadius = 500;
-constexpr int defaultPoiRadius = 100;
-
 bool validRadius(int metres)
 {
     constexpr int choices[] = {50, 100, 200, 500, 1000, 2000, 5000};
@@ -217,15 +214,14 @@ void RoutePlaces::setShowAlarms(bool show)
 
 int RoutePlaces::radius() const
 {
-    const int value = m_settings.value(profileKey() + QStringLiteral("radius"), defaultRadius).toInt();
-    return validRadius(value) ? value : defaultRadius;
+    return m_radius;
 }
 
 void RoutePlaces::setRadius(int metres)
 {
     if (!validRadius(metres) || metres == radius())
         return;
-    m_settings.setValue(profileKey() + QStringLiteral("radius"), metres);
+    m_radius = metres;
     m_dismissed.removeIf([](const auto &place) { return place.kind == Favorite; });
     emit optionsChanged();
     rebuildFavorites();
@@ -249,15 +245,14 @@ void RoutePlaces::setPoiFilter(const QString &filter)
 
 int RoutePlaces::poiRadius() const
 {
-    const int value = m_settings.value(profileKey() + QStringLiteral("poiRadius"), defaultPoiRadius).toInt();
-    return validRadius(value) ? value : defaultPoiRadius;
+    return m_poiRadius;
 }
 
 void RoutePlaces::setPoiRadius(int metres)
 {
     if (!validRadius(metres) || metres == poiRadius())
         return;
-    m_settings.setValue(profileKey() + QStringLiteral("poiRadius"), metres);
+    m_poiRadius = metres;
     m_dismissed.removeIf([](const auto &place) { return place.kind == Poi; });
     emit optionsChanged();
     queuePoiSearch();
