@@ -5,6 +5,7 @@
 #include "places/LinkedGpxArchive.h"
 
 #include <QDebug>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -67,12 +68,16 @@ QString liveSettingsKey(const QString &baseMap)
 
 }
 
-MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl liveIndex)
+MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl liveIndex, QString packagedRegions)
     : m_directory(QDir(directory).absolutePath()), m_catalog(std::move(catalog)),
       m_endpoint(std::move(endpoint)), m_liveIndex(std::move(liveIndex))
 {
     const auto configured = qEnvironmentVariable("OSMLIN_REGIONS_FILE");
+    m_explicitRegionBoundariesPath = !configured.isEmpty();
     m_regionBoundariesPath = configured.isEmpty() ? QDir(m_directory).filePath(QStringLiteral("regions.ocbf")) : configured;
+    m_packagedRegionsPath = packagedRegions.isEmpty()
+        ? QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../share/osmlin/regions.ocbf"))
+        : std::move(packagedRegions);
     loadRegionBoundaries();
     m_network.setTransferTimeout(30000);
     connect(&m_installer, &QFutureWatcher<QString>::finished, this, [this] {
@@ -102,8 +107,13 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
 void MapDownloads::loadRegionBoundaries()
 {
     QList<std::shared_ptr<const OsmAnd::WorldRegion>> regions;
-    m_regionBoundariesAvailable = QFileInfo(m_regionBoundariesPath).isFile()
-        && OsmAnd::WorldRegions(m_regionBoundariesPath).loadWorldRegions(&regions) && !regions.isEmpty();
+    const auto load = [&regions](const QString &path) {
+        regions.clear();
+        return QFileInfo(path).isFile()
+            && OsmAnd::WorldRegions(path).loadWorldRegions(&regions) && !regions.isEmpty();
+    };
+    m_regionBoundariesAvailable = load(m_regionBoundariesPath)
+        || (!m_explicitRegionBoundariesPath && load(m_packagedRegionsPath));
     if (m_regionBoundariesAvailable) {
         m_regions.clear();
         m_regionBoundaries.clear();

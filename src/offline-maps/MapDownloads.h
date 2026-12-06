@@ -70,7 +70,8 @@ public:
     explicit MapDownloads(QString directory,
                           QUrl catalog = QUrl(QStringLiteral("https://download.osmand.net/get_indexes?gzip")),
                           QUrl endpoint = QUrl(QStringLiteral("https://download.osmand.net/download")),
-                          QUrl liveIndex = QUrl(QStringLiteral("https://osmand.net/check_live")));
+                          QUrl liveIndex = QUrl(QStringLiteral("https://osmand.net/check_live")),
+                          QString packagedRegions = {});
     ~MapDownloads() override;
 
     int rowCount(const QModelIndex &parent = {}) const override;
@@ -173,6 +174,8 @@ private:
     std::function<void(bool)> m_finishWeatherReplacement;
     bool m_weatherReplacementPending = false;
     QString m_regionBoundariesPath;
+    QString m_packagedRegionsPath;
+    bool m_explicitRegionBoundariesPath = false;
     bool m_regionBoundariesAvailable = false;
     QNetworkReply *m_regionReply = nullptr;
     QUrl m_regionDownloadUrl{QStringLiteral("https://builder.osmand.net/basemap/regions.ocbf")};
