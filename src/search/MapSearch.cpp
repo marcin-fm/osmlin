@@ -1868,10 +1868,11 @@ QList<MapSearch::Result> MapSearch::localResults() const
         for (const auto &item : categories()) {
             const auto entry = item.toMap();
             const auto title = entry.value(QStringLiteral("title")).toString();
-            if (!matcher.matches(title))
+            const auto key = entry.value(QStringLiteral("key")).toString();
+            if (!matcher.matches(title) && !matcher.matches(key))
                 continue;
             Result result{title, tr("POI category"), {}, 0, true};
-            result.categorySuggestion = entry.value(QStringLiteral("key")).toString();
+            result.categorySuggestion = key;
             results.append(std::move(result));
         }
     }

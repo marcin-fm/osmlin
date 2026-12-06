@@ -245,12 +245,21 @@ void MapViewTest::searchesNamedPointsOfInterest()
     search.searchMore();
     QCOMPARE(search.searchRadius(), 10000);
     search.setCollection(collection);
+    // Android also matches the registry key, even when the displayed title differs.
+    search.setQuery(QStringLiteral("sustenance"));
+    const auto suggestionRole = search.roleNames().key("categorySuggestion");
+    bool foundSustenance = false;
+    for (int row = 0; row < search.rowCount(); ++row) {
+        if (search.data(search.index(row), suggestionRole).toBool()
+            && search.data(search.index(row), role).toString() == QStringLiteral("Food and drink"))
+            foundSustenance = true;
+    }
+    QVERIFY(foundSustenance);
     search.setPluginFilters(QStringLiteral("search-test"), {
         {QStringLiteral("test-coffee"), {QStringLiteral("Coffee fixture"), {},
                                          {{QStringLiteral("sustenance"), {}}}, {}}}
     });
     search.setQuery(QStringLiteral("Coffee"));
-    const auto suggestionRole = search.roleNames().key("categorySuggestion");
     int suggestion = -1;
     for (int row = 0; row < search.rowCount(); ++row)
         if (search.data(search.index(row), suggestionRole).toBool()
