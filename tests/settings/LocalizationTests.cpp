@@ -5,6 +5,7 @@
 #include <QTranslator>
 #include <cstdio>
 #include "settings/InterfaceLocale.h"
+#include "search/HistoryPoiCategoryTitle.h"
 
 int main(int argc, char **argv)
 {
@@ -21,10 +22,22 @@ int main(int argc, char **argv)
         return 5;
     QLocale::setDefault(locale);
     app.setLayoutDirection(locale.textDirection());
+    const bool categoryFallback = historyPoiCategoryTitle(QStringLiteral("sustenance")) == QStringLiteral("Food")
+        && historyPoiCategoryTitle(QStringLiteral("osmand_amenity_UNKNOWN_NAME")) == QStringLiteral("Unknown name")
+        && historyPoiCategoryTitle(QStringLiteral("x")) == QStringLiteral("x")
+        && historyPoiCategoryTitle(QString()).isEmpty();
     QTranslator translator;
     if (!translator.load(locale, QStringLiteral("osmlin"), QStringLiteral("_"), QString::fromLocal8Bit(argv[2])))
         return 3;
     app.installTranslator(&translator);
+    const QString food = historyPoiCategoryTitle(QStringLiteral("sustenance"));
+    const QString store = historyPoiCategoryTitle(QStringLiteral("shop"));
+    const bool categoryTranslated = locale.language() == QLocale::French
+        ? food == QStringLiteral("Restauration") && store == QStringLiteral("Commerce")
+        : locale.language() == QLocale::German
+        ? food == QStringLiteral("Gastronomie") && store == QStringLiteral("Geschäft")
+        : locale.language() == QLocale::Arabic
+        ? food == QStringLiteral("المواد الغذائية") && store == QStringLiteral("متجر") : false;
     QQmlEngine engine;
     QQmlComponent component(&engine);
     component.setData("import QtQuick\nQtObject { property string text: qsTranslate(\"Main\", \"Search\");"
@@ -109,7 +122,7 @@ int main(int argc, char **argv)
         ? openNow == QStringLiteral("مفتوح الآن") && openAlways == QStringLiteral("مفتوح 7/24") : false;
     const bool trackFilterTranslated = !trackFilters.startsWith(QStringLiteral("Track files"))
         && trackFilters.endsWith(QStringLiteral("(*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)"));
-    const bool ok = fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
+    const bool ok = categoryFallback && categoryTranslated && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
         && batchMessages && mainMessages && shareMessages && imageryMessages && routePanelMessages && trackFilterTranslated && pluginTokens
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),

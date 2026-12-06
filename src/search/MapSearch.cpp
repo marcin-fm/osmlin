@@ -8,6 +8,7 @@
 #include "ProjectedCoordinates.h"
 #include "routing/RoutePoiCorridor.h"
 #include "SearchHistory.h"
+#include "HistoryPoiCategoryTitle.h"
 
 #include <OsmAndCore.h>
 #include <OsmAndCore/Data/Amenity.h>
@@ -1003,7 +1004,7 @@ QString MapSearch::historyPoiCategoryTitle(const QString &category) const
 {
     if (category == QLatin1String("administrative"))
         return tr("Address");
-    return category.isEmpty() ? QString{} : poiTitle(category);
+    return ::historyPoiCategoryTitle(category);
 }
 
 MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
