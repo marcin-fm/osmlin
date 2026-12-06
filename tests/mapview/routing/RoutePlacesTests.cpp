@@ -93,21 +93,21 @@ void MapViewTest::showsFollowedTrackWaypoints()
         fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
         planner.updatePosition(fix);
     };
-    report(0.001, 1);
+    report(0.005, 1);
     QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Approaching Rest"));
     }));
     speech.clear();
-    report(0.0011, 2);
+    report(0.0051, 2);
     QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Rest"));
     }));
-    report(0.0045, 3);
+    report(0.0095, 3);
     QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("reached Rest"));
     }));
     speech.clear();
-    report(0.0046, 4);
+    report(0.0096, 4);
     QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Rest"));
     }));
@@ -115,11 +115,11 @@ void MapViewTest::showsFollowedTrackWaypoints()
     planner.startGuidance();
     planner.setVoiceMuted(true);
     speech.clear();
-    report(0.001, 5);
-    report(0.0045, 6);
+    report(0.005, 5);
+    report(0.0095, 6);
     QVERIFY(speech.isEmpty());
     planner.setVoiceMuted(false);
-    report(0.0046, 7);
+    report(0.0096, 7);
     QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Rest"));
     }));
@@ -135,7 +135,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
         {{QStringLiteral("Nearby cafe"), {}, {0.005, 0.0001}}}, 100);
     QCOMPARE(restored.m_poiMatches.size(), 1);
     QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
-    report(0.001, 8);
+    report(0.005, 8);
     const auto findCommand = [&](const QString &name) {
         for (const auto &event : recorded)
             for (const auto &value : event.at(1).toList())
@@ -154,7 +154,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
                 != QStringLiteral("and_arrive_waypoint"))
             continue;
         const double actual = commands.first().toMap().value(QStringLiteral("args")).toList().first().toDouble();
-        const QGeoCoordinate position(0, 0.001), waypoint(0.0001, 0.005);
+        const QGeoCoordinate position(0, 0.005), waypoint(0.0001, 0.005);
         const double deviation = RouteProximity::find(planner.points(),
             {{QStringLiteral("Rest"), {}, {0.005, 0.0001}}}, 100).first().deviation;
         QVERIFY(qAbs(actual - (position.distanceTo(waypoint) + deviation)) < 0.1);
@@ -162,12 +162,41 @@ void MapViewTest::showsFollowedTrackWaypoints()
     }
     QVERIFY(checkedApproachDistance);
     recorded.clear();
-    report(0.0045, 9);
+    report(0.0095, 9);
     QVERIFY(findCommand(QStringLiteral("reached_waypoint")));
     QVERIFY(findCommand(QStringLiteral("reached_favorite")));
     QVERIFY(findCommand(QStringLiteral("reached_poi")));
     planner.clear();
     QVERIFY(restored.places().isEmpty());
+
+    // Exercise eligibility through measured progress rather than comparing
+    // indexes alone.  Android keeps a first-edge point until currentRoute
+    // advances past its routeIndex.
+    for (const int scenario : {0, 1, 2}) {
+        QTemporaryDir fixtureDirectory;
+        QVERIFY(fixtureDirectory.isValid());
+        QSettings fixtureSettings(fixtureDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        Favorites fixtureFavorites(fixtureDirectory.filePath(QStringLiteral("favorites.gpx")));
+        ApplicationProfiles fixtureProfiles(fixtureSettings);
+        RoutePlaces fixturePlaces(fixtureSettings, fixtureProfiles, fixtureFavorites);
+        RoutePlanner fixturePlanner;
+        fixturePlanner.setSettings(fixtureSettings);
+        fixturePlaces.setPlanner(&fixturePlanner);
+        QVERIFY(fixturePlanner.followTrack({document}, {}));
+        QTRY_COMPARE(fixturePlanner.state(), RoutePlanner::Ready);
+        fixturePlanner.startGuidance();
+        QSignalSpy fixtureSpeech(&fixturePlanner, &RoutePlanner::speak);
+        QGeoPositionInfo position({0, scenario == 1 ? 0.011 : scenario == 2 ? 0.001 : 0.0},
+                                  QDateTime::fromSecsSinceEpoch(20, QTimeZone::UTC));
+        position.setAttribute(QGeoPositionInfo::GroundSpeed, scenario == 2 ? 10 : 30);
+        fixturePlanner.updatePosition(position);
+        const bool announced = std::any_of(fixtureSpeech.cbegin(), fixtureSpeech.cend(), [](const auto &row) {
+            return row.first().toString().contains(QStringLiteral("Approaching Rest"));
+        });
+        // In the third case the projected waypoint is within the long
+        // threshold but Android measures to the current node (about 1 km).
+        QCOMPARE(announced, scenario == 0);
+    }
 }
 
 void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
@@ -209,6 +238,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     planner.refreshUnits();
     QVERIFY(places.places().isEmpty());
     QSignalSpy successes(&planner, &RoutePlanner::routeCalculationSucceeded);
+    places.m_announcementStates.insert(QStringLiteral("prior waypoint"), 1);
     auto failed = planner.m_route;
     failed.error = QStringLiteral("Synthetic routing failure");
     planner.m_rerouting = true;
@@ -217,6 +247,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QCOMPARE(successes.size(), 0);
     QCOMPARE(planner.points(), original);
     QVERIFY(places.places().isEmpty());
+    QCOMPARE(places.m_announcementStates.value(QStringLiteral("prior waypoint")), 1);
 
     planner.m_rerouting = true;
     planner.m_requestedStopOffset = planner.m_passedStops + 1;
@@ -224,6 +255,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QCOMPARE(successes.size(), 0);
     QCOMPARE(planner.points(), original);
     QVERIFY(places.places().isEmpty());
+    QCOMPARE(places.m_announcementStates.value(QStringLiteral("prior waypoint")), 1);
 
     planner.setRouteRecalculationDistance(20);
     planner.startGuidance();
@@ -243,6 +275,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QCOMPARE(planner.points(), original);
     QCOMPARE(places.places().size(), 1);
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Rest"));
+    QVERIFY(places.m_announcementStates.isEmpty());
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());
 
