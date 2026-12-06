@@ -610,6 +610,8 @@ bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int ro
     cancelApproximation();
     invalidateRoutes();
     m_state = std::move(next);
+    m_state.serial = ++m_nextSerial;
+    m_savedSerial = m_state.serial;
     m_undo.clear();
     m_redo.clear();
     scheduleRoutes();
@@ -1128,11 +1130,19 @@ void MeasureRoute::reset()
 {
     cancelApproximation();
     m_state = {};
+    m_nextSerial = 0;
+    m_savedSerial = 0;
     m_source.reset();
     m_undo.clear();
     m_redo.clear();
     invalidateRoutes();
     scheduleRoutes();
+    emit changed();
+}
+
+void MeasureRoute::markSaved()
+{
+    m_savedSerial = m_state.serial;
     emit changed();
 }
 
@@ -1179,6 +1189,7 @@ void MeasureRoute::commit(State next)
         next.savedSegments.append(retained);
         first = end;
     }
+    next.serial = ++m_nextSerial;
     m_undo.append(std::move(m_state));
     m_state = std::move(next);
     m_redo.clear();
@@ -1273,6 +1284,7 @@ bool MeasureRoute::applyApproximation()
         || !RouteProvider::usesOfflineRouter(resolveProfile(m_previewProfile)))
         return false;
     m_undo.append(m_state);
+    m_state.serial = ++m_nextSerial;
     m_redo.clear();
     m_state.matchedSegments.resize(m_preview.size());
     qsizetype segment = 0;

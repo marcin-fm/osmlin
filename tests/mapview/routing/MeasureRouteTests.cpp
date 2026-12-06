@@ -7,6 +7,8 @@
 
 #include <QAccessible>
 #include <QDateTime>
+#include <QDir>
+#include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -1080,6 +1082,16 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QTRY_COMPARE(measurement->points().size(), 1);
     tap(sceneCenter(item("redoMeasureRoute")));
     QTRY_COMPARE(measurement->points().size(), 2);
+    QVERIFY(measurement->clear());
+    QVERIFY(measurement->modified());
+    tap(sceneCenter(item("closeMeasureRoute")));
+    auto *discard = window->findChild<QObject *>(QStringLiteral("discardMeasurementDialog"));
+    QVERIFY(discard);
+    QTRY_VERIFY(discard->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(discard, "reject"));
+    QTRY_VERIFY(!discard->property("opened").toBool());
+    QVERIFY(measurement->undo());
+    QCOMPARE(measurement->points().size(), 2);
     QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(220, 101, 50)));
     saveScreenshot(window, QStringLiteral("phone-measure-route.png"));
     QVERIFY(item("saveMeasurement"));
@@ -1106,8 +1118,15 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     const auto points = measurement->points();
     tap(sceneCenter(item("confirmSaveMeasurement")));
     QTRY_COMPARE(tracks.rowCount(), 1);
-    QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QVERIFY(item("measureRoutePanel")->isVisible());
+    QVERIFY(!measurement->modified());
     QCOMPARE(tracks.name(0), QStringLiteral("Measured walk"));
+    QFile originalFile(QDir(directory.path()).filePath(QStringLiteral("Measured walk.gpx")));
+    QVERIFY(originalFile.open(QIODevice::ReadOnly));
+    const auto originalBytes = originalFile.readAll();
+    QVERIFY(!originalBytes.isEmpty());
+    originalFile.close();
     const auto document = tracks.document(0);
     QVERIFY(document && document->tracks.size() == 1);
     const auto track = document->tracks.first();
@@ -1119,6 +1138,32 @@ void MapViewTest::savesMeasuredRouteWithTouch()
         const QPointF point(position.longitude, position.latitude);
         QVERIFY(QLineF(point, points.at(i).toPointF()).length() < 1e-7);
     }
+
+    // Saving a copy keeps the editor open; a collision preserves the draft.
+    QVERIFY(measurement->movePoint(0, {24.16, 56.93}));
+    QVERIFY(measurement->modified());
+    QVERIFY(measurement->undo());
+    QVERIFY(!measurement->modified());
+    QVERIFY(measurement->redo());
+    QVERIFY(measurement->modified());
+    tap(sceneCenter(item("saveMeasurement")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(item("measurementTrackName")->setProperty("text", QStringLiteral("Measured walk")));
+    tap(sceneCenter(item("confirmSaveMeasurement")));
+    QTRY_VERIFY(item("measurementSaveError") && item("measurementSaveError")->isVisible());
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(measurement->modified());
+    QVERIFY(originalFile.open(QIODevice::ReadOnly));
+    QCOMPARE(originalFile.readAll(), originalBytes);
+    originalFile.close();
+    QVERIFY(item("measurementTrackName")->setProperty("text", QStringLiteral("Measured retry")));
+    tap(sceneCenter(item("confirmSaveMeasurement")));
+    QTRY_COMPARE(tracks.rowCount(), 2);
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QVERIFY(!measurement->modified());
+    QVERIFY(item("measureRoutePanel")->isVisible());
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
 
     auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(tracksAction && QMetaObject::invokeMethod(tracksAction, "trigger"));
@@ -1173,9 +1218,14 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QCOMPARE(measurement->paths(), paths);
     QVERIFY(measurement->movePoint(2, {24.75, 59.44}));
     QVERIFY(!map->saveMeasurement(measurement, QStringLiteral("Measured walk")).isEmpty());
-    QCOMPARE(tracks.rowCount(), 1);
+    QCOMPARE(tracks.rowCount(), 2);
     QVERIFY(map->saveMeasurement(measurement, QStringLiteral("Two segments")).isEmpty());
-    const auto split = tracks.document(tracks.name(0) == QStringLiteral("Two segments") ? 0 : 1);
+    int splitRow = -1;
+    for (int i = 0; i < tracks.rowCount(); ++i)
+        if (tracks.name(i) == QStringLiteral("Two segments"))
+            splitRow = i;
+    QVERIFY(splitRow >= 0);
+    const auto split = tracks.document(splitRow);
     QVERIFY(split);
     QCOMPARE(split->tracks.first()->segments.size(), 2);
     const auto moved = split->tracks.first()->segments.last()->points.first();
