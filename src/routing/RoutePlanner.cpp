@@ -2415,7 +2415,7 @@ QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
     for (const auto &point : m_track.document->points) {
         const auto &position = point->position;
         if (QGeoCoordinate(position.latitude, position.longitude).isValid())
-            result.append({point->name, point->type, {position.longitude, position.latitude}});
+            result.append({point->name, point->type, {position.longitude, position.latitude}, point->description});
     }
     return result;
 }

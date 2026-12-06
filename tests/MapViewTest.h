@@ -111,6 +111,7 @@ private slots:
     void showsFollowedTrackWaypoints();
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();
+    void dismissesEqualWaypointOccurrences();
     void handlesDegenerateRouteLegs();
     void showsFavoritesAlongRouteWithTouch();
     void findsPoisAlongRoute();

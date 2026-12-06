@@ -375,11 +375,28 @@ void RoutePlaces::dismiss(int index)
     const auto selected = m_places.at(index).toMap();
     m_dismissed.append({{selected.value(QStringLiteral("title")).toString(),
                          selected.value(QStringLiteral("group")).toString(),
-                         selected.value(QStringLiteral("location")).toPointF()},
+                         selected.value(QStringLiteral("location")).toPointF(),
+                         selected.value(QStringLiteral("description")).toString()},
                         static_cast<Kind>(selected.value(QStringLiteral("kind")).toInt()),
                         selected.value(QStringLiteral("alarmIndex"), -1).toLongLong(),
                         selected.value(QStringLiteral("poiIndex"), -1).toLongLong()});
     publish();
+}
+
+bool RoutePlaces::waypointDismissed(qsizetype index) const
+{
+    const auto &place = m_waypointMatches.at(index).place;
+    const auto equal = [&](const RouteProximity::Place &other) {
+        return place.title == other.title && place.group == other.group
+            && place.location == other.location && place.description == other.description;
+    };
+    qsizetype occurrence = 0;
+    for (qsizetype i = 0; i < index; ++i)
+        if (equal(m_waypointMatches.at(i).place))
+            ++occurrence;
+    return occurrence < std::count_if(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
+        return dismissed.kind == Waypoint && equal(dismissed.place);
+    });
 }
 
 void RoutePlaces::rebuild()
@@ -453,14 +470,15 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
             if (distances.at(match.routeIndex) / 2.0 > m_planner->pointAnnouncementRadius(speed, 60))
                 break;
             const auto &place = match.place;
-            if (std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
+            if ((kind == Waypoint && waypointDismissed(matchIndex))
+                || (kind != Waypoint && std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
                     if (dismissed.kind != kind)
                         return false;
                     if (kind == Poi)
                         return dismissed.poiIndex == matchIndex;
                     return dismissed.place.title == place.title
                         && dismissed.place.group == place.group && dismissed.place.location == place.location;
-                }))
+                })))
                 continue;
             // Android's AmenityLocationPoint uses object identity. The POI
             // list is immutable within a search generation; replacement
@@ -528,11 +546,12 @@ void RoutePlaces::publish()
     };
     QList<Row> rows;
     const auto append = [&](const RouteProximity::Match &match, Kind kind, qsizetype alarmIndex,
-                            qsizetype lastIndex, double length, qsizetype poiIndex = -1) {
+                            qsizetype lastIndex, double length, qsizetype poiIndex = -1, qsizetype waypointIndex = -1) {
         if (lastIndex <= edge)
             return;
         const auto &place = match.place;
-        if (std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
+        if ((kind == Waypoint && waypointDismissed(waypointIndex))
+            || (kind != Waypoint && std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
                 if (dismissed.kind != kind)
                     return false;
                 if (kind == Poi)
@@ -540,12 +559,13 @@ void RoutePlaces::publish()
                 return dismissed.alarmIndex == alarmIndex
                     && dismissed.place.title == place.title
                     && dismissed.place.group == place.group && dismissed.place.location == place.location;
-            }))
+            })))
             return;
         rows.append({match.routeIndex, {
             {QStringLiteral("title"), place.title},
             {QStringLiteral("group"), place.group},
             {QStringLiteral("location"), place.location},
+            {QStringLiteral("description"), place.description},
             {QStringLiteral("deviation"), match.deviation},
             {QStringLiteral("right"), match.right},
             {QStringLiteral("kind"), static_cast<int>(kind)},
@@ -559,8 +579,10 @@ void RoutePlaces::publish()
     };
     for (const auto &favorite : m_matches)
         append(favorite, Favorite, -1, favorite.routeIndex, 0);
-    for (const auto &waypoint : m_waypointMatches)
-        append(waypoint, Waypoint, -1, waypoint.routeIndex, 0);
+    for (qsizetype i = 0; i < m_waypointMatches.size(); ++i) {
+        const auto &waypoint = m_waypointMatches.at(i);
+        append(waypoint, Waypoint, -1, waypoint.routeIndex, 0, -1, i);
+    }
     for (qsizetype i = 0; i < m_poiMatches.size(); ++i) {
         const auto &poi = m_poiMatches.at(i);
         append(poi, Poi, -1, poi.routeIndex, 0, i);
