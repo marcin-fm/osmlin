@@ -34,6 +34,7 @@ public:
 
     Q_INVOKABLE bool record(const QString &title, const QString &detail, const QPointF &location);
     Q_INVOKABLE QVariantList matching(const QString &query) const;
+    Q_INVOKABLE QVariantList matchingWithNavigation(const QString &query, SearchHistory *navigation) const;
     Q_INVOKABLE bool remove(int row);
     Q_INVOKABLE bool removeSelected(const QVariantList &rows);
     Q_INVOKABLE bool clear();

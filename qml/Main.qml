@@ -49,6 +49,7 @@ Kirigami.ApplicationWindow {
     property CloudBackup cloudBackup
     property MapMarkers markers
     property SearchHistory searchHistory
+    property SearchHistory navigationHistory
     property Tracks tracks
     property MapLocation location
     property AverageSpeed averageSpeed
@@ -2989,6 +2990,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             search: map.search
             profiles: root.profiles
             history: root.searchHistory
+            navigationHistory: root.navigationHistory
             tracks: root.tracks
             onCloseRequested: root.pageStack.layers.pop()
             onHistoryTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
@@ -4830,6 +4832,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             search: map.search
             profiles: root.profiles
             history: root.searchHistory
+            navigationHistory: root.navigationHistory
             onCloseRequested: root.pageStack.layers.pop()
             onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical) => {
                 const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1)
