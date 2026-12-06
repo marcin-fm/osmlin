@@ -7,6 +7,7 @@ import QtQuick.Layouts
 import QtQuick.Shapes
 import QtCore
 import org.kde.kirigami as Kirigami
+import org.kde.kirigami.primitives as Primitives
 import Osmlin
 
 Kirigami.ApplicationWindow {
@@ -1275,17 +1276,77 @@ Kirigami.ApplicationWindow {
                     root.globalDrawer.close()
                     root.pageStack.layers.push(profilesPage)
                 }
+            },
+            Repeater {
+                id: compactDrawerRepeater
+                model: !root.globalDrawer.isMenu && !root.globalDrawer.choosingProfile
+                       ? root.globalDrawer.compactActions : []
+                delegate: QQC.ItemDelegate {
+                    id: compactDrawerAction
+                    required property var modelData
+                    required property int index
+                    readonly property var tAction: modelData
+                    objectName: "compactDrawerAction-" + modelData.objectName
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: visible ? 50 : 0
+                    visible: modelData.visible
+                    enabled: modelData.enabled
+                    text: modelData.text
+                    icon.name: modelData.icon.name
+                    icon.source: modelData.icon.source
+                    icon.color: modelData.icon.color
+                    checked: modelData.checked
+                    highlighted: checked
+                    Accessible.name: Primitives.MnemonicData.plainTextLabel
+                    Primitives.MnemonicData.enabled: enabled && visible
+                    Primitives.MnemonicData.controlType: Primitives.MnemonicData.MenuItem
+                    Primitives.MnemonicData.label: text
+                    Accessible.onPressAction: {
+                        if (enabled && visible)
+                            clicked()
+                    }
+                    Shortcut {
+                        sequence: compactDrawerAction.Primitives.MnemonicData.sequence
+                        enabled: compactDrawerAction.enabled && compactDrawerAction.visible
+                        onActivated: compactDrawerAction.clicked()
+                    }
+                    activeFocusOnTab: true
+                    onActiveFocusChanged: if (activeFocus) root.globalDrawer.ensureVisible(compactDrawerAction)
+                    onClicked: {
+                        modelData.trigger()
+                        if (root.globalDrawer.resetMenuOnTriggered)
+                            root.globalDrawer.resetMenu()
+                    }
+                    function focusAdjacent(direction) {
+                        for (let i = index + direction; i >= 0 && i < compactDrawerRepeater.count; i += direction) {
+                            const row = compactDrawerRepeater.itemAt(i)
+                            if (row && row.visible && row.enabled) {
+                                row.forceActiveFocus()
+                                return
+                            }
+                        }
+                        nextItemInFocusChain(direction > 0).forceActiveFocus()
+                    }
+                    Keys.onDownPressed: event => { focusAdjacent(1); event.accepted = true }
+                    Keys.onUpPressed: event => { focusAdjacent(-1); event.accepted = true }
+                    Keys.onReturnPressed: event => { clicked(); event.accepted = true }
+                    Keys.onEnterPressed: event => { clicked(); event.accepted = true }
+                    Keys.onSpacePressed: event => { clicked(); event.accepted = true }
+                }
             }
         ]
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
-        actions: choosingProfile ? [] : (isMenu
-                  ? [desktopProfileAction, dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
-                     measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
-                     openMapsAction, weatherAction, travelAction]
-                  : [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
-                     downloadsAction, travelAction, measureRouteAction, weatherAction,
-                     dashboardAction, parkingAction, recordAction, openMapsAction])
+        readonly property var compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
+                      downloadsAction, travelAction, measureRouteAction, weatherAction,
+                      dashboardAction, parkingAction, recordAction, openMapsAction]
+                  .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
+                  placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
+                  obd2AdapterAction, aisReceiverAction, profilesAction, pluginsAction, storageAction, languageAction, helpAction])
+        actions: choosingProfile || !isMenu ? [] :
+                  [desktopProfileAction, dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
+                      measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
+                      openMapsAction, weatherAction, travelAction]
                   .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
                   placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
                   obd2AdapterAction, aisReceiverAction, profilesAction, pluginsAction, storageAction, languageAction, helpAction])
