@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: Successful Flatpak build run ID
+        description: Completed master Flatpak build run ID
         required: true
         type: string
 
@@ -25,6 +25,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Validate source run
+        id: source
         uses: actions/github-script@v7
         env:
           SOURCE_RUN_ID: ${{ inputs.run_id }}
@@ -34,20 +35,41 @@ jobs:
             if (!/^[0-9]+$/.test(id)) throw new Error("Invalid source run ID");
             const {owner, repo} = context.repo;
             const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: Number(id)});
-            if (run.path !== ".github/workflows/flatpak.yml" ||
-                run.status !== "completed" || run.conclusion !== "success") {
-              throw new Error("Source must be a successful completed Flatpak workflow run");
+            if (run.path !== ".github/workflows/flatpak.yml" || run.head_branch !== "master" ||
+                run.event !== "workflow_dispatch" || run.status !== "completed") {
+              throw new Error("Source must be a completed manually dispatched master Flatpak run");
+            }
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt,
+              {owner, repo, run_id: Number(id), attempt_number: 1, per_page: 100});
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
+              {owner, repo, run_id: Number(id), per_page: 100});
+            for (const arch of ["aarch64", "x86_64"]) {
+              const matches = jobs.filter(job => job.name === `Bundle (${arch})`);
+              if (matches.length !== 1 || matches[0].status !== "completed" ||
+                  matches[0].conclusion !== "success") {
+                throw new Error(`The original ${arch} bundle job did not succeed`);
+              }
+              const bundles = artifacts.filter(artifact => artifact.name === `osmlin-flatpak-${arch}` &&
+                !artifact.expired && artifact.size_in_bytes > 0);
+              if (bundles.length !== 1) throw new Error(`Missing or ambiguous ${arch} bundle artifact`);
             }
             core.info(`Publishing source ${run.head_sha} from run ${id}`);
+            core.setOutput("sha", run.head_sha);
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ steps.source.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.run_id }}
-          pattern: osmlin-flatpak-*
-          merge-multiple: true
+          name: osmlin-flatpak-aarch64
+          path: ${{ runner.temp }}/bundles
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          name: osmlin-flatpak-x86_64
           path: ${{ runner.temp }}/bundles
       - name: Configure Pages
         id: pages
