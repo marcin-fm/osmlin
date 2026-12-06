@@ -488,8 +488,21 @@ void MapViewTest::roundTripsBackupNavigationHistory()
     planner.choosePoint({25.0, 57.0});
     QCOMPARE(targets.size(), 1);
     QCOMPARE(targets.first().first().toPointF(), QPointF(25.0, 57.0));
+    QCOMPARE(targets.first().at(1).toString(), QString());
+    planner.beginTo({25.0, 57.0}, QGeoPositionInfo(), QStringLiteral("Station"));
+    QCOMPARE(targets.size(), 2);
+    QCOMPARE(targets.last().at(1).toString(), QStringLiteral("Station"));
     QVERIFY(search.record("Search", {}, {24.15, 56.93}));
-    QVERIFY(navigation.record("Destination", {}, {25.0, 57.0}));
+    QVERIFY(navigation.record(targets.last().at(1).toString(), {}, targets.last().first().toPointF()));
+    SearchHistory namedReloaded(directory.filePath("navigation.json"), nullptr, nullptr,
+                                SearchHistory::Source::Navigation);
+    QCOMPARE(namedReloaded.matching("station").size(), 1);
+    const auto blockedPath = directory.filePath("blocked");
+    QVERIFY(writeFile(blockedPath, "not a directory"));
+    SearchHistory unwritable(blockedPath + "/navigation.json", nullptr, nullptr,
+                             SearchHistory::Source::Navigation);
+    QVERIFY(!unwritable.record("Station", {}, {25.0, 57.0}));
+    QCOMPARE(unwritable.count(), 0);
     const auto archive = QUrl::fromLocalFile(directory.filePath("both.osf"));
     QVERIFY2(backup.exportSelected(archive, false, false, false, false, true, false, false, false, true),
              qPrintable(backup.error()));
@@ -510,8 +523,8 @@ void MapViewTest::roundTripsBackupNavigationHistory()
     QCOMPARE(restoredSearch.count(), 1);
     QCOMPARE(restoredNavigation.count(), 1);
     QCOMPARE(restoredSearch.matching("search").size(), 1);
-    QCOMPARE(restoredNavigation.matching("destination").size(), 1);
-    QCOMPARE(restoredSearch.matching("destination").size(), 0);
+    QCOMPARE(restoredNavigation.matching("station").size(), 1);
+    QCOMPARE(restoredSearch.matching("station").size(), 0);
     QCOMPARE(restoredNavigation.matching("search").size(), 0);
     QVERIFY2(restored.importSelected(navigationOnly, false, false, false, false, false, false, false, false, true),
              qPrintable(restored.error()));

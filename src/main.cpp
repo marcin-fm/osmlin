@@ -570,9 +570,11 @@ int main(int argc, char **argv)
                 map->search()->setSettings(settings);
                 auto *planner = map->routePlanner();
                 QObject::connect(planner, &RoutePlanner::navigationTargetSelected, &navigationHistory,
-                                 [&navigationHistory](const QPointF &point) {
-                    navigationHistory.record(QStringLiteral("%1, %2").arg(point.y(), 0, 'f', 5).arg(point.x(), 0, 'f', 5),
-                                             {}, point);
+                                 [&navigationHistory](const QPointF &point, const QString &name) {
+                    const auto title = name.trimmed().isEmpty()
+                        ? QStringLiteral("%1, %2").arg(point.y(), 0, 'f', 5).arg(point.x(), 0, 'f', 5)
+                        : name.trimmed();
+                    navigationHistory.record(title, {}, point);
                 });
                 const auto refreshVoiceProviders = [&, planner] {
                     auto providers = QTextToSpeech::availableEngines();

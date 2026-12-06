@@ -314,7 +314,7 @@ public:
     Q_INVOKABLE void avoidRoad(const QPointF &point, double routeSearchRadius);
     Q_INVOKABLE void removeAvoidedRoad(int index);
     Q_INVOKABLE void beginFrom(const QPointF &point);
-    Q_INVOKABLE void beginTo(const QPointF &point, const QGeoPositionInfo &fix);
+    Q_INVOKABLE void beginTo(const QPointF &point, const QGeoPositionInfo &fix, const QString &name = {});
     bool beginThrough(const QList<QPointF> &points);
     Q_INVOKABLE void changeDestination();
     Q_INVOKABLE bool quickActionPoint(const QPointF &point, int action);
@@ -344,7 +344,7 @@ public:
     Q_INVOKABLE bool exportDirections(const QUrl &file) const;
 
 signals:
-    void navigationTargetSelected(const QPointF &point);
+    void navigationTargetSelected(const QPointF &point, const QString &name = {});
     void gpsLocationLost();
     void intermediateArrived();
     void applicationProfilesChanged();
