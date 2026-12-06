@@ -88,6 +88,7 @@ public:
     void setSelectedIndex(int index);
 
     Q_INVOKABLE bool append(const QPointF &point);
+    Q_INVOKABLE bool addMapPoint(const QPointF &point, int index, const QString &mode);
     Q_INVOKABLE bool addBefore(int index, const QPointF &point);
     Q_INVOKABLE bool addAfter(int index, const QPointF &point);
     Q_INVOKABLE bool movePoint(int index, const QPointF &point);

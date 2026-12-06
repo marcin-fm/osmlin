@@ -879,6 +879,29 @@ bool MeasureRoute::append(const QPointF &point)
     return insert(m_state.points.size(), point);
 }
 
+bool MeasureRoute::addMapPoint(const QPointF &point, int index, const QString &mode)
+{
+    // Android compares a new, unnamed map point with the last point before
+    // the insertion cursor, not necessarily the last point of the route.
+    const int before = mode == QLatin1String("before") ? index
+        : mode == QLatin1String("after") ? index + 1 : m_state.points.size();
+    if ((mode == QLatin1String("before") || mode == QLatin1String("after")) && !contains(index))
+        return false;
+    if (before > 0) {
+        const auto &previous = m_state.points.at(before - 1);
+        const auto *source = previous.source ? previous.source->waypoint.get() : nullptr;
+        if (previous.location.x() == point.x() && previous.location.y() == point.y()
+            && (!source || (source->name.isNull() && source->type.isNull()
+                            && source->description.isNull())))
+            return false;
+    }
+    if (mode == QLatin1String("before"))
+        return addBefore(index, point);
+    if (mode == QLatin1String("after"))
+        return addAfter(index, point);
+    return append(point);
+}
+
 bool MeasureRoute::addBefore(int index, const QPointF &point)
 {
     if (!contains(index) || !coordinate(point).isValid())

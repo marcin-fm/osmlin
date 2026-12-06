@@ -5142,9 +5142,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 const index = measurement.selectedIndex
                 switch (measurementPanel.inputMode) {
                 case "move": measurement.movePoint(index, coordinates); break
-                case "before": measurement.addBefore(index, coordinates); break
-                case "after": measurement.addAfter(index, coordinates); break
-                default: measurement.append(coordinates)
+                default: measurement.addMapPoint(coordinates, index, measurementPanel.inputMode)
                 }
                 measurementPanel.inputMode = "append"
             }
