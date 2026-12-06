@@ -314,6 +314,7 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto db = directory.filePath(QStringLiteral("recording.sqlite"));
+    const auto epoch = QDateTime::currentDateTimeUtc().addSecs(-120);
     {
         auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-sensor-test"));
         legacy.setDatabaseName(db);
@@ -323,8 +324,10 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
             "CREATE TABLE fixes (time INTEGER PRIMARY KEY, segment INTEGER NOT NULL,"
             " latitude REAL NOT NULL, longitude REAL NOT NULL, elevation REAL, accuracy REAL,"
             " speed REAL, name TEXT NOT NULL, stem TEXT NOT NULL)")));
-        QVERIFY(query.exec(QStringLiteral(
-            "INSERT INTO fixes VALUES (0, 0, 56.9, 24.15, NULL, 5, NULL, 'Old track', 'old-track')")));
+        query.prepare(QStringLiteral(
+            "INSERT INTO fixes VALUES (?, 0, 56.9, 24.15, NULL, 5, NULL, 'Old track', 'old-track')"));
+        query.addBindValue(epoch.toMSecsSinceEpoch());
+        QVERIFY(query.exec());
     }
     QSqlDatabase::removeDatabase(QStringLiteral("legacy-sensor-test"));
 
@@ -332,6 +335,7 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
     {
         Tracks tracks(path);
         auto *source = new TestPositionSource;
+        source->epoch = epoch;
         MapLocation location(source);
         std::optional<int> rate = 72;
         QSettings settings(directory.filePath(QStringLiteral("recording-settings.ini")), QSettings::IniFormat);
