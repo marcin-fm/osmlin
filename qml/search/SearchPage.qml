@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import QtQml.Models
+import QtPositioning
 import org.kde.kirigami as Kirigami
 import Osmlin
 
@@ -14,6 +15,8 @@ Kirigami.ScrollablePage {
     property ApplicationProfiles profiles
     property SearchHistory history
     property SearchHistory navigationHistory
+    property MapLocation historyLocation
+    property point historyMapCenter
     property Tracks tracks
     readonly property bool choosingCategory: tabs.currentIndex === 1
         && !search.category.length && !search.favoriteScope.length && !search.query.trim().length
@@ -21,7 +24,22 @@ Kirigami.ScrollablePage {
         && !search.favoriteScope.length && !search.query.trim().length
     property int historyRevision: 0
     property string historyFilter: ""
+    property string historyCategory: ""
+    property int historySourceFilter: 0
+    property int historySortMode: 0
+    onHistorySortModeChanged: {
+        selectingHistory = false
+        selectedHistoryRows = []
+    }
+    onHistorySourceFilterChanged: {
+        selectingHistory = false
+        selectedHistoryRows = []
+    }
     onHistoryFilterChanged: {
+        selectingHistory = false
+        selectedHistoryRows = []
+    }
+    onHistoryCategoryChanged: {
         selectingHistory = false
         selectedHistoryRows = []
     }
@@ -39,11 +57,72 @@ Kirigami.ScrollablePage {
             && !search.favoriteScope.length && search.query.trim().length
             ? history.matchingWithNavigation(search.query, navigationHistory) : []
     }
-    readonly property var combinedHistory: {
+    function historyCategoryName(row) {
+        const key = search.historyPoiCategory(row.historyPoiCategoryKey, row.historyPoiSubtypeKey)
+        if (key.length)
+            return search.historyPoiCategoryTitle(key)
+        switch (row.historyPointType) {
+        case "address": return qsTr("Address")
+        case "poi": case "poi_type": case "custom_poi_filter": return qsTr("POI")
+        case "favorite": return qsTr("Favorite")
+        case "gpx": case "gpx_file": return qsTr("GPX track")
+        case "location": return qsTr("Location")
+        case "map_marker": return qsTr("Map marker")
+        case "marker": return qsTr("Marker")
+        case "bug": return qsTr("OSM bug")
+        case "photonote": return qsTr("Photo")
+        case "destination": return qsTr("Destination")
+        case "videonote": return qsTr("Video")
+        case "world_region_show_on_map": return qsTr("Regions")
+        case "wpt": return qsTr("Waypoint")
+        default: return ""
+        }
+    }
+    readonly property var categoryHistory: {
         const revision = historyRevision
-        return history ? history.filteredHistory(navigationHistory, historyFilter) : []
+        const origin = historySortMode === 1 ? historyLocation?.deviceCoordinate
+                     : QtPositioning.coordinate(historyMapCenter.y, historyMapCenter.x)
+        const rows = !history ? [] : historySortMode === 0
+            ? history.filteredHistory(navigationHistory, historyFilter)
+            : history.historyByDistance(navigationHistory, historyFilter, origin ?? QtPositioning.coordinate(), tracks)
+        return rows.filter(row => !(history?.enabled ?? false) || !(navigationHistory?.enabled ?? false)
+                           || historySourceFilter === 0 || row.historyNavigation === (historySourceFilter === 2))
+    }
+    readonly property var historyCategories: {
+        const counts = {}
+        for (const row of categoryHistory) {
+            const name = historyCategoryName(row)
+            if (name.length)
+                counts[name] = (counts[name] ?? 0) + 1
+        }
+        if (historyCategory.length && counts[historyCategory] === undefined)
+            counts[historyCategory] = 0
+        return Object.keys(counts).sort((a, b) => counts[b] - counts[a])
+    }
+    readonly property var combinedHistory: historyCategory.length
+        ? categoryHistory.filter(row => historyCategoryName(row) === historyCategory) : categoryHistory
+    onCombinedHistoryChanged: {
+        refreshCombinedHistory()
+        if (selectingHistory) {
+            selectingHistory = false
+            selectedHistoryRows = []
+        }
     }
     readonly property bool anyHistoryEnabled: (history?.enabled ?? false) || (navigationHistory?.enabled ?? false)
+
+    function updateHistorySourceFromSettings() {
+        const searchEnabled = history?.enabled ?? false
+        const navigationEnabled = navigationHistory?.enabled ?? false
+        if (!searchEnabled)
+            historySourceFilter = navigationEnabled ? 2 : 0
+        else if (!navigationEnabled)
+            historySourceFilter = 1
+    }
+
+    Component.onCompleted: {
+        updateHistorySourceFromSettings()
+        refreshCombinedHistory()
+    }
 
     function accessHistoryEntry(navigation, token) {
         const source = navigation ? navigationHistory : history
@@ -65,7 +144,7 @@ Kirigami.ScrollablePage {
         if (navigationRows.length && navigationHistory)
             navigationHistory.removeSelected(navigationRows)
     }
-    signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite)
+    signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite, var historyPoi)
     signal closeRequested
     signal historyTrackChosen(int row, string name)
 
@@ -101,13 +180,14 @@ Kirigami.ScrollablePage {
         }
         function onEnabledChanged() {
             page.historyRevision++
+            page.updateHistorySourceFromSettings()
             page.selectingHistory = false
             page.selectedHistoryRows = []
         }
     }
 
-    Connections {
-        target: page.navigationHistory
+Connections {
+target: page.navigationHistory
         function onModelReset() {
             page.historyRevision++
             page.selectingHistory = false
@@ -115,12 +195,21 @@ Kirigami.ScrollablePage {
         }
         function onEnabledChanged() {
             page.historyRevision++
+            page.updateHistorySourceFromSettings()
             page.selectingHistory = false
             page.selectedHistoryRows = []
         }
+}
+
+    Connections {
+        target: page.tracks
+        function onModelReset() { page.historyRevision++ }
+        function onRowsInserted() { page.historyRevision++ }
+        function onRowsRemoved() { page.historyRevision++ }
+        function onDataChanged() { page.historyRevision++ }
     }
 
-    title: qsTr("Search offline maps")
+title: qsTr("Search offline maps")
     actions: Kirigami.Action {
         text: qsTr("Back to map")
         icon.name: "go-previous"
@@ -133,7 +222,7 @@ Kirigami.ScrollablePage {
         sourceComponent: CoordinateSearchDialog {
             profiles: page.profiles
             search: page.search
-        onChosen: location => page.placeChosen(location, qsTr("Coordinates"), "", false, ({}), false, "", false)
+        onChosen: location => page.placeChosen(location, qsTr("Coordinates"), "", false, ({}), false, "", false, ({}))
         }
     }
 
@@ -746,6 +835,54 @@ Kirigami.ScrollablePage {
                 onClicked: deleteSelectedHistory.open()
             }
         }
+        QQC.ComboBox {
+            objectName: "searchHistorySourceFilter"
+            visible: page.showingHistory && page.history && page.navigationHistory
+            enabled: (page.history?.enabled ?? false) && (page.navigationHistory?.enabled ?? false)
+            model: [qsTr("All history"), qsTr("Search"), qsTr("Navigation")]
+            delegate: QQC.ItemDelegate {
+                required property int index
+                required property var modelData
+                objectName: "searchHistorySourceChoice-" + index
+                width: ListView.view.width
+                text: modelData
+                highlighted: parent && index === page.historySourceFilter
+            }
+            currentIndex: enabled ? page.historySourceFilter
+                                  : (page.navigationHistory?.enabled ? 2 : page.history?.enabled ? 1 : 0)
+            onActivated: index => page.historySourceFilter = index
+            Accessible.name: qsTr("History source")
+        }
+        QQC.ComboBox {
+            objectName: "searchHistorySort"
+            visible: page.showingHistory
+            model: [qsTr("Recent"), qsTr("My location"), qsTr("Map center")]
+            delegate: QQC.ItemDelegate {
+                required property int index
+                required property var modelData
+                objectName: "searchHistorySortChoice-" + index
+                width: ListView.view.width
+                text: modelData
+            }
+            currentIndex: page.historySortMode
+            onActivated: index => page.historySortMode = index
+            Accessible.name: qsTr("Sort history")
+        }
+        QQC.ComboBox {
+            objectName: "searchHistoryCategory"
+            visible: page.showingHistory && page.historyCategories.length > 0
+            model: [qsTr("All categories")].concat(page.historyCategories)
+            delegate: QQC.ItemDelegate {
+                required property int index
+                required property var modelData
+                objectName: "searchHistoryCategoryChoice-" + index
+                width: ListView.view.width
+                text: modelData
+            }
+            currentIndex: Math.max(0, page.historyCategories.indexOf(page.historyCategory) + 1)
+            onActivated: index => page.historyCategory = index > 0 ? page.historyCategories[index - 1] : ""
+            Accessible.name: qsTr("History category")
+        }
         QQC.Button {
             objectName: "openSearchHistorySettings"
             Layout.alignment: Qt.AlignRight
@@ -791,7 +928,7 @@ Kirigami.ScrollablePage {
         objectName: "searchResults"
 
         model: page.choosingCategory ? categoryRows : placeRows
-        section.property: page.showingHistory ? "historySection" : ""
+        section.property: page.showingHistory && page.historySortMode === 0 ? "historySection" : ""
         section.delegate: QQC.Label {
             required property string section
             width: list.width
@@ -848,7 +985,7 @@ Kirigami.ScrollablePage {
                             const entry = modelData
                             page.accessHistoryEntry(entry.historyNavigation, entry.historyEntryToken)
                             page.placeChosen(entry.location, entry.title,
-                                             entry.detail, false, ({}), true, "", false)
+                                             entry.detail, false, ({}), true, "", false, ({}))
                         }
                     }
                 }
@@ -923,8 +1060,6 @@ Kirigami.ScrollablePage {
         for (const entry of combinedHistory)
             combinedHistoryModel.append(entry)
     }
-    onCombinedHistoryChanged: refreshCombinedHistory()
-    Component.onCompleted: refreshCombinedHistory()
 
     DelegateModel {
         id: placeRows
@@ -984,11 +1119,12 @@ Kirigami.ScrollablePage {
                         const title = placeTitle
                         const detail = placeDetail
                         page.accessHistoryEntry(model.historyNavigation, model.historyEntryToken)
-                        page.placeChosen(location, title, detail, false, ({}), true, "", false)
+                        page.placeChosen(location, title, detail, false, ({}), true, "", false, ({}))
                     } else {
                         page.placeChosen(placeLocation, placeTitle, placeDetail,
                                          page.search.hasWikipedia(index), page.search.osmPoi(index), false,
-                                         page.search.resultAddress(index), page.search.resultFavorite(index))
+                                         page.search.resultAddress(index), page.search.resultFavorite(index),
+                                         page.search.historyPoiMetadata(index))
                     }
                 }
             }

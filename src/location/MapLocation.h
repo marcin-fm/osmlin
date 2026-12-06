@@ -19,6 +19,7 @@ class MapLocation : public QObject
     Q_PROPERTY(bool following READ following NOTIFY followingChanged FINAL)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged FINAL)
     Q_PROPERTY(QGeoCoordinate coordinate READ coordinate NOTIFY fixChanged FINAL)
+    Q_PROPERTY(QGeoCoordinate deviceCoordinate READ deviceCoordinate NOTIFY deviceCoordinateChanged FINAL)
     Q_PROPERTY(double displaySpeed READ displaySpeed NOTIFY displaySpeedChanged FINAL)
 
 public:
@@ -50,6 +51,7 @@ signals:
     void followingChanged();
     void messageChanged();
     void fixChanged();
+    void deviceCoordinateChanged();
     void positionForNavigation(const QGeoPositionInfo &fix, bool estimated);
     void displaySpeedChanged();
     void deviceFixChanged(const QGeoPositionInfo &fix);

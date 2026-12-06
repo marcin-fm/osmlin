@@ -18,6 +18,7 @@
 #include <QAccessible>
 #include <QClipboard>
 #include <QDateTime>
+#include <QLocale>
 #include <QDir>
 #include <QFile>
 #include <QPromise>
@@ -143,6 +144,12 @@ void MapViewTest::searchesNamedPointsOfInterest()
     auto collection = std::make_shared<OsmAnd::ObfsCollection>();
     collection->addFile(QFileInfo(file.toLocalFile()));
     MapSearch search;
+    QCOMPARE(search.historyPoiCategory(QStringLiteral("sustenance"), QStringLiteral("parking")),
+             QStringLiteral("sustenance"));
+    QCOMPARE(search.historyPoiCategory(QStringLiteral("not_a_category"), QStringLiteral("sustenance")),
+             QStringLiteral("sustenance"));
+    QVERIFY(!search.historyPoiCategory({}, QStringLiteral("parking")).isEmpty());
+    QVERIFY(search.historyPoiCategory({}, QStringLiteral("not_a_known_poi_type")).isEmpty());
     const auto parking = search.poiQuery(QStringLiteral("parking"));
     QVERIFY(parking);
     QVERIFY(std::any_of(parking->categories.cbegin(), parking->categories.cend(),
@@ -1480,6 +1487,28 @@ void MapViewTest::storesSearchHistory()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    {
+        const auto identityPath = directory.filePath(QStringLiteral("identity.json"));
+        SearchHistory identity(identityPath);
+        const QJsonObject imported{{"latitude", 5.0}, {"longitude", 6.0},
+            {"pointDescription", "location#Station"}, {"displayName", "Station"},
+            {"lastAccessedTime", 1000}, {"source", "SEARCH"}, {"objectType", "POI"},
+            {"poiCategoryKey", "transport"}, {"address", "Old address"}};
+        QVERIFY(identity.importBackup(QJsonArray{imported}));
+        QVERIFY(identity.record(QStringLiteral("Station"), QStringLiteral("New address"), {6, 5}));
+        QCOMPARE(identity.count(), 1);
+        auto saved = identity.backupEntries().first().toObject();
+        QCOMPARE(saved.value("poiCategoryKey").toString(), QStringLiteral("transport"));
+        QCOMPARE(saved.value("address").toString(), QStringLiteral("New address"));
+        QVERIFY(identity.record(QStringLiteral("Station"), {}, {6, 5}));
+        QCOMPARE(identity.count(), 1);
+        SearchHistory reopened(identityPath);
+        saved = reopened.backupEntries().first().toObject();
+        QCOMPARE(saved.value("address").toString(), QStringLiteral("New address"));
+        QCOMPARE(saved.value("poiCategoryKey").toString(), QStringLiteral("transport"));
+        QVERIFY(reopened.record(QStringLiteral("Station"), {}, {7, 5}));
+        QCOMPARE(reopened.count(), 2);
+    }
     const auto path = directory.filePath(QStringLiteral("search-history.json"));
     const QPointF first(24.1, 56.95);
     const QPointF second(13.738, 51.049);
@@ -1500,15 +1529,20 @@ void MapViewTest::storesSearchHistory()
         QVERIFY(history.matching(QStringLiteral("irs")).isEmpty());
         QVERIFY(history.matching(QStringLiteral(" ")).isEmpty());
         QVERIFY(history.record(QStringLiteral("First avenue"), {}, second));
-        QVERIFY(history.record(QStringLiteral("First"), QStringLiteral("Address"), first));
+        QVERIFY(history.record(QStringLiteral("First square"), QStringLiteral("Address"), first));
         const auto matches = history.matching(QStringLiteral("first"));
-        QCOMPARE(matches.size(), 2);
+        QCOMPARE(matches.size(), 3);
         QCOMPARE(matches.first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("First"));
         int avenueRow = -1;
         for (int row = 0; row < history.rowCount(); ++row)
             if (history.data(history.index(row), titleRole).toString() == QStringLiteral("First avenue"))
                 avenueRow = row;
         QVERIFY(history.remove(avenueRow));
+        int squareRow = -1;
+        for (int row = 0; row < history.rowCount(); ++row)
+            if (history.data(history.index(row), titleRole).toString() == QStringLiteral("First square"))
+                squareRow = row;
+        QVERIFY(history.remove(squareRow));
     }
 
     SearchHistory restored(path);
@@ -1679,11 +1713,67 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(filtered.first().toMap().value(QStringLiteral("historySection")).toString(),
              QDateTime::fromMSecsSinceEpoch(now - 60'000).date() == QDate::currentDate()
                  ? SearchHistory::tr("Today") : SearchHistory::tr("Yesterday"));
+    // Android uses the standalone month form (LLLL) and capitalizes its first
+    // letter, including for future dates rather than grouping them as last week.
+    SearchHistory monthHistory(directory.filePath(QStringLiteral("month-history.json")));
+    const QDate futureDate = QDate::currentDate().addDays(30);
+    const QJsonObject future{{"latitude", 51.0}, {"longitude", 18.0},
+                             {"pointDescription", "location#Future"},
+                             {"lastAccessedTime", QDateTime(futureDate, QTime(12, 0)).toMSecsSinceEpoch()},
+                             {"source", "SEARCH"}};
+    QVERIFY(monthHistory.importBackup(QJsonArray{future}));
+    const QLocale previousLocale;
+    QLocale::setDefault(QLocale(QLocale::Polish, QLocale::Poland));
+    const auto monthRows = monthHistory.combinedHistory(nullptr);
+    QLocale::setDefault(previousLocale);
+    QCOMPARE(monthRows.size(), 1);
+    QString expectedMonth = QLocale(QLocale::Polish, QLocale::Poland).standaloneMonthName(futureDate.month());
+    QVERIFY(!expectedMonth.isEmpty());
+    expectedMonth[0] = expectedMonth.at(0).toUpper();
+    QCOMPARE(monthRows.first().toMap().value(QStringLiteral("historySection")).toString(),
+             expectedMonth + u' ' + QString::number(futureDate.year()));
+    const auto byDistance = recentSearch.historyByDistance(&recentNavigation, QStringLiteral("shared"),
+                                                            QGeoCoordinate(51.0, 13.0));
+    QCOMPARE(byDistance.size(), 2);
+    QCOMPARE(byDistance.at(0).toMap().value(QStringLiteral("placeTitle")).toString(),
+             QStringLiteral("Shared frequent"));
+    QCOMPARE(byDistance.at(1).toMap().value(QStringLiteral("placeTitle")).toString(),
+             QStringLiteral("Shared recent"));
+    QVERIFY(byDistance.at(0).toMap().value(QStringLiteral("historySection")).toString().isEmpty());
+    const auto noOrigin = recentSearch.historyByDistance(&recentNavigation, QStringLiteral("shared"),
+                                                         QGeoCoordinate());
+    QCOMPARE(noOrigin.at(0).toMap().value(QStringLiteral("placeTitle")).toString(),
+             QStringLiteral("Shared recent"));
     QJsonObject typed{{"latitude", 51.0}, {"longitude", 15.0},
-                      {"pointDescription", "poi.Coffee shop#Espresso"},
+                       {"pointDescription", "poi.Coffee shop#Espresso"},
+                       {"poiCategoryKey", "sustenance"}, {"poiSubtypeKey", "cafe"},
                       {"address", "Market square"},
                       {"lastAccessedTime", now}, {"source", "SEARCH"}};
     QVERIFY(recentSearch.importBackup(QJsonArray{typed}));
+    const auto typedRows = recentSearch.filteredHistory(&recentNavigation, QStringLiteral("Espresso"));
+    QCOMPARE(typedRows.size(), 1);
+    QCOMPARE(typedRows.first().toMap().value(QStringLiteral("historyPoiCategoryKey")).toString(),
+             QStringLiteral("sustenance"));
+    QCOMPARE(typedRows.first().toMap().value(QStringLiteral("historyPoiSubtypeKey")).toString(),
+             QStringLiteral("cafe"));
+    QCOMPARE(typedRows.first().toMap().value(QStringLiteral("historyPointType")).toString(), QStringLiteral("poi"));
+    const auto recordedPath = directory.filePath(QStringLiteral("recorded-poi.json"));
+    SearchHistory recordedPoi(recordedPath);
+    QVERIFY(recordedPoi.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Coffee shop"), QPointF(15.0, 51.0),
+                                   {{QStringLiteral("poiCategoryKey"), QStringLiteral("sustenance")},
+                                    {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")}}));
+    SearchHistory reloadedPoi(recordedPath);
+    const auto persistedPoi = reloadedPoi.backupEntries().first().toObject();
+    QCOMPARE(persistedPoi.value(QStringLiteral("pointDescription")).toString(), QStringLiteral("poi#Cafe"));
+    QCOMPARE(persistedPoi.value(QStringLiteral("objectType")).toString(), QStringLiteral("POI"));
+    QCOMPARE(persistedPoi.value(QStringLiteral("poiCategoryKey")).toString(), QStringLiteral("sustenance"));
+    QCOMPARE(persistedPoi.value(QStringLiteral("poiSubtypeKey")).toString(), QStringLiteral("cafe"));
+    QCOMPARE(persistedPoi.value(QStringLiteral("displayName")).toString(), QStringLiteral("Cafe"));
+    QVERIFY(reloadedPoi.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Coffee shop"), QPointF(16.0, 52.0),
+                                  {{QStringLiteral("poiCategoryKey"), QStringLiteral("sustenance")},
+                                   {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")}}));
+    QCOMPARE(reloadedPoi.count(), 1);
+    QCOMPARE(reloadedPoi.backupEntries().first().toObject().value(QStringLiteral("longitude")).toDouble(), 16.0);
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("FEE SHOP")).size(), 1);
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("ket squ")).size(), 1);
     QJsonObject storedType{{"latitude", 51.0}, {"longitude", 17.0},
@@ -1699,9 +1789,51 @@ void MapViewTest::storesSearchHistory()
     const auto filterRows = recentSearch.filteredHistory(&recentNavigation, QStringLiteral("cafes"));
     QCOMPARE(filterRows.size(), 1);
     QVERIFY(filterRows.first().toMap().value(QStringLiteral("historyRequiresSource")).toBool());
+    const auto sourceLast = recentSearch.historyByDistance(&recentNavigation, {}, QGeoCoordinate(51.0, 16.0));
+    QCOMPARE(sourceLast.last().toMap().value(QStringLiteral("placeTitle")).toString(), QStringLiteral("Cafes"));
     const auto filterMatches = recentSearch.matchingWithNavigation(QStringLiteral("cafes"), &recentNavigation);
     QCOMPARE(filterMatches.size(), 1);
     QVERIFY(filterMatches.first().toMap().value(QStringLiteral("requiresSource")).toBool());
+
+    // A GPX history row uses the track analysis start, not its stored history
+    // coordinate; missing files and other source-backed entries sort last.
+    const auto gpxPath = directory.filePath(QStringLiteral("history-start.gpx"));
+    QFile gpx(gpxPath);
+    QVERIFY(gpx.open(QIODevice::WriteOnly));
+    QVERIFY(gpx.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"51\" lon=\"16\"/><trkpt lat=\"51.1\" lon=\"16.1\"/></trkseg></trk></gpx>") > 0);
+    gpx.close();
+    Tracks historyTracks(directory.path());
+    SearchHistory gpxHistory(directory.filePath(QStringLiteral("gpx-history.json")));
+    const QJsonObject gpxEntry{{"latitude", 51.0}, {"longitude", 1.0},
+        {"pointDescription", "gpx_file#history-start.gpx"}, {"objectType", "GPX_TRACK"},
+        {"lastAccessedTime", now}, {"source", "SEARCH"}};
+    const QJsonObject nearbyEntry{{"latitude", 51.0}, {"longitude", 15.0},
+        {"pointDescription", "location#Other"}, {"lastAccessedTime", now - 1}, {"source", "SEARCH"}};
+    QVERIFY(gpxHistory.importBackup(QJsonArray{gpxEntry, nearbyEntry}));
+    auto sortedTracks = gpxHistory.historyByDistance(nullptr, {}, QGeoCoordinate(51.0, 16.0), &historyTracks);
+    QCOMPARE(sortedTracks.first().toMap().value(QStringLiteral("historyTrackFile")).toString(),
+             QStringLiteral("history-start.gpx"));
+    QVERIFY(QFile::remove(gpxPath));
+    sortedTracks = gpxHistory.historyByDistance(nullptr, {}, QGeoCoordinate(51.0, 16.0), &historyTracks);
+    QCOMPARE(sortedTracks.last().toMap().value(QStringLiteral("historyTrackFile")).toString(),
+             QStringLiteral("history-start.gpx"));
+
+    // Android analyses a lone segment only when it has at least two points;
+    // two nonempty segments instead create a general segment, even if each
+    // contains only one point.
+    const auto singlePath = directory.filePath(QStringLiteral("history-single.gpx"));
+    QFile single(singlePath);
+    QVERIFY(single.open(QIODevice::WriteOnly));
+    QVERIFY(single.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"51\" lon=\"16\"/></trkseg></trk></gpx>") > 0);
+    single.close();
+    const auto multiPath = directory.filePath(QStringLiteral("history-multi.gpx"));
+    QFile multi(multiPath);
+    QVERIFY(multi.open(QIODevice::WriteOnly));
+    QVERIFY(multi.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><trkseg><trkpt lat=\"51\" lon=\"16\"/></trkseg><trkseg><trkpt lat=\"52\" lon=\"17\"/></trkseg></trk></gpx>") > 0);
+    multi.close();
+    Tracks edgeTracks(directory.path());
+    QVERIFY(!edgeTracks.historyStartForFile(QStringLiteral("history-single.gpx")).isValid());
+    QCOMPARE(edgeTracks.historyStartForFile(QStringLiteral("history-multi.gpx")), QGeoCoordinate(51.0, 16.0));
 
     SearchHistory batch(directory.filePath(QStringLiteral("batch.json")));
     QVERIFY(batch.record(QStringLiteral("A"), {}, first));
@@ -1821,9 +1953,75 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     openSearch();
     tap(QStringLiteral("searchHistoryTab"));
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
-    history.setEnabled(false);
+    auto *sourceFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter"));
+    QVERIFY(sourceFilter && sourceFilter->isVisible());
+    auto *sourcePopup = sourceFilter->property("popup").value<QObject *>();
+    QVERIFY(sourcePopup);
+    const auto selectSource = [&](int index) {
+        tap(QStringLiteral("searchHistorySourceFilter"));
+        QTRY_VERIFY(sourcePopup->property("visible").toBool());
+        auto *choices = sourcePopup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(choices);
+        auto *choice = sceneItem(choices, QStringLiteral("searchHistorySourceChoice-%1").arg(index));
+        QTRY_VERIFY(choice && choice->isVisible());
+        const auto position = sceneCenter(choice);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+        QTRY_VERIFY(!sourcePopup->property("visible").toBool());
+    };
+    saveScreenshot(window, QStringLiteral("phone-search-history-source-filter.png"));
+    selectSource(2);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    selectSource(1);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    selectSource(0);
+ QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
+    auto *categoryFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistoryCategory"));
+    QVERIFY(categoryFilter && categoryFilter->isVisible());
+    auto *categoryPopup = categoryFilter->property("popup").value<QObject *>();
+    QVERIFY(categoryPopup);
+    tap(QStringLiteral("searchHistoryCategory"));
+    QTRY_VERIFY(categoryPopup->property("visible").toBool());
+    auto *categoryChoices = categoryPopup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(categoryChoices);
+    auto *categoryChoice = sceneItem(categoryChoices, QStringLiteral("searchHistoryCategoryChoice-1"));
+    QTRY_VERIFY(categoryChoice && categoryChoice->isVisible());
+    const auto categoryPosition = sceneCenter(categoryChoice);
+    QTest::touchEvent(window, touch).press(0, categoryPosition, window);
+    QTest::touchEvent(window, touch).release(0, categoryPosition, window);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    tap(QStringLiteral("searchHistoryCategory"));
+    QTRY_VERIFY(categoryPopup->property("visible").toBool());
+    auto *allCategories = sceneItem(categoryChoices, QStringLiteral("searchHistoryCategoryChoice-0"));
+    QTRY_VERIFY(allCategories && allCategories->isVisible());
+    const auto allPosition = sceneCenter(allCategories);
+    QTest::touchEvent(window, touch).press(0, allPosition, window);
+    QTest::touchEvent(window, touch).release(0, allPosition, window);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
+ auto *sort = sceneItem(window->contentItem(), QStringLiteral("searchHistorySort"));
+ QVERIFY(sort && sort->isVisible());
+ auto *sortPopup = sort->property("popup").value<QObject *>();
+ QVERIFY(sortPopup);
+ tap(QStringLiteral("searchHistorySort"));
+ QTRY_VERIFY(sortPopup->property("visible").toBool());
+ auto *sortChoices = sortPopup->property("contentItem").value<QQuickItem *>();
+ QVERIFY(sortChoices);
+ auto *mapCenterChoice = sceneItem(sortChoices, QStringLiteral("searchHistorySortChoice-2"));
+ QTRY_VERIFY(mapCenterChoice && mapCenterChoice->isVisible());
+ const auto sortPosition = sceneCenter(mapCenterChoice);
+ QTest::touchEvent(window, touch).press(0, sortPosition, window);
+ QTest::touchEvent(window, touch).release(0, sortPosition, window);
+ QTRY_COMPARE(sort->property("currentIndex").toInt(), 2);
+ QTRY_VERIFY(!sortPopup->property("visible").toBool());
+ saveScreenshot(window, QStringLiteral("phone-search-history-distance-sort.png"));
+ history.setEnabled(false);
+    QTRY_VERIFY(!sourceFilter->isEnabled());
+    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     history.setEnabled(true);
+    QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), 2);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
+    selectSource(0);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     QVERIFY(navigation.clear());
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);

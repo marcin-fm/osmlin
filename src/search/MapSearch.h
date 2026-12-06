@@ -86,6 +86,8 @@ public:
         Source source = Source::Local;
         QString shareAddress;
         bool favorite = false;
+        QString poiCategoryKey;
+        QString poiSubtypeKey;
 
         bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name) const
         {
@@ -121,6 +123,8 @@ public:
     Q_INVOKABLE void searchMore();
     Q_INVOKABLE void enterCategorySuggestion(int row);
     QVariantList categories() const;
+    Q_INVOKABLE QString historyPoiCategory(const QString &categoryKey, const QString &subtypeKey) const;
+    Q_INVOKABLE QString historyPoiCategoryTitle(const QString &category) const;
     QVariantList recentCategories() const;
     Q_INVOKABLE void selectCategory(const QString &category);
     Q_INVOKABLE void removeRecentCategory(const QString &category);
@@ -145,6 +149,7 @@ public:
     Q_INVOKABLE void leaveFavoriteGroup();
     Q_INVOKABLE bool hasWikipedia(int row) const;
     Q_INVOKABLE QVariantMap osmPoi(int row) const;
+    Q_INVOKABLE QVariantMap historyPoiMetadata(int row) const;
     Q_INVOKABLE QString resultAddress(int row) const;
     Q_INVOKABLE bool resultFavorite(int row) const;
     Q_INVOKABLE QVariant coordinateLocation(const QString &text) const;

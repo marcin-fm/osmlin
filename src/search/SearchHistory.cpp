@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace {
 // Android HistoryEntry.DEF_INTERVALS_MIN and SearchHistoryHelper.HISTORY_LIMIT.
@@ -221,18 +222,62 @@ bool SearchHistory::record(const QString &title, const QString &detail, const QP
     if (title.isEmpty() || !QGeoCoordinate(location.y(), location.x()).isValid())
         return false;
     auto entries = m_entries;
+    const auto identity = historyDescription(QStringLiteral("location#") + title, location);
     const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &entry) {
-        const auto description = entry.backupMetadata.value("pointDescription").toString();
-        return (entry.backupMetadata.isEmpty()
-                || (description == QStringLiteral("location#") + entry.title
-                    && entry.backupMetadata.value("objectType").toString().isEmpty()))
-            && entry.title == title && entry.detail == detail && entry.location == location;
+        const auto description = entry.backupMetadata.contains("pointDescription")
+            ? entry.backupMetadata.value("pointDescription").toString()
+            : QStringLiteral("location#") + entry.title;
+        return historyDescription(description, entry.location) == identity;
+    });
+    Entry entry{title, detail, location};
+    if (found != entries.end()) {
+        entry = *found;
+        if (!detail.isEmpty()) {
+            entry.detail = detail;
+            if (!entry.backupMetadata.isEmpty())
+                entry.backupMetadata.insert(QStringLiteral("address"), detail);
+        }
+        entries.erase(found);
+    }
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    entry.markAccessed(now);
+    entries.prepend(std::move(entry));
+    sort(entries, now);
+    if (entries.size() > historyLimit)
+        entries.resize(historyLimit);
+    return save(std::move(entries));
+}
+
+bool SearchHistory::recordPoi(const QString &title, const QString &detail, const QPointF &location,
+                              const QVariantMap &metadata)
+{
+    if (QThread::currentThread() != thread())
+        return false;
+    if (!m_enabled)
+        return true;
+    if (title.isEmpty() || !QGeoCoordinate(location.y(), location.x()).isValid())
+        return false;
+    auto entries = m_entries;
+    const auto serialized = QStringLiteral("poi#") + title;
+    const auto identity = historyDescription(serialized, location);
+    const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &entry) {
+        return historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(),
+                                  entry.location) == identity;
     });
     Entry entry{title, detail, location};
     if (found != entries.end()) {
         entry = *found;
         entries.erase(found);
     }
+    entry.location = location;
+    entry.detail = detail;
+    entry.backupMetadata.insert(QStringLiteral("pointDescription"), serialized);
+    entry.backupMetadata.insert(QStringLiteral("objectType"), QStringLiteral("POI"));
+    entry.backupMetadata.insert(QStringLiteral("displayName"), title);
+    entry.backupMetadata.insert(QStringLiteral("typeName"), detail);
+    entry.backupMetadata.insert(QStringLiteral("poiCategoryKey"), metadata.value(QStringLiteral("poiCategoryKey")).toString());
+    entry.backupMetadata.insert(QStringLiteral("poiSubtypeKey"), metadata.value(QStringLiteral("poiSubtypeKey")).toString());
+    entry.backupMetadata.insert(QStringLiteral("address"), detail);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     entry.markAccessed(now);
     entries.prepend(std::move(entry));
@@ -306,22 +351,59 @@ QVariantList SearchHistory::filteredHistory(SearchHistory *navigation, const QSt
         const auto &entry = *row.entry;
         const QDate date = QDateTime::fromMSecsSinceEpoch(entry.lastAccessed).date();
         const qint64 days = date.daysTo(today);
+        QString month = QLocale().standaloneMonthName(date.month());
+        if (!month.isEmpty())
+            month[0] = month.at(0).toUpper();
         const QString section = days == 0 ? tr("Today")
             : days == 1 ? tr("Yesterday")
             : days >= 2 && days <= 7 ? tr("Last week")
-            : QLocale().toString(date, QStringLiteral("MMMM yyyy"));
+            : month + u' ' + QString::number(date.year());
         result.append(QVariantMap{{QStringLiteral("placeTitle"), entry.title},
                                   {QStringLiteral("placeDetail"), entry.detail},
                                   {QStringLiteral("placeLocation"), entry.location},
                                   {QStringLiteral("canEnterAddress"), false},
                                   {QStringLiteral("historyRequiresSource"), requiresSource(entry.backupMetadata)},
                                   {QStringLiteral("historyTrackFile"), trackFile(entry.backupMetadata)},
+                                  {QStringLiteral("historyPoiCategoryKey"), entry.backupMetadata.value(QStringLiteral("poiCategoryKey")).toString()},
+                                  {QStringLiteral("historyPoiSubtypeKey"), entry.backupMetadata.value(QStringLiteral("poiSubtypeKey")).toString()},
+                                  {QStringLiteral("historyPointType"), entry.backupMetadata.contains(QStringLiteral("pointDescription"))
+                                       ? historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).type
+                                       : QStringLiteral("location")},
                                   {QStringLiteral("historyNavigation"), row.navigation},
                                   {QStringLiteral("historyEntryToken"), entry.token},
                                   {QStringLiteral("historySection"), section},
                                   {QStringLiteral("historySourceRow"), row.index}});
     }
     return result;
+}
+
+QVariantList SearchHistory::historyByDistance(SearchHistory *navigation, const QString &query,
+                                              const QGeoCoordinate &origin, Tracks *tracks) const
+{
+    auto rows = filteredHistory(navigation, query);
+    // Source-backed entries such as GPX files and POI filters need their real
+    // source resolved; their stored point is not necessarily a real location.
+    const auto distance = [&origin, tracks](const QVariant &row) {
+        const auto fields = row.toMap();
+        const auto point = fields.value(QStringLiteral("placeLocation")).toPointF();
+        QGeoCoordinate coordinate(point.y(), point.x());
+        if (fields.value(QStringLiteral("historyRequiresSource")).toBool()) {
+            const auto file = fields.value(QStringLiteral("historyTrackFile")).toString();
+            coordinate = tracks && !file.isEmpty() ? tracks->historyStartForFile(file) : QGeoCoordinate();
+        }
+        if (!origin.isValid() || !coordinate.isValid())
+            return std::numeric_limits<double>::infinity();
+        return origin.distanceTo(coordinate);
+    };
+    std::stable_sort(rows.begin(), rows.end(), [&distance](const QVariant &a, const QVariant &b) {
+        return distance(a) < distance(b);
+    });
+    for (auto &row : rows) {
+        auto fields = row.toMap();
+        fields[QStringLiteral("historySection")] = QString();
+        row = fields;
+    }
+    return rows;
 }
 
 QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchHistory *navigation) const

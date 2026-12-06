@@ -89,6 +89,12 @@ struct PoiFilter {
 struct PoiCatalog {
     QList<PoiFilter> filters;
     PoiCategories types;
+    struct RegistryCategory {
+        QString key;
+        QStringList filters;
+        QStringList types;
+    };
+    QList<RegistryCategory> registry;
     QSet<QString> globalGroups;
     QHash<QString, QStringList> excludedGroups;
     QHash<QString, QHash<QString, QSet<QString>>> groupsByType;
@@ -167,6 +173,7 @@ const PoiCatalog &poiCatalog()
             const bool top = xml.attributes().value(u"top") == u"true";
             if (element == u"poi_category") {
                 category = name;
+                result.registry.append({name, {}, {}});
                 categoryGroups = groups({});
                 filterGroups = categoryGroups;
                 result.excludedGroups.insert(category, attributes(u"excluded_poi_additional_category"));
@@ -174,6 +181,8 @@ const PoiCatalog &poiCatalog()
                     filters.append({category, poiTitle(category), {{category, {}}}});
             } else if (element == u"poi_filter") {
                 inFilter = true;
+                if (!result.registry.isEmpty() && !category.isEmpty())
+                    result.registry.last().filters.append(name);
                 filterGroups = groups(categoryGroups);
                 if (top) {
                     filter = filters.size();
@@ -181,6 +190,8 @@ const PoiCatalog &poiCatalog()
                 }
             } else if (element == u"poi_type" && !category.isEmpty()) {
                 type = name;
+                if (!result.registry.isEmpty())
+                    result.registry.last().types.append(name);
                 typeCategories.insert(name, category);
                 result.groupsByType[category].insert(type, groups(filterGroups));
                 const bool hidden = xml.attributes().value(u"hidden") == u"true";
@@ -248,6 +259,28 @@ const PoiCatalog &poiCatalog()
         return result;
     }();
     return catalog;
+}
+
+QString historyPoiCategoryKey(const QString &categoryKey, const QString &subtypeKey)
+{
+    const auto &registry = poiCatalog().registry;
+    for (const auto &category : registry) {
+        if (!categoryKey.isEmpty() && category.key == categoryKey)
+            return category.key;
+    }
+    if (subtypeKey.isEmpty())
+        return {};
+    for (const auto &category : registry) {
+        if (category.key == subtypeKey)
+            return category.key;
+        // Android resolves filters before types but does not classify a filter
+        // itself as a category in QuickSearchHistoryFragment.
+        if (category.filters.contains(subtypeKey))
+            return {};
+        if (category.types.contains(subtypeKey))
+            return category.key;
+    }
+    return {};
 }
 
 QVariantMap exportCategories(const PoiCategories &categories)
@@ -689,7 +722,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                           std::shared_ptr<const OsmAnd::Address> address = nullptr, bool wikipedia = false,
                           int addressMatch = 0, QVariantMap osmPoi = {},
                           MapSearch::Result::Source source = MapSearch::Result::Source::Address,
-                          int nameMatches = -1, bool buildingAddress = false) {
+                          int nameMatches = -1, bool buildingAddress = false,
+                          QString poiCategoryKey = {}, QString poiSubtypeKey = {}) {
         if (title.isEmpty())
             return;
 
@@ -715,6 +749,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                                  OsmAnd::Utilities::distance31(origin, coordinate), prefix, {}, wikipedia, addressMatch,
                                  std::move(osmPoi)};
         result.source = source;
+        result.poiCategoryKey = std::move(poiCategoryKey);
+        result.poiSubtypeKey = std::move(poiSubtypeKey);
         if (buildingAddress)
             result.shareAddress = MapSearch::tr("%1 %2").arg(result.title, result.detail).trimmed();
         const auto words = query.split(addressSeparators, Qt::SkipEmptyParts);
@@ -754,7 +790,9 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
             if (OsmPoiEdits::matchesName(poi, word))
                 ++nameMatches;
         add(title, detail == title ? QString() : detail, poi.position31, nullptr, wikipedia, 0,
-             OsmPoiEdits::details(poi), MapSearch::Result::Source::Poi, nameMatches);
+             OsmPoiEdits::details(poi), MapSearch::Result::Source::Poi, nameMatches, false,
+             categories.isEmpty() ? QString{} : categories.first().category,
+             categories.isEmpty() ? QString{} : categories.first().subcategory);
     };
 
     if (!categoryFilter.isEmpty()) {
@@ -956,6 +994,18 @@ QList<RouteProximity::Match> MapSearch::PoiQuery::alongRoute(const QList<QPointF
                                    : RouteProximity::find(route, places, radius);
 }
 
+QString MapSearch::historyPoiCategory(const QString &categoryKey, const QString &subtypeKey) const
+{
+    return historyPoiCategoryKey(categoryKey, subtypeKey);
+}
+
+QString MapSearch::historyPoiCategoryTitle(const QString &category) const
+{
+    if (category == QLatin1String("administrative"))
+        return tr("Address");
+    return category.isEmpty() ? QString{} : poiTitle(category);
+}
+
 MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
 {
     m_debounce.setSingleShot(true);
@@ -1033,6 +1083,15 @@ bool MapSearch::hasWikipedia(int row) const
 QVariantMap MapSearch::osmPoi(int row) const
 {
     return row >= 0 && row < m_results.size() ? m_results.at(row).osmPoi : QVariantMap{};
+}
+
+QVariantMap MapSearch::historyPoiMetadata(int row) const
+{
+    if (row < 0 || row >= m_results.size() || m_results.at(row).source != Result::Source::Poi)
+        return {};
+    const auto &result = m_results.at(row);
+    return {{QStringLiteral("poiCategoryKey"), result.poiCategoryKey},
+            {QStringLiteral("poiSubtypeKey"), result.poiSubtypeKey}};
 }
 
 QString MapSearch::resultAddress(int row) const

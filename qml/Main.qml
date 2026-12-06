@@ -2992,12 +2992,14 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             history: root.searchHistory
             navigationHistory: root.navigationHistory
             tracks: root.tracks
+            historyMapCenter: map.center
+            historyLocation: map.location
             onCloseRequested: root.pageStack.layers.pop()
             onHistoryTrackChosen: (row, name) => root.pageStack.layers.push(trackOverviewPage, {
                 trackRow: row,
                 title: name
             })
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite) => {
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi) => {
                 root.pageStack.layers.pop()
                 placePanel.show(location, title, detail, favorite)
                 placePanel.placeAddress = address
@@ -3005,8 +3007,12 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 placePanel.osmPoi = osmPoi
                 placePanel.historical = historical
                 map.showPlace(location)
-                if (!historical)
-                    root.searchHistory?.record(title, detail, location)
+                if (!historical) {
+                    if (historyPoi && Object.keys(historyPoi).length)
+                        root.searchHistory?.recordPoi(title, detail, location, historyPoi)
+                    else
+                        root.searchHistory?.record(title, detail, location)
+                }
             }
         }
     }
@@ -4833,6 +4839,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             profiles: root.profiles
             history: root.searchHistory
             navigationHistory: root.navigationHistory
+            historyMapCenter: map.center
+            historyLocation: map.location
             onCloseRequested: root.pageStack.layers.pop()
             onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical) => {
                 const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1)

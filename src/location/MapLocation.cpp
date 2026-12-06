@@ -221,6 +221,7 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
     if (changed) {
         m_deviceFix = fix;
         emit deviceFixChanged(fix);
+        emit deviceCoordinateChanged();
     }
     const bool displayed = !m_simulating;
     if (displayed)

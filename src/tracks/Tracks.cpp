@@ -1686,6 +1686,12 @@ int Tracks::existingRowForFile(const QString &fileName) const
     return row >= 0 && QFileInfo(QDir(m_directory).filePath(fileName)).isFile() ? row : -1;
 }
 
+QGeoCoordinate Tracks::historyStartForFile(const QString &fileName) const
+{
+    const int row = existingRowForFile(fileName);
+    return row < 0 ? QGeoCoordinate() : m_tracks.at(row).historyAnalysisStart;
+}
+
 QString Tracks::fileName(int row) const
 {
     return row >= 0 && row < rowCount() ? m_tracks.at(row).file : QString();
@@ -2512,6 +2518,9 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     QVariantList segmentChoices;
     int segmentIndex = 0;
     int nonemptySegments = 0;
+    int rawNonemptySegments = 0;
+    QGeoCoordinate firstNonemptyStart;
+    QGeoCoordinate firstMultiPointStart;
     int routeSegmentIndex = 0;
     QList<OsmAnd::Ref<Gpx::WptPt>> generalPoints;
     QList<RouteInfoRange> joinedRouteInfo;
@@ -2520,6 +2529,15 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     for (const auto &track : document->tracks) {
         const auto trackColor = gpxColor(*track, color);
         for (const auto &segment : track->segments) {
+            if (!segment->points.isEmpty()) {
+                ++rawNonemptySegments;
+                const auto &position = segment->points.first()->position;
+                const QGeoCoordinate start(position.latitude, position.longitude);
+                if (rawNonemptySegments == 1)
+                    firstNonemptyStart = start;
+                if (segment->points.size() > 1 && !firstMultiPointStart.isValid())
+                    firstMultiPointStart = start;
+            }
             const auto previousCount = result.segments.size();
             const auto previousPoints = analysis.coordinates.size();
             appendSegments(result.segments, analysis, segment->points, gpxColor(*segment, trackColor), width);
@@ -2595,6 +2613,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     }
     if (!analysis.coordinates.isEmpty())
         result.analysisStart = analysis.coordinates.constFirst();
+    result.historyAnalysisStart = rawNonemptySegments > 1 ? firstNonemptyStart : firstMultiPointStart;
     result.canJoinSegments = nonemptySegments > 1;
     result.joinSegments = result.canJoinSegments && joinSegments;
     const bool useRoutes = nonemptySegments == 0;

@@ -95,6 +95,7 @@ public:
     std::shared_ptr<const OsmAnd::GpxDocument> documentForFile(const QString &fileName) const;
     Q_INVOKABLE int rowForFile(const QString &fileName) const;
     Q_INVOKABLE int existingRowForFile(const QString &fileName) const;
+    QGeoCoordinate historyStartForFile(const QString &fileName) const;
     Q_INVOKABLE QString fileName(int row) const;
     QList<Waypoint> waypoints(int row) const;
     bool isShown(int row) const;
@@ -198,6 +199,7 @@ private:
         QGeoRectangle bounds;
         QPointF start;
         QGeoCoordinate analysisStart;
+        QGeoCoordinate historyAnalysisStart;
         qint64 modified = 0;
         qint64 created = 0;
         qint64 fileSize = 0;
