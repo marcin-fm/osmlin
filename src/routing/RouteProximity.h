@@ -9,6 +9,7 @@ struct Place {
     QString title;
     QString group;
     QPointF location;
+    QString description;
 };
 
 struct Match {

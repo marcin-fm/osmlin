@@ -82,6 +82,7 @@ private:
     void startPoiSearch();
     void setPoiBusy(bool busy);
     void announcePoints(const QGeoPositionInfo &fix);
+    bool waypointDismissed(qsizetype index) const;
 
     struct DismissedPlace {
         RouteProximity::Place place;

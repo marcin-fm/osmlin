@@ -490,6 +490,58 @@ void MapViewTest::showsFollowedTrackWaypoints()
     }
 }
 
+void MapViewTest::dismissesEqualWaypointOccurrences()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.01, 0.02}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    for (const auto &description : {QStringLiteral("first"), QStringLiteral("first"), QStringLiteral("other")}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->name = QStringLiteral("Rest");
+        point->description = description;
+        point->position = {0.001, 0.005};
+        document->points.append(point);
+    }
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(places.places().size(), 3);
+    places.dismiss(1);
+    QCOMPARE(places.places().size(), 2);
+    QCOMPARE(places.places().at(0).toMap().value(QStringLiteral("description")).toString(), QStringLiteral("first"));
+    QCOMPARE(places.places().at(1).toMap().value(QStringLiteral("description")).toString(), QStringLiteral("other"));
+    QVERIFY(places.waypointDismissed(0));
+    QVERIFY(!places.waypointDismissed(1));
+    places.rebuild();
+    QCOMPARE(places.places().size(), 2);
+    places.dismiss(0);
+    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().first().toMap().value(QStringLiteral("description")).toString(), QStringLiteral("other"));
+    emit planner.routeCalculationSucceeded();
+    QCOMPARE(places.places().size(), 3);
+    places.dismiss(0);
+    QCOMPARE(places.places().size(), 2);
+    places.setShowWaypoints(false);
+    places.setShowWaypoints(true);
+    QCOMPARE(places.places().size(), 3);
+}
+
 void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
 {
     using Document = OsmAnd::GpxDocument;
