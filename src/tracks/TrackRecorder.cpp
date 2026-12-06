@@ -10,6 +10,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QMap>
 #include <QSettings>
 #include <QColor>
 #include <QSqlQuery>
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include "RecordingSplit.h"
 
 namespace {
 constexpr qint64 segmentGapMs = 180000;
@@ -73,6 +75,9 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
             "CREATE TABLE IF NOT EXISTS segment_break (id INTEGER PRIMARY KEY CHECK (id = 1),"
             " time INTEGER NOT NULL)"))
         || !query.exec(QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS explicit_breaks (after_fix INTEGER PRIMARY KEY,"
+            " marker_time INTEGER NOT NULL)"))
+        || !query.exec(QStringLiteral(
             "CREATE TABLE IF NOT EXISTS waypoints (id INTEGER PRIMARY KEY AUTOINCREMENT,"
             " time INTEGER NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,"
             " name TEXT, category TEXT, description TEXT, track_name TEXT NOT NULL, stem TEXT NOT NULL,"
@@ -83,6 +88,15 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
     }
     if (!m_database.record(QStringLiteral("fixes")).contains(QStringLiteral("heart_rate"))
         && !query.exec(QStringLiteral("ALTER TABLE fixes ADD COLUMN heart_rate INTEGER"))) {
+        setError(tr("Could not update the recording database."));
+        m_database.close();
+        return;
+    }
+    // Older drafts only record live segment numbers, not why a boundary was
+    // created. Keep those rows distinguishable from fixes recorded after this
+    // migration, whose explicit boundaries have separate marker timestamps.
+    if (!m_database.record(QStringLiteral("fixes")).contains(QStringLiteral("boundary_known"))
+        && !query.exec(QStringLiteral("ALTER TABLE fixes ADD COLUMN boundary_known INTEGER NOT NULL DEFAULT 0"))) {
         setError(tr("Could not update the recording database."));
         m_database.close();
         return;
@@ -345,10 +359,23 @@ bool TrackRecorder::startNewSegment()
 {
     if (!m_pointCount || m_state == Idle || m_segmentPending)
         return false;
+    if (!m_database.transaction()) {
+        setError(tr("Could not start a new segment."));
+        return false;
+    }
     QSqlQuery query(m_database);
+    query.prepare(QStringLiteral("INSERT OR REPLACE INTO explicit_breaks (after_fix, marker_time) VALUES (?, ?)"));
+    query.addBindValue(m_segments.constLast().constLast().position.timestamp().toMSecsSinceEpoch());
+    query.addBindValue(QDateTime::currentMSecsSinceEpoch());
+    if (!query.exec()) {
+        m_database.rollback();
+        setError(tr("Could not start a new segment."));
+        return false;
+    }
     query.prepare(QStringLiteral("INSERT OR REPLACE INTO segment_break VALUES (1, ?)"));
     query.addBindValue(m_segments.constLast().constLast().position.timestamp().toMSecsSinceEpoch());
-    if (!query.exec()) {
+    if (!query.exec() || !m_database.commit()) {
+        m_database.rollback();
         setError(tr("Could not start a new segment."));
         return false;
     }
@@ -387,6 +414,29 @@ bool TrackRecorder::setActivity(const QString &activity)
     return true;
 }
 
+bool TrackRecorder::setAutoSplit(bool enabled)
+{
+    if (m_autoSplit == enabled)
+        return true;
+    if (m_settings) {
+        const auto key = optionsKey(m_profiles);
+        auto options = m_settings->value(key).toMap();
+        options.insert(QStringLiteral("autoSplit"), enabled);
+        m_settings->setValue(key, options);
+        m_settings->sync();
+        if (m_settings->status() != QSettings::NoError) {
+            options.insert(QStringLiteral("autoSplit"), m_autoSplit);
+            m_settings->setValue(key, options);
+            setError(tr("Could not save track settings."));
+            return false;
+        }
+    }
+    m_autoSplit = enabled;
+    setError({});
+    emit optionsChanged();
+    return true;
+}
+
 QVariantList TrackRecorder::activityOptions() const
 {
     return TrackActivity::options();
@@ -400,7 +450,8 @@ void TrackRecorder::saveOptions()
             {QStringLiteral("distance"), m_minimumDistance},
             {QStringLiteral("accuracy"), m_maximumAccuracy},
             {QStringLiteral("speed"), m_minimumSpeed},
-            {QStringLiteral("activity"), m_activity}});
+            {QStringLiteral("activity"), m_activity},
+            {QStringLiteral("autoSplit"), m_autoSplit}});
     }
 }
 
@@ -413,6 +464,7 @@ void TrackRecorder::restoreOptions()
     m_minimumDistance = qBound(0, options.value(QStringLiteral("distance"), 0).toInt(), 50);
     m_maximumAccuracy = qBound(0, options.value(QStringLiteral("accuracy"), 50).toInt(), 100);
     m_minimumSpeed = qBound(-1, options.value(QStringLiteral("speed"), 0).toInt(), 7);
+    m_autoSplit = options.value(QStringLiteral("autoSplit"), true).toBool();
     const auto activity = options.value(QStringLiteral("activity")).toString();
     m_activity = TrackActivity::label(activity).isEmpty() ? QString() : activity;
     emit optionsChanged();
@@ -463,8 +515,8 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
         "INSERT INTO fixes (time, segment, latitude, longitude, elevation, accuracy, speed, name, stem, heart_rate,"
-        " sensor_speed, sensor_cadence, sensor_distance)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        " sensor_speed, sensor_cadence, sensor_distance, boundary_known)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)"));
     query.addBindValue(time);
     query.addBindValue(m_segments.size() - (newSegment ? 0 : 1));
     query.addBindValue(coordinate.latitude());
@@ -676,22 +728,63 @@ bool TrackRecorder::saveAndContinue()
 
 bool TrackRecorder::saveDraft()
 {
-    OsmAnd::GpxDocument document;
-    document.metadata = std::make_shared<OsmAnd::GpxDocument::Metadata>();
-    document.metadata->name = m_trackName;
-    document.metadata->timestamp = m_segments.isEmpty() ? m_waypoints.first().time
-        : m_segments.first().first().position.timestamp();
-    if (!m_activity.isEmpty()) {
-        auto activity = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
-        activity->name = QStringLiteral("activity");
-        activity->value = m_activity;
-        document.metadata->addExtension(activity);
+    QMap<QDate, std::shared_ptr<OsmAnd::GpxDocument>> documents;
+    const auto documentFor = [&](const QDateTime &time) {
+        const auto date = time.toLocalTime().date();
+        auto &document = documents[date];
+        if (!document) {
+            document = std::make_shared<OsmAnd::GpxDocument>();
+            document->metadata = std::make_shared<OsmAnd::GpxDocument::Metadata>();
+            document->metadata->name = m_trackName;
+            document->metadata->timestamp = time;
+            if (!m_activity.isEmpty()) {
+                auto activity = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+                activity->name = QStringLiteral("activity");
+                activity->value = m_activity;
+                document->metadata->addExtension(activity);
+            }
+        }
+        return document;
+    };
+    QList<RecordingSplitEvent> events;
+    QList<const RecordedFix *> allFixes;
+    QSqlQuery boundaries(m_database);
+    if (!boundaries.exec(QStringLiteral("SELECT time, segment, boundary_known FROM fixes ORDER BY time"))) {
+        setError(tr("Could not read recording boundaries."));
+        return false;
     }
-    auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
-    track->name = m_trackName;
+    qint64 previousSegment = -1;
     for (const auto &fixes : std::as_const(m_segments)) {
-        auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
         for (const auto &sample : fixes) {
+            if (!boundaries.next()
+                || boundaries.value(0).toLongLong() != sample.position.timestamp().toMSecsSinceEpoch()) {
+                setError(tr("Recording boundaries do not match the stored points."));
+                return false;
+            }
+            const auto segmentId = boundaries.value(1).toLongLong();
+            const bool legacyBoundary = previousSegment >= 0 && segmentId != previousSegment
+                && !boundaries.value(2).toBool();
+            events.append({boundaries.value(0).toLongLong(), int(allFixes.size()), false, legacyBoundary});
+            allFixes.append(&sample);
+            previousSegment = segmentId;
+        }
+    }
+    if (boundaries.next() || !boundaries.exec(QStringLiteral("SELECT marker_time FROM explicit_breaks ORDER BY marker_time"))) {
+        setError(tr("Could not read recording boundaries."));
+        return false;
+    }
+    while (boundaries.next())
+        events.append({boundaries.value(0).toLongLong(), -1, true, false});
+    const auto groups = splitRecordedEvents(events, m_autoSplit);
+    for (const auto &group : groups) {
+        auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+        track->name = m_trackName;
+        for (const auto &indices : group.segments) {
+            if (indices.isEmpty())
+                continue;
+            auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+            for (const auto index : indices) {
+            const auto &sample = *allFixes.at(index);
             const auto &fix = sample.position;
             auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
             const auto coordinate = fix.coordinate();
@@ -730,10 +823,11 @@ bool TrackRecorder::saveDraft()
             addSensor(QStringLiteral("bike_distance_sensor"), sample.cycling.distance);
             segment->points.append(point);
         }
-        track->segments.append(segment);
+            track->segments.append(segment);
+        }
+        if (!track->segments.isEmpty())
+            documentFor(QDateTime(group.date, QTime(0, 0), Qt::LocalTime))->tracks.append(track);
     }
-    if (!track->segments.isEmpty())
-        document.tracks.append(track);
     for (const auto &saved : std::as_const(m_waypoints)) {
         auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
         point->position = {saved.location.y(), saved.location.x()};
@@ -754,11 +848,16 @@ bool TrackRecorder::saveDraft()
         addAppearance(QStringLiteral("icon"), saved.icon);
         addAppearance(QStringLiteral("background"), saved.background);
         addAppearance(QStringLiteral("address"), saved.address);
-        document.points.append(point);
+        documentFor(saved.time)->points.append(point);
     }
-    if (!m_tracks.saveRecording(document, m_fileStem + QStringLiteral(".gpx"))) {
-        setError(m_tracks.error());
-        return false;
+    for (auto it = documents.cbegin(); it != documents.cend(); ++it) {
+        // The persisted per-draft UUID makes each dated path stable on retry.
+        const QString fileName = m_fileStem + u'_' + it.key().toString(Qt::ISODate)
+            + QStringLiteral(".gpx");
+        if (!m_tracks.saveRecording(*it.value(), fileName)) {
+            setError(m_tracks.error());
+            return false;
+        }
     }
     return true;
 }
@@ -773,6 +872,7 @@ bool TrackRecorder::clearDraft(State nextState)
     QSqlQuery query(m_database);
     if (!m_database.transaction() || !query.exec(QStringLiteral("DELETE FROM fixes"))
         || !query.exec(QStringLiteral("DELETE FROM segment_break"))
+        || !query.exec(QStringLiteral("DELETE FROM explicit_breaks"))
         || !query.exec(QStringLiteral("DELETE FROM waypoints")) || !m_database.commit()) {
         m_database.rollback();
         pause();
