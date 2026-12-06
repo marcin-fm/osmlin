@@ -224,6 +224,27 @@ void MapViewTest::recordsTrackWithTouch()
     tap(QStringLiteral("toggleRecording"));
     QTRY_COMPARE(recorder.state(), TrackRecorder::Recording);
     QVERIFY(!location.following());
+    // Keep the first fix fresh while controlling point and segment-marker ordering
+    // independently of the duration of touch interactions.
+    source->epoch = QDateTime::fromSecsSinceEpoch(QDateTime::currentSecsSinceEpoch(), Qt::UTC);
+    const auto firstEpoch = source->epoch;
+    const auto setMarkerTime = [&](int afterSeconds) {
+        const auto connection = QStringLiteral("recording-marker-fixture");
+        bool updated = false;
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+            db.setDatabaseName(directory.filePath(QStringLiteral("recording.sqlite")));
+            if (db.open()) {
+                QSqlQuery query(db);
+                query.prepare(QStringLiteral("UPDATE explicit_breaks SET marker_time = ? WHERE after_fix = ?"));
+                query.addBindValue(source->epoch.toMSecsSinceEpoch() + afterSeconds * 1000 + 500);
+                query.addBindValue(source->epoch.toMSecsSinceEpoch() + afterSeconds * 1000);
+                updated = query.exec() && query.numRowsAffected() == 1;
+            }
+        }
+        QSqlDatabase::removeDatabase(connection);
+        return updated;
+    };
     source->report(first, 1, 200); // Poor accuracy.
     QCOMPARE(recorder.pointCount(), 0);
     source->report(first, 2);
@@ -267,7 +288,9 @@ void MapViewTest::recordsTrackWithTouch()
     saveScreenshot(window, QStringLiteral("phone-recording.png"));
     tap(QStringLiteral("nextRecordingSegment"));
     QTRY_VERIFY(recorder.segmentPending());
+    QVERIFY(setMarkerTime(3));
     source->report(second, 4);
+    const auto secondEpoch = source->epoch;
     QTRY_VERIFY(!recorder.segmentPending());
     source->report(first, 5);
     QTRY_COMPARE(recorder.visibleSegments().size(), 2);
@@ -279,9 +302,11 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(recorder.tripAverageSpeed(), 0.0);
     QCOMPARE(recorder.movingTime(), 0.0);
     QCOMPARE(tracks.rowCount(), 1);
+    const auto firstRecordingFile = tracks.fileName(0);
     for (int i = 0; i < 5; ++i)
         source->report(QPointF(first.x() + i * 0.001, first.y()), 6 + i, 20, -1, 2, 100 + 10 * i);
     QVERIFY(recorder.startNewSegment());
+    QVERIFY(setMarkerTime(10));
     for (int i = 0; i < 5; ++i)
         source->report(QPointF(first.x() + i * 0.001, first.y()), 11 + i, 20, -1, 2, 100 - 5 * i);
     QCOMPARE(recorder.ascent(), 40.0);
@@ -518,16 +543,17 @@ void MapViewTest::recordsTrackWithTouch()
     QCOMPARE(files.size(), 4);
     for (int row = 0; row < tracks.rowCount(); ++row)
         QCOMPARE(tracks.activity(row), QStringLiteral("hiking"));
-    const auto saved = OsmAnd::GpxDocument::loadFrom(folder.filePath(files.first()));
+    QVERIFY(files.contains(firstRecordingFile));
+    const auto saved = OsmAnd::GpxDocument::loadFrom(folder.filePath(firstRecordingFile));
     QVERIFY(saved);
     const auto segments = saved->tracks.first()->segments;
     QCOMPARE(segments.size(), 2);
     const auto point = segments.first()->points.first();
-    QCOMPARE(point->timestamp.toSecsSinceEpoch(), source->epoch.toSecsSinceEpoch() + 2);
+    QCOMPARE(point->timestamp.toSecsSinceEpoch(), firstEpoch.toSecsSinceEpoch() + 2);
     QCOMPARE(point->elevation, 35.0);
     QCOMPARE(point->horizontalDilutionOfPrecision, 20.0);
     QCOMPARE(point->speed, 2.5);
-    QCOMPARE(segments.last()->points.first()->timestamp.toSecsSinceEpoch(), source->epoch.toSecsSinceEpoch() + 4);
+    QCOMPARE(segments.last()->points.first()->timestamp.toSecsSinceEpoch(), secondEpoch.toSecsSinceEpoch() + 4);
 }
 
 void MapViewTest::filtersRecordingFixes()
