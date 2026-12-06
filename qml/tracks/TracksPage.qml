@@ -1199,50 +1199,90 @@ Kirigami.ScrollablePage {
         }
     }
 
-    QQC.Dialog {
+    QQC.Popup {
         id: sortDialog
         objectName: "trackSortDialog"
         property bool subfolders: false
-        title: subfolders ? qsTr("Sort subfolders") : qsTr("Sort by")
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        readonly property bool compact: parent.width < Kirigami.Units.gridUnit * 36
+        parent: QQC.Overlay.overlay
+        width: compact ? parent.width : Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        height: Math.min(implicitHeight, parent.height)
+        x: (parent.width - width) / 2
+        y: compact ? parent.height - height : (parent.height - height) / 2
         modal: true
-        standardButtons: QQC.Dialog.Cancel
+        focus: true
+        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
 
         function start(sortSubfolders: bool) {
             subfolders = sortSubfolders
             open()
         }
 
-        contentItem: QQC.ScrollView {
-            objectName: "trackSortOptions"
-            implicitHeight: Math.min(options.implicitHeight, page.height - Kirigami.Units.gridUnit * 8)
-            contentWidth: availableWidth
-            clip: true
-
-            ColumnLayout {
-                id: options
-                width: sortDialog.availableWidth
-                spacing: 0
-
-                Repeater {
-                    model: trackList.sortOptions
-                    QQC.RadioDelegate {
-                        required property var modelData
-                        objectName: "trackSortOption" + modelData.mode
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        checked: !sortDialog.subfolders && trackList.sortMode === modelData.mode
-                        onClicked: {
-                            const saved = sortDialog.subfolders
-                                ? page.tracks.setSubfolderSortMode(page.folder, modelData.mode)
-                                : trackList.setSortMode(modelData.mode)
-                            if (saved)
-                                sortDialog.close()
-                            checked = Qt.binding(() => !sortDialog.subfolders && trackList.sortMode === modelData.mode)
+        contentItem: ColumnLayout {
+            spacing: 0
+            QQC.Label {
+                text: sortDialog.subfolders ? qsTr("Sort subfolders") : qsTr("Sort by")
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                opacity: 0.7
+            }
+            QQC.ScrollView {
+                objectName: "trackSortOptions"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: options.implicitHeight
+                contentWidth: availableWidth
+                clip: true
+                ColumnLayout {
+                    id: options
+                    width: parent.width
+                    spacing: 0
+                    Repeater {
+                        model: trackList.sortOptions
+                        QQC.RadioDelegate {
+                            required property var modelData
+                            objectName: "trackSortOption" + modelData.mode
+                            Layout.fillWidth: true
+                            text: modelData.label
+                            checked: !sortDialog.subfolders && trackList.sortMode === modelData.mode
+                            indicator: QQC.Label {
+                                objectName: "trackSortCheck" + modelData.mode
+                                x: parent.width - width - Kirigami.Units.largeSpacing
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "✓"
+                                color: Kirigami.Theme.highlightColor
+                                visible: parent.checked
+                            }
+                            Rectangle {
+                                objectName: "trackSortDivider" + modelData.mode
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                height: 1
+                                color: Kirigami.Theme.textColor
+                                opacity: 0.15
+                                visible: modelData.mode === Tracks.LastModified
+                                    || modelData.mode === Tracks.NameDescending
+                                    || modelData.mode === Tracks.DateDescending
+                                    || modelData.mode === Tracks.DistanceAscending
+                            }
+                            onClicked: {
+                                const saved = sortDialog.subfolders
+                                    ? page.tracks.setSubfolderSortMode(page.folder, modelData.mode)
+                                    : trackList.setSortMode(modelData.mode)
+                                if (saved)
+                                    sortDialog.close()
+                                checked = Qt.binding(() => !sortDialog.subfolders && trackList.sortMode === modelData.mode)
+                            }
                         }
                     }
                 }
+            }
+            QQC.Button {
+                objectName: "cancelTrackSort"
+                text: qsTr("Cancel")
+                Layout.fillWidth: true
+                onClicked: sortDialog.close()
             }
         }
     }

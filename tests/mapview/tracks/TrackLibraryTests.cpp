@@ -1206,6 +1206,13 @@ void MapViewTest::sortsSavedTracksWithTouch()
         auto *dialog = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
+        if (dialog->property("compact").toBool()) {
+            auto *overlay = dialog->property("parent").value<QQuickItem *>();
+            QVERIFY(overlay);
+            QCOMPARE(dialog->property("width").toReal(), overlay->width());
+            QVERIFY(qAbs(dialog->property("y").toReal() + dialog->property("height").toReal()
+                         - overlay->height()) < 1);
+        }
         saveScreenshot(window, QStringLiteral("phone-track-sort.png"));
         tap(item(option));
         QTRY_VERIFY(!dialog->property("visible").toBool());
@@ -1215,6 +1222,21 @@ void MapViewTest::sortsSavedTracksWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(item("tracksPage") && item("tracksPage")->isVisible());
     waitForLayers(window);
+    auto *sortAction = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
+    QVERIFY(sortAction && QMetaObject::invokeMethod(sortAction, "trigger"));
+    auto *sortDialog = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
+    QVERIFY(sortDialog);
+    QTRY_VERIFY(sortDialog->property("opened").toBool());
+    const auto originalSort = tracks.sortMode();
+    auto *selectedCheck = item(qPrintable(QStringLiteral("trackSortCheck%1").arg(originalSort)));
+    QVERIFY(selectedCheck);
+    QVERIFY(selectedCheck->isVisible());
+    auto *lastModifiedDivider = item("trackSortDivider2");
+    QVERIFY(lastModifiedDivider);
+    QVERIFY(lastModifiedDivider->isVisible());
+    tap(item("cancelTrackSort"));
+    QTRY_VERIFY(!sortDialog->property("visible").toBool());
+    QCOMPARE(tracks.sortMode(), originalSort);
     sort("trackSortOption1");
     QCOMPARE(tracks.sortMode(), Tracks::NearestToMapCenter);
     QTRY_COMPARE(firstName(), QStringLiteral("Near map"));
