@@ -801,6 +801,40 @@ void MapViewTest::findsFavoritesNearRoute()
     QCOMPARE(crossing.size(), 1);
     QVERIFY(crossing.first().right);
     QVERIFY(qAbs(crossing.first().deviation - 22.2) < 0.5);
+
+    // Distances differ as doubles but collapse to the same Android float.
+    // Stable ordering must retain input order rather than reorder the pair.
+    const QList<RouteProximity::Place> roundedPair{
+        {QStringLiteral("Slightly farther"), {}, {0.005, 0.000200000001}},
+        {QStringLiteral("Slightly nearer"), {}, {0.005, 0.0002}},
+    };
+    const auto rounded = RouteProximity::find({{0, 0}, {0.01, 0}}, roundedPair, 50);
+    QCOMPARE(rounded.size(), 2);
+    QCOMPARE(static_cast<float>(rounded.at(0).deviation), static_cast<float>(rounded.at(1).deviation));
+    QCOMPARE(rounded.at(0).place.title, QStringLiteral("Slightly farther"));
+    QCOMPARE(rounded.at(1).place.title, QStringLiteral("Slightly nearer"));
+
+    // The radius check uses the rounded distance, not the original double.
+    const auto exact = QGeoCoordinate(0.0002, 0.005).distanceTo(QGeoCoordinate(0, 0.005));
+    const auto roundedDistance = double(static_cast<float>(exact));
+    QVERIFY(exact != roundedDistance);
+    const auto boundary = (exact + roundedDistance) / 2;
+    const auto boundaryMatches = RouteProximity::find({{0, 0}, {0.01, 0}},
+        {{QStringLiteral("Boundary"), {}, {0.005, 0.0002}}}, boundary);
+    QVERIFY((exact <= boundary) != (roundedDistance <= boundary));
+    QCOMPARE(!boundaryMatches.isEmpty(), roundedDistance <= boundary);
+
+    // Two nearly equidistant parallel legs exercise Android's running-float
+    // comparison rather than a double-precision minimum.
+    const QList<QPointF> closeLegs{{0, 0}, {0.01, 0}, {0.01, 0.0004}, {0, 0.0004}};
+    const auto middle = RouteProximity::find(closeLegs,
+        {{QStringLiteral("Middle"), {}, {0.005, 0.000200000001}}}, 50);
+    QCOMPARE(middle.size(), 1);
+    const double firstDistance = QGeoCoordinate(0.000200000001, 0.005).distanceTo({0, 0.005});
+    const double lastDistance = QGeoCoordinate(0.000200000001, 0.005).distanceTo({0.0004, 0.005});
+    QVERIFY(lastDistance < firstDistance);
+    QVERIFY(lastDistance >= double(static_cast<float>(firstDistance)));
+    QCOMPARE(middle.first().routeIndex, 1);
 }
 
 void MapViewTest::handlesDegenerateRouteLegs()
