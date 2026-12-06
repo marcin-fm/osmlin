@@ -304,6 +304,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(partialSegments.first()->points.size(), 2);
     QCOMPARE(partialSegments.first()->points.last()->timestamp, uncoveredSegment->points.last()->timestamp);
     QVERIFY(!partialSegments.last()->routeSegments.isEmpty());
+    QCOMPARE(partialSegments.last()->points.first()->timestamp, recordedSegment->points.first()->timestamp);
     QCOMPARE(partialGpx->routes.size(), 2);
     QVERIFY(partialGpx->routes.first()->points.isEmpty());
     QCOMPARE(partialGpx->routes.last()->points.size(), observed.size());
@@ -312,6 +313,27 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(partial.paths(), originalMixedPaths);
     QVERIFY(partial.redo());
     QCOMPARE(partial.paths(), appliedPaths);
+    const auto redoneGpx = partial.toGpx();
+    QVERIFY(redoneGpx);
+    QCOMPARE(redoneGpx->tracks.first()->segments.last()->points.first()->timestamp,
+             recordedSegment->points.first()->timestamp);
+
+    // Missing source time must remain missing rather than acquire an epoch value.
+    const auto recordedTime = recordedSegment->points.first()->timestamp;
+    for (const auto &time : {QDateTime(), QDateTime::fromMSecsSinceEpoch(0, Qt::UTC)}) {
+        recordedSegment->points.first()->timestamp = time;
+        MeasureRoute untimedStart;
+        untimedStart.setRoutingMaps({fixture});
+        QVERIFY(untimedStart.load(*recorded));
+        QVERIFY(untimedStart.previewApproximation(QStringLiteral("car"), 100));
+        QTRY_VERIFY_WITH_TIMEOUT(!untimedStart.approximating(), 30000);
+        QVERIFY2(untimedStart.approximationPreview(), qPrintable(untimedStart.approximationError()));
+        QVERIFY(untimedStart.applyApproximation());
+        const auto untimedGpx = untimedStart.toGpx();
+        QVERIFY(untimedGpx);
+        QVERIFY(!untimedGpx->tracks.first()->segments.last()->points.first()->timestamp.isValid());
+    }
+    recordedSegment->points.first()->timestamp = recordedTime;
 
     MeasureRoute whollyUncovered;
     whollyUncovered.setRoutingMaps({fixture});
