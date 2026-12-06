@@ -113,6 +113,33 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
     QCOMPARE(controlled.m_announcementStates.value(favoriteKey), 1);
     QVERIFY(!controlled.poiBusy());
 
+    // Reordered replacement results are new Android AmenityLocationPoint
+    // objects, so indexes from the old generation must not carry state.
+    const auto index0 = QString::number(int(RoutePlaces::Poi)) + QStringLiteral("/index/0");
+    const auto index1 = QString::number(int(RoutePlaces::Poi)) + QStringLiteral("/index/1");
+    controlled.m_announcementStates.insert(index0, 1);
+    controlled.m_announcementStates.insert(index1, 2);
+    controlled.m_dismissed.append({{QStringLiteral("Second"), {}, {0.005, 0}}, RoutePlaces::Poi, -1, 0});
+    auto reordered = RouteProximity::find({{0, 0}, {0.01, 0}},
+        {{QStringLiteral("Second"), {}, {0.005, 0}},
+         {QStringLiteral("First"), {}, {0.005, 0}}}, 100);
+    QCOMPARE(reordered.size(), 2);
+    controlled.m_poiController = std::make_shared<OsmAnd::SimpleQueryController>();
+    QPromise<QList<RouteProximity::Match>> replacementGeneration;
+    replacementGeneration.start();
+    controlled.m_poiWorker.setFuture(replacementGeneration.future());
+    controlled.setPoiBusy(true);
+    replacementGeneration.addResult(reordered);
+    replacementGeneration.finish();
+    QTRY_VERIFY(!controlled.m_poiController);
+    QCOMPARE(controlled.m_poiMatches.first().place.title, QStringLiteral("Second"));
+    QVERIFY(!controlled.m_announcementStates.contains(index0));
+    QVERIFY(!controlled.m_announcementStates.contains(index1));
+    QVERIFY(std::none_of(controlled.m_dismissed.cbegin(), controlled.m_dismissed.cend(),
+                         [](const auto &entry) { return entry.kind == RoutePlaces::Poi; }));
+    QCOMPARE(controlled.m_announcementStates.value(favoriteKey), 1);
+    QVERIFY(!controlled.poiBusy());
+
     controlled.m_poiMatches = newMatches;
     controlled.setAnnouncePoi(false);
     QVERIFY(controlled.m_poiMatches.isEmpty());
@@ -359,8 +386,39 @@ void MapViewTest::showsFollowedTrackWaypoints()
     restored.m_poiMatches = RouteProximity::find(planner.points(),
         {{QStringLiteral("Nearby cafe"), {}, {0.005, 0.0001}}}, 100);
     QCOMPARE(restored.m_poiMatches.size(), 1);
-    QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
+    // Two distinct Android AmenityLocationPoint instances can have the same
+    // display values; neither should advance the other's announcement state.
+    restored.m_poiMatches.append(restored.m_poiMatches.first());
+    restored.publish();
+    const auto poiRow = [&]() {
+        const auto rows = restored.places();
+        for (qsizetype i = 0; i < rows.size(); ++i)
+            if (rows.at(i).toMap().value(QStringLiteral("kind")).toInt() == int(RoutePlaces::Poi))
+                return i;
+        return qsizetype(-1);
+    };
+    const auto initialRows = restored.places().size();
+    QVERIFY(poiRow() >= 0);
+    restored.dismiss(poiRow());
+    QCOMPARE(restored.places().size(), initialRows - 1);
+    QVERIFY(poiRow() >= 0);
+    QCOMPARE(restored.places().at(poiRow()).toMap().value(QStringLiteral("poiIndex")).toLongLong(), 1);
     report(0.005, 8);
+    const auto dismissalPrefix = QString::number(int(RoutePlaces::Poi)) + QLatin1Char('/');
+    QVERIFY(!restored.m_announcementStates.contains(dismissalPrefix + QStringLiteral("index/0")));
+    QCOMPARE(restored.m_announcementStates.value(dismissalPrefix + QStringLiteral("index/1")), 1);
+    restored.dismiss(poiRow());
+    QCOMPARE(poiRow(), qsizetype(-1));
+    restored.queuePoiSearch();
+    restored.m_poiMatches = RouteProximity::find(planner.points(),
+        {{QStringLiteral("Nearby cafe"), {}, {0.005, 0.0001}}}, 100);
+    restored.m_poiMatches.append(restored.m_poiMatches.first());
+    restored.m_announcementStates.clear();
+    QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
+    report(0.005, 9);
+    const auto poiPrefix = QString::number(int(RoutePlaces::Poi)) + QLatin1Char('/');
+    QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 1);
+    QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/1")), 1);
     const auto findCommand = [&](const QString &name) {
         for (const auto &event : recorded)
             for (const auto &value : event.at(1).toList())
@@ -387,7 +445,9 @@ void MapViewTest::showsFollowedTrackWaypoints()
     }
     QVERIFY(checkedApproachDistance);
     recorded.clear();
-    report(0.0095, 9);
+    report(0.0095, 10);
+    QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 2);
+    QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/1")), 2);
     QVERIFY(findCommand(QStringLiteral("reached_waypoint")));
     QVERIFY(findCommand(QStringLiteral("reached_favorite")));
     QVERIFY(findCommand(QStringLiteral("reached_poi")));

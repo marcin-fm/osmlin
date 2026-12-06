@@ -44,6 +44,7 @@ RoutePlaces::RoutePlaces(QSettings &settings, ApplicationProfiles &profiles, Fav
         const bool current = !m_poiController->isAborted();
         m_poiController.reset();
         if (current) {
+            m_dismissed.removeIf([](const auto &place) { return place.kind == Poi; });
             // Android creates new AmenityLocationPoint objects on each POI
             // recalculation, so prior POI announcement identities no longer apply.
             const auto prefix = QString::number(int(Poi)) + QLatin1Char('/');
@@ -325,7 +326,8 @@ void RoutePlaces::dismiss(int index)
                          selected.value(QStringLiteral("group")).toString(),
                          selected.value(QStringLiteral("location")).toPointF()},
                         static_cast<Kind>(selected.value(QStringLiteral("kind")).toInt()),
-                        selected.value(QStringLiteral("alarmIndex"), -1).toLongLong()});
+                        selected.value(QStringLiteral("alarmIndex"), -1).toLongLong(),
+                        selected.value(QStringLiteral("poiIndex"), -1).toLongLong()});
     publish();
 }
 
@@ -393,20 +395,30 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
         QStringList approach;
         QStringList reached;
         double approachDistance = 0;
-        for (const auto &match : matches) {
+        for (qsizetype matchIndex = 0; matchIndex < matches.size(); ++matchIndex) {
+            const auto &match = matches.at(matchIndex);
             if (match.routeIndex < 1 || match.routeIndex < node || match.routeIndex >= m_route.size())
                 continue;
             if (distances.at(match.routeIndex) / 2.0 > m_planner->pointAnnouncementRadius(speed, 60))
                 break;
             const auto &place = match.place;
             if (std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
-                    return dismissed.kind == kind && dismissed.place.title == place.title
+                    if (dismissed.kind != kind)
+                        return false;
+                    if (kind == Poi)
+                        return dismissed.poiIndex == matchIndex;
+                    return dismissed.place.title == place.title
                         && dismissed.place.group == place.group && dismissed.place.location == place.location;
                 }))
                 continue;
-            const QString key = QStringLiteral("%1/%2/%3/%4/%5")
-                .arg(int(kind)).arg(place.title, place.group)
-                .arg(place.location.x(), 0, 'g', 17).arg(place.location.y(), 0, 'g', 17);
+            // Android's AmenityLocationPoint uses object identity. The POI
+            // list is immutable within a search generation; replacement
+            // clears its states before publishing the new list.
+            const QString key = kind == Poi
+                ? QStringLiteral("%1/index/%2").arg(int(kind)).arg(matchIndex)
+                : QStringLiteral("%1/%2/%3/%4/%5")
+                    .arg(int(kind)).arg(place.title, place.group)
+                    .arg(place.location.x(), 0, 'g', 17).arg(place.location.y(), 0, 'g', 17);
             const auto &next = m_route.at(node);
             const auto distance = std::max(0.0, double(distances.at(match.routeIndex - 1))
                 + int(location.distanceTo({next.y(), next.x()})) - match.deviation);
@@ -465,12 +477,16 @@ void RoutePlaces::publish()
     };
     QList<Row> rows;
     const auto append = [&](const RouteProximity::Match &match, Kind kind, qsizetype alarmIndex,
-                            qsizetype lastIndex, double length) {
+                            qsizetype lastIndex, double length, qsizetype poiIndex = -1) {
         if (lastIndex <= edge)
             return;
         const auto &place = match.place;
         if (std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
-                return dismissed.kind == kind && dismissed.alarmIndex == alarmIndex
+                if (dismissed.kind != kind)
+                    return false;
+                if (kind == Poi)
+                    return dismissed.poiIndex == poiIndex;
+                return dismissed.alarmIndex == alarmIndex
                     && dismissed.place.title == place.title
                     && dismissed.place.group == place.group && dismissed.place.location == place.location;
             }))
@@ -486,6 +502,7 @@ void RoutePlaces::publish()
             {QStringLiteral("waypoint"), kind == Waypoint},
             {QStringLiteral("alarm"), kind == Alarm},
             {QStringLiteral("alarmIndex"), alarmIndex},
+            {QStringLiteral("poiIndex"), poiIndex},
             {QStringLiteral("length"), length}
         }});
     };
@@ -493,8 +510,10 @@ void RoutePlaces::publish()
         append(favorite, Favorite, -1, favorite.routeIndex, 0);
     for (const auto &waypoint : m_waypointMatches)
         append(waypoint, Waypoint, -1, waypoint.routeIndex, 0);
-    for (const auto &poi : m_poiMatches)
-        append(poi, Poi, -1, poi.routeIndex, 0);
+    for (qsizetype i = 0; i < m_poiMatches.size(); ++i) {
+        const auto &poi = m_poiMatches.at(i);
+        append(poi, Poi, -1, poi.routeIndex, 0, i);
+    }
     if (m_planner && showAlarms()) {
         const auto &alarms = m_planner->alarms();
         for (qsizetype i = 0; i < alarms.size(); ++i) {
