@@ -2902,6 +2902,48 @@ void MapViewTest::rejectsInvalidNavigationResume()
     source.close();
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+    // Legacy persisted segment indexes count empty segments as well. Restoring
+    // one must not silently navigate a different non-empty segment.
+    {
+        QFile segmentedSource(directory.filePath(QStringLiteral("segmented.gpx")));
+        QVERIFY(segmentedSource.open(QIODevice::WriteOnly));
+        const QByteArray segmented = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk>
+            <trkseg/>
+            <trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.02"/></trkseg>
+            <trkseg><trkpt lat="1" lon="1"/><trkpt lat="1" lon="1.02"/></trkseg>
+            </trk></gpx>)";
+        QCOMPARE(segmentedSource.write(segmented), segmented.size());
+        segmentedSource.close();
+        Tracks segmentedTracks(directory.filePath(QStringLiteral("segmented-tracks")));
+        QVERIFY(segmentedTracks.importGpx(QUrl::fromLocalFile(segmentedSource.fileName())));
+        const QVariantMap saved{{QStringLiteral("profile"), RouteProvider::aircraftProfile},
+                                {QStringLiteral("track"), segmentedTracks.fileName(0)},
+                                {QStringLiteral("segment"), 1}, {QStringLiteral("route"), -1},
+                                {QStringLiteral("destination"), QPointF(0.02, 0)},
+                                {QStringLiteral("paused"), true}};
+        settings.setValue(QStringLiteral("navigation/activeRoute"), saved);
+        {
+            RoutePlanner restored;
+            restored.setSettings(settings);
+            restored.restoreNavigation(&segmentedTracks, fix);
+            QTRY_VERIFY(restored.guidancePaused());
+            QVERIFY(restored.followingTrack());
+            QCOMPARE(restored.m_track.segment, 1);
+            QCOMPARE(restored.m_route.points.constLast(), QPointF(0.02, 0));
+        }
+        auto invalid = saved;
+        invalid.insert(QStringLiteral("segment"), 99);
+        settings.setValue(QStringLiteral("navigation/activeRoute"), invalid);
+        {
+            RoutePlanner fallback;
+            fallback.setSettings(settings);
+            fallback.restoreNavigation(&segmentedTracks, fix);
+            QTRY_VERIFY(fallback.guidancePaused());
+            QVERIFY(!fallback.followingTrack());
+            QCOMPARE(fallback.m_route.points.constLast(), QPointF(0.02, 0));
+        }
+        settings.remove(QStringLiteral("navigation/activeRoute"));
+    }
     {
         RoutePlanner planner;
         planner.setSettings(settings);
