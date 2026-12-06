@@ -71,12 +71,20 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
     RoutePlaces controlled(settings, profiles, favorites);
     controlled.m_poiController = std::make_shared<OsmAnd::SimpleQueryController>();
     auto canceled = controlled.m_poiController;
+    const auto poiKey = QString::number(int(RoutePlaces::Poi)) + QStringLiteral("/test");
+    const auto favoriteKey = QString::number(int(RoutePlaces::Favorite)) + QStringLiteral("/test");
+    controlled.m_announcementStates.insert(poiKey, 2);
+    controlled.m_announcementStates.insert(favoriteKey, 1);
+    controlled.m_dismissed.append({{QStringLiteral("Hidden"), {}, {0.005, 0}}, RoutePlaces::Poi, -1});
+    controlled.m_dismissed.append({{QStringLiteral("Favorite"), {}, {0.005, 0}}, RoutePlaces::Favorite, -1});
     QPromise<QList<RouteProximity::Match>> stale;
     stale.start();
     controlled.m_poiWorker.setFuture(stale.future());
     controlled.setPoiBusy(true);
     controlled.queuePoiSearch();
     QVERIFY(canceled->isAborted());
+    QCOMPARE(controlled.m_dismissed.size(), 1);
+    QCOMPARE(controlled.m_dismissed.first().kind, RoutePlaces::Favorite);
     const auto oldMatches = RouteProximity::find({{0, 0}, {0.01, 0}},
         {{QStringLiteral("Stale cafe"), {}, {0.005, 0}}}, 100);
     QCOMPARE(oldMatches.size(), 1);
@@ -84,6 +92,7 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
     stale.finish();
     QTRY_VERIFY(!controlled.m_poiController);
     QVERIFY(controlled.m_poiMatches.isEmpty());
+    QCOMPARE(controlled.m_announcementStates.value(poiKey), 2);
     QVERIFY(controlled.places().isEmpty());
     QVERIFY(!controlled.poiBusy());
 
@@ -100,6 +109,31 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
     QTRY_VERIFY(!controlled.m_poiController);
     QCOMPARE(controlled.m_poiMatches.size(), 1);
     QCOMPARE(controlled.m_poiMatches.first().place.title, QStringLiteral("Fresh cafe"));
+    QVERIFY(!controlled.m_announcementStates.contains(poiKey));
+    QCOMPARE(controlled.m_announcementStates.value(favoriteKey), 1);
+    QVERIFY(!controlled.poiBusy());
+
+    controlled.m_poiMatches = newMatches;
+    controlled.setAnnouncePoi(false);
+    QVERIFY(controlled.m_poiMatches.isEmpty());
+    QVERIFY(!controlled.poiBusy());
+    controlled.m_poiMatches = newMatches;
+    controlled.setAnnouncePoi(false);
+    QCOMPARE(controlled.m_poiMatches.size(), 1);
+
+    // A valid search with no hits still replaces the POI generation.
+    controlled.m_announcementStates.insert(poiKey, 1);
+    controlled.m_poiController = std::make_shared<OsmAnd::SimpleQueryController>();
+    QPromise<QList<RouteProximity::Match>> empty;
+    empty.start();
+    controlled.m_poiWorker.setFuture(empty.future());
+    controlled.setPoiBusy(true);
+    empty.addResult({});
+    empty.finish();
+    QTRY_VERIFY(!controlled.m_poiController);
+    QVERIFY(controlled.m_poiMatches.isEmpty());
+    QVERIFY(!controlled.m_announcementStates.contains(poiKey));
+    QCOMPARE(controlled.m_announcementStates.value(favoriteKey), 1);
     QVERIFY(!controlled.poiBusy());
 }
 
@@ -138,6 +172,96 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QCOMPARE(places.places().size(), 1);
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Rest"));
     QVERIFY(places.places().first().toMap().value(QStringLiteral("waypoint")).toBool());
+    {
+        QSettings radiusSettings(directory.filePath(QStringLiteral("radius.ini")), QSettings::IniFormat);
+        ApplicationProfiles radiusProfiles(radiusSettings);
+        Favorites radiusFavorites(directory.filePath(QStringLiteral("radius-favorites.gpx")));
+        QVERIFY(radiusFavorites.add(QStringLiteral("Boundary favorite"), {}, {0.005, 0.0006}));
+        RoutePlaces radiusPlaces(radiusSettings, radiusProfiles, radiusFavorites);
+        QSignalSpy radiusOptions(&radiusPlaces, &RoutePlaces::optionsChanged);
+        radiusPlaces.setRadius(42);
+        QCOMPARE(radiusPlaces.radius(), 500);
+        QCOMPARE(radiusOptions.size(), 0);
+        radiusPlaces.setRadius(50);
+        QCOMPARE(radiusOptions.size(), 1);
+        QVERIFY(radiusPlaces.places().isEmpty());
+        radiusPlaces.setRadius(500);
+        QCOMPARE(radiusOptions.size(), 2);
+        RoutePlanner radiusPlanner;
+        radiusPlanner.setSettings(radiusSettings);
+        radiusPlaces.setPlanner(&radiusPlanner);
+        auto radiusDocument = std::make_shared<Document>();
+        radiusDocument->tracks.append(track);
+        auto point = std::make_shared<Document::WptPt>();
+        point->name = QStringLiteral("Boundary waypoint");
+        point->position = {0.0006, 0.005};
+        radiusDocument->points.append(point);
+        QVERIFY(radiusPlanner.followTrack({radiusDocument}, {}));
+        QTRY_COMPARE(radiusPlanner.state(), RoutePlanner::Ready);
+        radiusPlaces.setShowFavorites(true);
+        QCOMPARE(radiusPlaces.places().size(), 2);
+        // Force different recalculation inputs to expose an accidental
+        // favorites rebuild when the waypoint category is toggled.
+        radiusSettings.setValue(radiusPlaces.profileKey() + QStringLiteral("radius"), 50);
+        radiusPlaces.setAnnounceWaypoints(false);
+        QCOMPARE(radiusPlaces.places().size(), 1);
+        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Boundary favorite"));
+        radiusPlaces.setAnnounceWaypoints(true);
+        QCOMPARE(radiusPlaces.places().size(), 1);
+        radiusPlaces.setShowWaypoints(false);
+        QCOMPARE(radiusPlaces.places().size(), 1);
+        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Boundary favorite"));
+        radiusPlaces.setShowWaypoints(true);
+        QCOMPARE(radiusPlaces.places().size(), 1);
+        radiusSettings.setValue(radiusPlaces.profileKey() + QStringLiteral("radius"), 500);
+        radiusPlaces.setShowWaypoints(false);
+        radiusPlaces.setShowWaypoints(true);
+        QCOMPARE(radiusPlaces.places().size(), 2);
+        radiusPlaces.setRadius(50);
+        QCOMPARE(radiusPlaces.places().size(), 1);
+        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Boundary waypoint"));
+        // A favorites mutation must not implicitly recalculate waypoints.
+        QVERIFY(radiusFavorites.add(QStringLiteral("Near favorite"), {}, {0.005, 0.0001}));
+        QCOMPARE(radiusPlaces.places().size(), 2);
+        const auto afterFavoriteAdded = radiusPlaces.places();
+        QVERIFY(std::any_of(afterFavoriteAdded.cbegin(), afterFavoriteAdded.cend(),
+                            [](const QVariant &row) {
+            return row.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Boundary waypoint");
+        }));
+        // Toggling favorites also recalculates only that category.
+        radiusPlaces.setShowFavorites(false);
+        QCOMPARE(radiusPlaces.places().size(), 1);
+        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Boundary waypoint"));
+        radiusPlaces.setShowFavorites(true);
+        QCOMPARE(radiusPlaces.places().size(), 2);
+        // A waypoint recalculation subsequently uses the shared non-POI radius.
+        radiusPlaces.setShowWaypoints(false);
+        radiusPlaces.setShowWaypoints(true);
+        QCOMPARE(radiusPlaces.places().size(), 1);
+        radiusPlaces.setRadius(100);
+        QCOMPARE(radiusPlaces.places().size(), 2);
+        radiusPlaces.setShowWaypoints(false);
+        radiusPlaces.setShowWaypoints(true);
+        QCOMPARE(radiusPlaces.places().size(), 3);
+        radiusPlaces.setRadius(42);
+        QCOMPARE(radiusPlaces.radius(), 100);
+        RoutePlaces restoredRadius(radiusSettings, radiusProfiles, radiusFavorites);
+        QCOMPARE(restoredRadius.radius(), 100);
+        // A corrupt saved value falls back to the supported default without
+        // overwriting the original setting; a later valid choice persists.
+        const auto radiusKey = restoredRadius.profileKey() + QStringLiteral("radius");
+        radiusSettings.setValue(radiusKey, 42);
+        RoutePlaces invalidRadius(radiusSettings, radiusProfiles, radiusFavorites);
+        QCOMPARE(invalidRadius.radius(), 500);
+        QCOMPARE(radiusSettings.value(radiusKey).toInt(), 42);
+        invalidRadius.setRadius(200);
+        RoutePlaces repairedRadius(radiusSettings, radiusProfiles, radiusFavorites);
+        QCOMPARE(repairedRadius.radius(), 200);
+    }
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());
     QSignalSpy announcementOptions(&places, &RoutePlaces::optionsChanged);
@@ -442,6 +566,13 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     const auto original = planner.points();
     QCOMPARE(original.size(), 3);
     QCOMPARE(places.places().size(), 2);
+    // Out-of-range dismissal must leave both the published list and
+    // dismissal state unchanged, including the first index past the end.
+    const auto beforeInvalidDismiss = places.places();
+    places.dismiss(-1);
+    places.dismiss(beforeInvalidDismiss.size());
+    QCOMPARE(places.places(), beforeInvalidDismiss);
+    QVERIFY(places.m_dismissed.isEmpty());
     places.dismiss(1);
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());

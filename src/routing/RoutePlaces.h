@@ -74,6 +74,7 @@ private:
     enum Kind { Favorite, Poi, Alarm, Waypoint };
     QString profileKey() const;
     void rebuild();
+    void rebuildWaypoints();
     void rebuildFavorites();
     void resetForRoute();
     void publish();

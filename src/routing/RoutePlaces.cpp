@@ -36,11 +36,23 @@ RoutePlaces::RoutePlaces(QSettings &settings, ApplicationProfiles &profiles, Fav
         rebuild();
         queuePoiSearch();
     });
-    connect(&favorites, &Favorites::locationsChanged, this, &RoutePlaces::rebuild);
+    connect(&favorites, &Favorites::locationsChanged, this, [this] {
+        rebuildFavorites();
+        publish();
+    });
     connect(&m_poiWorker, &QFutureWatcherBase::finished, this, [this] {
         const bool current = !m_poiController->isAborted();
         m_poiController.reset();
         if (current) {
+            // Android creates new AmenityLocationPoint objects on each POI
+            // recalculation, so prior POI announcement identities no longer apply.
+            const auto prefix = QString::number(int(Poi)) + QLatin1Char('/');
+            for (auto it = m_announcementStates.begin(); it != m_announcementStates.end();) {
+                if (it.key().startsWith(prefix))
+                    it = m_announcementStates.erase(it);
+                else
+                    ++it;
+            }
             m_poiMatches = m_poiWorker.result();
             publish();
             setPoiBusy(false);
@@ -130,9 +142,7 @@ void RoutePlaces::setAnnounceWaypoints(bool enabled)
         return;
     m_settings.setValue(profileKey() + QStringLiteral("announceWaypoints"), enabled);
     m_dismissed.removeIf([](const auto &place) { return place.kind == Waypoint; });
-    m_waypointMatches.clear();
-    if (showWaypoints() && m_planner && m_route.size() >= 2)
-        m_waypointMatches = RouteProximity::find(m_route, m_planner->trackWaypoints(), radius());
+    rebuildWaypoints();
     emit optionsChanged();
     publish();
 }
@@ -164,6 +174,7 @@ void RoutePlaces::setAnnouncePoi(bool enabled)
         return;
     m_settings.setValue(profileKey() + QStringLiteral("announcePoi"), enabled);
     emit optionsChanged();
+    queuePoiSearch();
 }
 
 void RoutePlaces::setShowWaypoints(bool show)
@@ -173,7 +184,8 @@ void RoutePlaces::setShowWaypoints(bool show)
     m_settings.setValue(QStringLiteral("routing/showGpxWaypoints"), show);
     m_dismissed.removeIf([](const auto &place) { return place.kind == Waypoint; });
     emit optionsChanged();
-    rebuild();
+    rebuildWaypoints();
+    publish();
 }
 
 void RoutePlaces::setShowFavorites(bool show)
@@ -183,7 +195,8 @@ void RoutePlaces::setShowFavorites(bool show)
     m_settings.setValue(profileKey() + QStringLiteral("favorites"), show);
     m_dismissed.removeIf([](const auto &place) { return place.kind == Favorite; });
     emit optionsChanged();
-    rebuild();
+    rebuildFavorites();
+    publish();
 }
 
 bool RoutePlaces::showAlarms() const
@@ -273,6 +286,7 @@ void RoutePlaces::setPoiBusy(bool busy)
 void RoutePlaces::queuePoiSearch()
 {
     m_poiMatches.clear();
+    m_dismissed.removeIf([](const auto &place) { return place.kind == Poi; });
     publish();
     if (m_poiController)
         m_poiController->abort();
@@ -317,11 +331,16 @@ void RoutePlaces::dismiss(int index)
 
 void RoutePlaces::rebuild()
 {
+    rebuildWaypoints();
+    rebuildFavorites();
+    publish();
+}
+
+void RoutePlaces::rebuildWaypoints()
+{
     m_waypointMatches.clear();
     if (showWaypoints() && m_planner && m_route.size() >= 2)
         m_waypointMatches = RouteProximity::find(m_route, m_planner->trackWaypoints(), radius());
-    rebuildFavorites();
-    publish();
 }
 
 void RoutePlaces::rebuildFavorites()
