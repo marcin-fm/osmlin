@@ -87,6 +87,7 @@ private:
         RouteProximity::Place place;
         Kind kind;
         qsizetype alarmIndex;
+        qsizetype poiIndex = -1;
     };
 
     QSettings &m_settings;
