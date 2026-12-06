@@ -1,6 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="de">
+<context><name>HistoryPoiCategory</name>
+<message><source>Store</source><translation>Geschäft</translation></message>
+<message><source>Emergency</source><translation>Notfall</translation></message>
+<message><source>Transportation</source><translation>Beförderung</translation></message>
+<message><source>Man made</source><translation>von Menschenhand</translation></message>
+<message><source>Education</source><translation>Bildung</translation></message>
+<message><source>Administrative</source><translation>Verwaltung</translation></message>
+<message><source>Healthcare</source><translation>Gesundheitssektor</translation></message>
+<message><source>Office</source><translation>Büro</translation></message>
+<message><source>Sport</source><translation>Sport</translation></message>
+<message><source>Tourism</source><translation>Tourismus</translation></message>
+<message><source>Leisure</source><translation>Freizeit</translation></message>
+<message><source>Food</source><translation>Gastronomie</translation></message>
+<message><source>Service</source><translation>Dienstleistung</translation></message>
+<message><source>Finance</source><translation>Finanzwesen</translation></message>
+<message><source>Natural</source><translation>Natur</translation></message>
+<message><source>Hazard</source><translation>Gefahr</translation></message>
+<message><source>Nautical</source><translation>Nautisch</translation></message>
+<message><source>Military</source><translation>Militär</translation></message>
+<message><source>Popular places (Wikipedia)</source><translation>Beliebte Orte (Wikipedia)</translation></message>
+<message><source>User defined</source><translation>Benutzerdefiniert</translation></message>
+<message><source>Christmas</source><translation>Weihnachten</translation></message>
+</context>
 <context><name>PluginPoiTokens</name>
 <message><source>Open now</source><translation>Jetzt offen</translation></message>
 <message><source>Open 24/7</source><translation>24/7 geöffnet</translation></message>

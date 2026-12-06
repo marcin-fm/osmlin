@@ -1,6 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="ar">
+<context><name>HistoryPoiCategory</name>
+<message><source>Store</source><translation>متجر</translation></message>
+<message><source>Emergency</source><translation>طوارئ</translation></message>
+<message><source>Transportation</source><translation>وسائل النقل</translation></message>
+<message><source>Man made</source><translation>من صنع الإنسان</translation></message>
+<message><source>Education</source><translation>تعليم</translation></message>
+<message><source>Administrative</source><translation>بلدان ومواضع</translation></message>
+<message><source>Healthcare</source><translation>الرعاية الصحية</translation></message>
+<message><source>Office</source><translation>مكتب</translation></message>
+<message><source>Sport</source><translation>رياضة</translation></message>
+<message><source>Tourism</source><translation>السياحة</translation></message>
+<message><source>Leisure</source><translation>أوقات الفراغ</translation></message>
+<message><source>Food</source><translation>المواد الغذائية</translation></message>
+<message><source>Service</source><translation>الخدمات</translation></message>
+<message><source>Finance</source><translation>ماليّة</translation></message>
+<message><source>Natural</source><translation>أماكن طبيعية</translation></message>
+<message><source>Hazard</source><translation>خطر</translation></message>
+<message><source>Nautical</source><translation>بحري</translation></message>
+<message><source>Military</source><translation>عسكري</translation></message>
+<message><source>Popular places (Wikipedia)</source><translation>أماكن مشهورة (ويكيبيديا)</translation></message>
+<message><source>User defined</source><translation>محددة من قبل المستخدم</translation></message>
+<message><source>Christmas</source><translation>عيد الميلاد</translation></message>
+</context>
 <context><name>PluginPoiTokens</name>
 <message><source>Open now</source><translation>مفتوح الآن</translation></message>
 <message><source>Open 24/7</source><translation>مفتوح 7/24</translation></message>

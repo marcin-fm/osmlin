@@ -1,6 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
+<context><name>HistoryPoiCategory</name>
+<message><source>Store</source><translation>Commerce</translation></message>
+<message><source>Emergency</source><translation>Urgences</translation></message>
+<message><source>Transportation</source><translation>Transport</translation></message>
+<message><source>Man made</source><translation>Infrastructure</translation></message>
+<message><source>Education</source><translation>Éducation</translation></message>
+<message><source>Administrative</source><translation>Administration</translation></message>
+<message><source>Healthcare</source><translation>Santé</translation></message>
+<message><source>Office</source><translation>Tertiaire</translation></message>
+<message><source>Sport</source><translation>Sport</translation></message>
+<message><source>Tourism</source><translation>Tourisme</translation></message>
+<message><source>Leisure</source><translation>Loisir</translation></message>
+<message><source>Food</source><translation>Restauration</translation></message>
+<message><source>Service</source><translation>Service</translation></message>
+<message><source>Finance</source><translation>Argent</translation></message>
+<message><source>Natural</source><translation>Nature</translation></message>
+<message><source>Hazard</source><translation>Danger</translation></message>
+<message><source>Nautical</source><translation>Marine</translation></message>
+<message><source>Military</source><translation>Militaire</translation></message>
+<message><source>Popular places (Wikipedia)</source><translation>Lieux populaires (Wikipédia)</translation></message>
+<message><source>User defined</source><translation>Défini par l'utilisateur</translation></message>
+<message><source>Christmas</source><translation>Noël</translation></message>
+</context>
 <context><name>PluginPoiTokens</name>
 <message><source>Open now</source><translation>Ouvert</translation></message>
 <message><source>Open 24/7</source><translation>Ouvert 24/7</translation></message>
