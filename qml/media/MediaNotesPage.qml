@@ -175,6 +175,18 @@ Kirigami.ScrollablePage {
     MediaPlayer {
         id: player
         objectName: "mediaNotePlayer"
+        property string durationNoteId: ""
+        onSourceChanged: durationNoteId = ""
+        onMediaStatusChanged: {
+            if ((mediaStatus === MediaPlayer.LoadedMedia || mediaStatus === MediaPlayer.BufferingMedia
+                    || mediaStatus === MediaPlayer.BufferedMedia || mediaStatus === MediaPlayer.StalledMedia
+                    || mediaStatus === MediaPlayer.EndOfMedia)
+                    && source.toString() === page.mediaNotes.localUrl(page.noteId).toString())
+                durationNoteId = page.noteId
+            else if (mediaStatus === MediaPlayer.LoadingMedia || mediaStatus === MediaPlayer.InvalidMedia
+                     || mediaStatus === MediaPlayer.NoMedia)
+                durationNoteId = ""
+        }
         audioOutput: AudioOutput {}
         videoOutput: videoPreview
         source: page.visible && page.note && page.note.type !== "Photo"
@@ -640,6 +652,23 @@ Kirigami.ScrollablePage {
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 12
                 fillMode: VideoOutput.PreserveAspectFit
                 visible: page.note?.type === "Video"
+            }
+            QQC.Label {
+                id: durationDetail
+                objectName: "mediaNoteDuration"
+                Layout.fillWidth: true
+                readonly property var durationValue: page.note && page.note.type !== "Photo"
+                    && player.durationNoteId === page.noteId
+                    ? player.metaData.value(MediaMetaData.Duration) : undefined
+                readonly property string detailValue: page.mediaNotes.formatDuration(durationValue)
+                visible: detailValue.length > 0
+                text: visible ? qsTr("Duration: %1").arg(detailValue) : ""
+                TapHandler {
+                    onLongPressed: {
+                        if (durationDetail.visible && durationDetail.detailValue.length > 0)
+                            page.mediaNotes.copyDetail(durationDetail.detailValue)
+                    }
+                }
             }
             QQC.Button {
                 objectName: "openMediaNote"

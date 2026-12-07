@@ -67,6 +67,7 @@ public:
     Q_INVOKABLE bool openFile(const QString &id);
     Q_INVOKABLE QUrl localUrl(const QString &id);
     Q_INVOKABLE void copyDetail(const QString &value);
+    Q_INVOKABLE QString formatDuration(const QVariant &milliseconds) const;
     Q_INVOKABLE bool saveCopy(const QString &id, const QUrl &destination);
     Q_INVOKABLE bool shareNotes(const QStringList &ids);
     Q_INVOKABLE bool attachToFavorite(const QString &id, int row, const QVariantMap &original);
@@ -90,6 +91,7 @@ signals:
 
 private:
     friend class MediaCapture;
+    friend class MapViewTest;
 
     struct Note {
         QString id;
@@ -102,6 +104,7 @@ private:
         qint64 size;
         std::optional<QPointF> location;
         std::optional<qint64> duration;
+        bool durationKnown = false;
         QVariantMap details() const;
         bool operator==(const Note &other) const;
     };
@@ -113,7 +116,7 @@ private:
     QString visibilityKey() const;
     void loadVisibility();
     void readNextDuration();
-    void finishDuration(qint64 milliseconds);
+    void finishDuration(qint64 milliseconds, bool known = false);
 
     QString m_directory;
     QSettings &m_settings;

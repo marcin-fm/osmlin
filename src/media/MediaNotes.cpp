@@ -11,6 +11,7 @@
 #include <QGeoCoordinate>
 #include <QGuiApplication>
 #include <QMediaPlayer>
+#include <QMediaMetaData>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
@@ -153,6 +154,7 @@ QVariantMap MediaNotes::Note::details() const
         {QStringLiteral("format"), format},
         {QStringLiteral("size"), size},
         {QStringLiteral("duration"), duration.value_or(0)},
+        {QStringLiteral("durationKnown"), durationKnown},
         {QStringLiteral("hasLocation"), location.has_value()},
         {QStringLiteral("location"), location.value_or(QPointF())},
     };
@@ -181,10 +183,12 @@ QVariantList MediaNotes::notes() const
         });
     } else if (m_sortMode == LongestFirst || m_sortMode == ShortestFirst) {
         std::stable_sort(ordered.begin(), ordered.end(), [this](const Note *first, const Note *second) {
-            const auto firstDuration = first->duration.value_or(0);
-            const auto secondDuration = second->duration.value_or(0);
-            if (!firstDuration || !secondDuration)
-                return firstDuration > 0 && secondDuration == 0;
+            if (first->durationKnown != second->durationKnown)
+                return first->durationKnown;
+            if (!first->durationKnown)
+                return false;
+            const auto firstDuration = *first->duration;
+            const auto secondDuration = *second->duration;
             return m_sortMode == LongestFirst ? firstDuration > secondDuration : firstDuration < secondDuration;
         });
     }
@@ -264,8 +268,10 @@ void MediaNotes::refresh()
             previous.insert(note.id, &note);
         for (auto &note : notes) {
             const auto *old = previous.value(note.id);
-            if (old && *old == note)
+            if (old && *old == note) {
                 note.duration = old->duration;
+                note.durationKnown = old->durationKnown;
+            }
         }
         m_notes = std::move(notes);
         emit notesChanged();
@@ -305,7 +311,9 @@ void MediaNotes::readNextDuration()
         connect(m_durationTimeout, &QTimer::timeout, this, [this] { finishDuration(0); });
         connect(m_durationReader, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
             if (status == QMediaPlayer::LoadedMedia || status == QMediaPlayer::InvalidMedia)
-                finishDuration(status == QMediaPlayer::LoadedMedia ? m_durationReader->duration() : 0);
+                finishDuration(status == QMediaPlayer::LoadedMedia ? m_durationReader->duration() : 0,
+                               status == QMediaPlayer::LoadedMedia
+                                   && m_durationReader->metaData().value(QMediaMetaData::Duration).isValid());
         });
     }
 
@@ -318,13 +326,15 @@ void MediaNotes::readNextDuration()
         finishDuration(0);
 }
 
-void MediaNotes::finishDuration(qint64 milliseconds)
+void MediaNotes::finishDuration(qint64 milliseconds, bool known)
 {
     if (!m_durationNote)
         return;
     const auto note = std::find(m_notes.begin(), m_notes.end(), *m_durationNote);
-    if (note != m_notes.end())
+    if (note != m_notes.end()) {
         note->duration = qMax<qint64>(0, milliseconds);
+        note->durationKnown = known;
+    }
     m_durationNote.reset();
     m_durationTimeout->stop();
     m_durationReader->setSource({});
@@ -473,6 +483,21 @@ QUrl MediaNotes::localUrl(const QString &id)
         return {};
     setError({});
     return QUrl::fromLocalFile(path);
+}
+
+QString MediaNotes::formatDuration(const QVariant &milliseconds) const
+{
+    bool valid = false;
+    const auto value = milliseconds.toLongLong(&valid);
+    if (!milliseconds.isValid() || milliseconds.isNull() || !valid)
+        return {};
+    const auto seconds = qMax<qint64>(0, value) / 1000;
+    const auto minutes = seconds / 60;
+    const auto tail = QString::number(seconds % 60).rightJustified(2, QLatin1Char('0'));
+    if (minutes < 60)
+        return QString::number(minutes).rightJustified(2, QLatin1Char('0')) + QLatin1Char(':') + tail;
+    return QString::number(minutes / 60) + QLatin1Char(':')
+        + QString::number(minutes % 60).rightJustified(2, QLatin1Char('0')) + QLatin1Char(':') + tail;
 }
 
 void MediaNotes::copyDetail(const QString &value)

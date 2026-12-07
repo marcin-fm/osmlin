@@ -60,6 +60,11 @@ void MapViewTest::managesMediaNotes()
     const auto library = directory.filePath(QStringLiteral("avnotes"));
     ApplicationProfiles profiles(settings);
     MediaNotes notes(library, settings, profiles);
+    QCOMPARE(notes.formatDuration(QVariant()), QString());
+    QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(0)), QStringLiteral("00:00"));
+    QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(-1000)), QStringLiteral("00:00"));
+    QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(3599999)), QStringLiteral("59:59"));
+    QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(3600000)), QStringLiteral("1:00:00"));
     QCOMPARE(notes.portraitGridColumns(), 0);
     QCOMPARE(notes.landscapeGridColumns(), 0);
     notes.setPortraitGridColumns(5);
@@ -353,16 +358,32 @@ void MapViewTest::managesMediaNotes()
     };
     const auto shortName = QStringLiteral("Short.wav");
     const auto longName = QStringLiteral("Long.wav");
+    const auto zeroName = QStringLiteral("Zero.wav");
+    const auto unknownName = QStringLiteral("A-unknown.wav");
     QVERIFY(importWave(shortName, 200));
     QVERIFY(importWave(longName, 600));
+    QVERIFY(importWave(zeroName, 0));
+    const auto unknownPath = directory.filePath(unknownName);
+    QVERIFY(writeFixture(unknownPath, "not audio"));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(unknownPath)));
     notes.setSortMode(MediaNotes::ShortestFirst);
     QTRY_COMPARE(notes.details(longName).value(QStringLiteral("duration")).toLongLong(), 600);
     QTRY_COMPARE(notes.details(shortName).value(QStringLiteral("duration")).toLongLong(), 200);
-    QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), shortName);
-    QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), longName);
+    QTRY_VERIFY(notes.details(zeroName).value(QStringLiteral("durationKnown")).toBool());
+    QCOMPARE(notes.details(zeroName).value(QStringLiteral("duration")).toLongLong(), 0);
+    const auto unknown = std::find_if(notes.m_notes.cbegin(), notes.m_notes.cend(),
+                                      [&unknownName](const auto &note) { return note.id == unknownName; });
+    QVERIFY(unknown != notes.m_notes.cend());
+    QVERIFY(!unknown->durationKnown);
+    QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), zeroName);
+    QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), shortName);
+    QCOMPARE(notes.notes().at(2).toMap().value(QStringLiteral("id")).toString(), longName);
+    QCOMPARE(notes.notes().at(3).toMap().value(QStringLiteral("id")).toString(), unknownName);
     notes.setSortMode(MediaNotes::LongestFirst);
     QCOMPARE(notes.notes().at(0).toMap().value(QStringLiteral("id")).toString(), longName);
     QCOMPARE(notes.notes().at(1).toMap().value(QStringLiteral("id")).toString(), shortName);
+    QCOMPARE(notes.notes().at(2).toMap().value(QStringLiteral("id")).toString(), zeroName);
+    QCOMPARE(notes.notes().at(3).toMap().value(QStringLiteral("id")).toString(), unknownName);
 }
 
 void MapViewTest::migratesMediaLibrary()
@@ -820,8 +841,60 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_VERIFY(item("openMediaNote") && item("openMediaNote")->isVisible());
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Pause"));
     saveScreenshot(window, QStringLiteral("phone-media-audio-autoplay.png"));
-    tap("nextMediaNote");
+    tap("openMediaNote");
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+    const auto copyDuration = [&]() {
+        QTRY_VERIFY(item("mediaNoteDuration") && item("mediaNoteDuration")->isVisible());
+        auto *detail = item("mediaNoteDuration");
+        revealControl(detail);
+        const auto value = detail->property("detailValue").toString();
+        QVERIFY(!value.isEmpty());
+        QGuiApplication::clipboard()->clear();
+        const auto point = sceneCenter(detail);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+        QTest::touchEvent(window, touch).release(0, point, window);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), value);
+        QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+    };
+    copyDuration();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("00:30"));
+    auto *diagnosticPlayer = window->findChild<QObject *>(QStringLiteral("mediaNotePlayer"));
+    QVERIFY(diagnosticPlayer);
+    auto *duration = item("mediaNoteDuration");
+    const auto stalePoint = sceneCenter(duration);
+    QVERIFY(diagnosticPlayer->setProperty("durationNoteId", QStringLiteral("another-note")));
+    QVERIFY(!duration->isVisible());
+    QVERIFY(duration->property("detailValue").toString().isEmpty());
+    QGuiApplication::clipboard()->setText(QStringLiteral("unchanged"));
+    QTest::touchEvent(window, touch).press(0, stalePoint, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+    QTest::touchEvent(window, touch).release(0, stalePoint, window);
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unchanged"));
+    QVERIFY(diagnosticPlayer->setProperty("durationNoteId", QStringLiteral("A.wav")));
+    QTRY_COMPARE(duration->property("detailValue").toString(), QStringLiteral("00:30"));
+    bool sawLoading = false;
+    bool staleDuringLoading = false;
+    auto *player = qobject_cast<QMediaPlayer *>(diagnosticPlayer);
+    QVERIFY(player);
+    const auto loadingConnection = connect(player, &QMediaPlayer::mediaStatusChanged, window,
+        [&](QMediaPlayer::MediaStatus status) {
+            if (status == QMediaPlayer::LoadingMedia) {
+                sawLoading = true;
+                staleDuringLoading |= duration->isVisible()
+                    || !duration->property("detailValue").toString().isEmpty();
+            }
+        });
+    tap("nextMediaNote");
+    QCOMPARE(item("mediaNotesPage")->property("noteId").toString(), QStringLiteral("B.webm"));
+    QTRY_VERIFY(sawLoading);
+    QVERIFY(!staleDuringLoading);
+    disconnect(loadingConnection);
+    QTRY_COMPARE(item("mediaNoteDuration")->property("detailValue").toString(), QStringLiteral("00:02"));
+    QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+    copyDuration();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("00:02"));
+    saveScreenshot(window, QStringLiteral("phone-media-duration-copy.png"));
     tap("previousMediaNote");
     QTRY_COMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
     tap("openMediaNote");
@@ -830,6 +903,7 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_VERIFY(item("mediaNote-2") && item("mediaNote-2")->isVisible());
     tap("mediaNote-2");
     QTRY_VERIFY(item("mediaPlaybackError") && item("mediaPlaybackError")->isVisible());
+    QVERIFY(!item("mediaNoteDuration")->isVisible());
     QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
     tap("showAllMediaNotes");
     QTRY_VERIFY(item("mediaNote-3") && item("mediaNote-3")->isVisible());
