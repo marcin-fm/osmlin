@@ -29,6 +29,8 @@ public:
     QString currentFile() const { return m_currentFile; }
     Q_INVOKABLE bool schedule(const QUrl &directory, bool media);
     Q_INVOKABLE QUrl folderUrl(const QString &path) const;
+    Q_INVOKABLE QString localFolderPath(const QUrl &directory) const;
+    Q_INVOKABLE QUrl parentFolderUrl(const QUrl &directory) const;
     Q_INVOKABLE QString spaceDescription(const QUrl &directory) const;
     Q_INVOKABLE QString pathSpaceDescription(const QString &path) const;
     Q_INVOKABLE bool cancelPending();
