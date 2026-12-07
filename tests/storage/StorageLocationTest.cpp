@@ -108,8 +108,12 @@ void StorageLocationTest::migrateAndReopen()
     settings.setValue("weatherRegions/installed", regions);
     settings.setValue("map/resourceRoot", root.path() + "/old");
     settings.setValue("profiles/paths", QStringList{root.path() + "/old",
-                                                    root.path() + "/old/maps/a.obf",
-                                                    root.path() + "/old-sibling/file"});
+                                                     root.path() + "/old/maps/a.obf",
+                                                     root.path() + "/old-sibling/file"});
+    settings.setValue("quickActions/car/options/tracks.showhide",
+                      QStringList{root.path() + "/old/maps/a.gpx", root.path() + "/old-sibling/external.gpx"});
+    settings.setValue("quickActions/bike/savedOptions/gpx.add",
+                      QVariantMap{{"track", root.path() + "/old/maps/b.gpx"}, {"other", "preserved"}});
     StorageLocation location(settings, root.path() + "/old");
     QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
     QVERIFY(location.pending());
@@ -135,6 +139,10 @@ void StorageLocationTest::migrateAndReopen()
     QCOMPARE(reopened.value("weatherRegions/installed").toMap(), expectedRegions);
     QCOMPARE(reopened.value("profiles/paths").toStringList(),
              settings.value("profiles/paths").toStringList());
+    QCOMPARE(reopened.value("quickActions/car/options/tracks.showhide").toStringList(),
+             (QStringList{location.dataPath() + "/maps/a.gpx", root.path() + "/old-sibling/external.gpx"}));
+    QCOMPARE(reopened.value("quickActions/bike/savedOptions/gpx.add").toMap(),
+             (QVariantMap{{"track", location.dataPath() + "/maps/b.gpx"}, {"other", "preserved"}}));
     QCOMPARE(restored.dataPath(), location.dataPath());
     QVERIFY(restored.available());
 }
@@ -315,7 +323,9 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     put(root.path() + "/data/item", QByteArray(8 * 1024 * 1024, 'x'));
     const auto settingsPath = root.path() + "/settings/storage.ini";
     QSettings settings(settingsPath, QSettings::IniFormat);
-    settings.setValue(QStringLiteral("travel/books"), QStringList{root.path() + "/data/old.obf"});
+settings.setValue(QStringLiteral("travel/books"), QStringList{root.path() + "/data/old.obf"});
+settings.setValue(QStringLiteral("quickActions/car/options/tracks.showhide"), QStringList{root.path() + "/data/old.gpx"});
+settings.setValue(QStringLiteral("quickActions/car/savedOptions/gpx.add"), QVariantMap{{"track", root.path() + "/data/old.gpx"}});
     settings.sync();
     StorageLocation location(settings, root.path() + "/data");
     QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
@@ -335,8 +345,12 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     QCOMPARE(location.dataPath(), root.path() + "/data");
     QVERIFY(location.pending());
     QCOMPARE(settings.value(QStringLiteral("unrelated/newDuringCopy")).toString(), QStringLiteral("retained"));
-    QCOMPARE(settings.value(QStringLiteral("travel/books")).toStringList(),
-             QStringList{root.path() + "/data/new.obf"});
+QCOMPARE(settings.value(QStringLiteral("travel/books")).toStringList(),
+QStringList{root.path() + "/data/new.obf"});
+QCOMPARE(settings.value(QStringLiteral("quickActions/car/options/tracks.showhide")).toStringList(),
+         QStringList{root.path() + "/data/old.gpx"});
+QCOMPARE(settings.value(QStringLiteral("quickActions/car/savedOptions/gpx.add")).toMap(),
+         (QVariantMap{{"track", root.path() + "/data/old.gpx"}}));
     QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
     QVERIFY(QFile::exists(root.path() + "/data/item"));
     QVERIFY(QFile::remove(root.path() + "/settings"));
@@ -345,8 +359,13 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     StorageLocation retry(reopened, root.path() + "/data");
     QCOMPARE(retry.dataPath(), root.path() + "/data");
     QVERIFY(retry.pending());
-    QVERIFY2(retry.migrate(), qPrintable(retry.error()));
-    QVERIFY(QFile::exists(retry.dataPath() + "/item"));
+QVERIFY2(retry.migrate(), qPrintable(retry.error()));
+QVERIFY(QFile::exists(retry.dataPath() + "/item"));
+QSettings afterRetry(settingsPath, QSettings::IniFormat);
+QCOMPARE(afterRetry.value(QStringLiteral("quickActions/car/options/tracks.showhide")).toStringList(),
+         QStringList{retry.dataPath() + "/old.gpx"});
+QCOMPARE(afterRetry.value(QStringLiteral("quickActions/car/savedOptions/gpx.add")).toMap(),
+         (QVariantMap{{"track", retry.dataPath() + "/old.gpx"}}));
 }
 
 void StorageLocationTest::destinationDisappearsDuringCopy()
