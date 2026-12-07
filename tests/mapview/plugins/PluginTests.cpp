@@ -2047,6 +2047,39 @@ void MapViewTest::downloadsPluginFeedGpx()
     QVERIFY(QFile::exists(installed));
 }
 
+void MapViewTest::marksPluginDeletedMapsDeprecated()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto manifest = QByteArrayLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.deleted","name":{"":"Maps"},"regionsJson":[)"
+        R"({"path":"region","name":{"":"Region"},"type":"map","items":[)"
+        R"({"filename":"Old_2.obf.zip","downloadurl":"http://127.0.0.1/old.zip","timestamp":1},)"
+        R"({"filename":"Old_2.obf.zip","type":"deleted_map","downloadurl":"http://127.0.0.1/old.zip","timestamp":1,"containerSize":5},)"
+        R"({"filename":"Gone_2.obf.zip","type":"deleted_map","downloadurl":"http://127.0.0.1/gone.zip"}]}]}]})");
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    MapView map;
+    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
+    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.deleted"), true), qPrintable(plugins.error()));
+    const auto gone = QStringLiteral("plugin-%1-Gone.obf").arg(QString::fromLatin1(
+        QCryptographicHash::hash(QByteArrayLiteral("plugin:example.deleted/region/Gone_2.obf.zip"),
+                                 QCryptographicHash::Sha256).toHex().left(24)));
+    QTRY_VERIFY(!downloads.itemDetails(gone).isEmpty());
+    QVERIFY(downloads.itemDetails(gone).value(QStringLiteral("deprecated")).toBool());
+    downloads.setCatalogType(int(MapCatalog::Type::Standard));
+    QCOMPARE(downloads.rowCount(), 0);
+    downloads.download(gone);
+    QVERIFY(downloads.activity().isEmpty());
+}
+
 void MapViewTest::downloadsAndroidPluginMapWithTouch()
 {
     const QTemporaryDir directory;
