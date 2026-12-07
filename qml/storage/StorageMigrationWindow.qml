@@ -24,16 +24,20 @@ ApplicationWindow {
                 : qsTr("The selected storage is unavailable. Reconnect it before continuing.")
         }
         Label {
+            objectName: "storageMigrationError"
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: storage.error
             visible: text.length > 0
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         ProgressBar {
             objectName: "storageMigrationProgress"
             Layout.fillWidth: true
             visible: storage.busy
             value: storage.progress
+            Accessible.name: qsTr("Storage copy progress")
         }
         Label {
             Layout.fillWidth: true
