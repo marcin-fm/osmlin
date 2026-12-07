@@ -158,6 +158,8 @@ private slots:
     void resolvesPersonalCloudConflict();
     void retainsUnsupportedCloudGpxConflict();
     void mergesCloudHistoryConflict();
+    void mergesCloudNavigationHistoryConflict();
+    void syncsCloudNavigationHistoryAfterRestart();
     void restoresCloudGpxVersions();
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();

@@ -134,7 +134,7 @@ qint64 CloudBackup::lastSyncTime() const { return m_settings.value(syncKey() + "
 
 bool CloudBackup::syncCategoryEnabled(const QString &type) const
 {
-    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY")
+    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY" && type != u"NAVIGATION_HISTORY")
         return false;
     return m_settings.value(syncKey() + "/categories/" + type, false).toBool();
 }
@@ -143,7 +143,7 @@ void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
 {
     if (m_state != SignedIn)
         return;
-    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY")
+    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY" && type != u"NAVIGATION_HISTORY")
         return;
     m_settings.setValue(syncKey() + "/categories/" + type, enabled);
     scheduleSync();
@@ -206,7 +206,8 @@ void CloudBackup::resolveConflictWithCloud()
     const auto row = m_conflict.value("remoteRow").toMap();
     if (busy() || m_syncing || !m_backup || m_state != SignedIn || row.isEmpty()
         || row.value("deleted").toBool()
-        || (row.value("type").toString() != u"FAVOURITES" && row.value("type").toString() != u"SEARCH_HISTORY"))
+        || (row.value("type").toString() != u"FAVOURITES" && row.value("type").toString() != u"SEARCH_HISTORY"
+            && row.value("type").toString() != u"NAVIGATION_HISTORY"))
         return;
     m_resolvingCloud = true;
     listFiles(ConflictCloudList);
@@ -684,8 +685,9 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
                 m_error = tr("Could not safely download the cloud version; the conflict remains.");
             } else {
                 const auto data = CloudGpx::decodeGzip(response, CloudGpx::downloadLimit);
-                const bool history = local.type == u"SEARCH_HISTORY";
-                if (data.isEmpty() || !(history ? m_backup->importCloudHistory(data)
+                const bool navigation = local.type == u"NAVIGATION_HISTORY";
+                const bool history = local.type == u"SEARCH_HISTORY" || navigation;
+                if (data.isEmpty() || !(history ? m_backup->importCloudHistory(data, navigation)
                                                 : m_backup->replaceCloudFavorites(data, m_conflict.value("key").toString())))
                     m_error = data.isEmpty() ? tr("The cloud download is invalid.") : m_backup->error();
                 else {
@@ -693,7 +695,8 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
                     m_settings.setValue(syncKey() + "/enabled", false);
                     m_conflict.clear();
                     m_result = history
-                        ? tr("Merged cloud search history. Automatic backup is paused for review; the merged history has not been uploaded.")
+                        ? (navigation ? tr("Merged cloud navigation history. Automatic backup is paused for review; the merged history has not been uploaded.")
+                                      : tr("Merged cloud search history. Automatic backup is paused for review; the merged history has not been uploaded."))
                         : tr("Restored the cloud favorites and kept a local copy. Automatic backup is paused for review.");
                 }
             }

@@ -40,8 +40,8 @@ Kirigami.ScrollablePage {
         onAccepted: page.backup.resolveConflictWithCloud()
         QQC.Label {
             width: parent.width
-            text: page.backup.conflict.type === "SEARCH_HISTORY"
-                  ? qsTr("Merge cloud search history with local history? Automatic backup will be paused for review.")
+            text: page.backup.conflict.type === "SEARCH_HISTORY" || page.backup.conflict.type === "NAVIGATION_HISTORY"
+                  ? qsTr("Merge cloud history with local history? Automatic backup will be paused for review.")
                   : qsTr("Replace this favorites group with the cloud version and keep the local group as a copy?")
             wrapMode: Text.Wrap
         }
@@ -239,8 +239,8 @@ Kirigami.ScrollablePage {
             }
             QQC.Button {
                 objectName: "resolveCloudConflictCloud"
-                text: page.backup.conflict.type === "SEARCH_HISTORY" ? qsTr("Merge cloud history…") : qsTr("Choose cloud version…")
-                visible: page.backup.conflict.type === "FAVOURITES" || page.backup.conflict.type === "SEARCH_HISTORY"
+                text: page.backup.conflict.type === "SEARCH_HISTORY" || page.backup.conflict.type === "NAVIGATION_HISTORY" ? qsTr("Merge cloud history…") : qsTr("Choose cloud version…")
+                visible: page.backup.conflict.type === "FAVOURITES" || page.backup.conflict.type === "SEARCH_HISTORY" || page.backup.conflict.type === "NAVIGATION_HISTORY"
                 enabled: !page.backup.busy && !!page.backup.conflict.remoteRow
                     && !!page.backup.conflict.remoteRow.name && !page.backup.conflict.remoteRow.deleted
                 onClicked: confirmConflictCloud.open()
@@ -373,7 +373,8 @@ Kirigami.ScrollablePage {
                 model: [
                     {type: "GPX", label: qsTr("Tracks")},
                     {type: "FAVOURITES", label: qsTr("Favorites")},
-                    {type: "SEARCH_HISTORY", label: qsTr("Search history")}
+                    {type: "SEARCH_HISTORY", label: qsTr("Search history")},
+                    {type: "NAVIGATION_HISTORY", label: qsTr("Navigation history")}
                 ]
                 delegate: QQC.CheckBox {
                     required property var modelData
