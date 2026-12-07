@@ -253,6 +253,15 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     }
     if (shouldContinue && !shouldContinue())
         return {false, true, {}};
+    for (const auto &entry : files) {
+        if (shouldContinue && !shouldContinue())
+            return {false, true, {}};
+        ScopedFd current(openSourceFile(sourceRoot.get(), entry.relative));
+        struct stat snapshot {};
+        if (current.get() < 0 || ::fstat(current.get(), &snapshot) != 0
+            || !sameSource(entry.snapshot, snapshot))
+            return {false, false, QStringLiteral("Source file changed: %1").arg(entry.relative)};
+    }
     for (const auto &entry : directories) {
         ScopedFd parent(openParent(sourceRoot.get(), entry.relative));
         if (parent.get() < 0)
