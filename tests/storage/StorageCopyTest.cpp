@@ -19,6 +19,7 @@ private slots:
     void rejectsMovedDestinationRoot();
     void rejectsMovedSourceRoot();
     void rejectsLateSourceRootEntry();
+    void rejectsLateNestedSourceEntry();
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
     void rejectsLateSourceSymlink();
@@ -36,6 +37,30 @@ static void writeFile(const QString &path, const QByteArray &contents)
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
     QCOMPARE(file.write(contents), qint64(contents.size()));
+}
+
+void StorageCopyTest::rejectsLateNestedSourceEntry()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    QVERIFY(QDir(root.path() + "/from").mkdir("maps"));
+    writeFile(root.path() + "/from/maps/map", "contents");
+    bool added = false;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64 copied, qint64, const QString &) {
+            if (!copied && !added) {
+                QFile late(root.path() + "/from/maps/late");
+                added = late.open(QIODevice::WriteOnly) && late.write("late") == 4 && late.flush();
+            }
+            return true;
+        });
+    QVERIFY(added);
+    QVERIFY(!result.success);
+    QVERIFY(!result.cancelled);
+    QVERIFY(QFile::exists(root.path() + "/from/maps/map"));
+    QVERIFY(QFile::exists(root.path() + "/from/maps/late"));
+    QCOMPARE(result.error, QStringLiteral("Source directory changed: maps"));
 }
 
 void StorageCopyTest::rejectsLateSourceRootEntry()

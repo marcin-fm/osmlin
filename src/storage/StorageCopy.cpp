@@ -90,6 +90,14 @@ bool sameSource(const struct stat &a, const struct stat &b)
         && a.st_mtim.tv_sec == b.st_mtim.tv_sec && a.st_mtim.tv_nsec == b.st_mtim.tv_nsec
         && a.st_ctim.tv_sec == b.st_ctim.tv_sec && a.st_ctim.tv_nsec == b.st_ctim.tv_nsec;
 }
+
+bool sameDirectory(const struct stat &a, const struct stat &b)
+{
+    return S_ISDIR(a.st_mode) && S_ISDIR(b.st_mode)
+        && a.st_dev == b.st_dev && a.st_ino == b.st_ino
+        && a.st_mtim.tv_sec == b.st_mtim.tv_sec && a.st_mtim.tv_nsec == b.st_mtim.tv_nsec
+        && a.st_ctim.tv_sec == b.st_ctim.tv_sec && a.st_ctim.tv_nsec == b.st_ctim.tv_nsec;
+}
 }
 
 StorageCopy::Result StorageCopy::copy(const QString &source, const QString &destination, Progress progress,
@@ -124,7 +132,8 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
 
     struct Entry { QString relative; qint64 size; struct stat snapshot; };
     QList<Entry> files;
-    QStringList directories;
+    struct Directory { QString relative; struct stat snapshot; };
+    QList<Directory> directories;
     qint64 total = 0;
     QDirIterator it(from, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
                     QDirIterator::Subdirectories);
@@ -141,9 +150,11 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         if (target.exists() || target.isSymLink())
             return {false, false, QStringLiteral("Destination already contains: %1").arg(relative)};
         if (item.isDir()) {
-            if (!item.isReadable())
+            struct stat snapshot {};
+            if (!item.isReadable() || ::lstat(QFile::encodeName(item.absoluteFilePath()).constData(), &snapshot) != 0
+                || !S_ISDIR(snapshot.st_mode))
                 return {false, false, QStringLiteral("Cannot read directory: %1").arg(relative)};
-            directories.append(relative);
+            directories.append({relative, snapshot});
         } else {
             struct stat snapshot {};
             if (!item.isReadable() || ::lstat(QFile::encodeName(item.absoluteFilePath()).constData(), &snapshot) != 0
@@ -161,9 +172,10 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     if (progress && !progress(0, total, {}))
         return {false, true, {}};
 
-    for (const auto &directory : directories) {
+    for (const auto &entry : directories) {
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
+        const auto &directory = entry.relative;
         ScopedFd parent(openParent(destinationRoot.get(), directory));
         const QByteArray name = QFile::encodeName(QFileInfo(directory).fileName());
         if (parent.get() < 0 || ::mkdirat(parent.get(), name.constData(), 0777) != 0)
@@ -241,6 +253,18 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     }
     if (shouldContinue && !shouldContinue())
         return {false, true, {}};
+    for (const auto &entry : directories) {
+        ScopedFd parent(openParent(sourceRoot.get(), entry.relative));
+        if (parent.get() < 0)
+            return {false, false, QStringLiteral("Source directory changed: %1").arg(entry.relative)};
+        const auto name = QFile::encodeName(QFileInfo(entry.relative).fileName());
+        ScopedFd directory(::openat(parent.get(), name.constData(),
+                                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+        struct stat current {};
+        if (directory.get() < 0 || ::fstat(directory.get(), &current) != 0
+            || !sameDirectory(entry.snapshot, current))
+            return {false, false, QStringLiteral("Source directory changed: %1").arg(entry.relative)};
+    }
     // The pinned descriptor remains usable even if its path was replaced.
     // Refuse to report success for a copy from a detached source root.
     ScopedFd currentSourceRoot(::open(QFile::encodeName(from).constData(),
