@@ -153,13 +153,15 @@ void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
     // Re-trigger after source loss: retain the known original rather than disappearing.
     QVERIFY(tracks.setShownFiles({}));
     QVERIFY(tracks.setShownFiles({file}));
-    QTest::qWait(100);
+    QVERIFY(tracks.m_filterRunning);
+    QTRY_VERIFY(!tracks.m_filterRunning);
     QCOMPARE(tracks.visibleSegments().first().points.size(), 4);
     // A replacement symlink must not cause an external GPX to be displayed.
     QVERIFY(QFile::link(directory.filePath(QStringLiteral("morning.gpx")), root + u'/' + file));
     QVERIFY(tracks.setShownFiles({}));
     QVERIFY(tracks.setShownFiles({file}));
-    QTest::qWait(100);
+    QVERIFY(tracks.m_filterRunning);
+    QTRY_VERIFY(!tracks.m_filterRunning);
     QCOMPARE(tracks.visibleSegments().first().points.size(), 4);
 
     const QTemporaryDir routeDirectory;
