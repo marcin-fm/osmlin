@@ -56,11 +56,19 @@ bool RecordedVoice::dispatch(const QString &provider, bool muted, bool accessibl
 }
 
 void RecordedVoice::dispatchCommandsOrSpeak(const QString &provider, bool muted, bool accessible,
-                                           UnitFormatter::DistanceUnit unit, const QVariantList &items,
-                                           const QString &text, const std::function<void(const QString &)> &speak)
+                                            UnitFormatter::DistanceUnit unit, const QVariantList &items,
+                                            const QString &text, const std::function<void(const QString &)> &speak)
 {
-    if (!dispatch(provider, muted, accessible, unit, items, [speak, text] { speak(text); }))
-        speak(text);
+    dispatchCommandsOrSpeak(provider, muted, accessible, unit, items, [text] { return text; }, speak);
+}
+
+void RecordedVoice::dispatchCommandsOrSpeak(const QString &provider, bool muted, bool accessible,
+                                            UnitFormatter::DistanceUnit unit, const QVariantList &items,
+                                            std::function<QString()> render, const std::function<void(const QString &)> &speak)
+{
+    const auto fallback = [speak, render = std::move(render)] { speak(render()); };
+    if (!dispatch(provider, muted, accessible, unit, items, fallback))
+        fallback();
 }
 
 QStringList RecordedVoice::providers() const

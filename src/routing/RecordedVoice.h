@@ -30,6 +30,9 @@ public:
     void dispatchCommandsOrSpeak(const QString &provider, bool muted, bool accessible, UnitFormatter::DistanceUnit unit,
                                  const QVariantList &commands, const QString &text,
                                  const std::function<void(const QString &)> &speak);
+    void dispatchCommandsOrSpeak(const QString &provider, bool muted, bool accessible, UnitFormatter::DistanceUnit unit,
+                                 const QVariantList &commands, std::function<QString()> render,
+                                 const std::function<void(const QString &)> &speak);
     void stop();
 signals:
     void clipStarted(const QString &name);

@@ -648,7 +648,23 @@ int main(int argc, char **argv)
                 QObject::connect(planner, &RoutePlanner::speak, &engine, [&, planner, speak](const QString &text) {
                     if (!text.isEmpty() && planner->guiding())
                         screenWake.instruction();
-                    speak(text);
+                    const auto render = planner->maneuverRenderer();
+                    if (!render) {
+                        speak(text);
+                        return;
+                    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+                    if (QAccessible::isActive()) {
+                        speak(render(QLocale().name()));
+                        return;
+                    }
+#endif
+                    if (!speechInitialized) {
+                        speech = navigationSpeech(planner->voiceProvider());
+                        speechInitialized = true;
+                    }
+                    speak(render(speech && speech->state() != QTextToSpeech::Error
+                                     ? speech->locale().name() : QLocale().name()));
                 });
                 QObject::connect(planner, &RoutePlanner::speakCommands, &engine,
                                  [&, planner, speak](const QString &text, const QVariantList &commands) {
@@ -658,8 +674,28 @@ int main(int argc, char **argv)
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
                     accessible = QAccessible::isActive();
 #endif
+                    const auto render = planner->maneuverRenderer();
+                    if (!render) {
+                        recordedVoice.dispatchCommandsOrSpeak(planner->voiceProvider(), planner->voiceMuted(), accessible,
+                                                              profiles.distanceUnit(), commands, text, speak);
+                        return;
+                    }
+                    const auto renderForOutput = [&, planner, render] {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+                        if (QAccessible::isActive())
+                            return render(QLocale().name());
+#endif
+                        if (!speechInitialized) {
+                            const auto provider = planner->voiceProvider();
+                            speech = navigationSpeech(provider.startsWith(QLatin1String("recorded:"))
+                                                          ? QStringLiteral("auto") : provider);
+                            speechInitialized = true;
+                        }
+                        return render(speech && speech->state() != QTextToSpeech::Error
+                                          ? speech->locale().name() : QLocale().name());
+                    };
                     recordedVoice.dispatchCommandsOrSpeak(planner->voiceProvider(), planner->voiceMuted(), accessible,
-                                                          profiles.distanceUnit(), commands, text, speak);
+                                                          profiles.distanceUnit(), commands, renderForOutput, speak);
                 });
                 QObject::connect(planner, &RoutePlanner::guidanceChanged, &engine, [&, planner] {
                     if (!planner->guiding())

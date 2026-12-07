@@ -344,6 +344,7 @@ public:
     Q_INVOKABLE void recalculateAfterArrival();
     Q_INVOKABLE bool saveTrack(Tracks *tracks, const QString &name, bool shown);
     Q_INVOKABLE bool exportDirections(const QUrl &file) const;
+    std::function<QString(const QString &)> maneuverRenderer() const { return m_maneuverRenderer; }
 
 signals:
     void navigationTargetSelected(const QPointF &point, const QString &name = {});
@@ -400,6 +401,7 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    std::function<QString(const QString &)> m_maneuverRenderer;
     struct AvoidedRoadsPlan {
         QMap<QString, QList<RouteProvider::Road>> additions;
         QMap<QString, QVariant> originals;
