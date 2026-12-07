@@ -940,6 +940,9 @@ void MapViewTest::storageSettingsRestartWithTouch()
     tap(storageButton());
     QTRY_VERIFY(window->findChild<QObject *>("storageLocationPage"));
     waitForLayers(window);
+    auto *dataCapacity = sceneItem(window->contentItem(), "storageDataCapacity");
+    QTRY_VERIFY(dataCapacity && dataCapacity->isVisible());
+    QCOMPARE(dataCapacity->property("text").toString(), storage.pathSpaceDescription(storage.dataPath()));
     QVERIFY(!storage.schedule(QUrl::fromLocalFile(directory.filePath("missing")), false));
     auto *storageError = sceneItem(window->contentItem(), "storageSettingsError");
     QTRY_VERIFY(storageError && storageError->isVisible());
@@ -984,6 +987,15 @@ void MapViewTest::storageSettingsRestartWithTouch()
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(!pathError()->isVisible());
     QTRY_VERIFY(selectFolder()->isVisible() && selectFolder()->isEnabled());
+    auto *folderModel = window->findChild<QObject *>("storageFolderModel");
+    QVERIFY(folderModel);
+    QTRY_COMPARE(folderModel->property("folder").toUrl(), QUrl::fromLocalFile(destination));
+    auto *currentFolder = sceneItem(window->contentItem(), "storageFolderCurrent");
+    QTRY_VERIFY(currentFolder);
+    QTRY_COMPARE(currentFolder->property("text").toString(), destination);
+    auto *folderCapacity = sceneItem(window->contentItem(), "storageFolderCapacity");
+    QTRY_VERIFY(folderCapacity && folderCapacity->isVisible());
+    QTRY_COMPARE(folderCapacity->property("text").toString(), storage.pathSpaceDescription(destination));
     saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));
     tap(selectFolder());
     QTRY_VERIFY(storage.pending());

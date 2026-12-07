@@ -28,20 +28,27 @@ Kirigami.ScrollablePage {
         width: Math.min(parent.width - 24, 520)
         height: Math.min(parent.height - 24, 600)
         property bool invalidPath: false
+        property string folderCapacity: ""
+        property url selectedFolder
+        function navigateTo(url) {
+            selectedFolder = url
+            folderModel.folder = url
+            folderCapacity = page.storage.spaceDescription(url)
+        }
         function openPath() {
             const url = page.storage.folderUrl(pathField.text)
             invalidPath = !url.toString().length
             if (!invalidPath) {
-                folderModel.folder = url
+                navigateTo(url)
                 pathField.clear()
             }
         }
         onOpened: {
-            folderModel.folder = StandardPaths.writableLocation(StandardPaths.HomeLocation)
+            navigateTo(StandardPaths.writableLocation(StandardPaths.HomeLocation))
             pathField.text = ""
             invalidPath = false
         }
-        onAccepted: page.storage.schedule(folderModel.folder, page.selectingMedia)
+        onAccepted: page.storage.schedule(selectedFolder, page.selectingMedia)
         footer: QQC.DialogButtonBox {
             QQC.Button {
                 objectName: "storageFolderCancel"
@@ -61,7 +68,15 @@ Kirigami.ScrollablePage {
             QQC.Label {
                 Layout.fillWidth: true
                 elide: Text.ElideMiddle
-                text: folderModel.folder.toString().replace(/^file:\/\//, "")
+                objectName: "storageFolderCurrent"
+                text: decodeURIComponent(chooser.selectedFolder.toString().replace(/^file:\/\//, ""))
+            }
+            QQC.Label {
+                objectName: "storageFolderCapacity"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: chooser.folderCapacity
+                visible: text.length > 0
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -96,7 +111,7 @@ Kirigami.ScrollablePage {
                 text: qsTr("Parent folder")
                 enabled: folderModel.parentFolder.toString().length > 0
                 onClicked: {
-                    folderModel.folder = folderModel.parentFolder
+                    chooser.navigateTo(folderModel.parentFolder)
                     pathField.clear()
                 }
             }
@@ -107,6 +122,7 @@ Kirigami.ScrollablePage {
                 clip: true
                 model: FolderListModel {
                     id: folderModel
+                    objectName: "storageFolderModel"
                     showDirs: true
                     showFiles: false
                     showDotAndDotDot: false
@@ -117,7 +133,7 @@ Kirigami.ScrollablePage {
                     width: ListView.view.width
                     text: fileName
                     onClicked: {
-                        folderModel.folder = fileUrl
+                        chooser.navigateTo(fileUrl)
                         pathField.clear()
                     }
                 }
@@ -129,6 +145,13 @@ Kirigami.ScrollablePage {
         width: page.availableWidth
         QQC.Label { text: qsTr("Data location"); font.bold: true }
         QQC.Label { Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; text: page.storage.dataPath }
+        QQC.Label {
+            objectName: "storageDataCapacity"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: page.storage.pathSpaceDescription(page.storage.dataPath)
+            visible: text.length > 0
+        }
         QQC.Button {
             objectName: "chooseDataLocation"
             text: qsTr("Choose data location")
@@ -136,6 +159,13 @@ Kirigami.ScrollablePage {
         }
         QQC.Label { text: qsTr("Media notes location"); font.bold: true }
         QQC.Label { Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; text: page.storage.mediaPath }
+        QQC.Label {
+            objectName: "storageMediaCapacity"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: page.storage.pathSpaceDescription(page.storage.mediaPath)
+            visible: text.length > 0
+        }
         QQC.Button {
             objectName: "chooseMediaLocation"
             text: qsTr("Choose separate media location")

@@ -6,6 +6,7 @@
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QLocale>
 #include <QStorageInfo>
 #include <QUuid>
 #include <QtConcurrentRun>
@@ -74,6 +75,32 @@ QUrl StorageLocation::folderUrl(const QString &path) const
     if (!folder.isAbsolute() || !folder.isDir() || !folder.isReadable())
         return {};
     return QUrl::fromLocalFile(folder.absoluteFilePath());
+}
+
+QString StorageLocation::spaceDescription(const QUrl &directory) const
+{
+    if (!directory.isLocalFile())
+        return {};
+    return pathSpaceDescription(directory.toLocalFile());
+}
+
+QString StorageLocation::pathSpaceDescription(const QString &path) const
+{
+    QFileInfo info(path);
+    if (!info.isAbsolute())
+        return {};
+    while (!info.exists()) {
+        const QString parent = info.dir().absolutePath();
+        if (parent == info.absoluteFilePath())
+            return {};
+        info.setFile(parent);
+    }
+    const QStorageInfo mount(info.absoluteFilePath());
+    if (!mount.isValid() || !mount.isReady() || mount.bytesAvailable() < 0 || mount.bytesTotal() < 0)
+        return {};
+    const QLocale locale;
+    return tr("%1 available of %2")
+        .arg(locale.formattedDataSize(mount.bytesAvailable()), locale.formattedDataSize(mount.bytesTotal()));
 }
 
 bool StorageLocation::schedule(const QUrl &directory, bool media)
