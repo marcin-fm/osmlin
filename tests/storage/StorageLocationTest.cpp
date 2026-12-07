@@ -28,6 +28,7 @@ private slots:
     void interruptedProcessCanRetry();
     void migrationWorker();
     void migratedStorageReconnectsAcrossProcesses();
+    void migratedMediaReconnectsAcrossProcesses();
     void reconnectWorker();
     void reportsStorageCapacity();
     void rejectsReplacedStorageRootsAfterReopen();
@@ -590,12 +591,14 @@ void StorageLocationTest::reconnectWorker()
     if (root.isEmpty())
         return;
     const auto selected = qEnvironmentVariable("OSMLIN_STORAGE_RECONNECT_PATH");
+    const bool media = qEnvironmentVariable("OSMLIN_STORAGE_RECONNECT_MEDIA") == QStringLiteral("1");
     const bool present = qEnvironmentVariable("OSMLIN_STORAGE_RECONNECT_PRESENT") == QStringLiteral("1");
     QSettings settings(root + "/settings.ini", QSettings::IniFormat);
     StorageLocation location(settings, root + "/data");
-    QCOMPARE(location.dataPath(), selected);
+    const auto selectedPath = [&] { return media ? location.mediaPath() : location.dataPath(); };
+    QCOMPARE(selectedPath(), selected);
     QCOMPARE(location.available(), present);
-    QCOMPARE(location.dataPath(), selected);
+    QCOMPARE(selectedPath(), selected);
     QVERIFY(!location.pending());
     if (present) {
         QFile item(selected + "/item");
@@ -641,6 +644,41 @@ void StorageLocationTest::migratedStorageReconnectsAcrossProcesses()
     QVERIFY(QDir(root.path()).rename("disconnected", "destination"));
     runWorker(true);
     QVERIFY(QFileInfo::exists(root.path() + "/data/item"));
+}
+
+void StorageLocationTest::migratedMediaReconnectsAcrossProcesses()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    QVERIFY(QDir(root.filePath("data")).mkdir("avnotes"));
+    put(root.filePath("data/avnotes/item"), "saved map data");
+    QSettings settings(root.filePath("settings.ini"), QSettings::IniFormat);
+    StorageLocation location(settings, root.filePath("data"));
+    QVERIFY(location.schedule(QUrl::fromLocalFile(root.filePath("destination")), true));
+    QVERIFY2(location.migrate(), qPrintable(location.error()));
+    const auto selected = location.mediaPath();
+    const auto runWorker = [&](bool present) {
+        QProcess child;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("OSMLIN_STORAGE_RECONNECT_ROOT"), root.path());
+        env.insert(QStringLiteral("OSMLIN_STORAGE_RECONNECT_PATH"), selected);
+        env.insert(QStringLiteral("OSMLIN_STORAGE_RECONNECT_MEDIA"), QStringLiteral("1"));
+        env.insert(QStringLiteral("OSMLIN_STORAGE_RECONNECT_PRESENT"), present ? "1" : "0");
+        child.setProcessEnvironment(env);
+        child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("reconnectWorker")});
+        QVERIFY(child.waitForStarted());
+        QVERIFY(child.waitForFinished(10000));
+        QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+        QVERIFY2(child.exitCode() == 0, child.readAllStandardOutput().constData());
+    };
+    QVERIFY(QDir(root.path()).rename("destination", "disconnected"));
+    runWorker(false);
+    QVERIFY(!QFileInfo::exists(root.filePath("destination")));
+    QVERIFY(QDir(root.path()).rename("disconnected", "destination"));
+    runWorker(true);
+    QVERIFY(QFileInfo::exists(root.filePath("data/avnotes/item")));
 }
 
 QTEST_GUILESS_MAIN(StorageLocationTest)
