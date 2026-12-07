@@ -940,6 +940,13 @@ void MapViewTest::storageSettingsRestartWithTouch()
     tap(storageButton());
     QTRY_VERIFY(window->findChild<QObject *>("storageLocationPage"));
     waitForLayers(window);
+    QVERIFY(!storage.schedule(QUrl::fromLocalFile(directory.filePath("missing")), false));
+    auto *storageError = sceneItem(window->contentItem(), "storageSettingsError");
+    QTRY_VERIFY(storageError && storageError->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(storageError);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), storage.error());
     const auto choose = [window] { return sceneItem(window->contentItem(), "chooseDataLocation"); };
     QTRY_VERIFY(choose() && choose()->isVisible());
     revealControl(choose());
@@ -965,6 +972,11 @@ void MapViewTest::storageSettingsRestartWithTouch()
     tap(openPath());
     const auto pathError = [window] { return sceneItem(window->contentItem(), "storageFolderPathError"); };
     QTRY_VERIFY(pathError() && pathError()->isVisible());
+    auto *accessiblePathError = QAccessible::queryAccessibleInterface(pathError());
+    QVERIFY(accessiblePathError);
+    QCOMPARE(accessiblePathError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessiblePathError->text(QAccessible::Name),
+             pathError()->property("text").toString());
     const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
     QTRY_VERIFY(selectFolder() && !selectFolder()->isEnabled());
     QVERIFY(!storage.pending());
@@ -975,6 +987,8 @@ void MapViewTest::storageSettingsRestartWithTouch()
     saveScreenshot(window, QStringLiteral("storage-folder-chooser.png"));
     tap(selectFolder());
     QTRY_VERIFY(storage.pending());
+    QVERIFY(storage.error().isEmpty());
+    QVERIFY(!storageError->isVisible());
     QCOMPARE(settings.value(QStringLiteral("storage/pendingParent")).toString(), destination);
     const auto start = [window] { return sceneItem(window->contentItem(), "startStorageMigration"); };
     QTRY_VERIFY(start() && start()->isVisible());

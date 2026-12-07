@@ -88,6 +88,8 @@ Kirigami.ScrollablePage {
                 visible: chooser.invalidPath
                 text: qsTr("Choose an existing, readable folder.")
                 wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "storageFolderUp"
@@ -162,9 +164,12 @@ Kirigami.ScrollablePage {
             onClicked: page.storage.cancelPending()
         }
         QQC.Label {
+            objectName: "storageSettingsError"
             Layout.fillWidth: true; wrapMode: Text.Wrap
             visible: page.storage.error.length > 0
             text: page.storage.error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
     }
     QQC.Dialog {

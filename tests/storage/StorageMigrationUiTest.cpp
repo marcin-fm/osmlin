@@ -1,5 +1,6 @@
 #include "storage/StorageLocation.h"
 
+#include <QAccessible>
 #include <QDir>
 #include <QFile>
 #include <QQmlApplicationEngine>
@@ -55,6 +56,9 @@ void StorageMigrationUiTest::progressAndCancelWithTouch()
         auto *cancel = window->findChild<QQuickItem *>("storageCancelCopy");
         if (!sentCancel && storage.busy() && storage.progress() > 0
             && progress && progress->isVisible() && cancel && cancel->isVisible()) {
+            auto *accessible = QAccessible::queryAccessibleInterface(progress);
+            QVERIFY(accessible);
+            QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Storage copy progress"));
             sentCancel = true;
             const auto screenshot = qEnvironmentVariable("OSMLIN_STORAGE_SCREENSHOT");
             if (!screenshot.isEmpty())
@@ -116,10 +120,18 @@ void StorageMigrationUiTest::disconnectedDestinationCanRetryWithTouch()
     tap(copy);
     QVERIFY(storage.pending());
     QVERIFY(storage.error().contains(QStringLiteral("unavailable"), Qt::CaseInsensitive));
+    auto *error = window->findChild<QQuickItem *>("storageMigrationError");
+    QVERIFY(error && error->isVisible());
+    auto *accessible = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessible->text(QAccessible::Name), storage.error());
     QVERIFY(QFile::exists(directory.filePath("data/item")));
     QVERIFY(QDir(directory.path()).rename("disconnected", "destination"));
     tap(copy);
     QTRY_VERIFY(!storage.pending());
+    QVERIFY(storage.error().isEmpty());
+    QVERIFY(!error->isVisible());
     QVERIFY(window->property("continueStartup").toBool());
     QVERIFY(QFile::exists(storage.dataPath() + "/item"));
     QVERIFY(QFile::exists(directory.filePath("data/item")));
