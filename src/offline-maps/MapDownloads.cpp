@@ -380,9 +380,32 @@ void MapDownloads::rebuildCatalog()
 {
     m_regions = m_officialRegions;
     m_entries = m_officialEntries;
-    for (const auto &catalog : std::as_const(m_pluginCatalogs)) {
+    QSet<QString> voices;
+    for (const auto &entry : std::as_const(m_entries))
+        if (entry.type == MapCatalog::Type::Voice)
+            voices.insert(entry.fileName);
+    auto owners = m_pluginCatalogs.keys();
+    std::sort(owners.begin(), owners.end());
+    for (const auto &owner : std::as_const(owners)) {
+        const auto &catalog = m_pluginCatalogs[owner];
         m_regions.append(catalog.regions);
-        m_entries.append(catalog.entries);
+        for (const auto &entry : catalog.entries) {
+            // Voice packages keep their plain file name, so the first owner keeps it and an
+            // installed file is never offered for replacement by a different owner.
+            if (entry.type == MapCatalog::Type::Voice && voices.contains(entry.fileName))
+                continue;
+            if (entry.type == MapCatalog::Type::Voice && QFileInfo::exists(localPath(entry))) {
+                const auto key = QStringLiteral("downloads/installedSource/")
+                    + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
+                const auto owner = m_settings ? m_settings->value(key).toMap().value(QStringLiteral("regionId")).toString()
+                                              : QString();
+                if (owner != entry.regionId)
+                    continue;
+            }
+            if (entry.type == MapCatalog::Type::Voice)
+                voices.insert(entry.fileName);
+            m_entries.append(entry);
+        }
     }
 }
 
@@ -937,7 +960,8 @@ QString MapDownloads::localPath(const MapCatalog::Entry &entry) const
 {
     const QDir directory(m_directory);
     if (entry.type == MapCatalog::Type::Gpx)
-        return QDir(directory.filePath(QStringLiteral("../tracks"))).filePath(entry.fileName);
+        return QDir(directory.filePath(QStringLiteral("../tracks"))).filePath(
+            entry.subfolder.isEmpty() ? entry.fileName : entry.subfolder + u'/' + entry.fileName);
     return directory.filePath(entry.incremental ? liveFolder + u'/' + entry.fileName : entry.fileName);
 }
 
@@ -1845,8 +1869,13 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry)
         finishDownload(tr("Live updates require a Wi-Fi connection."));
         return;
     }
-    const auto directory = QFileInfo(localPath(entry)).absolutePath();
-    if (((entry.incremental || entry.type == MapCatalog::Type::Gpx) && QFileInfo(directory).isSymLink()) || !QDir().mkpath(directory)) {
+    auto directory = QFileInfo(localPath(entry)).absolutePath();
+    // Tracks with a subfolder stage in the tracks root; the installer creates and opens the subfolder
+    // by directory handle so no file is created through a swappable path.
+    if (entry.type == MapCatalog::Type::Gpx && !entry.subfolder.isEmpty())
+        directory.chop(entry.subfolder.size() + 1);
+    const bool linkedSubfolder = false;
+    if (linkedSubfolder || ((entry.incremental || entry.type == MapCatalog::Type::Gpx) && QFileInfo(directory).isSymLink()) || !QDir().mkpath(directory)) {
         m_installing = entry;
         finishDownload(tr("Could not create the offline maps directory."));
         return;

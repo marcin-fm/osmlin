@@ -324,10 +324,15 @@ private slots:
     void activatesAndroidPluginProfiles();
     void downloadsAndroidPluginMapWithTouch();
     void downloadsPluginFeedGpx();
+    void installsPluginFeedGpxInSubfolder();
+    void rejectsSwappedGpxSubfolderDuringInstall();
     void downloadsPluginFeedGeoTiff();
     void downloadsPluginFeedStarMap();
     void downloadsPluginFeedWeather();
     void downloadsPluginFeedFont();
+    void downloadsPluginFeedVoice();
+    void keepsFirstPluginVoiceForSameName();
+    void protectsInstalledVoiceFromOtherOwners();
     void rejectsUnusablePluginStyles_data();
     void rejectsUnusablePluginStyles();
     void rejectsMalformedPluginPackages_data();

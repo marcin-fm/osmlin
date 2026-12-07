@@ -37,6 +37,7 @@
 #include <memory>
 #include <system_error>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <linux/fs.h>
@@ -850,8 +851,34 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         // Tracks are editable outside this process. A digest check followed by
         // rename cannot protect an edit made between those two operations.
         // Require an explicit move of the old track before installing another.
-        if (syscall(SYS_renameat2, AT_FDCWD, QFile::encodeName(stagedPath).constData(),
-                    AT_FDCWD, QFile::encodeName(targetPath).constData(), RENAME_NOREPLACE) != 0)
+        int directoryFd = AT_FDCWD;
+        if (!entry.subfolder.isEmpty()) {
+            // Create and walk the subfolder relative to handles without following links, then rename
+            // relative to the final handle, so a swapped component cannot redirect the install.
+            directoryFd = open(QFile::encodeName(directory).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+            for (const auto &part : entry.subfolder.split(u'/')) {
+                if (directoryFd < 0)
+                    break;
+                const auto name = QFile::encodeName(part);
+                if (mkdirat(directoryFd, name.constData(), 0755) != 0 && errno != EEXIST) {
+                    close(directoryFd);
+                    directoryFd = -1;
+                    break;
+                }
+                const int next = openat(directoryFd, name.constData(),
+                                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+                close(directoryFd);
+                directoryFd = next;
+            }
+            if (directoryFd < 0)
+                return tr("The track subfolder is not a plain directory.");
+        }
+        const auto targetName = QFile::encodeName(directoryFd == AT_FDCWD ? targetPath : entry.fileName);
+        const int renamed = syscall(SYS_renameat2, AT_FDCWD, QFile::encodeName(stagedPath).constData(),
+                                    directoryFd, targetName.constData(), RENAME_NOREPLACE);
+        if (directoryFd != AT_FDCWD)
+            close(directoryFd);
+        if (renamed != 0)
             return tr("The track could not be installed without replacing an existing file.");
         control->committed = true;
         return {};
