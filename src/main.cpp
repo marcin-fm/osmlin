@@ -645,19 +645,15 @@ int main(int argc, char **argv)
 #endif
                     }
                 };
-                auto recordedFallback = std::make_shared<QString>();
-                QObject::connect(&recordedVoice, &RecordedVoice::playbackFailed, &engine,
-                                 [recordedFallback, speak] { speak(*recordedFallback); });
                 QObject::connect(planner, &RoutePlanner::speak, &engine, [&, planner, speak](const QString &text) {
                     if (!text.isEmpty() && planner->guiding())
                         screenWake.instruction();
                     speak(text);
                 });
                 QObject::connect(planner, &RoutePlanner::speakCommands, &engine,
-                                 [&, planner, speak, recordedFallback](const QString &text, const QVariantList &commands) {
+                                 [&, planner, speak](const QString &text, const QVariantList &commands) {
                     if (!text.isEmpty() && planner->guiding())
                         screenWake.instruction();
-                    *recordedFallback = text;
                     bool accessible = false;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
                     accessible = QAccessible::isActive();

@@ -18,26 +18,8 @@
 #include <thread>
 
 RecordedVoice::RecordedVoice(const QString &directory, QObject *parent)
-    : QObject(parent), m_directory(directory), m_player(new QMediaPlayer(this)),
-      m_audio(new QAudioOutput(this))
+    : QObject(parent), m_directory(directory), m_audio(new QAudioOutput(this))
 {
-    m_player->setAudioOutput(m_audio);
-    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
-        if (status == QMediaPlayer::EndOfMedia && m_playing) {
-            m_playing = false;
-            emit clipFinished();
-            next();
-        } else if (status == QMediaPlayer::InvalidMedia && m_playing) {
-            stop();
-            emit playbackFailed();
-        }
-    });
-    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error error) {
-        if (error != QMediaPlayer::NoError && m_playing) {
-            stop();
-            emit playbackFailed();
-        }
-    });
 }
 
 bool RecordedVoice::dispatchTurn(const QString &provider, bool muted, bool accessible,
@@ -52,6 +34,13 @@ bool RecordedVoice::dispatchTurn(const QString &provider, bool muted, bool acces
 bool RecordedVoice::dispatchCommands(const QString &provider, bool muted, bool accessible,
                                      UnitFormatter::DistanceUnit unit, const QVariantList &items)
 {
+    return dispatch(provider, muted, accessible, unit, items, {});
+}
+
+bool RecordedVoice::dispatch(const QString &provider, bool muted, bool accessible,
+                             UnitFormatter::DistanceUnit unit, const QVariantList &items,
+                             std::function<void()> fallback)
+{
     if (!provider.startsWith(QLatin1String("recorded:")) || muted || accessible)
         return false;
     QString metric;
@@ -63,14 +52,14 @@ bool RecordedVoice::dispatchCommands(const QString &provider, bool muted, bool a
     case UnitFormatter::NauticalMeters:
     case UnitFormatter::NauticalFeet: break;
     }
-    return commands(provider.mid(9), items, metric);
+    return commands(provider.mid(9), items, metric, std::move(fallback));
 }
 
 void RecordedVoice::dispatchCommandsOrSpeak(const QString &provider, bool muted, bool accessible,
                                            UnitFormatter::DistanceUnit unit, const QVariantList &items,
                                            const QString &text, const std::function<void(const QString &)> &speak)
 {
-    if (!dispatchCommands(provider, muted, accessible, unit, items))
+    if (!dispatch(provider, muted, accessible, unit, items, [speak, text] { speak(text); }))
         speak(text);
 }
 
@@ -85,9 +74,10 @@ bool RecordedVoice::turn(const QString &provider, const QString &direction, doub
                                            {QStringLiteral("args"), QVariantList{direction, metres, QVariantMap{}}}}}, metricSystem);
 }
 
-bool RecordedVoice::commands(const QString &provider, const QVariantList &items, const QString &metricSystem)
+bool RecordedVoice::commands(const QString &provider, const QVariantList &items, const QString &metricSystem,
+                             std::function<void()> fallback)
 {
-    if (!m_clips.isValid() || !providers().contains(provider) || metricSystem.isEmpty() || items.isEmpty() || items.size() > 16)
+    if (m_queue.size() >= 8 || !providers().contains(provider) || metricSystem.isEmpty() || items.isEmpty() || items.size() > 16)
         return false;
     const auto scriptName = provider.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
     auto *reader = archive_read_new();
@@ -230,7 +220,11 @@ bool RecordedVoice::commands(const QString &provider, const QVariantList &items,
     const auto tokens = output.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
     if (tokens.isEmpty() || tokens.size() > 64)
         return false;
-    QQueue<QString> queue;
+    Batch batch;
+    batch.directory = std::make_shared<QTemporaryDir>();
+    batch.fallback = std::move(fallback);
+    if (!batch.directory->isValid())
+        return false;
     int totalDelay = 0;
     for (const auto &token : tokens) {
         if (token.startsWith(QLatin1String("delay_"))) {
@@ -241,22 +235,22 @@ bool RecordedVoice::commands(const QString &provider, const QVariantList &items,
             totalDelay += delay;
             if (totalDelay > 10000)
                 return false;
-            queue.enqueue(token);
+            batch.clips.enqueue(token);
         } else {
             if (!clips.contains(token)) {
                 qWarning() << "recorded voice clip missing" << token;
                 return false;
             }
-            const auto path = QDir(m_clips.path()).filePath(token);
+            const auto path = QDir(batch.directory->path()).filePath(token);
             QFile out(path);
             if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(clips.value(token)) != clips.value(token).size())
                 return false;
-            queue.enqueue(path);
+            batch.clips.enqueue(path);
         }
     }
-    stop();
-    m_queue = queue;
-    next();
+    m_queue.enqueue(std::move(batch));
+    if (!m_active)
+        next();
     return true;
 }
 
@@ -264,17 +258,32 @@ void RecordedVoice::stop()
 {
     ++m_generation;
     m_playing = false;
+    m_active = false;
     m_queue.clear();
-    m_player->stop();
+    if (m_testStop)
+        m_testStop();
+    else
+        retirePlayer();
+    m_current = {};
 }
 
 void RecordedVoice::next()
 {
-    if (m_queue.isEmpty()) {
-        emit queueFinished();
+    if (!m_active) {
+        if (m_queue.isEmpty()) {
+            emit queueFinished();
+            return;
+        }
+        m_current = m_queue.dequeue();
+        m_active = true;
+    }
+    if (m_current.clips.isEmpty()) {
+        m_current = {};
+        m_active = false;
+        next();
         return;
     }
-    const auto item = m_queue.dequeue();
+    const auto item = m_current.clips.dequeue();
     if (item.startsWith(QLatin1String("delay_"))) {
         const auto generation = m_generation;
         QTimer::singleShot(item.mid(6).toInt(), this, [this, generation] {
@@ -282,9 +291,89 @@ void RecordedVoice::next()
                 next();
         });
     } else {
+        const auto generation = m_generation;
         emit clipStarted(QFileInfo(item).fileName());
+        if (generation != m_generation)
+            return;
+        const auto clipGeneration = ++m_clipGeneration;
         m_playing = true;
-        m_player->setSource(QUrl::fromLocalFile(item));
-        m_player->play();
+        if (m_testStart)
+            m_testStart(item);
+        else {
+            auto *player = new QMediaPlayer(this);
+            m_player = player;
+            player->setAudioOutput(m_audio);
+            connect(player, &QMediaPlayer::mediaStatusChanged, this,
+                    [this, player, clipGeneration](QMediaPlayer::MediaStatus status) {
+                if (player != m_player || clipGeneration != m_clipGeneration || !m_playing)
+                    return;
+                if (status == QMediaPlayer::EndOfMedia)
+                    playbackCompleted(true);
+                else if (status == QMediaPlayer::InvalidMedia)
+                    playbackCompleted(false);
+            });
+            connect(player, &QMediaPlayer::errorOccurred, this,
+                    [this, player, clipGeneration](QMediaPlayer::Error error) {
+                if (player == m_player && clipGeneration == m_clipGeneration && m_playing
+                    && error != QMediaPlayer::NoError)
+                    playbackCompleted(false);
+            });
+            m_player->setSource(QUrl::fromLocalFile(item));
+            if (generation == m_generation && clipGeneration == m_clipGeneration && m_playing)
+                m_player->play();
+        }
     }
+}
+
+void RecordedVoice::playbackCompleted(bool success)
+{
+    if (!m_playing)
+        return;
+    m_playing = false;
+    ++m_clipGeneration;
+    if (!m_testStart)
+        retirePlayer();
+    if (success) {
+        const auto generation = m_generation;
+        emit clipFinished();
+        if (generation == m_generation)
+            next();
+        return;
+    }
+    const auto generation = m_generation;
+    auto fallback = std::move(m_current.fallback);
+    m_current = {};
+    m_active = false;
+    emit playbackFailed();
+    if (generation != m_generation)
+        return;
+    if (fallback)
+        fallback();
+    if (generation == m_generation && !m_active)
+        next();
+}
+
+void RecordedVoice::setPlaybackForTest(std::function<void(const QString &)> start, std::function<void()> stopBackend)
+{
+    stop();
+    m_testStart = std::move(start);
+    m_testStop = std::move(stopBackend);
+}
+
+void RecordedVoice::retirePlayer()
+{
+    auto *player = m_player;
+    m_player = nullptr;
+    if (!player)
+        return;
+    disconnect(player, nullptr, this, nullptr);
+    player->stop();
+    player->setAudioOutput(nullptr);
+    player->deleteLater();
+}
+
+void RecordedVoice::completePlaybackForTest(bool success, unsigned generation)
+{
+    if (m_testStart && generation == m_clipGeneration)
+        playbackCompleted(success);
 }
