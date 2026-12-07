@@ -393,6 +393,21 @@ void CloudBackup::resend()
         requestCode(true);
 }
 
+QString CloudBackup::codeSentKey() const
+{
+    return QStringLiteral("cloud/codeSent/") + QString::fromLatin1(
+        QCryptographicHash::hash(m_email.toCaseFolded().toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
+bool CloudBackup::codeResendDue() const
+{
+    if (m_state != CodeRequired)
+        return false;
+    const qint64 sent = m_settings.value(codeSentKey(), 0).toLongLong();
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    return sent > 0 && sent <= now && now - sent >= 10 * 60 * 1000;
+}
+
 void CloudBackup::refresh()
 {
     if (busy() || m_state != SignedIn)
@@ -854,8 +869,10 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
             break;
         case RequestCode:
             success = body.value(QStringLiteral("status")).toString() == u"ok";
-            if (success)
+            if (success) {
+                m_settings.setValue(codeSentKey(), QDateTime::currentMSecsSinceEpoch());
                 m_state = CodeRequired;
+            }
             break;
         case ListFiles:
             success = readFiles(body);

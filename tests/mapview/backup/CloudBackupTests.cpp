@@ -13,6 +13,8 @@
 
 #include <QByteArray>
 #include <QAccessible>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -220,21 +222,93 @@ void MapViewTest::resendsCloudSignupCodeAsLogin()
     CloudBackup cloud(settings, server.endpoint());
     cloud.begin("test@example.org", false);
     QTRY_COMPARE(cloud.state(), CloudBackup::CodeRequired);
+    const auto key = QStringLiteral("cloud/codeSent/") + QString::fromLatin1(
+        QCryptographicHash::hash(QByteArray("test@example.org"), QCryptographicHash::Sha256).toHex());
+    const auto initialSent = settings.value(key).toLongLong();
+    QVERIFY(initialSent > 0);
+    QVERIFY(!cloud.codeResendDue());
+    settings.setValue(key, QDateTime::currentMSecsSinceEpoch() + 600000);
+    QVERIFY(!cloud.codeResendDue());
+    const auto expired = QDateTime::currentMSecsSinceEpoch() - 600001;
+    settings.setValue(key, expired);
+    QVERIFY(cloud.codeResendDue());
     QCOMPARE(server.requests.at(1).fields.queryItemValue("login"), QStringLiteral("false"));
     cloud.resend();
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(cloud.state(), CloudBackup::CodeRequired);
     QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(settings.value(key).toLongLong(), expired);
+    QVERIFY(cloud.codeResendDue());
     QCOMPARE(server.requests.at(2).fields.queryItemValue("login"), QStringLiteral("true"));
     cloud.resend();
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(cloud.state(), CloudBackup::CodeRequired);
     QVERIFY(cloud.error().isEmpty());
+    QVERIFY(settings.value(key).toLongLong() > expired);
+    QVERIFY(!cloud.codeResendDue());
     QCOMPARE(server.requests.at(3).fields.queryItemValue("login"), QStringLiteral("true"));
     cloud.verify("123456");
     QTRY_COMPARE(cloud.state(), CloudBackup::SignedIn);
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 6);
+}
+
+void MapViewTest::resendsExpiredCloudCodeWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"400 Bad Request", R"({"error":{"errorCode":104}})"},
+        {"200 OK", R"({"status":"ok"})"},
+        {"503 Unavailable", "{}"},
+        {"200 OK", R"({"status":"ok"})"}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    backup.begin("test@example.org", true);
+    QTRY_COMPARE(backup.state(), CloudBackup::CodeRequired);
+    const auto key = QStringLiteral("cloud/codeSent/") + QString::fromLatin1(
+        QCryptographicHash::hash(QByteArray("test@example.org"), QCryptographicHash::Sha256).toHex());
+    settings.setValue(key, QDateTime::currentMSecsSinceEpoch() - 600001);
+    settings.sync();
+    QSettings reopened(directory.filePath("settings.ini"), QSettings::IniFormat);
+    QCOMPARE(reopened.value(key).toLongLong(), settings.value(key).toLongLong());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&] {
+        QTRY_VERIFY(item("cloudCodeMissing") && item("cloudCodeMissing")->isVisible()
+                    && item("cloudCodeMissing")->isEnabled());
+        const auto position = sceneCenter(item("cloudCodeMissing"));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap();
+    QTRY_COMPARE(server.requests.size(), 3);
+    QTRY_VERIFY(!backup.busy());
+    QVERIFY(!backup.error().isEmpty());
+    QVERIFY(backup.codeResendDue());
+    QVERIFY(!item("cloudCodeHelp")->isVisible());
+    tap();
+    QTRY_COMPARE(server.requests.size(), 4);
+    QTRY_VERIFY(!backup.busy());
+    QVERIFY(backup.error().isEmpty());
+    QVERIFY(!backup.codeResendDue());
+    tap();
+    QTRY_VERIFY(item("cloudCodeHelp")->isVisible());
+    QCOMPARE(server.requests.size(), 4);
 }
 
 void MapViewTest::signsInToCloudAndListsVersions()
@@ -501,6 +575,12 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
     QTRY_VERIFY(backup.error().isEmpty());
     QTRY_VERIFY(!error->isVisible());
+    QVERIFY(item("cloudResendCode") && !item("cloudResendCode")->isVisible());
+    const auto requestCount = server.requests.size();
+    tap("cloudCodeMissing");
+    QTRY_VERIFY(item("cloudCodeHelp") && item("cloudCodeHelp")->isVisible());
+    QVERIFY(item("cloudResendCode")->isVisible());
+    QCOMPARE(server.requests.size(), requestCount);
     QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("123456")));
     saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
     tap("cloudVerify");
