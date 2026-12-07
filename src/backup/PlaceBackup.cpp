@@ -228,6 +228,9 @@ QVariantList PlaceBackup::cloudItems() const
     if (m_searchHistory && m_searchHistory->available() && !m_searchHistory->backupEntries().isEmpty())
         items.append(QVariantMap{{"type", QStringLiteral("SEARCH_HISTORY")}, {"key", QStringLiteral("search_history.json")},
                                  {"label", tr("Search history")}});
+    if (m_navigationHistory && m_navigationHistory->available() && !m_navigationHistory->backupEntries().isEmpty())
+        items.append(QVariantMap{{"type", QStringLiteral("NAVIGATION_HISTORY")}, {"key", QStringLiteral("navigation_history.json")},
+                                 {"label", tr("Navigation history")}});
     for (const auto &group : m_favorites.groups()) {
         items.append(QVariantMap{{"type", favoritesType}, {"key", group},
                                  {"label", group.isEmpty() ? tr("Favorites (default group)") : tr("Favorites: %1").arg(group)}});
@@ -249,16 +252,27 @@ void PlaceBackup::setSearchHistory(SearchHistory *history)
     emit cloudItemsChanged();
 }
 
-bool PlaceBackup::importCloudHistory(const QByteArray &data)
+void PlaceBackup::setNavigationHistory(SearchHistory *history)
+{
+    if (m_navigationHistory)
+        disconnect(m_navigationHistory, nullptr, this, nullptr);
+    m_navigationHistory = history;
+    if (history)
+        connect(history, &SearchHistory::countChanged, this, &PlaceBackup::cloudItemsChanged);
+    emit cloudItemsChanged();
+}
+
+bool PlaceBackup::importCloudHistory(const QByteArray &data, bool navigation)
 {
     const auto json = QJsonDocument::fromJson(data);
-    if (!m_searchHistory || !m_searchHistory->available())
-        return finish(tr("Search history is not available."));
+    auto *history = navigation ? m_navigationHistory : m_searchHistory;
+    if (!history || !history->available())
+        return finish(navigation ? tr("Navigation history is not available.") : tr("Search history is not available."));
     if (!json.isObject() || !json.object().value(QStringLiteral("items")).isArray())
-        return finish(tr("The backup contains invalid search history."));
+        return finish(tr("The backup contains invalid history."));
     const auto entries = json.object().value(QStringLiteral("items")).toArray();
-    if (!m_searchHistory->importBackup(entries, true) || !m_searchHistory->importBackup(entries))
-        return finish(tr("Could not import search history."));
+    if (!history->importBackup(entries, true) || !history->importBackup(entries))
+        return finish(tr("Could not import history."));
     return finish({});
 }
 
@@ -307,14 +321,16 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
         finish({});
         return item;
     }
-    if (type == u"SEARCH_HISTORY" && key == u"search_history.json") {
-        if (!m_searchHistory || !m_searchHistory->available()) {
-            finish(tr("Search history is not available."));
+    const bool navigation = type == u"NAVIGATION_HISTORY" && key == u"navigation_history.json";
+    if ((type == u"SEARCH_HISTORY" && key == u"search_history.json") || navigation) {
+        auto *history = navigation ? m_navigationHistory : m_searchHistory;
+        if (!history || !history->available()) {
+            finish(navigation ? tr("Navigation history is not available.") : tr("Search history is not available."));
             return {};
         }
-        const auto entries = m_searchHistory->backupEntries();
+        const auto entries = history->backupEntries();
         if (entries.isEmpty()) {
-            finish(tr("Search history is empty."));
+            finish(navigation ? tr("Navigation history is empty.") : tr("Search history is empty."));
             return {};
         }
         item.name = key;
@@ -322,7 +338,7 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
             item.modified = std::max(item.modified, entry.toObject().value(QStringLiteral("lastAccessedTime")).toVariant().toLongLong());
         item.data = QJsonDocument(QJsonObject{{QStringLiteral("items"), entries}}).toJson();
         if (item.data.size() > CloudGpx::downloadLimit) {
-            finish(tr("Search history exceeds the supported cloud backup size."));
+            finish(tr("History exceeds the supported cloud backup size."));
             return {};
         }
         finish({});

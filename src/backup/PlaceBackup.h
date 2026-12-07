@@ -33,7 +33,7 @@ public:
 
     PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfiles *profiles = nullptr);
     void setSearchHistory(SearchHistory *history);
-    void setNavigationHistory(SearchHistory *history) { m_navigationHistory = history; }
+    void setNavigationHistory(SearchHistory *history);
     Q_PROPERTY(bool supportsNavigationHistory READ supportsNavigationHistory CONSTANT FINAL)
     bool supportsNavigationHistory() const { return m_navigationHistory != nullptr; }
     void setRoutePlanner(RoutePlanner *planner) { m_routePlanner = planner; emit routePlannerChanged(); }
@@ -58,7 +58,7 @@ public:
                         const QString &color, const QString &width, bool &appearanceSaved);
     QVariantList cloudItems() const;
     CloudItem prepareCloudItem(const QString &type, const QString &key);
-    bool importCloudHistory(const QByteArray &data);
+    bool importCloudHistory(const QByteArray &data, bool navigation = false);
     bool replaceCloudFavorites(const QByteArray &data, const QString &group);
     Q_INVOKABLE bool exportArchive(const QUrl &destination);
     Q_INVOKABLE bool exportSelected(const QUrl &destination, bool favorites, bool tracks, bool smartFolders,

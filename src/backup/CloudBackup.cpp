@@ -134,7 +134,7 @@ qint64 CloudBackup::lastSyncTime() const { return m_settings.value(syncKey() + "
 
 bool CloudBackup::syncCategoryEnabled(const QString &type) const
 {
-    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY")
+    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY" && type != u"NAVIGATION_HISTORY")
         return false;
     return m_settings.value(syncKey() + "/categories/" + type, false).toBool();
 }
@@ -143,7 +143,7 @@ void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
 {
     if (m_state != SignedIn)
         return;
-    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY")
+    if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY" && type != u"NAVIGATION_HISTORY")
         return;
     m_settings.setValue(syncKey() + "/categories/" + type, enabled);
     scheduleSync();
@@ -206,7 +206,8 @@ void CloudBackup::resolveConflictWithCloud()
     const auto row = m_conflict.value("remoteRow").toMap();
     if (busy() || m_syncing || !m_backup || m_state != SignedIn || row.isEmpty()
         || row.value("deleted").toBool()
-        || (row.value("type").toString() != u"FAVOURITES" && row.value("type").toString() != u"SEARCH_HISTORY"))
+        || (row.value("type").toString() != u"FAVOURITES" && row.value("type").toString() != u"SEARCH_HISTORY"
+            && row.value("type").toString() != u"NAVIGATION_HISTORY"))
         return;
     m_resolvingCloud = true;
     listFiles(ConflictCloudList);
@@ -464,7 +465,8 @@ bool CloudBackup::canRestore(const QVariantMap &version) const
     const auto name = version.value(QStringLiteral("name")).toString();
     return m_backup && m_state == SignedIn
         && (((type == u"GPX" || type == u"FAVOURITES") && name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
-            || (type == u"SEARCH_HISTORY" && name == u"search_history.json" && m_backup->supportsSearchHistory()))
+            || (type == u"SEARCH_HISTORY" && name == u"search_history.json" && m_backup->supportsSearchHistory())
+            || (type == u"NAVIGATION_HISTORY" && name == u"navigation_history.json" && m_backup->supportsNavigationHistory()))
         && !version.value(QStringLiteral("deleted")).toBool();
 }
 
@@ -683,8 +685,9 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
                 m_error = tr("Could not safely download the cloud version; the conflict remains.");
             } else {
                 const auto data = CloudGpx::decodeGzip(response, CloudGpx::downloadLimit);
-                const bool history = local.type == u"SEARCH_HISTORY";
-                if (data.isEmpty() || !(history ? m_backup->importCloudHistory(data)
+                const bool navigation = local.type == u"NAVIGATION_HISTORY";
+                const bool history = local.type == u"SEARCH_HISTORY" || navigation;
+                if (data.isEmpty() || !(history ? m_backup->importCloudHistory(data, navigation)
                                                 : m_backup->replaceCloudFavorites(data, m_conflict.value("key").toString())))
                     m_error = data.isEmpty() ? tr("The cloud download is invalid.") : m_backup->error();
                 else {
@@ -692,7 +695,8 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
                     m_settings.setValue(syncKey() + "/enabled", false);
                     m_conflict.clear();
                     m_result = history
-                        ? tr("Merged cloud search history. Automatic backup is paused for review; the merged history has not been uploaded.")
+                        ? (navigation ? tr("Merged cloud navigation history. Automatic backup is paused for review; the merged history has not been uploaded.")
+                                      : tr("Merged cloud search history. Automatic backup is paused for review; the merged history has not been uploaded."))
                         : tr("Restored the cloud favorites and kept a local copy. Automatic backup is paused for review.");
                 }
             }
@@ -933,14 +937,17 @@ void CloudBackup::completeDownload(const QByteArray &body, const QByteArray &inf
         return;
     }
     const auto name = row.value(QStringLiteral("name")).toString();
-    if (row.value(QStringLiteral("type")).toString() == u"SEARCH_HISTORY") {
+    const auto type = row.value(QStringLiteral("type")).toString();
+    if (type == u"SEARCH_HISTORY" || type == u"NAVIGATION_HISTORY") {
+        const bool navigation = type == u"NAVIGATION_HISTORY";
         const auto data = CloudGpx::decodeGzip(body, CloudGpx::downloadLimit);
         if (data.isEmpty())
-            m_error = tr("The cloud download is not complete compressed search history.");
-        else if (!m_backup->importCloudHistory(data))
+            m_error = tr("The cloud download is not complete compressed history.");
+        else if (!m_backup->importCloudHistory(data, navigation))
             m_error = m_backup->error();
         else
-            m_result = tr("Merged search history from OsmAnd Cloud.");
+            m_result = navigation ? tr("Merged navigation history from OsmAnd Cloud.")
+                                  : tr("Merged search history from OsmAnd Cloud.");
         emit changed();
         return;
     }

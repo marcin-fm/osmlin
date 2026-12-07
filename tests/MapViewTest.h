@@ -158,12 +158,16 @@ private slots:
     void resolvesPersonalCloudConflict();
     void retainsUnsupportedCloudGpxConflict();
     void mergesCloudHistoryConflict();
+    void mergesCloudNavigationHistoryConflict();
+    void syncsCloudNavigationHistoryAfterRestart();
+    void cloudNavigationSyncProcessRestart();
     void restoresCloudGpxVersions();
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();
     void uploadsCloudGpxAndFavoriteGroup();
     void cloudSyncProcessRestart();
     void cloudSearchHistory();
+    void cloudNavigationHistory();
     void uploadsCloudProfile();
     void publishesOsmNoteDrafts();
     void signsInToOsmAndPublishesEdits();
