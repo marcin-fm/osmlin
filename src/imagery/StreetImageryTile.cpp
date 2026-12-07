@@ -295,7 +295,8 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 const auto tags = properties(layer, feature);
                 StreetImagery::Picture picture;
                 picture.id = tags.value(QStringLiteral("id")).toString();
-                picture.sequenceId = tags.value(QStringLiteral("sequence_id")).toString();
+                const auto sequenceId = tags.value(QStringLiteral("sequence_id"));
+                picture.sequenceId = sequenceId.toString();
                 picture.accountId = tags.value(QStringLiteral("organization_id")).toString();
                 const auto headingValue = tags.value(QStringLiteral("compass_angle"));
                 const auto headingType = headingValue.metaType().id();
@@ -304,7 +305,8 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 const double heading = headingValue.toDouble();
                 picture.capturedAt = mapillaryCaptureTime(tags.value(QStringLiteral("captured_at")));
                 const auto panorama = tags.value(QStringLiteral("is_pano"));
-                if (picture.id.isEmpty() || picture.id.size() > 128 || picture.sequenceId.isEmpty()
+                if (picture.id.isEmpty() || picture.id.size() > 128 || sequenceId.metaType().id() != QMetaType::QString
+                    || picture.sequenceId.isEmpty()
                     || !hasHeading || !std::isfinite(heading) || !picture.capturedAt.isValid()
                     || panorama.metaType().id() != QMetaType::Bool) {
                     continue;

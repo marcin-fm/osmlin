@@ -381,6 +381,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Truncate fractional numeric Mapillary remote-sequence timestamps toward zero.
     - [x] Ignore nonnumeric Panoramax tile headings without discarding the picture.
     - [x] Reject Mapillary tile pictures with nonnumeric compass headings while retaining valid pictures.
+    - [x] Reject Mapillary tile pictures with non-string sequence IDs while retaining valid pictures.
     - [x] Find a Panoramax contributor by name and retain the selected account across restarts.
     - [x] Preserve reserved characters in Panoramax contributor searches.
     - [x] Preserve reserved characters in Mapillary photo request and viewer IDs.

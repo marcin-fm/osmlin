@@ -403,6 +403,28 @@ void MapViewTest::decodesMapillaryTiles()
     QCOMPARE(headings->pictures.at(2).heading, std::optional<double>(-15));
     QCOMPARE(headings->pictures.at(3).heading, std::optional<double>(270));
     QCOMPARE(headings->pictures.at(4).heading, std::optional<double>(12.5));
+    OsmAnd::VectorTile::Tile sequenceTile;
+    QVERIFY(sequenceTile.ParseFromArray(bytes.constData(), int(bytes.size())));
+    auto *sequenceImages = sequenceTile.mutable_layers(0);
+    for (int kind = 0; kind < 4; ++kind) {
+        auto *feature = sequenceImages->add_features();
+        feature->CopyFrom(sequenceImages->features(0));
+        feature->set_tags(3, sequenceImages->values_size());
+        auto *value = sequenceImages->add_values();
+        switch (kind) {
+        case 0: value->set_uint_value(42); break;
+        case 1: value->set_bool_value(true); break;
+        case 2: value->set_string_value(""); break;
+        case 3: value->set_string_value("another"); break;
+        }
+    }
+    const auto sequenceTypes = Mapillary::decodeTile(QByteArray::fromStdString(sequenceTile.SerializeAsString()),
+                                                    Mapillary::ImageZoom, 8192, 8192);
+    QVERIFY(sequenceTypes);
+    QCOMPARE(sequenceTypes->pictures.size(), 2);
+    QCOMPARE(sequenceTypes->pictures.at(0).sequenceId, QStringLiteral("river"));
+    QCOMPARE(sequenceTypes->pictures.at(1).sequenceId, QStringLiteral("another"));
+    QCOMPARE(sequenceTypes->sequences.size(), 1);
     const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
     QVERIFY(overview);
     QCOMPARE(overview->pictures.size(), 0);
