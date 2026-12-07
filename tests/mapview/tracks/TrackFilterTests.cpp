@@ -623,6 +623,11 @@ void MapViewTest::savesFilteredTrackCopy()
              QString::number(50.123456789012345, 'g', 17));
     QCOMPARE(extensions.value(QStringLiteral("max_filter_hdop")).toString(),
              QString::number(9.2345678901234567, 'g', 17));
+    QCOMPARE(extensions.value(QStringLiteral("min_filter_speed")).toString().toDouble(), 0.12345678901234567);
+    QCOMPARE(extensions.value(QStringLiteral("max_filter_speed")).toString().toDouble(), 123.45678901234567);
+    QCOMPARE(extensions.value(QStringLiteral("min_filter_altitude")).toString().toDouble(), -5.123456789012345);
+    QCOMPARE(extensions.value(QStringLiteral("max_filter_altitude")).toString().toDouble(), 50.123456789012345);
+    QCOMPARE(extensions.value(QStringLiteral("max_filter_hdop")).toString().toDouble(), 9.2345678901234567);
     bool keptVendorCollision = false;
     bool keptVendorExtension = false;
     for (const auto &extension : copy->extensions) {
