@@ -9,6 +9,7 @@
 #include "map/MapSession.h"
 #include "settings/UnitFormatter.h"
 #include "offline-maps/MapDownloads.h"
+#include "plugins/BundledPlugins.h"
 
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -564,12 +565,14 @@ void MapViewTest::switchesMapAppearanceWithTouch()
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("map.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
     profiles.setActive(QStringLiteral("car"));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({
         {QStringLiteral("width"), 390},
         {QStringLiteral("height"), 720},
-        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)}
     });
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -606,6 +609,23 @@ void MapViewTest::switchesMapAppearanceWithTouch()
         QTest::touchEvent(window, touch).release(0, point, window);
     };
     tap(QStringLiteral("mapAppearance"));
+    auto *styleChoice = sceneItem(window->contentItem(), QStringLiteral("mapStyleChoice"));
+    QVERIFY(styleChoice);
+    const auto containsSkiStyle = [styleChoice] {
+        const auto styles = styleChoice->property("model").toList();
+        return std::any_of(styles.cbegin(), styles.cend(), [](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("id")).toString() == QLatin1String("skimap");
+        });
+    };
+    QVERIFY(!containsSkiStyle());
+    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), true));
+    QTRY_VERIFY(containsSkiStyle());
+    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), false));
+    QTRY_VERIFY(!containsSkiStyle());
+    QVERIFY(map->setMapAppearance(QStringLiteral("skimap"), 100, 100));
+    QTRY_VERIFY(containsSkiStyle());
+    QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
+    QTRY_VERIFY(!containsSkiStyle());
     auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapAppearancePreview"));
     QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);
     tap(QStringLiteral("mapStyleChoice"));

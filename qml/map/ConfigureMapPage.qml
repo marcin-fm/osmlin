@@ -16,6 +16,7 @@ Kirigami.ScrollablePage {
     property OnlineRasterSources onlineRasterSources
     property MapDownloads downloads
     property bool nauticalEnabled: false
+    property bool skiEnabled: false
     signal closeRequested
 
     Component.onDestruction: {
@@ -275,7 +276,8 @@ Kirigami.ScrollablePage {
                 objectName: "mapStyleChoice"
                 Layout.fillWidth: true
                 Accessible.name: qsTr("Map style")
-                model: page.mapView.mapStyles
+                model: page.mapView.mapStyles.filter(style =>
+                    style.id !== "skimap" || page.skiEnabled || style.id === page.mapView.mapStyle)
                 textRole: "name"
                 valueRole: "id"
                 onActivated: appearance.preview()
