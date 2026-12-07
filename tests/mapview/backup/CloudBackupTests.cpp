@@ -979,6 +979,70 @@ void MapViewTest::syncsCloudNavigationHistoryAfterRestart()
     }
 }
 
+void MapViewTest::cloudNavigationSyncProcessRestart()
+{
+    const auto phase = qEnvironmentVariable("OSMLIN_NAV_CLOUD_RESTART_PHASE");
+    if (!phase.isEmpty()) {
+        const QDir directory(qEnvironmentVariable("OSMLIN_NAV_CLOUD_RESTART_DIR"));
+        QSettings prefs(directory.filePath("sync.ini"), QSettings::IniFormat);
+        Favorites favorites(directory.filePath("favorites.gpx"));
+        Tracks tracks(directory.filePath("tracks"));
+        SearchHistory history(directory.filePath("navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
+        PlaceBackup local(favorites, tracks);
+        local.setNavigationHistory(&history);
+        if (phase == "first")
+            QVERIFY(history.record("Destination", {}, QPointF(24.11, 56.94)));
+        else
+            QCOMPARE(history.count(), 1);
+        CloudBackup cloud(prefs, QUrl(qEnvironmentVariable("OSMLIN_NAV_CLOUD_RESTART_ENDPOINT")));
+        cloud.setLocalBackup(local);
+        cloud.begin("navigation-restart@example.org", true);
+        QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+        if (phase == "first") {
+            cloud.setSyncCategoryEnabled("NAVIGATION_HISTORY", true);
+            cloud.setAutoSync(true);
+        } else {
+            QVERIFY(cloud.syncCategoryEnabled("NAVIGATION_HISTORY"));
+            QVERIFY(cloud.autoSync());
+            QVERIFY(cloud.lastSyncTime() > 0);
+        }
+        cloud.syncNow();
+        QTRY_VERIFY(!cloud.busy());
+        QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+        prefs.sync();
+        QCOMPARE(prefs.status(), QSettings::NoError);
+        return;
+    }
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    CloudServer fixture;
+    QVERIFY(fixture.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    const QByteArray inventory = R"({"allFiles":[{"type":"NAVIGATION_HISTORY","name":"navigation_history.json","filesize":100,"updatetimems":1234}]})";
+    fixture.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", R"({"status":"ok","updatetime":1234})"}, {"200 OK", inventory},
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory}, {"200 OK", inventory}
+    };
+    for (const auto &step : {QStringLiteral("first"), QStringLiteral("second")}) {
+        QProcess child;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("OSMLIN_NAV_CLOUD_RESTART_PHASE", step);
+        environment.insert("OSMLIN_NAV_CLOUD_RESTART_DIR", directory.path());
+        environment.insert("OSMLIN_NAV_CLOUD_RESTART_ENDPOINT", fixture.endpoint().toString());
+        child.setProcessEnvironment(environment);
+        child.start(QCoreApplication::applicationFilePath(), {"cloudNavigationSyncProcessRestart"});
+        QTRY_VERIFY_WITH_TIMEOUT(child.state() == QProcess::NotRunning, 30000);
+        const auto output = child.readAllStandardOutput() + child.readAllStandardError();
+        QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0, output.constData());
+    }
+    QCOMPARE(fixture.requests.size(), 8);
+    QCOMPARE(fixture.requests.at(3).fields.queryItemValue("type"), QStringLiteral("NAVIGATION_HISTORY"));
+    QCOMPARE(fixture.requests.at(3).fields.queryItemValue("autoSync"), QStringLiteral("true"));
+    QVERIFY(!uploadedData(fixture.requests.at(3), "navigation_history.json").isEmpty());
+}
+
 void MapViewTest::restoresCloudGpxVersions()
 {
     using namespace MapDownloadFixtures;
