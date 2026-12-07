@@ -778,7 +778,7 @@ void StreetImageryLayer::collectFeatures()
                 && ((!m_contributor.isEmpty() && sequence.accountId != m_contributor)
                     || (m_filters.from.isValid() && (!sequenceDate.isValid() || sequenceDate < m_filters.from))
                     || (m_filters.through.isValid() && (!sequenceDate.isValid() || sequenceDate > m_filters.through))
-                    || m_filters.panoramaOnly))
+                    || (m_filters.panoramaOnly && !sequence.panorama.value_or(false))))
                 continue;
             if (m_provider == MapillaryProvider
                 && ((m_filters.from.isValid() && (!sequenceDate.isValid() || sequenceDate < m_filters.from))

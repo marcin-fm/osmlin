@@ -49,6 +49,7 @@ public:
     }
 
     QList<QByteArray> requests;
+    void setTile(QByteArray tile) { m_tile = std::move(tile); }
     QByteArray selectedPath;
     QByteArray photoBody;
     QByteArray sequenceBody;
@@ -61,5 +62,5 @@ public:
 
 private:
     const QString m_path;
-    const QByteArray m_tile;
+    QByteArray m_tile;
 };

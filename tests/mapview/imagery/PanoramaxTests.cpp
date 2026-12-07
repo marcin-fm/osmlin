@@ -39,7 +39,8 @@ void addProperty(Tile_Layer *layer, Tile_Feature *feature, const char *name, con
 }
 
 QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02",
-                      const char *sequenceDate = "2024-07-18", const char *sequenceTimestamp = nullptr)
+                      const char *sequenceDate = "2024-07-18", const char *sequenceTimestamp = nullptr,
+                      const char *sequenceType = nullptr)
 {
     OsmAnd::VectorTile::Tile tile;
     auto *pictures = tile.add_layers();
@@ -79,6 +80,8 @@ QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02",
     if (sequenceTimestamp)
         addProperty(sequences, line, "ts", sequenceTimestamp);
     addProperty(sequences, line, "account_id", "sample-account");
+    if (sequenceType)
+        addProperty(sequences, line, "type", sequenceType);
     return QByteArray::fromStdString(tile.SerializeAsString());
 }
 
@@ -681,6 +684,14 @@ void MapViewTest::loadsPanoramaxViewport()
     QVERIFY(layer.setFilters({}, {}, true));
     QCOMPARE(layer.features().pictures.size(), 1);
     QVERIFY(layer.features().sequences.isEmpty());
+    for (const auto &fixture : {std::pair<const char *, int>{"EQUIRECTANGULAR", 2},
+                                {"perspective", 0}, {"", 0}}) {
+        server.setTile(sampleTile("2024-07-18 07:48:24.248987+02", "2024-07-18", nullptr, fixture.first));
+        layer.clearCache();
+        QTRY_COMPARE(layer.features().pictures.size(), 1);
+        QTRY_COMPARE(layer.features().sequences.size(), fixture.second);
+    }
+    server.requests = {"/api/map/2/15/16384/16384.mvt", "/api/map/2/17/65536/65536.mvt"};
     QVERIFY(layer.setFilters({}, {}, false));
     QVERIFY(layer.setContributor({}));
     QCOMPARE(server.requests.size(), 2);

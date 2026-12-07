@@ -250,8 +250,10 @@ std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, in
                 const QDate date = captureDate(timestamp, value);
                 const QDateTime instant = captureTime(timestamp.isValid() ? timestamp : value);
                 const QString account = tags.value(QStringLiteral("account_id")).toString();
+                const bool panorama = tags.value(QStringLiteral("type")).toString().compare(
+                    QStringLiteral("equirectangular"), Qt::CaseInsensitive) == 0;
                 for (auto &path : paths)
-                    result.sequences.append({std::move(path), date, account, instant});
+                    result.sequences.append({std::move(path), date, account, instant, panorama});
             }
         }
     }
