@@ -1108,6 +1108,33 @@ void MapViewTest::togglesCloudNavigationCategoryWithTouch()
     QVERIFY(restored.syncCategoryEnabled("NAVIGATION_HISTORY"));
 }
 
+void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    SearchHistory search(directory.filePath("search.json"));
+    SearchHistory navigation(directory.filePath("navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
+    PlaceBackup local(favorites, tracks);
+    local.setSearchHistory(&search);
+    local.setNavigationHistory(&navigation);
+    QSignalSpy changes(&local, &PlaceBackup::cloudItemsChanged);
+    QVERIFY(changes.isValid());
+    QVERIFY(search.record("Search", "Old", QPointF(24.11, 56.94)));
+    QCOMPARE(changes.size(), 1);
+    QVERIFY(search.record("Search", "Updated", QPointF(24.11, 56.94)));
+    QCOMPARE(search.count(), 1);
+    QCOMPARE(changes.size(), 2);
+    QVERIFY(navigation.record("Destination", "Old", QPointF(24.12, 56.95)));
+    QCOMPARE(changes.size(), 3);
+    QVERIFY(navigation.record("Destination", "Updated", QPointF(24.12, 56.95)));
+    QCOMPARE(navigation.count(), 1);
+    QCOMPARE(changes.size(), 4);
+    QVERIFY(local.prepareCloudItem("SEARCH_HISTORY", "search_history.json").data.contains("Updated"));
+    QVERIFY(local.prepareCloudItem("NAVIGATION_HISTORY", "navigation_history.json").data.contains("Updated"));
+}
+
 void MapViewTest::restoresCloudGpxVersions()
 {
     using namespace MapDownloadFixtures;
