@@ -210,6 +210,22 @@ void MapViewTest::filtersGpxTrackPoints()
     QVERIFY(singletonGapDocument);
     QCOMPARE(TrackFilter::apply(*singletonGapDocument, slow).retainedPoints, 3);
 
+    // Missing times are zero in Android, so a later timed point obtains a
+    // small derived speed; a following missing time produces no speed.
+    const QByteArray missingTime = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"/>
+        <trkpt lat="0" lon="0.001"><time>2020-01-01T00:00:00Z</time></trkpt>
+        <trkpt lat="0" lon="0.002"/></trkseg></trk></gpx>)";
+    QTemporaryDir missingTimeDirectory;
+    Tracks missingTimeTracks(missingTimeDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(missingTimeDirectory, missingTimeTracks, missingTime));
+    const auto missingTimeDocument = missingTimeTracks.document(0);
+    QVERIFY(missingTimeDocument);
+    QVERIFY(TrackFilter::limits(*missingTimeDocument).speed);
+    TrackFilter::Options positiveSpeed;
+    positiveSpeed.speed = TrackFilter::Range{0.000000001, 1};
+    QCOMPARE(TrackFilter::apply(*missingTimeDocument, positiveSpeed).retainedPoints, 1);
+
     // Android stores speed as float, including singleton segments; a value
     // just above 1 in GPX rounds to exactly 1 before filtering.
     const QByteArray precision = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">

@@ -34,7 +34,11 @@ public:
             distance = OsmAnd::Utilities::distance(previous->position, point.position);
             if (!std::isfinite(distance))
                 distance = 0;
-            const auto elapsed = previous->timestamp.msecsTo(point.timestamp);
+            // Android WptPt.time uses zero for a missing timestamp and clamps
+            // negative differences after subtracting the two raw values.
+            const auto previousTime = previous->timestamp.isValid() ? previous->timestamp.toMSecsSinceEpoch() : 0;
+            const auto currentTime = point.timestamp.isValid() ? point.timestamp.toMSecsSinceEpoch() : 0;
+            const auto elapsed = currentTime - previousTime;
             if (!m_hasMeasuredSpeed && speed == 0 && elapsed > 0) {
                 double geodesicDistance = 0;
                 GeographicLib::Geodesic::WGS84().Inverse(previous->position.latitude,
