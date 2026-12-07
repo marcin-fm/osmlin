@@ -168,9 +168,13 @@ void StorageMigrationUiTest::disconnectedActiveLocationCanRetryWithTouch()
     };
     tap();
     QVERIFY(!window->property("continueStartup").toBool());
+    auto *error = window->findChild<QQuickItem *>("storageMigrationError");
+    QVERIFY(error && error->isVisible());
+    QVERIFY(storage.error().contains(QStringLiteral("still unavailable")));
     QVERIFY(QDir(directory.path()).rename("disconnected", "destination"));
     tap();
     QTRY_VERIFY(window->property("continueStartup").toBool());
+    QVERIFY(storage.error().isEmpty());
     QCOMPARE(storage.dataPath(), selected);
 }
 

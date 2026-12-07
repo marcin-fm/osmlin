@@ -72,7 +72,7 @@ ApplicationWindow {
             onClicked: {
                 if (storage.pending && !storage.cancelPending())
                     return
-                if (storage.available()) {
+                if (storage.retryAvailable()) {
                     continueStartup = true
                     close()
                 }

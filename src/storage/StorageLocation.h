@@ -38,6 +38,7 @@ public:
     // Called before opening any data-owning service.
     Q_INVOKABLE bool migrate();
     Q_INVOKABLE bool available() const;
+    Q_INVOKABLE bool retryAvailable();
     void setError(QString error);
 signals:
     void changed();

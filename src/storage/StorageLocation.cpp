@@ -63,6 +63,13 @@ bool StorageLocation::available() const
     return true;
 }
 
+bool StorageLocation::retryAvailable()
+{
+    const bool ready = available();
+    setError(ready ? QString() : tr("The selected storage is still unavailable. Reconnect it and try again."));
+    return ready;
+}
+
 bool StorageLocation::pending() const
 {
     return !m_settings.value(pendingParent).toString().isEmpty();
