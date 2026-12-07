@@ -309,6 +309,7 @@ public:
     bool followTrack(RouteProvider::TrackSelection selection, const QGeoPositionInfo &fix);
 
     Q_INVOKABLE void begin();
+    Q_INVOKABLE void repeatDirection();
     Q_INVOKABLE void setRoutingSwitch(const QString &id, bool enabled);
     Q_INVOKABLE void setRoutingChoice(const QString &group, const QString &id);
     Q_INVOKABLE void setRoutingDimension(const QString &id, double value);
@@ -416,7 +417,7 @@ private:
     void startCalculation(const QPointF &start);
     void finishReroute(RouteProvider::Route route);
     void setState(State state);
-    void announce(const RouteProgress::Update &progress, const QGeoPositionInfo &fix);
+    void announce(const RouteProgress::Update &progress, const QGeoPositionInfo &fix, bool repeat = false);
     void announceWarnings(const RouteProgress::Update &progress, const QGeoPositionInfo &fix);
     void announceRoute(bool recalculated);
     void announceCommand(const QString &text, const QString &name, const QVariantList &args = {});

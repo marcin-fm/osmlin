@@ -981,7 +981,7 @@ void MapViewTest::plansRouteWithTouch()
     const auto *nextAccessible = QAccessible::queryAccessibleInterface(next);
     const auto *followingAccessible = QAccessible::queryAccessibleInterface(following);
     QVERIFY(nextAccessible && followingAccessible);
-    QCOMPARE(nextAccessible->role(), QAccessible::StaticText);
+    QCOMPARE(nextAccessible->role(), QAccessible::Button);
     QCOMPARE(followingAccessible->role(), QAccessible::StaticText);
     const auto nextName = nextAccessible->text(QAccessible::Name);
     const auto followingName = followingAccessible->text(QAccessible::Name);
@@ -989,6 +989,20 @@ void MapViewTest::plansRouteWithTouch()
     QVERIFY(followingName.startsWith(QStringLiteral("Following maneuver: ")));
     QVERIFY(nextName.contains(next->property("instruction").toString()));
     QVERIFY(followingName.contains(following->property("instruction").toString()));
+    QSignalSpy repeatSpeech(planner, &RoutePlanner::speak);
+    QSignalSpy repeatCommands(planner, &RoutePlanner::speakCommands);
+    QSignalSpy repeatRequested(next, SIGNAL(repeatRequested()));
+    QVERIFY(repeatRequested.isValid());
+    QVERIFY(!planner->voiceMuted());
+    QVERIFY(planner->voiceProvider() != QStringLiteral("disabled"));
+    // The navigation panel moves into place after guidance starts; derive the
+    // touch point only after its entry transition has settled.
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-repeat-before-touch.png"));
+    QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(next)));
+    tap(sceneCenter(next));
+    QTRY_COMPARE(repeatRequested.count(), 1);
+    QTRY_VERIFY(repeatSpeech.count() + repeatCommands.count() > 0);
     auto *eta = sceneItem(window->contentItem(), QStringLiteral("navigationTime"));
     QVERIFY(eta);
     QTRY_VERIFY(eta->isVisible());

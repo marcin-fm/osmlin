@@ -11,6 +11,7 @@ public:
     void reset();
     Prompt update(qsizetype maneuver, double distance, double groundSpeed, const QString &profile,
                   bool keep, double arrivalFactor = 1.0);
+    static Prompt repeat(double distance, double groundSpeed, const QString &profile, double arrivalFactor = 1.0);
     static bool includesFollowingTurn(Prompt prompt, double distance, double groundSpeed,
                                       const QString &profile, double arrivalFactor = 1.0);
     bool intermediateTurnArrival(qsizetype maneuver, double distance, const QString &profile, Prompt prompt);

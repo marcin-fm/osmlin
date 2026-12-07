@@ -300,6 +300,8 @@ QQC.Pane {
             NavigationTurn {
                 id: nextTurn
                 objectName: "nextNavigationTurn"
+                repeatEnabled: panel.planner.guiding
+                onRepeatRequested: panel.planner.repeatDirection()
                 Layout.fillWidth: true
                 Layout.column: 0
                 Layout.row: panel.widgetPosition("nextTurn", 0)

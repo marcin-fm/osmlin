@@ -2728,7 +2728,18 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
     }
 }
 
-void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const QGeoPositionInfo &fix)
+void RoutePlanner::repeatDirection()
+{
+    if (!m_guiding || !m_latestFix.isValid() || voiceMuted() || voiceProvider() == QStringLiteral("disabled"))
+        return;
+    if (m_turnAroundAnnounced) {
+        announceCommand(tr("Make a U-turn when possible."), QStringLiteral("make_ut_wp"));
+        return;
+    }
+    announce(m_latestProgress, m_latestFix, true);
+}
+
+void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const QGeoPositionInfo &fix, bool repeat)
 {
     auto progress = originalProgress;
     const auto *directions = &m_route.steps;
@@ -2749,7 +2760,9 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     const bool periodic = std::isfinite(progress.spokenDistance) && progress.spokenDistance > 0
         && keepInforming() > 0 && m_lastSpokenAt && now - *m_lastSpokenAt > qint64(keepInforming()) * 60'000
         && !voiceMuted() && voiceProvider() != QStringLiteral("disabled");
-    const auto prompt = periodic ? RouteAnnouncements::Continue
+    const auto prompt = repeat ? RouteAnnouncements::repeat(progress.spokenDistance, speed, m_profile,
+                                                             arrivalDistanceFactors[arrivalDistance()])
+        : periodic ? RouteAnnouncements::Continue
         : m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profile, keep,
                                  arrivalDistanceFactors[arrivalDistance()]);
     if (voiceMuted() || voiceProvider() == QStringLiteral("disabled")
