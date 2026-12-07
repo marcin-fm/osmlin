@@ -81,6 +81,39 @@ void MapViewTest::filtersGpxTrackPoints()
     QByteArray noHdop = fractional;
     noHdop.replace("<hdop>1.4</hdop>", "<hdop>0</hdop>");
     checkHdop(noHdop, 0, 0, false);
+    // Android parses HDOP into a float before analysis and filtering: these
+    // values straddling 2 round to exactly 2, but NaN still fails a live filter.
+    const QByteArray preciseHdop = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><hdop>1.99999999</hdop></trkpt>
+        <trkpt lat="0" lon="0.001"><hdop>2.00000001</hdop></trkpt>
+        <trkpt lat="0" lon="0.002"/></trkseg></trk></gpx>)";
+    QTemporaryDir preciseDirectory;
+    QVERIFY(preciseDirectory.isValid());
+    Tracks preciseTracks(preciseDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(preciseDirectory, preciseTracks, preciseHdop));
+    const auto preciseDocument = preciseTracks.document(0);
+    QVERIFY(preciseDocument);
+    const auto preciseLimits = TrackFilter::limits(*preciseDocument).hdop;
+    QVERIFY(preciseLimits);
+    QCOMPARE(preciseLimits->minimum, 2);
+    QCOMPARE(preciseLimits->maximum, 2);
+    TrackFilter::Options preciseOptions;
+    preciseOptions.maximumHdop = 2;
+    QCOMPARE(TrackFilter::apply(*preciseDocument, preciseOptions).retainedPoints, 2);
+    // Android initializes the minimum to 99999 even if every elevation is higher.
+    const QByteArray highElevation = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><ele>100000</ele></trkpt>
+        <trkpt lat="0" lon="0.001"><ele>100001</ele></trkpt></trkseg></trk></gpx>)";
+    QTemporaryDir highDirectory;
+    QVERIFY(highDirectory.isValid());
+    Tracks highTracks(highDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(highDirectory, highTracks, highElevation));
+    const auto highDocument = highTracks.document(0);
+    QVERIFY(highDocument);
+    const auto highLimits = TrackFilter::limits(*highDocument).altitude;
+    QVERIFY(highLimits);
+    QCOMPARE(highLimits->minimum, 99999);
+    QCOMPARE(highLimits->maximum, 100001);
     QCOMPARE(TrackFilter::apply(*source, {}).retainedPoints, 6);
 
     TrackFilter::Options smoothing;
@@ -177,6 +210,22 @@ void MapViewTest::filtersGpxTrackPoints()
     QVERIFY(singletonGapDocument);
     QCOMPARE(TrackFilter::apply(*singletonGapDocument, slow).retainedPoints, 3);
 
+    // Missing times are zero in Android, so a later timed point obtains a
+    // small derived speed; a following missing time produces no speed.
+    const QByteArray missingTime = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"/>
+        <trkpt lat="0" lon="0.001"><time>2020-01-01T00:00:00Z</time></trkpt>
+        <trkpt lat="0" lon="0.002"/></trkseg></trk></gpx>)";
+    QTemporaryDir missingTimeDirectory;
+    Tracks missingTimeTracks(missingTimeDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(missingTimeDirectory, missingTimeTracks, missingTime));
+    const auto missingTimeDocument = missingTimeTracks.document(0);
+    QVERIFY(missingTimeDocument);
+    QVERIFY(TrackFilter::limits(*missingTimeDocument).speed);
+    TrackFilter::Options positiveSpeed;
+    positiveSpeed.speed = TrackFilter::Range{0.000000001, 1};
+    QCOMPARE(TrackFilter::apply(*missingTimeDocument, positiveSpeed).retainedPoints, 1);
+
     // Android stores speed as float, including singleton segments; a value
     // just above 1 in GPX rounds to exactly 1 before filtering.
     const QByteArray precision = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
@@ -193,6 +242,33 @@ void MapViewTest::filtersGpxTrackPoints()
     TrackFilter::Options below;
     below.speed = TrackFilter::Range{0, 0.99};
     QCOMPARE(TrackFilter::apply(*precisionDocument, below).retainedPoints, 0);
+
+    // Altitude attributes use float precision, while singletons use their own
+    // value without advancing the shared general-analysis attribute index.
+    const QByteArray altitudePrecision = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><ele>1.00000001</ele></trkpt></trkseg>
+        <trkseg><trkpt lat="0" lon="0.001"><ele>2</ele></trkpt>
+        <trkpt lat="0" lon="0.002"><ele>1.00000001</ele></trkpt>
+        <trkpt lat="0" lon="0.003"/></trkseg></trk></gpx>)";
+    QTemporaryDir altitudePrecisionDirectory;
+    Tracks altitudePrecisionTracks(altitudePrecisionDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(altitudePrecisionDirectory, altitudePrecisionTracks, altitudePrecision));
+    const auto altitudePrecisionDocument = altitudePrecisionTracks.document(0);
+    QVERIFY(altitudePrecisionDocument);
+    TrackFilter::Options altitudeAtOne;
+    altitudeAtOne.altitude = TrackFilter::Range{1, 1};
+    QCOMPARE(TrackFilter::apply(*altitudePrecisionDocument, altitudeAtOne).retainedPoints, 3);
+    TrackFilter::Options altitudeBelowOne;
+    altitudeBelowOne.altitude = TrackFilter::Range{0, 0.99};
+    QCOMPARE(TrackFilter::apply(*altitudePrecisionDocument, altitudeBelowOne).retainedPoints, 0);
+    QByteArray altitudeMissing = altitudePrecision;
+    altitudeMissing.replace("<trkseg><trkpt lat=\"0\" lon=\"0\"><ele>1.00000001</ele></trkpt></trkseg>", "");
+    QTemporaryDir altitudeMissingDirectory;
+    Tracks altitudeMissingTracks(altitudeMissingDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(altitudeMissingDirectory, altitudeMissingTracks, altitudeMissing));
+    const auto altitudeMissingDocument = altitudeMissingTracks.document(0);
+    QVERIFY(altitudeMissingDocument);
+    QCOMPARE(TrackFilter::apply(*altitudeMissingDocument, altitudeAtOne).retainedPoints, 1);
 
     // Android initializes maxElevation to -100, so a track entirely at or
     // below that value does not enable its elevation filter.

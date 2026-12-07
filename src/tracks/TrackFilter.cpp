@@ -34,7 +34,11 @@ public:
             distance = OsmAnd::Utilities::distance(previous->position, point.position);
             if (!std::isfinite(distance))
                 distance = 0;
-            const auto elapsed = previous->timestamp.msecsTo(point.timestamp);
+            // Android WptPt.time uses zero for a missing timestamp and clamps
+            // negative differences after subtracting the two raw values.
+            const auto previousTime = previous->timestamp.isValid() ? previous->timestamp.toMSecsSinceEpoch() : 0;
+            const auto currentTime = point.timestamp.isValid() ? point.timestamp.toMSecsSinceEpoch() : 0;
+            const auto elapsed = currentTime - previousTime;
             if (!m_hasMeasuredSpeed && speed == 0 && elapsed > 0) {
                 double geodesicDistance = 0;
                 GeographicLib::Geodesic::WGS84().Inverse(previous->position.latitude,
@@ -43,7 +47,7 @@ public:
                     speed = static_cast<float>(static_cast<float>(geodesicDistance) * 1000.0 / elapsed);
             }
         }
-        return {distance, speed, point.elevation, point.horizontalDilutionOfPrecision};
+        return {distance, speed, point.elevation, static_cast<float>(point.horizontalDilutionOfPrecision)};
     }
 
 private:
@@ -113,8 +117,11 @@ TrackFilter::Limits TrackFilter::limits(const Gpx &source)
         result.speed = Range{0, std::ceil(result.speed->maximum)};
     if (!elevationSpecified)
         result.altitude.reset();
-    if (result.altitude)
+    if (result.altitude) {
+        // Android initializes its analysis minimum to 99999 before sampling.
+        result.altitude->minimum = std::min(result.altitude->minimum, 99999.0);
         result.altitude = Range{std::floor(result.altitude->minimum), std::ceil(result.altitude->maximum)};
+    }
     if (result.hdop)
         result.hdop = Range{std::floor(result.hdop->minimum), std::ceil(result.hdop->maximum)};
     return result;
@@ -138,11 +145,13 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
 
     Analysis analysis;
     QList<double> analyzedSpeeds;
+    QList<float> analyzedElevations;
     const Gpx::WptPt *previousAnalysisPoint = nullptr;
     for (const auto &track : source.tracks) {
         for (const auto &segment : track->segments) {
             for (const auto &point : segment->points) {
                 analyzedSpeeds.append(analysis.sample(*point, previousAnalysisPoint).speed);
+                analyzedElevations.append(static_cast<float>(point->elevation));
                 previousAnalysisPoint = point.operator->();
             }
         }
@@ -171,11 +180,12 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
                 previous = point.operator->();
                 distance += segmentDistance;
                 const bool endpoint = (i == 0 || i == count - 1);
-                const double speed = count == 1 ? static_cast<float>(point->speed) : analyzedSpeeds.at(analyzedIndex++);
+                const double speed = count == 1 ? static_cast<float>(point->speed) : analyzedSpeeds.at(analyzedIndex);
+                const double elevation = count == 1 ? static_cast<float>(point->elevation) : analyzedElevations.at(analyzedIndex++);
                 if ((available.speed && !accepts(options.speed, speed))
-                    || (available.altitude && !accepts(options.altitude, point->elevation))
+                    || (available.altitude && !accepts(options.altitude, elevation))
                     || (available.hdop && options.maximumHdop
-                        && !(point->horizontalDilutionOfPrecision <= *options.maximumHdop))
+                        && !(static_cast<float>(point->horizontalDilutionOfPrecision) <= *options.maximumHdop))
                     || (!endpoint && options.smoothingMeters > 0 && distance <= options.smoothingMeters))
                     continue;
 
