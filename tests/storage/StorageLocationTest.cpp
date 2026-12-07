@@ -29,6 +29,7 @@ private slots:
     void migrationWorker();
     void migratedStorageReconnectsAcrossProcesses();
     void migratedMediaReconnectsAcrossProcesses();
+    void retryRejectsWrongDeviceAfterReopen();
     void reconnectWorker();
     void reportsStorageCapacity();
     void rejectsReplacedStorageRootsAfterReopen();
@@ -173,6 +174,45 @@ void StorageLocationTest::mediaAndMountFailure()
     QVERIFY(QFile::exists(root.path() + "/data/avnotes/photo.jpg"));
     settings.setValue("storage/mediaDevice", QByteArray("not-the-mounted-device"));
     QVERIFY(!location.available());
+}
+
+void StorageLocationTest::retryRejectsWrongDeviceAfterReopen()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.filePath("data/item"), "original");
+    const auto settingsFile = root.filePath("settings.ini");
+    QString selected;
+    QByteArray device;
+    {
+        QSettings settings(settingsFile, QSettings::IniFormat);
+        StorageLocation location(settings, root.filePath("data"));
+        QVERIFY(location.schedule(QUrl::fromLocalFile(root.filePath("destination")), false));
+        QVERIFY2(location.migrate(), qPrintable(location.error()));
+        selected = location.dataPath();
+        device = settings.value("storage/dataDevice").toByteArray();
+        QVERIFY(!device.isEmpty());
+        settings.setValue("storage/dataDevice", device + "-different");
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    QSettings reopened(settingsFile, QSettings::IniFormat);
+    StorageLocation restored(reopened, root.filePath("data"));
+    QVERIFY(!restored.retryAvailable());
+    QVERIFY(!restored.error().isEmpty());
+    QCOMPARE(restored.dataPath(), selected);
+    QVERIFY(QFileInfo::exists(root.filePath("data/item")));
+    reopened.setValue("storage/dataDevice", device);
+    reopened.sync();
+    QCOMPARE(reopened.status(), QSettings::NoError);
+    QVERIFY(restored.retryAvailable());
+    QVERIFY(restored.error().isEmpty());
+    QCOMPARE(restored.dataPath(), selected);
+    QFile migrated(selected + "/item");
+    QVERIFY(migrated.open(QIODevice::ReadOnly));
+    QCOMPARE(migrated.readAll(), QByteArray("original"));
 }
 
 void StorageLocationTest::cancellationPreservesPending()
