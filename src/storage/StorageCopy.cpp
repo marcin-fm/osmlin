@@ -15,6 +15,44 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+namespace {
+class ScopedFd {
+public:
+    explicit ScopedFd(int fd = -1) : m_fd(fd) {}
+    ~ScopedFd() { if (m_fd >= 0) ::close(m_fd); }
+    ScopedFd(const ScopedFd &) = delete;
+    ScopedFd &operator=(const ScopedFd &) = delete;
+    int get() const { return m_fd; }
+    void reset(int fd) { if (m_fd >= 0) ::close(m_fd); m_fd = fd; }
+private:
+    int m_fd;
+};
+
+int openSourceFile(int rootFd, const QString &relative)
+{
+    const auto parts = relative.split(u'/');
+    if (parts.isEmpty())
+        return -1;
+    ScopedFd directory(::fcntl(rootFd, F_DUPFD_CLOEXEC, 0));
+    if (directory.get() < 0)
+        return -1;
+    for (qsizetype i = 0; i + 1 < parts.size(); ++i) {
+        if (parts[i].isEmpty() || parts[i] == QLatin1String(".") || parts[i] == QLatin1String(".."))
+            return -1;
+        const int next = ::openat(directory.get(), QFile::encodeName(parts[i]).constData(),
+                                  O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next < 0)
+            return -1;
+        directory.reset(next);
+    }
+    const auto &name = parts.constLast();
+    if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String(".."))
+        return -1;
+    return ::openat(directory.get(), QFile::encodeName(name).constData(),
+                    O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+}
+}
+
 StorageCopy::Result StorageCopy::copy(const QString &source, const QString &destination, Progress progress,
                                       std::function<bool()> shouldContinue)
 {
@@ -33,6 +71,10 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     };
     if (containsPath(from, to) || containsPath(to, from))
         return {false, false, QStringLiteral("The source and destination must not overlap.")};
+    ScopedFd sourceRoot(::open(QFile::encodeName(from).constData(),
+                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    if (sourceRoot.get() < 0)
+        return {false, false, QStringLiteral("The source directory is unavailable.")};
 
     struct Entry { QString relative; qint64 size; };
     QList<Entry> files;
@@ -83,8 +125,7 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         QFile input(root.filePath(entry.relative));
         const QString target = QDir(to).filePath(entry.relative);
         QTemporaryFile output(target + QStringLiteral(".XXXXXX"));
-        const int sourceFd = ::open(QFile::encodeName(input.fileName()).constData(),
-                                    O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+        const int sourceFd = openSourceFile(sourceRoot.get(), entry.relative);
         if (sourceFd < 0)
             return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
         struct stat sourceStat {};
