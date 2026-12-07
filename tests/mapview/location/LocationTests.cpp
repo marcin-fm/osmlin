@@ -952,6 +952,11 @@ void MapViewTest::showsCoordinateWidgetsWithTouch()
         auto *control = item(name);
         QVERIFY(control && control->isVisible() && control->isEnabled());
         revealControl(control);
+        QTest::qWait(500);
+        control = item(name);
+        QVERIFY(control && control->isVisible() && control->isEnabled());
+        revealControl(control);
+        QTest::qWait(100);
         const auto point = sceneCenter(control);
         qInfo() << "coordinate widget touch" << name << point << window->size();
         QVERIFY(QRect(QPoint(), window->size()).contains(point));
@@ -965,7 +970,11 @@ void MapViewTest::showsCoordinateWidgetsWithTouch()
     waitForLayers(window);
     QTRY_VERIFY(item("showWidget-coordinates_current_location"));
     tap("showWidget-coordinates_map_center");
+    QTRY_VERIFY(item("showWidget-coordinates_map_center")
+                && item("showWidget-coordinates_map_center")->property("checked").toBool());
     tap("showWidget-coordinates_current_location");
+    QTRY_VERIFY(item("showWidget-coordinates_current_location")
+                && item("showWidget-coordinates_current_location")->property("checked").toBool());
     tap("widgetFormat-coordinates_map_center");
     QTRY_VERIFY(item("widgetCoordinateFormatChoice"));
     tap("widgetCoordinateFormatChoice");
