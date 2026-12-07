@@ -113,9 +113,9 @@ public:
 };
 
 const QByteArray cloudInventory = R"({"allFiles":[
-    {"type":"GPX","name":"Trips/River.gpx","filesize":400,"updatetimems":1785339600000},
-    {"type":"GPX","name":"Trips/River.gpx","filesize":-1,"updatetimems":1785339600010},
-    {"type":"GPX","name":"Trips/River.gpx.info","filesize":"14","updatetimems":"1785339600003"}
+    {"type":"GPX","name":"Trips/River.gpx","filesize":400,"zipSize":123,"clienttimems":"1785339500000","updatetimems":1785339600000},
+    {"type":"GPX","name":"Trips/River.gpx","filesize":-1,"zipSize":-1,"clienttimems":1.5,"updatetimems":1785339600010},
+    {"type":"GPX","name":"Trips/River.gpx.info","filesize":"14","zipSize":"invalid","clienttimems":"invalid","updatetimems":"1785339600003"}
 ]})";
 
 QByteArray uploadedData(const CloudServer::Request &request, const QByteArray &filename)
@@ -289,6 +289,12 @@ void MapViewTest::signsInToCloudAndListsVersions()
     QCOMPARE(server.requests.at(4).fields.queryItemValue("allVersions"), QStringLiteral("true"));
     QVERIFY(cloud.files().at(1).toMap().value("deleted").toBool());
     QVERIFY(cloud.files().at(2).toMap().value("metadata").toBool());
+    QCOMPARE(cloud.files().at(0).toMap().value("compressedSize").toLongLong(), 123LL);
+    QVERIFY(!cloud.files().at(1).toMap().contains("compressedSize"));
+    QVERIFY(!cloud.files().at(2).toMap().contains("compressedSize"));
+    QCOMPARE(cloud.files().at(0).toMap().value("sourceModified").toLongLong(), 1785339500000LL);
+    QVERIFY(!cloud.files().at(1).toMap().contains("sourceModified"));
+    QVERIFY(!cloud.files().at(2).toMap().contains("sourceModified"));
     QVERIFY(!cloud.files().at(0).toMap().value("current").toBool());
     QVERIFY(cloud.files().at(1).toMap().value("current").toBool());
     QVERIFY(cloud.files().at(2).toMap().value("current").toBool());
@@ -431,6 +437,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(server.listen(QHostAddress::LocalHost));
     auto activeInventory = cloudInventory;
     activeInventory.replace("1785339600010", "1785339599999");
+    activeInventory.replace("]}", R"(,{"type":"GPX","name":"Older.gpx","filesize":-1,"updatetimems":1785339599900},{"type":"GPX","name":"Newer.gpx","filesize":-1,"updatetimems":1785339599990}]})");
     const QByteArray appearance = R"({"type":"GPX","file":"/tracks/Trips/River.gpx","color":"#ff123456"})";
     server.results = {
         {"400 Bad Request", R"({"error":{"errorCode":104}})"},
@@ -498,7 +505,15 @@ void MapViewTest::opensCloudInventoryWithTouch()
     saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
     tap("cloudVerify");
     QTRY_VERIFY(item("cloudFileName") && item("cloudFileName")->isVisible());
+    QTRY_VERIFY(item("cloudCompressedSize") && item("cloudCompressedSize")->isVisible());
+    QVERIFY(item("cloudCompressedSize")->property("text").toString().startsWith(QStringLiteral("Compressed size:")));
     QCOMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
+    auto *versionFilter = item("cloudVersionFilter");
+    QVERIFY(versionFilter && versionFilter->setProperty("currentIndex", 3));
+    QTRY_VERIFY(item("cloudFileName") && item("cloudFileName")->isVisible());
+    QCOMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Newer.gpx"));
+    QVERIFY(versionFilter->setProperty("currentIndex", 0));
+    QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     tap("cloudAutoSync");
     QVERIFY(backup.autoSync());
     tap("cloudCategoryGPX");
@@ -568,7 +583,7 @@ void MapViewTest::reviewsCloudConflictWithTouch()
     QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
-    const QByteArray current = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})";
+    const QByteArray current = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235,"clienttimems":1000}]})";
     server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", current},
         {"200 OK", current}, {"200 OK", current},
@@ -597,6 +612,9 @@ void MapViewTest::reviewsCloudConflictWithTouch()
     const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
     QTRY_VERIFY(item("cloudConflictLocal") && item("cloudConflictLocal")->isVisible());
     QTRY_VERIFY(item("cloudConflictRemote") && item("cloudConflictRemote")->isVisible());
+    QCOMPARE(backup.conflict().value("remoteRow").toMap().value("sourceModified").toLongLong(), 1000LL);
+    QTRY_VERIFY(item("cloudConflictSourceModified") && item("cloudConflictSourceModified")->isVisible());
+    QVERIFY(item("cloudConflictSourceModified")->property("text").toString().startsWith(QStringLiteral("Cloud source modified:")));
     saveScreenshot(window, QStringLiteral("phone-cloud-conflict-review.png"));
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {

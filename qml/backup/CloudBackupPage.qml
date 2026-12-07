@@ -220,6 +220,14 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
             }
             QQC.Label {
+                objectName: "cloudConflictSourceModified"
+                Layout.fillWidth: true
+                visible: !!page.backup.conflict.remoteRow && !!page.backup.conflict.remoteRow.sourceModified
+                text: visible ? qsTr("Cloud source modified: %1")
+                                    .arg(Qt.formatDateTime(new Date(page.backup.conflict.remoteRow.sourceModified), Locale.ShortFormat)) : ""
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
                 objectName: "cloudConflictRemote"
                 Layout.fillWidth: true
                 text: page.backup.conflict.remoteRow && page.backup.conflict.remoteRow.name
@@ -458,7 +466,18 @@ Kirigami.ScrollablePage {
                 text: qsTr("No cloud files")
             }
             Repeater {
-                model: page.signedIn ? page.backup.files : []
+                model: {
+                    if (!page.signedIn)
+                        return []
+                    let files = Array.from(page.backup.files)
+                    // Android presents trash in descending deletion time; keep
+                    // the service order in the other inventory views.
+                    if (versionFilter.currentIndex === 3) {
+                        files = files.filter(file => file.current && file.deleted)
+                        files.sort((a, b) => b.updated - a.updated)
+                    }
+                    return files
+                }
                 delegate: ColumnLayout {
                     id: entry
                     required property var modelData
@@ -474,6 +493,13 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         text: entry.modelData.name
                         textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                    }
+                    QQC.Label {
+                        objectName: "cloudCompressedSize"
+                        Layout.fillWidth: true
+                        visible: !entry.modelData.deleted && entry.modelData.compressedSize !== undefined
+                        text: visible ? qsTr("Compressed size: %1").arg(UnitFormatter.dataSize(entry.modelData.compressedSize)) : ""
                         wrapMode: Text.Wrap
                     }
                     QQC.Label {

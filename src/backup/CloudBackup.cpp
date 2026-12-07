@@ -105,8 +105,31 @@ QVariantMap inventoryEntry(const QJsonObject &file)
     const auto updated = stringField(file.value(QStringLiteral("updatetimems"))).toLongLong(&validTime);
     if (type.isEmpty() || name.isEmpty() || !validSize || !validTime || updated <= 0)
         return {};
-    return {{"type", type}, {"name", name}, {"size", size}, {"updated", updated}, {"deleted", size < 0},
-            {"metadata", name.endsWith(QLatin1String(".info"))}};
+    QVariantMap entry = {{"type", type}, {"name", name}, {"size", size}, {"updated", updated}, {"deleted", size < 0},
+                         {"metadata", name.endsWith(QLatin1String(".info"))}};
+    const auto sourceTime = file.value(QStringLiteral("clienttimems"));
+    bool validSourceTime = false;
+    qint64 modified = 0;
+    if (sourceTime.isString())
+        modified = sourceTime.toString().toLongLong(&validSourceTime);
+    else if (sourceTime.isDouble()) {
+        modified = sourceTime.toInteger(0);
+        validSourceTime = modified > 0;
+    }
+    if (validSourceTime && modified > 0 && QDateTime::fromMSecsSinceEpoch(modified).isValid())
+        entry.insert(QStringLiteral("sourceModified"), modified);
+    const auto compressed = file.value(QStringLiteral("zipSize"));
+    bool validCompressed = false;
+    qint64 compressedSize = -1;
+    if (compressed.isString())
+        compressedSize = compressed.toString().toLongLong(&validCompressed);
+    else if (compressed.isDouble()) {
+        compressedSize = compressed.toInteger(-1);
+        validCompressed = compressedSize >= 0;
+    }
+    if (validCompressed && compressedSize >= 0)
+        entry.insert(QStringLiteral("compressedSize"), compressedSize);
+    return entry;
 }
 }
 
