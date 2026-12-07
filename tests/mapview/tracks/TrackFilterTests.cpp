@@ -151,6 +151,32 @@ void MapViewTest::filtersGpxTrackPoints()
     QVERIFY(pairLimits.altitude && pairLimits.hdop);
     QCOMPARE(TrackFilter::apply(*pairDocument, singletonOptions).retainedPoints, 0);
 
+    // The general analysis spans segment gaps, while singleton filtering uses
+    // the original point speed and does not advance the attribute index.
+    const QByteArray gaps = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><time>2020-01-01T00:00:00Z</time></trkpt>
+        <trkpt lat="0" lon="0"><time>2020-01-01T00:00:10Z</time></trkpt></trkseg>
+        <trkseg><trkpt lat="0" lon="0.001"><time>2020-01-01T00:00:20Z</time></trkpt>
+        <trkpt lat="0" lon="0.001"><time>2020-01-01T00:00:30Z</time></trkpt></trkseg></trk></gpx>)";
+    QTemporaryDir gapDirectory;
+    Tracks gapTracks(gapDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(gapDirectory, gapTracks, gaps));
+    const auto gapDocument = gapTracks.document(0);
+    QVERIFY(gapDocument);
+    QVERIFY(TrackFilter::limits(*gapDocument).speed);
+    TrackFilter::Options slow;
+    slow.speed = TrackFilter::Range{0, 1};
+    QCOMPARE(TrackFilter::apply(*gapDocument, slow).retainedPoints, 3);
+
+    QByteArray singletonGap = gaps;
+    singletonGap.replace("</trkseg>\n        <trkseg>", "</trkseg>\n        <trkseg><trkpt lat=\"0\" lon=\"0.0005\"><time>2020-01-01T00:00:15Z</time></trkpt></trkseg>\n        <trkseg>");
+    QTemporaryDir singletonGapDirectory;
+    Tracks singletonGapTracks(singletonGapDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(singletonGapDirectory, singletonGapTracks, singletonGap));
+    const auto singletonGapDocument = singletonGapTracks.document(0);
+    QVERIFY(singletonGapDocument);
+    QCOMPARE(TrackFilter::apply(*singletonGapDocument, slow).retainedPoints, 3);
+
     // Android initializes maxElevation to -100, so a track entirely at or
     // below that value does not enable its elevation filter.
     const QByteArray belowSea = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
