@@ -242,8 +242,9 @@ void MapViewTest::filtersTrackWithTouch()
     auto *hdopToggle = item("gpsFilterEnable-hdop");
     QVERIFY(hdopToggle && hdopToggle->isVisible());
     tap(sceneCenter(hdopToggle));
+    QTRY_VERIFY(hdopToggle->property("checked").toBool());
+    QTRY_VERIFY(item("gpsFilterAvailableRange-hdop") && item("gpsFilterAvailableRange-hdop")->isVisible());
     auto *availableRange = item("gpsFilterAvailableRange-hdop");
-    QTRY_VERIFY(availableRange && availableRange->isVisible());
     QCOMPARE(availableRange->property("text").toString(),
              QStringLiteral("Available range: 1.00 to 9.00"));
     tap(sceneCenter(hdopToggle));
