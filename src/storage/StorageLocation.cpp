@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QLocale>
+#include <QSet>
 #include <QStorageInfo>
 #include <QUuid>
 #include <QtConcurrentRun>
@@ -295,8 +296,17 @@ bool StorageLocation::migrate()
     // process use a destination that was never durably selected.
     // QSettings sync is the commit point. Originals and incomplete copies are
     // intentionally retained, including across a crash before this point.
-    m_settings.setValue(media ? mediaKey : dataKey, target);
-    m_settings.setValue(media ? mediaDevice : dataDevice, device);
+    QSet<QString> changedKeys;
+    const auto setMigrationValue = [this, &changedKeys](const QString &key, const QVariant &value) {
+        changedKeys.insert(key);
+        m_settings.setValue(key, value);
+    };
+    const auto removeMigrationValue = [this, &changedKeys](const QString &key) {
+        changedKeys.insert(key);
+        m_settings.remove(key);
+    };
+    setMigrationValue(media ? mediaKey : dataKey, target);
+    setMigrationValue(media ? mediaDevice : dataDevice, device);
     if (!media) {
         const auto relocate = [&source, &target](const QString &path) {
             if (path == source)
@@ -306,7 +316,7 @@ bool StorageLocation::migrate()
         auto books = m_settings.value(QStringLiteral("travel/books")).toStringList();
         for (auto &book : books)
             book = relocate(book);
-        m_settings.setValue(QStringLiteral("travel/books"), books);
+        setMigrationValue(QStringLiteral("travel/books"), books);
         for (const auto &key : m_settings.allKeys()) {
             if (!key.startsWith(QLatin1String("map/"))
                 && !key.startsWith(QLatin1String("profiles/"))
@@ -318,14 +328,14 @@ bool StorageLocation::migrate()
                 const auto old = value.toString();
                 const auto replacement = relocate(old);
                 if (old != replacement)
-                    m_settings.setValue(key, replacement);
+                    setMigrationValue(key, replacement);
             } else if (value.metaType().id() == QMetaType::QStringList) {
                 auto paths = value.toStringList();
                 const auto original = paths;
                 for (auto &path : paths)
                     path = relocate(path);
                 if (paths != original)
-                    m_settings.setValue(key, paths);
+                    setMigrationValue(key, paths);
             }
         }
         auto weather = m_settings.value(QStringLiteral("weatherRegions/installed")).toMap();
@@ -341,7 +351,7 @@ bool StorageLocation::migrate()
             }
         }
         if (m_settings.contains(QStringLiteral("weatherRegions/installed")))
-            m_settings.setValue(QStringLiteral("weatherRegions/installed"), weather);
+            setMigrationValue(QStringLiteral("weatherRegions/installed"), weather);
         auto saved = m_settings.value(QStringLiteral("travel/saved")).toList();
         for (auto &item : saved) {
             auto article = item.toMap();
@@ -349,19 +359,19 @@ bool StorageLocation::migrate()
                 article.insert(QStringLiteral("book"), relocate(article.value(QStringLiteral("book")).toString()));
             item = article;
         }
-        m_settings.setValue(QStringLiteral("travel/saved"), saved);
+        setMigrationValue(QStringLiteral("travel/saved"), saved);
     }
-    m_settings.remove(pendingParent);
-    m_settings.remove(pendingMedia);
-    m_settings.remove(QStringLiteral("storage/pendingDevice"));
+    removeMigrationValue(pendingParent);
+    removeMigrationValue(pendingMedia);
+    removeMigrationValue(QStringLiteral("storage/pendingDevice"));
     m_settings.sync();
     if (m_settings.status() != QSettings::NoError) {
-        for (const auto &key : m_settings.allKeys()) {
-            if (!oldValues.contains(key))
+        for (const auto &key : changedKeys) {
+            if (oldValues.contains(key))
+                m_settings.setValue(key, oldValues.value(key));
+            else
                 m_settings.remove(key);
         }
-        for (auto it = oldValues.cbegin(); it != oldValues.cend(); ++it)
-            m_settings.setValue(it.key(), it.value());
         m_busy = false;
         setError(tr("Could not save the new location. Original files were retained."));
         return false;

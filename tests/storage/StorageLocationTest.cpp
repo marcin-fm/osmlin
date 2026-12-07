@@ -282,6 +282,7 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     bool displaced = false;
     connect(&location, &StorageLocation::changed, &location, [&] {
         if (location.busy() && !displaced) {
+            settings.setValue(QStringLiteral("unrelated/newDuringCopy"), QStringLiteral("retained"));
             displaced = QDir(root.path()).rename("settings", "settings-saved");
             if (displaced)
                 QVERIFY(QFile::link(QStringLiteral("/sys"), root.path() + "/settings"));
@@ -292,6 +293,7 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     QCOMPARE(settings.status(), QSettings::AccessError);
     QCOMPARE(location.dataPath(), root.path() + "/data");
     QVERIFY(location.pending());
+    QCOMPARE(settings.value(QStringLiteral("unrelated/newDuringCopy")).toString(), QStringLiteral("retained"));
     QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
     QVERIFY(QFile::exists(root.path() + "/data/item"));
     QVERIFY(QFile::remove(root.path() + "/settings"));
