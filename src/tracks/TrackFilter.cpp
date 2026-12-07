@@ -78,6 +78,20 @@ void copyExtensions(const OsmAnd::GpxExtensions &source, OsmAnd::GpxExtensions &
 TrackFilter::Limits TrackFilter::limits(const Gpx &source)
 {
     Limits result;
+    qsizetype nonemptySegments = 0;
+    qsizetype pointCount = 0;
+    for (const auto &track : source.tracks) {
+        for (const auto &segment : track->segments) {
+            if (!segment->points.isEmpty()) {
+                ++nonemptySegments;
+                pointCount += segment->points.size();
+            }
+        }
+    }
+    // Android's GPX analysis excludes a lone single-point segment. Multiple
+    // nonempty segments instead form a general segment that includes singletons.
+    if (nonemptySegments == 1 && pointCount == 1)
+        return result;
     Analysis analysis;
     bool elevationSpecified = false;
     for (const auto &track : source.tracks) {

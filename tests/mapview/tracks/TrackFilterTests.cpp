@@ -122,6 +122,35 @@ void MapViewTest::filtersGpxTrackPoints()
     missingOptions.maximumHdop = 1;
     QCOMPARE(TrackFilter::apply(*missingDocument, missingOptions).retainedPoints, 2);
 
+    // Android does not analyze a single nonempty segment with just one point.
+    const QByteArray singleton = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg/><trkseg><trkpt lat="0" lon="0"><ele>15</ele><hdop>2</hdop>
+        <speed>3</speed></trkpt></trkseg></trk></gpx>)";
+    QTemporaryDir singletonDirectory;
+    QVERIFY(singletonDirectory.isValid());
+    Tracks singletonTracks(singletonDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(singletonDirectory, singletonTracks, singleton));
+    const auto singletonDocument = singletonTracks.document(0);
+    QVERIFY(singletonDocument);
+    const auto singletonLimits = TrackFilter::limits(*singletonDocument);
+    QVERIFY(!singletonLimits.speed && !singletonLimits.altitude && !singletonLimits.hdop);
+    TrackFilter::Options singletonOptions;
+    singletonOptions.speed = TrackFilter::Range{4, 5};
+    singletonOptions.altitude = TrackFilter::Range{20, 30};
+    singletonOptions.maximumHdop = 1;
+    QCOMPARE(TrackFilter::apply(*singletonDocument, singletonOptions).retainedPoints, 1);
+    QByteArray pair = singleton;
+    pair.replace("</trkpt></trkseg>", "</trkpt><trkpt lat=\"0\" lon=\"0.001\"><ele>25</ele><hdop>3</hdop></trkpt></trkseg>");
+    QTemporaryDir pairDirectory;
+    QVERIFY(pairDirectory.isValid());
+    Tracks pairTracks(pairDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(pairDirectory, pairTracks, pair));
+    const auto pairDocument = pairTracks.document(0);
+    QVERIFY(pairDocument);
+    const auto pairLimits = TrackFilter::limits(*pairDocument);
+    QVERIFY(pairLimits.altitude && pairLimits.hdop);
+    QCOMPARE(TrackFilter::apply(*pairDocument, singletonOptions).retainedPoints, 0);
+
     // Android initializes maxElevation to -100, so a track entirely at or
     // below that value does not enable its elevation filter.
     const QByteArray belowSea = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
