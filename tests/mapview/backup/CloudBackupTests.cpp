@@ -1108,6 +1108,45 @@ void MapViewTest::togglesCloudNavigationCategoryWithTouch()
     QVERIFY(restored.syncCategoryEnabled("NAVIGATION_HISTORY"));
 }
 
+void MapViewTest::clearsCloudRetryConsentOnSignOut()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"500 Unavailable", "{}"},
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("sync@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(server.requests.size(), 4);
+    cloud.retryPendingUpload();
+    QVERIFY(cloud.busy());
+    cloud.signOut(); // Abort retry before its fresh inventory can be processed.
+    cloud.begin("sync@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("previous upload"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 7); // No upload without fresh review.
+}
+
 void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
 {
     const QTemporaryDir directory;
