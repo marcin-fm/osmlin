@@ -177,6 +177,23 @@ void MapViewTest::filtersGpxTrackPoints()
     QVERIFY(singletonGapDocument);
     QCOMPARE(TrackFilter::apply(*singletonGapDocument, slow).retainedPoints, 3);
 
+    // Android stores speed as float, including singleton segments; a value
+    // just above 1 in GPX rounds to exactly 1 before filtering.
+    const QByteArray precision = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><speed>1.00000001</speed></trkpt>
+        <trkpt lat="0" lon="0.001"><speed>1.00000001</speed></trkpt></trkseg>
+        <trkseg><trkpt lat="0" lon="0.002"><speed>1.00000001</speed></trkpt></trkseg></trk></gpx>)";
+    QTemporaryDir precisionDirectory;
+    Tracks precisionTracks(precisionDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(precisionDirectory, precisionTracks, precision));
+    const auto precisionDocument = precisionTracks.document(0);
+    QVERIFY(precisionDocument);
+    QVERIFY(TrackFilter::limits(*precisionDocument).speed);
+    QCOMPARE(TrackFilter::apply(*precisionDocument, slow).retainedPoints, 3);
+    TrackFilter::Options below;
+    below.speed = TrackFilter::Range{0, 0.99};
+    QCOMPARE(TrackFilter::apply(*precisionDocument, below).retainedPoints, 0);
+
     // Android initializes maxElevation to -100, so a track entirely at or
     // below that value does not enable its elevation filter.
     const QByteArray belowSea = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">

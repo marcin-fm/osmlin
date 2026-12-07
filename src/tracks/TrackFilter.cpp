@@ -27,7 +27,7 @@ class Analysis
 public:
     Sample sample(const Gpx::WptPt &point, const Gpx::WptPt *previous)
     {
-        double speed = point.speed;
+        double speed = static_cast<float>(point.speed);
         m_hasMeasuredSpeed |= speed > 0;
         double distance = 0;
         if (previous) {
@@ -40,7 +40,7 @@ public:
                 GeographicLib::Geodesic::WGS84().Inverse(previous->position.latitude,
                     previous->position.longitude, point.position.latitude, point.position.longitude, geodesicDistance);
                 if (std::isfinite(geodesicDistance))
-                    speed = geodesicDistance * 1000 / elapsed;
+                    speed = static_cast<float>(static_cast<float>(geodesicDistance) * 1000.0 / elapsed);
             }
         }
         return {distance, speed, point.elevation, point.horizontalDilutionOfPrecision};
@@ -171,7 +171,7 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
                 previous = point.operator->();
                 distance += segmentDistance;
                 const bool endpoint = (i == 0 || i == count - 1);
-                const double speed = count == 1 ? point->speed : analyzedSpeeds.at(analyzedIndex++);
+                const double speed = count == 1 ? static_cast<float>(point->speed) : analyzedSpeeds.at(analyzedIndex++);
                 if ((available.speed && !accepts(options.speed, speed))
                     || (available.altitude && !accepts(options.altitude, point->elevation))
                     || (available.hdop && options.maximumHdop
