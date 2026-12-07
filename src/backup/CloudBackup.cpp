@@ -1008,6 +1008,8 @@ bool CloudBackup::readFiles(const QJsonObject &body)
 void CloudBackup::setServiceError(int code, int status)
 {
     switch (code) {
+    case 4: m_error = tr("This account needs an OsmAnd Cloud subscription."); break;
+    case 6: m_error = tr("OsmAnd Cloud is temporarily unavailable. Please try again later."); break;
     case 101: m_error = tr("OsmAnd Cloud did not accept this email address."); break;
     case 102:
     case 110: m_error = tr("This account needs a valid OsmAnd Cloud subscription."); break;

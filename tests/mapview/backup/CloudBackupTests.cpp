@@ -152,6 +152,29 @@ QByteArray uploadedData(const CloudServer::Request &request, const QByteArray &f
 }
 }
 
+void MapViewTest::reportsCloudAccountServiceErrors()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"400 Bad Request", R"({"error":{"errorCode":4,"message":"No order id"}})"},
+        {"503 Unavailable", R"({"error":{"errorCode":6,"message":"Temporarily unavailable"}})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(cloud.error().contains("subscription"));
+    QVERIFY(cloud.state() != CloudBackup::SignedIn);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(cloud.error().contains("temporarily unavailable"));
+    QVERIFY(cloud.state() != CloudBackup::SignedIn);
+    QCOMPARE(server.requests.size(), 2);
+}
+
 void MapViewTest::signsInToCloudAndListsVersions()
 {
     const QTemporaryDir directory;
