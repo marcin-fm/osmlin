@@ -332,7 +332,14 @@ Kirigami.ScrollablePage {
                 QQC.Button {
                     objectName: "cloudCodeMissing"
                     text: qsTr("Didn't receive the code?")
-                    onClicked: page.codeHelpVisible = true
+                    onClicked: {
+                        if (page.backup.codeResendDue()) {
+                            page.codeHelpVisible = false
+                            page.backup.resend()
+                        } else {
+                            page.codeHelpVisible = true
+                        }
+                    }
                 }
                 QQC.Button {
                     text: qsTr("Change email")

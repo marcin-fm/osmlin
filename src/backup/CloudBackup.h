@@ -49,6 +49,7 @@ public:
     Q_INVOKABLE void begin(const QString &email, bool signIn);
     Q_INVOKABLE void verify(const QString &code);
     Q_INVOKABLE void resend();
+    Q_INVOKABLE bool codeResendDue() const;
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void signOut();
     void setLocalBackup(PlaceBackup &backup);
@@ -109,6 +110,7 @@ private:
     void nextSyncItem();
     void stopSync(const QString &message);
     QString syncKey() const;
+    QString codeSentKey() const;
     qint64 currentVersion(const QString &type, const QString &name) const;
 
     QSettings &m_settings;

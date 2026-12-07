@@ -153,6 +153,7 @@ private slots:
     void reportsCloudAccountServiceErrors();
     void retriesCloudDeviceRegistrationAfterOutage();
     void resendsCloudSignupCodeAsLogin();
+    void resendsExpiredCloudCodeWithTouch();
     void opensCloudInventoryWithTouch();
     void reviewsCloudConflictWithTouch();
     void reviewsCloudFavoriteChoiceWithTouch();
