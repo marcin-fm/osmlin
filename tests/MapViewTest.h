@@ -161,6 +161,7 @@ private slots:
     void mergesCloudNavigationHistoryConflict();
     void syncsCloudNavigationHistoryAfterRestart();
     void cloudNavigationSyncProcessRestart();
+    void togglesCloudNavigationCategoryWithTouch();
     void restoresCloudGpxVersions();
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();
