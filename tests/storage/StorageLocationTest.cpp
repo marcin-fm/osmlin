@@ -30,6 +30,7 @@ private slots:
     void migratedStorageReconnectsAcrossProcesses();
     void migratedMediaReconnectsAcrossProcesses();
     void retryRejectsWrongDeviceAfterReopen();
+    void pendingDestinationReconnectsAfterReopen();
     void reconnectWorker();
     void reportsStorageCapacity();
     void rejectsReplacedStorageRootsAfterReopen();
@@ -213,6 +214,37 @@ void StorageLocationTest::retryRejectsWrongDeviceAfterReopen()
     QFile migrated(selected + "/item");
     QVERIFY(migrated.open(QIODevice::ReadOnly));
     QCOMPARE(migrated.readAll(), QByteArray("original"));
+}
+
+void StorageLocationTest::pendingDestinationReconnectsAfterReopen()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.filePath("data/item"), "original");
+    const auto settingsFile = root.filePath("settings.ini");
+    {
+        QSettings settings(settingsFile, QSettings::IniFormat);
+        StorageLocation location(settings, root.filePath("data"));
+        QVERIFY(location.schedule(QUrl::fromLocalFile(root.filePath("destination")), false));
+    }
+    QVERIFY(QDir(root.path()).rename("destination", "disconnected"));
+    QSettings reopened(settingsFile, QSettings::IniFormat);
+    StorageLocation restored(reopened, root.filePath("data"));
+    QVERIFY(restored.pending());
+    QVERIFY(!restored.migrate());
+    QVERIFY(restored.pending());
+    QCOMPARE(restored.dataPath(), root.filePath("data"));
+    QVERIFY(!QFileInfo::exists(root.filePath("destination")));
+    QVERIFY(QFileInfo::exists(root.filePath("data/item")));
+    QVERIFY(QDir(root.path()).rename("disconnected", "destination"));
+    QVERIFY2(restored.migrate(), qPrintable(restored.error()));
+    QVERIFY(!restored.pending());
+    QFile migrated(restored.dataPath() + "/item");
+    QVERIFY(migrated.open(QIODevice::ReadOnly));
+    QCOMPARE(migrated.readAll(), QByteArray("original"));
+    QVERIFY(QFileInfo::exists(root.filePath("data/item")));
 }
 
 void StorageLocationTest::cancellationPreservesPending()
