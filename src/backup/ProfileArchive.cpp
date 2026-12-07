@@ -55,7 +55,9 @@ std::optional<QList<ProfileArchive::Profile>> ProfileArchive::read(const QString
             profileIds.insert(profile.id);
         // Android archives may carry only inline preferences. If a separate
         // file is supplied, use its values in preference to inline defaults.
-        const auto rawFile = entry.value("file").toString();
+        auto rawFile = entry.value("file").toString();
+        if (!entry.contains("file") && entry.value("name").isString())
+            rawFile = entry.value("name").toString() + QStringLiteral(".json");
         if (!rawFile.isEmpty()) {
             const auto file = entryPath(rawFile);
             if (file.isEmpty() || file == manifestName || pending.contains(file))

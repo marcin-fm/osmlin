@@ -197,6 +197,29 @@ void MapViewTest::rejectsInvalidProfileArchives()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     const auto original = profiles.profiles();
+    const QByteArray namedManifest = R"({"version":3,"items":[
+        {"type":"PROFILE","name":"profile_car","appMode":{"stringKey":"car"},
+         "prefs":{"default_speed_system":"METERS_PER_SECOND"}}]})";
+    QVERIFY(writeFile(path, archiveBytes({
+        {"items.json", namedManifest}, {"profile_car.json", R"({"default_speed_system":"MILES_PER_HOUR"})"}
+    })));
+    const auto named = ProfileArchive::read(path);
+    QVERIFY(named);
+    QCOMPARE(named->first().preferences.value("default_speed_system").toString(), QStringLiteral("MILES_PER_HOUR"));
+    QVERIFY(writeFile(path, archiveBytes({{"items.json", namedManifest}})));
+    QVERIFY(!ProfileArchive::read(path));
+    QVERIFY(writeFile(path, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"PROFILE","name":"../escape","appMode":{"stringKey":"car"}}]})"},
+        {"../escape.json", "{}"}
+    })));
+    QVERIFY(!ProfileArchive::read(path));
+    QVERIFY(writeFile(path, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"PROFILE","name":"missing","file":"actual.json","appMode":{"stringKey":"car"}}]})"},
+        {"actual.json", R"({"default_speed_system":"MILES_PER_HOUR"})"}
+    })));
+    const auto explicitFile = ProfileArchive::read(path);
+    QVERIFY(explicitFile);
+    QCOMPARE(explicitFile->first().preferences.value("default_speed_system").toString(), QStringLiteral("MILES_PER_HOUR"));
     QVERIFY(writeFile(path, archiveBytes({{"items.json", manifest}})));
     QVERIFY(!profiles.importProfiles(url).isEmpty());
     QVERIFY(writeFile(path, archiveBytes({{"items.json", manifest}, {"profile_car.json", "[]"}})));
