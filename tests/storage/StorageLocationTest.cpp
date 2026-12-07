@@ -277,12 +277,15 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     put(root.path() + "/data/item", QByteArray(8 * 1024 * 1024, 'x'));
     const auto settingsPath = root.path() + "/settings/storage.ini";
     QSettings settings(settingsPath, QSettings::IniFormat);
+    settings.setValue(QStringLiteral("travel/books"), QStringList{root.path() + "/data/old.obf"});
+    settings.sync();
     StorageLocation location(settings, root.path() + "/data");
     QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
     bool displaced = false;
     connect(&location, &StorageLocation::changed, &location, [&] {
         if (location.busy() && !displaced) {
             settings.setValue(QStringLiteral("unrelated/newDuringCopy"), QStringLiteral("retained"));
+            settings.setValue(QStringLiteral("travel/books"), QStringList{root.path() + "/data/new.obf"});
             displaced = QDir(root.path()).rename("settings", "settings-saved");
             if (displaced)
                 QVERIFY(QFile::link(QStringLiteral("/sys"), root.path() + "/settings"));
@@ -294,6 +297,8 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     QCOMPARE(location.dataPath(), root.path() + "/data");
     QVERIFY(location.pending());
     QCOMPARE(settings.value(QStringLiteral("unrelated/newDuringCopy")).toString(), QStringLiteral("retained"));
+    QCOMPARE(settings.value(QStringLiteral("travel/books")).toStringList(),
+             QStringList{root.path() + "/data/new.obf"});
     QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
     QVERIFY(QFile::exists(root.path() + "/data/item"));
     QVERIFY(QFile::remove(root.path() + "/settings"));

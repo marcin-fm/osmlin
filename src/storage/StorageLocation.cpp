@@ -7,7 +7,6 @@
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QLocale>
-#include <QSet>
 #include <QStorageInfo>
 #include <QUuid>
 #include <QtConcurrentRun>
@@ -296,13 +295,21 @@ bool StorageLocation::migrate()
     // process use a destination that was never durably selected.
     // QSettings sync is the commit point. Originals and incomplete copies are
     // intentionally retained, including across a crash before this point.
-    QSet<QString> changedKeys;
-    const auto setMigrationValue = [this, &changedKeys](const QString &key, const QVariant &value) {
-        changedKeys.insert(key);
+    QMap<QString, QVariant> restoreValues;
+    const auto rememberMigrationValue = [this, &oldValues, &restoreValues](const QString &key) {
+        if (restoreValues.contains(key))
+            return;
+        // A copy-time edit should survive a failed commit. If QSettings lost
+        // its cache after the backing directory disappeared, use the snapshot
+        // taken before copying rather than forgetting the original value.
+        restoreValues.insert(key, m_settings.contains(key) ? m_settings.value(key) : oldValues.value(key));
+    };
+    const auto setMigrationValue = [this, &rememberMigrationValue](const QString &key, const QVariant &value) {
+        rememberMigrationValue(key);
         m_settings.setValue(key, value);
     };
-    const auto removeMigrationValue = [this, &changedKeys](const QString &key) {
-        changedKeys.insert(key);
+    const auto removeMigrationValue = [this, &rememberMigrationValue](const QString &key) {
+        rememberMigrationValue(key);
         m_settings.remove(key);
     };
     setMigrationValue(media ? mediaKey : dataKey, target);
@@ -366,11 +373,11 @@ bool StorageLocation::migrate()
     removeMigrationValue(QStringLiteral("storage/pendingDevice"));
     m_settings.sync();
     if (m_settings.status() != QSettings::NoError) {
-        for (const auto &key : changedKeys) {
-            if (oldValues.contains(key))
-                m_settings.setValue(key, oldValues.value(key));
+        for (auto it = restoreValues.cbegin(); it != restoreValues.cend(); ++it) {
+            if (it.value().isValid())
+                m_settings.setValue(it.key(), it.value());
             else
-                m_settings.remove(key);
+                m_settings.remove(it.key());
         }
         m_busy = false;
         setError(tr("Could not save the new location. Original files were retained."));
