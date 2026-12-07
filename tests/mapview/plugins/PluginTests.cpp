@@ -2074,6 +2074,7 @@ void MapViewTest::marksPluginDeletedMapsDeprecated()
     QTRY_VERIFY(!downloads.itemDetails(gone).isEmpty());
     QVERIFY(downloads.itemDetails(gone).value(QStringLiteral("deprecated")).toBool());
     downloads.setCatalogType(int(MapCatalog::Type::Standard));
+    downloads.enterRegion(QStringLiteral("plugin:example.deleted/region"));
     QCOMPARE(downloads.rowCount(), 0);
     downloads.download(gone);
     QVERIFY(downloads.activity().isEmpty());
