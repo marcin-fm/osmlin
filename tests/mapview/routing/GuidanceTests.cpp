@@ -1259,6 +1259,37 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
 void MapViewTest::speaksNamedRouteTurns()
 {
     {
+        RoutePlanner emptyInstruction;
+        emptyInstruction.m_route.steps = {{{0.001, 0}, QString(), 0, 1, QStringLiteral("TL")}};
+        auto &step = emptyInstruction.m_route.steps[0];
+        auto progress = RouteProgress::Update{};
+        progress.spokenStep = 0;
+        progress.spokenDistance = 1;
+        QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 1.0);
+        QSignalSpy speech(&emptyInstruction, &RoutePlanner::speak);
+        emptyInstruction.setSpeakStreetNames(true);
+        emptyInstruction.setSpeakExitNumbers(false);
+        step.streetName = QStringLiteral("Main Street");
+        emptyInstruction.announce(progress, fix);
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("Main Street")));
+        emptyInstruction.m_announcements.reset();
+        emptyInstruction.setSpeakStreetNames(false);
+        emptyInstruction.announce(progress, fix);
+        QVERIFY(speech.isEmpty());
+        emptyInstruction.m_announcements.reset();
+        emptyInstruction.setSpeakExitNumbers(true);
+        step.exitRef = QStringLiteral("24A");
+        emptyInstruction.announce(progress, fix);
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24A")));
+        emptyInstruction.m_announcements.reset();
+        emptyInstruction.setSpeakExitNumbers(false);
+        emptyInstruction.announce(progress, fix);
+        QVERIFY(speech.isEmpty());
+    }
+    {
         RoutePlanner repeatPlanner;
         const auto provider = QStringLiteral("recorded:en_0.voice.zip");
         repeatPlanner.setAvailableVoiceEngines({provider});

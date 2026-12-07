@@ -2875,12 +2875,8 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     }
     return message;
     };
-    const bool hasMessage = prompt != RouteAnnouncements::Now
-        || (step && ((following && following->turn != QStringLiteral("C")
-                      && following->turn != QStringLiteral("TRU") && !following->instruction.isEmpty())
-                     || followingIntermediate || (step->turn != QStringLiteral("C")
-                                                  && !step->instruction.isEmpty())));
-    if (hasMessage) {
+    const auto text = render(QLocale().name());
+    if (!text.isEmpty()) {
         const QHash<QString, QString> turns{{QStringLiteral("TL"), QStringLiteral("left")},
             {QStringLiteral("TR"), QStringLiteral("right")}, {QStringLiteral("TSLL"), QStringLiteral("left_sl")},
             {QStringLiteral("TSLR"), QStringLiteral("right_sl")}, {QStringLiteral("TSHL"), QStringLiteral("left_sh")},
@@ -2981,7 +2977,6 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
             commands << command(QStringLiteral("and_arrive_intermediate"), {QString()});
         const auto previousRenderer = std::move(m_maneuverRenderer);
         m_maneuverRenderer = render;
-        const auto text = render(QLocale().name());
         if (voiceProvider().startsWith(QLatin1String("recorded:")) && !commands.isEmpty())
             emit speakCommands(text, commands);
         else
