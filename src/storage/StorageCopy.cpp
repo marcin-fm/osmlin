@@ -69,6 +69,8 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     }
     qint64 copied = 0;
     for (const auto &entry : files) {
+        if (shouldContinue && !shouldContinue())
+            return {false, true, {}};
         QFile input(root.filePath(entry.relative));
         QSaveFile output(QDir(to).filePath(entry.relative));
         output.setDirectWriteFallback(false);
@@ -76,6 +78,8 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
             return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
         qint64 fileBytes = 0;
         while (!input.atEnd()) {
+            if (shouldContinue && !shouldContinue())
+                return {false, true, {}};
             const auto buffer = input.read(1024 * 1024);
             if (buffer.isEmpty() || output.write(buffer) != buffer.size())
                 return {false, false, QStringLiteral("Error copying file: %1").arg(entry.relative)};
@@ -84,6 +88,8 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
             if (progress && !progress(copied, total, entry.relative))
                 return {false, true, {}};
         }
+        if (shouldContinue && !shouldContinue())
+            return {false, true, {}};
         if (input.error() != QFileDevice::NoError || fileBytes != entry.size || !output.commit())
             return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
     }

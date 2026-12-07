@@ -16,6 +16,7 @@ private slots:
     void rejectsSymlinks();
     void rejectsInsufficientSpace();
     void cancelsDuringPreflight();
+    void cancelsDuringCopyWithoutProgress();
 };
 
 static void writeFile(const QString &path, const QByteArray &contents)
@@ -118,6 +119,22 @@ void StorageCopyTest::cancelsDuringPreflight()
                                          {}, [] { return false; });
     QVERIFY(result.cancelled);
     QVERIFY(QFile::exists(root.path() + "/from/map"));
+    QVERIFY(!QFile::exists(root.path() + "/to/map"));
+}
+
+void StorageCopyTest::cancelsDuringCopyWithoutProgress()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    const auto source = root.path() + "/from/map";
+    writeFile(source, QByteArray(3 * 1024 * 1024, 'x'));
+    int checks = 0;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+                                         {}, [&] { return ++checks < 4; });
+    QVERIFY(result.cancelled);
+    QVERIFY(!result.success);
+    QCOMPARE(QFileInfo(source).size(), 3 * 1024 * 1024);
     QVERIFY(!QFile::exists(root.path() + "/to/map"));
 }
 
