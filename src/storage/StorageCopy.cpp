@@ -114,6 +114,9 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
                                O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
     if (sourceRoot.get() < 0)
         return {false, false, QStringLiteral("The source directory is unavailable.")};
+    struct stat sourceRootBefore {};
+    if (::fstat(sourceRoot.get(), &sourceRootBefore) != 0)
+        return {false, false, QStringLiteral("The source directory is unavailable.")};
     ScopedFd destinationRoot(::open(QFile::encodeName(to).constData(),
                                     O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
     if (destinationRoot.get() < 0)
@@ -246,7 +249,11 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     if (currentSourceRoot.get() < 0 || ::fstat(sourceRoot.get(), &originalSourceRoot) != 0
         || ::fstat(currentSourceRoot.get(), &finalSourceRoot) != 0
         || originalSourceRoot.st_dev != finalSourceRoot.st_dev
-        || originalSourceRoot.st_ino != finalSourceRoot.st_ino)
+        || originalSourceRoot.st_ino != finalSourceRoot.st_ino
+        || sourceRootBefore.st_mtim.tv_sec != originalSourceRoot.st_mtim.tv_sec
+        || sourceRootBefore.st_mtim.tv_nsec != originalSourceRoot.st_mtim.tv_nsec
+        || sourceRootBefore.st_ctim.tv_sec != originalSourceRoot.st_ctim.tv_sec
+        || sourceRootBefore.st_ctim.tv_nsec != originalSourceRoot.st_ctim.tv_nsec)
         return {false, false, QStringLiteral("Source directory changed during copy.")};
     // Detect a selected root that was replaced or moved during the copy.
     // This is a best-effort check, not an atomic guarantee against a rename

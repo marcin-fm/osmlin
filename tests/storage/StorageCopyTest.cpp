@@ -18,6 +18,7 @@ private slots:
     void rejectsDestinationParentSwapDuringCopy();
     void rejectsMovedDestinationRoot();
     void rejectsMovedSourceRoot();
+    void rejectsLateSourceRootEntry();
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
     void rejectsLateSourceSymlink();
@@ -35,6 +36,29 @@ static void writeFile(const QString &path, const QByteArray &contents)
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
     QCOMPARE(file.write(contents), qint64(contents.size()));
+}
+
+void StorageCopyTest::rejectsLateSourceRootEntry()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    writeFile(root.path() + "/from/map", "contents");
+    bool added = false;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64 copied, qint64, const QString &) {
+            if (!copied && !added) {
+                QFile late(root.path() + "/from/late");
+                added = late.open(QIODevice::WriteOnly) && late.write("late") == 4 && late.flush();
+            }
+            return true;
+        });
+    QVERIFY(added);
+    QVERIFY(!result.success);
+    QVERIFY(!result.cancelled);
+    QVERIFY(QFile::exists(root.path() + "/from/map"));
+    QVERIFY(QFile::exists(root.path() + "/from/late"));
+    QCOMPARE(result.error, QStringLiteral("Source directory changed during copy."));
 }
 
 void StorageCopyTest::rejectsMovedSourceRoot()
