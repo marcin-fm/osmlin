@@ -20,6 +20,38 @@ using namespace MapViewTestSupport;
 
 void MapViewTest::editsMeasuredRoute()
 {
+    MeasureRoute branched;
+    QVERIFY(branched.append({20, 50}));
+    QVERIFY(branched.append({21, 50}));
+    QVERIFY(branched.append({22, 50}));
+    branched.markSaved();
+    QVERIFY(!branched.modified());
+    QVERIFY(branched.undo());
+    QVERIFY(branched.undo());
+    QVERIFY(branched.modified());
+    QVERIFY(branched.redo());
+    QVERIFY(branched.modified());
+    QVERIFY(branched.redo());
+    QVERIFY(!branched.modified());
+    QVERIFY(branched.undo());
+    QVERIFY(branched.undo());
+    QVERIFY(branched.append({23, 50}));
+    QVERIFY(branched.append({24, 50}));
+    QVERIFY(branched.modified());
+    QVERIFY(!branched.canRedo());
+    QVERIFY(branched.undo());
+    QVERIFY(branched.undo());
+    QVERIFY(branched.modified());
+    QVERIFY(branched.redo());
+    QVERIFY(branched.redo());
+    QVERIFY(branched.modified());
+    branched.markSaved();
+    QVERIFY(!branched.modified());
+    QVERIFY(branched.undo());
+    QVERIFY(branched.modified());
+    QVERIFY(branched.redo());
+    QVERIFY(!branched.modified());
+
     MeasureRoute route;
     const QPointF a(24, 57);
     const QPointF b(25, 57);
