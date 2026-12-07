@@ -6,6 +6,9 @@
 #include <QVariantList>
 #include <QtQmlIntegration>
 #include <atomic>
+#ifdef OSMLIN_STORAGE_TEST_BARRIER
+#include <functional>
+#endif
 
 class StorageLocation : public QObject {
     Q_OBJECT
@@ -40,6 +43,9 @@ public:
     Q_INVOKABLE bool available() const;
     Q_INVOKABLE bool retryAvailable();
     void setError(QString error);
+#ifdef OSMLIN_STORAGE_TEST_BARRIER
+    void setBeforeCommitForTest(std::function<void(const QString &)> barrier) { m_beforeCommitForTest = std::move(barrier); }
+#endif
 signals:
     void changed();
 private:
@@ -51,4 +57,7 @@ private:
     bool m_busy = false;
     std::atomic_bool m_cancel{false};
     quint64 m_copyGeneration = 0;
+#ifdef OSMLIN_STORAGE_TEST_BARRIER
+    std::function<void(const QString &)> m_beforeCommitForTest;
+#endif
 };

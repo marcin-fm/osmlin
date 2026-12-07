@@ -475,6 +475,7 @@ if(BUILD_TESTING)
     add_executable(osmlin-storage-location-test tests/storage/StorageLocationTest.cpp
         src/storage/StorageLocation.cpp src/storage/StorageLocation.h src/storage/StorageCopy.cpp)
     target_include_directories(osmlin-storage-location-test PRIVATE src)
+    target_compile_definitions(osmlin-storage-location-test PRIVATE OSMLIN_STORAGE_TEST_BARRIER)
     target_link_libraries(osmlin-storage-location-test PRIVATE Qt6::Core Qt6::Concurrent Qt6::Qml Qt6::Test)
     add_test(NAME storage-location COMMAND osmlin-storage-location-test)
     add_executable(osmlin-storage-migration-ui-test tests/storage/StorageMigrationUiTest.cpp

@@ -293,6 +293,10 @@ bool StorageLocation::migrate()
             : result.error.isEmpty() ? tr("The selected storage became unavailable.") : result.error);
         return false;
     }
+#ifdef OSMLIN_STORAGE_TEST_BARRIER
+    if (m_beforeCommitForTest)
+        m_beforeCommitForTest(target);
+#endif
     if (m_cancel.load()) {
         m_busy = false;
         setError(tr("Migration cancelled. Original files were retained."));

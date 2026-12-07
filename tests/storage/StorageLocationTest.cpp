@@ -14,6 +14,9 @@ private slots:
     void migrateAndReopen();
     void mediaAndMountFailure();
     void cancellationPreservesPending();
+    void cancellationAtCommitPreservesFiles();
+    void deathAtCommitCanRetry();
+    void commitBarrierWorker();
     void interruptedCopyCanRetryAfterReopen();
     void separateMediaSurvivesDataMove();
     void rejectsUnavailableAndReentrantChanges();
@@ -190,6 +193,105 @@ void StorageLocationTest::cancellationPreservesPending()
     QVERIFY(!location.pending());
     QSettings reopened(root.path() + "/settings.ini", QSettings::IniFormat);
     QVERIFY(!StorageLocation(reopened, root.path() + "/data").pending());
+}
+
+void StorageLocationTest::cancellationAtCommitPreservesFiles()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.filePath("data/item"), "source contents");
+    const auto settingsFile = root.filePath("settings.ini");
+    QString abandoned;
+    {
+        QSettings settings(settingsFile, QSettings::IniFormat);
+        StorageLocation location(settings, root.filePath("data"));
+        QVERIFY(location.schedule(QUrl::fromLocalFile(root.filePath("destination")), false));
+        location.setBeforeCommitForTest([&](const QString &target) {
+            abandoned = target;
+            location.cancelCopy();
+        });
+        QVERIFY(!location.migrate());
+        QVERIFY(!abandoned.isEmpty());
+        QVERIFY(location.pending());
+        QCOMPARE(location.dataPath(), root.filePath("data"));
+    }
+    QFile copy(abandoned + "/item");
+    QVERIFY(copy.open(QIODevice::ReadOnly));
+    QCOMPARE(copy.readAll(), QByteArray("source contents"));
+    QSettings settings(settingsFile, QSettings::IniFormat);
+    StorageLocation reopened(settings, root.filePath("data"));
+    QVERIFY(reopened.pending());
+    QCOMPARE(reopened.dataPath(), root.filePath("data"));
+    QVERIFY2(reopened.migrate(), qPrintable(reopened.error()));
+    QFile original(root.filePath("data/item"));
+    QFile retried(reopened.dataPath() + "/item");
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QVERIFY(retried.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), QByteArray("source contents"));
+    QCOMPARE(retried.readAll(), QByteArray("source contents"));
+    QVERIFY(QFile::exists(abandoned + "/item"));
+}
+
+void StorageLocationTest::commitBarrierWorker()
+{
+    const QString root = qEnvironmentVariable("OSMLIN_STORAGE_COMMIT_ROOT");
+    if (root.isEmpty())
+        return;
+    QSettings settings(root + "/settings.ini", QSettings::IniFormat);
+    StorageLocation location(settings, root + "/data");
+    location.setBeforeCommitForTest([](const QString &target) {
+        fprintf(stdout, "COMMIT_BARRIER %s\n", qPrintable(target));
+        fflush(stdout);
+        QThread::sleep(60);
+    });
+    location.migrate();
+}
+
+void StorageLocationTest::deathAtCommitCanRetry()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.filePath("data/item"), "source contents");
+    {
+        QSettings settings(root.filePath("settings.ini"), QSettings::IniFormat);
+        StorageLocation location(settings, root.filePath("data"));
+        QVERIFY(location.schedule(QUrl::fromLocalFile(root.filePath("destination")), false));
+    }
+    QProcess process;
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("OSMLIN_STORAGE_COMMIT_ROOT"), root.path());
+    process.setProcessEnvironment(env);
+    process.start(QCoreApplication::applicationFilePath(), {QStringLiteral("commitBarrierWorker")});
+    QVERIFY(process.waitForStarted());
+    QByteArray output;
+    while (!output.contains("COMMIT_BARRIER ") && process.waitForReadyRead(10000))
+        output += process.readAllStandardOutput();
+    const auto start = output.indexOf("COMMIT_BARRIER ");
+    QVERIFY2(start >= 0, output.constData());
+    const auto line = output.mid(start).split('\n').first();
+    const QString abandoned = QString::fromLocal8Bit(line.mid(int(sizeof("COMMIT_BARRIER ") - 1)));
+    QVERIFY(abandoned.startsWith(root.filePath("destination") + "/"));
+    QFile copy(abandoned + "/item");
+    QVERIFY(copy.open(QIODevice::ReadOnly));
+    QCOMPARE(copy.readAll(), QByteArray("source contents"));
+    process.kill();
+    QVERIFY(process.waitForFinished());
+    QSettings settings(root.filePath("settings.ini"), QSettings::IniFormat);
+    StorageLocation reopened(settings, root.filePath("data"));
+    QVERIFY(reopened.pending());
+    QCOMPARE(reopened.dataPath(), root.filePath("data"));
+    QVERIFY2(reopened.migrate(), qPrintable(reopened.error()));
+    QFile original(root.filePath("data/item"));
+    QFile retried(reopened.dataPath() + "/item");
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QVERIFY(retried.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), QByteArray("source contents"));
+    QCOMPARE(retried.readAll(), QByteArray("source contents"));
+    QVERIFY(QFile::exists(abandoned + "/item"));
 }
 
 void StorageLocationTest::interruptedCopyCanRetryAfterReopen()
