@@ -29,10 +29,10 @@ const QByteArray fixture = R"(<gpx version="1.1" xmlns="http://www.topografix.co
         <trkpt lat="1" lon="1.001"><ele>4</ele><hdop>2</hdop></trkpt>
     </trkseg></trk></gpx>)";
 
-bool importFixture(const QTemporaryDir &directory, Tracks &tracks)
+bool importFixture(const QTemporaryDir &directory, Tracks &tracks, const QByteArray &data = fixture)
 {
     QFile source(directory.filePath(QStringLiteral("morning.gpx")));
-    if (!source.open(QIODevice::WriteOnly) || source.write(fixture) != fixture.size())
+    if (!source.open(QIODevice::WriteOnly) || source.write(data) != data.size())
         return false;
     source.close();
     return tracks.importGpx(QUrl::fromLocalFile(source.fileName()));
@@ -53,6 +53,34 @@ void MapViewTest::filtersGpxTrackPoints()
     QCOMPARE(limits.altitude->minimum, -5);
     QCOMPARE(limits.altitude->maximum, 50);
     QCOMPARE(limits.hdop->maximum, 9);
+    QCOMPARE(limits.hdop->minimum, 1);
+    // Load separate documents because the imported GPX points are immutable.
+    // Android floors the minimum and ceils the maximum of positive samples.
+    const auto checkHdop = [](QByteArray data, double minimum, double maximum, bool expected) {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Tracks imported(dir.filePath(QStringLiteral("tracks")));
+        QVERIFY(importFixture(dir, imported, data));
+        const auto document = imported.document(0);
+        QVERIFY(document);
+        const auto range = TrackFilter::limits(*document).hdop;
+        QCOMPARE(bool(range), expected);
+        if (range) {
+            QCOMPARE(range->minimum, minimum);
+            QCOMPARE(range->maximum, maximum);
+        }
+    };
+    QByteArray fractional = fixture;
+    fractional.replace("<hdop>1</hdop>", "<hdop>1.4</hdop>");
+    fractional.replace("<hdop>2</hdop>", "<hdop>1.4</hdop>");
+    fractional.replace("<hdop>9</hdop>", "<hdop>1.4</hdop>");
+    checkHdop(fractional, 1, 2, true);
+    QByteArray belowOne = fractional;
+    belowOne.replace("<hdop>1.4</hdop>", "<hdop>0.4</hdop>");
+    checkHdop(belowOne, 0, 1, true);
+    QByteArray noHdop = fractional;
+    noHdop.replace("<hdop>1.4</hdop>", "<hdop>0</hdop>");
+    checkHdop(noHdop, 0, 0, false);
     QCOMPARE(TrackFilter::apply(*source, {}).retainedPoints, 6);
 
     TrackFilter::Options smoothing;
@@ -156,6 +184,14 @@ void MapViewTest::filtersTrackWithTouch()
     QTRY_VERIFY(dialog->property("opened").toBool());
     auto *slider = item("gpsFilterSmoothing");
     QVERIFY(slider && slider->isVisible());
+    auto *hdopToggle = item("gpsFilterEnable-hdop");
+    QVERIFY(hdopToggle && hdopToggle->isVisible());
+    tap(sceneCenter(hdopToggle));
+    auto *availableRange = item("gpsFilterAvailableRange-hdop");
+    QTRY_VERIFY(availableRange && availableRange->isVisible());
+    QCOMPARE(availableRange->property("text").toString(),
+             QStringLiteral("Available range: 1.00 to 9.00"));
+    tap(sceneCenter(hdopToggle));
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());
     auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());

@@ -127,6 +127,14 @@ QQC.Dialog {
                         text: row.modelData.label
                         onToggled: previewTimer.restart()
                     }
+                    QQC.Label {
+                        objectName: "gpsFilterAvailableRange-" + row.modelData.key
+                        Layout.fillWidth: true
+                        visible: row.singleValue && row.enabledFilter && row.ranges !== undefined
+                        text: visible ? qsTr("Available range: %1 to %2")
+                            .arg(Number(row.ranges[0]).toLocaleString(Qt.locale(), "f", 2))
+                            .arg(Number(row.ranges[1]).toLocaleString(Qt.locale(), "f", 2)) : ""
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         visible: row.enabledFilter
