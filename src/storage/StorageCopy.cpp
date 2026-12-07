@@ -238,6 +238,16 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     }
     if (shouldContinue && !shouldContinue())
         return {false, true, {}};
+    // The pinned descriptor remains usable even if its path was replaced.
+    // Refuse to report success for a copy from a detached source root.
+    ScopedFd currentSourceRoot(::open(QFile::encodeName(from).constData(),
+                                      O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    struct stat originalSourceRoot {}, finalSourceRoot {};
+    if (currentSourceRoot.get() < 0 || ::fstat(sourceRoot.get(), &originalSourceRoot) != 0
+        || ::fstat(currentSourceRoot.get(), &finalSourceRoot) != 0
+        || originalSourceRoot.st_dev != finalSourceRoot.st_dev
+        || originalSourceRoot.st_ino != finalSourceRoot.st_ino)
+        return {false, false, QStringLiteral("Source directory changed during copy.")};
     // Detect a selected root that was replaced or moved during the copy.
     // This is a best-effort check, not an atomic guarantee against a rename
     // immediately after the check.
