@@ -311,6 +311,7 @@ target_compile_definitions(osmlin-shared-objects PRIVATE
 
 qt_add_executable(osmlin
     src/main.cpp
+    src/desktop/PhonePalette.h
     src/desktop/LaunchFile.h
     src/desktop/BackgroundNotifications.cpp src/desktop/BackgroundNotifications.h
     ${osmlin_shared_headers}
@@ -501,6 +502,11 @@ if(BUILD_TESTING)
     target_include_directories(osmlin-background-notifications-test PRIVATE src)
     target_link_libraries(osmlin-background-notifications-test PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
     add_test(NAME background-notifications COMMAND dbus-run-session -- $<TARGET_FILE:osmlin-background-notifications-test>)
+    add_executable(osmlin-phone-palette-test tests/desktop/PhonePaletteTest.cpp src/desktop/PhonePalette.h)
+    target_include_directories(osmlin-phone-palette-test PRIVATE src)
+    target_link_libraries(osmlin-phone-palette-test PRIVATE Qt6::Gui Qt6::DBus Qt6::Test)
+    add_test(NAME phone-palette COMMAND osmlin-phone-palette-test)
+    set_tests_properties(phone-palette PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(osmlin-ais-test tests/marine/AisDecoderTest.cpp src/marine/AisDecoder.cpp)
     target_include_directories(osmlin-ais-test PRIVATE src)
     target_link_libraries(osmlin-ais-test PRIVATE Qt6::Test)

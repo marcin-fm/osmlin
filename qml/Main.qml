@@ -5354,6 +5354,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             }
         }
 
+        Rectangle {
+            objectName: "emptyMapBackground"
+            anchors.fill: parent
+            visible: !map.mapAvailable
+            color: Kirigami.Theme.backgroundColor
+        }
+
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
