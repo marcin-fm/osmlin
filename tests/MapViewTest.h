@@ -151,6 +151,7 @@ private slots:
     void signsInToCloudAndListsVersions();
     void reportsCloudAccountServiceErrors();
     void retriesCloudDeviceRegistrationAfterOutage();
+    void resendsCloudSignupCodeAsLogin();
     void opensCloudInventoryWithTouch();
     void reviewsCloudConflictWithTouch();
     void reviewsCloudFavoriteChoiceWithTouch();

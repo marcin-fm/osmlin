@@ -202,6 +202,41 @@ void MapViewTest::retriesCloudDeviceRegistrationAfterOutage()
     QCOMPARE(server.requests.size(), 4);
 }
 
+void MapViewTest::resendsCloudSignupCodeAsLogin()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"400 Bad Request", R"({"error":{"errorCode":103}})"},
+        {"200 OK", R"({"status":"ok"})"},
+        {"503 Unavailable", "{}"},
+        {"200 OK", R"({"status":"ok"})"},
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.begin("test@example.org", false);
+    QTRY_COMPARE(cloud.state(), CloudBackup::CodeRequired);
+    QCOMPARE(server.requests.at(1).fields.queryItemValue("login"), QStringLiteral("false"));
+    cloud.resend();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(cloud.state(), CloudBackup::CodeRequired);
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(server.requests.at(2).fields.queryItemValue("login"), QStringLiteral("true"));
+    cloud.resend();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(cloud.state(), CloudBackup::CodeRequired);
+    QVERIFY(cloud.error().isEmpty());
+    QCOMPARE(server.requests.at(3).fields.queryItemValue("login"), QStringLiteral("true"));
+    cloud.verify("123456");
+    QTRY_COMPARE(cloud.state(), CloudBackup::SignedIn);
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 6);
+}
+
 void MapViewTest::signsInToCloudAndListsVersions()
 {
     const QTemporaryDir directory;

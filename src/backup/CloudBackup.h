@@ -92,7 +92,7 @@ private:
     };
 
     void registerDevice(const QString &code, Operation operation);
-    void requestCode();
+    void requestCode(bool login);
     void listFiles(Operation operation);
     void send(Operation operation, const QString &path, const Form &fields, const QByteArray &gzip = {});
     void sendDownload(Operation operation, const QString &name, const QString &type, qint64 updated);

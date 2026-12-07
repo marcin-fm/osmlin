@@ -366,7 +366,7 @@ void CloudBackup::verify(const QString &code)
 void CloudBackup::resend()
 {
     if (!busy() && m_state == CodeRequired)
-        requestCode();
+        requestCode(true);
 }
 
 void CloudBackup::refresh()
@@ -611,10 +611,10 @@ void CloudBackup::registerDevice(const QString &code, Operation operation)
           {"lang", QLocale().name().section(u'_', 0, 0)}});
 }
 
-void CloudBackup::requestCode()
+void CloudBackup::requestCode(bool login)
 {
     send(RequestCode, QStringLiteral("user-register"), {{"email", m_email}, {"deviceid", m_nativeDevice},
-         {"login", m_signIn ? QStringLiteral("true") : QStringLiteral("false")},
+         {"login", login ? QStringLiteral("true") : QStringLiteral("false")},
          {"lang", QLocale().name().section(u'_', 0, 0)}});
 }
 
@@ -809,7 +809,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         return;
     }
     if (operation == Probe && code == (m_signIn ? 104 : 103)) {
-        requestCode();
+        requestCode(m_signIn);
         return;
     }
 
