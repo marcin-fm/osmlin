@@ -126,6 +126,10 @@ QQC.Pane {
                     objectName: "routeProfile-" + modelData.id
                     width: ListView.view.width
                     text: modelData.name
+                    highlighted: modelData.id === panel.planner.profile
+                    Accessible.name: modelData.name
+                    Accessible.checkable: true
+                    Accessible.checked: highlighted
                 }
                 textRole: "name"
                 valueRole: "id"

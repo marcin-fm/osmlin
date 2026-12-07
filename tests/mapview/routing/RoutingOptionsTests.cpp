@@ -635,14 +635,22 @@ void MapViewTest::changesRoutingProfileWithTouch()
     saveScreenshot(window, QStringLiteral("phone-route-profile-popup.png"));
     auto *choices = popup->property("contentItem").value<QQuickItem *>();
     QVERIFY(choices);
+    auto *truckChoice = sceneItem(choices, QStringLiteral("routeProfile-truck"));
+    QVERIFY(truckChoice);
+    QVERIFY(truckChoice->property("highlighted").toBool());
     const auto motorcycle = [choices] {
         return sceneItem(choices, QStringLiteral("routeProfile-motorcycle"));
     };
     QTRY_VERIFY(motorcycle() && motorcycle()->isVisible());
+    QVERIFY(!motorcycle()->property("highlighted").toBool());
     QVERIFY(!window->grabWindow().isNull());
     touchAt(sceneCenter(motorcycle()));
     QTRY_COMPARE(planner->profile(), QStringLiteral("motorcycle"));
     QVERIFY(planner->fastProfile());
+    touchAt(sceneCenter(selector));
+    QTRY_VERIFY(popup->property("visible").toBool());
+    QTRY_VERIFY(motorcycle() && motorcycle()->property("highlighted").toBool());
+    saveScreenshot(window, QStringLiteral("phone-route-profile-selected.png"));
 }
 
 void MapViewTest::appliesRoutingOptions_data()
