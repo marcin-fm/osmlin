@@ -12,6 +12,7 @@ class StorageCopyTest : public QObject {
 private slots:
     void copiesWithoutRemovingOriginal();
     void rejectsConflictAndOverlap();
+    void rejectsLateDestinationConflict();
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
     void rejectsInsufficientSpace();
@@ -80,6 +81,40 @@ void StorageCopyTest::cancellationRetainsOriginal()
     QVERIFY(!result.success);
     QCOMPARE(QFileInfo(root.path() + "/from/map").size(), 2 * 1024 * 1024);
     QVERIFY(!QFile::exists(root.path() + "/to/map"));
+}
+
+void StorageCopyTest::rejectsLateDestinationConflict()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    const QString source = root.path() + "/from/map";
+    const QString target = root.path() + "/to/map";
+    writeFile(source, "source");
+    bool created = false;
+    bool writeSucceeded = false;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64 copied, qint64, const QString &) {
+            if (copied && !created) {
+                created = true;
+                QFile file(target);
+                writeSucceeded = file.open(QIODevice::WriteOnly | QIODevice::NewOnly)
+                    && file.write("other") == 5 && file.flush();
+            }
+            return true;
+        });
+    QVERIFY(created);
+    QVERIFY(writeSucceeded);
+    QVERIFY(!result.success);
+    QVERIFY(!result.cancelled);
+    QVERIFY(result.error.contains(QStringLiteral("Destination already contains")));
+    QFile destination(target);
+    QVERIFY(destination.open(QIODevice::ReadOnly));
+    QCOMPARE(destination.readAll(), QByteArray("other"));
+    QFile original(source);
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), QByteArray("source"));
+    QCOMPARE(QDir(root.path() + "/to").entryList(QDir::Files | QDir::Hidden), QStringList({"map"}));
 }
 
 void StorageCopyTest::rejectsSymlinks()

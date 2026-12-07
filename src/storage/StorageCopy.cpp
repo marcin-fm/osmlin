@@ -4,10 +4,15 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QStorageInfo>
+#include <QTemporaryFile>
 
+#include <cerrno>
+#include <fcntl.h>
 #include <limits>
+#include <linux/fs.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 StorageCopy::Result StorageCopy::copy(const QString &source, const QString &destination, Progress progress,
                                       std::function<bool()> shouldContinue)
@@ -75,9 +80,9 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
         QFile input(root.filePath(entry.relative));
-        QSaveFile output(QDir(to).filePath(entry.relative));
-        output.setDirectWriteFallback(false);
-        if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly))
+        const QString target = QDir(to).filePath(entry.relative);
+        QTemporaryFile output(target + QStringLiteral(".XXXXXX"));
+        if (!input.open(QIODevice::ReadOnly) || !output.open())
             return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
         qint64 fileBytes = 0;
         while (!input.atEnd()) {
@@ -93,8 +98,22 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         }
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
-        if (input.error() != QFileDevice::NoError || fileBytes != entry.size || !output.commit())
+        if (input.error() != QFileDevice::NoError || fileBytes != entry.size || !output.flush())
             return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
+        output.close();
+        if (output.error() != QFileDevice::NoError)
+            return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
+        const QByteArray temporaryName = QFile::encodeName(output.fileName());
+        const QByteArray targetName = QFile::encodeName(target);
+        // A preflight existence check cannot protect a file created while copying.
+        // Fail closed on filesystems that cannot perform an atomic no-replace rename.
+        if (::syscall(SYS_renameat2, AT_FDCWD, temporaryName.constData(), AT_FDCWD,
+                      targetName.constData(), RENAME_NOREPLACE) != 0) {
+            if (errno == EEXIST)
+                return {false, false, QStringLiteral("Destination already contains: %1").arg(entry.relative)};
+            return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
+        }
+        output.setAutoRemove(false);
     }
     if (shouldContinue && !shouldContinue())
         return {false, true, {}};
