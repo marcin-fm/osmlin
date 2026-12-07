@@ -577,6 +577,13 @@ QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
             {QStringLiteral("localUrl"), QFileInfo::exists(path) ? QUrl::fromLocalFile(path) : QUrl()}};
 }
 
+bool MapDownloads::isStandardMap(const QUrl &file) const
+{
+    const auto name = file.fileName();
+    return file.isLocalFile() && name.endsWith(QLatin1String(".obf"), Qt::CaseInsensitive)
+        && MapCatalog::fileType(name) == MapCatalog::Type::Standard;
+}
+
 QList<QUrl> MapDownloads::installedMaps() const
 {
     QList<QUrl> maps;

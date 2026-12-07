@@ -1205,6 +1205,30 @@ void MapViewTest::firstRunSkip()
     QVERIFY(downloads.error().isEmpty());
 }
 
+void MapViewTest::firstRunIgnoresNonStandardMapInstalls()
+{
+    resetFirstRunSettings();
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("firstRun"), true},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    for (const auto *name : {"area.road.obf", "area.wiki.obf", "area.srtm.obf",
+                             "area.depth.obf", "area.travel.obf", "other.gpx"}) {
+        emit downloads.mapInstalled(QUrl::fromLocalFile(directory.filePath(QLatin1String(name))));
+        QVERIFY(window->property("firstRun").toBool());
+    }
+    emit downloads.mapInstalled(QUrl::fromLocalFile(directory.filePath(QStringLiteral("area.OBF"))));
+    QVERIFY(!window->property("firstRun").toBool());
+    resetFirstRunSettings();
+}
+
 void MapViewTest::firstRunOpensInstalledMap()
 {
     resetFirstRunSettings();

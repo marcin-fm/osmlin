@@ -2792,7 +2792,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
     Connections {
         target: root.downloads
         function onMapInstalled(file) {
-            if (root.firstRun && file.toString().toLowerCase().endsWith(".obf"))
+            if (root.firstRun && root.downloads.isStandardMap(file))
                 root.finishFirstRun()
         }
     }

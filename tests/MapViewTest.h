@@ -21,6 +21,7 @@ private slots:
     void firstRunManualAndOfflineFailure();
     void firstRunSkip();
     void firstRunOpensInstalledMap();
+    void firstRunIgnoresNonStandardMapInstalls();
     void firstRunLocationDeniedAndRetry();
     void firstRunDownloadsRegionsAndRetries();
     void firstRunWaitsForPositionUpdate();

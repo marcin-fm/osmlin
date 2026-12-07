@@ -122,6 +122,7 @@ public:
     Q_INVOKABLE bool retryRecoverableDownload();
     Q_INVOKABLE void discardRecoverableDownload();
     Q_INVOKABLE QList<QUrl> installedMaps() const;
+    Q_INVOKABLE bool isStandardMap(const QUrl &file) const;
     Q_INVOKABLE QVariantList installedRasterSources() const;
     Q_INVOKABLE QList<QUrl> installedElevationFiles() const;
     QList<DownloadedRegion> downloadedRegions() const;
