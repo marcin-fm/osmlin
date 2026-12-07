@@ -16,6 +16,7 @@ private slots:
     void rejectsLateDirectoryConflict();
     void rejectsDestinationParentSymlinkBeforeCopy();
     void rejectsDestinationParentSwapDuringCopy();
+    void rejectsMovedDestinationRoot();
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
     void rejectsLateSourceSymlink();
@@ -201,6 +202,27 @@ void StorageCopyTest::rejectsDestinationParentSwapDuringCopy()
     QCOMPARE(QDir(root.path() + "/outside").entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 0);
     QCOMPARE(QDir(root.path() + "/to/old").entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 0);
     QVERIFY(QFile::exists(root.path() + "/from/maps/map"));
+}
+
+void StorageCopyTest::rejectsMovedDestinationRoot()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    writeFile(root.path() + "/from/map", "source");
+    bool moved = false;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64 copied, qint64, const QString &) {
+            if (copied && !moved)
+                moved = QDir(root.path()).rename("to", "old")
+                    && QDir(root.path()).mkdir("to");
+            return true;
+        });
+    QVERIFY(moved);
+    QVERIFY(!result.success);
+    QVERIFY(result.error.contains("Destination directory changed"));
+    QVERIFY(!QFile::exists(root.path() + "/to/map"));
+    QVERIFY(QFile::exists(root.path() + "/from/map"));
 }
 
 void StorageCopyTest::rejectsLateSourceSymlink()
