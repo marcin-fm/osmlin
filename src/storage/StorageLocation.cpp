@@ -22,7 +22,7 @@ const QString mediaDevice = QStringLiteral("storage/mediaDevice");
 bool availableOnDevice(const QString &path, const QByteArray &device)
 {
     const QFileInfo info(path);
-    if (!info.isDir() || !info.isReadable() || !info.isWritable())
+    if (info.isSymLink() || !info.isDir() || !info.isReadable() || !info.isWritable())
         return false;
     const QStorageInfo mount(path);
     return mount.isValid() && mount.isReady() && !mount.isReadOnly()
@@ -295,8 +295,25 @@ bool StorageLocation::migrate()
     // process use a destination that was never durably selected.
     // QSettings sync is the commit point. Originals and incomplete copies are
     // intentionally retained, including across a crash before this point.
-    m_settings.setValue(media ? mediaKey : dataKey, target);
-    m_settings.setValue(media ? mediaDevice : dataDevice, device);
+    QMap<QString, QVariant> restoreValues;
+    const auto rememberMigrationValue = [this, &oldValues, &restoreValues](const QString &key) {
+        if (restoreValues.contains(key))
+            return;
+        // A copy-time edit should survive a failed commit. If QSettings lost
+        // its cache after the backing directory disappeared, use the snapshot
+        // taken before copying rather than forgetting the original value.
+        restoreValues.insert(key, m_settings.contains(key) ? m_settings.value(key) : oldValues.value(key));
+    };
+    const auto setMigrationValue = [this, &rememberMigrationValue](const QString &key, const QVariant &value) {
+        rememberMigrationValue(key);
+        m_settings.setValue(key, value);
+    };
+    const auto removeMigrationValue = [this, &rememberMigrationValue](const QString &key) {
+        rememberMigrationValue(key);
+        m_settings.remove(key);
+    };
+    setMigrationValue(media ? mediaKey : dataKey, target);
+    setMigrationValue(media ? mediaDevice : dataDevice, device);
     if (!media) {
         const auto relocate = [&source, &target](const QString &path) {
             if (path == source)
@@ -306,27 +323,42 @@ bool StorageLocation::migrate()
         auto books = m_settings.value(QStringLiteral("travel/books")).toStringList();
         for (auto &book : books)
             book = relocate(book);
-        m_settings.setValue(QStringLiteral("travel/books"), books);
+        setMigrationValue(QStringLiteral("travel/books"), books);
         for (const auto &key : m_settings.allKeys()) {
             if (!key.startsWith(QLatin1String("map/"))
                 && !key.startsWith(QLatin1String("profiles/"))
-                && key != QLatin1String("astronomy/catalogPath"))
+                && key != QLatin1String("astronomy/catalogPath")
+                && key != QLatin1String("weather/file"))
                 continue;
             const auto value = m_settings.value(key);
             if (value.metaType().id() == QMetaType::QString) {
                 const auto old = value.toString();
                 const auto replacement = relocate(old);
                 if (old != replacement)
-                    m_settings.setValue(key, replacement);
+                    setMigrationValue(key, replacement);
             } else if (value.metaType().id() == QMetaType::QStringList) {
                 auto paths = value.toStringList();
                 const auto original = paths;
                 for (auto &path : paths)
                     path = relocate(path);
                 if (paths != original)
-                    m_settings.setValue(key, paths);
+                    setMigrationValue(key, paths);
             }
         }
+        auto weather = m_settings.value(QStringLiteral("weatherRegions/installed")).toMap();
+        for (auto it = weather.begin(); it != weather.end(); ++it) {
+            auto region = it.value().toMap();
+            if (region.contains(QStringLiteral("path"))) {
+                const auto old = region.value(QStringLiteral("path")).toString();
+                const auto replacement = relocate(old);
+                if (old != replacement) {
+                    region.insert(QStringLiteral("path"), replacement);
+                    it.value() = region;
+                }
+            }
+        }
+        if (m_settings.contains(QStringLiteral("weatherRegions/installed")))
+            setMigrationValue(QStringLiteral("weatherRegions/installed"), weather);
         auto saved = m_settings.value(QStringLiteral("travel/saved")).toList();
         for (auto &item : saved) {
             auto article = item.toMap();
@@ -334,19 +366,19 @@ bool StorageLocation::migrate()
                 article.insert(QStringLiteral("book"), relocate(article.value(QStringLiteral("book")).toString()));
             item = article;
         }
-        m_settings.setValue(QStringLiteral("travel/saved"), saved);
+        setMigrationValue(QStringLiteral("travel/saved"), saved);
     }
-    m_settings.remove(pendingParent);
-    m_settings.remove(pendingMedia);
-    m_settings.remove(QStringLiteral("storage/pendingDevice"));
+    removeMigrationValue(pendingParent);
+    removeMigrationValue(pendingMedia);
+    removeMigrationValue(QStringLiteral("storage/pendingDevice"));
     m_settings.sync();
     if (m_settings.status() != QSettings::NoError) {
-        for (const auto &key : m_settings.allKeys()) {
-            if (!oldValues.contains(key))
-                m_settings.remove(key);
+        for (auto it = restoreValues.cbegin(); it != restoreValues.cend(); ++it) {
+            if (it.value().isValid())
+                m_settings.setValue(it.key(), it.value());
+            else
+                m_settings.remove(it.key());
         }
-        for (auto it = oldValues.cbegin(); it != oldValues.cend(); ++it)
-            m_settings.setValue(it.key(), it.value());
         m_busy = false;
         setError(tr("Could not save the new location. Original files were retained."));
         return false;

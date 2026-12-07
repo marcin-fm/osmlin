@@ -4,10 +4,85 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QStorageInfo>
+#include <QUuid>
 
+#include <cerrno>
+#include <fcntl.h>
 #include <limits>
+#include <linux/fs.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+namespace {
+class ScopedFd {
+public:
+    explicit ScopedFd(int fd = -1) : m_fd(fd) {}
+    ~ScopedFd() { if (m_fd >= 0) ::close(m_fd); }
+    ScopedFd(const ScopedFd &) = delete;
+    ScopedFd &operator=(const ScopedFd &) = delete;
+    int get() const { return m_fd; }
+    void reset(int fd) { if (m_fd >= 0) ::close(m_fd); m_fd = fd; }
+private:
+    int m_fd;
+};
+
+int openSourceFile(int rootFd, const QString &relative)
+{
+    const auto parts = relative.split(u'/');
+    if (parts.isEmpty())
+        return -1;
+    ScopedFd directory(::fcntl(rootFd, F_DUPFD_CLOEXEC, 0));
+    if (directory.get() < 0)
+        return -1;
+    for (qsizetype i = 0; i + 1 < parts.size(); ++i) {
+        if (parts[i].isEmpty() || parts[i] == QLatin1String(".") || parts[i] == QLatin1String(".."))
+            return -1;
+        const int next = ::openat(directory.get(), QFile::encodeName(parts[i]).constData(),
+                                  O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next < 0)
+            return -1;
+        directory.reset(next);
+    }
+    const auto &name = parts.constLast();
+    if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String(".."))
+        return -1;
+    return ::openat(directory.get(), QFile::encodeName(name).constData(),
+                    O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+}
+
+int openParent(int rootFd, const QString &relative)
+{
+    const auto parts = relative.split(u'/');
+    ScopedFd directory(::fcntl(rootFd, F_DUPFD_CLOEXEC, 0));
+    if (directory.get() < 0 || parts.isEmpty())
+        return -1;
+    for (qsizetype i = 0; i + 1 < parts.size(); ++i) {
+        if (parts[i].isEmpty() || parts[i] == QLatin1String(".") || parts[i] == QLatin1String(".."))
+            return -1;
+        const int next = ::openat(directory.get(), QFile::encodeName(parts[i]).constData(),
+                                  O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (next < 0)
+            return -1;
+        directory.reset(next);
+    }
+    const QString &name = parts.constLast();
+    if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String(".."))
+        return -1;
+    return ::fcntl(directory.get(), F_DUPFD_CLOEXEC, 0);
+}
+
+class TemporaryEntry {
+public:
+    TemporaryEntry(int parent, QByteArray name) : m_parent(parent), m_name(std::move(name)) {}
+    ~TemporaryEntry() { if (!m_name.isEmpty()) ::unlinkat(m_parent, m_name.constData(), 0); }
+    void release() { m_name.clear(); }
+private:
+    int m_parent;
+    QByteArray m_name;
+};
+}
 
 StorageCopy::Result StorageCopy::copy(const QString &source, const QString &destination, Progress progress,
                                       std::function<bool()> shouldContinue)
@@ -27,6 +102,14 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     };
     if (containsPath(from, to) || containsPath(to, from))
         return {false, false, QStringLiteral("The source and destination must not overlap.")};
+    ScopedFd sourceRoot(::open(QFile::encodeName(from).constData(),
+                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    if (sourceRoot.get() < 0)
+        return {false, false, QStringLiteral("The source directory is unavailable.")};
+    ScopedFd destinationRoot(::open(QFile::encodeName(to).constData(),
+                                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    if (destinationRoot.get() < 0)
+        return {false, false, QStringLiteral("The destination directory is unavailable or not writable.")};
 
     struct Entry { QString relative; qint64 size; };
     QList<Entry> files;
@@ -67,7 +150,9 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     for (const auto &directory : directories) {
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
-        if (!QDir(to).mkpath(directory))
+        ScopedFd parent(openParent(destinationRoot.get(), directory));
+        const QByteArray name = QFile::encodeName(QFileInfo(directory).fileName());
+        if (parent.get() < 0 || ::mkdirat(parent.get(), name.constData(), 0777) != 0)
             return {false, false, QStringLiteral("Cannot create directory: %1").arg(directory)};
     }
     qint64 copied = 0;
@@ -75,10 +160,31 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
         QFile input(root.filePath(entry.relative));
-        QSaveFile output(QDir(to).filePath(entry.relative));
-        output.setDirectWriteFallback(false);
-        if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly))
+        ScopedFd parent(openParent(destinationRoot.get(), entry.relative));
+        if (parent.get() < 0)
             return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
+        const QByteArray targetName = QFile::encodeName(QFileInfo(entry.relative).fileName());
+        const QByteArray temporaryName = QByteArray(".osmlin-copy-")
+            + QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
+        const int sourceFd = openSourceFile(sourceRoot.get(), entry.relative);
+        if (sourceFd < 0)
+            return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
+        struct stat sourceStat {};
+        if (::fstat(sourceFd, &sourceStat) != 0 || !S_ISREG(sourceStat.st_mode)
+            || !input.open(sourceFd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+            ::close(sourceFd);
+            return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
+        }
+        const int outputFd = ::openat(parent.get(), temporaryName.constData(),
+                                      O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+        if (outputFd < 0)
+            return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
+        TemporaryEntry temporary(parent.get(), temporaryName);
+        QFile output;
+        if (!output.open(outputFd, QIODevice::WriteOnly, QFileDevice::AutoCloseHandle)) {
+            ::close(outputFd);
+            return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
+        }
         qint64 fileBytes = 0;
         while (!input.atEnd()) {
             if (shouldContinue && !shouldContinue())
@@ -93,10 +199,39 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         }
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
-        if (input.error() != QFileDevice::NoError || fileBytes != entry.size || !output.commit())
+        if (input.error() != QFileDevice::NoError || fileBytes != entry.size || !output.flush())
             return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
+        output.close();
+        if (output.error() != QFileDevice::NoError)
+            return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
+        ScopedFd currentParent(openParent(destinationRoot.get(), entry.relative));
+        struct stat originalParent {}, currentParentStat {};
+        if (currentParent.get() < 0 || ::fstat(parent.get(), &originalParent) != 0
+            || ::fstat(currentParent.get(), &currentParentStat) != 0
+            || originalParent.st_dev != currentParentStat.st_dev
+            || originalParent.st_ino != currentParentStat.st_ino)
+            return {false, false, QStringLiteral("Destination directory changed: %1").arg(entry.relative)};
+        // A preflight existence check cannot protect a file created while copying.
+        // Fail closed on filesystems that cannot perform an atomic no-replace rename.
+        if (::syscall(SYS_renameat2, parent.get(), temporaryName.constData(), parent.get(),
+                      targetName.constData(), RENAME_NOREPLACE) != 0) {
+            if (errno == EEXIST)
+                return {false, false, QStringLiteral("Destination already contains: %1").arg(entry.relative)};
+            return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
+        }
+        temporary.release();
     }
     if (shouldContinue && !shouldContinue())
         return {false, true, {}};
+    // Detect a selected root that was replaced or moved during the copy.
+    // This is a best-effort check, not an atomic guarantee against a rename
+    // immediately after the check.
+    ScopedFd currentRoot(::open(QFile::encodeName(to).constData(),
+                                O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    struct stat originalRoot {}, finalRoot {};
+    if (currentRoot.get() < 0 || ::fstat(destinationRoot.get(), &originalRoot) != 0
+        || ::fstat(currentRoot.get(), &finalRoot) != 0
+        || originalRoot.st_dev != finalRoot.st_dev || originalRoot.st_ino != finalRoot.st_ino)
+        return {false, false, QStringLiteral("Destination directory changed during copy.")};
     return {true, false, {}};
 }

@@ -26,6 +26,7 @@ private slots:
     void migratedStorageReconnectsAcrossProcesses();
     void reconnectWorker();
     void reportsStorageCapacity();
+    void rejectsReplacedStorageRootsAfterReopen();
 };
 
 void StorageLocationTest::reportsStorageCapacity()
@@ -51,6 +52,43 @@ static void put(const QString &path, const QByteArray &data)
     QCOMPARE(file.write(data), qint64(data.size()));
 }
 
+void StorageLocationTest::rejectsReplacedStorageRootsAfterReopen()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("media"));
+    QVERIFY(QDir(root.path()).mkdir("outside"));
+    const auto settingsPath = root.filePath("settings.ini");
+    const auto data = root.filePath("data");
+    const auto media = root.filePath("media");
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue("storage/data", data);
+        settings.setValue("storage/dataDevice", QStorageInfo(data).device());
+        settings.setValue("storage/media", media);
+        settings.setValue("storage/mediaDevice", QStorageInfo(media).device());
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    StorageLocation location(settings, root.filePath("default"));
+    QVERIFY(location.available());
+    QVERIFY(QDir(root.path()).rename("data", "data-original"));
+    QVERIFY(QFile::link(root.filePath("outside"), data));
+    QVERIFY(!location.available());
+    QCOMPARE(location.dataPath(), data);
+    QVERIFY(QFile::remove(data));
+    QVERIFY(QDir(root.path()).rename("data-original", "data"));
+    QVERIFY(location.available());
+    QVERIFY(QDir(root.path()).rename("media", "media-original"));
+    QVERIFY(QFile::link(root.filePath("outside"), media));
+    QVERIFY(!location.available());
+    QCOMPARE(location.mediaPath(), media);
+    QVERIFY(QFile::remove(media));
+    QVERIFY(QDir(root.path()).rename("media-original", "media"));
+    QVERIFY(location.available());
+}
+
 void StorageLocationTest::migrateAndReopen()
 {
     QTemporaryDir root;
@@ -62,6 +100,12 @@ void StorageLocationTest::migrateAndReopen()
     QSettings settings(root.path() + "/settings.ini", QSettings::IniFormat);
     settings.setValue("travel/books", QStringList{root.path() + "/old/maps/book.travel.obf"});
     settings.setValue("astronomy/catalogPath", root.path() + "/old/maps/sky.stardb");
+    settings.setValue("weather/file", root.path() + "/old/weather/current.sqlite");
+    const QVariantMap regions{
+        {"local", QVariantMap{{"path", root.path() + "/old/weather/local.sqlite"}, {"title", "Local"}, {"requestedTimes", 12}}},
+        {"external", QVariantMap{{"path", root.path() + "/old-sibling/external.sqlite"}, {"title", "External"}}}
+    };
+    settings.setValue("weatherRegions/installed", regions);
     settings.setValue("map/resourceRoot", root.path() + "/old");
     settings.setValue("profiles/paths", QStringList{root.path() + "/old",
                                                     root.path() + "/old/maps/a.obf",
@@ -83,6 +127,12 @@ void StorageLocationTest::migrateAndReopen()
     StorageLocation restored(reopened, root.path() + "/old");
     QCOMPARE(reopened.value("astronomy/catalogPath").toString(), location.dataPath() + "/maps/sky.stardb");
     QCOMPARE(reopened.value("map/resourceRoot").toString(), location.dataPath());
+    QCOMPARE(reopened.value("weather/file").toString(), location.dataPath() + "/weather/current.sqlite");
+    auto expectedRegions = regions;
+    auto local = expectedRegions.value("local").toMap();
+    local.insert("path", location.dataPath() + "/weather/local.sqlite");
+    expectedRegions.insert("local", local);
+    QCOMPARE(reopened.value("weatherRegions/installed").toMap(), expectedRegions);
     QCOMPARE(reopened.value("profiles/paths").toStringList(),
              settings.value("profiles/paths").toStringList());
     QCOMPARE(restored.dataPath(), location.dataPath());
@@ -265,11 +315,15 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     put(root.path() + "/data/item", QByteArray(8 * 1024 * 1024, 'x'));
     const auto settingsPath = root.path() + "/settings/storage.ini";
     QSettings settings(settingsPath, QSettings::IniFormat);
+    settings.setValue(QStringLiteral("travel/books"), QStringList{root.path() + "/data/old.obf"});
+    settings.sync();
     StorageLocation location(settings, root.path() + "/data");
     QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
     bool displaced = false;
     connect(&location, &StorageLocation::changed, &location, [&] {
         if (location.busy() && !displaced) {
+            settings.setValue(QStringLiteral("unrelated/newDuringCopy"), QStringLiteral("retained"));
+            settings.setValue(QStringLiteral("travel/books"), QStringList{root.path() + "/data/new.obf"});
             displaced = QDir(root.path()).rename("settings", "settings-saved");
             if (displaced)
                 QVERIFY(QFile::link(QStringLiteral("/sys"), root.path() + "/settings"));
@@ -280,6 +334,9 @@ void StorageLocationTest::settingsFailureAtCommitPreservesOriginal()
     QCOMPARE(settings.status(), QSettings::AccessError);
     QCOMPARE(location.dataPath(), root.path() + "/data");
     QVERIFY(location.pending());
+    QCOMPARE(settings.value(QStringLiteral("unrelated/newDuringCopy")).toString(), QStringLiteral("retained"));
+    QCOMPARE(settings.value(QStringLiteral("travel/books")).toStringList(),
+             QStringList{root.path() + "/data/new.obf"});
     QVERIFY(location.error().contains(QStringLiteral("save"), Qt::CaseInsensitive));
     QVERIFY(QFile::exists(root.path() + "/data/item"));
     QVERIFY(QFile::remove(root.path() + "/settings"));
