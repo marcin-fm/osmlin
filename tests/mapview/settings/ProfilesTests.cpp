@@ -277,6 +277,7 @@ void MapViewTest::mapLayerQuickActionsWithTouch()
     QVERIFY(sources.install("Survey"));
     QSettings settings(directory.filePath("quick-layer.ini"), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings, &profiles);
     profiles.setQuickActionsEnabled(true);
     QVERIFY(profiles.addQuickAction("mapoverlay.change"));
     QVERIFY(profiles.addQuickAction("mapsource.change"));
@@ -287,6 +288,7 @@ void MapViewTest::mapLayerQuickActionsWithTouch()
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
                                  {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&sources)},
                                  {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -361,6 +363,58 @@ auto *map = window->findChild<MapView *>();
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
     QTRY_VERIFY(item("quickActionsPage") && item("quickActionsPage")->isVisible());
     waitForLayers(window);
+    QVERIFY(!item("quickActionOption-mapstyle.change-skimap"));
+    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), true));
+    QTRY_VERIFY(item("quickActionOption-mapstyle.change-skimap"));
+    auto *skiChoice = item("quickActionOption-mapstyle.change-skimap");
+    auto *flick = skiChoice->parentItem();
+    while (flick && !flick->property("contentY").isValid())
+        flick = flick->parentItem();
+    QVERIFY(flick);
+    const auto visibleInClips = [window, flick](QQuickItem *control) {
+        const auto center = control->mapToScene({control->width() / 2, control->height() / 2});
+        if (!QRectF(QPointF(), QSizeF(window->size())).contains(center))
+            return false;
+        if (!flick->contains(flick->mapFromScene(center)))
+            return false;
+        for (auto *parent = control->parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip() && !parent->contains(parent->mapFromScene(center)))
+                return false;
+        }
+        return true;
+    };
+    const auto initialY = flick->property("contentY").toReal();
+    const QPoint start(window->width() / 2, window->height() * 3 / 4);
+    const QPoint end(window->width() / 2, window->height() / 3);
+    for (int swipe = 0; swipe < 8 && (swipe == 0 || !visibleInClips(skiChoice)); ++swipe) {
+        auto sequence = QTest::touchEvent(window, touch);
+        sequence.press(0, start, window).commit();
+        for (int step = 1; step <= 12; ++step) {
+            QTest::qWait(20);
+            sequence.move(0, start + (end - start) * step / 12, window).commit();
+        }
+        sequence.release(0, end, window).commit();
+        QTest::qWait(500);
+    }
+    QTRY_VERIFY(!flick->property("moving").toBool());
+    QVERIFY(flick->property("contentY").toReal() > initialY);
+    QTRY_VERIFY(skiChoice->isVisible() && skiChoice->isEnabled());
+    QVERIFY(visibleInClips(skiChoice));
+    saveScreenshot(window, QStringLiteral("phone-ski-quick-action-option.png"));
+    tap(skiChoice);
+    QTRY_VERIFY(profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
+    QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), false));
+    QTRY_VERIFY(item("quickActionOption-mapstyle.change-skimap"));
+    ApplicationProfiles savedWithSki(settings);
+    QVERIFY(savedWithSki.mapQuickActionChoices("mapstyle.change").contains("skimap"));
+    skiChoice = item("quickActionOption-mapstyle.change-skimap");
+    QTest::qWait(500);
+    QVERIFY(skiChoice && visibleInClips(skiChoice));
+    QVERIFY(skiChoice->property("checked").toBool());
+    saveScreenshot(window, QStringLiteral("phone-ski-quick-action-retained.png"));
+    tap(skiChoice);
+    QTRY_VERIFY(!profiles.mapQuickActionChoices("mapstyle.change").contains("skimap"));
+    QTRY_VERIFY(!item("quickActionOption-mapstyle.change-skimap"));
     auto *choice = item("quickActionOption-mapoverlay.change-online:Survey");
     QVERIFY(choice);
     revealControl(choice);

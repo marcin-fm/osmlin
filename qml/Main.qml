@@ -2414,7 +2414,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                             }
                         }
                         Repeater {
-                            model: root.mapActionOptions(mapActionSettings.modelData)
+                            model: {
+                                root.profiles.quickActions
+                                return root.mapActionOptions(mapActionSettings.modelData).filter(option =>
+                                    mapActionSettings.modelData !== "mapstyle.change" || option.id !== "skimap"
+                                    || (root.plugins && root.plugins.activeIds.includes("skimaps.plugin"))
+                                    || root.profiles.mapQuickActionChoices(mapActionSettings.modelData).includes(option.id))
+                            }
                             delegate: QQC.CheckBox {
                                 required property var modelData
                                 objectName: "quickActionOption-" + mapActionSettings.modelData + "-" + modelData.id
