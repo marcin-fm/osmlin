@@ -62,6 +62,10 @@ void StorageLocationTest::migrateAndReopen()
     QSettings settings(root.path() + "/settings.ini", QSettings::IniFormat);
     settings.setValue("travel/books", QStringList{root.path() + "/old/maps/book.travel.obf"});
     settings.setValue("astronomy/catalogPath", root.path() + "/old/maps/sky.stardb");
+    settings.setValue("map/resourceRoot", root.path() + "/old");
+    settings.setValue("profiles/paths", QStringList{root.path() + "/old",
+                                                    root.path() + "/old/maps/a.obf",
+                                                    root.path() + "/old-sibling/file"});
     StorageLocation location(settings, root.path() + "/old");
     QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/destination"), false));
     QVERIFY(location.pending());
@@ -71,9 +75,16 @@ void StorageLocationTest::migrateAndReopen()
     QVERIFY(QFile::exists(root.path() + "/old/maps/a.obf"));
     QCOMPARE(settings.value("travel/books").toStringList().first(), location.dataPath() + "/maps/book.travel.obf");
     QCOMPARE(settings.value("astronomy/catalogPath").toString(), location.dataPath() + "/maps/sky.stardb");
+    QCOMPARE(settings.value("map/resourceRoot").toString(), location.dataPath());
+    QCOMPARE(settings.value("profiles/paths").toStringList(),
+             (QStringList{location.dataPath(), location.dataPath() + "/maps/a.obf",
+                          root.path() + "/old-sibling/file"}));
     QSettings reopened(root.path() + "/settings.ini", QSettings::IniFormat);
     StorageLocation restored(reopened, root.path() + "/old");
     QCOMPARE(reopened.value("astronomy/catalogPath").toString(), location.dataPath() + "/maps/sky.stardb");
+    QCOMPARE(reopened.value("map/resourceRoot").toString(), location.dataPath());
+    QCOMPARE(reopened.value("profiles/paths").toStringList(),
+             settings.value("profiles/paths").toStringList());
     QCOMPARE(restored.dataPath(), location.dataPath());
     QVERIFY(restored.available());
 }
