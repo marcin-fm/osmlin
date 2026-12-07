@@ -434,6 +434,26 @@ void MapViewTest::migratesMediaLibrary()
         settings.setValue(QStringLiteral("storage/mediaDevice"), QStorageInfo(moved).device());
         notes.refresh();
         QCOMPARE(notes.localUrl(id).toLocalFile(), moved + QLatin1Char('/') + id);
+
+        const auto displaced = moved + QStringLiteral("-original");
+        const auto substitute = root.filePath(QStringLiteral("substitute"));
+        QVERIFY(QDir().mkpath(substitute));
+        QVERIFY(writeFixture(substitute + QLatin1Char('/') + id, "different"));
+        QVERIFY(QDir().rename(moved, displaced));
+        QVERIFY(QFile::link(substitute, moved));
+        notes.refresh();
+        QCOMPARE(notes.notes().size(), 1);
+        QVERIFY(notes.localUrl(id).isEmpty());
+        QVERIFY(!notes.removeNote(id));
+        QVERIFY(!notes.importFile(QUrl::fromLocalFile(source)));
+        QVERIFY(favorites.hasMediaLink(href));
+        QVERIFY(QFileInfo::exists(displaced + QLatin1Char('/') + id));
+        QVERIFY(QFileInfo::exists(substitute + QLatin1Char('/') + id));
+        QVERIFY(!QFileInfo::exists(substitute + QStringLiteral("/new.jpg")));
+        QVERIFY(QFile::remove(moved));
+        QVERIFY(QDir().rename(displaced, moved));
+        notes.refresh();
+        QCOMPARE(notes.localUrl(id).toLocalFile(), moved + QLatin1Char('/') + id);
     }
 }
 

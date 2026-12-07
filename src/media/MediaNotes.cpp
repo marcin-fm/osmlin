@@ -420,7 +420,7 @@ bool MediaNotes::prepareDirectory()
         const QFileInfo directory(m_directory);
         const QStorageInfo mount(m_directory);
         const auto device = m_settings.value(QStringLiteral("storage/mediaDevice")).toByteArray();
-        if (!directory.isDir() || !directory.isReadable() || !directory.isWritable()
+        if (directory.isSymLink() || !directory.isDir() || !directory.isReadable() || !directory.isWritable()
             || !mount.isValid() || !mount.isReady() || mount.isReadOnly()
             || (!device.isEmpty() && mount.device() != device))
             return fail(tr("The media notes storage is unavailable. Reconnect it and try again."));
