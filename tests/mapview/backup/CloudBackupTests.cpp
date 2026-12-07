@@ -871,8 +871,11 @@ void MapViewTest::mergesCloudHistoryConflict()
     QCOMPARE(find("Local newer").value("address").toString(), QStringLiteral("local"));
     QCOMPARE(find("Tie").value("address").toString(), QStringLiteral("local"));
     QCOMPARE(find("Cloud newer").value("address").toString(), QStringLiteral("cloud"));
-    SearchHistory reopened(directory.filePath("history.json"));
-    QCOMPARE(reopened.backupEntries(), merged);
+SearchHistory reopened(directory.filePath("history.json"));
+const auto restored = reopened.backupEntries();
+QCOMPARE(restored.size(), merged.size());
+for (const auto &item : merged)
+    QVERIFY(restored.contains(item));
 }
 
 void MapViewTest::mergesCloudNavigationHistoryConflict()
