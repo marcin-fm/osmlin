@@ -13,6 +13,7 @@ private slots:
     void copiesWithoutRemovingOriginal();
     void rejectsConflictAndOverlap();
     void rejectsLateDestinationConflict();
+    void rejectsLateDirectoryConflict();
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
     void rejectsInsufficientSpace();
@@ -115,6 +116,27 @@ void StorageCopyTest::rejectsLateDestinationConflict()
     QVERIFY(original.open(QIODevice::ReadOnly));
     QCOMPARE(original.readAll(), QByteArray("source"));
     QCOMPARE(QDir(root.path() + "/to").entryList(QDir::Files | QDir::Hidden), QStringList({"map"}));
+}
+
+void StorageCopyTest::rejectsLateDirectoryConflict()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    QVERIFY(QDir(root.path() + "/from").mkdir("maps"));
+    writeFile(root.path() + "/from/maps/map", "source");
+    bool created = false;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64 copied, qint64, const QString &) {
+            if (copied == 0)
+                created = QDir(root.path() + "/to").mkdir("maps");
+            return true;
+        });
+    QVERIFY(created);
+    QVERIFY(!result.success);
+    QVERIFY(QFile::exists(root.path() + "/from/maps/map"));
+    QVERIFY(QDir(root.path() + "/to/maps").exists());
+    QVERIFY(!QFile::exists(root.path() + "/to/maps/map"));
 }
 
 void StorageCopyTest::rejectsSymlinks()

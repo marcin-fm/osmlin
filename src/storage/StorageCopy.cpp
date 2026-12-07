@@ -72,7 +72,7 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     for (const auto &directory : directories) {
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
-        if (!QDir(to).mkpath(directory))
+        if (!QDir(to).mkdir(directory))
             return {false, false, QStringLiteral("Cannot create directory: %1").arg(directory)};
     }
     qint64 copied = 0;
