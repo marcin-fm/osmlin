@@ -367,6 +367,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
     - [x] Show the ski map style in Configure map when the ski plugin is enabled, retaining an already-selected style when disabled.
   - [ ] Complete imagery sequence navigation, filtering and cache controls — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
+    - [x] Retain Mapillary tile pictures with absent or empty sequence IDs and disable sequence navigation for them.
     - [x] Follow paginated Mapillary sequences to pictures outside the current map tiles.
     - [x] Ignore overlapping sequence-page pictures when applying the unique-picture limit.
     - [x] Reject malformed Mapillary sequence timestamps without losing valid pictures.

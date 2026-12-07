@@ -305,8 +305,8 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 const double heading = headingValue.toDouble();
                 picture.capturedAt = mapillaryCaptureTime(tags.value(QStringLiteral("captured_at")));
                 const auto panorama = tags.value(QStringLiteral("is_pano"));
-                if (picture.id.isEmpty() || picture.id.size() > 128 || sequenceId.metaType().id() != QMetaType::QString
-                    || picture.sequenceId.isEmpty()
+                if (picture.id.isEmpty() || picture.id.size() > 128
+                    || (tags.contains(QStringLiteral("sequence_id")) && sequenceId.metaType().id() != QMetaType::QString)
                     || !hasHeading || !std::isfinite(heading) || !picture.capturedAt.isValid()
                     || panorama.metaType().id() != QMetaType::Bool) {
                     continue;
