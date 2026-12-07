@@ -10,8 +10,10 @@
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <atomic>
 
 namespace
 {
@@ -86,6 +88,200 @@ void MapViewTest::persistsGpsFilterSettings()
                                  QStringLiteral("Archive")));
         QVERIFY(tracks.gpsFilterSettings(QStringLiteral("Archive/morning.gpx")).isEmpty());
     }
+}
+
+void MapViewTest::filtersDisplayedTrackWithoutStaleResults()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    const auto file = QStringLiteral("morning.gpx");
+    const QVariantMap filter{{QStringLiteral("hdop"), 3.0}};
+    Tracks tracks(root);
+    QVERIFY(importFixture(directory, tracks));
+    QCOMPARE(tracks.visibleSegments().size(), 2);
+    auto started = std::make_shared<QSemaphore>();
+    auto release = std::make_shared<QSemaphore>();
+    auto active = std::make_shared<std::atomic<int>>(0);
+    auto launches = std::make_shared<std::atomic<int>>(0);
+    tracks.m_filterTestHook = [started, release, active, launches] {
+        ++*active;
+        if (++*launches == 1) {
+            started->release();
+            release->tryAcquire(1, 10000);
+        }
+        --*active;
+    };
+    QVERIFY(tracks.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 1.0}}));
+    QVERIFY(started->tryAcquire(1, 5000));
+    QVERIFY(tracks.setGpsFilterSettings(file, filter));
+    QVERIFY(tracks.visibleSegments().isEmpty()); // pending, never show stale geometry
+    QCOMPARE(launches->load(), 1);
+    release->release();
+    QTRY_COMPARE(tracks.visibleSegments().size(), 2);
+    QCOMPARE(tracks.visibleSegments().first().points.size(), 3);
+    QCOMPARE(launches->load(), 2);
+    QCOMPARE(active->load(), 0);
+    tracks.m_filterTestHook = {};
+    QVERIFY(tracks.setJoinSegments(0, true));
+    QTRY_COMPARE(tracks.visibleSegments().size(), 1);
+    QCOMPARE(tracks.visibleSegments().first().points.size(), 5);
+    QVERIFY(tracks.setJoinSegments(0, false));
+    QTRY_COMPARE(tracks.visibleSegments().size(), 2);
+
+    // Queued old results cannot undo a rapid change, hide, or deletion.
+    QVERIFY(tracks.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 1.0}}));
+    QVERIFY(tracks.setGpsFilterSettings(file, filter));
+    QVERIFY(tracks.setShownFiles({}));
+    QTest::qWait(100);
+    QVERIFY(tracks.visibleSegments().isEmpty());
+    QVERIFY(tracks.setShownFiles({file}));
+    QTRY_COMPARE(tracks.visibleSegments().size(), 2);
+    QCOMPARE(tracks.visibleSegments().first().points.size(), 3);
+    {
+        Tracks reopened(root);
+        QVERIFY(reopened.visibleSegments().isEmpty());
+        QTRY_COMPARE(reopened.visibleSegments().size(), 2);
+        QCOMPARE(reopened.visibleSegments().first().points.size(), 3);
+    }
+    QVERIFY(tracks.setGpsFilterSettings(file, {{QStringLiteral("hdop"), 1.0}}));
+    QVERIFY(tracks.removeTrackFile(file));
+    QTest::qWait(100);
+    QVERIFY(tracks.visibleSegments().isEmpty());
+    QVERIFY(importFixture(directory, tracks));
+    QCOMPARE(tracks.visibleSegments().first().points.size(), 4);
+
+    QVERIFY(tracks.setGpsFilterSettings(file, filter));
+    QVERIFY(QFile::remove(root + u'/' + file));
+    // Re-trigger after the source disappears; an unreadable source stays hidden.
+    QVERIFY(tracks.setShownFiles({}));
+    QVERIFY(tracks.setShownFiles({file}));
+    QTest::qWait(100);
+    QVERIFY(tracks.visibleSegments().isEmpty());
+    // A replacement symlink must not cause an external GPX to be displayed.
+    QVERIFY(QFile::link(directory.filePath(QStringLiteral("morning.gpx")), root + u'/' + file));
+    QVERIFY(tracks.setShownFiles({}));
+    QVERIFY(tracks.setShownFiles({file}));
+    QTest::qWait(100);
+    QVERIFY(tracks.visibleSegments().isEmpty());
+
+    const QTemporaryDir routeDirectory;
+    QVERIFY(routeDirectory.isValid());
+    Tracks routeTracks(routeDirectory.filePath(QStringLiteral("tracks")));
+    const QByteArray routeOnly = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><rte><rtept lat="1" lon="1"/><rtept lat="1" lon="1.1"/></rte></gpx>)";
+    QVERIFY(importFixture(routeDirectory, routeTracks, routeOnly));
+    QCOMPARE(routeTracks.visibleSegments().size(), 1);
+    QVERIFY(routeTracks.setGpsFilterSettings(file, filter));
+    QTRY_COMPARE(routeTracks.visibleSegments().size(), 1);
+    QCOMPARE(routeTracks.visibleSegments().first().points.size(), 2);
+
+    // Replace the source after parsing, before publication: never show old data.
+    const QTemporaryDir replacementDirectory;
+    QVERIFY(replacementDirectory.isValid());
+    Tracks replacement(replacementDirectory.filePath("tracks"));
+    QVERIFY(importFixture(replacementDirectory, replacement));
+    auto loaded = std::make_shared<QSemaphore>();
+    auto resume = std::make_shared<QSemaphore>();
+    replacement.m_filterLoadedTestHook = [loaded, resume] {
+        loaded->release();
+        resume->tryAcquire(1, 10000);
+    };
+    QVERIFY(replacement.setGpsFilterSettings(file, filter));
+    QVERIFY(loaded->tryAcquire(1, 5000));
+    QVERIFY(QFile::remove(replacementDirectory.filePath("tracks/morning.gpx")));
+    QVERIFY(QFile::copy(replacementDirectory.filePath("morning.gpx"),
+                        replacementDirectory.filePath("tracks/morning.gpx")));
+    resume->release();
+    QTRY_VERIFY(!replacement.m_filterRunning);
+    QVERIFY(replacement.visibleSegments().isEmpty());
+    replacement.m_filterLoadedTestHook = {};
+    QVERIFY(replacement.setShownFiles({}));
+    QVERIFY(replacement.setShownFiles({file}));
+    QTRY_COMPARE(replacement.visibleSegments().size(), 2);
+
+    // A configured storage path can contain a symlink; children cannot.
+    const QTemporaryDir linkedDirectory;
+    QVERIFY(linkedDirectory.isValid());
+    QVERIFY(QDir().mkpath(linkedDirectory.filePath("real")));
+    QVERIFY(QFile::link(linkedDirectory.filePath("real"), linkedDirectory.filePath("alias")));
+    Tracks linked(linkedDirectory.filePath("alias/tracks"));
+    QVERIFY(importFixture(linkedDirectory, linked));
+    QVERIFY(linked.setGpsFilterSettings(file, filter));
+    QTRY_COMPARE(linked.visibleSegments().size(), 2);
+
+    const QTemporaryDir infoDirectory;
+    QVERIFY(infoDirectory.isValid());
+    const QByteArray info = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type></extensions><trk><trkseg>
+      <trkpt lat="0" lon="0"><hdop>1</hdop></trkpt><trkpt lat="0" lon=".001"><hdop>9</hdop></trkpt><trkpt lat="0" lon=".002"><hdop>1</hdop></trkpt>
+      <extensions><osmand:route><osmand:segment startTrkptIdx="0" length="3" types="0"/></osmand:route>
+      <osmand:types><osmand:type t="surface" v="gravel"/></osmand:types></extensions></trkseg></trk></gpx>)";
+    Tracks infoTracks(infoDirectory.filePath("tracks"));
+    QVERIFY(importFixture(infoDirectory, infoTracks, info));
+    QVERIFY(infoTracks.setGpsFilterSettings(file, filter));
+    QTRY_COMPARE(infoTracks.visibleSegments().size(), 1);
+    const auto rendered = infoTracks.visibleSegments().first();
+    QCOMPARE(rendered.points.size(), 2);
+    QCOMPARE(rendered.originalIndices, (QList<int>{0, 2}));
+    QCOMPARE(rendered.routeInfo.size(), 1);
+    QCOMPARE(rendered.routeInfo.first().firstEdge, 0);
+    QCOMPARE(rendered.routeInfo.first().endEdge, 2);
+
+    // Empty and fully filtered earlier segments must not shift route metadata.
+    const QTemporaryDir multiDirectory;
+    QVERIFY(multiDirectory.isValid());
+    const QByteArray multi = R"(<gpx version="1.1" creator="OsmAndRouterV2" xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net"><extensions><osmand:coloring_type>route_info_surface</osmand:coloring_type></extensions><trk>
+      <trkseg/>
+      <trkseg><trkpt lat="0" lon="0"><hdop>9</hdop></trkpt><trkpt lat="0" lon=".001"><hdop>9</hdop></trkpt></trkseg>
+      <trkseg><trkpt lat="0" lon=".002"><hdop>1</hdop></trkpt><trkpt lat="0" lon=".003"><hdop>1</hdop></trkpt>
+      <extensions><osmand:route><osmand:segment length="2" types="0"/></osmand:route><osmand:types><osmand:type t="surface" v="gravel"/></osmand:types></extensions></trkseg></trk>
+      <rte><rtept lat="0" lon="0"><extensions><osmand:trkpt_idx>0</osmand:trkpt_idx></extensions></rtept><rtept lat="0" lon=".001"><extensions><osmand:trkpt_idx>1</osmand:trkpt_idx></extensions></rtept></rte>
+      <rte><rtept lat="0" lon=".002"><extensions><osmand:trkpt_idx>0</osmand:trkpt_idx></extensions></rtept><rtept lat="0" lon=".003"><extensions><osmand:trkpt_idx>1</osmand:trkpt_idx></extensions></rtept></rte></gpx>)";
+    Tracks multiTracks(multiDirectory.filePath("tracks"));
+    QVERIFY(importFixture(multiDirectory, multiTracks, multi));
+    QVERIFY(multiTracks.setGpsFilterSettings(file, filter));
+    QTRY_COMPARE(multiTracks.visibleSegments().size(), 1);
+    QCOMPARE(multiTracks.visibleSegments().first().routeInfo.size(), 1);
+
+    const QTemporaryDir joinedDirectory;
+    QVERIFY(joinedDirectory.isValid());
+    QByteArray joinedInfo = info;
+    const auto start = joinedInfo.indexOf("<trkseg>");
+    const auto end = joinedInfo.indexOf("</trkseg>") + int(strlen("</trkseg>"));
+    auto second = joinedInfo.mid(start, end - start);
+    second.replace("lon=\".002\"", "lon=\".007\"");
+    second.replace("lon=\".001\"", "lon=\".006\"");
+    second.replace("lon=\"0\"", "lon=\".005\"");
+    joinedInfo.insert(end, second);
+    Tracks joinedTracks(joinedDirectory.filePath("tracks"));
+    QVERIFY(importFixture(joinedDirectory, joinedTracks, joinedInfo));
+    QVERIFY(joinedTracks.setJoinSegments(0, true));
+    QVERIFY(joinedTracks.setGpsFilterSettings(file, filter));
+    QTRY_VERIFY(!joinedTracks.m_filterRunning);
+    QTRY_COMPARE(joinedTracks.visibleSegments().size(), 1);
+    QCOMPARE(joinedTracks.visibleSegments().first().points.size(), 4);
+    // Discontinuous segments cannot safely inherit joined road classification.
+    QVERIFY(joinedTracks.visibleSegments().first().routeInfo.isEmpty());
+
+    // A completely filtered middle segment must not assign its road metadata
+    // to the joined edge, even when the remaining segments share an endpoint.
+    const QTemporaryDir gapDirectory;
+    QVERIFY(gapDirectory.isValid());
+    QByteArray gapInfo = info;
+    const auto firstEnd = gapInfo.indexOf("</trkseg>") + int(strlen("</trkseg>"));
+    auto skipped = gapInfo.mid(start, firstEnd - start);
+    skipped.replace("<hdop>1</hdop>", "<hdop>9</hdop>");
+    auto connected = gapInfo.mid(start, firstEnd - start);
+    connected.replace("lon=\".002\"", "lon=\".004\"");
+    connected.replace("lon=\".001\"", "lon=\".003\"");
+    connected.replace("lon=\"0\"", "lon=\".002\"");
+    gapInfo.insert(firstEnd, skipped + connected);
+    Tracks gapTracks(gapDirectory.filePath("tracks"));
+    QVERIFY(importFixture(gapDirectory, gapTracks, gapInfo));
+    QVERIFY(gapTracks.setJoinSegments(0, true));
+    QVERIFY(gapTracks.setGpsFilterSettings(file, filter));
+    QTRY_VERIFY(!gapTracks.m_filterRunning);
+    QTRY_COMPARE(gapTracks.visibleSegments().size(), 1);
+    QVERIFY(gapTracks.visibleSegments().first().routeInfo.isEmpty());
 }
 
 void MapViewTest::filtersGpxTrackPoints()

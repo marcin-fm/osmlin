@@ -39,6 +39,7 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
+#include <QThreadPool>
 #include <QTimeZone>
 #include <QXmlStreamReader>
 #include <QXmlStreamWriter>
@@ -53,6 +54,7 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <fcntl.h>
 #include <linux/fs.h>
 #include <sys/syscall.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -986,6 +988,15 @@ Tracks::Tracks(const QString &directory, QObject *parent)
     connect(this, &Tracks::rowsInserted, this, &Tracks::resolveNearestCities);
     connect(this, &Tracks::modelReset, this, &Tracks::resolveNearestCities);
     connect(this, &Tracks::dataChanged, this, &Tracks::resolveNearestCities);
+    connect(this, &Tracks::dataChanged, this, &Tracks::refreshFilteredDisplay);
+    connect(this, &Tracks::rowsInserted, this, &Tracks::refreshFilteredDisplay);
+    connect(this, &Tracks::rowsRemoved, this, &Tracks::refreshFilteredDisplay);
+    connect(this, &Tracks::tracksRelocated, this, &Tracks::refreshFilteredDisplay);
+    connect(this, &Tracks::visibilityChanged, this, [this] {
+        if (!m_publishingFilter)
+            refreshFilteredDisplay();
+    });
+    refreshFilteredDisplay();
 }
 
 QVariantMap Tracks::routeChart(const OsmAnd::GpxDocument *document)
@@ -1433,12 +1444,268 @@ bool Tracks::removeFolder(const QString &folder)
 
 static QList<QPair<double, QColor>> readTrackPalette(const QString &path);
 
+// Resolve each component relative to an open directory, never following symlinks.
+static int openManagedFilterSource(const QString &directory, const QString &name)
+{
+    if (directory.isEmpty())
+        return -1;
+    const auto parts = name.split(u'/');
+    if (parts.isEmpty() || std::any_of(parts.cbegin(), parts.cend(),
+                                       [](const QString &part) { return !validPathName(part); }))
+        return -1;
+    const auto absolute = QDir(directory).absolutePath();
+    int parent = ::open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (parent < 0)
+        return -1;
+    for (const auto &part : absolute.split(u'/', Qt::SkipEmptyParts)) {
+        const int next = ::openat(parent, QFile::encodeName(part).constData(),
+                                  O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        ::close(parent);
+        if (next < 0)
+            return -1;
+        parent = next;
+    }
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+        const bool last = i == parts.size() - 1;
+        const int fd = ::openat(parent, QFile::encodeName(parts.at(i)).constData(),
+                                O_RDONLY | O_CLOEXEC | O_NOFOLLOW | (last ? O_NONBLOCK : O_DIRECTORY));
+        ::close(parent);
+        if (fd < 0)
+            return -1;
+        parent = fd;
+    }
+    struct stat status {};
+    if (::fstat(parent, &status) != 0 || !S_ISREG(status.st_mode)) {
+        ::close(parent);
+        return -1;
+    }
+    return parent;
+}
+
+static QByteArray filterSourceIdentity(int fd)
+{
+    struct stat s {};
+    if (fd < 0 || ::fstat(fd, &s) != 0 || !S_ISREG(s.st_mode))
+        return {};
+    return QByteArray::number(s.st_dev) + ':' + QByteArray::number(s.st_ino) + ':'
+        + QByteArray::number(s.st_size) + ':' + QByteArray::number(s.st_mtim.tv_sec) + ':'
+        + QByteArray::number(s.st_mtim.tv_nsec) + ':' + QByteArray::number(s.st_ctim.tv_sec)
+        + ':' + QByteArray::number(s.st_ctim.tv_nsec);
+}
+
+static std::shared_ptr<Gpx> loadManagedFilterSource(const QString &directory, const QString &name,
+                                                     QByteArray &identity)
+{
+    const int parent = openManagedFilterSource(directory, name);
+    if (parent < 0)
+        return {};
+    identity = filterSourceIdentity(parent);
+    QFile input;
+    if (!input.open(parent, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        ::close(parent);
+        return {};
+    }
+    const auto source = Gpx::loadFrom(input);
+    if (filterSourceIdentity(input.handle()) != identity)
+        return {};
+    return source;
+}
+
+void Tracks::refreshFilteredDisplay()
+{
+    ++m_filterGeneration;
+    const bool hadFilteredSegments = !m_filteredSegments.isEmpty();
+    m_filteredSegments.clear();
+    if (hadFilteredSegments) {
+        m_publishingFilter = true;
+        emit visibilityChanged();
+        m_publishingFilter = false;
+    }
+    if (!m_filterRunning)
+        startFilteredDisplay();
+}
+
+void Tracks::startFilteredDisplay()
+{
+    struct Request { QString file; QVariantMap options; bool joined; };
+    QList<Request> requests;
+    for (const auto &track : m_tracks)
+        if (track.shown && !track.gpsFilter.isEmpty())
+            requests.append({track.file, track.gpsFilter, track.joinSegments});
+    if (requests.isEmpty())
+        return;
+
+    const auto generation = m_filterGeneration;
+    m_filterRunning = true;
+    // The configured data directory may itself contain legitimate symlinks.
+    // Pin its canonical destination, then reject symlinks below that root.
+    const auto directory = QFileInfo(m_directory).canonicalFilePath();
+    const auto testHook = m_filterTestHook;
+    const auto loadedTestHook = m_filterLoadedTestHook;
+    using FilterResult = QPair<QHash<QString, QList<Segment>>, QHash<QString, QByteArray>>;
+    auto *watcher = new QFutureWatcher<FilterResult>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, generation, directory] {
+        auto result = watcher->result();
+        watcher->deleteLater();
+        m_filterRunning = false;
+        if (generation != m_filterGeneration) {
+            startFilteredDisplay();
+            return;
+        }
+        const bool sameRoot = !directory.isEmpty() && QFileInfo(m_directory).canonicalFilePath() == directory;
+        for (auto it = result.second.cbegin(); it != result.second.cend(); ++it) {
+            const int fd = sameRoot ? openManagedFilterSource(directory, it.key()) : -1;
+            const auto identity = filterSourceIdentity(fd);
+            if (fd >= 0)
+                ::close(fd);
+            if (identity.isEmpty() || identity != it.value())
+                result.first.remove(it.key());
+        }
+        m_filteredSegments = result.first;
+        m_publishingFilter = true;
+        emit visibilityChanged();
+        m_publishingFilter = false;
+    });
+    static auto *pool = [] { auto *p = new QThreadPool; p->setMaxThreadCount(2); return p; }();
+    watcher->setFuture(QtConcurrent::run(pool, [directory, requests, testHook, loadedTestHook] {
+        if (testHook)
+            testHook();
+        FilterResult result;
+        for (const auto &request : requests) {
+            QList<Segment> segments;
+            const auto options = gpsFilterOptions(request.options);
+            QByteArray identity;
+            const auto source = loadManagedFilterSource(directory, request.file, identity);
+            if (loadedTestHook)
+                loadedTestHook();
+            if (options && source) {
+                const auto filtered = TrackFilter::apply(*source, *options);
+                TrackAnalysis analysis;
+                QList<OsmAnd::Ref<Gpx::WptPt>> joined;
+                QList<int> joinedOriginalIndices;
+                QList<RouteInfoRange> joinedRouteInfo;
+                bool joinedRouteInfoComplete = true;
+                int sourceSegmentIndex = 0;
+                int sourceOffset = 0;
+                int routeSegmentIndex = 0;
+                QList<OsmAnd::Ref<Gpx::TrkSegment>> sourceSegments;
+                for (const auto &track : source->tracks)
+                    for (const auto &segment : track->segments)
+                        sourceSegments.append(segment);
+                for (const auto &track : filtered.document->tracks)
+                    for (const auto &segment : track->segments) {
+                        // Filtered points retain their source object identity. Recover
+                        // their original indices before decoding indexed route metadata.
+                        while (sourceSegmentIndex < sourceSegments.size()) {
+                            const auto &candidate = sourceSegments.at(sourceSegmentIndex);
+                            if (!segment->points.isEmpty() && candidate->points.contains(segment->points.first()))
+                                break;
+                            if (!candidate->points.isEmpty()) {
+                                ++routeSegmentIndex;
+                                joinedRouteInfoComplete = false;
+                            }
+                            sourceOffset += candidate->points.size();
+                            ++sourceSegmentIndex;
+                        }
+                        if (sourceSegmentIndex >= sourceSegments.size())
+                            continue;
+                        const auto &original = sourceSegments.at(sourceSegmentIndex);
+                        QList<int> indices;
+                        int searchFrom = 0;
+                        for (const auto &point : segment->points) {
+                            const int index = original->points.indexOf(point, searchFrom);
+                            if (index < 0) {
+                                indices.clear();
+                                break;
+                            }
+                            indices.append(index);
+                            searchFrom = index + 1;
+                        }
+                        QList<int> routePointIndexes;
+                        if (routeSegmentIndex < source->routes.size() && source->routes.at(routeSegmentIndex))
+                            for (const auto &point : source->routes.at(routeSegmentIndex)->points) {
+                                bool ok = false;
+                                const int index = point ? point->getValues().value(QStringLiteral("trkpt_idx")).toInt(&ok) : -1;
+                                routePointIndexes.append(ok ? index : -1);
+                            }
+                        const auto routeInfo = RouteInfoSegments::decode(*original, routePointIndexes);
+                        const auto previousCount = segments.size();
+                        joined.append(segment->points);
+                        appendSegments(segments, analysis, segment->points, gpxColor(*segment, gpxColor(*track, 0)), {});
+                        for (auto i = previousCount; i < segments.size(); ++i) {
+                            auto &rendered = segments[i];
+                            if (indices.size() != segment->points.size())
+                                continue;
+                            for (auto &index : rendered.originalIndices)
+                                index = indices.at(index);
+                            for (auto &index : rendered.originalFirstIndices)
+                                index = indices.at(index);
+                            if (routeInfo)
+                                rendered.routeInfo = *routeInfo;
+                        }
+                        if (!joinedOriginalIndices.isEmpty() && !segment->points.isEmpty()) {
+                            const auto &a = joined.at(joined.size() - segment->points.size() - 1)->position;
+                            const auto &b = segment->points.first()->position;
+                            if (a.latitude != b.latitude || a.longitude != b.longitude)
+                                joinedRouteInfoComplete = false;
+                        }
+                        if (!routeInfo || routeInfo->isEmpty() || routeInfo->first().firstEdge != 0
+                            || routeInfo->last().endEdge != original->points.size() - 1
+                            || indices.size() != segment->points.size())
+                            joinedRouteInfoComplete = false;
+                        else
+                            for (auto range : *routeInfo) {
+                                range.firstEdge += sourceOffset;
+                                range.endEdge += sourceOffset;
+                                joinedRouteInfo.append(range);
+                            }
+                        for (int index : indices)
+                            joinedOriginalIndices.append(sourceOffset + index);
+                        sourceOffset += original->points.size();
+                        if (!original->points.isEmpty())
+                            ++routeSegmentIndex;
+                        ++sourceSegmentIndex;
+                    }
+                if (request.joined && segments.size() > 1) {
+                    segments.clear();
+                    analysis = {};
+                    appendSegments(segments, analysis, joined, gpxColor(*filtered.document, 0), {});
+                    for (auto &rendered : segments) {
+                        if (joinedOriginalIndices.size() != joined.size())
+                            continue;
+                        for (auto &index : rendered.originalIndices)
+                            index = joinedOriginalIndices.at(index);
+                        for (auto &index : rendered.originalFirstIndices)
+                            index = joinedOriginalIndices.at(index);
+                        if (joinedRouteInfoComplete)
+                            rendered.routeInfo = joinedRouteInfo;
+                    }
+                }
+                bool hasTrackPoints = false;
+                for (const auto &track : source->tracks)
+                    for (const auto &segment : track->segments)
+                        hasTrackPoints |= !segment->points.isEmpty();
+                if (!hasTrackPoints) {
+                    analysis = {};
+                    for (const auto &route : filtered.document->routes)
+                        appendSegments(segments, analysis, route->points, gpxColor(*route, gpxColor(*filtered.document, 0)), {});
+                }
+            }
+            result.first.insert(request.file, segments);
+            result.second.insert(request.file, identity);
+        }
+        return result;
+    }));
+}
+
 QList<Tracks::Segment> Tracks::visibleSegments() const
 {
     QList<Segment> segments;
     for (const auto &track : m_tracks) {
         if (!track.shown)
             continue;
+        const auto &displaySegments = track.gpsFilter.isEmpty()
+            ? track.segments : m_filteredSegments[track.file];
         const auto color = QColor::fromString(track.appearance.value(QStringLiteral("color")).toString());
         const auto width = track.appearance.value(QStringLiteral("width")).toString();
         const bool speedColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("speed");
@@ -1451,13 +1718,13 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
         double maximum = 0;
         double minimum = std::numeric_limits<double>::infinity();
         if (speedColoring)
-            for (const auto &segment : track.segments)
+            for (const auto &segment : displaySegments)
                 for (double speed : segment.speeds)
                     if (std::isfinite(speed) && speed > maximum)
                         maximum = speed;
         if (elevationColoring) {
             double highest = -std::numeric_limits<double>::infinity();
-            for (const auto &segment : track.segments)
+            for (const auto &segment : displaySegments)
                 for (double elevation : segment.elevations)
                     if (std::isfinite(elevation)) {
                         minimum = std::min(minimum, elevation);
@@ -1467,7 +1734,7 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
                 maximum = std::max(highest, minimum + 50.0);
         }
         int segmentIndex = 0;
-        for (auto segment : track.segments) {
+        for (auto segment : displaySegments) {
             const auto importedRouteInfo = track.appearance.value(QStringLiteral("coloring"),
                 track.appearance.value(QStringLiteral("unsupportedColoring"))).toString();
             if (importedRouteInfo.startsWith(QStringLiteral("route_info_")))
@@ -1477,7 +1744,7 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
             segment.showArrows = track.appearance.value(QStringLiteral("showArrows"), false).toBool();
             const bool showEndpoints = track.appearance.value(QStringLiteral("showStartFinish"), true).toBool();
             segment.start = showEndpoints && segmentIndex == 0;
-            segment.finish = showEndpoints && segmentIndex == track.segments.size() - 1;
+            segment.finish = showEndpoints && segmentIndex == displaySegments.size() - 1;
             ++segmentIndex;
             segment.visualization = track.appearance.value(QStringLiteral("visualization")).toString();
             segment.lineStyle = track.appearance.value(QStringLiteral("lineStyle"), QStringLiteral("solid")).toString();
@@ -1642,6 +1909,10 @@ bool Tracks::setGpsFilterSettings(const QString &fileName, const QVariantMap &op
         track.gpsFilter = previous;
         return false;
     }
+    refreshFilteredDisplay();
+    m_publishingFilter = true;
+    emit visibilityChanged();
+    m_publishingFilter = false;
     return true;
 }
 

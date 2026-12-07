@@ -13,6 +13,7 @@
 #include <QUrl>
 #include <QtQmlIntegration>
 
+#include <functional>
 #include <memory>
 
 namespace OsmAnd { class GpxDocument; class IObfsCollection; class SimpleQueryController; }
@@ -189,6 +190,7 @@ signals:
 private:
     friend class TrackList;
     friend class PlaceBackup;
+    friend class MapViewTest;
     enum Role { Name = Qt::UserRole + 1, Shown, Start, FileName, Modified, Created, Distance, Duration };
 
     struct Track {
@@ -241,6 +243,8 @@ private:
     void saveSettings(int excludedRow = -1);
     void requestNearestCities();
     void resolveNearestCities();
+    void refreshFilteredDisplay();
+    void startFilteredDisplay();
 
     Q_SIGNAL void nearestCitiesChanged();
 
@@ -256,4 +260,10 @@ private:
     QFutureWatcher<QHash<QGeoCoordinate, QString>> m_cityWorker;
     QHash<QGeoCoordinate, QString> m_nearestCities;
     bool m_nearestCitiesRequested = false;
+    quint64 m_filterGeneration = 0;
+    bool m_filterRunning = false;
+    std::function<void()> m_filterTestHook;
+    std::function<void()> m_filterLoadedTestHook;
+    QHash<QString, QList<Segment>> m_filteredSegments;
+    bool m_publishingFilter = false;
 };
