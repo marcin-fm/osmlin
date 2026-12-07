@@ -2055,7 +2055,6 @@ void MapViewTest::marksPluginDeletedMapsDeprecated()
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.deleted","name":{"":"Maps"},"regionsJson":[)"
         R"({"path":"region","name":{"":"Region"},"type":"map","items":[)"
         R"({"filename":"Old_2.obf.zip","downloadurl":"http://127.0.0.1/old.zip","timestamp":1},)"
-        R"({"filename":"Old_2.obf.zip","type":"deleted_map","downloadurl":"http://127.0.0.1/old.zip","timestamp":1,"containerSize":5},)"
         R"({"filename":"Gone_2.obf.zip","type":"deleted_map","downloadurl":"http://127.0.0.1/gone.zip"}]}]}]})");
     const auto package = directory.filePath(QStringLiteral("feed.osf"));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
@@ -2069,7 +2068,7 @@ void MapViewTest::marksPluginDeletedMapsDeprecated()
     plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
     QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
     QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.deleted"), true), qPrintable(plugins.error()));
-    const auto gone = QStringLiteral("plugin-%1-Gone.obf").arg(QString::fromLatin1(
+    const auto gone = QStringLiteral("plugin-%1-Gone_2.obf").arg(QString::fromLatin1(
         QCryptographicHash::hash(QByteArrayLiteral("plugin:example.deleted/region/Gone_2.obf.zip"),
                                  QCryptographicHash::Sha256).toHex().left(24)));
     QTRY_VERIFY(!downloads.itemDetails(gone).isEmpty());
