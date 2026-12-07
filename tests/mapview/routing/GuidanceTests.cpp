@@ -1258,6 +1258,24 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
 
 void MapViewTest::speaksNamedRouteTurns()
 {
+    {
+        RoutePlanner repeatPlanner;
+        const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+        repeatPlanner.setAvailableVoiceEngines({provider});
+        repeatPlanner.setVoiceProvider(provider);
+        repeatPlanner.m_guiding = true;
+        repeatPlanner.m_latestFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        repeatPlanner.m_turnAroundAnnounced = true;
+        QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
+        repeatPlanner.repeatDirection();
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 2);
+        QCOMPARE(recorded.first().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("make_ut_wp"));
+        repeatPlanner.setVoiceMuted(true);
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 2);
+    }
     // VoiceRouter.updateStatus announces a close straight intermediate after
     // the current turn; a sufficiently distant intermediate must wait.
     for (const double followingMetres : {50.0, 200.0, 230.0, 435.0}) {

@@ -11,11 +11,19 @@ RowLayout {
     required property string accessibleName
     property string distance: ""
     property bool compact: false
+    property bool repeatEnabled: false
+    signal repeatRequested()
     readonly property string exitNumber: code.startsWith("RND") || code.startsWith("RNL") ? code.slice(4) : ""
 
     visible: code.length > 0
-    Accessible.role: Accessible.StaticText
+    Accessible.role: repeatEnabled ? Accessible.Button : Accessible.StaticText
     Accessible.name: accessibleName
+    Accessible.onPressAction: if (repeatEnabled) repeatRequested()
+
+    TapHandler {
+        enabled: turn.repeatEnabled
+        onTapped: turn.repeatRequested()
+    }
 
     Item {
         Accessible.ignored: true

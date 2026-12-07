@@ -204,6 +204,22 @@ RouteAnnouncements::Prompt RouteAnnouncements::update(qsizetype maneuver, double
     return None;
 }
 
+RouteAnnouncements::Prompt RouteAnnouncements::repeat(double distance, double groundSpeed,
+                                                       const QString &profile, double arrivalFactor)
+{
+    if (!std::isfinite(distance))
+        return None;
+    const TurnTiming timing(profile, groundSpeed, arrivalFactor);
+    if (distance <= timing.turnNow())
+        return Now;
+    if (distance <= std::max(1.0, timing.speed / timing.defaultSpeed) * int(timing.defaultSpeed * 22))
+        return Approach;
+    if (distance <= int(timing.defaultSpeed * 115)
+        || (timing.defaultSpeed >= 30 && distance <= int(timing.defaultSpeed * 300)))
+        return Prepare;
+    return Continue;
+}
+
 bool RouteAnnouncements::includesFollowingTurn(Prompt prompt, double distance, double groundSpeed,
                                                  const QString &profile, double arrivalFactor)
 {
