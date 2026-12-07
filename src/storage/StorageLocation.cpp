@@ -77,6 +77,21 @@ QUrl StorageLocation::folderUrl(const QString &path) const
     return QUrl::fromLocalFile(folder.absoluteFilePath());
 }
 
+QString StorageLocation::localFolderPath(const QUrl &directory) const
+{
+    return directory.isLocalFile() ? directory.toLocalFile() : QString();
+}
+
+QUrl StorageLocation::parentFolderUrl(const QUrl &directory) const
+{
+    if (!directory.isLocalFile())
+        return {};
+    QDir dir(directory.toLocalFile());
+    if (dir.isRoot() || !dir.cdUp())
+        return {};
+    return QUrl::fromLocalFile(dir.absolutePath());
+}
+
 QString StorageLocation::spaceDescription(const QUrl &directory) const
 {
     if (!directory.isLocalFile())

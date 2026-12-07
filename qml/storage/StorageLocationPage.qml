@@ -31,9 +31,21 @@ Kirigami.ScrollablePage {
         property string folderCapacity: ""
         property url selectedFolder
         function navigateTo(url) {
-            selectedFolder = url
-            folderModel.folder = url
-            folderCapacity = page.storage.spaceDescription(url)
+            const checked = page.storage.folderUrl(page.storage.localFolderPath(url))
+            if (!checked.toString().length) {
+                invalidPath = true
+                return false
+            }
+            selectedFolder = checked
+            folderModel.folder = checked
+            folderCapacity = page.storage.spaceDescription(checked)
+            invalidPath = false
+            return true
+        }
+        function navigateChild(url) {
+            if (page.storage.parentFolderUrl(url).toString() !== selectedFolder.toString())
+                return false
+            return navigateTo(url)
         }
         function openPath() {
             const url = page.storage.folderUrl(pathField.text)
@@ -69,7 +81,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 elide: Text.ElideMiddle
                 objectName: "storageFolderCurrent"
-                text: decodeURIComponent(chooser.selectedFolder.toString().replace(/^file:\/\//, ""))
+                text: page.storage.localFolderPath(chooser.selectedFolder)
             }
             QQC.Label {
                 objectName: "storageFolderCapacity"
@@ -109,9 +121,9 @@ Kirigami.ScrollablePage {
             QQC.Button {
                 objectName: "storageFolderUp"
                 text: qsTr("Parent folder")
-                enabled: folderModel.parentFolder.toString().length > 0
+                enabled: page.storage.parentFolderUrl(chooser.selectedFolder).toString().length > 0
                 onClicked: {
-                    chooser.navigateTo(folderModel.parentFolder)
+                    chooser.navigateTo(page.storage.parentFolderUrl(chooser.selectedFolder))
                     pathField.clear()
                 }
             }
@@ -133,8 +145,8 @@ Kirigami.ScrollablePage {
                     width: ListView.view.width
                     text: fileName
                     onClicked: {
-                        chooser.navigateTo(fileUrl)
-                        pathField.clear()
+                        if (chooser.navigateChild(fileUrl))
+                            pathField.clear()
                     }
                 }
                 QQC.ScrollBar.vertical: QQC.ScrollBar {}

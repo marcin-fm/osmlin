@@ -907,8 +907,9 @@ void MapViewTest::storageSettingsRestartWithTouch()
     resetFirstRunSettings();
     QTemporaryDir directory;
     QVERIFY(QDir().mkpath(directory.filePath("data")));
-    const auto destination = directory.filePath(QStringLiteral("destination #1"));
+    const auto destination = directory.filePath(QStringLiteral("destination #1 % bad"));
     QVERIFY(QDir().mkpath(destination));
+    QVERIFY(QDir().mkpath(directory.filePath("stale-child")));
     QSettings settings(directory.filePath("storage.ini"), QSettings::IniFormat);
     StorageLocation storage(settings, directory.filePath("data"));
     MapDownloads downloads(directory.filePath("data/maps"), QUrl::fromLocalFile(directory.filePath("missing")));
@@ -983,6 +984,24 @@ void MapViewTest::storageSettingsRestartWithTouch()
     const auto selectFolder = [window] { return sceneItem(window->contentItem(), "storageFolderSelect"); };
     QTRY_VERIFY(selectFolder() && !selectFolder()->isEnabled());
     QVERIFY(!storage.pending());
+    enterPath(destination);
+    QTest::keyClick(window, Qt::Key_Return);
+    auto *parentButton = sceneItem(window->contentItem(), "storageFolderUp");
+    QVERIFY(parentButton);
+    QVERIFY(QMetaObject::invokeMethod(parentButton, "clicked"));
+    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(directory.path()));
+    QVariant childResult;
+    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateChild", Q_RETURN_ARG(QVariant, childResult),
+                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(destination)))));
+    QVERIFY(childResult.toBool());
+    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateChild", Q_RETURN_ARG(QVariant, childResult),
+                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("stale-child"))))));
+    QVERIFY(!childResult.toBool());
+    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(destination));
+    QVERIFY(QMetaObject::invokeMethod(chooser, "navigateTo", Q_RETURN_ARG(QVariant, childResult),
+                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("missing"))))));
+    QVERIFY(!childResult.toBool());
+    QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(destination));
     enterPath(destination);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(!pathError()->isVisible());
