@@ -104,6 +104,8 @@ TrackFilter::Limits TrackFilter::limits(const Gpx &source)
 
 TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options)
 {
+    // Android disables a criterion when its analysis has no corresponding data.
+    const auto available = limits(source);
     Result result;
     auto &output = result.document;
     output = std::make_shared<Gpx>();
@@ -135,9 +137,9 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
                 previous = point.operator->();
                 distance += sample.distance;
                 const bool endpoint = (i == 0 || i == count - 1);
-                if (!accepts(options.speed, sample.speed)
-                    || !accepts(options.altitude, sample.altitude)
-                    || (options.maximumHdop && !(sample.hdop <= *options.maximumHdop))
+                if ((available.speed && !accepts(options.speed, sample.speed))
+                    || (available.altitude && !accepts(options.altitude, sample.altitude))
+                    || (available.hdop && options.maximumHdop && !(sample.hdop <= *options.maximumHdop))
                     || (!endpoint && options.smoothingMeters > 0 && distance <= options.smoothingMeters))
                     continue;
 
