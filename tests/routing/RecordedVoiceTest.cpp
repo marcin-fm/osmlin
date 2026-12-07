@@ -15,7 +15,74 @@ private slots:
     void reportsInvalidPlayback();
     void commandSequences();
     void realEnglishSequences();
+    void queuesStableBatchesAndCancels();
 };
+
+void RecordedVoiceTest::queuesStableBatchesAndCancels()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto package = [&](const char *name, const QByteArray &contents) {
+        const auto scriptName = QByteArray(name) + "_tts.js";
+        const auto zipName = QString::fromLatin1(name) + QStringLiteral("_0.voice.zip");
+        return writeFile(directory.filePath(zipName), archiveBytes({
+            {scriptName, "function setMode(m){} function setMetricConst(m){} "
+                         "function turn(){return 'same.ogg';}"},
+            {"same.ogg", contents}}));
+    };
+    QVERIFY(package("en", "first"));
+    QVERIFY(package("fr", "second"));
+    RecordedVoice voice(directory.path());
+    QStringList paths;
+    int stops = 0;
+    voice.setPlaybackForTest([&](const QString &path) { paths.append(path); }, [&] { ++stops; });
+    const auto cmd = QVariantList{QVariantMap{{QStringLiteral("name"), QStringLiteral("turn")},
+                                             {QStringLiteral("args"), QVariantList{QStringLiteral("left"), 30, QVariantMap{}}}}};
+    QStringList fallbacks;
+    const auto send = [&](const QString &provider, const QString &text) {
+        voice.dispatchCommandsOrSpeak(provider, false, false, UnitFormatter::KilometersMeters,
+                                      cmd, text, [&](const QString &s) { fallbacks.append(s); });
+    };
+    send(QStringLiteral("recorded:en_0.voice.zip"), QStringLiteral("first text"));
+    QCOMPARE(paths.size(), 1);
+    QFile first(paths.first());
+    QVERIFY(first.open(QIODevice::ReadOnly));
+    QCOMPARE(first.readAll(), QByteArray("first"));
+    send(QStringLiteral("recorded:fr_0.voice.zip"), QStringLiteral("second text"));
+    QCOMPARE(paths.size(), 1);
+    QVERIFY(!voice.turn(QStringLiteral("missing_0.voice.zip"), QStringLiteral("left"), 30, false, QStringLiteral("km-m")));
+    QCOMPARE(paths.size(), 1);
+    first.seek(0);
+    QCOMPARE(first.readAll(), QByteArray("first"));
+    first.close();
+    const auto firstGeneration = voice.playbackGenerationForTest();
+    voice.completePlaybackForTest(true, firstGeneration);
+    QCOMPARE(paths.size(), 2);
+    QFile second(paths.last());
+    QVERIFY(second.open(QIODevice::ReadOnly));
+    QCOMPARE(second.readAll(), QByteArray("second"));
+    second.close();
+    const auto secondGeneration = voice.playbackGenerationForTest();
+    voice.completePlaybackForTest(false, firstGeneration); // late error from first clip
+    QCOMPARE(fallbacks.size(), 0);
+    voice.completePlaybackForTest(false, secondGeneration);
+    QCOMPARE(fallbacks, QStringList{QStringLiteral("second text")});
+    send(QStringLiteral("recorded:en_0.voice.zip"), QStringLiteral("cancelled"));
+    send(QStringLiteral("recorded:fr_0.voice.zip"), QStringLiteral("also cancelled"));
+    const auto cancelledGeneration = voice.playbackGenerationForTest();
+    voice.stop();
+    QCOMPARE(stops, 1);
+    voice.completePlaybackForTest(false, cancelledGeneration);
+    QCOMPARE(fallbacks, QStringList{QStringLiteral("second text")});
+    QCOMPARE(paths.size(), 3);
+    // The production provider-change handler calls stop before a new provider.
+    send(QStringLiteral("recorded:fr_0.voice.zip"), QStringLiteral("new provider"));
+    QCOMPARE(paths.size(), 4);
+    voice.completePlaybackForTest(false, cancelledGeneration); // old provider late failure
+    QCOMPARE(fallbacks, QStringList{QStringLiteral("second text")});
+    voice.completePlaybackForTest(true, voice.playbackGenerationForTest());
+}
 
 void RecordedVoiceTest::boundedEvaluationAndConfinedClips()
 {
