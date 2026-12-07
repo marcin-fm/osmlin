@@ -162,6 +162,7 @@ private slots:
     void syncsCloudNavigationHistoryAfterRestart();
     void cloudNavigationSyncProcessRestart();
     void togglesCloudNavigationCategoryWithTouch();
+    void notifiesCloudHistoryChangesWithoutCountChange();
     void restoresCloudGpxVersions();
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();

@@ -248,7 +248,7 @@ void PlaceBackup::setSearchHistory(SearchHistory *history)
         disconnect(m_searchHistory, nullptr, this, nullptr);
     m_searchHistory = history;
     if (history)
-        connect(history, &SearchHistory::countChanged, this, &PlaceBackup::cloudItemsChanged);
+        connect(history, &QAbstractItemModel::modelReset, this, &PlaceBackup::cloudItemsChanged);
     emit cloudItemsChanged();
 }
 
@@ -258,7 +258,7 @@ void PlaceBackup::setNavigationHistory(SearchHistory *history)
         disconnect(m_navigationHistory, nullptr, this, nullptr);
     m_navigationHistory = history;
     if (history)
-        connect(history, &SearchHistory::countChanged, this, &PlaceBackup::cloudItemsChanged);
+        connect(history, &QAbstractItemModel::modelReset, this, &PlaceBackup::cloudItemsChanged);
     emit cloudItemsChanged();
 }
 
