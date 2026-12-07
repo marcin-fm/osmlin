@@ -297,8 +297,11 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 picture.id = tags.value(QStringLiteral("id")).toString();
                 picture.sequenceId = tags.value(QStringLiteral("sequence_id")).toString();
                 picture.accountId = tags.value(QStringLiteral("organization_id")).toString();
-                bool hasHeading = false;
-                const double heading = tags.value(QStringLiteral("compass_angle")).toDouble(&hasHeading);
+                const auto headingValue = tags.value(QStringLiteral("compass_angle"));
+                const auto headingType = headingValue.metaType().id();
+                const bool hasHeading = headingType == QMetaType::Double || headingType == QMetaType::LongLong
+                    || headingType == QMetaType::ULongLong;
+                const double heading = headingValue.toDouble();
                 picture.capturedAt = mapillaryCaptureTime(tags.value(QStringLiteral("captured_at")));
                 const auto panorama = tags.value(QStringLiteral("is_pano"));
                 if (picture.id.isEmpty() || picture.id.size() > 128 || picture.sequenceId.isEmpty()

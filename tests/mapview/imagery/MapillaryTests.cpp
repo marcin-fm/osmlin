@@ -374,8 +374,36 @@ void MapViewTest::decodesMapillaryTiles()
     QCOMPARE(checked->pictures.at(2).capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
     QCOMPARE(checked->pictures.at(3).capturedAt.toMSecsSinceEpoch(), 12LL);
     QCOMPARE(checked->pictures.at(4).capturedAt.toMSecsSinceEpoch(), 13LL);
-    QCOMPARE(checked->pictures.at(5).capturedAt.toMSecsSinceEpoch(), 14LL);
-    const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
+QCOMPARE(checked->pictures.at(5).capturedAt.toMSecsSinceEpoch(), 14LL);
+    OsmAnd::VectorTile::Tile headingTile;
+    QVERIFY(headingTile.ParseFromArray(bytes.constData(), int(bytes.size())));
+    auto *headingImages = headingTile.mutable_layers(0);
+    for (int kind = 0; kind < 8; ++kind) {
+        auto *feature = headingImages->add_features();
+        feature->CopyFrom(headingImages->features(0));
+        feature->set_tags(7, headingImages->values_size());
+        auto *value = headingImages->add_values();
+        switch (kind) {
+        case 0: value->set_string_value("45"); break;
+        case 1: value->set_bool_value(true); break;
+        case 2: value->set_int_value(0); break;
+        case 3: value->set_sint_value(-15); break;
+        case 4: value->set_uint_value(270); break;
+        case 5: value->set_float_value(12.5); break;
+        case 6: value->set_double_value(std::numeric_limits<double>::infinity()); break;
+        case 7: value->set_string_value("invalid"); break;
+        }
+    }
+    const auto headings = Mapillary::decodeTile(QByteArray::fromStdString(headingTile.SerializeAsString()),
+                                               Mapillary::ImageZoom, 8192, 8192);
+    QVERIFY(headings);
+    QCOMPARE(headings->pictures.size(), 5);
+    QCOMPARE(headings->sequences.size(), 1);
+    QCOMPARE(headings->pictures.at(1).heading, std::optional<double>(0));
+    QCOMPARE(headings->pictures.at(2).heading, std::optional<double>(-15));
+    QCOMPARE(headings->pictures.at(3).heading, std::optional<double>(270));
+    QCOMPARE(headings->pictures.at(4).heading, std::optional<double>(12.5));
+const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
     QVERIFY(overview);
     QCOMPARE(overview->pictures.size(), 0);
     QCOMPARE(overview->sequences.size(), 1);
