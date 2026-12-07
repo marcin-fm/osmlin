@@ -162,6 +162,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
     const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:_0\.voice\.zip|\.obf\.zip|\.sqlitedb|\.gpx|\.tif|\.stardb\.gz|\.tifsqlite\.zip|\.otf\.zip)\z)"));
     const QHash<QString, MapCatalog::Type> types{
         {QStringLiteral("map"), MapCatalog::Type::Standard},
+        {QStringLiteral("deleted_map"), MapCatalog::Type::Standard},
         {QStringLiteral("road_map"), MapCatalog::Type::Roads},
         {QStringLiteral("srtm_map"), MapCatalog::Type::Contours},
         {QStringLiteral("wikimap"), MapCatalog::Type::Wikipedia},
@@ -208,8 +209,9 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                 const auto item = entryValue.toObject();
                 if (androidBoolean(item.value(QStringLiteral("isHidden"))))
                     continue;
-                const auto type = types.constFind(item.value(QStringLiteral("type")).toString(
-                    region.value(QStringLiteral("type")).toString()));
+                const auto typeName = item.value(QStringLiteral("type")).toString(
+                    region.value(QStringLiteral("type")).toString());
+                const auto type = types.constFind(typeName);
                 if (type == types.cend())
                     continue;
                 const auto name = item.value(QStringLiteral("filename")).toString();
@@ -254,6 +256,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                     return std::nullopt;
                 entry.timestamp = seconds * 1000;
                 entry.type = *type;
+                entry.deprecated = typeName == QLatin1String("deleted_map");
                 entry.description = localized(item.value(QStringLiteral("description")).toObject()
                                                   .value(QStringLiteral("text")));
                 entry.firstSubName = localized(item.value(QStringLiteral("firstsubname")));

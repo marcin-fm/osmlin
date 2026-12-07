@@ -331,6 +331,7 @@ private slots:
     void downloadsPluginFeedWeather();
     void downloadsPluginFeedFont();
     void downloadsPluginFeedVoice();
+    void marksPluginDeletedMapsDeprecated();
     void keepsFirstPluginVoiceForSameName();
     void protectsInstalledVoiceFromOtherOwners();
     void rejectsUnusablePluginStyles_data();
