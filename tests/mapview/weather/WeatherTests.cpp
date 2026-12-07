@@ -9,6 +9,7 @@
 #include "offline-maps/MapDownloads.h"
 
 #include <QByteArray>
+#include <QAccessible>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -743,6 +744,14 @@ void MapViewTest::downloadsWeatherWithTouch()
     QVERIFY(action && dialog && QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(dialog->property("opened").toBool());
     waitForLayers(window);
+    QVERIFY(!forecast.openForecast(QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.tifsqlite"))), false));
+    auto *error = window->findChild<QObject *>(QStringLiteral("weatherForecastError"));
+    QVERIFY(error);
+    QTRY_VERIFY(error->property("visible").toBool());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(error);
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name), forecast.error());
     auto *button = sceneItem(window->contentItem(), QStringLiteral("downloadRegionalWeatherForecast"));
     QVERIFY(button && button->isVisible());
     QCOMPARE(button->property("text").toString(), QStringLiteral("Download for Country"));
@@ -752,6 +761,7 @@ void MapViewTest::downloadsWeatherWithTouch()
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_COMPARE(forecast.times().size(), 2);
     QVERIFY2(forecast.error().isEmpty(), qPrintable(forecast.error()));
+    QTRY_VERIFY(!error->property("visible").toBool());
     QCOMPARE(client->urls.size(), 146);
     const QSet<QUrl> unique(client->urls.cbegin(), client->urls.cend());
     QCOMPARE(unique.size(), client->urls.size());

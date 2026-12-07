@@ -176,10 +176,13 @@ Kirigami.Dialog {
         }
 
         Kirigami.InlineMessage {
+            objectName: "weatherForecastError"
             Layout.fillWidth: true
             type: Kirigami.MessageType.Error
             visible: text.length > 0
             text: dialog.forecast?.error ?? ""
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
 
         QQC.Label {
