@@ -941,6 +941,7 @@ Tracks::Tracks(const QString &directory, QObject *parent)
     const auto hidden = selection.value(QStringLiteral("hidden")).toStringList();
     const auto appearance = selection.value(QStringLiteral("appearance")).toMap();
     const auto splits = selection.value(QStringLiteral("splits")).toMap();
+    const auto gpsFilters = selection.value(QStringLiteral("gpsFilters")).toMap();
     const auto joined = selection.value(QStringLiteral("joinedSegments")).toStringList();
     QStringList directories{QString()};
     if (!QFileInfo(folder.absolutePath()).isSymLink()) {
@@ -965,6 +966,9 @@ Tracks::Tracks(const QString &directory, QObject *parent)
                 const auto options = splits.value(file).toMap();
                 track.splitOverride = validatedSplitOptions(options.value(splitTypeKey).toString(),
                                                            options.value(splitIntervalKey).toDouble());
+                const auto filter = gpsFilters.value(file).toMap();
+                if (filter.isEmpty() || gpsFilterOptions(filter))
+                    track.gpsFilter = filter;
                 m_tracks.append(std::move(track));
             }
         }
@@ -1614,6 +1618,33 @@ QVariantMap Tracks::gpsFilterLimits(const QString &fileName) const
     return result;
 }
 
+QVariantMap Tracks::gpsFilterSettings(const QString &fileName) const
+{
+    const int row = rowForFile(fileName);
+    return row < 0 ? QVariantMap{} : m_tracks.at(row).gpsFilter;
+}
+
+bool Tracks::setGpsFilterSettings(const QString &fileName, const QVariantMap &options)
+{
+    const int row = rowForFile(fileName);
+    if (row < 0 || managedFilePath(fileName).isEmpty()) {
+        setError(tr("The saved GPX track is no longer available."));
+        return false;
+    }
+    if (!options.isEmpty() && !gpsFilterOptions(options)) {
+        setError(tr("Check the GPS filter limits."));
+        return false;
+    }
+    auto &track = m_tracks[row];
+    const auto previous = std::exchange(track.gpsFilter, options);
+    saveSettings();
+    if (!m_error.isEmpty()) {
+        track.gpsFilter = previous;
+        return false;
+    }
+    return true;
+}
+
 QVariantMap Tracks::previewGpsFilter(const QString &fileName, const QVariantMap &options) const
 {
     const auto parsed = gpsFilterOptions(options);
@@ -1828,6 +1859,7 @@ bool Tracks::setWaypointGroupVisible(const QString &fileName, const QString &gro
     updated.shown = track.shown;
     updated.appearance = track.appearance;
     updated.splitOverride = track.splitOverride;
+    updated.gpsFilter = track.gpsFilter;
     m_tracks[row] = std::move(updated);
     setError({});
     emit dataChanged(index(row), index(row));
@@ -1894,6 +1926,7 @@ bool Tracks::updateWaypointGroup(const QString &fileName, const QString &group, 
     updated.shown = track.shown;
     updated.appearance = track.appearance;
     updated.splitOverride = track.splitOverride;
+    updated.gpsFilter = track.gpsFilter;
     m_tracks[row] = std::move(updated);
     setError({});
     emit dataChanged(index(row), index(row));
@@ -1956,6 +1989,7 @@ bool Tracks::removeSegment(const QString &fileName, const QVariantMap &choice)
     updated.shown = track.shown;
     updated.appearance = track.appearance;
     updated.splitOverride = track.splitOverride;
+    updated.gpsFilter = track.gpsFilter;
     m_tracks[row] = std::move(updated);
     setError({});
     emit dataChanged(index(row), index(row));
@@ -2022,6 +2056,7 @@ bool Tracks::editWaypoint(const QString &fileName, const QVariantMap &original, 
     updated.shown = track.shown;
     updated.appearance = track.appearance;
     updated.splitOverride = track.splitOverride;
+    updated.gpsFilter = track.gpsFilter;
     m_tracks[row] = std::move(updated);
     setError({});
     emit dataChanged(index(row), index(row));
@@ -2201,6 +2236,7 @@ bool Tracks::setJoinSegments(int row, bool joined)
     updated.file = track.file;
     updated.appearance = track.appearance;
     updated.splitOverride = track.splitOverride;
+    updated.gpsFilter = track.gpsFilter;
     track = std::move(updated);
     emit dataChanged(index(row), index(row));
     if (track.shown)
@@ -2800,6 +2836,7 @@ void Tracks::refreshDownloadedTrack(const QUrl &file)
         track.shown = m_tracks.at(row).shown;
         track.appearance = m_tracks.at(row).appearance;
         track.splitOverride = m_tracks.at(row).splitOverride;
+        track.gpsFilter = m_tracks.at(row).gpsFilter;
         m_tracks[row] = std::move(track);
         emit dataChanged(index(row), index(row));
         emit visibilityChanged();
@@ -2810,6 +2847,9 @@ void Tracks::refreshDownloadedTrack(const QUrl &file)
         const auto options = selection.value(QStringLiteral("splits")).toMap().value(name).toMap();
         track.splitOverride = validatedSplitOptions(options.value(splitTypeKey).toString(),
                                                     options.value(splitIntervalKey).toDouble());
+        const auto filter = selection.value(QStringLiteral("gpsFilters")).toMap().value(name).toMap();
+        if (filter.isEmpty() || gpsFilterOptions(filter))
+            track.gpsFilter = filter;
         addTrack(std::move(track));
     }
 }
@@ -3024,7 +3064,8 @@ bool Tracks::relocateTrack(int row, const QString &file, bool replace)
 
     const auto oldFile = std::exchange(track.file, file);
     track.name = target.completeBaseName();
-    if (!replacing && track.shown && track.appearance.isEmpty() && track.splitOverride.isEmpty() && !track.joinSegments)
+    if (!replacing && track.shown && track.appearance.isEmpty() && track.splitOverride.isEmpty()
+        && track.gpsFilter.isEmpty() && !track.joinSegments)
         setError({});
     else {
         saveSettings(replacedRow);
@@ -3072,7 +3113,7 @@ bool Tracks::removeTrack(int row)
 
     const bool shown = track.shown;
     const bool hasSettings = !shown || !track.appearance.isEmpty() || !track.splitOverride.isEmpty()
-        || track.joinSegments;
+        || track.joinSegments || !track.gpsFilter.isEmpty();
     removeEntry(row);
     if (hasSettings)
         saveSettings();
@@ -3121,6 +3162,7 @@ bool Tracks::saveRecording(const OsmAnd::GpxDocument &document, const QString &f
         track.shown = m_tracks.at(row).shown;
         track.appearance = m_tracks.at(row).appearance;
         track.splitOverride = m_tracks.at(row).splitOverride;
+        track.gpsFilter = m_tracks.at(row).gpsFilter;
         m_tracks[row] = std::move(track);
         emit dataChanged(index(row), index(row));
         emit visibilityChanged();
@@ -3376,6 +3418,7 @@ void Tracks::saveSettings(int excludedRow)
     QStringList joined;
     QVariantMap appearance;
     QVariantMap splits;
+    QVariantMap gpsFilters;
     for (int row = 0; row < rowCount(); ++row) {
         if (row == excludedRow)
             continue;
@@ -3388,9 +3431,31 @@ void Tracks::saveSettings(int excludedRow)
             appearance.insert(track.file, track.appearance);
         if (!track.splitOverride.isEmpty())
             splits.insert(track.file, track.splitOverride);
+        if (!track.gpsFilter.isEmpty())
+            gpsFilters.insert(track.file, track.gpsFilter);
     }
     const QDir folder(m_directory);
-    QSettings selection(folder.filePath(QStringLiteral("selection.ini")), QSettings::IniFormat);
+    const auto settingsPath = folder.filePath(QStringLiteral("selection.ini"));
+    QTemporaryFile staging(folder.filePath(QStringLiteral(".osmlin-settings-XXXXXX")));
+    if (!staging.open()) {
+        setError(tr("Could not save track settings."));
+        return;
+    }
+    QFile existing(settingsPath);
+    if (QFileInfo::exists(settingsPath)) {
+        if (!existing.open(QIODevice::ReadOnly)) {
+            setError(tr("Could not save track settings."));
+            return;
+        }
+        const auto bytes = existing.readAll();
+        if (existing.error() != QFileDevice::NoError || staging.write(bytes) != bytes.size() || !staging.flush()) {
+            setError(tr("Could not save track settings."));
+            return;
+        }
+    }
+    const auto stagingPath = staging.fileName();
+    staging.close();
+    QSettings selection(stagingPath, QSettings::IniFormat);
     // A downloaded track in the offline backup is temporarily absent from this
     // model. Preserve its settings when another track changes in the meantime.
     const QDir backup(folder.filePath(QStringLiteral("../maps/backup")));
@@ -3404,14 +3469,18 @@ void Tracks::saveSettings(int excludedRow)
             joined.append(name);
         const auto oldAppearance = selection.value(QStringLiteral("appearance")).toMap();
         const auto oldSplits = selection.value(QStringLiteral("splits")).toMap();
+        const auto oldGpsFilters = selection.value(QStringLiteral("gpsFilters")).toMap();
         if (oldAppearance.contains(name))
             appearance.insert(name, oldAppearance.value(name));
         if (oldSplits.contains(name))
             splits.insert(name, oldSplits.value(name));
+        if (oldGpsFilters.contains(name))
+            gpsFilters.insert(name, oldGpsFilters.value(name));
     }
     selection.setValue(QStringLiteral("hidden"), hidden);
     selection.setValue(QStringLiteral("appearance"), appearance);
     selection.setValue(QStringLiteral("splits"), splits);
+    selection.setValue(QStringLiteral("gpsFilters"), gpsFilters);
     selection.setValue(QStringLiteral("joinedSegments"), joined);
     QVariantMap folderSortModes;
     const auto sortEnum = QMetaEnum::fromType<SortMode>();
@@ -3419,7 +3488,11 @@ void Tracks::saveSettings(int excludedRow)
         folderSortModes.insert(it.key(), QString::fromLatin1(sortEnum.valueToKey(it.value())));
     selection.setValue(QStringLiteral("folderSortModes"), folderSortModes);
     selection.sync();
-    setError(selection.status() == QSettings::NoError ? QString() : tr("Could not save track settings."));
+    if (selection.status() != QSettings::NoError || !copyGpx(stagingPath, settingsPath)) {
+        setError(tr("Could not save track settings."));
+        return;
+    }
+    setError({});
 }
 
 void Tracks::setError(const QString &error)

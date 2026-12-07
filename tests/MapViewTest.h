@@ -233,6 +233,7 @@ private slots:
     void selectsTrackWaypointPinsWithTouch();
     void selectsAisTargetWithTouch();
     void filtersGpxTrackPoints();
+    void persistsGpsFilterSettings();
     void savesFilteredTrackCopy();
     void filtersTrackWithTouch();
     void setsIndividualAndSelectedTrackActivityWithTouch();

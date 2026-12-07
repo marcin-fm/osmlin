@@ -39,6 +39,55 @@ bool importFixture(const QTemporaryDir &directory, Tracks &tracks, const QByteAr
 }
 }
 
+void MapViewTest::persistsGpsFilterSettings()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto root = directory.filePath(QStringLiteral("tracks"));
+    const QVariantMap filter{{QStringLiteral("smoothing"), 12},
+                             {QStringLiteral("altitude"), QVariantList{-5.0, 20.0}},
+                             {QStringLiteral("hdop"), 3.0}};
+    {
+        Tracks tracks(root);
+        QVERIFY(importFixture(directory, tracks));
+        QVERIFY(tracks.setGpsFilterSettings(QStringLiteral("morning.gpx"), filter));
+        QVERIFY(!tracks.setGpsFilterSettings(QStringLiteral("morning.gpx"),
+                                             {{QStringLiteral("speed"), QVariantList{4, 2}}}));
+        QCOMPARE(tracks.gpsFilterSettings(QStringLiteral("morning.gpx")), filter);
+        QVERIFY(!tracks.setGpsFilterSettings(QStringLiteral("missing.gpx"), filter));
+    }
+    {
+        Tracks tracks(root);
+        QCOMPARE(tracks.gpsFilterSettings(QStringLiteral("morning.gpx")), filter);
+        const auto ini = root + QStringLiteral("/selection.ini");
+        QVERIFY(QFile::rename(ini, ini + QStringLiteral(".parked")));
+        QVERIFY(QDir().mkdir(ini));
+        QVERIFY(!tracks.setGpsFilterSettings(QStringLiteral("morning.gpx"), {}));
+        QCOMPARE(tracks.gpsFilterSettings(QStringLiteral("morning.gpx")), filter);
+        QVERIFY(QDir().rmdir(ini));
+        QVERIFY(QFile::rename(ini + QStringLiteral(".parked"), ini));
+    }
+    {
+        Tracks tracks(root);
+        QCOMPARE(tracks.gpsFilterSettings(QStringLiteral("morning.gpx")), filter);
+        QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
+        QVERIFY(tracks.moveTrack(QStringLiteral("morning.gpx"), QStringLiteral("Trips")));
+        QCOMPARE(tracks.gpsFilterSettings(QStringLiteral("Trips/morning.gpx")), filter);
+        QVERIFY(tracks.renameFolder(QStringLiteral("Trips"), QStringLiteral("Archive")));
+    }
+    {
+        Tracks tracks(root);
+        QCOMPARE(tracks.gpsFilterSettings(QStringLiteral("Archive/morning.gpx")), filter);
+        QVERIFY(tracks.removeTrackFile(QStringLiteral("Archive/morning.gpx")));
+    }
+    {
+        Tracks tracks(root);
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(directory.filePath(QStringLiteral("morning.gpx"))),
+                                 QStringLiteral("Archive")));
+        QVERIFY(tracks.gpsFilterSettings(QStringLiteral("Archive/morning.gpx")).isEmpty());
+    }
+}
+
 void MapViewTest::filtersGpxTrackPoints()
 {
     const QTemporaryDir directory;
