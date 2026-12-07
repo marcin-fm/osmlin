@@ -16,6 +16,7 @@ private slots:
     void cancellationPreservesPending();
     void cancellationAtCommitPreservesFiles();
     void deathAtCommitCanRetry();
+    void destinationLostAtCommitCanRetry();
     void commitBarrierWorker();
     void interruptedCopyCanRetryAfterReopen();
     void separateMediaSurvivesDataMove();
@@ -232,6 +233,46 @@ void StorageLocationTest::cancellationAtCommitPreservesFiles()
     QCOMPARE(original.readAll(), QByteArray("source contents"));
     QCOMPARE(retried.readAll(), QByteArray("source contents"));
     QVERIFY(QFile::exists(abandoned + "/item"));
+}
+
+void StorageLocationTest::destinationLostAtCommitCanRetry()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.filePath("data/item"), "source contents");
+    const auto settingsFile = root.filePath("settings.ini");
+    QString displaced;
+    bool renamed = false;
+    {
+        QSettings settings(settingsFile, QSettings::IniFormat);
+        StorageLocation location(settings, root.filePath("data"));
+        QVERIFY(location.schedule(QUrl::fromLocalFile(root.filePath("destination")), false));
+        location.setBeforeCommitForTest([&](const QString &target) {
+            displaced = target + "-displaced";
+            renamed = QDir().rename(target, displaced);
+        });
+        QVERIFY(!location.migrate());
+        QVERIFY(renamed);
+        QVERIFY(location.pending());
+        QCOMPARE(location.dataPath(), root.filePath("data"));
+    }
+    QFile completed(displaced + "/item");
+    QVERIFY(completed.open(QIODevice::ReadOnly));
+    QCOMPARE(completed.readAll(), QByteArray("source contents"));
+    QSettings settings(settingsFile, QSettings::IniFormat);
+    StorageLocation reopened(settings, root.filePath("data"));
+    QVERIFY(reopened.pending());
+    QCOMPARE(reopened.dataPath(), root.filePath("data"));
+    QVERIFY2(reopened.migrate(), qPrintable(reopened.error()));
+    QFile original(root.filePath("data/item"));
+    QFile retried(reopened.dataPath() + "/item");
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QVERIFY(retried.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), QByteArray("source contents"));
+    QCOMPARE(retried.readAll(), QByteArray("source contents"));
+    QVERIFY(QFile::exists(displaced + "/item"));
 }
 
 void StorageLocationTest::commitBarrierWorker()

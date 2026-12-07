@@ -302,6 +302,12 @@ bool StorageLocation::migrate()
         setError(tr("Migration cancelled. Original files were retained."));
         return false;
     }
+    if (!availableOnDevice(source, sourceDevice) || !availableOnDevice(parent, device)
+        || !availableOnDevice(target, device)) {
+        m_busy = false;
+        setError(tr("The source or selected storage became unavailable. Original files were retained."));
+        return false;
+    }
     // Keep an in-memory snapshot so a failed settings write cannot make this
     // process use a destination that was never durably selected.
     // QSettings sync is the commit point. Originals and incomplete copies are
