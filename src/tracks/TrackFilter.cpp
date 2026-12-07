@@ -98,7 +98,7 @@ TrackFilter::Limits TrackFilter::limits(const Gpx &source)
     if (result.altitude)
         result.altitude = Range{std::floor(result.altitude->minimum), std::ceil(result.altitude->maximum)};
     if (result.hdop)
-        result.hdop->maximum = std::ceil(result.hdop->maximum);
+        result.hdop = Range{std::floor(result.hdop->minimum), std::ceil(result.hdop->maximum)};
     return result;
 }
 
