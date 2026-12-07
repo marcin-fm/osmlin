@@ -1165,6 +1165,17 @@ void MapViewTest::managesMapMarkersWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
+    auto *emptyAction = window->findChild<QObject *>(QStringLiteral("markersAction"));
+    QVERIFY(emptyAction && QMetaObject::invokeMethod(emptyAction, "trigger"));
+    waitForLayers(window);
+    auto *emptyState = sceneItem(window->contentItem(), QStringLiteral("markersEmptyState"));
+    QTRY_VERIFY(emptyState && emptyState->isVisible());
+    auto *emptyImage = sceneItem(window->contentItem(), QStringLiteral("markersEmptyImage"));
+    QTRY_VERIFY(emptyImage && emptyImage->property("status").toInt() == 1);
+    saveScreenshot(window, QStringLiteral("phone-map-markers-empty.png"));
+    auto *markersPage = sceneItem(window->contentItem(), QStringLiteral("markersPage"));
+    QVERIFY(markersPage && QMetaObject::invokeMethod(markersPage, "closeRequested"));
+    waitForLayers(window);
     const auto position = sceneCenter(map) + QPoint(40, 35);
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
     QVERIFY(panel);
@@ -1199,6 +1210,8 @@ void MapViewTest::managesMapMarkersWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry")));
+    emptyState = sceneItem(window->contentItem(), QStringLiteral("markersEmptyState"));
+    QVERIFY(emptyState && !emptyState->isVisible());
     saveScreenshot(window, QStringLiteral("phone-map-markers.png"));
     tap(QStringLiteral("toggleMarkerPassed"));
     QTRY_VERIFY(markers.activeMarkers().isEmpty());
