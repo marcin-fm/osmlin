@@ -299,6 +299,8 @@ bool StorageLocation::migrate()
     m_settings.setValue(media ? mediaDevice : dataDevice, device);
     if (!media) {
         const auto relocate = [&source, &target](const QString &path) {
+            if (path == source)
+                return target;
             return path.startsWith(source + u'/') ? target + path.mid(source.size()) : path;
         };
         auto books = m_settings.value(QStringLiteral("travel/books")).toStringList();
