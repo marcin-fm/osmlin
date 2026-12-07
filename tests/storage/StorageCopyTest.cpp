@@ -22,6 +22,7 @@ private slots:
     void rejectsLateSourceSymlink();
     void rejectsLateSourceParentSymlink();
     void rejectsSourceModifiedDuringCopy();
+    void rejectsSourceReplacedAfterPreflight();
     void rejectsInsufficientSpace();
     void cancelsDuringPreflight();
     void cancelsDuringCopyWithoutProgress();
@@ -57,6 +58,30 @@ void StorageCopyTest::rejectsSourceModifiedDuringCopy()
     QVERIFY(!result.success);
     QVERIFY(!result.cancelled);
     QVERIFY(QFile::exists(source));
+    QVERIFY(!QFile::exists(root.path() + "/to/map"));
+    QVERIFY(QDir(root.path() + "/to").entryList(QDir::Files | QDir::Hidden).isEmpty());
+}
+
+void StorageCopyTest::rejectsSourceReplacedAfterPreflight()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    const auto source = root.path() + "/from/map";
+    writeFile(source, "original");
+    writeFile(root.path() + "/replacement", "replaced");
+    bool replaced = false;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64 copied, qint64, const QString &) {
+            if (!copied && !replaced)
+                replaced = QFile::rename(source, root.path() + "/original")
+                    && QFile::rename(root.path() + "/replacement", source);
+            return true;
+        });
+    QVERIFY(replaced);
+    QVERIFY(!result.success);
+    QVERIFY(!result.cancelled);
+    QVERIFY(QFile::exists(root.path() + "/original"));
     QVERIFY(!QFile::exists(root.path() + "/to/map"));
     QVERIFY(QDir(root.path() + "/to").entryList(QDir::Files | QDir::Hidden).isEmpty());
 }

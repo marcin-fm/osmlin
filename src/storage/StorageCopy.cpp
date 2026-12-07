@@ -82,6 +82,14 @@ private:
     int m_parent;
     QByteArray m_name;
 };
+
+bool sameSource(const struct stat &a, const struct stat &b)
+{
+    return S_ISREG(a.st_mode) && S_ISREG(b.st_mode)
+        && a.st_dev == b.st_dev && a.st_ino == b.st_ino && a.st_size == b.st_size
+        && a.st_mtim.tv_sec == b.st_mtim.tv_sec && a.st_mtim.tv_nsec == b.st_mtim.tv_nsec
+        && a.st_ctim.tv_sec == b.st_ctim.tv_sec && a.st_ctim.tv_nsec == b.st_ctim.tv_nsec;
+}
 }
 
 StorageCopy::Result StorageCopy::copy(const QString &source, const QString &destination, Progress progress,
@@ -111,7 +119,7 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
     if (destinationRoot.get() < 0)
         return {false, false, QStringLiteral("The destination directory is unavailable or not writable.")};
 
-    struct Entry { QString relative; qint64 size; };
+    struct Entry { QString relative; qint64 size; struct stat snapshot; };
     QList<Entry> files;
     QStringList directories;
     qint64 total = 0;
@@ -134,10 +142,13 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
                 return {false, false, QStringLiteral("Cannot read directory: %1").arg(relative)};
             directories.append(relative);
         } else {
-            if (!item.isReadable() || item.size() > std::numeric_limits<qint64>::max() - total)
+            struct stat snapshot {};
+            if (!item.isReadable() || ::lstat(QFile::encodeName(item.absoluteFilePath()).constData(), &snapshot) != 0
+                || !S_ISREG(snapshot.st_mode) || snapshot.st_size != item.size()
+                || item.size() > std::numeric_limits<qint64>::max() - total)
                 return {false, false, QStringLiteral("Cannot read file: %1").arg(relative)};
             total += item.size();
-            files.append({relative, item.size()});
+            files.append({relative, item.size(), snapshot});
         }
     }
     const QStorageInfo storage(to);
@@ -170,7 +181,7 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         if (sourceFd < 0)
             return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
         struct stat sourceStat {};
-        if (::fstat(sourceFd, &sourceStat) != 0 || !S_ISREG(sourceStat.st_mode)
+        if (::fstat(sourceFd, &sourceStat) != 0 || !sameSource(entry.snapshot, sourceStat)
             || !input.open(sourceFd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
             ::close(sourceFd);
             return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
@@ -202,11 +213,7 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         struct stat sourceAfter {};
         if (input.error() != QFileDevice::NoError || fileBytes != entry.size
             || ::fstat(input.handle(), &sourceAfter) != 0
-            || sourceStat.st_size != sourceAfter.st_size
-            || sourceStat.st_mtim.tv_sec != sourceAfter.st_mtim.tv_sec
-            || sourceStat.st_mtim.tv_nsec != sourceAfter.st_mtim.tv_nsec
-            || sourceStat.st_ctim.tv_sec != sourceAfter.st_ctim.tv_sec
-            || sourceStat.st_ctim.tv_nsec != sourceAfter.st_ctim.tv_nsec
+            || !sameSource(sourceStat, sourceAfter)
             || !output.flush())
             return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
         output.close();
