@@ -1043,6 +1043,71 @@ void MapViewTest::cloudNavigationSyncProcessRestart()
     QVERIFY(!uploadedData(fixture.requests.at(3), "navigation_history.json").isEmpty());
 }
 
+void MapViewTest::togglesCloudNavigationCategoryWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QJsonArray files;
+    for (int i = 0; i < 12; ++i)
+        files.append(QJsonObject{{"type", "GPX"}, {"name", QStringLiteral("Trip%1.gpx").arg(i)},
+                                 {"filesize", 100}, {"updatetimems", 1234 + i}});
+    const auto inventory = QJsonDocument(QJsonObject{{"allFiles", files}}).toJson();
+    server.results = {{"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory}};
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&cloud)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->show();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>("cloudBackupAction");
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    cloud.begin("navigation@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    QTRY_VERIFY(item("cloudCategoryNAVIGATION_HISTORY"));
+    auto *category = item("cloudCategoryNAVIGATION_HISTORY");
+    auto *touch = QTest::createTouchDevice();
+    saveScreenshot(window, QStringLiteral("phone-cloud-category-initial.png"));
+    const auto before = category->mapToScene(QPointF()).y();
+    const QPoint start(8, window->height() * 3 / 4);
+    const QPoint end(8, window->height() / 3);
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    QTest::qWait(1000);
+    QVERIFY(category->mapToScene(QPointF()).y() < before - 30);
+    saveScreenshot(window, QStringLiteral("phone-cloud-category-scrolled.png"));
+    revealControl(category);
+    const auto point = sceneCenter(category);
+    QVERIFY(window->contentItem()->contains(point));
+    QVERIFY(!cloud.syncCategoryEnabled("NAVIGATION_HISTORY"));
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(cloud.syncCategoryEnabled("NAVIGATION_HISTORY"));
+    QVERIFY(!cloud.syncCategoryEnabled("SEARCH_HISTORY"));
+    saveScreenshot(window, QStringLiteral("phone-cloud-navigation-selected.png"));
+    settings.sync();
+    QSettings reopened(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudBackup restored(reopened, server.endpoint());
+    restored.begin("navigation@example.org", true);
+    QVERIFY(restored.syncCategoryEnabled("NAVIGATION_HISTORY"));
+}
+
 void MapViewTest::restoresCloudGpxVersions()
 {
     using namespace MapDownloadFixtures;
