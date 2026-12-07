@@ -27,7 +27,7 @@ class Analysis
 public:
     Sample sample(const Gpx::WptPt &point, const Gpx::WptPt *previous)
     {
-        double speed = point.speed;
+        double speed = static_cast<float>(point.speed);
         m_hasMeasuredSpeed |= speed > 0;
         double distance = 0;
         if (previous) {
@@ -40,7 +40,7 @@ public:
                 GeographicLib::Geodesic::WGS84().Inverse(previous->position.latitude,
                     previous->position.longitude, point.position.latitude, point.position.longitude, geodesicDistance);
                 if (std::isfinite(geodesicDistance))
-                    speed = geodesicDistance * 1000 / elapsed;
+                    speed = static_cast<float>(static_cast<float>(geodesicDistance) * 1000.0 / elapsed);
             }
         }
         return {distance, speed, point.elevation, point.horizontalDilutionOfPrecision};
@@ -94,9 +94,9 @@ TrackFilter::Limits TrackFilter::limits(const Gpx &source)
         return result;
     Analysis analysis;
     bool elevationSpecified = false;
+    const Gpx::WptPt *previous = nullptr;
     for (const auto &track : source.tracks) {
         for (const auto &segment : track->segments) {
-            const Gpx::WptPt *previous = nullptr;
             for (const auto &point : segment->points) {
                 const auto sample = analysis.sample(*point, previous);
                 previous = point.operator->();
@@ -137,6 +137,17 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
     copyExtensions(source, *output);
 
     Analysis analysis;
+    QList<double> analyzedSpeeds;
+    const Gpx::WptPt *previousAnalysisPoint = nullptr;
+    for (const auto &track : source.tracks) {
+        for (const auto &segment : track->segments) {
+            for (const auto &point : segment->points) {
+                analyzedSpeeds.append(analysis.sample(*point, previousAnalysisPoint).speed);
+                previousAnalysisPoint = point.operator->();
+            }
+        }
+    }
+    qsizetype analyzedIndex = 0;
     for (const auto &track : source.tracks) {
         auto filteredTrack = std::make_shared<Gpx::Track>();
         filteredTrack->name = track->name;
@@ -151,13 +162,20 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
             result.inputPoints += count;
             for (qsizetype i = 0; i < count; ++i) {
                 const auto &point = segment->points.at(i);
-                const auto sample = analysis.sample(*point, previous);
+                double segmentDistance = 0;
+                if (previous) {
+                    segmentDistance = OsmAnd::Utilities::distance(previous->position, point->position);
+                    if (!std::isfinite(segmentDistance))
+                        segmentDistance = 0;
+                }
                 previous = point.operator->();
-                distance += sample.distance;
+                distance += segmentDistance;
                 const bool endpoint = (i == 0 || i == count - 1);
-                if ((available.speed && !accepts(options.speed, sample.speed))
-                    || (available.altitude && !accepts(options.altitude, sample.altitude))
-                    || (available.hdop && options.maximumHdop && !(sample.hdop <= *options.maximumHdop))
+                const double speed = count == 1 ? static_cast<float>(point->speed) : analyzedSpeeds.at(analyzedIndex++);
+                if ((available.speed && !accepts(options.speed, speed))
+                    || (available.altitude && !accepts(options.altitude, point->elevation))
+                    || (available.hdop && options.maximumHdop
+                        && !(point->horizontalDilutionOfPrecision <= *options.maximumHdop))
                     || (!endpoint && options.smoothingMeters > 0 && distance <= options.smoothingMeters))
                     continue;
 
