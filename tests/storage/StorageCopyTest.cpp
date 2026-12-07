@@ -60,6 +60,9 @@ void StorageCopyTest::rejectsConflictAndOverlap()
     writeFile(root.path() + "/to/map", "destination");
     QVERIFY(!StorageCopy::copy(root.path() + "/from", root.path() + "/to").success);
     QVERIFY(!StorageCopy::copy(root.path() + "/from", root.path()).success);
+    const auto rootResult = StorageCopy::copy(QStringLiteral("/"), root.path() + "/to");
+    QVERIFY(!rootResult.success);
+    QVERIFY(rootResult.error.contains(QStringLiteral("overlap")));
     QFile target(root.path() + "/to/map");
     QVERIFY(target.open(QIODevice::ReadOnly));
     QCOMPARE(target.readAll(), QByteArray("destination"));

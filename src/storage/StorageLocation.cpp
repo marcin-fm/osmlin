@@ -28,6 +28,11 @@ bool availableOnDevice(const QString &path, const QByteArray &device)
     return mount.isValid() && mount.isReady() && !mount.isReadOnly()
         && (device.isEmpty() || mount.device() == device);
 }
+
+bool containsPath(const QString &parent, const QString &child)
+{
+    return child == parent || child.startsWith(parent == QLatin1String("/") ? parent : parent + u'/');
+}
 }
 
 StorageLocation::StorageLocation(QSettings &settings, QString defaultPath)
@@ -142,20 +147,19 @@ bool StorageLocation::schedule(const QUrl &directory, bool media)
     const QString from = QFileInfo(source).exists()
         ? QFileInfo(source).canonicalFilePath() : QDir::cleanPath(QFileInfo(source).absoluteFilePath());
     const QString to = parent.canonicalFilePath();
-    if (from.isEmpty() || from == to || to.startsWith(from + u'/') || from.startsWith(to + u'/')) {
+    if (from.isEmpty() || to.isEmpty() || containsPath(from, to) || containsPath(to, from)) {
         setError(tr("Choose a directory outside the current storage location."));
         return false;
     }
     // A media source nested in the data tree is fine, but a separate media
     // destination must not be hidden inside it.
-    if (media && (to == QFileInfo(dataPath()).canonicalFilePath()
-                  || to.startsWith(QFileInfo(dataPath()).canonicalFilePath() + u'/'))) {
+    if (media && containsPath(QFileInfo(dataPath()).canonicalFilePath(), to)) {
         setError(tr("Choose a media directory outside the data location."));
         return false;
     }
     if (!media && m_settings.contains(mediaKey)) {
         const QString separate = QFileInfo(mediaPath()).canonicalFilePath();
-        if (to == separate || to.startsWith(separate + u'/') || separate.startsWith(to + u'/')) {
+        if (containsPath(to, separate) || containsPath(separate, to)) {
             setError(tr("Choose a data directory outside the separate media location."));
             return false;
         }
