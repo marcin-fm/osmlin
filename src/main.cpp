@@ -57,8 +57,11 @@
 #include <QDBusConnection>
 #include <QStandardPaths>
 #include <QTextToSpeech>
+#include <QMediaPlayer>
+#include <QAudioOutput>
 #include <QTemporaryDir>
 #include "routing/RecordedVoice.h"
+#include "routing/PointCuePlayer.h"
 #include <QTranslator>
 #include "desktop/ScreenWake.h"
 #include "desktop/BackgroundNotifications.h"
@@ -667,11 +670,31 @@ int main(int argc, char **argv)
                         screenWake.clearInstruction();
                 });
                 QObject::connect(&navigationInfo, &NavigationInfo::announce, &engine, speak);
+                // This channel is independent of speech, as in Android's SoundPool.
+                auto *pointCue = new PointCuePlayer([](QObject *parent) -> QObject * {
+                    auto *player = new QMediaPlayer(parent);
+                    player->setAudioOutput(new QAudioOutput(player));
+                    QObject::connect(player, &QMediaPlayer::mediaStatusChanged, player,
+                                     [player](QMediaPlayer::MediaStatus status) {
+                        if (status == QMediaPlayer::EndOfMedia || status == QMediaPlayer::InvalidMedia)
+                            player->deleteLater();
+                    });
+                    QObject::connect(player, &QMediaPlayer::errorOccurred, player,
+                                     [player](QMediaPlayer::Error, const QString &) { player->deleteLater(); });
+                    player->setSource(QUrl(QStringLiteral("qrc:/direction-sounds/waypoint-ding.ogg")));
+                    player->play();
+                    return player;
+                }, &engine);
+                QObject::connect(planner, &RoutePlanner::playPointCue, &engine, [planner, pointCue] {
+                    pointCue->play(planner->voiceMuted(), planner->voiceProvider() != QStringLiteral("disabled"));
+                });
                 QObject::connect(planner, &RoutePlanner::stopSpeaking, &engine, [&] {
                     recordedVoice.stop();
                     if (speech)
                         speech->stop(QTextToSpeech::BoundaryHint::Immediate);
                 });
+                // Android stops the command player on mute or provider changes,
+                // but its separate SoundPool continues already-started cues.
                 QObject::connect(planner, &RoutePlanner::voiceProviderChanged, &engine, [&] {
                     recordedVoice.stop();
                     if (speech)

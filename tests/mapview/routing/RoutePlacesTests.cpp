@@ -5,6 +5,7 @@
 #include "map/MapView.h"
 #include "MapViewTest.h"
 #include "routing/RouteAlarm.h"
+#include "routing/PointCuePlayer.h"
 #include "routing/RoutePlaces.h"
 #include "routing/RoutePlanner.h"
 #include "routing/RouteProximity.h"
@@ -24,6 +25,46 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::managesPointCueStreams()
+{
+    QVector<QPointer<QObject>> created;
+    bool fail = false;
+    auto owner = std::make_unique<PointCuePlayer>([&](QObject *parent) -> QObject * {
+        if (fail)
+            return nullptr;
+        auto *stream = new QObject(parent);
+        created.append(stream);
+        return stream;
+    });
+    for (int i = 0; i < 5; ++i)
+        owner->play(false, true);
+    for (const auto &stream : created)
+        QVERIFY(stream);
+    owner->play(true, true);
+    owner->play(false, false);
+    QCOMPARE(created.size(), 5);
+    for (const auto &stream : created)
+        QVERIFY(stream); // Mute/provider changes do not stop existing cues.
+    owner->play(false, true);
+    QVERIFY(created.at(0).isNull());
+    for (int i = 1; i < 6; ++i)
+        QVERIFY(created.at(i));
+    delete created.at(2).data(); // Completion or backend error.
+    fail = true;
+    owner->play(false, true);
+    QCOMPARE(created.size(), 6);
+    fail = false;
+    owner->play(false, true);
+    QVERIFY(created.last());
+    owner->stop();
+    for (const auto &stream : created)
+        QVERIFY(stream.isNull());
+    owner->play(false, true);
+    QVERIFY(created.last());
+    owner.reset();
+    QVERIFY(created.last().isNull());
+}
 
 void MapViewTest::handlesRoutePoiSearchLifetime()
 {
@@ -345,6 +386,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     places.setPlanner(nullptr);
     restored.setAnnounceWaypoints(true);
     QSignalSpy speech(&planner, &RoutePlanner::speak);
+    QSignalSpy cues(&planner, &RoutePlanner::playPointCue);
     planner.startGuidance();
     const auto report = [&](double longitude, int seconds) {
         QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
@@ -375,16 +417,20 @@ void MapViewTest::showsFollowedTrackWaypoints()
     restored.m_waypointMatches = originalWaypoints;
     restored.m_announcementStates.clear();
     speech.clear();
+    cues.clear();
     report(0.005, 1);
+    QCOMPARE(cues.size(), 1);
     QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Approaching Rest"));
     }));
     speech.clear();
     report(0.0051, 2);
+    QCOMPARE(cues.size(), 1);
     QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Rest"));
     }));
     report(0.0095, 3);
+    QCOMPARE(cues.size(), 2);
     QVERIFY(std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("reached Rest"));
     }));
@@ -397,14 +443,23 @@ void MapViewTest::showsFollowedTrackWaypoints()
     planner.startGuidance();
     planner.setVoiceMuted(true);
     speech.clear();
+    cues.clear();
     report(0.005, 5);
     report(0.0095, 6);
     QVERIFY(speech.isEmpty());
+    QVERIFY(cues.isEmpty());
     planner.setVoiceMuted(false);
     report(0.0096, 7);
     QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Rest"));
     }));
+    planner.stopGuidance();
+    planner.setVoiceProvider(QStringLiteral("disabled"));
+    planner.startGuidance();
+    restored.m_announcementStates.clear();
+    cues.clear();
+    report(0.005, 8);
+    QVERIFY(cues.isEmpty());
     planner.stopGuidance();
     planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
     planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
@@ -445,7 +500,9 @@ void MapViewTest::showsFollowedTrackWaypoints()
     restored.m_poiMatches.append(restored.m_poiMatches.first());
     restored.m_announcementStates.clear();
     QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
+    cues.clear();
     report(0.005, 9);
+    QCOMPARE(cues.size(), 2);
     const auto poiPrefix = QString::number(int(RoutePlaces::Poi)) + QLatin1Char('/');
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 1);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/1")), 1);
@@ -475,7 +532,9 @@ void MapViewTest::showsFollowedTrackWaypoints()
     }
     QVERIFY(checkedApproachDistance);
     recorded.clear();
+    cues.clear();
     report(0.0095, 10);
+    QCOMPARE(cues.size(), 2);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 2);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/1")), 2);
     QVERIFY(findCommand(QStringLiteral("reached_waypoint")));

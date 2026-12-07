@@ -1,0 +1,3 @@
+waypoint-ding.ogg is the unmodified sounds/ding.ogg asset from OsmAnd.
+Sound by Corsica_S: https://freesound.org/people/Corsica_S/sounds/91926/
+Licensed under Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/

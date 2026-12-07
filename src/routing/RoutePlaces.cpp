@@ -517,6 +517,8 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
             return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
         };
         if (!reached.isEmpty()) {
+            if (kind != Poi)
+                emit m_planner->playPointCue();
             const auto names = reached.join(QStringLiteral(", "));
             const auto text = tr("You have reached %1.").arg(names);
             if (m_planner->voiceProvider().startsWith(QLatin1String("recorded:")))
@@ -525,6 +527,8 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                 emit m_planner->speak(text);
         }
         if (!approach.isEmpty()) {
+            if (kind != Poi)
+                emit m_planner->playPointCue();
             const auto names = approach.join(QStringLiteral(", "));
             const auto text = tr("Approaching %1.").arg(names);
             if (m_planner->voiceProvider().startsWith(QLatin1String("recorded:")))

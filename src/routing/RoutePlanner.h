@@ -385,6 +385,7 @@ signals:
     void spokenWarningsChanged();
     void speedLimitToleranceChanged();
     void speak(const QString &text);
+    void playPointCue();
     void speakCommands(const QString &text, const QVariantList &commands);
     void stopSpeaking();
     void stopsChanged();

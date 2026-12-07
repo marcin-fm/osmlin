@@ -54,7 +54,7 @@ set(osmlin_shared_sources
     src/map/MapLabelPreferences.h
     src/routing/RouteLayers.cpp
     src/routing/RouteLayers.h
-    src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h
+    src/routing/RecordedVoice.cpp src/routing/RecordedVoice.h src/routing/PointCuePlayer.h
     src/map/MapRenderAttributes.cpp
     src/map/MapRenderAttributes.h
     src/map/MapStyles.cpp
@@ -355,6 +355,7 @@ qt_add_resources(osmlin map_styles PREFIX "/styles" BASE "${map_styles_dir}" FIL
 set(direction_sounds_dir "${CMAKE_CURRENT_SOURCE_DIR}/direction-sounds")
 set(direction_sounds
     "${direction_sounds_dir}/direction_notification.ogg"
+    "${direction_sounds_dir}/waypoint-ding.ogg"
     "${direction_sounds_dir}/inclination_left.ogg"
     "${direction_sounds_dir}/inclination_right.ogg")
 qt_add_resources(osmlin direction_sounds PREFIX "/direction-sounds"
@@ -387,6 +388,7 @@ add_dependencies(osmlin osmlin-proj-data)
 include(GNUInstallDirs)
 install(TARGETS osmlin RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Runtime)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/osmlin COMPONENT Runtime)
+install(FILES direction-sounds/waypoint-ding-ATTRIBUTION.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/osmlin COMPONENT Runtime)
 install(FILES third_party/aosp-geomagnetic/LICENSE third_party/aosp-geomagnetic/NOTICE
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/osmlin/aosp-geomagnetic COMPONENT Runtime)
 install(FILES osmlin.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications COMPONENT Runtime)
