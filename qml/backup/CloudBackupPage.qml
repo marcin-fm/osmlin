@@ -13,6 +13,11 @@ Kirigami.ScrollablePage {
     signal closeRequested
     readonly property bool signedIn: backup.state === CloudBackup.SignedIn
     readonly property bool awaitingCode: backup.state === CloudBackup.CodeRequired
+    property bool codeHelpVisible: false
+    onAwaitingCodeChanged: {
+        if (!awaitingCode)
+            codeHelpVisible = false
+    }
 
     title: qsTr("OsmAnd Cloud")
     actions: [
@@ -325,8 +330,9 @@ Kirigami.ScrollablePage {
                     onClicked: page.backup.verify(code.text)
                 }
                 QQC.Button {
-                    text: qsTr("Send another code")
-                    onClicked: page.backup.resend()
+                    objectName: "cloudCodeMissing"
+                    text: qsTr("Didn't receive the code?")
+                    onClicked: page.codeHelpVisible = true
                 }
                 QQC.Button {
                     text: qsTr("Change email")
@@ -335,6 +341,19 @@ Kirigami.ScrollablePage {
                         page.backup.signOut()
                     }
                 }
+            }
+            QQC.Label {
+                objectName: "cloudCodeHelp"
+                Layout.fillWidth: true
+                visible: page.codeHelpVisible
+                text: qsTr("Check your spam folder or request another verification code.")
+                wrapMode: Text.Wrap
+            }
+            QQC.Button {
+                objectName: "cloudResendCode"
+                visible: page.codeHelpVisible
+                text: qsTr("Send another code")
+                onClicked: page.backup.resend()
             }
         }
 

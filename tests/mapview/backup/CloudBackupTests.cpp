@@ -501,6 +501,12 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
     QTRY_VERIFY(backup.error().isEmpty());
     QTRY_VERIFY(!error->isVisible());
+    QVERIFY(item("cloudResendCode") && !item("cloudResendCode")->isVisible());
+    const auto requestCount = server.requests.size();
+    tap("cloudCodeMissing");
+    QTRY_VERIFY(item("cloudCodeHelp") && item("cloudCodeHelp")->isVisible());
+    QVERIFY(item("cloudResendCode")->isVisible());
+    QCOMPARE(server.requests.size(), requestCount);
     QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("123456")));
     saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
     tap("cloudVerify");
