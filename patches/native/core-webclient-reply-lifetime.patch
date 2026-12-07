@@ -1,0 +1,134 @@
+--- a/src/WebClient_P.h
++++ b/src/WebClient_P.h
+@@ -75,6 +75,9 @@
+ 
+             QNetworkReply* _lastNetworkReply;
+             uint64_t _totalBytesConsumed;
++            std::shared_ptr<HttpRequestResult> _result;
++            QByteArray _contentType;
++            bool _finished = false;
+         public:
+             virtual ~Request();
+ 
+--- a/src/WebClient_P.cpp
++++ b/src/WebClient_P.cpp
+@@ -108,16 +108,14 @@
+     _threadPool.start(&request);
+     request.waitUntilFinished();
+ 
+-    if (request._lastNetworkReply == nullptr || request._lastNetworkReply->error() != QNetworkReply::NoError)
++    if (!request._result || !request._result->isSuccessful())
+     {
+-        dataRequest.requestResult.reset(
+-            request._lastNetworkReply != nullptr ? new HttpRequestResult(request._lastNetworkReply) : nullptr);
++        dataRequest.requestResult = request._result;
+ 
+         return QByteArray();
+     }
+ 
+-    dataRequest.requestResult.reset(
+-        request._lastNetworkReply != nullptr ? new HttpRequestResult(request._lastNetworkReply) : nullptr);
++    dataRequest.requestResult = request._result;
+ 
+     return data;
+ }
+@@ -155,9 +153,9 @@
+     request.waitUntilFinished();
+ 
+     QString charset = QString();
+-    if (request._lastNetworkReply->hasRawHeader("Content-Type"))
++    if (!request._contentType.isEmpty())
+     {
+-        const auto contentTypeParameters = QString(request._lastNetworkReply->rawHeader("Content-Type")).split(';', Qt::SkipEmptyParts);
++        const auto contentTypeParameters = QString(request._contentType).split(';', Qt::SkipEmptyParts);
+         for(const auto& contentTypeParam : constOf(contentTypeParameters))
+         {
+             const auto trimmed = contentTypeParam.trimmed();
+@@ -169,16 +167,14 @@
+         }
+     }
+ 
+-    if (request._lastNetworkReply == nullptr || request._lastNetworkReply->error() != QNetworkReply::NoError)
++    if (!request._result || !request._result->isSuccessful())
+     {
+-        dataRequest.requestResult.reset(
+-            request._lastNetworkReply != nullptr ? new HttpRequestResult(request._lastNetworkReply) : nullptr);
++        dataRequest.requestResult = request._result;
+ 
+         return QString();
+     }
+ 
+-    dataRequest.requestResult.reset(
+-        request._lastNetworkReply != nullptr ? new HttpRequestResult(request._lastNetworkReply) : nullptr);
++    dataRequest.requestResult = request._result;
+ 
+     if (!charset.isNull() && charset.contains(QLatin1String("utf-8")))
+         return QString::fromUtf8(data);
+@@ -257,13 +253,12 @@
+ 
+     delete[] intermediateBuffer;
+ 
+-    if (request._lastNetworkReply == nullptr || request._lastNetworkReply->error() != QNetworkReply::NoError)
++    if (!request._result || !request._result->isSuccessful())
+     {
+         file.close();
+         file.remove();
+ 
+-        dataRequest.requestResult.reset(
+-            request._lastNetworkReply != nullptr ? new HttpRequestResult(request._lastNetworkReply) : nullptr);
++        dataRequest.requestResult = request._result;
+ 
+         return -1;
+     }
+@@ -271,8 +266,7 @@
+     file.flush();
+     file.close();
+ 
+-    dataRequest.requestResult.reset(
+-        request._lastNetworkReply != nullptr ? new HttpRequestResult(request._lastNetworkReply) : nullptr);
++    dataRequest.requestResult = request._result;
+ 
+     return 1; // TODO: return actual value of 'Last-Modified' header
+ }
+@@ -300,12 +294,11 @@
+ 
+ OsmAnd::WebClient_P::Request::~Request()
+ {
+-    if (_lastNetworkReply != nullptr)
+-        _lastNetworkReply->deleteLater();
+ }
+ 
+ void OsmAnd::WebClient_P::Request::run()
+ {
++    {
+     QEventLoop eventLoop;
+     QNetworkAccessManager networkAccessManager;
+     QNetworkWaitable waitable(&networkAccessManager, eventLoop);
+@@ -429,12 +422,17 @@
+     // Process remaining data if such exists
+     _totalBytesConsumed += dataConsumer(*_lastNetworkReply);
+ 
+-    // Detach network reply from it's parent
+-    _lastNetworkReply->setParent(nullptr);
++    // Snapshot the result on the owning thread before the manager destroys
++    // its replies. No QObject is accessed by the waiting caller.
++    _result.reset(new HttpRequestResult(_lastNetworkReply));
++    _contentType = _lastNetworkReply->rawHeader("Content-Type");
++    _lastNetworkReply = nullptr;
++    }
+ 
+     // Done
+     {
+         QMutexLocker scopedLocker(&_finishedConditionMutex);
++        _finished = true;
+         _finishedCondition.wakeOne();
+     }
+ }
+@@ -459,5 +457,6 @@
+ void OsmAnd::WebClient_P::Request::waitUntilFinished() const
+ {
+     QMutexLocker scopedLocker(&_finishedConditionMutex);
+-    REPEAT_UNTIL(_finishedCondition.wait(&_finishedConditionMutex));
++    while (!_finished)
++        _finishedCondition.wait(&_finishedConditionMutex);
+ }

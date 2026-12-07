@@ -19,6 +19,8 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QThread>
 #include <QtTest>
 
@@ -28,6 +30,7 @@
 #include <OsmAndCore/Utilities.h>
 #include <OsmAndCore/WebClient.h>
 #include <atomic>
+#include <future>
 
 using namespace MapViewTestSupport;
 
@@ -77,6 +80,44 @@ public:
 private:
     const QByteArray m_payload;
 };
+}
+
+void MapViewTest::webClientReplyLifetimeLoopback()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&server] {
+        while (auto *socket = server.nextPendingConnection()) {
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                const QByteArray request = socket->readAll();
+                if (!request.contains("\r\n\r\n"))
+                    return;
+                const bool head = request.startsWith("HEAD ");
+                const QByteArray body = QByteArray::fromHex("636166c3a9");
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                              "Accept-Ranges: bytes\r\nContent-Length: 5\r\nConnection: close\r\n\r\n");
+                if (!head)
+                    socket->write(body);
+                socket->disconnectFromHost();
+            });
+        }
+    });
+    const QString url = QStringLiteral("http://127.0.0.1:%1/test").arg(server.serverPort());
+    auto future = std::async(std::launch::async, [url] {
+        OsmAnd::WebClient client;
+        for (int i = 0; i < 40; ++i) {
+            OsmAnd::IWebClient::DataRequest request;
+            if (client.downloadString(url, request) != QString::fromUtf8("caf\xc3\xa9")
+                || !request.requestResult || !request.requestResult->isSuccessful())
+                return false;
+            const auto result = std::dynamic_pointer_cast<const OsmAnd::IWebClient::IHttpRequestResult>(request.requestResult);
+            if (!result || result->getHttpStatusCode() != 200)
+                return false;
+        }
+        return true;
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(future.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready, 30000);
+    QVERIFY(future.get());
 }
 
 void MapViewTest::downloadsWeatherForecast()

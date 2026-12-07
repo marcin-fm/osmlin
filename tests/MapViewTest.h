@@ -7,6 +7,7 @@ class MapViewTest : public QObject
     Q_OBJECT
 
 private slots:
+    void webClientReplyLifetimeLoopback();
     void managesPointCueStreams();
     void screenWakeProfilesAndRelease();
     // Implemented by feature in tests/mapview/; order is the QtTest run order.
