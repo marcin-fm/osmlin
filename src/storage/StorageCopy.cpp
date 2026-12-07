@@ -22,7 +22,10 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         return {false, false, QStringLiteral("The destination directory is unavailable or not writable.")};
     const QString from = sourceInfo.canonicalFilePath();
     const QString to = destinationInfo.canonicalFilePath();
-    if (from == to || from.startsWith(to + u'/') || to.startsWith(from + u'/'))
+    const auto containsPath = [](const QString &parent, const QString &child) {
+        return child == parent || child.startsWith(parent == QLatin1String("/") ? parent : parent + u'/');
+    };
+    if (containsPath(from, to) || containsPath(to, from))
         return {false, false, QStringLiteral("The source and destination must not overlap.")};
 
     struct Entry { QString relative; qint64 size; };

@@ -88,6 +88,11 @@ void StorageLocationTest::mediaAndMountFailure()
     QSettings settings(root.path() + "/settings.ini", QSettings::IniFormat);
     StorageLocation location(settings, root.path() + "/data");
     QVERIFY(!location.schedule(QUrl::fromLocalFile(root.path() + "/data"), false));
+    if (QFileInfo(QStringLiteral("/")).isWritable()) {
+        QVERIFY(!location.schedule(QUrl::fromLocalFile(QStringLiteral("/")), false));
+        QVERIFY(location.error().contains(QStringLiteral("outside")));
+        QVERIFY(!location.pending());
+    }
     QVERIFY(location.schedule(QUrl::fromLocalFile(root.path() + "/media"), true));
     QVERIFY(location.migrate());
     QVERIFY(QFile::exists(location.mediaPath() + "/photo.jpg"));
