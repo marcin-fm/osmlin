@@ -464,7 +464,8 @@ bool CloudBackup::canRestore(const QVariantMap &version) const
     const auto name = version.value(QStringLiteral("name")).toString();
     return m_backup && m_state == SignedIn
         && (((type == u"GPX" || type == u"FAVOURITES") && name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
-            || (type == u"SEARCH_HISTORY" && name == u"search_history.json" && m_backup->supportsSearchHistory()))
+            || (type == u"SEARCH_HISTORY" && name == u"search_history.json" && m_backup->supportsSearchHistory())
+            || (type == u"NAVIGATION_HISTORY" && name == u"navigation_history.json" && m_backup->supportsNavigationHistory()))
         && !version.value(QStringLiteral("deleted")).toBool();
 }
 
@@ -933,14 +934,17 @@ void CloudBackup::completeDownload(const QByteArray &body, const QByteArray &inf
         return;
     }
     const auto name = row.value(QStringLiteral("name")).toString();
-    if (row.value(QStringLiteral("type")).toString() == u"SEARCH_HISTORY") {
+    const auto type = row.value(QStringLiteral("type")).toString();
+    if (type == u"SEARCH_HISTORY" || type == u"NAVIGATION_HISTORY") {
+        const bool navigation = type == u"NAVIGATION_HISTORY";
         const auto data = CloudGpx::decodeGzip(body, CloudGpx::downloadLimit);
         if (data.isEmpty())
-            m_error = tr("The cloud download is not complete compressed search history.");
-        else if (!m_backup->importCloudHistory(data))
+            m_error = tr("The cloud download is not complete compressed history.");
+        else if (!m_backup->importCloudHistory(data, navigation))
             m_error = m_backup->error();
         else
-            m_result = tr("Merged search history from OsmAnd Cloud.");
+            m_result = navigation ? tr("Merged navigation history from OsmAnd Cloud.")
+                                  : tr("Merged search history from OsmAnd Cloud.");
         emit changed();
         return;
     }

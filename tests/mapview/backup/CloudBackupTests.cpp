@@ -1080,6 +1080,69 @@ void MapViewTest::uploadsCloudProfile()
     QCOMPARE(after.info, item.info);
 }
 
+void MapViewTest::cloudNavigationHistory()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    const auto historyPath = directory.filePath("navigation.json");
+    SearchHistory navigation(historyPath, nullptr, nullptr, SearchHistory::Source::Navigation);
+    SearchHistory search(directory.filePath("search.json"));
+    QVERIFY(navigation.record("Cloud destination", {}, QPointF(24.11, 56.94)));
+    QVERIFY(search.record("Search entry", {}, QPointF(24.12, 56.95)));
+    PlaceBackup local(favorites, tracks);
+    local.setSearchHistory(&search);
+    local.setNavigationHistory(&navigation);
+    const auto item = local.prepareCloudItem("NAVIGATION_HISTORY", "navigation_history.json");
+    QVERIFY(!item.data.isEmpty());
+    QVERIFY(item.info.isEmpty());
+    QVERIFY(item.data.contains("NAVIGATION"));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"NAVIGATION_HISTORY","name":"navigation_history.json","filesize":100,"updatetimems":12}]})";
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"token"})"}, {"200 OK", inventory},
+        {"200 OK", R"({"status":"ok"})"}, {"200 OK", inventory},
+        {"200 OK", CloudGpx::encodeGzip(item.data)},
+        {"200 OK", QByteArray("bad gzip")},
+        {"200 OK", CloudGpx::encodeGzip(R"({"items":[{"source":"SEARCH"}]})")},
+        {"200 OK", CloudGpx::encodeGzip(item.data)}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_COMPARE(cloud.files().size(), 1);
+    const auto version = cloud.files().first().toMap();
+    QVERIFY(cloud.canRestore(version));
+    cloud.upload("NAVIGATION_HISTORY", "navigation_history.json");
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.at(2).fields.queryItemValue("type"), QStringLiteral("NAVIGATION_HISTORY"));
+    QCOMPARE(uploadedData(server.requests.at(2), "navigation_history.json"), item.data);
+    QVERIFY(navigation.clear());
+    QVERIFY(navigation.record("Local destination", {}, QPointF(24.13, 56.96)));
+    cloud.restore(version);
+    QTRY_COMPARE(navigation.count(), 2);
+    QCOMPARE(search.count(), 1);
+    cloud.restore(version);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(navigation.count(), 2);
+    cloud.restore(version);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(navigation.count(), 2);
+    QVERIFY(QFile::remove(historyPath));
+    QVERIFY(QDir().mkdir(historyPath));
+    cloud.restore(version);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(navigation.count(), 2);
+    QCOMPARE(search.count(), 1);
+}
+
 void MapViewTest::cloudSearchHistory()
 {
     const QTemporaryDir directory;
