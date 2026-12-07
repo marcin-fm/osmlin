@@ -516,6 +516,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
     server.results = {
         {"400 Bad Request", R"({"error":{"errorCode":104}})"},
         {"200 OK", R"({"status":"ok"})"},
+        {"400 Bad Request", R"({"error":{"errorCode":105}})"},
         {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
         {"200 OK", activeInventory},
         {"200 OK", MapDownloadFixtures::archiveBytes("River.gpx", waypointGroupGpx, true)},
@@ -575,6 +576,9 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
     QTRY_VERIFY(backup.error().isEmpty());
     QTRY_VERIFY(!error->isVisible());
+    QVERIFY(item("cloudVerify") && !item("cloudVerify")->isEnabled());
+    QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("  ")));
+    QVERIFY(!item("cloudVerify")->isEnabled());
     QVERIFY(item("cloudResendCode") && !item("cloudResendCode")->isVisible());
     const auto requestCount = server.requests.size();
     tap("cloudCodeMissing");
@@ -582,6 +586,11 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(item("cloudResendCode")->isVisible());
     QCOMPARE(server.requests.size(), requestCount);
     QVERIFY(item("cloudCode")->setProperty("text", QStringLiteral("123456")));
+    QTRY_VERIFY(item("cloudVerify")->isEnabled());
+    tap("cloudVerify");
+    QTRY_VERIFY(!backup.busy() && !backup.error().isEmpty());
+    QCOMPARE(backup.state(), CloudBackup::CodeRequired);
+    QVERIFY(item("cloudVerify")->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
     tap("cloudVerify");
     QTRY_VERIFY(item("cloudFileName") && item("cloudFileName")->isVisible());
@@ -613,9 +622,9 @@ void MapViewTest::opensCloudInventoryWithTouch()
     tap("confirmCloudUpload");
     QTRY_VERIFY(!backup.busy());
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
-    QCOMPARE(server.requests.size(), 9);
-    QCOMPARE(uploadedData(server.requests.at(6), "Trips/River.gpx"), waypointGroupGpx);
-    QCOMPARE(QJsonDocument::fromJson(uploadedData(server.requests.at(7), "Trips/River.gpx.info"))
+    QCOMPARE(server.requests.size(), 10);
+    QCOMPARE(uploadedData(server.requests.at(7), "Trips/River.gpx"), waypointGroupGpx);
+    QCOMPARE(QJsonDocument::fromJson(uploadedData(server.requests.at(8), "Trips/River.gpx.info"))
                  .object().value("color").toString(), QStringLiteral("#ff123456"));
     QTest::qWait(250);
     saveScreenshot(window, QStringLiteral("phone-cloud-upload.png"));
@@ -636,16 +645,16 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(deleteDialog->property("opened").toBool());
     tap("cancelCloudVersionDelete");
     QTRY_VERIFY(!deleteDialog->property("visible").toBool());
-    QCOMPARE(server.requests.size(), 9);
+    QCOMPARE(server.requests.size(), 10);
     tap("deleteCloudVersion");
     QTRY_VERIFY(deleteDialog->property("opened").toBool());
     saveScreenshot(window, QStringLiteral("phone-cloud-delete-version.png"));
     tap("confirmCloudVersionDelete");
-    QTRY_COMPARE(server.requests.size(), 11);
+    QTRY_COMPARE(server.requests.size(), 12);
     QTRY_VERIFY(!backup.busy());
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
-    QCOMPARE(server.requests.at(9).path, QStringLiteral("/userdata/delete-file-version"));
-    QCOMPARE(server.requests.at(9).fields.queryItemValue("updatetime"), QStringLiteral("1785339600000"));
+    QCOMPARE(server.requests.at(10).path, QStringLiteral("/userdata/delete-file-version"));
+    QCOMPARE(server.requests.at(10).fields.queryItemValue("updatetime"), QStringLiteral("1785339600000"));
     QVERIFY(backup.files().isEmpty());
     tap("cloudSignOut");
     QTRY_VERIFY(item("cloudEmail")->isVisible());

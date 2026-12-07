@@ -319,7 +319,10 @@ Kirigami.ScrollablePage {
                 Accessible.name: placeholderText
                 inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                 maximumLength: 128
-                onAccepted: page.backup.verify(text)
+                onAccepted: {
+                    if (text.trim().length > 0)
+                        page.backup.verify(text)
+                }
             }
             Flow {
                 Layout.fillWidth: true
@@ -327,6 +330,7 @@ Kirigami.ScrollablePage {
                 QQC.Button {
                     objectName: "cloudVerify"
                     text: qsTr("Verify")
+                    enabled: code.text.trim().length > 0
                     onClicked: page.backup.verify(code.text)
                 }
                 QQC.Button {
