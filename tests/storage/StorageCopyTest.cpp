@@ -16,6 +16,7 @@ private slots:
     void rejectsLateDirectoryConflict();
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
+    void rejectsLateSourceSymlink();
     void rejectsInsufficientSpace();
     void cancelsDuringPreflight();
     void cancelsDuringCopyWithoutProgress();
@@ -147,6 +148,30 @@ void StorageCopyTest::rejectsSymlinks()
     writeFile(root.path() + "/original", "data");
     QVERIFY(QFile::link(root.path() + "/original", root.path() + "/from/link"));
     QVERIFY(!StorageCopy::copy(root.path() + "/from", root.path() + "/to").success);
+}
+
+void StorageCopyTest::rejectsLateSourceSymlink()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    const QString source = root.path() + "/from/map";
+    const QString outside = root.path() + "/outside";
+    writeFile(source, "source");
+    writeFile(outside, "secret");
+    bool replaced = false;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64, qint64, const QString &) {
+            replaced = QFile::remove(source) && QFile::link(outside, source);
+            return true;
+        });
+    QVERIFY(replaced);
+    QVERIFY(!result.success);
+    QVERIFY(QFileInfo(source).isSymLink());
+    QVERIFY(!QFile::exists(root.path() + "/to/map"));
+    QFile original(outside);
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), QByteArray("secret"));
 }
 
 void StorageCopyTest::rejectsInsufficientSpace()

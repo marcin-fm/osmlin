@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <limits>
 #include <linux/fs.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -82,7 +83,17 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         QFile input(root.filePath(entry.relative));
         const QString target = QDir(to).filePath(entry.relative);
         QTemporaryFile output(target + QStringLiteral(".XXXXXX"));
-        if (!input.open(QIODevice::ReadOnly) || !output.open())
+        const int sourceFd = ::open(QFile::encodeName(input.fileName()).constData(),
+                                    O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+        if (sourceFd < 0)
+            return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
+        struct stat sourceStat {};
+        if (::fstat(sourceFd, &sourceStat) != 0 || !S_ISREG(sourceStat.st_mode)
+            || !input.open(sourceFd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+            ::close(sourceFd);
+            return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
+        }
+        if (!output.open())
             return {false, false, QStringLiteral("Cannot copy file: %1").arg(entry.relative)};
         qint64 fileBytes = 0;
         while (!input.atEnd()) {
