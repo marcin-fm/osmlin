@@ -2047,6 +2047,124 @@ void MapViewTest::downloadsPluginFeedGpx()
     QVERIFY(QFile::exists(installed));
 }
 
+void MapViewTest::installsPluginFeedGpxInSubfolder()
+{
+    const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            const auto request = socket->readLine();
+            socket->readAll();
+            const auto feed = QByteArrayLiteral(R"({"tracks":[{"file":"walk.gpx","url":"http://127.0.0.1:)")
+                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/walk.gpx"}]})");
+            const auto body = request.startsWith("GET /index.json ") ? feed : good;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto itemName = [](const QString &path) {
+        return QStringLiteral("plugin-%1-walk.gpx").arg(QString::fromLatin1(
+            QCryptographicHash::hash(("plugin:example.gpx/" + path + "/walk.gpx").toUtf8(),
+                                     QCryptographicHash::Sha256).toHex().left(24)));
+    };
+    const QStringList invalid{QStringLiteral("../escape"), QStringLiteral("/abs"), QStringLiteral("a/../b"),
+                              QStringLiteral("a//b"), QStringLiteral("a\\b")};
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QString regions;
+    const auto region = [&](const QString &path, const QString &subfolder) {
+        QString json = QStringLiteral(R"({"path":"%1","subfolder":"%2","name":{"":"Walks"},"type":"gpx","items-url":{"url":"http://127.0.0.1:%3/index.json",)"
+            R"("format":"json","items-path":"tracks","mapping":{"filename":"@file","downloadurl":"@url"}}})")
+            .arg(path, QString(subfolder).replace(u'\\', QStringLiteral("\\\\"))).arg(server.serverPort());
+        regions += (regions.isEmpty() ? QString() : QStringLiteral(",")) + json;
+    };
+    region(QStringLiteral("good"), QStringLiteral("season/walks"));
+    region(QStringLiteral("linked"), QStringLiteral("linked/walks"));
+    for (int i = 0; i < invalid.size(); ++i)
+        region(QStringLiteral("bad%1").arg(i), invalid.at(i));
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.gpx","name":{"":"Tracks"},"regionsJson":[%1]}]})")
+        .arg(regions).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    MapView map;
+    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
+    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.gpx"), true), qPrintable(plugins.error()));
+    downloads.setCatalogType(int(MapCatalog::Type::Gpx));
+    QTRY_VERIFY(!downloads.itemDetails(itemName(QStringLiteral("good"))).isEmpty());
+    QTRY_VERIFY(!downloads.itemDetails(itemName(QStringLiteral("linked"))).isEmpty());
+    for (int i = 0; i < invalid.size(); ++i)
+        QVERIFY2(downloads.itemDetails(itemName(QStringLiteral("bad%1").arg(i))).isEmpty(), qPrintable(invalid.at(i)));
+
+    downloads.download(itemName(QStringLiteral("good")));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QFile file(directory.filePath(QStringLiteral("tracks/season/walks/") + itemName(QStringLiteral("good"))));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), good);
+    QVERIFY(!QFileInfo::exists(directory.filePath(QStringLiteral("tracks/") + itemName(QStringLiteral("good")))));
+
+    const QTemporaryDir outside;
+    QVERIFY(outside.isValid());
+    QVERIFY(QFile::link(outside.path(), directory.filePath(QStringLiteral("tracks/linked"))));
+    downloads.download(itemName(QStringLiteral("linked")));
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(QDir(outside.path()).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden));
+}
+
+void MapViewTest::rejectsSwappedGpxSubfolderDuringInstall()
+{
+    QTemporaryDir root;
+    const QTemporaryDir outside;
+    QVERIFY(root.isValid() && outside.isValid());
+    const auto folder = root.filePath(QStringLiteral("tracks/season"));
+    QVERIFY(QDir().mkpath(folder));
+    QVERIFY(writeBytes(folder + QStringLiteral("/keep.txt"), "keep"));
+    const auto archive = root.filePath(QStringLiteral("walk.gpx"));
+    QVERIFY(writeBytes(archive, "<gpx version=\"1.1\" creator=\"t\"><wpt lat=\"48\" lon=\"11\"/></gpx>"));
+    MapCatalog::Entry entry;
+    entry.type = MapCatalog::Type::Gpx;
+    entry.archiveName = entry.fileName = QStringLiteral("walk.gpx");
+    entry.subfolder = QStringLiteral("season");
+    const auto aside = root.filePath(QStringLiteral("tracks/season-original"));
+    auto control = std::make_shared<MapCatalog::InstallControl>();
+    control->protectTrack = true;
+    control->validateStaged = [&](const QString &) {
+        if (!QDir().rename(folder, aside))
+            return QStringLiteral("rename failed");
+        return QFile::link(outside.path(), folder) ? QString() : QStringLiteral("link failed");
+    };
+    const auto error = MapCatalog::installArchive(archive, entry, root.filePath(QStringLiteral("tracks")), control);
+    QVERIFY2(error.contains(QStringLiteral("plain directory")), qPrintable(error));
+    QVERIFY(QDir(outside.path()).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden));
+    QVERIFY(!QFileInfo::exists(aside + QStringLiteral("/walk.gpx")));
+    QVERIFY(!QDir(aside).entryList(QDir::Files | QDir::Hidden).isEmpty());
+
+    // Pre-staging: the subfolder is already a link, so nothing may be created outside.
+    QVERIFY(QFile::remove(folder));
+    QVERIFY(QFile::link(outside.path(), folder));
+    entry.fileName = QStringLiteral("second.gpx");
+    auto second = std::make_shared<MapCatalog::InstallControl>();
+    second->protectTrack = true;
+    const auto linked = MapCatalog::installArchive(archive, entry, root.filePath(QStringLiteral("tracks")), second);
+    QVERIFY2(linked.contains(QStringLiteral("plain directory")), qPrintable(linked));
+    QVERIFY(QDir(outside.path()).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden));
+    QVERIFY(QDir(root.filePath(QStringLiteral("tracks"))).entryList(QDir::Files | QDir::Hidden).isEmpty());
+}
+
 void MapViewTest::downloadsAndroidPluginMapWithTouch()
 {
     const QTemporaryDir directory;

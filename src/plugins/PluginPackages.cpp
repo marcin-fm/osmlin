@@ -198,6 +198,11 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                                title.isEmpty() ? parts.constLast() : title, {}, {},
                                localized(region.value(QStringLiteral("description")).toObject()
                                              .value(QStringLiteral("text")))});
+        const auto subfolder = region.value(QStringLiteral("subfolder")).toString();
+        const auto subfolderParts = subfolder.split(u'/');
+        const bool validSubfolder = subfolder.isEmpty()
+            || (subfolder.size() <= 128 && regionPath.match(subfolder).hasMatch()
+                && !subfolderParts.contains(QStringLiteral(".")) && !subfolderParts.contains(QStringLiteral("..")));
         for (const auto &key : {QStringLiteral("items"), QStringLiteral("dynamic-items")}) {
             for (const auto &entryValue : region.value(key).toArray()) {
                 const auto item = entryValue.toObject();
@@ -209,6 +214,9 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                     continue;
                 const auto name = item.value(QStringLiteral("filename")).toString();
                 const QUrl url(item.value(QStringLiteral("downloadurl")).toString(), QUrl::StrictMode);
+                // Only tracks honor the subfolder; other types keep their flat install names.
+                if (*type == MapCatalog::Type::Gpx && !validSubfolder)
+                    continue;
                 const bool raster = *type == MapCatalog::Type::Hillshade || *type == MapCatalog::Type::Slope
                     || *type == MapCatalog::Type::Sqlite;
                 const bool direct = raster || *type == MapCatalog::Type::Gpx || *type == MapCatalog::Type::GeoTiff;
@@ -251,6 +259,8 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                 entry.firstSubName = localized(item.value(QStringLiteral("firstsubname")));
                 entry.secondSubName = localized(item.value(QStringLiteral("secondsubname")));
                 entry.regionId = id;
+                if (*type == MapCatalog::Type::Gpx)
+                    entry.subfolder = subfolder;
                 entry.sourceUrl = url;
                 entry.sourceName = sourceName;
                 result.entries.append(std::move(entry));

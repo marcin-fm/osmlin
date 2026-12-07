@@ -960,7 +960,8 @@ QString MapDownloads::localPath(const MapCatalog::Entry &entry) const
 {
     const QDir directory(m_directory);
     if (entry.type == MapCatalog::Type::Gpx)
-        return QDir(directory.filePath(QStringLiteral("../tracks"))).filePath(entry.fileName);
+        return QDir(directory.filePath(QStringLiteral("../tracks"))).filePath(
+            entry.subfolder.isEmpty() ? entry.fileName : entry.subfolder + u'/' + entry.fileName);
     return directory.filePath(entry.incremental ? liveFolder + u'/' + entry.fileName : entry.fileName);
 }
 
@@ -1868,8 +1869,13 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry)
         finishDownload(tr("Live updates require a Wi-Fi connection."));
         return;
     }
-    const auto directory = QFileInfo(localPath(entry)).absolutePath();
-    if (((entry.incremental || entry.type == MapCatalog::Type::Gpx) && QFileInfo(directory).isSymLink()) || !QDir().mkpath(directory)) {
+    auto directory = QFileInfo(localPath(entry)).absolutePath();
+    // Tracks with a subfolder stage in the tracks root; the installer creates and opens the subfolder
+    // by directory handle so no file is created through a swappable path.
+    if (entry.type == MapCatalog::Type::Gpx && !entry.subfolder.isEmpty())
+        directory.chop(entry.subfolder.size() + 1);
+    const bool linkedSubfolder = false;
+    if (linkedSubfolder || ((entry.incremental || entry.type == MapCatalog::Type::Gpx) && QFileInfo(directory).isSymLink()) || !QDir().mkpath(directory)) {
         m_installing = entry;
         finishDownload(tr("Could not create the offline maps directory."));
         return;

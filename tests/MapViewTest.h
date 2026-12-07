@@ -324,6 +324,8 @@ private slots:
     void activatesAndroidPluginProfiles();
     void downloadsAndroidPluginMapWithTouch();
     void downloadsPluginFeedGpx();
+    void installsPluginFeedGpxInSubfolder();
+    void rejectsSwappedGpxSubfolderDuringInstall();
     void downloadsPluginFeedGeoTiff();
     void downloadsPluginFeedStarMap();
     void downloadsPluginFeedWeather();

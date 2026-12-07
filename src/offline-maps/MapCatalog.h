@@ -37,6 +37,7 @@ struct Entry {
     QString firstSubName;
     QString secondSubName;
     QString sourceName;
+    QString subfolder;
     bool deprecated = false;
 
     QString catalogId() const { return sourceUrl.isEmpty() ? archiveName : fileName; }
