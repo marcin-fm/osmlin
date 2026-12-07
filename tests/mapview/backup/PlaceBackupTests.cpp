@@ -1076,6 +1076,22 @@ void MapViewTest::rejectsInvalidSmartFolderBackup()
     QCOMPARE(tracks.rowCount(), 0);
     QVERIFY(tracks.folders().isEmpty());
 
+    // Android decodes a nullable smart-folder list as an empty collection.
+    QVERIFY(tracks.smartFolders()->save({}, "Existing", {{"name", "local"}}));
+    QVERIFY(writeFile(source.toLocalFile(), archiveBytes({
+        {"items.json", manifest}, {"general_settings.json", R"({"track_filters_settings_pref":"  null "})"},
+        {"tracks/Hikes/River.gpx", waypointGroupGpx}
+    })));
+    QVERIFY2(backup.importArchive(source), qPrintable(backup.error()));
+    QCOMPARE(tracks.smartFolders()->names(), QStringList{"Existing"});
+    QCOMPARE(tracks.rowCount(), 1);
+    Tracks reopened(root);
+    QCOMPARE(reopened.smartFolders()->names(), QStringList{"Existing"});
+    QVERIFY(tracks.removeTrack(0));
+    QVERIFY(tracks.removeFolder(QStringLiteral("Hikes")));
+    QVERIFY(tracks.smartFolders()->remove("Existing"));
+    QVERIFY(QFile::remove(QDir(root).filePath("smart-folders.json")));
+
     // An unselected GLOBAL item must not prevent restoring the selected track.
     QVERIFY(writeFile(source.toLocalFile(), archiveBytes({
         {"items.json", manifest}, {"tracks/Hikes/River.gpx", waypointGroupGpx}

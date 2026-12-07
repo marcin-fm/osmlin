@@ -826,6 +826,9 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             const auto preference = settingsObject.value(smartFolderPreference);
             if (preference.isUndefined() || (preference.isString() && preference.toString().isEmpty()))
                 continue;
+            // Android's nullable List<SmartFolder> decoder accepts JSON null as an empty collection.
+            if (preference.isString() && preference.toString().trimmed() == QLatin1String("null"))
+                continue;
             const auto folders = QJsonDocument::fromJson(preference.toString().toUtf8());
             const auto decoded = SmartTrackFolders::decodeBackup(folders.array());
             if (!folders.isArray() || !decoded)
