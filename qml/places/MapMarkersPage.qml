@@ -532,12 +532,34 @@ Kirigami.ScrollablePage {
             }
         }
 
-        Kirigami.PlaceholderMessage {
+        ColumnLayout {
+            objectName: "markersEmptyState"
             anchors.centerIn: parent
-            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
+            width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 20)
             visible: list.count === 0
-            text: qsTr("No map markers")
-            explanation: qsTr("Press and hold a location on the map to add a marker.")
+            spacing: Kirigami.Units.largeSpacing
+            Image {
+                objectName: "markersEmptyImage"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 172
+                Layout.preferredHeight: 172
+                source: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                        ? "markers-empty-night.svg" : "markers-empty-day.svg"
+                fillMode: Image.PreserveAspectFit
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Create map markers!")
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: qsTr("Tap or press and hold a location on the map, then tap the marker flag button.")
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+            }
         }
     }
 }
