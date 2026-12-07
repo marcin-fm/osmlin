@@ -152,6 +152,8 @@ public:
     Q_INVOKABLE QVariantMap segmentIntervals(int row, const QVariantMap &choice,
                                               const QString &type, double interval) const;
     Q_INVOKABLE QVariantMap gpsFilterLimits(const QString &fileName) const;
+    Q_INVOKABLE QVariantMap gpsFilterSettings(const QString &fileName) const;
+    Q_INVOKABLE bool setGpsFilterSettings(const QString &fileName, const QVariantMap &options);
     Q_INVOKABLE QVariantMap previewGpsFilter(const QString &fileName, const QVariantMap &options) const;
     Q_INVOKABLE bool saveFilteredTrack(const QString &fileName, const QString &name, const QVariantMap &options);
     Q_INVOKABLE QVariantMap splitOptions(int row) const;
@@ -208,6 +210,7 @@ private:
         QVariantMap importedAppearance;
         QVariantMap importedSplit;
         QVariantMap splitOverride;
+        QVariantMap gpsFilter;
         bool canJoinSegments = false;
         bool joinSegments = false;
         bool shown = true;
