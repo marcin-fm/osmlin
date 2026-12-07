@@ -236,6 +236,18 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     QCOMPARE(favorites.rowCount(), 0);
     QVERIFY2(backup.importSelected(QUrl::fromLocalFile(source), true, false, false), qPrintable(backup.error()));
     QCOMPARE(favorites.rowCount(), 1);
+    Favorites emptyFavorites(directory.filePath("empty-favorites.gpx"));
+    PlaceBackup emptyBackup(emptyFavorites, tracks);
+    emptyBackup.setRoutePlanner(&planner);
+    const auto emptyRoads = directory.filePath("empty-roads.osf");
+    QVERIFY(writeFile(emptyRoads, archiveBytes({{"items.json", manifest}, {"avoid_roads.json", "{}"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY2(emptyBackup.importSelected(QUrl::fromLocalFile(emptyRoads), true, false, false, false, false, false, false, true), qPrintable(emptyBackup.error()));
+    QCOMPARE(emptyFavorites.rowCount(), 1);
+    QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
+    const auto invalidRoads = directory.filePath("invalid-roads.osf");
+    QVERIFY(writeFile(invalidRoads, archiveBytes({{"items.json", manifest}, {"avoid_roads.json", R"({"items":null})"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY(!emptyBackup.importSelected(QUrl::fromLocalFile(invalidRoads), true, false, false, false, false, false, false, true));
+    QCOMPARE(emptyFavorites.rowCount(), 1);
     QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
     QVERIFY(planner.restoreAvoidedRoads(nestedRoad, secondSkipped, secondError));
     QCOMPARE(planner.avoidedRoadsForBackup().size(), 3);

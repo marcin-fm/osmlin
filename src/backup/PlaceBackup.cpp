@@ -836,7 +836,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             if (!m_routePlanner || !file.open(QIODevice::ReadOnly))
                 return finish(tr("Avoided roads are not available."));
             const auto document = QJsonDocument::fromJson(file.readAll());
-            if (!document.isObject() || !document.object().value("items").isArray())
+            if (!document.isObject() || (document.object().contains("items") && !document.object().value("items").isArray()))
                 return finish(tr("The backup contains invalid avoided roads."));
             roads = document.object().value("items").toArray();
         } else if (entry.kind == BackupEntry::NavigationHistory) {
