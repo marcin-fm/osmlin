@@ -194,6 +194,33 @@ void MapViewTest::filtersGpxTrackPoints()
     below.speed = TrackFilter::Range{0, 0.99};
     QCOMPARE(TrackFilter::apply(*precisionDocument, below).retainedPoints, 0);
 
+    // Altitude attributes use float precision, while singletons use their own
+    // value without advancing the shared general-analysis attribute index.
+    const QByteArray altitudePrecision = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><ele>1.00000001</ele></trkpt></trkseg>
+        <trkseg><trkpt lat="0" lon="0.001"><ele>2</ele></trkpt>
+        <trkpt lat="0" lon="0.002"><ele>1.00000001</ele></trkpt>
+        <trkpt lat="0" lon="0.003"/></trkseg></trk></gpx>)";
+    QTemporaryDir altitudePrecisionDirectory;
+    Tracks altitudePrecisionTracks(altitudePrecisionDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(altitudePrecisionDirectory, altitudePrecisionTracks, altitudePrecision));
+    const auto altitudePrecisionDocument = altitudePrecisionTracks.document(0);
+    QVERIFY(altitudePrecisionDocument);
+    TrackFilter::Options altitudeAtOne;
+    altitudeAtOne.altitude = TrackFilter::Range{1, 1};
+    QCOMPARE(TrackFilter::apply(*altitudePrecisionDocument, altitudeAtOne).retainedPoints, 3);
+    TrackFilter::Options altitudeBelowOne;
+    altitudeBelowOne.altitude = TrackFilter::Range{0, 0.99};
+    QCOMPARE(TrackFilter::apply(*altitudePrecisionDocument, altitudeBelowOne).retainedPoints, 0);
+    QByteArray altitudeMissing = altitudePrecision;
+    altitudeMissing.replace("<trkseg><trkpt lat=\"0\" lon=\"0\"><ele>1.00000001</ele></trkpt></trkseg>", "");
+    QTemporaryDir altitudeMissingDirectory;
+    Tracks altitudeMissingTracks(altitudeMissingDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(altitudeMissingDirectory, altitudeMissingTracks, altitudeMissing));
+    const auto altitudeMissingDocument = altitudeMissingTracks.document(0);
+    QVERIFY(altitudeMissingDocument);
+    QCOMPARE(TrackFilter::apply(*altitudeMissingDocument, altitudeAtOne).retainedPoints, 1);
+
     // Android initializes maxElevation to -100, so a track entirely at or
     // below that value does not enable its elevation filter.
     const QByteArray belowSea = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">

@@ -138,11 +138,13 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
 
     Analysis analysis;
     QList<double> analyzedSpeeds;
+    QList<float> analyzedElevations;
     const Gpx::WptPt *previousAnalysisPoint = nullptr;
     for (const auto &track : source.tracks) {
         for (const auto &segment : track->segments) {
             for (const auto &point : segment->points) {
                 analyzedSpeeds.append(analysis.sample(*point, previousAnalysisPoint).speed);
+                analyzedElevations.append(static_cast<float>(point->elevation));
                 previousAnalysisPoint = point.operator->();
             }
         }
@@ -171,9 +173,10 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
                 previous = point.operator->();
                 distance += segmentDistance;
                 const bool endpoint = (i == 0 || i == count - 1);
-                const double speed = count == 1 ? static_cast<float>(point->speed) : analyzedSpeeds.at(analyzedIndex++);
+                const double speed = count == 1 ? static_cast<float>(point->speed) : analyzedSpeeds.at(analyzedIndex);
+                const double elevation = count == 1 ? static_cast<float>(point->elevation) : analyzedElevations.at(analyzedIndex++);
                 if ((available.speed && !accepts(options.speed, speed))
-                    || (available.altitude && !accepts(options.altitude, point->elevation))
+                    || (available.altitude && !accepts(options.altitude, elevation))
                     || (available.hdop && options.maximumHdop
                         && !(point->horizontalDilutionOfPrecision <= *options.maximumHdop))
                     || (!endpoint && options.smoothingMeters > 0 && distance <= options.smoothingMeters))
