@@ -26,6 +26,7 @@ private slots:
     void migratedStorageReconnectsAcrossProcesses();
     void reconnectWorker();
     void reportsStorageCapacity();
+    void rejectsReplacedStorageRootsAfterReopen();
 };
 
 void StorageLocationTest::reportsStorageCapacity()
@@ -49,6 +50,43 @@ static void put(const QString &path, const QByteArray &data)
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
     QCOMPARE(file.write(data), qint64(data.size()));
+}
+
+void StorageLocationTest::rejectsReplacedStorageRootsAfterReopen()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("data"));
+    QVERIFY(QDir(root.path()).mkdir("media"));
+    QVERIFY(QDir(root.path()).mkdir("outside"));
+    const auto settingsPath = root.filePath("settings.ini");
+    const auto data = root.filePath("data");
+    const auto media = root.filePath("media");
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue("storage/data", data);
+        settings.setValue("storage/dataDevice", QStorageInfo(data).device());
+        settings.setValue("storage/media", media);
+        settings.setValue("storage/mediaDevice", QStorageInfo(media).device());
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    StorageLocation location(settings, root.filePath("default"));
+    QVERIFY(location.available());
+    QVERIFY(QDir(root.path()).rename("data", "data-original"));
+    QVERIFY(QFile::link(root.filePath("outside"), data));
+    QVERIFY(!location.available());
+    QCOMPARE(location.dataPath(), data);
+    QVERIFY(QFile::remove(data));
+    QVERIFY(QDir(root.path()).rename("data-original", "data"));
+    QVERIFY(location.available());
+    QVERIFY(QDir(root.path()).rename("media", "media-original"));
+    QVERIFY(QFile::link(root.filePath("outside"), media));
+    QVERIFY(!location.available());
+    QCOMPARE(location.mediaPath(), media);
+    QVERIFY(QFile::remove(media));
+    QVERIFY(QDir(root.path()).rename("media-original", "media"));
+    QVERIFY(location.available());
 }
 
 void StorageLocationTest::migrateAndReopen()

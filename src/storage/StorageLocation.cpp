@@ -22,7 +22,7 @@ const QString mediaDevice = QStringLiteral("storage/mediaDevice");
 bool availableOnDevice(const QString &path, const QByteArray &device)
 {
     const QFileInfo info(path);
-    if (!info.isDir() || !info.isReadable() || !info.isWritable())
+    if (info.isSymLink() || !info.isDir() || !info.isReadable() || !info.isWritable())
         return false;
     const QStorageInfo mount(path);
     return mount.isValid() && mount.isReady() && !mount.isReadOnly()
