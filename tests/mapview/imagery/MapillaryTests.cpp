@@ -80,6 +80,27 @@ QByteArray sampleMapillaryTile(bool withNeighbors = false, const char *sequence 
 
 void MapViewTest::navigatesLoadedImagerySequence()
 {
+    {
+        StreetImageryTileServer standaloneServer(sampleMapillaryTile(true, ""), QStringLiteral("/tiles/"));
+        QVERIFY(standaloneServer.listen(QHostAddress::LocalHost));
+        QTemporaryDir standaloneDirectory;
+        QSettings standaloneSettings(standaloneDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        StreetImageryLayer standalone(StreetImageryLayer::MapillaryProvider, standaloneSettings, nullptr, {},
+                                      standaloneServer.endpoint());
+        standalone.setSequenceEndpoint(standaloneServer.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+        standalone.setEnabled(true);
+        standalone.setShowOnMap(true);
+        standalone.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
+        QTRY_COMPARE(standalone.features().pictures.size(), 2);
+        const QString id = QStringLiteral("9007199254740993");
+        QVERIFY(!standalone.pictureDetails(id).isEmpty());
+        QVERIFY(standalone.sequenceNeighbor(id, 1).isEmpty());
+        QVERIFY(standalone.sequenceStatus(id).contains(QStringLiteral("unavailable")));
+        const auto requests = standaloneServer.requests.size();
+        standalone.loadSequence(id);
+        standalone.retrySequence(id);
+        QCOMPARE(standaloneServer.requests.size(), requests);
+    }
     StreetImageryTileServer server(sampleMapillaryTile(true, "river+&=test"), QStringLiteral("/tiles/"));
     QVERIFY(server.listen(QHostAddress::LocalHost));
     QTemporaryDir directory;
@@ -418,12 +439,20 @@ void MapViewTest::decodesMapillaryTiles()
         case 3: value->set_string_value("another"); break;
         }
     }
+    auto *withoutSequence = sequenceImages->add_features();
+    withoutSequence->CopyFrom(sequenceImages->features(0));
+    for (int i = 2; i + 2 < withoutSequence->tags_size(); ++i)
+        withoutSequence->set_tags(i, withoutSequence->tags(i + 2));
+    withoutSequence->mutable_tags()->RemoveLast();
+    withoutSequence->mutable_tags()->RemoveLast();
     const auto sequenceTypes = Mapillary::decodeTile(QByteArray::fromStdString(sequenceTile.SerializeAsString()),
                                                     Mapillary::ImageZoom, 8192, 8192);
     QVERIFY(sequenceTypes);
-    QCOMPARE(sequenceTypes->pictures.size(), 2);
+    QCOMPARE(sequenceTypes->pictures.size(), 4);
     QCOMPARE(sequenceTypes->pictures.at(0).sequenceId, QStringLiteral("river"));
-    QCOMPARE(sequenceTypes->pictures.at(1).sequenceId, QStringLiteral("another"));
+    QVERIFY(sequenceTypes->pictures.at(1).sequenceId.isEmpty());
+    QCOMPARE(sequenceTypes->pictures.at(2).sequenceId, QStringLiteral("another"));
+    QVERIFY(sequenceTypes->pictures.at(3).sequenceId.isEmpty());
     QCOMPARE(sequenceTypes->sequences.size(), 1);
     const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
     QVERIFY(overview);
