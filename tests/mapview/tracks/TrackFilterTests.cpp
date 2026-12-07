@@ -104,6 +104,35 @@ void MapViewTest::filtersGpxTrackPoints()
     QCOMPARE(filtered.document->tracks.constFirst()->segments.constFirst()->points.size(), 2);
     QCOMPARE(filtered.document->points.constFirst()->name, QStringLiteral("Trailhead"));
     QCOMPARE(source->tracks.constFirst()->segments.constFirst()->points.size(), 4);
+
+    // An absent measurement disables that filter, rather than deleting the track.
+    const QByteArray missing = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QTemporaryDir missingDirectory;
+    QVERIFY(missingDirectory.isValid());
+    Tracks missingTracks(missingDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(missingDirectory, missingTracks, missing));
+    const auto missingDocument = missingTracks.document(0);
+    QVERIFY(missingDocument);
+    const auto missingLimits = TrackFilter::limits(*missingDocument);
+    QVERIFY(!missingLimits.speed && !missingLimits.altitude && !missingLimits.hdop);
+    TrackFilter::Options missingOptions;
+    missingOptions.speed = TrackFilter::Range{1, 2};
+    missingOptions.altitude = TrackFilter::Range{10, 20};
+    missingOptions.maximumHdop = 1;
+    QCOMPARE(TrackFilter::apply(*missingDocument, missingOptions).retainedPoints, 2);
+
+    // A criterion with some data still filters missing or out-of-range points.
+    const QByteArray mixed = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><ele>15</ele></trkpt>
+        <trkpt lat="0" lon="0.001"><ele>25</ele></trkpt></trkseg></trk></gpx>)";
+    QTemporaryDir mixedDirectory;
+    QVERIFY(mixedDirectory.isValid());
+    Tracks mixedTracks(mixedDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(mixedDirectory, mixedTracks, mixed));
+    const auto mixedDocument = mixedTracks.document(0);
+    QVERIFY(mixedDocument);
+    QCOMPARE(TrackFilter::apply(*mixedDocument, missingOptions).retainedPoints, 1);
 }
 
 void MapViewTest::savesFilteredTrackCopy()
