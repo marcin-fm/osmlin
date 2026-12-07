@@ -199,7 +199,15 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         }
         if (shouldContinue && !shouldContinue())
             return {false, true, {}};
-        if (input.error() != QFileDevice::NoError || fileBytes != entry.size || !output.flush())
+        struct stat sourceAfter {};
+        if (input.error() != QFileDevice::NoError || fileBytes != entry.size
+            || ::fstat(input.handle(), &sourceAfter) != 0
+            || sourceStat.st_size != sourceAfter.st_size
+            || sourceStat.st_mtim.tv_sec != sourceAfter.st_mtim.tv_sec
+            || sourceStat.st_mtim.tv_nsec != sourceAfter.st_mtim.tv_nsec
+            || sourceStat.st_ctim.tv_sec != sourceAfter.st_ctim.tv_sec
+            || sourceStat.st_ctim.tv_nsec != sourceAfter.st_ctim.tv_nsec
+            || !output.flush())
             return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
         output.close();
         if (output.error() != QFileDevice::NoError)
