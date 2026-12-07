@@ -43,7 +43,7 @@ public:
                     speed = static_cast<float>(static_cast<float>(geodesicDistance) * 1000.0 / elapsed);
             }
         }
-        return {distance, speed, point.elevation, point.horizontalDilutionOfPrecision};
+        return {distance, speed, point.elevation, static_cast<float>(point.horizontalDilutionOfPrecision)};
     }
 
 private:
@@ -178,7 +178,7 @@ TrackFilter::Result TrackFilter::apply(const Gpx &source, const Options &options
                 if ((available.speed && !accepts(options.speed, speed))
                     || (available.altitude && !accepts(options.altitude, elevation))
                     || (available.hdop && options.maximumHdop
-                        && !(point->horizontalDilutionOfPrecision <= *options.maximumHdop))
+                        && !(static_cast<float>(point->horizontalDilutionOfPrecision) <= *options.maximumHdop))
                     || (!endpoint && options.smoothingMeters > 0 && distance <= options.smoothingMeters))
                     continue;
 

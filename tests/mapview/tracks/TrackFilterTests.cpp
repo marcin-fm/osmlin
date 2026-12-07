@@ -81,6 +81,25 @@ void MapViewTest::filtersGpxTrackPoints()
     QByteArray noHdop = fractional;
     noHdop.replace("<hdop>1.4</hdop>", "<hdop>0</hdop>");
     checkHdop(noHdop, 0, 0, false);
+    // Android parses HDOP into a float before analysis and filtering: these
+    // values straddling 2 round to exactly 2, but NaN still fails a live filter.
+    const QByteArray preciseHdop = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><hdop>1.99999999</hdop></trkpt>
+        <trkpt lat="0" lon="0.001"><hdop>2.00000001</hdop></trkpt>
+        <trkpt lat="0" lon="0.002"/></trkseg></trk></gpx>)";
+    QTemporaryDir preciseDirectory;
+    QVERIFY(preciseDirectory.isValid());
+    Tracks preciseTracks(preciseDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(preciseDirectory, preciseTracks, preciseHdop));
+    const auto preciseDocument = preciseTracks.document(0);
+    QVERIFY(preciseDocument);
+    const auto preciseLimits = TrackFilter::limits(*preciseDocument).hdop;
+    QVERIFY(preciseLimits);
+    QCOMPARE(preciseLimits->minimum, 2);
+    QCOMPARE(preciseLimits->maximum, 2);
+    TrackFilter::Options preciseOptions;
+    preciseOptions.maximumHdop = 2;
+    QCOMPARE(TrackFilter::apply(*preciseDocument, preciseOptions).retainedPoints, 2);
     QCOMPARE(TrackFilter::apply(*source, {}).retainedPoints, 6);
 
     TrackFilter::Options smoothing;
