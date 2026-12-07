@@ -325,6 +325,27 @@ bool StorageLocation::migrate()
             book = relocate(book);
         setMigrationValue(QStringLiteral("travel/books"), books);
         for (const auto &key : m_settings.allKeys()) {
+            if (key.startsWith(QLatin1String("quickActions/"))
+                && key.endsWith(QLatin1String("/options/tracks.showhide"))) {
+                auto paths = m_settings.value(key).toStringList();
+                const auto original = paths;
+                for (auto &path : paths)
+                    path = relocate(path);
+                if (paths != original)
+                    setMigrationValue(key, paths);
+                continue;
+            }
+            if (key.startsWith(QLatin1String("quickActions/"))
+                && key.endsWith(QLatin1String("/savedOptions/gpx.add"))) {
+                auto options = m_settings.value(key).toMap();
+                const auto old = options.value(QStringLiteral("track")).toString();
+                const auto replacement = relocate(old);
+                if (old != replacement) {
+                    options.insert(QStringLiteral("track"), replacement);
+                    setMigrationValue(key, options);
+                }
+                continue;
+            }
             if (!key.startsWith(QLatin1String("map/"))
                 && !key.startsWith(QLatin1String("profiles/"))
                 && key != QLatin1String("astronomy/catalogPath")
