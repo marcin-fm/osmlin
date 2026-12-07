@@ -31,6 +31,7 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMap>
 #include <QLocale>
 #include <QMetaEnum>
 #include <QRegularExpression>
@@ -1952,6 +1953,40 @@ bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, con
     if (result.retainedPoints == 0) {
         setError(tr("No track points match the filter."));
         return false;
+    }
+    static const QString osmandPrefix = QStringLiteral("osmand");
+    const QSet<QString> filterTags{
+        QStringLiteral("smoothing_threshold"), QStringLiteral("min_filter_speed"),
+        QStringLiteral("max_filter_speed"), QStringLiteral("min_filter_altitude"),
+        QStringLiteral("max_filter_altitude"), QStringLiteral("max_filter_hdop")
+    };
+    auto &extensions = result.document->extensions;
+    extensions.erase(std::remove_if(extensions.begin(), extensions.end(), [&filterTags](const auto &extension) {
+        return filterTags.contains(extension->name) && extension->prefix == osmandPrefix;
+    }), extensions.end());
+    QMap<QString, QString> filterExtensions{
+        {QStringLiteral("smoothing_threshold"), QString::number(parsed->smoothingMeters)}
+    };
+    const auto addRange = [&filterExtensions](const QString &minimumTag, const QString &maximumTag,
+                                               const std::optional<TrackFilter::Range> &range) {
+        if (range) {
+            filterExtensions.insert(minimumTag, QString::number(range->minimum, 'g', 17));
+            filterExtensions.insert(maximumTag, QString::number(range->maximum, 'g', 17));
+        }
+    };
+    addRange(QStringLiteral("min_filter_speed"), QStringLiteral("max_filter_speed"), parsed->speed);
+    addRange(QStringLiteral("min_filter_altitude"), QStringLiteral("max_filter_altitude"), parsed->altitude);
+    if (parsed->maximumHdop)
+        filterExtensions.insert(QStringLiteral("max_filter_hdop"),
+                                QString::number(*parsed->maximumHdop, 'g', 17));
+    for (auto it = filterExtensions.cbegin(); it != filterExtensions.cend(); ++it) {
+        auto extension = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+        extension->prefix = QStringLiteral("osmand");
+        extension->name = it.key();
+        extension->value = it.value();
+        // addExtension removes all extensions sharing this local name, including
+        // unrelated vendor namespaces; append after removing only stale osmand tags.
+        extensions.append(extension);
     }
     const auto relative = childPath(parentFolder(fileName), stem + QStringLiteral(".gpx"));
     const auto path = QDir(m_directory).filePath(relative);

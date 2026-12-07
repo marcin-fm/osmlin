@@ -567,27 +567,92 @@ void MapViewTest::savesFilteredTrackCopy()
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("tracks"));
     Tracks tracks(path);
-    QVERIFY(importFixture(directory, tracks));
+    auto sourceFixture = fixture;
+    sourceFixture.replace("xmlns:demo=\"https://example.test/gpx\"",
+        "xmlns:demo=\"https://example.test/gpx\" "
+        "xmlns:osmand=\"https://osmand.net/docs/technical/osmand-file-formats/osmand-gpx\"");
+    sourceFixture.replace("</gpx>",
+        "<extensions>"
+        "<osmand:smoothing_threshold>77</osmand:smoothing_threshold>"
+        "<osmand:min_filter_speed>88</osmand:min_filter_speed>"
+        "<osmand:max_filter_speed>99</osmand:max_filter_speed>"
+        "<osmand:min_filter_altitude>111</osmand:min_filter_altitude>"
+        "<osmand:max_filter_altitude>222</osmand:max_filter_altitude>"
+        "<osmand:max_filter_hdop>333</osmand:max_filter_hdop>"
+        "<demo:max_filter_hdop>vendor-value</demo:max_filter_hdop>"
+        "<demo:surface>basalt</demo:surface>"
+        "</extensions></gpx>");
+    QVERIFY(sourceFixture.contains("<osmand:max_filter_hdop>333</osmand:max_filter_hdop>"));
+    QVERIFY(importFixture(directory, tracks, sourceFixture));
     const auto originalName = QStringLiteral("morning.gpx");
-    const auto copyName = QStringLiteral("Quiet fixes");
+    const auto copyName = QStringLiteral("Precise fixes");
+    const auto plainCopyName = QStringLiteral("Unfiltered options");
     QFile original(path + QLatin1Char('/') + originalName);
     QVERIFY(original.open(QIODevice::ReadOnly));
     const auto originalBytes = original.readAll();
     original.close();
 
-    const QVariantMap options{{QStringLiteral("hdop"), 2}};
-    QCOMPARE(tracks.previewGpsFilter(originalName, options).value(QStringLiteral("retained")).toInt(), 5);
+    const QVariantMap options{
+        {QStringLiteral("smoothing"), 17},
+        {QStringLiteral("speed"), QVariantList{0.12345678901234567, 123.45678901234567}},
+        {QStringLiteral("altitude"), QVariantList{-5.123456789012345, 50.123456789012345}},
+        {QStringLiteral("hdop"), 9.2345678901234567}
+    };
+    QCOMPARE(tracks.previewGpsFilter(originalName, options).value(QStringLiteral("retained")).toInt(), 1);
     QVERIFY(tracks.previewGpsFilter(originalName, {{QStringLiteral("smoothing"), 101}}).isEmpty());
     QVERIFY(!tracks.saveFilteredTrack(originalName, QStringLiteral("morning"), options));
     QVERIFY(!tracks.saveFilteredTrack(originalName, copyName, {{QStringLiteral("hdop"), 0.1}}));
     QVERIFY(tracks.saveFilteredTrack(originalName, copyName, options));
     QVERIFY(!tracks.saveFilteredTrack(originalName, copyName, options));
-    QCOMPARE(tracks.rowCount(), 2);
+    QVERIFY(tracks.saveFilteredTrack(originalName, plainCopyName, {}));
+    QCOMPARE(tracks.rowCount(), 3);
 
     Tracks reopened(path);
     const auto copy = reopened.document(reopened.rowForFile(copyName + QStringLiteral(".gpx")));
     QVERIFY(copy);
-    QCOMPARE(TrackFilter::apply(*copy, {}).retainedPoints, 5);
+    QCOMPARE(TrackFilter::apply(*copy, {}).retainedPoints, 1);
+    const auto extensions = copy->getValues();
+    QCOMPARE(extensions.value(QStringLiteral("smoothing_threshold")).toString(), QStringLiteral("17"));
+    QCOMPARE(extensions.value(QStringLiteral("min_filter_speed")).toString(),
+             QString::number(0.12345678901234567, 'g', 17));
+    QCOMPARE(extensions.value(QStringLiteral("max_filter_speed")).toString(),
+             QString::number(123.45678901234567, 'g', 17));
+    QCOMPARE(extensions.value(QStringLiteral("min_filter_altitude")).toString(),
+             QString::number(-5.123456789012345, 'g', 17));
+    QCOMPARE(extensions.value(QStringLiteral("max_filter_altitude")).toString(),
+             QString::number(50.123456789012345, 'g', 17));
+    QCOMPARE(extensions.value(QStringLiteral("max_filter_hdop")).toString(),
+             QString::number(9.2345678901234567, 'g', 17));
+    bool keptVendorCollision = false;
+    bool keptVendorExtension = false;
+    for (const auto &extension : copy->extensions) {
+        if (extension->prefix == QStringLiteral("demo") && extension->name == QStringLiteral("max_filter_hdop"))
+            keptVendorCollision = extension->value == QStringLiteral("vendor-value");
+        if (extension->prefix == QStringLiteral("demo") && extension->name == QStringLiteral("surface"))
+            keptVendorExtension = extension->value == QStringLiteral("basalt");
+    }
+    QVERIFY(keptVendorCollision);
+    QVERIFY(keptVendorExtension);
+
+    const auto plainCopy = reopened.document(reopened.rowForFile(plainCopyName + QStringLiteral(".gpx")));
+    QVERIFY(plainCopy);
+    bool foundSmoothingDefault = false;
+    for (const auto &extension : plainCopy->extensions) {
+        if (extension->prefix == QStringLiteral("osmand")
+            && extension->name == QStringLiteral("smoothing_threshold")) {
+            foundSmoothingDefault = extension->value == QStringLiteral("0");
+        }
+    }
+    QVERIFY(foundSmoothingDefault);
+    for (const auto &extension : plainCopy->extensions) {
+        if (extension->prefix == QStringLiteral("osmand")) {
+            QVERIFY(extension->name != QStringLiteral("min_filter_speed"));
+            QVERIFY(extension->name != QStringLiteral("max_filter_speed"));
+            QVERIFY(extension->name != QStringLiteral("min_filter_altitude"));
+            QVERIFY(extension->name != QStringLiteral("max_filter_altitude"));
+            QVERIFY(extension->name != QStringLiteral("max_filter_hdop"));
+        }
+    }
     QCOMPARE(copy->points.constFirst()->name, QStringLiteral("Trailhead"));
     QVERIFY(original.open(QIODevice::ReadOnly));
     QCOMPARE(original.readAll(), originalBytes);
