@@ -2783,14 +2783,34 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     const bool intermediateTurnArrival = progress.guidanceIntermediate && step
         && step->turn != QLatin1String("C")
         && m_announcements.intermediateTurnArrival(progress.spokenStep, progress.spokenDistance, m_profile, prompt);
+    const auto savedStep = step ? std::optional<RouteProvider::Step>(*step) : std::nullopt;
+    const auto savedFollowing = following ? std::optional<RouteProvider::Step>(*following) : std::nullopt;
+    QString currentRef, currentName;
+    if (progress.matchedEdge >= 0) {
+        for (const auto &span : m_route.roads) {
+            if (span.first <= progress.matchedEdge && progress.matchedEdge < span.last) {
+                currentRef = span.ref;
+                currentName = span.road.name;
+                break;
+            }
+        }
+    }
+    const bool namesEnabled = speakStreetNames();
+    const bool exitsEnabled = speakExitNumbers();
+    const auto followingDistance = formatDistance(progress.followingDistance);
+    const auto render = [savedStep, savedFollowing, currentRef, currentName, namesEnabled, exitsEnabled,
+                         followingDistance, distance, prompt, destination, followingIntermediate,
+                         intermediateTurnArrival, progress](const QString &locale) {
+    const auto *step = savedStep ? &*savedStep : nullptr;
+    const auto *following = savedFollowing ? &*savedFollowing : nullptr;
     const auto spokenInstruction = [&](const RouteProvider::Step *turn) {
         if (!turn)
             return QString();
-        const auto street = speakStreetNames()
-            ? RouteAnnouncements::spokenStreet(turn->streetRef, turn->streetName, QLocale().name())
+        const auto street = namesEnabled
+            ? RouteAnnouncements::spokenStreet(turn->streetRef, turn->streetName, locale)
             : QString();
         auto instruction = turn->instruction;
-        if (speakExitNumbers() && !turn->exitRef.isEmpty())
+        if (exitsEnabled && !turn->exitRef.isEmpty())
             instruction = tr("%1 toward exit %2").arg(instruction, turn->exitRef);
         return street.isEmpty() ? instruction : tr("%1 onto %2").arg(instruction, street);
     };
@@ -2798,21 +2818,16 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     switch (prompt) {
     case RouteAnnouncements::Continue:
         message = tr("Continue for %1.").arg(distance);
-        if (step && speakExitNumbers() && !step->exitRef.isEmpty())
+        if (step && exitsEnabled && !step->exitRef.isEmpty())
             message = tr("Continue for %1. Then %2.").arg(distance, spokenInstruction(step));
-        else if (step && speakStreetNames()) {
-            const auto street = RouteAnnouncements::spokenStreet(step->streetRef, step->streetName, QLocale().name());
+        else if (step && namesEnabled) {
+            const auto street = RouteAnnouncements::spokenStreet(step->streetRef, step->streetName, locale);
             if (!street.isEmpty())
                 message = tr("Continue for %1 toward %2.").arg(distance, street);
-            else if (progress.matchedEdge >= 0) {
-                for (const auto &span : m_route.roads) {
-                    if (span.first <= progress.matchedEdge && progress.matchedEdge < span.last) {
-                        const auto current = RouteAnnouncements::spokenStreet(span.ref, span.road.name, QLocale().name());
-                        if (!current.isEmpty())
-                            message = tr("Continue for %1 on %2.").arg(distance, current);
-                        break;
-                    }
-                }
+            else {
+                const auto current = RouteAnnouncements::spokenStreet(currentRef, currentName, locale);
+                if (!current.isEmpty())
+                    message = tr("Continue for %1 on %2.").arg(distance, current);
             }
         }
         break;
@@ -2847,10 +2862,10 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         if (following && following->turn != QStringLiteral("C") && following->turn != QStringLiteral("TRU")
             && !following->instruction.isEmpty()) {
             message = tr("%1. Then in %2: %3.").arg(spokenInstruction(step),
-                formatDistance(progress.followingDistance), spokenInstruction(following));
+                followingDistance, spokenInstruction(following));
         } else if (followingIntermediate) {
             message = tr("%1. Continue for %2, then arrive at the intermediate destination.")
-                          .arg(spokenInstruction(step), formatDistance(progress.followingDistance));
+                          .arg(spokenInstruction(step), followingDistance);
         } else if (step->turn != QStringLiteral("C")) {
             message = spokenInstruction(step);
         }
@@ -2858,7 +2873,10 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     case RouteAnnouncements::None:
         break;
     }
-    if (!message.isEmpty()) {
+    return message;
+    };
+    const auto text = render(QLocale().name());
+    if (!text.isEmpty()) {
         const QHash<QString, QString> turns{{QStringLiteral("TL"), QStringLiteral("left")},
             {QStringLiteral("TR"), QStringLiteral("right")}, {QStringLiteral("TSLL"), QStringLiteral("left_sl")},
             {QStringLiteral("TSLR"), QStringLiteral("right_sl")}, {QStringLiteral("TSHL"), QStringLiteral("left_sh")},
@@ -2957,10 +2975,13 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         }
         if (intermediateTurnArrival && !commands.isEmpty())
             commands << command(QStringLiteral("and_arrive_intermediate"), {QString()});
+        const auto previousRenderer = std::move(m_maneuverRenderer);
+        m_maneuverRenderer = render;
         if (voiceProvider().startsWith(QLatin1String("recorded:")) && !commands.isEmpty())
-            emit speakCommands(message, commands);
+            emit speakCommands(text, commands);
         else
-            emit speak(message);
+            emit speak(text);
+        m_maneuverRenderer = previousRenderer;
     }
 }
 

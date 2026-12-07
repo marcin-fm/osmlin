@@ -16,7 +16,43 @@ private slots:
     void commandSequences();
     void realEnglishSequences();
     void queuesStableBatchesAndCancels();
+    void rendersDeferredFallback();
 };
+
+void RecordedVoiceTest::rendersDeferredFallback()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("en_0.voice.zip")), archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} function turn(){return 'x.ogg';}"},
+        {"x.ogg", "audio"}})));
+    RecordedVoice voice(directory.path());
+    voice.setPlaybackForTest([](const QString &) {}, [] {});
+    const QVariantList command{QVariantMap{{QStringLiteral("name"), QStringLiteral("turn")},
+                                           {QStringLiteral("args"), QVariantList{QStringLiteral("left"), 30, QVariantMap{}}}}};
+    QString road = QStringLiteral("First Road");
+    QString locale = QStringLiteral("en");
+    QStringList spoken;
+    const auto enqueue = [&] {
+        const QString snapshot = road;
+        voice.dispatchCommandsOrSpeak(QStringLiteral("recorded:en_0.voice.zip"), false, false,
+                                      UnitFormatter::KilometersMeters, command,
+                                      [snapshot, &locale] { return locale + QLatin1Char(':') + snapshot; },
+                                      [&](const QString &text) { spoken.append(text); });
+    };
+    enqueue();
+    const auto old = voice.playbackGenerationForTest();
+    road = QStringLiteral("Second Road");
+    locale = QStringLiteral("fr");
+    voice.completePlaybackForTest(false, old);
+    QCOMPARE(spoken, QStringList{QStringLiteral("fr:First Road")});
+    enqueue();
+    const auto cancelled = voice.playbackGenerationForTest();
+    voice.stop();
+    voice.completePlaybackForTest(false, cancelled);
+    QCOMPARE(spoken.size(), 1);
+}
 
 void RecordedVoiceTest::queuesStableBatchesAndCancels()
 {
