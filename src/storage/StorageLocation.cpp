@@ -310,7 +310,8 @@ bool StorageLocation::migrate()
         for (const auto &key : m_settings.allKeys()) {
             if (!key.startsWith(QLatin1String("map/"))
                 && !key.startsWith(QLatin1String("profiles/"))
-                && key != QLatin1String("astronomy/catalogPath"))
+                && key != QLatin1String("astronomy/catalogPath")
+                && key != QLatin1String("weather/file"))
                 continue;
             const auto value = m_settings.value(key);
             if (value.metaType().id() == QMetaType::QString) {
@@ -327,6 +328,20 @@ bool StorageLocation::migrate()
                     m_settings.setValue(key, paths);
             }
         }
+        auto weather = m_settings.value(QStringLiteral("weatherRegions/installed")).toMap();
+        for (auto it = weather.begin(); it != weather.end(); ++it) {
+            auto region = it.value().toMap();
+            if (region.contains(QStringLiteral("path"))) {
+                const auto old = region.value(QStringLiteral("path")).toString();
+                const auto replacement = relocate(old);
+                if (old != replacement) {
+                    region.insert(QStringLiteral("path"), replacement);
+                    it.value() = region;
+                }
+            }
+        }
+        if (m_settings.contains(QStringLiteral("weatherRegions/installed")))
+            m_settings.setValue(QStringLiteral("weatherRegions/installed"), weather);
         auto saved = m_settings.value(QStringLiteral("travel/saved")).toList();
         for (auto &item : saved) {
             auto article = item.toMap();

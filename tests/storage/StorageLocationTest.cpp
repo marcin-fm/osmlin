@@ -62,6 +62,12 @@ void StorageLocationTest::migrateAndReopen()
     QSettings settings(root.path() + "/settings.ini", QSettings::IniFormat);
     settings.setValue("travel/books", QStringList{root.path() + "/old/maps/book.travel.obf"});
     settings.setValue("astronomy/catalogPath", root.path() + "/old/maps/sky.stardb");
+    settings.setValue("weather/file", root.path() + "/old/weather/current.sqlite");
+    const QVariantMap regions{
+        {"local", QVariantMap{{"path", root.path() + "/old/weather/local.sqlite"}, {"title", "Local"}, {"requestedTimes", 12}}},
+        {"external", QVariantMap{{"path", root.path() + "/old-sibling/external.sqlite"}, {"title", "External"}}}
+    };
+    settings.setValue("weatherRegions/installed", regions);
     settings.setValue("map/resourceRoot", root.path() + "/old");
     settings.setValue("profiles/paths", QStringList{root.path() + "/old",
                                                     root.path() + "/old/maps/a.obf",
@@ -83,6 +89,12 @@ void StorageLocationTest::migrateAndReopen()
     StorageLocation restored(reopened, root.path() + "/old");
     QCOMPARE(reopened.value("astronomy/catalogPath").toString(), location.dataPath() + "/maps/sky.stardb");
     QCOMPARE(reopened.value("map/resourceRoot").toString(), location.dataPath());
+    QCOMPARE(reopened.value("weather/file").toString(), location.dataPath() + "/weather/current.sqlite");
+    auto expectedRegions = regions;
+    auto local = expectedRegions.value("local").toMap();
+    local.insert("path", location.dataPath() + "/weather/local.sqlite");
+    expectedRegions.insert("local", local);
+    QCOMPARE(reopened.value("weatherRegions/installed").toMap(), expectedRegions);
     QCOMPARE(reopened.value("profiles/paths").toStringList(),
              settings.value("profiles/paths").toStringList());
     QCOMPARE(restored.dataPath(), location.dataPath());
