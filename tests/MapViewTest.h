@@ -150,6 +150,7 @@ private slots:
     void draftsOsmPoiWithTouch();
     void signsInToCloudAndListsVersions();
     void reportsCloudAccountServiceErrors();
+    void retriesCloudDeviceRegistrationAfterOutage();
     void opensCloudInventoryWithTouch();
     void reviewsCloudConflictWithTouch();
     void reviewsCloudFavoriteChoiceWithTouch();

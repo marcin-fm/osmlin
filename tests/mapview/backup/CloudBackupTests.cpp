@@ -175,6 +175,33 @@ void MapViewTest::reportsCloudAccountServiceErrors()
     QCOMPARE(server.requests.size(), 2);
 }
 
+void MapViewTest::retriesCloudDeviceRegistrationAfterOutage()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"404 Not Found", "{}"},
+        {"503 Unavailable", R"({"error":{"errorCode":101}})"},
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    for (int i = 0; i < 2; ++i) {
+        cloud.begin("test@example.org", true);
+        QTRY_VERIFY(!cloud.busy());
+        QCOMPARE(cloud.state(), CloudBackup::SignedOut);
+        QVERIFY(cloud.error().contains("temporarily unavailable"));
+    }
+    cloud.begin("test@example.org", true);
+    QTRY_COMPARE(cloud.state(), CloudBackup::SignedIn);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(cloud.error().isEmpty());
+    QCOMPARE(server.requests.size(), 4);
+}
+
 void MapViewTest::signsInToCloudAndListsVersions()
 {
     const QTemporaryDir directory;

@@ -867,7 +867,11 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
     if (!success) {
         if (operation == TrashFile)
             m_trashInfoName.clear();
-        setServiceError(code, status);
+        // Android's device registration treats 404 and 5xx as temporary
+        // service outages even when the response has no structured error.
+        const bool registrationUnavailable = (operation == Probe || operation == VerifyCode)
+            && (status == 404 || (status >= 500 && status < 600));
+        setServiceError(registrationUnavailable ? 6 : code, status);
     }
     emit changed();
 }
