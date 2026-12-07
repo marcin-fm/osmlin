@@ -100,6 +100,20 @@ void MapViewTest::filtersGpxTrackPoints()
     TrackFilter::Options preciseOptions;
     preciseOptions.maximumHdop = 2;
     QCOMPARE(TrackFilter::apply(*preciseDocument, preciseOptions).retainedPoints, 2);
+    // Android initializes the minimum to 99999 even if every elevation is higher.
+    const QByteArray highElevation = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><ele>100000</ele></trkpt>
+        <trkpt lat="0" lon="0.001"><ele>100001</ele></trkpt></trkseg></trk></gpx>)";
+    QTemporaryDir highDirectory;
+    QVERIFY(highDirectory.isValid());
+    Tracks highTracks(highDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(highDirectory, highTracks, highElevation));
+    const auto highDocument = highTracks.document(0);
+    QVERIFY(highDocument);
+    const auto highLimits = TrackFilter::limits(*highDocument).altitude;
+    QVERIFY(highLimits);
+    QCOMPARE(highLimits->minimum, 99999);
+    QCOMPARE(highLimits->maximum, 100001);
     QCOMPARE(TrackFilter::apply(*source, {}).retainedPoints, 6);
 
     TrackFilter::Options smoothing;

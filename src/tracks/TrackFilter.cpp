@@ -113,8 +113,11 @@ TrackFilter::Limits TrackFilter::limits(const Gpx &source)
         result.speed = Range{0, std::ceil(result.speed->maximum)};
     if (!elevationSpecified)
         result.altitude.reset();
-    if (result.altitude)
+    if (result.altitude) {
+        // Android initializes its analysis minimum to 99999 before sampling.
+        result.altitude->minimum = std::min(result.altitude->minimum, 99999.0);
         result.altitude = Range{std::floor(result.altitude->minimum), std::ceil(result.altitude->maximum)};
+    }
     if (result.hdop)
         result.hdop = Range{std::floor(result.hdop->minimum), std::ceil(result.hdop->maximum)};
     return result;
