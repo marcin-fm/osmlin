@@ -225,10 +225,14 @@ std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, in
                 const auto paths = geometry(feature, true, x, y, count, layer.extent());
                 if (paths.isEmpty())
                     continue;
-                bool hasHeading = false;
-                const double heading = tags.value(QStringLiteral("heading")).toDouble(&hasHeading);
-                if (hasHeading && std::isfinite(heading))
-                    picture.heading = heading;
+                const auto headingValue = tags.value(QStringLiteral("heading"));
+                const auto headingType = headingValue.metaType().id();
+                if (headingType == QMetaType::Double || headingType == QMetaType::LongLong
+                    || headingType == QMetaType::ULongLong) {
+                    const double heading = headingValue.toDouble();
+                    if (std::isfinite(heading))
+                        picture.heading = heading;
+                }
                 const auto timestamp = tags.value(QStringLiteral("ts"));
                 picture.capturedAt = captureTime(timestamp.isValid() ? timestamp : tags.value(QStringLiteral("date")));
                 picture.capturedOn = captureDate(timestamp, tags.value(QStringLiteral("date")));
