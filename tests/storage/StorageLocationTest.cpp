@@ -25,7 +25,24 @@ private slots:
     void migrationWorker();
     void migratedStorageReconnectsAcrossProcesses();
     void reconnectWorker();
+    void reportsStorageCapacity();
 };
+
+void StorageLocationTest::reportsStorageCapacity()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QSettings settings(root.filePath("settings.ini"), QSettings::IniFormat);
+    StorageLocation location(settings, root.filePath("data"));
+    const QStorageInfo mount(root.path());
+    QVERIFY(mount.isValid() && mount.isReady());
+    const QString capacity = location.pathSpaceDescription(root.path());
+    QVERIFY(!capacity.isEmpty());
+    QCOMPARE(location.pathSpaceDescription(root.filePath("absent/nested")), capacity);
+    QCOMPARE(location.spaceDescription(QUrl::fromLocalFile(root.path())), capacity);
+    QVERIFY(location.pathSpaceDescription(QStringLiteral("relative/path")).isEmpty());
+    QVERIFY(location.spaceDescription(QUrl(QStringLiteral("https://example.com"))).isEmpty());
+}
 
 static void put(const QString &path, const QByteArray &data)
 {
