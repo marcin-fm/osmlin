@@ -3633,6 +3633,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             downloads: root.downloads
             nauticalEnabled: root.plugins
                 ? root.plugins.activeIds.includes("nauticalPlugin.plugin") : false
+            skiEnabled: root.plugins ? root.plugins.activeIds.includes("skimaps.plugin") : false
             onCloseRequested: root.pageStack.layers.pop()
         }
     }
