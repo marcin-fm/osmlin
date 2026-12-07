@@ -79,6 +79,7 @@ TrackFilter::Limits TrackFilter::limits(const Gpx &source)
 {
     Limits result;
     Analysis analysis;
+    bool elevationSpecified = false;
     for (const auto &track : source.tracks) {
         for (const auto &segment : track->segments) {
             const Gpx::WptPt *previous = nullptr;
@@ -88,6 +89,7 @@ TrackFilter::Limits TrackFilter::limits(const Gpx &source)
                 if (sample.speed > 0)
                     extend(result.speed, sample.speed);
                 extend(result.altitude, sample.altitude);
+                elevationSpecified |= sample.altitude > -100;
                 if (sample.hdop > 0)
                     extend(result.hdop, sample.hdop);
             }
@@ -95,6 +97,8 @@ TrackFilter::Limits TrackFilter::limits(const Gpx &source)
     }
     if (result.speed)
         result.speed = Range{0, std::ceil(result.speed->maximum)};
+    if (!elevationSpecified)
+        result.altitude.reset();
     if (result.altitude)
         result.altitude = Range{std::floor(result.altitude->minimum), std::ceil(result.altitude->maximum)};
     if (result.hdop)

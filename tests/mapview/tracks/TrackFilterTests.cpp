@@ -122,6 +122,32 @@ void MapViewTest::filtersGpxTrackPoints()
     missingOptions.maximumHdop = 1;
     QCOMPARE(TrackFilter::apply(*missingDocument, missingOptions).retainedPoints, 2);
 
+    // Android initializes maxElevation to -100, so a track entirely at or
+    // below that value does not enable its elevation filter.
+    const QByteArray belowSea = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"><ele>-120</ele></trkpt>
+        <trkpt lat="0" lon="0.001"><ele>-100</ele></trkpt></trkseg></trk></gpx>)";
+    QTemporaryDir belowDirectory;
+    QVERIFY(belowDirectory.isValid());
+    Tracks belowTracks(belowDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(belowDirectory, belowTracks, belowSea));
+    const auto belowDocument = belowTracks.document(0);
+    QVERIFY(belowDocument);
+    QVERIFY(!TrackFilter::limits(*belowDocument).altitude);
+    QCOMPARE(TrackFilter::apply(*belowDocument, missingOptions).retainedPoints, 2);
+
+    QByteArray aboveSentinel = belowSea;
+    aboveSentinel.replace("<ele>-100</ele>", "<ele>-99</ele>");
+    QTemporaryDir aboveDirectory;
+    QVERIFY(aboveDirectory.isValid());
+    Tracks aboveTracks(aboveDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(aboveDirectory, aboveTracks, aboveSentinel));
+    const auto aboveDocument = aboveTracks.document(0);
+    QVERIFY(aboveDocument);
+    QVERIFY(TrackFilter::limits(*aboveDocument).altitude);
+    QCOMPARE(TrackFilter::limits(*aboveDocument).altitude->minimum, -120);
+    QCOMPARE(TrackFilter::apply(*aboveDocument, missingOptions).retainedPoints, 0);
+
     // A criterion with some data still filters missing or out-of-range points.
     const QByteArray mixed = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
         <trk><trkseg><trkpt lat="0" lon="0"><ele>15</ele></trkpt>
@@ -216,8 +242,9 @@ void MapViewTest::filtersTrackWithTouch()
     auto *hdopToggle = item("gpsFilterEnable-hdop");
     QVERIFY(hdopToggle && hdopToggle->isVisible());
     tap(sceneCenter(hdopToggle));
+    QTRY_VERIFY(hdopToggle->property("checked").toBool());
+    QTRY_VERIFY(item("gpsFilterAvailableRange-hdop") && item("gpsFilterAvailableRange-hdop")->isVisible());
     auto *availableRange = item("gpsFilterAvailableRange-hdop");
-    QTRY_VERIFY(availableRange && availableRange->isVisible());
     QCOMPARE(availableRange->property("text").toString(),
              QStringLiteral("Available range: 1.00 to 9.00"));
     tap(sceneCenter(hdopToggle));
