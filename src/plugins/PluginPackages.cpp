@@ -159,7 +159,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
 {
     const auto prefix = QStringLiteral("plugin:") + owner + u'/';
     const QRegularExpression regionPath(QStringLiteral(R"(\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z)"));
-    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:\.obf\.zip|\.sqlitedb|\.gpx|\.tif|\.stardb\.gz|\.tifsqlite\.zip|\.otf\.zip)\z)"));
+    const QRegularExpression archiveName(QStringLiteral(R"(\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,180}(?:_0\.voice\.zip|\.obf\.zip|\.sqlitedb|\.gpx|\.tif|\.stardb\.gz|\.tifsqlite\.zip|\.otf\.zip)\z)"));
     const QHash<QString, MapCatalog::Type> types{
         {QStringLiteral("map"), MapCatalog::Type::Standard},
         {QStringLiteral("road_map"), MapCatalog::Type::Roads},
@@ -176,6 +176,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
         {QStringLiteral("starmap"), MapCatalog::Type::StarMap},
         {QStringLiteral("weather"), MapCatalog::Type::Weather},
         {QStringLiteral("fonts"), MapCatalog::Type::Font},
+        {QStringLiteral("voice"), MapCatalog::Type::Voice},
     };
     MapDownloads::PluginCatalog result;
     QSet<QString> regionIds;
@@ -211,13 +212,15 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                 const bool raster = *type == MapCatalog::Type::Hillshade || *type == MapCatalog::Type::Slope
                     || *type == MapCatalog::Type::Sqlite;
                 const bool direct = raster || *type == MapCatalog::Type::Gpx || *type == MapCatalog::Type::GeoTiff;
-                const auto member = direct ? name : name.chopped(*type == MapCatalog::Type::StarMap ? 3 : 4);
+                const bool voice = *type == MapCatalog::Type::Voice;
+                const auto member = direct || voice ? name : name.chopped(*type == MapCatalog::Type::StarMap ? 3 : 4);
                 const bool validSuffix = raster ? name.endsWith(QStringLiteral(".sqlitedb"))
                     : *type == MapCatalog::Type::Gpx ? name.endsWith(QStringLiteral(".gpx"))
                     : *type == MapCatalog::Type::GeoTiff ? name.endsWith(QStringLiteral(".tif"))
                     : *type == MapCatalog::Type::StarMap ? name.endsWith(QStringLiteral(".stardb.gz"))
                     : *type == MapCatalog::Type::Weather ? name.endsWith(QStringLiteral(".tifsqlite.zip"))
                     : *type == MapCatalog::Type::Font ? name.endsWith(QStringLiteral(".otf.zip"))
+                    : voice ? name.endsWith(QStringLiteral("_0.voice.zip"))
                     : name.endsWith(QStringLiteral(".obf.zip"));
                 if (!archiveName.match(name).hasMatch()
                     || !validSuffix
@@ -229,7 +232,7 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                                                              QCryptographicHash::Sha256).toHex().left(24);
                 MapCatalog::Entry entry;
                 entry.archiveName = name;
-                entry.fileName = QStringLiteral("plugin-%1-%2").arg(QString::fromLatin1(digest), member);
+                entry.fileName = voice ? name : QStringLiteral("plugin-%1-%2").arg(QString::fromLatin1(digest), member);
                 if (filenames.contains(entry.fileName))
                     return std::nullopt;
                 filenames.insert(entry.fileName);

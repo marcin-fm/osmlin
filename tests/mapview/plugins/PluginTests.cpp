@@ -1606,6 +1606,133 @@ void MapViewTest::downloadsPluginFeedFont()
     QVERIFY(QFile::exists(installed.fileName()));
 }
 
+void MapViewTest::downloadsPluginFeedVoice()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto voicePackage = [](const QByteArray &audio) {
+        return MapDownloadFixtures::archiveBytes({{"en_tts.js", "function turn(){return 'turn.ogg';}"},
+                                                  {"turn.ogg", audio}});
+    };
+    const auto good = voicePackage("audio");
+    QByteArray payload = good;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            const auto request = socket->readLine();
+            socket->readAll();
+            const auto feed = QByteArrayLiteral(R"({"voice":[{"file":"en_0.voice.zip","url":"http://127.0.0.1:)")
+                + QByteArray::number(server.serverPort()) + QByteArrayLiteral(R"(/voice.zip"}]})");
+            const auto body = request.startsWith("GET /index.json ") ? feed : payload;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.voice","name":{"":"Voices"},"regionsJson":[)"
+        R"({"path":"region","name":{"":"Region"},"type":"voice","items-url":{"url":"http://127.0.0.1:%1/index.json",)"
+        R"("format":"json","items-path":"voice","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
+        .arg(server.serverPort()).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    MapView map;
+    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
+    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.voice"), true), qPrintable(plugins.error()));
+    downloads.setCatalogType(int(MapCatalog::Type::Voice));
+    const auto name = QStringLiteral("en_0.voice.zip");
+    QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QFile installed(directory.filePath(QStringLiteral("maps/") + name));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), good);
+    installed.close();
+    payload = MapDownloadFixtures::archiveBytes("other.txt", "invalid", false);
+    downloads.download(name);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), good);
+    QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.voice"), false));
+    QVERIFY(QFile::exists(installed.fileName()));
+}
+
+void MapViewTest::keepsFirstPluginVoiceForSameName()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    const auto voice = [](const QString &owner) {
+        MapDownloads::PluginCatalog result;
+        MapCatalog::Entry entry;
+        entry.archiveName = entry.fileName = QStringLiteral("en_0.voice.zip");
+        entry.type = MapCatalog::Type::Voice;
+        entry.sourceName = owner;
+        entry.regionId = QStringLiteral("plugin:") + owner + QStringLiteral("/region");
+        entry.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1/voice.zip"));
+        result.regions.append({entry.regionId, {}, owner, {}, {}, {}});
+        result.entries.append(entry);
+        return result;
+    };
+    downloads.setCatalogType(int(MapCatalog::Type::Voice));
+    downloads.setPluginCatalog(QStringLiteral("b.plugin"), voice(QStringLiteral("b.plugin")));
+    downloads.setPluginCatalog(QStringLiteral("a.plugin"), voice(QStringLiteral("a.plugin")));
+    QTRY_COMPARE(downloads.itemDetails(QStringLiteral("en_0.voice.zip")).value(QStringLiteral("sourceName")).toString(),
+                 QStringLiteral("a.plugin"));
+    downloads.setPluginCatalog(QStringLiteral("a.plugin"), {});
+    QCOMPARE(downloads.itemDetails(QStringLiteral("en_0.voice.zip")).value(QStringLiteral("sourceName")).toString(),
+             QStringLiteral("b.plugin"));
+}
+
+void MapViewTest::protectsInstalledVoiceFromOtherOwners()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes(
+        "index.xml", R"(<osmand_regions><region type="voice" name="en_0.voice.zip" timestamp="1" containerSize="1" contentSize="1"/></osmand_regions>)", true)));
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("maps"))));
+    QVERIFY(writeBytes(directory.filePath(QStringLiteral("maps/de_0.voice.zip")), "existing"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    const auto voice = [](const QString &owner, const QString &file) {
+        MapDownloads::PluginCatalog result;
+        MapCatalog::Entry entry;
+        entry.archiveName = entry.fileName = file;
+        entry.type = MapCatalog::Type::Voice;
+        entry.sourceName = owner;
+        entry.regionId = QStringLiteral("plugin:") + owner + QStringLiteral("/region");
+        entry.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1/voice.zip"));
+        result.regions.append({entry.regionId, {}, owner, {}, {}, {}});
+        result.entries.append(entry);
+        return result;
+    };
+    downloads.setCatalogType(int(MapCatalog::Type::Voice));
+    downloads.setPluginCatalog(QStringLiteral("a.plugin"), voice(QStringLiteral("a.plugin"), QStringLiteral("en_0.voice.zip")));
+    downloads.setPluginCatalog(QStringLiteral("a.plugin"), voice(QStringLiteral("a.plugin"), QStringLiteral("de_0.voice.zip")));
+    QTRY_VERIFY(!downloads.itemDetails(QStringLiteral("en_0.voice.zip")).isEmpty());
+    QVERIFY(downloads.itemDetails(QStringLiteral("de_0.voice.zip")).value(QStringLiteral("sourceName")).toString().isEmpty());
+    QVERIFY(downloads.itemDetails(QStringLiteral("en_0.voice.zip")).value(QStringLiteral("sourceName")).toString().isEmpty());
+}
+
 void MapViewTest::downloadsPluginFeedWeather()
 {
     QTemporaryDir directory;

@@ -380,9 +380,32 @@ void MapDownloads::rebuildCatalog()
 {
     m_regions = m_officialRegions;
     m_entries = m_officialEntries;
-    for (const auto &catalog : std::as_const(m_pluginCatalogs)) {
+    QSet<QString> voices;
+    for (const auto &entry : std::as_const(m_entries))
+        if (entry.type == MapCatalog::Type::Voice)
+            voices.insert(entry.fileName);
+    auto owners = m_pluginCatalogs.keys();
+    std::sort(owners.begin(), owners.end());
+    for (const auto &owner : std::as_const(owners)) {
+        const auto &catalog = m_pluginCatalogs[owner];
         m_regions.append(catalog.regions);
-        m_entries.append(catalog.entries);
+        for (const auto &entry : catalog.entries) {
+            // Voice packages keep their plain file name, so the first owner keeps it and an
+            // installed file is never offered for replacement by a different owner.
+            if (entry.type == MapCatalog::Type::Voice && voices.contains(entry.fileName))
+                continue;
+            if (entry.type == MapCatalog::Type::Voice && QFileInfo::exists(localPath(entry))) {
+                const auto key = QStringLiteral("downloads/installedSource/")
+                    + QString::fromLatin1(QUrl::toPercentEncoding(entry.fileName));
+                const auto owner = m_settings ? m_settings->value(key).toMap().value(QStringLiteral("regionId")).toString()
+                                              : QString();
+                if (owner != entry.regionId)
+                    continue;
+            }
+            if (entry.type == MapCatalog::Type::Voice)
+                voices.insert(entry.fileName);
+            m_entries.append(entry);
+        }
     }
 }
 

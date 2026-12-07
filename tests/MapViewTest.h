@@ -328,6 +328,9 @@ private slots:
     void downloadsPluginFeedStarMap();
     void downloadsPluginFeedWeather();
     void downloadsPluginFeedFont();
+    void downloadsPluginFeedVoice();
+    void keepsFirstPluginVoiceForSameName();
+    void protectsInstalledVoiceFromOtherOwners();
     void rejectsUnusablePluginStyles_data();
     void rejectsUnusablePluginStyles();
     void rejectsMalformedPluginPackages_data();
