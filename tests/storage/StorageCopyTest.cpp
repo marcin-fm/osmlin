@@ -14,6 +14,8 @@ private slots:
     void rejectsConflictAndOverlap();
     void rejectsLateDestinationConflict();
     void rejectsLateDirectoryConflict();
+    void rejectsDestinationParentSymlinkBeforeCopy();
+    void rejectsDestinationParentSwapDuringCopy();
     void cancellationRetainsOriginal();
     void rejectsSymlinks();
     void rejectsLateSourceSymlink();
@@ -149,6 +151,56 @@ void StorageCopyTest::rejectsSymlinks()
     writeFile(root.path() + "/original", "data");
     QVERIFY(QFile::link(root.path() + "/original", root.path() + "/from/link"));
     QVERIFY(!StorageCopy::copy(root.path() + "/from", root.path() + "/to").success);
+}
+
+void StorageCopyTest::rejectsDestinationParentSymlinkBeforeCopy()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    QVERIFY(QDir(root.path()).mkdir("outside"));
+    QVERIFY(QDir(root.path() + "/from").mkdir("maps"));
+    QVERIFY(QDir(root.path() + "/from/maps").mkdir("nested"));
+    writeFile(root.path() + "/from/maps/nested/map", "source");
+    bool replaced = false;
+    int calls = 0;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        {}, [&] {
+            ++calls;
+            if (QDir(root.path() + "/to/maps").exists() && !replaced)
+                replaced = QDir(root.path() + "/to").rename("maps", "old")
+                    && QFile::link(root.path() + "/outside", root.path() + "/to/maps");
+            return true;
+        });
+    Q_UNUSED(calls);
+    QVERIFY(replaced);
+    QVERIFY(!result.success);
+    QVERIFY(!QFile::exists(root.path() + "/outside/nested"));
+    QVERIFY(QFile::exists(root.path() + "/from/maps/nested/map"));
+}
+
+void StorageCopyTest::rejectsDestinationParentSwapDuringCopy()
+{
+    QTemporaryDir root;
+    QVERIFY(QDir(root.path()).mkdir("from"));
+    QVERIFY(QDir(root.path()).mkdir("to"));
+    QVERIFY(QDir(root.path()).mkdir("outside"));
+    QVERIFY(QDir(root.path() + "/from").mkdir("maps"));
+    writeFile(root.path() + "/from/maps/map", "source");
+    bool replaced = false;
+    const auto result = StorageCopy::copy(root.path() + "/from", root.path() + "/to",
+        [&](qint64 copied, qint64, const QString &) {
+            if (copied && !replaced)
+                replaced = QDir(root.path() + "/to").rename("maps", "old")
+                    && QFile::link(root.path() + "/outside", root.path() + "/to/maps");
+            return true;
+        });
+    QVERIFY(replaced);
+    QVERIFY(!result.success);
+    QVERIFY(!QFile::exists(root.path() + "/outside/map"));
+    QCOMPARE(QDir(root.path() + "/outside").entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 0);
+    QCOMPARE(QDir(root.path() + "/to/old").entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 0);
+    QVERIFY(QFile::exists(root.path() + "/from/maps/map"));
 }
 
 void StorageCopyTest::rejectsLateSourceSymlink()
