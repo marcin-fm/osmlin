@@ -374,7 +374,7 @@ void MapViewTest::decodesMapillaryTiles()
     QCOMPARE(checked->pictures.at(2).capturedAt.toMSecsSinceEpoch(), 1721289600000LL);
     QCOMPARE(checked->pictures.at(3).capturedAt.toMSecsSinceEpoch(), 12LL);
     QCOMPARE(checked->pictures.at(4).capturedAt.toMSecsSinceEpoch(), 13LL);
-QCOMPARE(checked->pictures.at(5).capturedAt.toMSecsSinceEpoch(), 14LL);
+    QCOMPARE(checked->pictures.at(5).capturedAt.toMSecsSinceEpoch(), 14LL);
     OsmAnd::VectorTile::Tile headingTile;
     QVERIFY(headingTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *headingImages = headingTile.mutable_layers(0);
@@ -403,7 +403,7 @@ QCOMPARE(checked->pictures.at(5).capturedAt.toMSecsSinceEpoch(), 14LL);
     QCOMPARE(headings->pictures.at(2).heading, std::optional<double>(-15));
     QCOMPARE(headings->pictures.at(3).heading, std::optional<double>(270));
     QCOMPARE(headings->pictures.at(4).heading, std::optional<double>(12.5));
-const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
+    const auto overview = Mapillary::decodeTile(bytes, Mapillary::SequenceZoom, 4096, 4096);
     QVERIFY(overview);
     QCOMPARE(overview->pictures.size(), 0);
     QCOMPARE(overview->sequences.size(), 1);
