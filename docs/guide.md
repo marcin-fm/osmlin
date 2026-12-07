@@ -98,6 +98,12 @@ with matching compilers and flags, but its size should be bounded to available
 disk space. Changing compilers or build flags requires separate cache entries.
 
 You can also launch without a path and choose **Open maps…**. Extract any downloaded `.obf.zip` before opening it.
+
+On Phosh, osmlin applies a light/dark palette workaround when the initial Qt
+palette is light and no explicit Qt Quick style, configuration file, or platform theme was selected.
+Set `OSMLIN_FOLLOW_SYSTEM_PALETTE=0` to disable the workaround and retain a
+custom palette. If the initial palette is dark, osmlin leaves palette handling
+to the platform because it cannot reliably recover the platform's light palette.
 Maps downloaded through **Offline maps** are loaded together. The **Local** tab can back up a map to take it offline, restore it, or delete either copy.
 If you move the build or run it on another machine with compatible Qt/Kirigami and system libraries, keep `osmlin`, `core/libOsmAndCore_shared.so`, `resources/libOsmAndCore_ResourcesBundle_shared.so`, and `resources/proj/proj.db` together in the same directory layout.
 

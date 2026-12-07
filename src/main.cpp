@@ -65,6 +65,8 @@
 #include <QTranslator>
 #include "desktop/ScreenWake.h"
 #include "desktop/BackgroundNotifications.h"
+#include "desktop/PhonePalette.h"
+#include <memory>
 #include <QWindow>
 #include <QAccessible>
 #include <QUrl>
@@ -112,7 +114,19 @@ int main(int argc, char **argv)
     }
     MapView::configureGraphics();
 
+    QStringList originalArguments;
+    for (int i = 1; i < argc; ++i)
+        originalArguments.append(QString::fromLocal8Bit(argv[i]));
     QGuiApplication app(argc, argv);
+    std::unique_ptr<PhonePalette> phonePalette;
+    if (PhonePalette::shouldManage(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
+                                   qgetenv("QT_QUICK_CONTROLS_STYLE"),
+                                   qgetenv("QT_QPA_PLATFORMTHEME"),
+                                   originalArguments,
+                                   qgetenv("OSMLIN_FOLLOW_SYSTEM_PALETTE"),
+                                   QCoreApplication::testAttribute(Qt::AA_SetPalette),
+                                   qgetenv("QT_QUICK_CONTROLS_CONF")))
+        phonePalette = std::make_unique<PhonePalette>();
     app.setQuitOnLastWindowClosed(false);
     app.setApplicationName(QStringLiteral("osmlin"));
     app.setOrganizationName(QStringLiteral("osmlin"));
