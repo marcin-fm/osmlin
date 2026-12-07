@@ -1002,6 +1002,11 @@ void MapViewTest::storageSettingsRestartWithTouch()
                                      Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("missing"))))));
     QVERIFY(!childResult.toBool());
     QCOMPARE(chooser->property("selectedFolder").toUrl(), QUrl::fromLocalFile(destination));
+    QVERIFY(QMetaObject::invokeMethod(chooser, "initialize",
+                                     Q_ARG(QVariant, QVariant::fromValue(QUrl::fromLocalFile(directory.filePath("missing"))))));
+    QVERIFY(chooser->property("selectedFolder").toUrl().isEmpty());
+    QVERIFY(!selectFolder()->isEnabled());
+    QVERIFY(pathError()->isVisible());
     enterPath(destination);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_VERIFY(!pathError()->isVisible());

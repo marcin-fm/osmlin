@@ -55,11 +55,14 @@ Kirigami.ScrollablePage {
                 pathField.clear()
             }
         }
-        onOpened: {
-            navigateTo(StandardPaths.writableLocation(StandardPaths.HomeLocation))
+        function initialize(url) {
+            selectedFolder = ""
+            folderModel.folder = ""
+            folderCapacity = ""
             pathField.text = ""
-            invalidPath = false
+            navigateTo(url)
         }
+        onOpened: initialize(StandardPaths.writableLocation(StandardPaths.HomeLocation))
         onAccepted: page.storage.schedule(selectedFolder, page.selectingMedia)
         footer: QQC.DialogButtonBox {
             QQC.Button {
@@ -71,7 +74,7 @@ Kirigami.ScrollablePage {
             QQC.Button {
                 objectName: "storageFolderSelect"
                 text: qsTr("Select folder")
-                enabled: !pathField.text.length
+                enabled: !pathField.text.length && chooser.selectedFolder.toString().length > 0
                 QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
                 onClicked: chooser.accept()
             }
