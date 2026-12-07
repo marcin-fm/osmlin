@@ -1210,6 +1210,7 @@ void MapViewTest::firstRunOpensInstalledMap()
     resetFirstRunSettings();
     QTemporaryDir directory;
     QVERIFY(QFile::copy(testMap().toLocalFile(), directory.filePath("Initial.obf")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("Fixture.otf"), "font"));
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
@@ -1237,6 +1238,19 @@ void MapViewTest::firstRunOpensInstalledMap()
     QVERIFY(!window->grabWindow().isNull());
     tap(localTab());
     QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    const auto visibleFontTitle = [window] {
+        const auto find = [](const auto &self, QQuickItem *item) -> bool {
+            if (item->objectName() == QLatin1String("offlineMapTitle") && item->isVisible()
+                && item->property("text").toString().contains(QLatin1String("Fixture")))
+                return true;
+            for (auto *child : item->childItems())
+                if (self(self, child))
+                    return true;
+            return false;
+        };
+        return find(find, window->contentItem());
+    };
+    QTRY_VERIFY(visibleFontTitle());
     const auto openMap = [window] { return sceneItem(window->contentItem(), "openFirstRunLocalMap"); };
     QTRY_VERIFY(openMap() && openMap()->isVisible() && openMap()->isEnabled());
     revealControl(openMap());

@@ -578,6 +578,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     spacing: 0
                     QQC.Button {
+                        id: firstRunOpenMap
                         objectName: "openFirstRunLocalMap"
                         visible: page.firstRun && row.managing && row.installed && !page.selectionMode
                                  && row.fileName.toLowerCase().endsWith(".obf")
@@ -586,8 +587,9 @@ Kirigami.ScrollablePage {
                         onClicked: page.openMap(row.localUrl)
                     }
                     QQC.Label {
+                        objectName: "offlineMapTitle"
                         Layout.fillWidth: true
-                        visible: !page.firstRun || !row.managing || !row.installed || page.selectionMode
+                        visible: !firstRunOpenMap.visible
                         text: row.text
                         elide: Text.ElideRight
                     }
