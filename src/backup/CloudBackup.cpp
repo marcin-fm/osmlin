@@ -391,6 +391,7 @@ void CloudBackup::signOut()
     m_conflict.clear();
     m_resolvingConflict = false;
     m_resolvingCloud = false;
+    m_retryPending = false;
     if (auto *reply = std::exchange(m_reply, nullptr)) {
         reply->disconnect(this);
         reply->abort();
