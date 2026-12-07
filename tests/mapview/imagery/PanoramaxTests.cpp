@@ -435,6 +435,31 @@ void MapViewTest::decodesPanoramaxTiles()
     QCOMPARE(decoded->sequences.back().capturedOn, QDate(2024, 7, 18));
     QCOMPARE(decoded->sequences.back().accountId, QStringLiteral("sample-account"));
 
+    for (int fixture = 0; fixture < 7; ++fixture) {
+        OsmAnd::VectorTile::Tile source;
+        QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
+        auto *value = source.mutable_layers(0)->mutable_values(5);
+        value->Clear();
+        switch (fixture) {
+        case 0: value->set_string_value("45"); break;
+        case 1: value->set_bool_value(true); break;
+        case 2: value->set_int_value(0); break;
+        case 3: value->set_sint_value(-15); break;
+        case 4: value->set_uint_value(270); break;
+        case 5: value->set_double_value(12.5); break;
+        case 6: value->set_double_value(std::numeric_limits<double>::infinity()); break;
+        }
+        const auto modified = QByteArray::fromStdString(source.SerializeAsString());
+        const auto result = Panoramax::decodeTile(modified, 17, 65536, 65536);
+        QVERIFY(result && result->pictures.size() == 1);
+        const auto heading = result->pictures.front().heading;
+        QCOMPARE(heading.has_value(), fixture >= 2 && fixture <= 5);
+        if (heading) {
+            const double expected[] = {0, 0, 0, -15, 270, 12.5, 0};
+            QCOMPARE(*heading, expected[fixture]);
+        }
+    }
+
     for (const int fixture : {0, 1, 2, 3, 4, 5, 6, 7, 8}) {
         OsmAnd::VectorTile::Tile source;
         QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
