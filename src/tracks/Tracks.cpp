@@ -1691,8 +1691,10 @@ void Tracks::startFilteredDisplay()
                         appendSegments(segments, analysis, route->points, gpxColor(*route, gpxColor(*filtered.document, 0)), {});
                 }
             }
-            result.first.insert(request.file, segments);
-            result.second.insert(request.file, identity);
+            if (options && source) {
+                result.first.insert(request.file, segments);
+                result.second.insert(request.file, identity);
+            }
         }
         return result;
     }));
@@ -1704,7 +1706,7 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
     for (const auto &track : m_tracks) {
         if (!track.shown)
             continue;
-        const auto &displaySegments = track.gpsFilter.isEmpty()
+        const auto &displaySegments = track.gpsFilter.isEmpty() || !m_filteredSegments.contains(track.file)
             ? track.segments : m_filteredSegments[track.file];
         const auto color = QColor::fromString(track.appearance.value(QStringLiteral("color")).toString());
         const auto width = track.appearance.value(QStringLiteral("width")).toString();
