@@ -439,15 +439,29 @@ void MapViewTest::measuresDistanceByTap()
         waitForLayers(window);
         QTRY_VERIFY(item("mapConfigurationList"));
         auto *list = item("mapConfigurationList");
-        const QPoint bottom = list->mapToScene({list->width() * 0.6, list->height() - 70}).toPoint();
-        const QPoint top = bottom - QPoint(0, 360);
-        QTest::touchEvent(window, touch).press(0, bottom, window);
-        QTest::touchEvent(window, touch).move(0, bottom - QPoint(0, 160), window);
-        QTest::touchEvent(window, touch).move(0, top, window);
-        QTest::touchEvent(window, touch).release(0, top, window);
-        QTRY_VERIFY(item("distanceByTap") && item("distanceByTap")->isVisible()
-                    && sceneCenter(item("distanceByTap")).y() < window->height());
-        QTRY_VERIFY(!list->property("moving").toBool());
+        const auto initialY = list->property("contentY").toReal();
+        const auto inViewport = [&] {
+            auto *target = item("distanceByTap");
+            if (!target || !target->isVisible())
+                return false;
+            const auto center = target->mapToItem(list, {target->width() / 2, target->height() / 2});
+            return list->contains(center) && QRectF(QPointF(), QSizeF(window->size())).contains(target->mapToScene({target->width() / 2, target->height() / 2}));
+        };
+        const QPoint bottom = list->mapToScene({list->width() * 0.6, list->height() * 0.8}).toPoint();
+        const QPoint top = list->mapToScene({list->width() * 0.6, list->height() * 0.3}).toPoint();
+        for (int swipe = 0; swipe < 10 && !inViewport(); ++swipe) {
+            auto sequence = QTest::touchEvent(window, touch);
+            sequence.press(0, bottom, window).commit();
+            for (int step = 1; step <= 12; ++step) {
+                QTest::qWait(20);
+                sequence.move(0, bottom + (top - bottom) * step / 12, window).commit();
+            }
+            sequence.release(0, top, window).commit();
+            QTest::qWait(500);
+            QTRY_VERIFY(!list->property("moving").toBool());
+        }
+        QVERIFY(list->property("contentY").toReal() > initialY);
+        QVERIFY(inViewport());
         tap(sceneCenter(item("distanceByTap")));
         auto *dialog = window->findChild<QObject *>(QStringLiteral("distanceByTapDialog"));
         QVERIFY(dialog);
