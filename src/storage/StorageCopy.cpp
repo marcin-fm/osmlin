@@ -93,5 +93,7 @@ StorageCopy::Result StorageCopy::copy(const QString &source, const QString &dest
         if (input.error() != QFileDevice::NoError || fileBytes != entry.size || !output.commit())
             return {false, false, QStringLiteral("Error completing file: %1").arg(entry.relative)};
     }
+    if (shouldContinue && !shouldContinue())
+        return {false, true, {}};
     return {true, false, {}};
 }
