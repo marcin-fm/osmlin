@@ -1816,8 +1816,12 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QTRY_VERIFY(QLineF(map->center(), favoriteLocation).length() < 0.00005);
 
     const auto videoFixture = QFINDTESTDATA("../../fixtures/media-details.webm");
+    const auto wideVideoFixture = QFINDTESTDATA("../../fixtures/media-details-wide.webm");
     QVERIFY(!videoFixture.isEmpty());
+    QVERIFY(!wideVideoFixture.isEmpty());
     QVERIFY(notes.importFile(QUrl::fromLocalFile(videoFixture)));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(wideVideoFixture)));
+    notes.setSortMode(MediaNotes::SizeAscending);
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     auto *videoPage = item("mediaNotesPage");
@@ -1827,6 +1831,23 @@ void MapViewTest::opensMediaNotePinWithTouch()
     QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 64 × 48"));
     QCOMPARE(item("mediaNotePlaybackTime")->property("text").toString(), QStringLiteral("0:00 / 0:02"));
     QCOMPARE(item("openMediaNote")->property("text").toString(), QStringLiteral("Play"));
+
+    QTRY_VERIFY(item("nextMediaNote") && item("nextMediaNote")->isVisible()
+                && item("nextMediaNote")->isEnabled());
+    tap(sceneCenter(item("nextMediaNote")));
+    QCOMPARE(videoPage->property("noteId").toString(), QStringLiteral("media-details-wide.webm"));
+    QVERIFY(item("mediaNoteResolution")->property("detailValue").toString() != QStringLiteral("64 × 48"));
+    QTRY_COMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 96 × 64"));
+    QTRY_COMPARE(item("mediaNoteDuration")->property("text").toString(), QStringLiteral("Duration: 00:03"));
+    saveScreenshot(window, QStringLiteral("phone-media-second-video-resolution.png"));
+
+    QTRY_VERIFY(item("previousMediaNote") && item("previousMediaNote")->isVisible()
+                && item("previousMediaNote")->isEnabled());
+    tap(sceneCenter(item("previousMediaNote")));
+    QCOMPARE(videoPage->property("noteId").toString(), QStringLiteral("media-details.webm"));
+    QVERIFY(item("mediaNoteResolution")->property("detailValue").toString() != QStringLiteral("96 × 64"));
+    QTRY_COMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 64 × 48"));
+    QTRY_COMPARE(item("mediaNoteDuration")->property("text").toString(), QStringLiteral("Duration: 00:02"));
     QVERIFY(plugins.setEnabled(id, false));
     QCOMPARE(map->mediaNotes(), nullptr);
     QVERIFY(notes.showOnMap());

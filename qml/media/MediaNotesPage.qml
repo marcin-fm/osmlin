@@ -635,7 +635,7 @@ Kirigami.ScrollablePage {
                 id: resolutionDetail
                 Layout.fillWidth: true
                 readonly property var resolution: photoPreview.visible && photoPreview.status === Image.Ready
-                    ? photoPreview.sourceSize : videoPreview.visible
+                    ? photoPreview.sourceSize : videoPreview.visible && player.durationNoteId === page.noteId
                     ? player.metaData.value(MediaMetaData.Resolution) : undefined
                 visible: !!resolution && resolution.width > 0 && resolution.height > 0
                 readonly property string detailValue: visible
