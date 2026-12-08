@@ -692,6 +692,28 @@ void MapViewTest::roundTripsBackupNavigationHistory()
         {"objectType", "POI"}, {"poiCategoryKey", "transport"}, {"address", "Example street"}};
     QVERIFY(metadataHistory.importBackup(QJsonArray{androidEntry}));
     auto older = androidEntry;
+    {
+        SearchHistory sparseSearch(directory.filePath("sparse/search.json"));
+        SearchHistory sparseNavigation(directory.filePath("sparse/navigation.json"), nullptr, nullptr,
+                                       SearchHistory::Source::Navigation);
+        auto missingValues = androidEntry;
+        missingValues.remove("intervalValues");
+        QVERIFY(sparseNavigation.importBackup(QJsonArray{missingValues}));
+        auto missingIntervals = androidEntry;
+        missingIntervals.remove("intervals");
+        missingIntervals.insert("source", "SEARCH");
+        QVERIFY(sparseSearch.importBackup(QJsonArray{missingIntervals}));
+        const auto expected = QStringLiteral("1,1,1,1,1,1");
+        QCOMPARE(sparseNavigation.backupEntries().first().toObject().value("intervalValues").toString(), expected);
+        QCOMPARE(sparseSearch.backupEntries().first().toObject().value("intervalValues").toString(), expected);
+        SearchHistory reopenedSparse(directory.filePath("sparse/navigation.json"), nullptr, nullptr,
+                                     SearchHistory::Source::Navigation);
+        QCOMPARE(reopenedSparse.backupEntries(), sparseNavigation.backupEntries());
+        auto malformed = androidEntry;
+        malformed.insert("intervalValues", "not-a-number");
+        QVERIFY(!sparseNavigation.importBackup(QJsonArray{malformed}));
+        QCOMPARE(reopenedSparse.backupEntries(), sparseNavigation.backupEntries());
+    }
     older.insert("lastAccessedTime", 999);
     older.insert("address", "Older");
     QVERIFY(metadataHistory.importBackup(QJsonArray{older}));

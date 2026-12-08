@@ -573,7 +573,7 @@ bool SearchHistory::planBackup(const QJsonArray &items, QList<Entry> &entries) c
         entry.backupMetadata = object;
         const auto keys = object.value("intervals").toString().split(u',');
         const auto values = object.value("intervalValues").toString().split(u',');
-        if (object.value("intervals").toString().isEmpty() && object.value("intervalValues").toString().isEmpty()) {
+        if (object.value("intervals").toString().isEmpty() || object.value("intervalValues").toString().isEmpty()) {
             entry.frequency.fill(1);
         } else {
             if (keys.size() != qsizetype(intervals.size()) || values.size() != keys.size())
