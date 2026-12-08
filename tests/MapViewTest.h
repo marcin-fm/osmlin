@@ -154,6 +154,7 @@ private slots:
     void signsInToCloudAndListsVersions();
     void retriesCloudSyncAfterInitialListFailure();
     void reportsCloudPreferenceWriteFailuresWithTouch();
+    void preservesEarlierCloudTimerAndRecoversListFailure();
     void rejectsAmbiguousCloudVersionInventory();
     void reconcilesUncertainCloudDeletion();
     void reportsCloudAccountServiceErrors();

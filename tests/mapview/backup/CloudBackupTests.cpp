@@ -494,6 +494,52 @@ void MapViewTest::reportsCloudPreferenceWriteFailuresWithTouch()
     QCOMPARE(server.requests.size(), 2);
 }
 
+void MapViewTest::preservesEarlierCloudTimerAndRecoversListFailure()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"500 Internal Server Error", R"({"error":"temporary failure"})"},
+        {"200 OK", empty}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin(QStringLiteral("timer@example.org"), true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    QCOMPARE(server.requests.size(), 2);
+
+    cloud.setAutoSync(true);
+    QVERIFY(cloud.m_syncTimer.isActive());
+    const auto initialInterval = cloud.m_syncTimer.interval();
+    const auto initialTimer = cloud.m_syncTimer.timerId();
+    cloud.setSyncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY"), true);
+    QVERIFY(cloud.m_syncTimer.isActive());
+    QCOMPARE(cloud.m_syncTimer.interval(), initialInterval);
+    QCOMPARE(cloud.m_syncTimer.timerId(), initialTimer);
+
+    cloud.m_syncTimer.stop();
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_syncTimer, "timeout"));
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 3);
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(cloud.m_syncTimer.isActive());
+    QVERIFY(cloud.m_syncTimer.interval() > initialInterval);
+
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 4);
+    QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+}
+
 void MapViewTest::signsInToCloudAndListsVersions()
 {
     const QTemporaryDir directory;
