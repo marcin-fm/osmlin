@@ -170,6 +170,10 @@ SearchHistory::SearchHistory(const QString &path, QSettings *settings, QObject *
             if (!coordinate.isValid() || title.isEmpty() || lastAccessed <= 0 ||
                 frequency.size() != qsizetype(intervals.size()))
                 break;
+            if (!std::all_of(frequency.begin(), frequency.end(), [](const QJsonValue &value) {
+                    return value.isDouble() && std::isfinite(value.toDouble()) && value.toDouble() >= 0;
+                }))
+                break;
 
             Entry entry{title, object.value(QStringLiteral("detail")).toString(),
                         {coordinate.longitude(), coordinate.latitude()}, lastAccessed};

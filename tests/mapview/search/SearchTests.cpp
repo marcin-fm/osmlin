@@ -1636,6 +1636,20 @@ void MapViewTest::storesSearchHistory()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     {
+        const auto corruptPath = directory.filePath(QStringLiteral("invalid-frequency.json"));
+        const QByteArray original = R"([{"title":"Test","latitude":5,"longitude":6,"lastAccessed":1000,"frequency":[1,2,"bad",4,5,6]}])";
+        QFile corrupt(corruptPath);
+        QVERIFY(corrupt.open(QIODevice::WriteOnly));
+        QCOMPARE(corrupt.write(original), qint64(original.size()));
+        corrupt.close();
+        SearchHistory history(corruptPath);
+        QVERIFY(!history.error().isEmpty());
+        QVERIFY(!history.record(QStringLiteral("New"), {}, {6, 5}));
+        QVERIFY(!history.clear());
+        QVERIFY(corrupt.open(QIODevice::ReadOnly));
+        QCOMPARE(corrupt.readAll(), original);
+    }
+    {
         const auto identityPath = directory.filePath(QStringLiteral("identity.json"));
         SearchHistory identity(identityPath);
         const QJsonObject imported{{"latitude", 5.0}, {"longitude", 6.0},
