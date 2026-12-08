@@ -732,7 +732,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                           int addressMatch = 0, QVariantMap osmPoi = {},
                           MapSearch::Result::Source source = MapSearch::Result::Source::Address,
                           int nameMatches = -1, bool buildingAddress = false,
-                          QString poiCategoryKey = {}, QString poiSubtypeKey = {}, QString alternateName = {}) {
+                          QString poiCategoryKey = {}, QString poiSubtypeKey = {}, QString alternateName = {},
+                          qint64 poiRawId = -1) {
         if (title.isEmpty())
             return;
 
@@ -750,6 +751,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                 duplicate->osmPoi = std::move(osmPoi);
             if (duplicate->alternateName.isEmpty())
                 duplicate->alternateName = std::move(alternateName);
+            if (duplicate->poiRawId < 0)
+                duplicate->poiRawId = poiRawId;
             if (buildingAddress && duplicate->shareAddress.isEmpty())
                 duplicate->shareAddress = MapSearch::tr("%1 %2").arg(title, detail).trimmed();
             return;
@@ -763,6 +766,7 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
         result.poiCategoryKey = std::move(poiCategoryKey);
         result.poiSubtypeKey = std::move(poiSubtypeKey);
         result.alternateName = std::move(alternateName);
+        result.poiRawId = poiRawId;
         if (buildingAddress)
             result.shareAddress = MapSearch::tr("%1 %2").arg(result.title, result.detail).trimmed();
         for (const auto &word : words) {
@@ -805,7 +809,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
         add(title, detail == title ? QString() : detail, poi.position31, nullptr, wikipedia, 0,
              OsmPoiEdits::details(poi), MapSearch::Result::Source::Poi, nameMatches, false,
              categories.isEmpty() ? QString{} : categories.first().category,
-             categories.isEmpty() ? QString{} : categories.first().subcategory, alternate);
+             categories.isEmpty() ? QString{} : categories.first().subcategory, alternate,
+             poi.id.isOsmId() ? static_cast<qint64>(poi.id.id) : -1);
     };
 
     if (!categoryFilter.isEmpty()) {
@@ -1103,10 +1108,14 @@ QVariantMap MapSearch::historyPoiMetadata(int row) const
     if (row < 0 || row >= m_results.size() || m_results.at(row).source != Result::Source::Poi)
         return {};
     const auto &result = m_results.at(row);
-    return {{QStringLiteral("poiCategoryKey"), result.poiCategoryKey},
-            {QStringLiteral("poiSubtypeKey"), result.poiSubtypeKey},
-            {QStringLiteral("alternateName"), result.alternateName},
-            {QStringLiteral("openingHours"), result.osmPoi.value(QStringLiteral("openingHours"))}};
+    QVariantMap metadata{{QStringLiteral("poiCategoryKey"), result.poiCategoryKey},
+                         {QStringLiteral("poiSubtypeKey"), result.poiSubtypeKey},
+                         {QStringLiteral("alternateName"), result.alternateName},
+                         {QStringLiteral("openingHours"), result.osmPoi.value(QStringLiteral("openingHours"))}};
+    // Keep the full identifier when the metadata passes through QML.
+    if (result.poiRawId > 0)
+        metadata.insert(QStringLiteral("osmId"), QString::number(result.poiRawId));
+    return metadata;
 }
 
 QString MapSearch::resultAddress(int row) const

@@ -302,6 +302,8 @@ bool SearchHistory::recordPoi(const QString &title, const QString &detail, const
         entry = *found;
         entries.erase(found);
     }
+    if (entry.location != location)
+        entry.backupMetadata.remove(QStringLiteral("osmId"));
     entry.location = location;
     entry.detail = detail;
     entry.backupMetadata.insert(QStringLiteral("pointDescription"), serialized);
@@ -315,6 +317,10 @@ bool SearchHistory::recordPoi(const QString &title, const QString &detail, const
     const auto openingHours = metadata.value(QStringLiteral("openingHours")).toString();
     if (!openingHours.isEmpty())
         entry.backupMetadata.insert(QStringLiteral("openingHours"), openingHours);
+    bool validRawId = false;
+    const auto rawId = metadata.value(QStringLiteral("osmId")).toString().toLongLong(&validRawId);
+    if (validRawId && rawId > 0)
+        entry.backupMetadata.insert(QStringLiteral("osmId"), QJsonValue(rawId));
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     entry.markAccessed(now);
     entries.prepend(std::move(entry));

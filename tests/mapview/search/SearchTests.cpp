@@ -214,6 +214,8 @@ void MapViewTest::searchesNamedPointsOfInterest()
             const auto metadata = multilingual.historyPoiMetadata(row);
             const auto alternate = metadata.value(QStringLiteral("alternateName")).toString();
             QCOMPARE(alternate, QString::fromUtf8("Ајфелов торањ"));
+            const auto rawId = metadata.value(QStringLiteral("osmId")).toString().toLongLong();
+            QVERIFY(rawId > 0);
             SearchHistory recorded(directory.filePath(QStringLiteral("eiffel-history.json")));
             const auto title = multilingual.data(multilingual.index(row), role).toString();
             const auto detail = multilingual.data(multilingual.index(row), multilingual.roleNames().key("placeDetail")).toString();
@@ -222,6 +224,7 @@ void MapViewTest::searchesNamedPointsOfInterest()
             SearchHistory reopened(directory.filePath(QStringLiteral("eiffel-history.json")));
             QCOMPARE(reopened.backupEntries().first().toObject().value(QStringLiteral("alternateName")).toString(),
                      alternate);
+            QCOMPARE(reopened.backupEntries().first().toObject().value(QStringLiteral("osmId")).toInteger(), rawId);
         }
     }
     QVERIFY(foundAlternate);
@@ -1931,10 +1934,12 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(typedRows.first().toMap().value(QStringLiteral("historyPointType")).toString(), QStringLiteral("poi"));
     const auto recordedPath = directory.filePath(QStringLiteral("recorded-poi.json"));
     SearchHistory recordedPoi(recordedPath);
+    constexpr qint64 rawId = 9007199254740993;
     QVERIFY(recordedPoi.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Coffee shop"), QPointF(15.0, 51.0),
                                    {{QStringLiteral("poiCategoryKey"), QStringLiteral("sustenance")},
                                     {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")},
-                                    {QStringLiteral("alternateName"), QStringLiteral("Kaffee")}}));
+                                    {QStringLiteral("alternateName"), QStringLiteral("Kaffee")},
+                                    {QStringLiteral("osmId"), QString::number(rawId)}}));
     SearchHistory reloadedPoi(recordedPath);
     const auto persistedPoi = reloadedPoi.backupEntries().first().toObject();
     QCOMPARE(persistedPoi.value(QStringLiteral("pointDescription")).toString(), QStringLiteral("poi#Cafe"));
@@ -1943,10 +1948,12 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(persistedPoi.value(QStringLiteral("poiSubtypeKey")).toString(), QStringLiteral("cafe"));
     QCOMPARE(persistedPoi.value(QStringLiteral("alternateName")).toString(), QStringLiteral("Kaffee"));
     QCOMPARE(persistedPoi.value(QStringLiteral("displayName")).toString(), QStringLiteral("Cafe"));
+    QCOMPARE(persistedPoi.value(QStringLiteral("osmId")).toInteger(), rawId);
     QVERIFY(reloadedPoi.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Coffee shop"), QPointF(16.0, 52.0),
                                   {{QStringLiteral("poiCategoryKey"), QStringLiteral("sustenance")},
                                    {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")}}));
     QCOMPARE(reloadedPoi.count(), 1);
+    QVERIFY(!reloadedPoi.backupEntries().first().toObject().contains(QStringLiteral("osmId")));
     QVERIFY(reloadedPoi.backupEntries().first().toObject().value(QStringLiteral("alternateName")).toString().isEmpty());
     QCOMPARE(reloadedPoi.backupEntries().first().toObject().value(QStringLiteral("longitude")).toDouble(), 16.0);
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("FEE SHOP")).size(), 1);

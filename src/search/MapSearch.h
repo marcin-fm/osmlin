@@ -89,6 +89,7 @@ public:
         QString poiCategoryKey;
         QString poiSubtypeKey;
         QString alternateName;
+        qint64 poiRawId = -1;
 
         bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name) const
         {
