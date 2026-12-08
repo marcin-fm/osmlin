@@ -70,6 +70,8 @@ std::optional<double> Obd2Session::decodeMetric(Reading reading, QByteArray resp
             line.remove(0, command.size());
         if (line.startsWith("SEARCHING"))
             line.remove(0, 9);
+        if (line.startsWith("BUSINIT"))
+            line.remove(0, 7);
         const bool twoBytes = reading == Reading::EngineRpm || reading == Reading::BatteryVoltage
             || reading == Reading::EngineRuntime || reading == Reading::FuelRate;
         const qsizetype size = twoBytes ? 8 : 6;
