@@ -1749,17 +1749,20 @@ void MapSearch::setFavorites(Favorites *favorites)
 void MapSearch::setCollection(std::shared_ptr<const OsmAnd::IObfsCollection> collection)
 {
     const bool changed = m_collection != collection;
-    if (changed && !m_addressPath.isEmpty()) {
-        m_addressPath.clear();
-        clearQuery();
-        emit addressScopeChanged();
+    if (changed) {
+        m_radiusLevel = 1;
+        if (!m_addressPath.isEmpty()) {
+            m_addressPath.clear();
+            clearQuery();
+            emit addressScopeChanged();
+        }
     }
     m_collection = std::move(collection);
     queueSearch();
-    if (changed)
+    if (changed) {
         emit collectionChanged();
-    if (changed)
         emit searchRadiusChanged();
+    }
 }
 
 void MapSearch::lookupQuickActionAddress(const QPointF &location, int requestId)

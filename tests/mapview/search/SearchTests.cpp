@@ -379,6 +379,24 @@ void MapViewTest::searchesNamedPointsOfInterest()
     QCOMPARE(search.searchRadius(), 10000);
     QTRY_VERIFY(!search.busy());
     QCOMPARE(search.rowCount(), 0);
+
+    search.setQuery(QStringLiteral("Biergarten"));
+    QTRY_VERIFY(!search.busy());
+    QVERIFY(search.rowCount() > 0);
+    QVERIFY(search.canSearchMore());
+    search.searchMore();
+    QCOMPARE(search.searchRadius(), 20000);
+    search.setCollection(collection);
+    QCOMPARE(search.searchRadius(), 20000);
+    search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+    QCOMPARE(search.query(), QStringLiteral("Biergarten"));
+    QCOMPARE(search.searchRadius(), 10000);
+    QCOMPARE(search.rowCount(), 0);
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.rowCount(), 0);
+    search.setCollection(collection);
+    QTRY_VERIFY(!search.busy());
+    QVERIFY(search.rowCount() > 0);
 }
 
 void MapViewTest::findsPoisAlongRoute()

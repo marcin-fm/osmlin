@@ -128,6 +128,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Recover short Plus Codes relative to the map center.
     - [x] Resolve coordinate queries in geo links without treating textual searches as the zero-coordinate placeholder.
     - [x] Expand offline named address, city and postcode searches and reset the search radius when the query changes.
+    - [x] Restart search expansion at the default radius when the offline search source changes.
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
