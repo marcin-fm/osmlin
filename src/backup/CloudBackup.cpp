@@ -924,7 +924,8 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
 
 void CloudBackup::completeUpload(Operation operation, int code, int status, const QJsonObject &body)
 {
-    if (status != 200 || body.value(QStringLiteral("status")).toString() != u"ok"
+    const auto uploadStatus = body.value(QStringLiteral("status")).toString();
+    if (status != 200 || uploadStatus != u"ok"
         || !body.value(QStringLiteral("error")).toObject().isEmpty()) {
         m_uploading = {};
         setServiceError(code, status);
@@ -932,10 +933,16 @@ void CloudBackup::completeUpload(Operation operation, int code, int status, cons
             stopSync(tr("Cloud sync upload failed. %1").arg(m_error));
             return;
         }
+        const bool rejected = (status >= 400 && status < 500)
+            || (status == 200 && (code != 0 || uploadStatus == u"failed"));
         if (operation == UploadInfo) {
-            m_error = tr("The GPX file was uploaded, but its appearance settings were not backed up. %1").arg(m_error);
+            m_error = rejected
+                ? tr("The GPX file was uploaded, but its appearance settings were not backed up. %1").arg(m_error)
+                : tr("The GPX file was uploaded, but the appearance upload could not be confirmed. Review cloud versions before retrying. %1").arg(m_error);
             listFiles(ListAfterChange);
         } else {
+            if (!rejected)
+                m_error = tr("The cloud upload could not be confirmed and may have succeeded. Review cloud versions before retrying. %1").arg(m_error);
             emit changed();
         }
         return;

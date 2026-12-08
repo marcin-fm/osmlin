@@ -96,8 +96,9 @@ public:
                         ? QUrlQuery(QString::fromLatin1(payload)) : QUrlQuery(url);
                     requests.append({method, url.path(), fields, contentType, payload});
                     const auto &[status, body] = results.value(requests.size() - 1, {"500 Unexpected", "{}"});
+                    const auto advertisedSize = body.size() + (requests.size() == truncatedResponse ? 10 : 0);
                     socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n"
-                                  "Connection: close\r\nContent-Length: " + QByteArray::number(body.size())
+                                  "Connection: close\r\nContent-Length: " + QByteArray::number(advertisedSize)
                                   + "\r\n\r\n" + body);
                     socket->disconnectFromHost();
                 });
@@ -112,6 +113,7 @@ public:
 
     QList<Request> requests;
     QList<QPair<QByteArray, QByteArray>> results;
+    qsizetype truncatedResponse = 0;
 };
 
 const QByteArray cloudInventory = R"({"allFiles":[
@@ -1774,6 +1776,44 @@ void MapViewTest::cloudSyncProcessRestart()
     QCOMPARE(fixture.requests.size(), 10); // second process only signs in and lists
 }
 
+void MapViewTest::warnsManualCloudUploadMayHaveSucceeded()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"400 Bad Request", R"({"error":{"errorCode":108}})"}
+    };
+    server.truncatedResponse = 3;
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+
+    cloud.upload("FAVOURITES", "Trips");
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 3);
+    QVERIFY(cloud.error().contains("may have succeeded"));
+    QVERIFY(cloud.error().contains("Review cloud versions"));
+    QVERIFY(cloud.result().isEmpty());
+
+    cloud.upload("FAVOURITES", "Trips");
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 4);
+    QVERIFY(cloud.error().contains("storage limit"));
+    QVERIFY(!cloud.error().contains("may have succeeded"));
+    QVERIFY(cloud.result().isEmpty());
+}
+
 void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
 {
     const QTemporaryDir directory;
@@ -1827,7 +1867,8 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
     cloud.upload(QStringLiteral("GPX"), name);
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 6);
-    QVERIFY(cloud.error().contains(QStringLiteral("appearance")));
+    QVERIFY(cloud.error().contains(QStringLiteral("appearance upload could not be confirmed")));
+    QVERIFY(cloud.error().contains(QStringLiteral("Review cloud versions")));
     QVERIFY(cloud.result().isEmpty());
     QCOMPARE(cloud.files().size(), 3);
 

@@ -173,6 +173,7 @@ private slots:
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();
     void uploadsCloudGpxAndFavoriteGroup();
+    void warnsManualCloudUploadMayHaveSucceeded();
     void cloudSyncProcessRestart();
     void cloudSearchHistory();
     void cloudNavigationHistory();
