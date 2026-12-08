@@ -115,13 +115,46 @@ void MapViewTest::pollsObd2Adapter()
     QCOMPARE(readings.size(), 2);
 
     QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
-    adapter.respond("NO DATA\r>");
+    adapter.respond("NO DATA EXTRA\r>");
     QCOMPARE(session.speedKmh(), 30);
+    QVERIFY(session.reading(Obd2Session::Reading::Speed).has_value());
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "0105\r", 2000);
+    adapter.respond("41057B\r>");
+    QCOMPARE(session.reading(Obd2Session::Reading::CoolantTemperature), 83.0);
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
+    adapter.respond("010D\rNO DATA\r>");
+    QCOMPARE(session.speedKmh(), -1);
+    QVERIFY(!session.reading(Obd2Session::Reading::Speed).has_value());
+    QCOMPARE(session.engineRpm(), 1000);
+    QCOMPARE(session.reading(Obd2Session::Reading::CoolantTemperature), 83.0);
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010C\r", 2000);
+    adapter.respond("NO DATA\r>");
+    QCOMPARE(session.engineRpm(), -1);
+    QVERIFY(!session.reading(Obd2Session::Reading::EngineRpm).has_value());
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
+    adapter.respond("410D28\r>");
+    QCOMPARE(session.speedKmh(), 40);
+    for (const QByteArray &metric : {"010F\r", "0146\r", "015C\r", "010A\r",
+                                     "012F\r", "0104\r", "0111\r", "0142\r",
+                                     "011F\r", "015E\r", "0105\r"}) {
+        QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), metric, 2000);
+        adapter.respond(metric == "0105\r" ? "NO DATA\r>" : "?\r>");
+        if (metric != "0105\r") {
+            QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
+            adapter.respond("410D28\r>");
+            QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010C\r", 2000);
+            adapter.respond("?\r>");
+            QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
+            adapter.respond("410D28\r>");
+        }
+    }
+    QVERIFY(!session.reading(Obd2Session::Reading::CoolantTemperature).has_value());
+    QCOMPARE(session.speedKmh(), 40);
     adapter.close();
     QCOMPARE(failures.size(), 1);
     QCOMPARE(session.speedKmh(), -1);
     QCOMPARE(session.engineRpm(), -1);
-    QCOMPARE(readings.size(), 3);
+    QVERIFY(readings.size() >= 7);
 }
 
 void MapViewTest::handlesObd2ConnectionFailures()

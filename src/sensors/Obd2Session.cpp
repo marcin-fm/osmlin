@@ -207,6 +207,26 @@ void Obd2Session::readResponse()
             setReading(m_reading, int(*value));
         else
             emit readingsChanged();
+    } else {
+        QByteArray status = response;
+        status.replace("\r", "").replace("\n", "").replace(" ", "").replace("\t", "");
+        const QByteArray command = commandFor(m_reading);
+        if (status.startsWith(command))
+            status.remove(0, command.size());
+        if (status == "NODATA") {
+            const int index = static_cast<int>(m_reading);
+            const bool hadMetric = m_metrics[index].has_value();
+            m_metrics[index].reset();
+            m_metricTimes[index] = 0;
+            if (m_reading == Reading::Speed || m_reading == Reading::EngineRpm) {
+                const int oldValue = m_reading == Reading::Speed ? m_speed : m_rpm;
+                setReading(m_reading, -1);
+                if (oldValue == -1 && hadMetric)
+                    emit readingsChanged();
+            } else if (hadMetric) {
+                emit readingsChanged();
+            }
+        }
     }
     m_pollPhase = (m_pollPhase + 1) % 4;
     if (m_pollPhase == 1)
