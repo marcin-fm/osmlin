@@ -184,9 +184,12 @@ Kirigami.ScrollablePage {
             }
         }
         Kirigami.InlineMessage {
+            objectName: "offlineBatchResult"
             Layout.fillWidth: true
             visible: page.batchResult.length > 0
             text: page.batchResult
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
             showCloseButton: true
             onVisibleChanged: if (!visible) page.batchResult = ""
         }

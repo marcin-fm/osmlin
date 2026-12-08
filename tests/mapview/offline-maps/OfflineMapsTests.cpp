@@ -1739,9 +1739,20 @@ void MapViewTest::selectsLocalMapsOnPhone()
     tap(QStringLiteral("localMapSelection"));
     tap(QStringLiteral("batchBackupMapsButton"));
     QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/Riga.obf"))));
+    const auto selection = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("localMapSelection"));
+    };
+    auto *batchResult = window->findChild<QObject *>(QStringLiteral("offlineBatchResult"));
+    QVERIFY(batchResult);
+    auto *accessibleResult = QAccessible::queryAccessibleInterface(batchResult);
+    QVERIFY(accessibleResult);
+    QCOMPARE(accessibleResult->role(), QAccessible::AlertMessage);
+    QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("1 map(s) processed."));
+    QTRY_VERIFY(selection() && !selection()->property("checked").toBool());
     tap(QStringLiteral("localMapSelection"));
     tap(QStringLiteral("batchRestoreMapsButton"));
     QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    QTRY_VERIFY(selection() && !selection()->property("checked").toBool());
     tap(QStringLiteral("localMapSelection"));
     tap(QStringLiteral("batchDeleteMapsButton"));
     auto *dialog = window->findChild<QObject *>(QStringLiteral("deleteSelectedMapsDialog"));
@@ -1751,6 +1762,17 @@ void MapViewTest::selectsLocalMapsOnPhone()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(QFile::exists(directory.filePath(QStringLiteral("Riga.obf"))));
+    QVERIFY(QFile::remove(directory.filePath(QStringLiteral("Riga.obf"))));
+    tap(QStringLiteral("batchBackupMapsButton"));
+    QTRY_VERIFY(accessibleResult->text(QAccessible::Name).startsWith(
+        QStringLiteral("0 succeeded; 1 failed:\nRiga.obf:")));
+    QVERIFY(selection() && selection()->property("checked").toBool());
+    saveScreenshot(window, QStringLiteral("phone-local-map-batch-error.png"));
+
+    QVERIFY(QFile::copy(testMap().toLocalFile(), directory.filePath(QStringLiteral("Riga.obf"))));
+    tap(QStringLiteral("batchBackupMapsButton"));
+    QTRY_VERIFY(QFile::exists(directory.filePath(QStringLiteral("backup/Riga.obf"))));
+    QTRY_COMPARE(accessibleResult->text(QAccessible::Name), QStringLiteral("1 map(s) processed."));
     saveScreenshot(window, QStringLiteral("phone-local-map-selection.png"));
 }
 

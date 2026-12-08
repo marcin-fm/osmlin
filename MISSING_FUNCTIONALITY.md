@@ -515,6 +515,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Name the search field for screen readers and let keyboard users move between the query and results and open a result.
     - [x] Reach and activate Search further from the keyboard when the result list is empty, with the empty-state explanation available to screen readers.
     - [x] Name offline map actions by region and identify the active transfer and its cancellation control.
+    - [x] Expose the result of an offline-map batch action as a named accessibility alert.
     - [x] Identify offline Wikipedia lookups and expose article section headings to screen readers.
     - [x] Expose lane order, recommendations and permitted directions to screen readers during guidance.
     - [x] Distinguish the next and following maneuvers and their distances in the accessibility tree.
