@@ -1706,6 +1706,7 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     auto *result = pickerItem("projectedFormat-3857");
     revealControl(result);
     const auto point = sceneCenter(result);
+    QVERIFY(!window->grabWindow().isNull());
     QTest::touchEvent(window, touch).press(0, point, window);
     QTest::touchEvent(window, touch).release(0, point, window);
     QTRY_VERIFY(!picker->property("opened").toBool());
