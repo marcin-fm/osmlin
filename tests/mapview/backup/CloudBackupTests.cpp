@@ -973,6 +973,85 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(!retention->isVisible());
     revealControl(item("cloudSignOut"));
     tap("cloudSignOut");
+    auto *signOutDialog = window->findChild<QObject *>(QStringLiteral("confirmCloudSignOutDialog"));
+    QTRY_VERIFY(signOutDialog && signOutDialog->property("opened").toBool());
+    tap("confirmCloudSignOut");
+    QTRY_VERIFY(item("cloudEmail")->isVisible());
+    QCOMPARE(backup.state(), CloudBackup::SignedOut);
+}
+
+void MapViewTest::confirmsCloudSignOutWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    backup.begin(QStringLiteral("dev@example.org"), true);
+    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("cloudBackupPage") && item("cloudSignOut"));
+    auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    saveScreenshot(window, QStringLiteral("phone-cloud-signed-in.png"));
+
+    auto *touch = QTest::createTouchDevice();
+    const QPoint bottom = scroll->mapToScene({8, scroll->height() * 3 / 4}).toPoint();
+    const QPoint top = scroll->mapToScene({8, scroll->height() / 4}).toPoint();
+    for (int gesture = 0; gesture < 8 && !scroll->property("atYEnd").toBool(); ++gesture) {
+        QTest::touchEvent(window, touch).press(0, bottom, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, (bottom + top) / 2, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, top, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).release(0, top, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+        saveScreenshot(window, QStringLiteral("phone-cloud-signed-in-scroll-%1.png").arg(gesture));
+    }
+    QVERIFY(scroll->property("atYEnd").toBool());
+    revealControl(item("cloudSignOut"));
+    const auto tap = [&](const char *name) {
+        QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
+        const QPoint point = sceneCenter(item(name));
+        QVERIFY2(window->contentItem()->contains(point), name);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap("cloudSignOut");
+    auto *signOutDialog = window->findChild<QObject *>(QStringLiteral("confirmCloudSignOutDialog"));
+    QTRY_VERIFY(signOutDialog && signOutDialog->property("opened").toBool());
+    QCOMPARE(backup.state(), CloudBackup::SignedIn);
+    saveScreenshot(window, QStringLiteral("phone-cloud-sign-out.png"));
+    const qreal left = signOutDialog->property("x").toReal();
+    const qreal right = left + signOutDialog->property("width").toReal();
+    QVERIFY2(left > 0 && right < window->width(),
+             qPrintable(QStringLiteral("Dialog [%1, %2] in window width %3").arg(left).arg(right).arg(window->width())));
+    tap("cancelCloudSignOut");
+    QTRY_VERIFY(!signOutDialog->property("visible").toBool());
+    QCOMPARE(backup.state(), CloudBackup::SignedIn);
+    QCOMPARE(server.requests.size(), 2);
+    tap("cloudSignOut");
+    QTRY_VERIFY(signOutDialog->property("opened").toBool());
+    tap("confirmCloudSignOut");
     QTRY_VERIFY(item("cloudEmail")->isVisible());
     QCOMPARE(backup.state(), CloudBackup::SignedOut);
 }

@@ -160,6 +160,7 @@ private slots:
     void resendsCloudSignupCodeAsLogin();
     void resendsExpiredCloudCodeWithTouch();
     void opensCloudInventoryWithTouch();
+    void confirmsCloudSignOutWithTouch();
     void reviewsCloudConflictWithTouch();
     void reviewsCloudFavoriteChoiceWithTouch();
     void resolvesPersonalCloudConflict();

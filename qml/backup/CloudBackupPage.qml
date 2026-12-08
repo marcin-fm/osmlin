@@ -36,6 +36,41 @@ Kirigami.ScrollablePage {
     ]
 
     QQC.Dialog {
+        id: confirmSignOut
+        objectName: "confirmCloudSignOutDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        margins: Kirigami.Units.largeSpacing
+        width: Math.min(parent.width - 2 * margins, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("Sign out of OsmAnd Cloud?")
+        onAccepted: {
+            email.clear()
+            code.clear()
+            page.backup.signOut()
+        }
+
+        QQC.Label {
+            width: parent.width
+            text: qsTr("You will need to sign in again to back up or restore data.")
+            wrapMode: Text.Wrap
+        }
+
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "cancelCloudSignOut"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+            QQC.Button {
+                objectName: "confirmCloudSignOut"
+                text: qsTr("Sign out")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+            }
+        }
+    }
+
+    QQC.Dialog {
         id: confirmConflictCloud
         objectName: "confirmCloudConflictCloudDialog"
         anchors.centerIn: QQC.Overlay.overlay
@@ -445,11 +480,7 @@ Kirigami.ScrollablePage {
             QQC.Button {
                 objectName: "cloudSignOut"
                 text: qsTr("Sign out")
-                onClicked: {
-                    email.clear()
-                    code.clear()
-                    page.backup.signOut()
-                }
+                onClicked: confirmSignOut.open()
             }
             QQC.ComboBox {
                 id: localItem
