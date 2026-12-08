@@ -403,7 +403,11 @@ void MapViewTest::signsInToCloudAndListsVersions()
     QCOMPARE(cloud.state(), CloudBackup::SignedOut);
     QVERIFY(cloud.files().isEmpty());
     QCOMPARE(cloud.lastBackupTime(), 0LL);
-    QCOMPARE(settings.allKeys(), QStringList{QStringLiteral("cloud/deviceId")});
+    const auto codeSentKey = QStringLiteral("cloud/codeSent/") + QString::fromLatin1(
+        QCryptographicHash::hash(QByteArray("dev+maps@example.org"), QCryptographicHash::Sha256).toHex());
+    QCOMPARE(settings.allKeys(), (QStringList{codeSentKey, QStringLiteral("cloud/deviceId")}));
+    QVERIFY(settings.value(codeSentKey).toLongLong() > 0);
+    QCOMPARE(settings.value(QStringLiteral("cloud/deviceId")).toString(), QStringLiteral("test-device"));
     cloud.begin(QStringLiteral("new@example.org"), false);
     QTRY_COMPARE(cloud.state(), CloudBackup::CodeRequired);
     QCOMPARE(server.requests.last().fields.queryItemValue("login"), QStringLiteral("false"));
