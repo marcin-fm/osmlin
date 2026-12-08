@@ -152,6 +152,7 @@ private slots:
     void uploadsOsmGpxWithTouch();
     void draftsOsmPoiWithTouch();
     void signsInToCloudAndListsVersions();
+    void retriesCloudSyncAfterInitialListFailure();
     void rejectsAmbiguousCloudVersionInventory();
     void reconcilesUncertainCloudDeletion();
     void reportsCloudAccountServiceErrors();

@@ -965,6 +965,8 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         const bool registrationUnavailable = (operation == Probe || operation == VerifyCode)
             && (status == 404 || (status >= 500 && status < 600));
         setServiceError(registrationUnavailable ? 6 : code, status);
+        if (operation == ListFiles)
+            scheduleSync(60 * 60 * 1000);
         if ((operation == DeleteVersion || operation == RestoreTrash || operation == TrashFile)
             && (status < 400 || status >= 500 || error.isEmpty())) {
             m_files.clear();

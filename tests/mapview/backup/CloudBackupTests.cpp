@@ -369,6 +369,51 @@ void MapViewTest::rejectsAmbiguousCloudVersionInventory()
     QVERIFY(cloud.canMoveToTrash(trip));
 }
 
+void MapViewTest::retriesCloudSyncAfterInitialListFailure()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray device = R"({"id":"1","accesstoken":"token"})";
+    server.results = {
+        {"200 OK", device}, {"503 Unavailable", "{}"},
+        {"200 OK", device}, {"200 OK", R"({"allFiles":[{"name":"incomplete.gpx"}]})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+
+    cloud.begin("disabled@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(!cloud.m_syncTimer.isActive());
+    cloud.signOut();
+
+    const auto account = QCryptographicHash::hash("enabled@example.org", QCryptographicHash::Sha256).toHex();
+    settings.setValue(QStringLiteral("cloud/sync/") + QString::fromLatin1(account) + "/enabled", true);
+    cloud.begin("enabled@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(cloud.m_syncTimer.isActive());
+    QCOMPARE(server.requests.size(), 4);
+
+    cloud.m_syncTimer.stop();
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_syncTimer, "timeout"));
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 5);
+    QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
+    QVERIFY(cloud.lastSyncTime() > 0);
+    QVERIFY(cloud.m_syncTimer.isActive());
+    cloud.setAutoSync(false);
+    QVERIFY(!cloud.m_syncTimer.isActive());
+}
+
 void MapViewTest::signsInToCloudAndListsVersions()
 {
     const QTemporaryDir directory;

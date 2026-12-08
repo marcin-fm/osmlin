@@ -121,6 +121,8 @@ private:
     QString codeSentKey() const;
     qint64 currentVersion(const QString &type, const QString &name) const;
 
+    friend class MapViewTest;
+
     QSettings &m_settings;
     QTimer m_syncTimer;
     QVariantList m_syncItems;
