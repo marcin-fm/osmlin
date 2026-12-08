@@ -61,7 +61,7 @@ QVariantMap Obd2Adapter::metrics() const
         {"fuelPressure", R::FuelPressure}, {"fuelLevel", R::FuelLevel},
         {"engineLoad", R::EngineLoad}, {"throttle", R::Throttle},
         {"batteryVoltage", R::BatteryVoltage}, {"engineRuntime", R::EngineRuntime},
-        {"fuelRate", R::FuelRate}
+        {"fuelRate", R::FuelRate}, {"adapterBatteryVoltage", R::AdapterBatteryVoltage}
     };
     for (const auto &[name, field] : fields) {
         if (const auto value = m_session.reading(field))

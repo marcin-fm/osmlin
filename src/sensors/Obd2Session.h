@@ -18,7 +18,8 @@ class Obd2Session : public QObject
 public:
     enum class Reading { Speed, EngineRpm, CoolantTemperature, IntakeTemperature,
                          AmbientTemperature, OilTemperature, FuelPressure, FuelLevel,
-                         EngineLoad, Throttle, BatteryVoltage, EngineRuntime, FuelRate, Count };
+                         EngineLoad, Throttle, BatteryVoltage, EngineRuntime, FuelRate,
+                         AdapterBatteryVoltage, Count };
 
     explicit Obd2Session(QObject *parent = nullptr);
     void start(QIODevice &transport);

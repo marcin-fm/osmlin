@@ -86,11 +86,13 @@ Kirigami.ScrollablePage {
                 { key: "engineLoad", label: qsTr("Engine load"), unit: "%" },
                 { key: "throttle", label: qsTr("Throttle position"), unit: "%" },
                 { key: "batteryVoltage", label: qsTr("Battery voltage"), unit: "V" },
+                { key: "adapterBatteryVoltage", label: qsTr("Adapter battery voltage"), unit: "V" },
                 { key: "engineRuntime", label: qsTr("Engine runtime"), unit: "s" },
                 { key: "fuelRate", label: qsTr("Fuel consumption rate"), unit: "L/h" }
             ]
             delegate: QQC.Label {
                 required property var modelData
+                objectName: "obd2Metric-" + modelData.key
                 Layout.fillWidth: true
                 visible: page.adapter.state === Obd2Adapter.Connected
                 text: modelData.label + ": " + (page.adapter.metrics[modelData.key] === undefined

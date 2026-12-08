@@ -84,8 +84,124 @@ void MapViewTest::decodesObd2Readings()
     QCOMPARE(Obd2Session::decodeMetric(Reading::FuelPressure, "410A32"), 150.0);
     QCOMPARE(Obd2Session::decodeMetric(Reading::FuelLevel, "412FFF"), 100.0);
     QCOMPARE(Obd2Session::decodeMetric(Reading::BatteryVoltage, "41423039"), 12.345);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "AT RV\r12.6V\r>"), 12.6);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "atrv\r 12.6 v\r>"), 12.6);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "0V\r>"), 0.0);
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V EXTRA\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "NO DATA\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12..6V\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12\r.6V\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12>6V\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\rNO DATA\r>"));
     QCOMPARE(Obd2Session::decodeMetric(Reading::FuelRate, "415E0064"), 5.0);
     QVERIFY(!Obd2Session::decodeMetric(Reading::CoolantTemperature, "410C0000"));
+}
+
+void MapViewTest::pollsObd2AdapterVoltage()
+{
+    TestAdapter transport;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("vehicle.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    Obd2Adapter adapter(settings);
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.odb"), true));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 540},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("obd2Adapter"), QVariant::fromValue(&adapter)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *control) {
+        QVERIFY(control && control->isVisible() && control->isEnabled());
+        const auto point = sceneCenter(control);
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("compactMapMenu") && item("compactMapMenu")->isVisible());
+    tap(item("compactMapMenu"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    auto *vehicleMetrics = sceneItem(drawerContent, QStringLiteral("compactDrawerAction-obd2AdapterAction"));
+    QVERIFY(vehicleMetrics);
+    auto *scroll = vehicleMetrics->parentItem();
+    while (scroll && !scroll->property("contentY").isValid())
+        scroll = scroll->parentItem();
+    QVERIFY(scroll);
+    const auto rowInView = [&] {
+        return scroll->contains(vehicleMetrics->mapToItem(scroll, vehicleMetrics->boundingRect().center()));
+    };
+    const auto swipeStart = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.8}).toPoint();
+    const auto swipeEnd = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.2}).toPoint();
+    for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
+        QTest::touchEvent(window, touch).press(0, swipeStart, window);
+        for (int step = 1; step <= 6; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, swipeStart + (swipeEnd - swipeStart) * step / 6, window);
+        }
+        QTest::touchEvent(window, touch).release(0, swipeEnd, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+    }
+    QVERIFY(rowInView());
+    tap(vehicleMetrics);
+    waitForLayers(window);
+    auto *page = item("obd2AdapterPage");
+    QVERIFY(page);
+    auto *voltage = item("obd2Metric-adapterBatteryVoltage");
+    auto *ecuVoltage = item("obd2Metric-batteryVoltage");
+    QVERIFY(voltage && ecuVoltage);
+    QVERIFY(!voltage->isVisible());
+
+    connect(&adapter.m_session, &Obd2Session::initialized, &adapter,
+            [&adapter] { adapter.setState(Obd2Adapter::Connected); });
+    adapter.m_session.start(transport);
+    transport.respond("ELM327\r>");
+    for (int i = 0; i < 5; ++i)
+        transport.respond("OK\r>");
+    QTRY_VERIFY(voltage->isVisible());
+    QCOMPARE(voltage->property("text").toString(), QStringLiteral("Adapter battery voltage: —"));
+    const auto pollUntilVoltage = [&] {
+        for (int i = 0; i < 48 && transport.requests.constLast() != "ATRV\r"; ++i) {
+            transport.respond(transport.requests.constLast() == "0142\r" ? "41423039\r>" : "?\r>");
+            QVERIFY(adapter.m_session.m_poll.isActive());
+            adapter.m_session.m_poll.stop();
+            adapter.m_session.sendCommand();
+        }
+        QCOMPARE(transport.requests.constLast(), "ATRV\r");
+    };
+    pollUntilVoltage();
+    QVERIFY(!adapter.metrics().contains(QStringLiteral("adapterBatteryVoltage")));
+    transport.respond("ATRV\r12.6V\r>");
+    QCOMPARE(adapter.metrics().value(QStringLiteral("adapterBatteryVoltage")).toDouble(), 12.6);
+    QCOMPARE(adapter.metrics().value(QStringLiteral("batteryVoltage")).toDouble(), 12.345);
+    QTRY_COMPARE(voltage->property("text").toString(), QStringLiteral("Adapter battery voltage: 12.6 V"));
+    QTRY_COMPARE(ecuVoltage->property("text").toString(), QStringLiteral("Battery voltage: 12.3 V"));
+    saveScreenshot(window, QStringLiteral("phone-obd2-adapter-voltage.png"));
+
+    QTRY_COMPARE(transport.requests.constLast(), "010D\r");
+    pollUntilVoltage();
+    transport.respond("ATRV\rNO DATA\r>");
+    QVERIFY(!adapter.metrics().contains(QStringLiteral("adapterBatteryVoltage")));
+    QCOMPARE(adapter.metrics().value(QStringLiteral("batteryVoltage")).toDouble(), 12.345);
+    QTRY_COMPARE(voltage->property("text").toString(), QStringLiteral("Adapter battery voltage: —"));
+    QCOMPARE(ecuVoltage->property("text").toString(), QStringLiteral("Battery voltage: 12.3 V"));
 }
 
 void MapViewTest::pollsObd2Adapter()

@@ -2,6 +2,7 @@
 
 #include <QIODevice>
 #include <QDateTime>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <array>
@@ -11,9 +12,9 @@ const std::array<QByteArray, 6> initCommands = {"ATZ", "ATE0", "ATL0", "ATSP0", 
 
 QByteArray commandFor(Obd2Session::Reading reading)
 {
-    static const std::array<QByteArray, 13> commands = {
+    static const std::array<QByteArray, 14> commands = {
         "010D", "010C", "0105", "010F", "0146", "015C", "010A",
-        "012F", "0104", "0111", "0142", "011F", "015E"
+        "012F", "0104", "0111", "0142", "011F", "015E", "ATRV"
     };
     const int index = static_cast<int>(reading);
     return index >= 0 && index < int(commands.size()) ? commands[index] : QByteArray{};
@@ -62,6 +63,17 @@ std::optional<double> Obd2Session::decodeMetric(Reading reading, QByteArray resp
 {
     const QByteArray command = commandFor(reading);
     if (command.isEmpty()) return {};
+    if (reading == Reading::AdapterBatteryVoltage) {
+        static const QRegularExpression voltage(
+            QStringLiteral(R"(\A[ \t\r\n]*(?:AT[ \t]*RV[ \t\r\n]*)?([0-9]+(?:\.[0-9]+)?)[ \t]*V[ \t\r\n]*>?[ \t\r\n]*\z)"),
+            QRegularExpression::CaseInsensitiveOption);
+        const auto match = voltage.match(QString::fromLatin1(response));
+        if (!match.hasMatch())
+            return {};
+        bool ok = false;
+        const double value = match.captured(1).toDouble(&ok);
+        return ok ? std::optional<double>(value) : std::nullopt;
+    }
     const QByteArray prefix = QByteArrayLiteral("41") + command.mid(2);
     response.replace('\r', '\n');
     for (QByteArray line : response.toUpper().split('\n')) {

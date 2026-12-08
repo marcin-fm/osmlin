@@ -382,6 +382,7 @@ private slots:
     void runningSensorMeasurements();
     void receivesAntHeartRateFrames();
     void decodesObd2Readings();
+    void pollsObd2AdapterVoltage();
     void pollsObd2Adapter();
     void handlesObd2ConnectionFailures();
     void restoresObd2ConnectionTransport();
