@@ -383,9 +383,33 @@ std::optional<QPointF> parseOpenStreetMapLink(const QString &text)
     const QUrl url(text, QUrl::StrictMode);
     const auto host = url.host().toLower();
     if (!url.isValid() || (url.scheme() != u"http" && url.scheme() != u"https")
-        || (host != u"openstreetmap.org" && host != u"www.openstreetmap.org")
+        || (host != u"osm.org" && host != u"openstreetmap.org" && host != u"www.openstreetmap.org")
         || !url.userInfo().isEmpty())
         return {};
+    if (url.path().startsWith(QStringLiteral("/go/"))) {
+        // MapUtils.decodeShortLinkString interleaves longitude and latitude bits.
+        // The dash suffix adjusts zoom only; it does not change the coordinates.
+        static const QRegularExpression codePattern(QStringLiteral(R"(\A/go/([A-Za-z0-9_@~]{1,10})-{0,2}/?\z)"));
+        const auto match = codePattern.match(url.path());
+        if (!match.hasMatch())
+            return {};
+        const auto code = match.capturedView(1);
+        constexpr QLatin1StringView alphabet("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_~");
+        quint64 longitude = 0;
+        quint64 latitude = 0;
+        for (const auto character : code) {
+            const auto digit = alphabet.indexOf(character == u'@' ? u'~' : character);
+            longitude <<= 3;
+            latitude <<= 3;
+            for (int bit = 2; bit >= 0; --bit) {
+                longitude |= quint64((digit >> (2 * bit + 1)) & 1) << bit;
+                latitude |= quint64((digit >> (2 * bit)) & 1) << bit;
+            }
+        }
+        const auto scale = std::ldexp(1.0, -3 * int(code.size()));
+        return QPointF(double(longitude) * 360.0 * scale - 180.0,
+                       double(latitude) * 180.0 * scale - 90.0);
+    }
     const QUrlQuery query(url);
     const auto markerLatitudes = query.allQueryItemValues(QStringLiteral("mlat"), QUrl::FullyDecoded);
     const auto markerLongitudes = query.allQueryItemValues(QStringLiteral("mlon"), QUrl::FullyDecoded);

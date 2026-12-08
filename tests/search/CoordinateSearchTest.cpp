@@ -35,6 +35,24 @@ void CoordinateSearchTest::searchesCoordinates_data()
     QTest::newRow("partial") << QStringLiteral("56.95") << QPointF() << false;
     QTest::newRow("address") << QStringLiteral("A-13") << QPointF() << false;
     QTest::newRow("invalid-plus-code") << QStringLiteral("QFVC9G8F+6XQ") << QPointF() << false;
+    QTest::newRow("osm-alias") << QStringLiteral("https://osm.org/#map=16/56.95/24.1") << QPointF(24.1, 56.95) << true;
+    QTest::newRow("osm-pasted-marker") << QStringLiteral("Place\nhttps://osm.org/?mlat=56.96&mlon=24.2")
+                                      << QPointF(24.2, 56.96) << true;
+    QTest::newRow("osm-shortlink") << QStringLiteral("https://osm.org/go/0EEQsyfu?m")
+                                  << QPointF(0.07344961166381836, 51.518261432647705) << true;
+    QTest::newRow("osm-pasted-shortlink") << QStringLiteral("Place\nhttps://openstreetmap.org/go/TelHTB--?m")
+                                         << QPointF(-115.213623046875, 40.58967590332031) << true;
+    // Both spellings decode to the same point; Android compares it to the original marker approximately.
+    const QPointF decodedShortlink(-106.62102732807398, 34.99390108510852);
+    QTest::newRow("osm-modern-shortlink") << QStringLiteral("https://osm.org/go/TyFYuF6P~~-?m") << decodedShortlink << true;
+    QTest::newRow("osm-legacy-shortlink") << QStringLiteral("https://osm.org/go/TyFYuF6P@@--?m=") << decodedShortlink << true;
+    QTest::newRow("osm-false-host") << QStringLiteral("https://osm.org.evil.example/go/0EEQsyfu") << QPointF() << false;
+    QTest::newRow("osm-user-info") << QStringLiteral("https://example.org@osm.org/go/0EEQsyfu") << QPointF() << false;
+    QTest::newRow("osm-empty-shortlink") << QStringLiteral("https://osm.org/go/") << QPointF() << false;
+    QTest::newRow("osm-invalid-shortlink") << QStringLiteral("https://osm.org/go/abc!def") << QPointF() << false;
+    QTest::newRow("osm-excess-dashes") << QStringLiteral("https://osm.org/go/abc---") << QPointF() << false;
+    QTest::newRow("osm-extra-path") << QStringLiteral("https://osm.org/go/abc/extra") << QPointF() << false;
+    QTest::newRow("osm-excess-symbols") << QStringLiteral("https://osm.org/go/abcdefghijk") << QPointF() << false;
 }
 
 void CoordinateSearchTest::searchesCoordinates()
