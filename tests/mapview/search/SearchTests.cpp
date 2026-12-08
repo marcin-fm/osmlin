@@ -34,6 +34,7 @@
 #include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <algorithm>
+#include <limits>
 #include <zlib.h>
 
 using namespace MapViewTestSupport;
@@ -144,6 +145,28 @@ void MapViewTest::searchesOfflineMapsOnPhone()
 
 void MapViewTest::searchesNamedPointsOfInterest()
 {
+    MapSearch::Result two{QStringLiteral("#2"), {}, {}, 100, true};
+    MapSearch::Result ten{QStringLiteral("#10"), {}, {}, 100, true};
+    QVERIFY(two.comesBefore(ten));
+    QVERIFY(!ten.comesBefore(two));
+    ten.distance = 99;
+    QVERIFY(ten.comesBefore(two));
+    ten.distance = 100;
+    ten.matchedWords = 1;
+    QVERIFY(ten.comesBefore(two));
+    ten.matchedWords = 0;
+    two.title = QStringLiteral("A2");
+    QVERIFY(two.comesBefore(ten));
+    two.title = QStringLiteral("#2147483648");
+    QVERIFY(two.comesBefore(ten));
+
+    MapSearch::Result unknown{QStringLiteral("#3"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
+    MapSearch::Result otherUnknown{QStringLiteral("#4"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
+    QVERIFY(ten.comesBefore(unknown));
+    QVERIFY(!unknown.comesBefore(ten));
+    QVERIFY(unknown.comesBefore(otherUnknown));
+    QVERIFY(!unknown.comesBefore(unknown));
+
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("en_US"))), QStringLiteral("Tourist attraction"));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("fr_CA"))), QStringLiteral("Attraction touristique"));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("pl_PL"))), QStringLiteral("Tourist attraction"));

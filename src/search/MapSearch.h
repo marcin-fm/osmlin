@@ -91,6 +91,7 @@ public:
         QString alternateName;
         qint64 poiRawId = -1;
 
+        bool comesBefore(const Result &other) const;
         bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name) const
         {
             return source == otherSource && location == point

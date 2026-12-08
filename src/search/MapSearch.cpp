@@ -549,17 +549,18 @@ std::optional<QPointF> parseLocation(QString query)
     return QPointF(longitude, latitude);
 }
 
-bool comesBefore(const MapSearch::Result &left, const MapSearch::Result &right)
+qint64 firstIntegerNumber(const QString &name)
 {
-    if (left.matchedWords != right.matchedWords)
-        return left.matchedWords > right.matchedWords;
-    if (left.addressMatch != right.addressMatch)
-        return left.addressMatch > right.addressMatch;
-    if (left.prefix != right.prefix)
-        return left.prefix;
-    if (left.distance != right.distance)
-        return left.distance < right.distance;
-    return left.title.localeAwareCompare(right.title) < 0;
+    constexpr quint32 maxPositive = std::numeric_limits<qint32>::max();
+    quint32 value = 0;
+    // Match Android's ASCII digit parsing and Java's 32-bit integer wrap.
+    for (const auto ch : name) {
+        if (ch >= QLatin1Char('0') && ch <= QLatin1Char('9'))
+            value = value * 10u + quint32(ch.unicode() - '0');
+        else if (ch.isLetter() || (value != 0 && value <= maxPositive))
+            break;
+    }
+    return value <= maxPositive ? qint64(value) : qint64(value) - (qint64(1) << 32);
 }
 
 QString regionFor(const OsmAnd::Address &address, const QList<std::shared_ptr<const OsmAnd::ObfFile>> &files)
@@ -731,7 +732,7 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
     collator.setNumericMode(true);
     const bool sortByName = addressScope || addressMode == MapSearch::City || addressMode == MapSearch::Postcode;
     const auto compare = [&](const auto &left, const auto &right) {
-        return sortByName ? collator.compare(left.title, right.title) < 0 : comesBefore(left, right);
+        return sortByName ? collator.compare(left.title, right.title) < 0 : left.comesBefore(right);
     };
     const auto add = [&](QString title, QString detail, const OsmAnd::PointI &coordinate,
                           std::shared_ptr<const OsmAnd::Address> address = nullptr, bool wikipedia = false,
@@ -1016,6 +1017,25 @@ QList<RouteProximity::Match> MapSearch::PoiQuery::alongRoute(const QList<QPointF
     }, controller);
     return controller->isAborted() ? QList<RouteProximity::Match>{}
                                    : RouteProximity::find(route, places, radius);
+}
+
+bool MapSearch::Result::comesBefore(const Result &other) const
+{
+    if (matchedWords != other.matchedWords)
+        return matchedWords > other.matchedWords;
+    if (addressMatch != other.addressMatch)
+        return addressMatch > other.addressMatch;
+    if (prefix != other.prefix)
+        return prefix;
+    const auto leftDistance = std::isnan(distance) ? std::numeric_limits<double>::infinity() : distance;
+    const auto rightDistance = std::isnan(other.distance) ? std::numeric_limits<double>::infinity() : other.distance;
+    if (leftDistance != rightDistance)
+        return leftDistance < rightDistance;
+    const auto number = firstIntegerNumber(title);
+    const auto otherNumber = firstIntegerNumber(other.title);
+    if (number != otherNumber)
+        return number < otherNumber;
+    return title.localeAwareCompare(other.title) < 0;
 }
 
 QString MapSearch::historyPoiCategory(const QString &categoryKey, const QString &subtypeKey) const
