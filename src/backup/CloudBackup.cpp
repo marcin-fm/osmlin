@@ -154,6 +154,7 @@ QString CloudBackup::syncKey() const
 
 bool CloudBackup::autoSync() const { return m_settings.value(syncKey() + "/enabled", false).toBool(); }
 qint64 CloudBackup::lastSyncTime() const { return m_settings.value(syncKey() + "/lastSuccess", 0).toLongLong(); }
+qint64 CloudBackup::lastManualRestoreTime() const { return m_settings.value(syncKey() + "/lastManualRestore", 0).toLongLong(); }
 
 bool CloudBackup::syncCategoryEnabled(const QString &type) const
 {
@@ -969,6 +970,14 @@ void CloudBackup::completeUpload(Operation operation, int code, int status, cons
     listFiles(ListAfterChange);
 }
 
+void CloudBackup::recordManualRestore()
+{
+    m_settings.setValue(syncKey() + "/lastManualRestore", QDateTime::currentMSecsSinceEpoch());
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError)
+        m_error = tr("The restore succeeded, but its completion time could not be saved.");
+}
+
 void CloudBackup::completeDownload(const QByteArray &body, const QByteArray &info, bool expectedInfo)
 {
     const auto row = std::exchange(m_restoring, {});
@@ -986,9 +995,11 @@ void CloudBackup::completeDownload(const QByteArray &body, const QByteArray &inf
             m_error = tr("The cloud download is not complete compressed history.");
         else if (!m_backup->importCloudHistory(data, navigation))
             m_error = m_backup->error();
-        else
+        else {
             m_result = navigation ? tr("Merged navigation history from OsmAnd Cloud.")
                                   : tr("Merged search history from OsmAnd Cloud.");
+            recordManualRestore();
+        }
         emit changed();
         return;
     }
@@ -1004,6 +1015,8 @@ void CloudBackup::completeDownload(const QByteArray &body, const QByteArray &inf
             : tr("Restored a local copy from OsmAnd Cloud.");
         if (!timeSaved)
             m_result += tr(" The original modification time could not be preserved.");
+        if (timeSaved && (!expectedInfo || (appearance && appearanceSaved)))
+            recordManualRestore();
     }
     emit changed();
 }

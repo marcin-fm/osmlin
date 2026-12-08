@@ -30,6 +30,7 @@ class CloudBackup : public QObject
     Q_PROPERTY(QVariantList localItems READ localItems NOTIFY localItemsChanged FINAL)
     Q_PROPERTY(bool autoSync READ autoSync WRITE setAutoSync NOTIFY changed FINAL)
     Q_PROPERTY(qint64 lastSyncTime READ lastSyncTime NOTIFY changed FINAL)
+    Q_PROPERTY(qint64 lastManualRestoreTime READ lastManualRestoreTime NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap conflict READ conflict NOTIFY changed FINAL)
 
 public:
@@ -57,6 +58,7 @@ public:
     bool autoSync() const;
     void setAutoSync(bool enabled);
     qint64 lastSyncTime() const;
+    qint64 lastManualRestoreTime() const;
     QVariantMap conflict() const { return m_conflict; }
     Q_INVOKABLE bool syncCategoryEnabled(const QString &type) const;
     Q_INVOKABLE void setSyncCategoryEnabled(const QString &type, bool enabled);
@@ -100,6 +102,7 @@ private:
     void sendUpload(Operation operation, const QString &name, const QByteArray &gzip);
     void completeUpload(Operation operation, int code, int status, const QJsonObject &body);
     void completeDownload(const QByteArray &body, const QByteArray &info = {}, bool expectedInfo = false);
+    void recordManualRestore();
     qint64 latestAppearanceVersion(const QVariantMap &track) const;
     QVariantMap knownVersion(const QVariantMap &version) const;
     void complete(Operation operation, int status, const QJsonObject &body);

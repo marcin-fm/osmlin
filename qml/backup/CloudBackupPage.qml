@@ -385,6 +385,15 @@ Kirigami.ScrollablePage {
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
             }
+            QQC.Label {
+                objectName: "cloudLastManualRestoreTime"
+                Layout.fillWidth: true
+                visible: page.backup.lastManualRestoreTime > 0
+                text: qsTr("Last completed manual item restore: %1")
+                    .arg(Qt.formatDateTime(new Date(page.backup.lastManualRestoreTime), Locale.ShortFormat))
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
             QQC.Switch {
                 objectName: "cloudAutoSync"
                 text: qsTr("Automatically back up selected categories")
