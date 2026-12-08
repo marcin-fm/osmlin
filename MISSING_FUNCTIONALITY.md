@@ -325,6 +325,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Support remote deletion, trash, historical versions and local/remote conflict resolution.
     - [x] Review local and remote changes by touch before resolving a conflict.
     - [x] Delete a selected remote version and move a current cloud file to or restore it from trash.
+    - [x] Show the server deletion time in the trash list, using relative time for recent deletions.
     - [ ] Allow choosing the cloud version for GPX and search-history conflicts, not only favorites.
     - [ ] Recover from interrupted deletion using a persistent quarantine.
   - [ ] Handle account entitlement and service limitations through a suitable Linux flow.

@@ -643,6 +643,38 @@ bool CloudBackup::canMoveToTrash(const QVariantMap &version) const
     return true;
 }
 
+QString CloudBackup::trashDeletionAge(qint64 deletedAt, qint64 now)
+{
+    if (deletedAt <= 0)
+        return {};
+
+    constexpr auto secondsPerHour = 3600;
+    constexpr auto secondsPerDay = 24 * secondsPerHour;
+    const auto seconds = now > deletedAt ? (now - deletedAt) / 1000 : 0;
+    const auto date = QDateTime::fromMSecsSinceEpoch(deletedAt);
+    const QLocale locale;
+    if (seconds > 2 * secondsPerDay)
+        return locale.toString(date, QStringLiteral("MMM d, HH:mm"));
+    if (seconds > secondsPerDay)
+        return tr("Yesterday, %1").arg(locale.toString(date.time(), QStringLiteral("HH:mm")));
+
+    const auto hours = seconds / secondsPerHour;
+    const auto minutes = (seconds / 60) % 60;
+    if (hours > 0 && minutes > 0)
+        return tr("%1 hr %2 min ago").arg(locale.toString(hours), locale.toString(minutes));
+    if (hours > 0)
+        return tr("%1 hr ago").arg(locale.toString(hours));
+    if (minutes > 0)
+        return tr("%1 min ago").arg(locale.toString(minutes));
+    return tr("<%1 min ago").arg(locale.toString(1));
+}
+
+QString CloudBackup::trashDeletionDescription(qint64 deletedAt) const
+{
+    const auto age = trashDeletionAge(deletedAt, QDateTime::currentMSecsSinceEpoch());
+    return age.isEmpty() ? QString() : tr("Deleted: %1").arg(age);
+}
+
 void CloudBackup::moveToTrash(const QVariantMap &version)
 {
     if (busy() || !canMoveToTrash(version))

@@ -775,6 +775,18 @@ void MapViewTest::reconcilesUncertainCloudDeletion()
 
 void MapViewTest::opensCloudInventoryWithTouch()
 {
+    const qint64 now = 1785339599990LL;
+    constexpr qint64 day = 24 * 3600 * 1000;
+    QVERIFY(CloudBackup::trashDeletionAge(0, now).isEmpty());
+    QCOMPARE(CloudBackup::trashDeletionAge(now + 1000, now), QStringLiteral("<1 min ago"));
+    QCOMPARE(CloudBackup::trashDeletionAge(now - 61000, now), QStringLiteral("1 min ago"));
+    QCOMPARE(CloudBackup::trashDeletionAge(now - 3661000, now), QStringLiteral("1 hr 1 min ago"));
+    QCOMPARE(CloudBackup::trashDeletionAge(now - day, now), QStringLiteral("24 hr ago"));
+    QVERIFY(CloudBackup::trashDeletionAge(now - 2 * day, now).startsWith(QStringLiteral("Yesterday, ")));
+    const auto oldDeletion = now - 2 * day - 1000;
+    QCOMPARE(CloudBackup::trashDeletionAge(oldDeletion, now),
+             QLocale().toString(QDateTime::fromMSecsSinceEpoch(oldDeletion), QStringLiteral("MMM d, HH:mm")));
+
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -892,6 +904,8 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(retention->isVisible());
     QVERIFY(retention->property("text").toString().contains(QStringLiteral("30 days")));
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("favorites.gpx"));
+    QTRY_COMPARE(item("cloudFileSummary")->property("text").toString(),
+                 QStringLiteral("FAVOURITES · %1").arg(backup.trashDeletionDescription(1785339599995LL)));
     QVERIFY(item("cloudFileSourceModified") && !item("cloudFileSourceModified")->isVisible());
     const auto monthText = [](qint64 timestamp) {
         return QLocale().toString(QDateTime::fromMSecsSinceEpoch(timestamp).date(), QStringLiteral("MMMM yyyy"));
@@ -914,7 +928,10 @@ void MapViewTest::opensCloudInventoryWithTouch()
     auto *emptyInventory = item("cloudInventoryEmpty");
     QVERIFY(emptyInventory && !emptyInventory->isVisible());
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Newer.gpx"));
+    QTRY_COMPARE(item("cloudFileSummary")->property("text").toString(),
+                 QStringLiteral("GPX · %1").arg(backup.trashDeletionDescription(1785339599990LL)));
     QTRY_COMPARE(visibleMonths(), expectedMonths);
+    saveScreenshot(window, QStringLiteral("phone-cloud-trash-deletion-age.png"));
     auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
     QVERIFY(scroll);
     if (!qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH")) {

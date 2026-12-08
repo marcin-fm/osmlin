@@ -642,15 +642,22 @@ Kirigami.ScrollablePage {
                         wrapMode: Text.Wrap
                     }
                     QQC.Label {
+                        objectName: "cloudFileSummary"
                         Layout.fillWidth: true
-                        text: qsTr("%1 · %2 · %3 · %4")
-                            .arg(entry.modelData.type)
-                            .arg(Qt.formatDateTime(new Date(entry.modelData.updated), Locale.ShortFormat))
-                            .arg(entry.modelData.deleted ? qsTr("Deleted")
-                                 : entry.modelData.metadata ? qsTr("Metadata")
-                                 : UnitFormatter.dataSize(entry.modelData.size))
-                            .arg(entry.modelData.current ? (entry.modelData.deleted ? qsTr("In trash") : qsTr("Current"))
-                                                       : qsTr("Historical version"))
+                        text: {
+                            if (versionFilter.currentIndex === 3) {
+                                const deletion = page.backup.trashDeletionDescription(entry.modelData.updated)
+                                return qsTr("%1 · %2").arg(entry.modelData.type).arg(deletion || qsTr("Deleted"))
+                            }
+                            return qsTr("%1 · %2 · %3 · %4")
+                                .arg(entry.modelData.type)
+                                .arg(Qt.formatDateTime(new Date(entry.modelData.updated), Locale.ShortFormat))
+                                .arg(entry.modelData.deleted ? qsTr("Deleted")
+                                     : entry.modelData.metadata ? qsTr("Metadata")
+                                     : UnitFormatter.dataSize(entry.modelData.size))
+                                .arg(entry.modelData.current ? (entry.modelData.deleted ? qsTr("In trash") : qsTr("Current"))
+                                                           : qsTr("Historical version"))
+                        }
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                     }
