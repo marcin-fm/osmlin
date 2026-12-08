@@ -2038,8 +2038,8 @@ Kirigami.ApplicationWindow {
     function applyApplicationProfile() {
         const id = root.profiles?.routingProfile
         map.routePlanner.autoFollowProfile = root.profiles?.active ?? ""
-        if (!map.routePlanner.guiding && !map.routePlanner.guidancePaused && typeof id === "string")
-            map.routePlanner.profile = id
+        if (!map.routePlanner.guiding && !map.routePlanner.guidancePaused && root.profiles?.active !== "default")
+            map.routePlanner.selectedApplicationProfile = root.profiles?.active ?? ""
     }
 
     Connections {

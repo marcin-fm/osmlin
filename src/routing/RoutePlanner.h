@@ -33,6 +33,8 @@ class RoutePlanner : public QObject
                NOTIFY applicationProfilesChanged FINAL)
     Q_PROPERTY(State state READ state NOTIFY stateChanged FINAL)
     Q_PROPERTY(QString profile READ profile WRITE setProfile NOTIFY profileChanged FINAL)
+    Q_PROPERTY(QString selectedApplicationProfile READ selectedApplicationProfile WRITE setSelectedApplicationProfile NOTIFY selectedApplicationProfileChanged FINAL)
+    Q_PROPERTY(QVariantList routingApplicationProfiles READ applicationRoutingProfiles NOTIFY applicationProfilesChanged FINAL)
     Q_PROPERTY(QVariantList profiles READ profiles CONSTANT FINAL)
     Q_PROPERTY(bool usesOfflineRouter READ usesOfflineRouter NOTIFY profileChanged FINAL)
     Q_PROPERTY(bool fastProfile READ fastProfile NOTIFY profileChanged FINAL)
@@ -146,6 +148,8 @@ public:
     State state() const;
     QString profile() const;
     void setProfile(const QString &profile);
+    QString selectedApplicationProfile() const { return m_selectedApplicationProfile; }
+    void setSelectedApplicationProfile(const QString &id);
     QVariantList profiles() const { return RouteProvider::profiles(); }
     Q_INVOKABLE QVariantList applicationRoutingProfiles() const;
     bool usesOfflineRouter() const { return RouteProvider::usesOfflineRouter(m_profile); }
@@ -355,6 +359,7 @@ signals:
     void unitsChanged();
     void stateChanged();
     void profileChanged();
+    void selectedApplicationProfileChanged();
     void routingOptionsChanged();
     void avoidedRoadsChanged();
     void canAvoidRoadChanged();
@@ -402,6 +407,7 @@ signals:
     void trackReverseStrategyChanged();
 
 private:
+    void reconcileApplicationRoutingProfile(const QString &preferred = {});
     std::function<QString(const QString &)> m_maneuverRenderer;
     struct AvoidedRoadsPlan {
         QMap<QString, QList<RouteProvider::Road>> additions;
@@ -470,6 +476,7 @@ private:
     qsizetype m_requestedStopOffset = 0;
     State m_state = Idle;
     QString m_profile = QStringLiteral("car");
+    QString m_selectedApplicationProfile;
     RouteProvider::Route m_route;
     QList<RouteProvider::Route> m_routeChoices;
     int m_routeAlternativeIndex = 0;

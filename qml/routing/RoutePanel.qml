@@ -126,7 +126,7 @@ QQC.Pane {
                     objectName: "routeProfile-" + modelData.id
                     width: ListView.view.width
                     text: modelData.name
-                    highlighted: modelData.id === panel.planner.profile
+                    highlighted: modelData.id === panel.planner.selectedApplicationProfile
                     Accessible.name: modelData.name
                     Accessible.checkable: true
                     Accessible.checked: highlighted
@@ -134,10 +134,10 @@ QQC.Pane {
                 textRole: "name"
                 valueRole: "id"
                 model: panel.planner.followingTrack
-                    ? panel.planner.profiles.filter(profile => profile.id !== "public_transport")
-                    : panel.planner.profiles
-                currentValue: panel.planner.profile
-                onActivated: panel.planner.profile = currentValue
+                    ? panel.planner.routingApplicationProfiles.filter(profile => profile.routingProfile !== "public_transport")
+                    : panel.planner.routingApplicationProfiles
+                currentValue: panel.planner.selectedApplicationProfile
+                onActivated: panel.planner.selectedApplicationProfile = currentValue
             }
 
             Item { Layout.fillWidth: true }

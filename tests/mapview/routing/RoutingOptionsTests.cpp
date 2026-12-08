@@ -576,6 +576,7 @@ void MapViewTest::changesRoutingProfileWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     QVERIFY(profiles.setAvailable(QStringLiteral("truck"), true));
+    QVERIFY(profiles.setAvailable(QStringLiteral("motorcycle"), true));
     profiles.setActive(QStringLiteral("truck"));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
@@ -596,6 +597,48 @@ void MapViewTest::changesRoutingProfileWithTouch()
     const auto customCar2 = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Another car"));
     QVERIFY(!customCar2.isEmpty());
     QVERIFY(customCar != customCar2);
+    planner->setSettings(settings);
+    profiles.setActive(QStringLiteral("default"));
+    planner->setSelectedApplicationProfile(customCar);
+    QCOMPARE(planner->selectedApplicationProfile(), customCar);
+    QCOMPARE(planner->profile(), QStringLiteral("car"));
+    planner->setSelectedApplicationProfile(customCar2);
+    QCOMPARE(planner->selectedApplicationProfile(), customCar2);
+    QCOMPARE(profiles.active(), QStringLiteral("default"));
+    planner->setSelectedApplicationProfile(QStringLiteral("invalid-profile"));
+    QCOMPARE(planner->selectedApplicationProfile(), customCar2);
+    RoutePlanner restored;
+    restored.setSettings(settings);
+    restored.setApplicationProfiles(&profiles);
+    QCOMPARE(restored.selectedApplicationProfile(), customCar2);
+    QCOMPARE(restored.profile(), QStringLiteral("car"));
+    QSignalSpy selectionChanges(&restored, &RoutePlanner::selectedApplicationProfileChanged);
+    QVERIFY(profiles.setAvailable(customCar, false));
+    QCOMPARE(restored.selectedApplicationProfile(), customCar2);
+    QCOMPARE(selectionChanges.size(), 0);
+    QVERIFY(profiles.setAvailable(customCar, true));
+    QCOMPARE(selectionChanges.size(), 0);
+    profiles.setActive(QStringLiteral("truck"));
+    QVERIFY(profiles.setAvailable(customCar2, false));
+    QCOMPARE(restored.selectedApplicationProfile(), QStringLiteral("truck"));
+    QCOMPARE(restored.profile(), QStringLiteral("truck"));
+    QCOMPARE(selectionChanges.size(), 1);
+    QCOMPARE(settings.value(QStringLiteral("routing/selectedApplicationProfile")).toString(), QStringLiteral("truck"));
+    QVERIFY(profiles.setAvailable(customCar2, true));
+    settings.remove(QStringLiteral("routing/selectedApplicationProfile"));
+    RoutePlanner noSaved;
+    noSaved.setSettings(settings);
+    noSaved.setApplicationProfiles(&profiles);
+    QCOMPARE(noSaved.selectedApplicationProfile(), QStringLiteral("truck"));
+    profiles.setActive(QStringLiteral("default"));
+    settings.remove(QStringLiteral("routing/selectedApplicationProfile"));
+    RoutePlanner browseFallback;
+    browseFallback.setSettings(settings);
+    browseFallback.setApplicationProfiles(&profiles);
+    QVERIFY(!browseFallback.selectedApplicationProfile().isEmpty());
+    QCOMPARE(browseFallback.selectedApplicationProfile(),
+             browseFallback.applicationRoutingProfiles().first().toMap().value(QStringLiteral("id")).toString());
+    profiles.setActive(QStringLiteral("truck"));
     auto routingRows = planner->applicationRoutingProfiles();
     const auto findRoute = [](const QVariantList &rows, const QString &id) {
         for (const auto &value : rows) {

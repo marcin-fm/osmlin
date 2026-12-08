@@ -256,6 +256,18 @@ void RoutePlanner::setApplicationProfiles(ApplicationProfiles *profiles)
     m_applicationProfiles = profiles;
     if (profiles)
         connect(profiles, &ApplicationProfiles::unitsChanged, this, &RoutePlanner::refreshUnits);
+    if (profiles) {
+        connect(profiles, &ApplicationProfiles::availabilityChanged, this, [this] {
+            reconcileApplicationRoutingProfile(m_selectedApplicationProfile);
+            emit applicationProfilesChanged();
+        });
+        reconcileApplicationRoutingProfile(m_settings
+            ? m_settings->value(QStringLiteral("routing/selectedApplicationProfile")).toString()
+            : m_selectedApplicationProfile);
+    } else if (!m_selectedApplicationProfile.isEmpty()) {
+        m_selectedApplicationProfile.clear();
+        emit selectedApplicationProfileChanged();
+    }
     emit applicationProfilesChanged();
     refreshUnits();
 }
@@ -328,6 +340,59 @@ QVariantList RoutePlanner::applicationRoutingProfiles() const
                                   {QStringLiteral("routingProfile"), router}});
     }
     return result;
+}
+
+void RoutePlanner::reconcileApplicationRoutingProfile(const QString &preferred)
+{
+    const auto rows = applicationRoutingProfiles();
+    const auto usable = [this](const QVariantMap &row) {
+        return !(followingTrack() && row.value(QStringLiteral("routingProfile")).toString() == RouteProvider::transitProfile);
+    };
+    const auto select = [this, &rows, &usable](const QString &id) {
+        for (const auto &value : rows) {
+            const auto row = value.toMap();
+            if (row.value(QStringLiteral("id")).toString() == id && usable(row)) {
+                setSelectedApplicationProfile(id);
+                return true;
+            }
+        }
+        return false;
+    };
+    if (select(preferred))
+        return;
+    if (m_applicationProfiles && select(m_applicationProfiles->active()))
+        return;
+    for (const auto &value : rows) {
+        const auto row = value.toMap();
+        if (usable(row) && select(row.value(QStringLiteral("id")).toString()))
+            return;
+    }
+    if (!m_selectedApplicationProfile.isEmpty()) {
+        m_selectedApplicationProfile.clear();
+        if (m_settings)
+            m_settings->remove(QStringLiteral("routing/selectedApplicationProfile"));
+        emit selectedApplicationProfileChanged();
+    }
+}
+
+void RoutePlanner::setSelectedApplicationProfile(const QString &id)
+{
+    for (const auto &value : applicationRoutingProfiles()) {
+        const auto row = value.toMap();
+        if (row.value(QStringLiteral("id")).toString() != id)
+            continue;
+        const auto router = row.value(QStringLiteral("routingProfile")).toString();
+        if (followingTrack() && router == RouteProvider::transitProfile)
+            return;
+        const bool changed = m_selectedApplicationProfile != id;
+        m_selectedApplicationProfile = id;
+        if (m_settings)
+            m_settings->setValue(QStringLiteral("routing/selectedApplicationProfile"), id);
+        setProfile(router);
+        if (changed)
+            emit selectedApplicationProfileChanged();
+        return;
+    }
 }
 
 void RoutePlanner::setProfile(const QString &profile)
@@ -1661,6 +1726,8 @@ void RoutePlanner::setVoiceMuted(bool muted)
 void RoutePlanner::setSettings(QSettings &settings)
 {
     m_settings = &settings;
+    if (m_applicationProfiles)
+        reconcileApplicationRoutingProfile(settings.value(QStringLiteral("routing/selectedApplicationProfile")).toString());
     m_resumePending = settings.contains(QStringLiteral("navigation/activeRoute"));
     m_resumeBlocked = false;
     m_resumeRequested = false;
