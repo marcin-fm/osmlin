@@ -612,6 +612,12 @@ void MapViewTest::changesRoutingProfileWithTouch()
     restored.setApplicationProfiles(&profiles);
     QCOMPARE(restored.selectedApplicationProfile(), customCar2);
     QCOMPARE(restored.profile(), QStringLiteral("car"));
+    restored.setProfile(QStringLiteral("truck"));
+    QCOMPARE(restored.selectedApplicationProfile(), QStringLiteral("truck"));
+    QCOMPARE(settings.value(QStringLiteral("routing/selectedApplicationProfile")).toString(), QStringLiteral("truck"));
+    restored.setSelectedApplicationProfile(customCar2);
+    restored.setProfile(QStringLiteral("car"));
+    QCOMPARE(restored.selectedApplicationProfile(), customCar2);
     QSignalSpy selectionChanges(&restored, &RoutePlanner::selectedApplicationProfileChanged);
     QVERIFY(profiles.setAvailable(customCar, false));
     QCOMPARE(restored.selectedApplicationProfile(), customCar2);
@@ -638,6 +644,31 @@ void MapViewTest::changesRoutingProfileWithTouch()
     QVERIFY(!browseFallback.selectedApplicationProfile().isEmpty());
     QCOMPARE(browseFallback.selectedApplicationProfile(),
              browseFallback.applicationRoutingProfiles().first().toMap().value(QStringLiteral("id")).toString());
+    {
+        RoutePlanner trackPlanner;
+        trackPlanner.setSettings(settings);
+        trackPlanner.setApplicationProfiles(&profiles);
+        trackPlanner.setSelectedApplicationProfile(QStringLiteral("public_transport"));
+        // Use the actual transit router regardless of the application profile ID.
+        trackPlanner.setProfile(RouteProvider::transitProfile);
+        QCOMPARE(trackPlanner.profile(), RouteProvider::transitProfile);
+        auto document = std::make_shared<OsmAnd::GpxDocument>();
+        auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
+        auto segment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+        for (double longitude : {0.0, 0.01}) {
+            auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+            point->position = {0, longitude};
+            segment->points.append(point);
+        }
+        track->segments.append(segment);
+        document->tracks.append(track);
+        QVERIFY(trackPlanner.followTrack({document}, {}));
+        QCOMPARE(trackPlanner.profile(), QStringLiteral("pedestrian"));
+        QCOMPARE(trackPlanner.selectedApplicationProfile(), QStringLiteral("pedestrian"));
+        trackPlanner.setProfile(RouteProvider::transitProfile);
+        QCOMPARE(trackPlanner.profile(), QStringLiteral("pedestrian"));
+        QCOMPARE(trackPlanner.selectedApplicationProfile(), QStringLiteral("pedestrian"));
+    }
     profiles.setActive(QStringLiteral("truck"));
     auto routingRows = planner->applicationRoutingProfiles();
     const auto findRoute = [](const QVariantList &rows, const QString &id) {

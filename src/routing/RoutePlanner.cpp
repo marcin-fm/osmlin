@@ -397,8 +397,37 @@ void RoutePlanner::setSelectedApplicationProfile(const QString &id)
 
 void RoutePlanner::setProfile(const QString &profile)
 {
-    if (m_profile == profile || !RouteProvider::supportsProfile(profile)
+    if (!RouteProvider::supportsProfile(profile)
         || (followingTrack() && profile == RouteProvider::transitProfile))
+        return;
+    if (m_applicationProfiles) {
+        const auto rows = applicationRoutingProfiles();
+        QString matching;
+        const auto active = m_applicationProfiles->active();
+        for (const auto &value : rows) {
+            const auto row = value.toMap();
+            if (row.value(QStringLiteral("routingProfile")).toString() != profile)
+                continue;
+            const auto id = row.value(QStringLiteral("id")).toString();
+            if (id == m_selectedApplicationProfile) {
+                matching = id;
+                break;
+            }
+            if (matching.isEmpty() || id == active)
+                matching = id;
+        }
+        if (matching != m_selectedApplicationProfile) {
+            m_selectedApplicationProfile = matching;
+            if (m_settings) {
+                if (matching.isEmpty())
+                    m_settings->remove(QStringLiteral("routing/selectedApplicationProfile"));
+                else
+                    m_settings->setValue(QStringLiteral("routing/selectedApplicationProfile"), matching);
+            }
+            emit selectedApplicationProfileChanged();
+        }
+    }
+    if (m_profile == profile)
         return;
     m_discardRoadLookup = true;
     m_profile = profile;
