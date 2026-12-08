@@ -73,12 +73,16 @@ QString searchLanguage()
 
 using PoiCategories = QHash<QString, QStringList>;
 
+QString poiTitle(QString key);
+
 bool matchesPoi(const OsmAnd::Amenity &poi, bool checkName,
                 const QString &name,
                 const PoiConditions &conditions, const QDateTime &now)
 {
     const auto remaining = checkName ? poiRemainingName(name, poi.getDecodedValues()) : QString{};
-    const bool matchesName = remaining.isEmpty() || OsmPoiEdits::matchesName(poi, remaining);
+    const auto categories = poi.getDecodedCategories();
+    const auto typeName = categories.isEmpty() ? QString() : poiTitle(categories.first().subcategory);
+    const bool matchesName = remaining.isEmpty() || OsmPoiEdits::matchesName(poi, remaining, typeName);
     return matchesName && conditions.matches(poi, now);
 }
 struct PoiFilter {

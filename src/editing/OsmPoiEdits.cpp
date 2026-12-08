@@ -413,25 +413,28 @@ QUrl OsmPoiEdits::contactUrl(const QString &kind, const QString &value)
     return url;
 }
 
-bool OsmPoiEdits::matchesName(const OsmAnd::Amenity &poi, const QString &query)
+bool OsmPoiEdits::matchesName(const OsmAnd::Amenity &poi, const QString &query, const QString &typeName)
 {
     const OsmAnd::CollatorStringMatcher matcher(query, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
-    if (matcher.matches(poi.nativeName))
+    const auto matches = [&](const QString &value) {
+        return matcher.matches(value) || (!typeName.isEmpty() && matcher.matches(typeName + QLatin1Char(' ') + value));
+    };
+    if (matches(poi.nativeName))
         return true;
     for (const auto &name : poi.localizedNames)
-        if (matcher.matches(name))
+        if (matches(name))
             return true;
     const auto values = poi.getDecodedValuesHash();
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
         if (it.key() == QLatin1String("alt_name") || it.key().startsWith(QLatin1String("alt_name:"))) {
             const auto names = it.value().split(QLatin1Char(';'), Qt::SkipEmptyParts);
             for (const auto &name : names)
-                if (matcher.matches(name.trimmed()))
+                if (matches(name.trimmed()))
                     return true;
         }
         // PoiUIFilter matches every decoded additional-info value, not just
         // fields indexed for ordinary search.
-        if (matcher.matches(it.value()))
+        if (matches(it.value()))
             return true;
     }
     return false;

@@ -210,7 +210,7 @@ void MapViewTest::searchesNamedPointsOfInterest()
     QVERIFY(foundAlternate);
     QSettings filterSettings(directory.filePath(QStringLiteral("eiffel-filter.ini")), QSettings::IniFormat);
     multilingual.setSettings(filterSettings);
-    const auto filterId = multilingual.saveCustomFilter({}, QStringLiteral("Eiffel lookup"), QStringLiteral("Q243"),
+    const auto filterId = multilingual.saveCustomFilter({}, QStringLiteral("Eiffel lookup"), QStringLiteral("Attraction Q243"),
                                                         {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
     QVERIFY2(!filterId.isEmpty(), qPrintable(multilingual.filterError()));
     multilingual.setQuery({});
@@ -1321,6 +1321,8 @@ void MapViewTest::matchesCustomPoiConditions()
     QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Q243")));
     QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Operator")));
     QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Q244")));
+    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Attraction Q243"), QStringLiteral("Attraction")));
+    QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Attraction Q244"), QStringLiteral("Attraction")));
     const QDateTime midday(QDate(2026, 11, 30), QTime(12, 0), QTimeZone::UTC);
     const auto hours = QStringLiteral("opening_hours");
     QVERIFY(!details.contains(QStringLiteral("openingHours")));

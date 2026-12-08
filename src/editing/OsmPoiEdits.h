@@ -46,7 +46,7 @@ public:
     static QVariantMap describe(const OsmAnd::Amenity &poi);
     static QVariantMap details(const OsmAnd::Amenity &poi);
     static QUrl contactUrl(const QString &kind, const QString &value);
-    static bool matchesName(const OsmAnd::Amenity &poi, const QString &query);
+    static bool matchesName(const OsmAnd::Amenity &poi, const QString &query, const QString &typeName = {});
     Q_INVOKABLE QVariantMap draft(const QString &id) const;
     Q_INVOKABLE QVariantMap typeTags(const QString &type) const;
     Q_INVOKABLE bool save(const QVariantMap &source, const QVariantMap &tags);
