@@ -583,6 +583,7 @@ void MapViewTest::reconcilesUncertainCloudDeletion()
         {"200 OK", accepted}, {"200 OK", R"({"allFiles":[]})", true},
         {"200 OK", inventory}, {"400 Bad Request", rejected, true},
         {"200 OK", inventory}, {"200 OK", accepted, true},
+        {"200 OK", inventory}, {"200 OK", accepted}, {"200 OK", R"({"allFiles":[]})", true},
         {"200 OK", inventory}, {"200 OK", accepted}, {"200 OK", R"({"allFiles":[]})"}
     };
     CloudBackup cloud(settings, server.endpoint());
@@ -630,6 +631,18 @@ void MapViewTest::reconcilesUncertainCloudDeletion()
     cloud.deleteVersion(original);
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 14);
+    QVERIFY2(cloud.error().contains("refresh", Qt::CaseInsensitive), qPrintable(cloud.error()));
+    QVERIFY(cloud.result().isEmpty());
+    QVERIFY(cloud.files().isEmpty());
+    QCOMPARE(cloud.lastBackupTime(), 0LL);
+    cloud.deleteVersion(original);
+    QCOMPARE(server.requests.size(), 14);
+
+    cloud.refresh();
+    QTRY_COMPARE(cloud.files().size(), 1);
+    cloud.deleteVersion(original);
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 17);
     QVERIFY(cloud.error().isEmpty());
     QVERIFY(!cloud.result().isEmpty());
     QVERIFY(cloud.files().isEmpty());
