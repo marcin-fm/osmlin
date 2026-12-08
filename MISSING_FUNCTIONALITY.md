@@ -315,6 +315,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Expand cloud backup** — Android [backup](../OsmAnd/OsmAnd/src/net/osmand/plus/backup/); osmlin [CloudBackup](src/backup/CloudBackup.cpp), [CloudBackupPage](qml/backup/CloudBackupPage.qml).
   - [x] Upload and restore search history through the cloud backup protocol.
   - [x] Restore a selected historical GPX version.
+    - [x] Read cloud GPX downloads containing multiple gzip members within the restore size limit.
   - [ ] Add remaining cloud data types beyond GPX, favorites and search history, including profiles and settings.
   - [x] Complete automatic synchronization and per-category settings.
     - [x] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.

@@ -27,18 +27,24 @@ bool unpack(const QByteArray &gzip, QIODevice &output, qsizetype limit)
 
     std::array<char, 64 * 1024> buffer;
     int status;
+    qsizetype total = 0;
     do {
         stream.next_out = reinterpret_cast<Bytef *>(buffer.data());
         stream.avail_out = static_cast<uInt>(buffer.size());
         status = inflate(&stream, Z_NO_FLUSH);
-        const auto count = static_cast<qint64>(buffer.size() - stream.avail_out);
-        if (stream.total_out > static_cast<unsigned long>(limit) || output.write(buffer.data(), count) != count) {
+        const auto count = static_cast<qsizetype>(buffer.size() - stream.avail_out);
+        if (count > limit - total || output.write(buffer.data(), count) != count) {
             inflateEnd(&stream);
             return false;
         }
+        total += count;
+        if (status == Z_STREAM_END && stream.avail_in > 0) {
+            // Each member has its own checksum, but all share the caller's size limit.
+            status = inflateReset(&stream);
+        }
     } while (status == Z_OK);
 
-    const bool complete = status == Z_STREAM_END && stream.avail_in == 0 && stream.total_out > 0;
+    const bool complete = status == Z_STREAM_END && stream.avail_in == 0 && total > 0;
     inflateEnd(&stream);
     return complete;
 }

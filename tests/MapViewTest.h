@@ -169,6 +169,7 @@ private slots:
     void notifiesCloudHistoryChangesWithoutCountChange();
     void clearsCloudRetryConsentOnSignOut();
     void restoresCloudGpxVersions();
+    void decodesCloudGzipMembers();
     void restoresCloudGpxAppearance_data();
     void restoresCloudGpxAppearance();
     void uploadsCloudGpxAndFavoriteGroup();

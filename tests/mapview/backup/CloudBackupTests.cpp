@@ -1288,6 +1288,29 @@ void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
     QVERIFY(local.prepareCloudItem("NAVIGATION_HISTORY", "navigation_history.json").data.contains("Updated"));
 }
 
+void MapViewTest::decodesCloudGzipMembers()
+{
+    const QByteArray firstPlain(70 * 1024, 'a');
+    const QByteArray secondPlain(70 * 1024, 'b');
+    const auto first = CloudGpx::encodeGzip(firstPlain);
+    const auto second = CloudGpx::encodeGzip(secondPlain);
+    QVERIFY(!first.isEmpty());
+    QVERIFY(!second.isEmpty());
+    const auto members = first + second;
+    const auto plain = firstPlain + secondPlain;
+    const auto limit = plain.size();
+    QVERIFY(members.size() < firstPlain.size());
+    QCOMPARE(CloudGpx::decodeGzip(first, firstPlain.size()), firstPlain);
+    QCOMPARE(CloudGpx::decodeGzip(second, secondPlain.size()), secondPlain);
+    QCOMPARE(CloudGpx::decodeGzip(members, limit), plain);
+    QVERIFY(CloudGpx::decodeGzip(members, limit - 1).isEmpty());
+    QVERIFY(CloudGpx::decodeGzip(members.chopped(1), limit).isEmpty());
+    auto corrupt = second;
+    corrupt[corrupt.size() - 1] = char(corrupt.at(corrupt.size() - 1) ^ 1);
+    QVERIFY(CloudGpx::decodeGzip(first + corrupt, limit).isEmpty());
+    QVERIFY(CloudGpx::decodeGzip(members + "junk", limit).isEmpty());
+}
+
 void MapViewTest::restoresCloudGpxVersions()
 {
     using namespace MapDownloadFixtures;
@@ -1301,7 +1324,12 @@ void MapViewTest::restoresCloudGpxVersions()
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     PlaceBackup local(favorites, tracks);
-    const QByteArray track = archiveBytes({{"Lake.gpx", waypointGroupGpx}}, true);
+    const QByteArray trackXml(waypointGroupGpx);
+    const auto split = trackXml.size() / 2;
+    const auto firstTrackMember = CloudGpx::encodeGzip(trackXml.first(split));
+    const auto secondTrackMember = CloudGpx::encodeGzip(trackXml.sliced(split));
+    QVERIFY(!firstTrackMember.isEmpty() && !secondTrackMember.isEmpty());
+    const auto track = firstTrackMember + secondTrackMember;
     const QByteArray points = archiveBytes({{"favorites.gpx", R"(<gpx version="1.1" creator="test">
         <wpt lat="56.94" lon="24.11"><name>Cloud point</name><type>Cloud</type></wpt></gpx>)"}}, true);
     QVERIFY(!track.isEmpty() && !points.isEmpty());
