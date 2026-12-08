@@ -2971,8 +2971,8 @@ void MapViewTest::arrivalParkingTouch()
     auto *recalculate = sceneItem(window->contentItem(), QStringLiteral("recalculateAfterArrival"));
     QTRY_VERIFY(recalculate && recalculate->isVisible());
     tap(recalculate);
-    QTRY_VERIFY(planner->arrivalPending());
-    QVERIFY(!planner->arrivalError().isEmpty());
+    QTRY_VERIFY(!planner->arrivalError().isEmpty());
+    QVERIFY(planner->arrivalPending());
     auto *error = sceneItem(window->contentItem(), QStringLiteral("arrivalError"));
     QVERIFY(error && error->isVisible());
     const auto *accessibleError = QAccessible::queryAccessibleInterface(error);
