@@ -988,7 +988,7 @@ title: qsTr("Search offline maps")
                             const entry = modelData
                             page.accessHistoryEntry(entry.historyNavigation, entry.historyEntryToken)
                             page.placeChosen(entry.location, entry.title,
-                                             entry.detail, false, ({}), true, "", false, ({}))
+                                             entry.detail, false, entry.historyPoiDetails ?? ({}), true, "", false, ({}))
                         }
                     }
                 }
@@ -1135,8 +1135,9 @@ title: qsTr("Search offline maps")
                         const location = placeLocation
                         const title = placeTitle
                         const detail = placeDetail
+                        const poiDetails = model.historyPoiDetails ?? ({})
                         page.accessHistoryEntry(model.historyNavigation, model.historyEntryToken)
-                        page.placeChosen(location, title, detail, false, ({}), true, "", false, ({}))
+                        page.placeChosen(location, title, detail, false, poiDetails, true, "", false, ({}))
                     } else {
                         page.placeChosen(placeLocation, placeTitle, placeDetail,
                                          page.search.hasWikipedia(index), page.search.osmPoi(index), false,

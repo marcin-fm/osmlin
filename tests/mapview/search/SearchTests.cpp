@@ -1117,6 +1117,16 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
         }
     }
     QVERIFY2(hoursRow >= 0, "The Biergarten results should include a POI with opening hours");
+    QCOMPARE(search->historyPoiMetadata(hoursRow).value(QStringLiteral("openingHours")).toString(), schedule);
+    const QTemporaryDir historyDir;
+    QVERIFY(historyDir.isValid());
+    SearchHistory hoursHistory(historyDir.filePath(QStringLiteral("history.json")));
+    QVERIFY(hoursHistory.recordPoi(QStringLiteral("Hours POI"), {}, QPointF(13.0, 51.0),
+                                   search->historyPoiMetadata(hoursRow)));
+    SearchHistory reloadedHours(historyDir.filePath(QStringLiteral("history.json")));
+    QCOMPARE(reloadedHours.backupEntries().first().toObject().value(QStringLiteral("openingHours")).toString(), schedule);
+    QVERIFY(reloadedHours.recordPoi(QStringLiteral("Hours POI"), {}, QPointF(13.0, 51.0), {}));
+    QCOMPARE(reloadedHours.backupEntries().first().toObject().value(QStringLiteral("openingHours")).toString(), schedule);
     auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
     QVERIFY(results);
     QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, hoursRow), Q_ARG(int, 2)));
@@ -2307,6 +2317,30 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QCOMPARE(history.count(), 3);
     QVERIFY(history.clear());
     QVERIFY(navigation.clear());
+    const QJsonObject savedPoi{{"latitude", 51.0}, {"longitude", 13.0},
+        {"pointDescription", "poi#SavedCafe"}, {"objectType", "POI"},
+        {"poiSubtypeKey", "cafe"}, {"openingHours", "24/7"},
+        {"lastAccessedTime", qint64(1700000000002)}, {"source", "SEARCH"}};
+    QJsonObject stalePoi = savedPoi;
+    stalePoi.insert(QStringLiteral("pointDescription"), QStringLiteral("poi#StaleCafe"));
+    stalePoi.insert(QStringLiteral("osmId"), qint64(987654321));
+    QVERIFY(history.importBackup(QJsonArray{savedPoi, stalePoi}));
+    SearchHistory reloadedPois(directory.filePath(QStringLiteral("search-history.json")));
+    QCOMPARE(reloadedPois.count(), 2);
+    for (const auto &row : reloadedPois.filteredHistory(nullptr, {})) {
+        const auto details = row.toMap().value(QStringLiteral("historyPoiDetails")).toMap();
+        QCOMPARE(details.value(QStringLiteral("openingHours")).toString(), QStringLiteral("24/7"));
+        QVERIFY(!details.contains(QStringLiteral("id")));
+    }
+    waitForLayers(window);
+    openSearch();
+    tap(QStringLiteral("searchHistoryTab"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryEntry")));
+    tap(QStringLiteral("searchHistoryEntry"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("poiOpeningHours"))
+                && sceneItem(window->contentItem(), QStringLiteral("poiOpeningHours"))->isVisible());
+    QVERIFY(sceneItem(window->contentItem(), QStringLiteral("poiOpeningHours"))->property("text").toString().contains(QStringLiteral("24/7")));
+    QVERIFY(history.clear());
     waitForLayers(window);
     openSearch();
     map->search()->setQuery(QStringLiteral("56.95, 24.1"));

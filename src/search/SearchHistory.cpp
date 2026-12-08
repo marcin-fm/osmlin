@@ -1,4 +1,5 @@
 #include "SearchHistory.h"
+#include "PoiConditions.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -19,6 +20,19 @@
 #include <limits>
 
 namespace {
+
+QVariantMap historyPoiDetails(const QJsonObject &metadata)
+{
+    const auto hours = metadata.value(QStringLiteral("openingHours")).toString();
+    if (hours.isEmpty() || metadata.value(QStringLiteral("objectType")).toString() != QLatin1String("POI")
+        || metadata.value(QStringLiteral("poiSubtypeKey")).toString().isEmpty())
+        return {};
+    QVariantMap details{{QStringLiteral("openingHours"), hours}};
+    if (const auto open = PoiConditions::openingStatus(hours, QDateTime::currentDateTime()))
+        details.insert(QStringLiteral("openNow"), *open);
+    return details;
+}
+
 // Android HistoryEntry.DEF_INTERVALS_MIN and SearchHistoryHelper.HISTORY_LIMIT.
 constexpr std::array<int, 6> intervals{5, 60, 1440, 7200, 14400, 43200};
 constexpr int historyLimit = 1500;
@@ -298,6 +312,9 @@ bool SearchHistory::recordPoi(const QString &title, const QString &detail, const
     entry.backupMetadata.insert(QStringLiteral("poiSubtypeKey"), metadata.value(QStringLiteral("poiSubtypeKey")).toString());
     entry.backupMetadata.insert(QStringLiteral("alternateName"), metadata.value(QStringLiteral("alternateName")).toString());
     entry.backupMetadata.insert(QStringLiteral("address"), detail);
+    const auto openingHours = metadata.value(QStringLiteral("openingHours")).toString();
+    if (!openingHours.isEmpty())
+        entry.backupMetadata.insert(QStringLiteral("openingHours"), openingHours);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     entry.markAccessed(now);
     entries.prepend(std::move(entry));
@@ -389,6 +406,7 @@ QVariantList SearchHistory::filteredHistory(SearchHistory *navigation, const QSt
                                   {QStringLiteral("historyTrackFile"), trackFile(entry.backupMetadata)},
                                   {QStringLiteral("historyPoiCategoryKey"), entry.backupMetadata.value(QStringLiteral("poiCategoryKey")).toString()},
                                   {QStringLiteral("historyPoiSubtypeKey"), entry.backupMetadata.value(QStringLiteral("poiSubtypeKey")).toString()},
+                                  {QStringLiteral("historyPoiDetails"), historyPoiDetails(entry.backupMetadata)},
                                   {QStringLiteral("historyResolvedAddress"), resolvesAddress(entry.backupMetadata, entry.title, entry.location)},
                                   {QStringLiteral("historyPointType"), entry.backupMetadata.contains(QStringLiteral("pointDescription"))
                                        ? historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).type
@@ -461,6 +479,7 @@ QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchH
                                        {QStringLiteral("location"), entry.location},
                                        {QStringLiteral("historyNavigation"), match.navigation},
                                        {QStringLiteral("historyEntryToken"), entry.token},
+                                       {QStringLiteral("historyPoiDetails"), historyPoiDetails(entry.backupMetadata)},
                                        {QStringLiteral("requiresSource"), requiresSource(entry.backupMetadata)},
                                        {QStringLiteral("trackFile"), trackFile(entry.backupMetadata)}});
         }

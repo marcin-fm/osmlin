@@ -1105,7 +1105,8 @@ QVariantMap MapSearch::historyPoiMetadata(int row) const
     const auto &result = m_results.at(row);
     return {{QStringLiteral("poiCategoryKey"), result.poiCategoryKey},
             {QStringLiteral("poiSubtypeKey"), result.poiSubtypeKey},
-            {QStringLiteral("alternateName"), result.alternateName}};
+            {QStringLiteral("alternateName"), result.alternateName},
+            {QStringLiteral("openingHours"), result.osmPoi.value(QStringLiteral("openingHours"))}};
 }
 
 QString MapSearch::resultAddress(int row) const
