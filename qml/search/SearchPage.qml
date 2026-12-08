@@ -25,7 +25,7 @@ Kirigami.ScrollablePage {
         && !search.favoriteScope.length && !search.query.trim().length
     property int historyRevision: 0
     property string historyFilter: ""
-    property string historyCategory: ""
+    property var historySelectedCategories: []
     property int historySourceFilter: 0
     property int historySortMode: 0
     onHistorySortModeChanged: {
@@ -40,7 +40,7 @@ Kirigami.ScrollablePage {
         selectingHistory = false
         selectedHistoryRows = []
     }
-    onHistoryCategoryChanged: {
+    onHistorySelectedCategoriesChanged: {
         selectingHistory = false
         selectedHistoryRows = []
     }
@@ -92,18 +92,21 @@ Kirigami.ScrollablePage {
                            || historySourceFilter === 0 || row.historyNavigation === (historySourceFilter === 2))
     }
     readonly property var historyCategories: {
-        const counts = {}
+        const counts = new Map()
         for (const row of categoryHistory) {
             const name = historyCategoryName(row)
             if (name.length)
-                counts[name] = (counts[name] ?? 0) + 1
+                counts.set(name, (counts.get(name) ?? 0) + 1)
         }
-        if (historyCategory.length && counts[historyCategory] === undefined)
-            counts[historyCategory] = 0
-        return Object.keys(counts).sort((a, b) => counts[b] - counts[a])
+        return Array.from(counts.keys()).sort((a, b) => counts.get(b) - counts.get(a))
     }
-    readonly property var combinedHistory: historyCategory.length
-        ? categoryHistory.filter(row => historyCategoryName(row) === historyCategory) : categoryHistory
+    onHistoryCategoriesChanged: {
+        const remaining = historySelectedCategories.filter(name => historyCategories.includes(name))
+        if (remaining.length !== historySelectedCategories.length)
+            historySelectedCategories = remaining
+    }
+    readonly property var combinedHistory: historySelectedCategories.length
+        ? categoryHistory.filter(row => historySelectedCategories.includes(historyCategoryName(row))) : categoryHistory
     onCombinedHistoryChanged: {
         refreshCombinedHistory()
         if (selectingHistory) {
@@ -871,20 +874,27 @@ title: qsTr("Search offline maps")
             onActivated: index => page.historySortMode = index
             Accessible.name: qsTr("Sort history")
         }
-        QQC.ComboBox {
+        Flow {
             objectName: "searchHistoryCategory"
             visible: page.showingHistory && page.historyCategories.length > 0
-            model: [qsTr("All categories")].concat(page.historyCategories)
-            delegate: QQC.ItemDelegate {
-                required property int index
-                required property var modelData
-                objectName: "searchHistoryCategoryChoice-" + index
-                width: ListView.view.width
-                text: modelData
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            Repeater {
+                model: page.historyCategories
+                delegate: QQC.Button {
+                    required property int index
+                    required property string modelData
+                    objectName: "searchHistoryCategoryChoice-" + index
+                    text: modelData
+                    checkable: true
+                    checked: page.historySelectedCategories.includes(modelData)
+                    onToggled: {
+                        const selected = page.historySelectedCategories
+                        page.historySelectedCategories = checked
+                            ? selected.concat([modelData]) : selected.filter(name => name !== modelData)
+                    }
+                }
             }
-            currentIndex: Math.max(0, page.historyCategories.indexOf(page.historyCategory) + 1)
-            onActivated: index => page.historyCategory = index > 0 ? page.historyCategories[index - 1] : ""
-            Accessible.name: qsTr("History category")
         }
         QQC.Button {
             objectName: "openSearchHistorySettings"
