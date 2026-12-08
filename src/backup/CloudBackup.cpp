@@ -308,7 +308,8 @@ void CloudBackup::nextSyncItem()
             stopSync(tr("Cloud sync conflict for %1. Review the cloud versions before backing up.").arg(item.name));
             return;
         }
-        if (m_settings.value(key + "/pending", false).toBool()) {
+        const bool pending = m_settings.value(key + "/pending", false).toBool();
+        if (pending) {
             if (!m_retryPending && !resolving) {
                 stopSync(tr("A previous upload of %1 may have succeeded. Review the cloud file before retrying.").arg(item.name));
                 return;
@@ -321,7 +322,7 @@ void CloudBackup::nextSyncItem()
             stopSync(tr("Cloud appearance settings for %1 need manual review.").arg(item.name));
             return;
         }
-        if (!resolving && m_settings.value(key + "/hash").toByteArray() == hash)
+        if (!pending && !resolving && m_settings.value(key + "/hash").toByteArray() == hash)
             continue;
         const auto gzip = CloudGpx::encodeGzip(item.data);
         const auto info = CloudGpx::encodeGzip(item.info);

@@ -170,6 +170,7 @@ private slots:
     void togglesCloudNavigationCategoryWithTouch();
     void notifiesCloudHistoryChangesWithoutCountChange();
     void clearsCloudRetryConsentOnSignOut();
+    void retriesPendingCloudUploadMatchingBaseline();
     void restoresCloudGpxVersions();
     void decodesCloudGzipMembers();
     void restoresCloudGpxAppearance_data();

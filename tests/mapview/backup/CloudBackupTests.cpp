@@ -1510,6 +1510,63 @@ void MapViewTest::clearsCloudRetryConsentOnSignOut()
     QCOMPARE(server.requests.size(), 7); // No upload without fresh review.
 }
 
+void MapViewTest::retriesPendingCloudUploadMatchingBaseline()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    const QByteArray first = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
+    const QByteArray second = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"}, {"200 OK", first},
+        {"200 OK", first}, {"200 OK", first},
+        {"200 OK", R"({"status":"ok","updatetime":1235})"}, {"200 OK", second}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 5);
+
+    // Restore the journal state for an interrupted upload after the local
+    // contents have returned to the last successfully uploaded version.
+    const auto item = local.prepareCloudItem("FAVOURITES", "Trips");
+    const auto identity = QCryptographicHash::hash(
+        (item.type + QChar(0) + item.name).toUtf8(), QCryptographicHash::Sha256).toHex();
+    const auto keys = settings.allKeys().filter(QRegularExpression(
+        QStringLiteral("/items/%1/hash$").arg(QString::fromLatin1(identity))));
+    QCOMPARE(keys.size(), 1);
+    const auto key = keys.constFirst().chopped(5);
+    settings.setValue(key + "/pending", true);
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("previous upload"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 6);
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 9);
+    QCOMPARE(server.requests.at(7).path, QStringLiteral("/userdata/upload-file"));
+    QVERIFY(!settings.contains(key + "/pending"));
+    QCOMPARE(settings.value(key + "/remote").toLongLong(), qint64(1235));
+}
+
 void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
 {
     const QTemporaryDir directory;
