@@ -499,6 +499,13 @@ Kirigami.ScrollablePage {
                     return [qsTr("All categories")].concat(types.sort())
                 }
             }
+            QQC.Label {
+                objectName: "cloudTrashRetention"
+                Layout.fillWidth: true
+                visible: versionFilter.currentIndex === 3
+                text: qsTr("OsmAnd Cloud lets you restore files from Trash for 30 days after deletion.")
+                wrapMode: Text.Wrap
+            }
             Kirigami.PlaceholderMessage {
                 Layout.fillWidth: true
                 visible: !page.backup.busy && !page.backup.error.length && page.backup.files.length === 0

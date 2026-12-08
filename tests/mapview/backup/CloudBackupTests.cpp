@@ -733,14 +733,21 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(item("cloudCompressedSize")->property("text").toString().startsWith(QStringLiteral("Compressed size:")));
     QCOMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     auto *versionFilter = item("cloudVersionFilter");
-    QVERIFY(versionFilter);
-    tap("cloudVersionFilter");
-    auto *versionPopup = versionFilter->property("popup").value<QObject *>();
-    QVERIFY(versionPopup);
-    QTRY_VERIFY(versionPopup->property("opened").toBool());
-    QTest::keyClick(window, Qt::Key_End);
-    QTest::keyClick(window, Qt::Key_Return);
-    QTRY_COMPARE(versionFilter->property("currentIndex").toInt(), 3);
+    auto *retention = item("cloudTrashRetention");
+    QVERIFY(versionFilter && retention && !retention->isVisible());
+    const auto selectTrash = [&] {
+        revealControl(versionFilter);
+        tap("cloudVersionFilter");
+        auto *popup = versionFilter->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(versionFilter->property("currentIndex").toInt(), 3);
+    };
+    selectTrash();
+    QTRY_VERIFY(retention->isVisible());
+    QVERIFY(retention->property("text").toString().contains(QStringLiteral("30 days")));
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("favorites.gpx"));
     QVERIFY(item("cloudFileSourceModified") && !item("cloudFileSourceModified")->isVisible());
     const auto monthText = [](qint64 timestamp) {
@@ -784,6 +791,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
     }
     QVERIFY(categoryFilter->setProperty("currentIndex", 0));
     QVERIFY(versionFilter->setProperty("currentIndex", 0));
+    QTRY_VERIFY(!retention->isVisible());
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     QVERIFY(visibleMonths().isEmpty());
     tap("cloudAutoSync");
@@ -881,6 +889,12 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QCOMPARE(server.requests.at(10).path, QStringLiteral("/userdata/delete-file-version"));
     QCOMPARE(server.requests.at(10).fields.queryItemValue("updatetime"), QStringLiteral("1785339600000"));
     QVERIFY(backup.files().isEmpty());
+    selectTrash();
+    QTRY_VERIFY(retention->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-cloud-trash-empty.png"));
+    QVERIFY(versionFilter->setProperty("currentIndex", 0));
+    QTRY_VERIFY(!retention->isVisible());
+    revealControl(item("cloudSignOut"));
     tap("cloudSignOut");
     QTRY_VERIFY(item("cloudEmail")->isVisible());
     QCOMPARE(backup.state(), CloudBackup::SignedOut);
