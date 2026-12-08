@@ -738,6 +738,33 @@ void MapViewTest::roundTripsBackupNavigationHistory()
     navigationSource.insert("source", "navigation");
     QVERIFY(!fallbackSource.importBackup(QJsonArray{navigationSource}));
     QCOMPARE(fallbackSource.count(), 1);
+    SearchHistory unnamed(directory.filePath("unnamed/navigation.json"), nullptr, nullptr,
+                          SearchHistory::Source::Navigation);
+    auto first = androidEntry;
+    first.insert("pointDescription", "location#");
+    first.remove("displayName");
+    auto second = first;
+    second.insert("latitude", 7.0);
+    auto typed = first;
+    typed.insert("pointDescription", "poi.Historic landmark##icon");
+    QVERIFY(unnamed.importBackup(QJsonArray{first, second, typed}));
+    QCOMPARE(unnamed.count(), 3);
+    QCOMPARE(unnamed.matching("5.00000, 6.00000").size(), 1);
+    QCOMPARE(unnamed.matching("Historic landmark").size(), 1);
+    QVERIFY(unnamed.importBackup(QJsonArray{first, typed}));
+    QCOMPARE(unnamed.count(), 3);
+    SearchHistory reloadedUnnamed(directory.filePath("unnamed/navigation.json"), nullptr, nullptr,
+                                  SearchHistory::Source::Navigation);
+    QCOMPARE(reloadedUnnamed.backupEntries(), unnamed.backupEntries());
+    const auto exported = reloadedUnnamed.backupEntries();
+    QCOMPARE(std::count(exported.cbegin(), exported.cend(), QJsonValue(typed)), 1);
+    auto invalid = first;
+    invalid.insert("latitude", 999);
+    QVERIFY(!unnamed.importBackup(QJsonArray{invalid}));
+    invalid = first;
+    invalid.remove("pointDescription");
+    QVERIFY(!unnamed.importBackup(QJsonArray{invalid}));
+    QCOMPARE(unnamed.count(), 3);
 
     const auto malformed = directory.filePath("malformed.osf");
     QVERIFY(writeFile(malformed, archiveBytes({

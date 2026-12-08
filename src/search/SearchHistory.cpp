@@ -580,15 +580,26 @@ bool SearchHistory::planBackup(const QJsonArray &items, QList<Entry> &entries) c
                 return false;
         }
         const auto description = object.value("pointDescription").toString();
-        const auto parts = description.split(u'#');
-        auto title = object.value("displayName").toString();
-        if (title.isEmpty() && parts.size() > 1)
-            title = parts.at(1).trimmed();
         const QGeoCoordinate coordinate(object.value("latitude").toDouble(91), object.value("longitude").toDouble(181));
         const auto time = object.value("lastAccessedTime").toInteger();
-        if (!coordinate.isValid() || title.isEmpty() || time <= 0)
+        if (!coordinate.isValid() || time <= 0)
             return false;
-        Entry entry{title, object.value("address").toString(), {coordinate.longitude(), coordinate.latitude()}, time};
+        const QPointF location(coordinate.longitude(), coordinate.latitude());
+        const auto incomingDescription = historyDescription(description, location);
+        auto title = object.value("displayName").toString();
+        if (title.isEmpty())
+            title = incomingDescription.name;
+        if (title.isEmpty() && description.contains(u'#')) {
+            if (incomingDescription.type == u"location") {
+                title = QStringLiteral("%1, %2").arg(coordinate.latitude(), 0, 'f', 5)
+                                                .arg(coordinate.longitude(), 0, 'f', 5);
+            } else {
+                title = incomingDescription.typeName.trimmed();
+            }
+        }
+        if (title.isEmpty())
+            return false;
+        Entry entry{title, object.value("address").toString(), location, time};
         entry.backupMetadata = object;
         const auto keys = object.value("intervals").toString().split(u',');
         const auto values = object.value("intervalValues").toString().split(u',');
@@ -606,7 +617,6 @@ bool SearchHistory::planBackup(const QJsonArray &items, QList<Entry> &entries) c
                 entry.frequency[i] = amount;
             }
         }
-        const auto incomingDescription = historyDescription(description, entry.location);
         const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &old) {
             const auto oldDescription = old.backupMetadata.contains("pointDescription")
                 ? old.backupMetadata.value("pointDescription").toString()
