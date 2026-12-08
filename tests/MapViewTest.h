@@ -163,6 +163,8 @@ private slots:
     void reviewsCloudConflictWithTouch();
     void reviewsCloudFavoriteChoiceWithTouch();
     void resolvesPersonalCloudConflict();
+    void persistsCloudConflictPauseBeforeRestore_data();
+    void persistsCloudConflictPauseBeforeRestore();
     void retainsUnsupportedCloudGpxConflict();
     void mergesCloudHistoryConflict();
     void mergesCloudNavigationHistoryConflict();

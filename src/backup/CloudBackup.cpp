@@ -749,16 +749,31 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
             if (!downloaded || local.data.isEmpty() || syncHash(local) != m_conflict.value("hash").toByteArray()) {
                 m_error = tr("Could not safely download the cloud version; the conflict remains.");
+                emit changed();
+                return;
+            }
+            const auto data = CloudGpx::decodeGzip(response, CloudGpx::downloadLimit);
+            if (data.isEmpty()) {
+                m_error = tr("The cloud download is invalid.");
+                emit changed();
+                return;
+            }
+            m_syncTimer.stop();
+            m_retryReviewedUpload = false;
+            m_uploadReview = {};
+            m_resolvingConflict = false;
+            m_settings.setValue(syncKey() + "/enabled", false);
+            m_settings.sync();
+            if (m_settings.status() != QSettings::NoError) {
+                m_error = tr("Could not save the automatic backup pause. The local item was not changed; the conflict remains.");
             } else {
-                const auto data = CloudGpx::decodeGzip(response, CloudGpx::downloadLimit);
                 const bool navigation = local.type == u"NAVIGATION_HISTORY";
                 const bool history = local.type == u"SEARCH_HISTORY" || navigation;
-                if (data.isEmpty() || !(history ? m_backup->importCloudHistory(data, navigation)
-                                                : m_backup->replaceCloudFavorites(data, m_conflict.value("key").toString())))
-                    m_error = data.isEmpty() ? tr("The cloud download is invalid.") : m_backup->error();
+                const bool restored = history ? m_backup->importCloudHistory(data, navigation)
+                                              : m_backup->replaceCloudFavorites(data, m_conflict.value("key").toString());
+                if (!restored)
+                    m_error = m_backup->error();
                 else {
-                    m_syncTimer.stop();
-                    m_settings.setValue(syncKey() + "/enabled", false);
                     m_conflict.clear();
                     m_result = history
                         ? (navigation ? tr("Merged cloud navigation history. Automatic backup is paused for review; the merged history has not been uploaded.")

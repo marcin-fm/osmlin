@@ -1175,6 +1175,74 @@ void MapViewTest::resolvesPersonalCloudConflict()
     QCOMPARE(reopened.rowCount(), 2);
 }
 
+void MapViewTest::persistsCloudConflictPauseBeforeRestore_data()
+{
+    QTest::addColumn<bool>("writeFailure");
+    QTest::newRow("persists-before-replacing") << false;
+    QTest::newRow("keeps-original-on-write-failure") << true;
+}
+
+void MapViewTest::persistsCloudConflictPauseBeforeRestore()
+{
+    QFETCH(bool, writeFailure);
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto settingsPath = directory.filePath("sync.ini");
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Local home", "personal", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
+    const QByteArray remote = R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud home</name><type>personal</type></wpt></gpx>)";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
+        {"200 OK", inventory}, {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("pause@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    if (writeFailure) {
+        QVERIFY(QFile::rename(settingsPath, directory.filePath("saved.ini")));
+        QVERIFY(QDir().mkdir(settingsPath));
+    }
+
+    bool staged = false;
+    QByteArray onDiskWhenStaged;
+    connect(&local, &PlaceBackup::cloudFavoritesStaged, &local, [&] {
+        staged = true;
+        QFile savedSettings(settingsPath);
+        if (savedSettings.open(QIODevice::ReadOnly))
+            onDiskWhenStaged = savedSettings.readAll();
+    });
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 5);
+    QVERIFY(!cloud.autoSync());
+    if (writeFailure) {
+        QVERIFY2(cloud.error().contains("pause"), qPrintable(cloud.error()));
+        QVERIFY(!cloud.conflict().isEmpty());
+        QVERIFY(!staged);
+        QCOMPARE(favorites.rowCount(), 1);
+        QCOMPARE(favorites.favoriteDetails(0).value("name").toString(), QStringLiteral("Local home"));
+    } else {
+        QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+        QVERIFY(cloud.conflict().isEmpty());
+        QVERIFY(staged);
+        QVERIFY(onDiskWhenStaged.contains("\\enabled=false\n"));
+        QCOMPARE(favorites.rowCount(), 2);
+    }
+}
+
 void MapViewTest::retainsUnsupportedCloudGpxConflict()
 {
     const QTemporaryDir directory;
