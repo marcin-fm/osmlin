@@ -90,13 +90,12 @@ public:
         QString poiSubtypeKey;
         QString alternateName;
         qint64 poiRawId = -1;
+        std::optional<quint64> poiObjectId;
 
         bool comesBefore(const Result &other) const;
-        bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name) const
-        {
-            return source == otherSource && location == point
-                && title.compare(name, Qt::CaseInsensitive) == 0;
-        }
+        bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name,
+                             const QString &otherCategory = {}, const QString &otherSubtype = {},
+                             std::optional<quint64> otherId = std::nullopt) const;
     };
 
     struct PoiQuery {

@@ -740,14 +740,14 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                           MapSearch::Result::Source source = MapSearch::Result::Source::Address,
                           int nameMatches = -1, bool buildingAddress = false,
                           QString poiCategoryKey = {}, QString poiSubtypeKey = {}, QString alternateName = {},
-                          qint64 poiRawId = -1) {
+                          qint64 poiRawId = -1, std::optional<quint64> poiObjectId = std::nullopt) {
         if (title.isEmpty())
             return;
 
         const auto location = OsmAnd::Utilities::convert31ToLatLon(coordinate);
         const QPointF point(location.longitude, location.latitude);
         const auto duplicate = std::find_if(results.begin(), results.end(), [&](const auto &result) {
-            return result.sameSourcePlace(source, point, title);
+            return result.sameSourcePlace(source, point, title, poiCategoryKey, poiSubtypeKey, poiObjectId);
         });
         if (duplicate != results.end()) {
             // Copies of a city in an OBF may contain different streets (or no streets).
@@ -774,6 +774,7 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
         result.poiSubtypeKey = std::move(poiSubtypeKey);
         result.alternateName = std::move(alternateName);
         result.poiRawId = poiRawId;
+        result.poiObjectId = poiObjectId;
         if (buildingAddress)
             result.shareAddress = MapSearch::tr("%1 %2").arg(result.title, result.detail).trimmed();
         for (const auto &word : words) {
@@ -817,7 +818,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
              OsmPoiEdits::details(poi), MapSearch::Result::Source::Poi, nameMatches, false,
              categories.isEmpty() ? QString{} : categories.first().category,
              categories.isEmpty() ? QString{} : categories.first().subcategory, alternate,
-             poi.id.isOsmId() ? static_cast<qint64>(poi.id.id) : -1);
+             poi.id.isOsmId() ? static_cast<qint64>(poi.id.id) : -1,
+             poi.id.isOsmId() ? std::optional<quint64>(poi.id.id) : std::nullopt);
     };
 
     if (!categoryFilter.isEmpty()) {
@@ -1036,6 +1038,25 @@ bool MapSearch::Result::comesBefore(const Result &other) const
     if (number != otherNumber)
         return number < otherNumber;
     return title.localeAwareCompare(other.title) < 0;
+}
+
+bool MapSearch::Result::sameSourcePlace(Source otherSource, const QPointF &point, const QString &name,
+                                       const QString &otherCategory, const QString &otherSubtype,
+                                       std::optional<quint64> otherId) const
+{
+    if (source != otherSource || location != point || title.compare(name, Qt::CaseInsensitive) != 0)
+        return false;
+    if (source != Source::Poi || poiCategoryKey.isEmpty() || otherCategory.isEmpty()
+        || poiCategoryKey == otherCategory)
+        return true;
+
+    const auto duplicateSubtype = [](const QString &subtype) {
+        return subtype == QLatin1String("building") || subtype == QLatin1String("historic_building")
+            || subtype == QLatin1String("internet_access_yes");
+    };
+    // Merge the special representations only when their shared OBF identity is known.
+    return poiObjectId && poiObjectId == otherId
+        && (duplicateSubtype(poiSubtypeKey) || duplicateSubtype(otherSubtype));
 }
 
 QString MapSearch::historyPoiCategory(const QString &categoryKey, const QString &subtypeKey) const
