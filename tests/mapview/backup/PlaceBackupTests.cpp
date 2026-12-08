@@ -704,6 +704,19 @@ void MapViewTest::roundTripsBackupNavigationHistory()
                                    SearchHistory::Source::Navigation);
     QCOMPARE(metadataReloaded.backupEntries().first().toObject(), newer);
 
+    SearchHistory fallbackSource(directory.filePath("metadata/search-fallback.json"));
+    auto unknownSource = androidEntry;
+    unknownSource.insert("source", "future-source");
+    QVERIFY(fallbackSource.importBackup(QJsonArray{unknownSource}));
+    QCOMPARE(fallbackSource.backupEntries().first().toObject().value("source").toString(), QStringLiteral("SEARCH"));
+    SearchHistory fallbackReloaded(directory.filePath("metadata/search-fallback.json"));
+    QCOMPARE(fallbackReloaded.count(), 1);
+    QVERIFY(!metadataHistory.importBackup(QJsonArray{unknownSource}));
+    auto navigationSource = androidEntry;
+    navigationSource.insert("source", "navigation");
+    QVERIFY(!fallbackSource.importBackup(QJsonArray{navigationSource}));
+    QCOMPARE(fallbackSource.count(), 1);
+
     const auto malformed = directory.filePath("malformed.osf");
     QVERIFY(writeFile(malformed, archiveBytes({
         {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"}]})"},

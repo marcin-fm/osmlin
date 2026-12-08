@@ -550,9 +550,12 @@ bool SearchHistory::planBackup(const QJsonArray &items, QList<Entry> &entries) c
         if (object.contains("source") && !object.value("source").isString())
             return false;
         const auto source = object.value("source").toString();
-        const auto expectedSource = m_source == Source::Search ? QLatin1String("SEARCH") : QLatin1String("NAVIGATION");
-        if (!source.isEmpty() && source.compare(expectedSource, Qt::CaseInsensitive) != 0)
-            return false;
+        if (!source.isEmpty()) {
+            // Android defaults unrecognized source names to SEARCH.
+            const bool navigation = source.compare(QLatin1String("NAVIGATION"), Qt::CaseInsensitive) == 0;
+            if (navigation != (m_source == Source::Navigation))
+                return false;
+        }
         const auto description = object.value("pointDescription").toString();
         const auto parts = description.split(u'#');
         auto title = object.value("displayName").toString();
