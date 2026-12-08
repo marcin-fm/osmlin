@@ -171,6 +171,10 @@ void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
     if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY" && type != u"NAVIGATION_HISTORY")
         return;
     m_settings.setValue(syncKey() + "/categories/" + type, enabled);
+    if (!enabled) {
+        m_retryReviewedUpload = false;
+        m_uploadReview = {};
+    }
     scheduleSync();
     emit changed();
 }
@@ -182,8 +186,11 @@ void CloudBackup::setAutoSync(bool enabled)
     m_settings.setValue(syncKey() + "/enabled", enabled);
     if (enabled)
         scheduleSync(20000);
-    else
+    else {
         m_syncTimer.stop();
+        m_retryReviewedUpload = false;
+        m_uploadReview = {};
+    }
     emit changed();
 }
 
@@ -209,9 +216,9 @@ void CloudBackup::syncNow()
 
 void CloudBackup::retryPendingUpload()
 {
-    if (busy() || m_syncing || m_state != SignedIn || !autoSync())
+    if (busy() || m_syncing || m_state != SignedIn || !autoSync() || !m_backup)
         return;
-    m_retryPending = true;
+    m_retryReviewedUpload = !m_uploadReview.key.isEmpty();
     syncNow(); // Refresh remote metadata before allowing the retry.
 }
 
@@ -253,7 +260,7 @@ void CloudBackup::stopSync(const QString &message)
 {
     m_syncing = false;
     m_resolvingConflict = false;
-    m_retryPending = false;
+    m_retryReviewedUpload = false;
     m_syncItems.clear();
     m_error = message;
     scheduleSync(60 * 60 * 1000);
@@ -264,6 +271,8 @@ void CloudBackup::nextSyncItem()
 {
     if (!m_syncing || !autoSync() || m_state != SignedIn || !m_backup) {
         m_syncing = false;
+        m_retryReviewedUpload = false;
+        m_uploadReview = {};
         return;
     }
     while (!m_syncItems.isEmpty()) {
@@ -310,11 +319,14 @@ void CloudBackup::nextSyncItem()
         }
         const bool pending = m_settings.value(key + "/pending", false).toBool();
         if (pending) {
-            if (!m_retryPending && !resolving) {
+            const bool reviewed = m_retryReviewedUpload && m_uploadReview.key == key && m_uploadReview.hash == hash;
+            if (!reviewed && !resolving) {
+                m_uploadReview = {key, hash};
                 stopSync(tr("A previous upload of %1 may have succeeded. Review the cloud file before retrying.").arg(item.name));
                 return;
             }
-            m_retryPending = false;
+            m_retryReviewedUpload = false;
+            m_uploadReview = {};
             // Keep the journal until the replacement upload is confirmed.
             // A crash between review and send must remain uncertain.
         }
@@ -354,7 +366,8 @@ void CloudBackup::nextSyncItem()
     }
     m_syncing = false;
     m_resolvingConflict = false;
-    m_retryPending = false;
+    m_retryReviewedUpload = false;
+    m_uploadReview = {};
     m_result = tr("Cloud backup is up to date.");
     scheduleSync(60 * 60 * 1000);
     emit changed();
@@ -432,7 +445,8 @@ void CloudBackup::signOut()
     m_conflict.clear();
     m_resolvingConflict = false;
     m_resolvingCloud = false;
-    m_retryPending = false;
+    m_retryReviewedUpload = false;
+    m_uploadReview = {};
     if (auto *reply = std::exchange(m_reply, nullptr)) {
         reply->disconnect(this);
         reply->abort();

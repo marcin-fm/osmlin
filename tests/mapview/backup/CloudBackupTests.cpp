@@ -1628,6 +1628,74 @@ void MapViewTest::retriesPendingCloudUploadMatchingBaseline()
     QCOMPARE(settings.value(key + "/remote").toLongLong(), qint64(1235));
 }
 
+void MapViewTest::retriesOnlyReviewedCloudUpload()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", empty}, {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Local.gpx","filesize":100,"updatetimems":1234}]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    const QString email = QStringLiteral("sync@example.org");
+    cloud.begin(email, true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+
+    const auto digest = [](const QString &text) {
+        return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
+    };
+    const auto pendingKey = [&](const QString &group) {
+        const auto item = local.prepareCloudItem("FAVOURITES", group);
+        return "cloud/sync/" + digest(email) + "/items/" + digest(item.type + QChar(0) + item.name) + "/pending";
+    };
+    const auto trips = pendingKey("Trips");
+    settings.setValue(trips, true);
+
+    // The first retry discovers the interrupted item and asks for review.
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("previous upload"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 3);
+
+    // A different pending item must get its own review, even in the same category.
+    QVERIFY(favorites.add("Park", "Local", {24.12, 56.95}));
+    const auto localGroup = pendingKey("Local");
+    settings.setValue(localGroup, true);
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("favorites-Local.gpx"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 4);
+
+    QVERIFY(favorites.add("Changed", "Local", {24.13, 56.96}));
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("favorites-Local.gpx"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 5);
+    QVERIFY(settings.value(localGroup).toBool());
+
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 8);
+    QVERIFY(uploadedData(server.requests.at(6), "favorites-Local.gpx").contains("Changed"));
+    QVERIFY(!settings.contains(localGroup));
+    QVERIFY(settings.value(trips).toBool());
+    QVERIFY2(cloud.error().contains("favorites-Trips.gpx"), qPrintable(cloud.error()));
+}
+
 void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
 {
     const QTemporaryDir directory;

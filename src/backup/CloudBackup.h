@@ -94,6 +94,11 @@ private:
         QByteArray info;
     };
 
+    struct UploadReview {
+        QString key;
+        QByteArray hash;
+    };
+
     void registerDevice(const QString &code, Operation operation);
     void requestCode(bool login);
     void listFiles(Operation operation);
@@ -126,7 +131,8 @@ private:
     qint64 m_syncUploadedVersion = 0;
     qint64 m_syncUploadedInfoVersion = 0;
     bool m_syncing = false;
-    bool m_retryPending = false;
+    bool m_retryReviewedUpload = false;
+    UploadReview m_uploadReview;
     bool m_resolvingConflict = false;
     bool m_resolvingCloud = false;
     QVariantMap m_conflict;
