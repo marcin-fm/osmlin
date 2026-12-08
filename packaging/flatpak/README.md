@@ -36,8 +36,9 @@ across releases so existing installations continue to trust updates. If the
 environment restricts deployment branches, allow `master`.
 
 Pushes and pull requests do not start Flatpak builds. To publish an update,
-ensure the intended commit is on `master`, then open **Actions → Flatpak → Run
-workflow** and select `master`. The workflow builds the selected branch; the
+complete the applicable non-ARM64 verification and ensure the intended commit
+is on `master`, then open **Actions → Flatpak → Run workflow** and select
+`master`. The workflow builds the selected branch; the
 publishing job runs only for a manual run on `refs/heads/master` when
 `FLATPAK_PUBLISH` is `true` and both architecture jobs succeed. Each
 deployment includes both builds, signed repository metadata, and
@@ -57,9 +58,11 @@ flatpak run io.github.marcin_fm.osmlin//development
 
 Both ARM64 and AMD64 builds use desktop OpenGL 3.3; a compatible driver is required, including on phones. The bundle includes the native OsmAnd libraries and matching PROJ database. KDE Frameworks, Kirigami, and Qt come from the KDE 6.11 runtime.
 
-## Build locally
+## Build locally on AMD64
 
-From the repository root, add Flathub as above, then run `flatpak-builder` on the target architecture. Run this from a clean checkout: the manifest reads the current source tree. The top-level OsmAnd revisions match `scripts/prepare-native.sh`; the existing upstream build scripts still download their native dependencies during the build.
+Use the native GitHub Actions workflow for ARM64 Flatpaks. For pre-release testing on the phone, use an ARM64 test RPM in Fedora Distrobox.
+
+On an AMD64 host, add Flathub as above, then run `flatpak-builder` from a clean checkout: the manifest reads the current source tree. The top-level OsmAnd revisions match `scripts/prepare-native.sh`; the existing upstream build scripts still download their native dependencies during the build.
 
 ```sh
 work=$(mktemp -d)
@@ -77,4 +80,4 @@ persistent CMake build directory and prepared native dependencies in the KDE
 SDK environment. A Distrobox also works as a development shell if it retains
 those directories between runs. Keep signed updates on the manual CI workflow.
 
-CI checks the installed architecture, application startup through `--version`, and the staged native libraries, PROJ database, desktop entry, and icon. Use the actual phone to verify map rendering, touch, GPS, and compass; successful access to a sensor from the host does not verify access from the Flatpak.
+CI checks the installed architecture, application startup through `--version`, and the staged native libraries, PROJ database, desktop entry, and icon. Use the actual phone to verify map rendering, touch, GPS, and compass; successful access to a sensor from the host does not verify access from the Flatpak. Open the relevant menus and dialogs, touch-scroll each scrollable view to the bottom, and inspect icon contrast throughout.

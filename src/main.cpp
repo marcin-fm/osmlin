@@ -121,7 +121,11 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     std::unique_ptr<PhonePalette> phonePalette;
     const bool flatpak = !qgetenv("FLATPAK_ID").isEmpty();
-    if (PhonePalette::shouldManage(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
+    const QByteArray breezePreview = qgetenv("OSMLIN_BREEZE_PREVIEW");
+    if (!breezePreview.isEmpty()) {
+        if (!PhonePalette::applyBreezePreview(breezePreview))
+            return EXIT_FAILURE;
+    } else if (PhonePalette::shouldManage(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
                                    qgetenv("QT_QUICK_CONTROLS_STYLE"),
                                    qgetenv("QT_QPA_PLATFORMTHEME"),
                                    originalArguments,

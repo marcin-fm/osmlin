@@ -44,6 +44,50 @@ Kirigami.ScrollablePage {
     signal routingOptionsRequested
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
 
+    // Reinforce Breeze's faint dark outlines while keeping its native indicators and focus rings.
+    component ProfileSwitch: QQC.Switch {
+        id: control
+        readonly property color outlineColor: Qt.alpha(palette.windowText, 0.65)
+        readonly property bool needsOutline: enabled && !checked && palette.window.hslLightness < 0.5
+
+        Rectangle {
+            parent: control.indicator
+            anchors.fill: parent
+            anchors.margins: Math.floor(parent.height / 6)
+            radius: height / 2
+            color: "transparent"
+            border.color: control.outlineColor
+            visible: control.needsOutline
+            Accessible.ignored: true
+        }
+        Rectangle {
+            parent: control.indicator
+            x: control.visualPosition * (parent.width - width)
+            width: parent.height
+            height: parent.height
+            radius: height / 2
+            color: control.palette.button
+            border.color: control.outlineColor
+            visible: control.needsOutline && !control.down && !control.hovered && !control.visualFocus
+            Accessible.ignored: true
+        }
+    }
+
+    component ProfileCheckBox: QQC.CheckBox {
+        id: control
+        Rectangle {
+            parent: control.indicator
+            anchors.fill: parent
+            radius: 4
+            color: "transparent"
+            border.color: Qt.alpha(control.palette.windowText, 0.65)
+            visible: control.enabled && control.checkState === Qt.Unchecked
+                     && control.palette.window.hslLightness < 0.5
+                     && !control.down && !control.hovered && !control.visualFocus
+            Accessible.ignored: true
+        }
+    }
+
     title: qsTr("App profiles")
     actions: Kirigami.Action {
         text: qsTr("Back to map")
@@ -141,6 +185,7 @@ Kirigami.ScrollablePage {
                 Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                 Layout.preferredHeight: Layout.preferredWidth
                 source: page.activeProfile?.icon ?? ""
+                isMask: true
                 color: page.activeProfile?.color ?? Kirigami.Theme.textColor
             }
             QQC.ComboBox {
@@ -180,7 +225,7 @@ Kirigami.ScrollablePage {
                 deleteProfile.open()
             }
         }
-        QQC.Switch {
+        ProfileSwitch {
             objectName: "rememberApplicationProfile"
             Kirigami.FormData.label: qsTr("Startup:")
             text: qsTr("Use last profile")
@@ -234,7 +279,7 @@ Layout.fillWidth: page.compactLayout
                 text: modelData.name
             }
         }
-        QQC.Switch {
+        ProfileSwitch {
             objectName: "systemScreenTimeout"
             text: qsTr("Use system screen timeout")
             checked: page.profiles.systemScreenTimeout
@@ -257,7 +302,7 @@ Layout.fillWidth: page.compactLayout
             currentValue: page.profiles.screenWakeSeconds
             onActivated: page.profiles.screenWakeSeconds = currentValue
         }
-        QQC.Switch {
+        ProfileSwitch {
             objectName: "screenWakeInstructions"
             text: qsTr("Keep screen on for navigation instructions")
             checked: page.profiles.screenWakeInstructions
@@ -443,9 +488,10 @@ required property var modelData
                         Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                         Layout.preferredHeight: Layout.preferredWidth
                         source: profileRow.modelData.icon
+                        isMask: true
                         color: profileRow.modelData.color
                     }
-                    QQC.CheckBox {
+                    ProfileCheckBox {
                         objectName: "enableProfile-" + profileRow.modelData.id
                         text: profileRow.modelData.label
                         checked: profileRow.modelData.available
@@ -482,6 +528,7 @@ required property var modelData
             RowLayout {
                 Kirigami.Icon {
                     source: page.profiles.profileIcons.find(icon => icon.id === appearance.iconId)?.source ?? ""
+                    isMask: true
                     color: appearance.tint
                     Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                     Layout.preferredHeight: Layout.preferredWidth

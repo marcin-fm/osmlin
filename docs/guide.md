@@ -105,6 +105,15 @@ instead apply a palette workaround when the initial Qt palette is light; if it
 is dark, palette handling is left to the platform. An explicit Qt Quick style,
 configuration file, platform theme, or palette takes precedence. Set
 `OSMLIN_FOLLOW_SYSTEM_PALETTE=0` to disable this automatic handling.
+
+For visual comparison, launch a native build or Fedora test RPM with
+`OSMLIN_BREEZE_PREVIEW=dark osmlin` (or `light` to cross-check). This selects the
+same Breeze controls and color scheme as the Flatpak without changing desktop
+settings. On Fedora, install `qqc2-breeze-style` and `plasma-breeze-common` if
+running an unpackaged build; the RPM requires both. On desktop, use a
+phone-sized viewport and set `QT_QUICK_CONTROLS_MOBILE=1` to match Kirigami's
+phone layout. Compare the same page and UI state on both devices, and scroll
+through each relevant menu and dialog to check the controls below the fold.
 Maps downloaded through **Offline maps** are loaded together. The **Local** tab can back up a map to take it offline, restore it, or delete either copy.
 If you move the build or run it on another machine with compatible Qt/Kirigami and system libraries, keep `osmlin`, `core/libOsmAndCore_shared.so`, `resources/libOsmAndCore_ResourcesBundle_shared.so`, and `resources/proj/proj.db` together in the same directory layout.
 
@@ -194,6 +203,10 @@ bash scripts/test-headless.sh build
 ```
 
 The tests load the Kirigami window with upstream `.obf` fixtures and exercise mouse and multitouch input, including map updates, backups, restores, and delete confirmation. The download tests cover date matching, cancellation, preserving existing maps on failed updates, and conflicting local copies. Set `OSMLIN_TEST_MAP` to use another local `.obf` for general map tests, and `OSMLIN_TEST_SCREENSHOTS` to an existing directory to save desktop and phone-size captures.
+
+Prefix a focused visual test with `OSMLIN_BREEZE_PREVIEW=dark` to use the same
+palette and style. Open and scroll the relevant menus and dialogs all the way
+down and inspect what appears between the first and last views.
 
 For the contour and offline Wikipedia integration tests, set `OSMLIN_TEST_MONACO` to the standard Monaco OBF and `OSMLIN_TEST_CONTOURS` and `OSMLIN_TEST_WIKIPEDIA` to its downloaded contour and Wikipedia OBFs.
 

@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "MapViewTest.h"
+#include "desktop/PhonePalette.h"
 #include "settings/ApplicationProfiles.h"
 #include "widgets/AverageSpeed.h"
 #include "routing/RoutePlaces.h"
@@ -47,6 +48,9 @@ int main(int argc, char **argv)
 {
     MapView::configureGraphics();
     QGuiApplication app(argc, argv);
+    const QByteArray breezePreview = qgetenv("OSMLIN_BREEZE_PREVIEW");
+    if (!breezePreview.isEmpty() && !PhonePalette::applyBreezePreview(breezePreview))
+        return EXIT_FAILURE;
     QTemporaryDir settingsDirectory;
     if (!settingsDirectory.isValid())
         return EXIT_FAILURE;

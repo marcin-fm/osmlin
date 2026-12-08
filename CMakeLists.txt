@@ -268,6 +268,9 @@ set(osmlin_qml_files
     qml/widgets/WidgetsPage.qml
 )
 set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg
+    qml/map/drawer-close-light.svg qml/map/drawer-close-dark.svg
+    qml/map/drawer-chevron.svg qml/map/drawer-open-maps.svg qml/map/drawer-edit.svg
+    qml/map/back-light.svg qml/map/back-dark.svg
     qml/map/drawer-search-light.svg qml/map/drawer-search-dark.svg
     qml/map/drawer-places-light.svg qml/map/drawer-places-dark.svg
     qml/map/drawer-marker-light.svg qml/map/drawer-marker-dark.svg
@@ -510,7 +513,7 @@ if(BUILD_TESTING)
     add_test(NAME background-notifications COMMAND dbus-run-session -- $<TARGET_FILE:osmlin-background-notifications-test>)
     add_executable(osmlin-phone-palette-test tests/desktop/PhonePaletteTest.cpp src/desktop/PhonePalette.h)
     target_include_directories(osmlin-phone-palette-test PRIVATE src)
-    target_link_libraries(osmlin-phone-palette-test PRIVATE Qt6::Gui Qt6::DBus Qt6::Test KF6::ColorScheme)
+    target_link_libraries(osmlin-phone-palette-test PRIVATE Qt6::Gui Qt6::DBus Qt6::QuickControls2 Qt6::Test KF6::ColorScheme)
     add_test(NAME phone-palette COMMAND osmlin-phone-palette-test)
     set_tests_properties(phone-palette PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(osmlin-ais-test tests/marine/AisDecoderTest.cpp src/marine/AisDecoder.cpp)
@@ -600,6 +603,7 @@ if(BUILD_TESTING)
         BASE "${OSMAND_ROOT}/resources/color-palette" FILES ${weather_palettes})
     target_link_libraries(osmlin-map-test PRIVATE
         osmlin-astronomy-engine
+        KF6::ColorScheme
         Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sensors Qt6::Sql LibArchive::LibArchive
         Qt6::Bluetooth Qt6::DBus Qt6::Multimedia OsmAndCore_shared ZLIB::ZLIB
     )
@@ -745,5 +749,5 @@ set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
 set(CPACK_RPM_COMPONENT_INSTALL ON)
 set(CPACK_COMPONENTS_ALL Runtime)
 set(CPACK_RPM_PACKAGE_AUTOREQPROV ON)
-set(CPACK_RPM_PACKAGE_REQUIRES "kf6-kirigami, qt6-qtdeclarative, qt6-qtwayland, qt6-qtbase-gui, qt6-qt5compat, qt6-qtsvg, shared-mime-info, hicolor-icon-theme")
+set(CPACK_RPM_PACKAGE_REQUIRES "kf6-kirigami, qqc2-breeze-style, plasma-breeze-common, qt6-qtdeclarative, qt6-qtwayland, qt6-qtbase-gui, qt6-qt5compat, qt6-qtsvg, shared-mime-info, hicolor-icon-theme")
 include(CPack)

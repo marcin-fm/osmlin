@@ -77,6 +77,8 @@ void MapViewTest::browsesHelpWithTouch()
 
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
+    if (qgetenv("OSMLIN_BREEZE_PREVIEW") == "dark")
+        QTRY_VERIFY(drawer->property("foreground").value<QColor>().lightness() > 200);
     auto *mapPage = item("mainMapPage");
     QVERIFY(mapPage);
     QCOMPARE(mapPage->property("title").toString(), QString());
@@ -106,6 +108,17 @@ void MapViewTest::browsesHelpWithTouch()
     QCOMPARE(drawerSearch->isVisible(), drawerSearchAction->property("visible").toBool());
     QVERIFY(drawerSearchAction->setProperty("enabled", false));
     QTRY_VERIFY(!drawerSearch->isEnabled());
+    const QColor drawerForeground = drawer->property("foreground").value<QColor>();
+    QVERIFY(drawerForeground.isValid());
+    QCOMPARE(drawerSearchIcon->property("color").value<QColor>(), drawerForeground);
+    QVERIFY(drawerSearchIcon->property("isMask").toBool());
+    QCOMPARE(drawerSearchLabel->property("color").value<QColor>(), drawerForeground);
+    QVERIFY(drawerSearchLabel->opacity() >= 0.5 && drawerSearchLabel->opacity() < 1);
+    auto *openMapsIcon = item("compactDrawerAction-openMapsAction-icon");
+    QVERIFY(openMapsIcon);
+    QTRY_VERIFY(openMapsIcon->property("valid").toBool());
+    QCOMPARE(openMapsIcon->property("color").value<QColor>(), drawerForeground);
+    QVERIFY(openMapsIcon->property("isMask").toBool());
     QVERIFY(drawerSearchAction->setProperty("enabled", true));
     QTRY_VERIFY(drawerSearch->isEnabled());
     QVERIFY(drawerSearchAction->setProperty("visible", false));

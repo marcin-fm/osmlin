@@ -1075,6 +1075,7 @@ Kirigami.ApplicationWindow {
     globalDrawer: Kirigami.GlobalDrawer {
         objectName: "mainDrawer"
         property bool choosingProfile: false
+        readonly property color foreground: Kirigami.Theme.textColor
         title: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)?.label ?? qsTr("App profiles")
         titleIcon: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)?.icon ?? ""
         modal: true
@@ -1158,10 +1159,14 @@ Kirigami.ApplicationWindow {
                         }
                     }
                     Kirigami.Icon {
+                        objectName: "drawerProfileChevron"
                         visible: root.profiles !== null && !root.globalDrawer.isMenu
                         Layout.preferredWidth: 16
                         Layout.preferredHeight: 16
-                        source: root.globalDrawer.choosingProfile ? "go-up-symbolic" : "go-down-symbolic"
+                        source: Qt.resolvedUrl("drawer-chevron.svg")
+                        rotation: root.globalDrawer.choosingProfile ? 180 : 0
+                        isMask: true
+                        color: root.globalDrawer.foreground
                     }
                 }
             }
@@ -1287,6 +1292,13 @@ Kirigami.ApplicationWindow {
                     required property var modelData
                     required property int index
                     readonly property var tAction: modelData
+                    readonly property url bundledIcon: {
+                        if (modelData === openMapsAction)
+                            return Qt.resolvedUrl("drawer-open-maps.svg")
+                        if (modelData === osmNotesAction || modelData === osmPoiEditsAction)
+                            return Qt.resolvedUrl("drawer-edit.svg")
+                        return ""
+                    }
                     objectName: "compactDrawerAction-" + modelData.objectName
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? 50 : 0
@@ -1304,17 +1316,21 @@ Kirigami.ApplicationWindow {
                             objectName: compactDrawerAction.objectName + "-icon"
                             Layout.preferredWidth: 24
                             Layout.preferredHeight: 24
-                            source: compactDrawerAction.icon.source.toString().length
-                                    ? compactDrawerAction.icon.source : compactDrawerAction.icon.name
-                            color: compactDrawerAction.icon.color
+                            source: compactDrawerAction.bundledIcon.toString().length ? compactDrawerAction.bundledIcon
+                                    : compactDrawerAction.icon.source.toString().length ? compactDrawerAction.icon.source
+                                    : compactDrawerAction.icon.name
+                            isMask: compactDrawerAction.bundledIcon.toString().length > 0
+                                    || !compactDrawerAction.enabled
+                            color: isMask ? root.globalDrawer.foreground : compactDrawerAction.icon.color
                         }
                         QQC.Label {
                             objectName: compactDrawerAction.objectName + "-label"
                             Layout.fillWidth: true
                             text: compactDrawerAction.text
-                            color: compactDrawerAction.palette.buttonText
+                            color: compactDrawerAction.enabled ? compactDrawerAction.palette.buttonText
+                                                               : root.globalDrawer.foreground
                             elide: Text.ElideRight
-                            opacity: compactDrawerAction.enabled ? 1 : 0.38
+                            opacity: compactDrawerAction.enabled ? 1 : 0.55
                         }
                     }
                     Accessible.name: Primitives.MnemonicData.plainTextLabel
@@ -1355,6 +1371,8 @@ Kirigami.ApplicationWindow {
                 }
             }
         ]
+        handleOpenIcon.name: ""
+        handleOpenIcon.source: Qt.resolvedUrl(header.darkTheme ? "drawer-close-dark.svg" : "drawer-close-light.svg")
         handleClosedIcon.name: ""
         handleClosedIcon.source: Qt.resolvedUrl(Kirigami.Theme.backgroundColor.hslLightness < 0.5
                                                 ? "menu-dark.svg" : "menu.svg")
@@ -2681,6 +2699,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
     Kirigami.Action {
         id: openMapsAction
+        objectName: "openMapsAction"
 
         text: qsTr("Open maps…")
         icon.name: "document-open"

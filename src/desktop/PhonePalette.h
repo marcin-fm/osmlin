@@ -9,6 +9,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <QQuickStyle>
 #include <KColorScheme>
 #include <KSharedConfig>
 #include <QStandardPaths>
@@ -20,6 +21,20 @@ class PhonePalette : public QObject
 {
     Q_OBJECT
 public:
+    static bool applyBreezePreview(const QByteArray &preview)
+    {
+        if (preview != "dark" && preview != "light") {
+            qCritical("OSMLIN_BREEZE_PREVIEW must be dark or light");
+            return false;
+        }
+        if (!applyBreezePalette(preview == "dark" ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light)) {
+            qCritical("The requested Breeze preview color scheme is not installed");
+            return false;
+        }
+        QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
+        return true;
+    }
+
     static bool shouldManage(const QString &desktop, const QByteArray &quickStyle,
                              const QByteArray &platformTheme, const QStringList &arguments,
                              const QByteArray &followSystem = {}, bool explicitPalette = false,
@@ -109,16 +124,7 @@ public:
         if ((!m_supported && !m_breeze) || scheme == Qt::ColorScheme::Unknown)
             return;
         if (m_breeze) {
-            const auto name = scheme == Qt::ColorScheme::Dark
-                ? QStringLiteral("color-schemes/BreezeDark.colors")
-                : QStringLiteral("color-schemes/BreezeLight.colors");
-            const QString path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, name);
-            if (path.isEmpty())
-                return;
-            // Kirigami's Breeze backend reads this on ApplicationPaletteChange.
-            qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
-            QGuiApplication::setPalette(KColorScheme::createApplicationPalette(
-                KSharedConfig::openConfig(path)));
+            applyBreezePalette(scheme);
             return;
         }
         if (scheme != Qt::ColorScheme::Dark) {
@@ -153,6 +159,20 @@ public:
     }
 
 private:
+    static bool applyBreezePalette(Qt::ColorScheme scheme)
+    {
+        const auto name = scheme == Qt::ColorScheme::Dark
+            ? QStringLiteral("color-schemes/BreezeDark.colors")
+            : QStringLiteral("color-schemes/BreezeLight.colors");
+        const QString path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, name);
+        if (path.isEmpty())
+            return false;
+        // Kirigami's Breeze backend reads this on ApplicationPaletteChange.
+        qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
+        QGuiApplication::setPalette(KColorScheme::createApplicationPalette(KSharedConfig::openConfig(path)));
+        return true;
+    }
+
     QPalette m_light;
     std::function<void()> m_resetPlatform;
     bool m_darkApplied = false;

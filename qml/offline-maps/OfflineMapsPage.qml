@@ -56,7 +56,8 @@ Kirigami.ScrollablePage {
     actions: Kirigami.Action {
         objectName: "closeOfflineMapsAction"
         text: qsTr("Back to map")
-        icon.name: "go-previous"
+        icon.source: Qt.resolvedUrl(page.Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                                    ? "back-dark.svg" : "back-light.svg")
         onTriggered: page.closeRequested()
     }
 
