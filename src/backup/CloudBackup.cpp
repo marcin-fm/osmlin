@@ -196,7 +196,8 @@ void CloudBackup::setAutoSync(bool enabled)
 
 void CloudBackup::scheduleSync(int delay)
 {
-    if (m_state == SignedIn && autoSync() && !m_syncTimer.isActive())
+    if (m_state == SignedIn && autoSync()
+        && (!m_syncTimer.isActive() || m_syncTimer.remainingTime() > delay))
         m_syncTimer.start(delay);
 }
 

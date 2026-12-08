@@ -2396,6 +2396,45 @@ void MapViewTest::cloudSyncProcessRestart()
     QCOMPARE(fixture.requests.size(), 10); // second process only signs in and lists
 }
 
+void MapViewTest::schedulesCloudSyncSoonAfterLocalChange()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
+        {"200 OK", R"({"allFiles":[]})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin(QStringLiteral("dev@example.org"), true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy() && cloud.lastSyncTime() > 0);
+    QVERIFY(cloud.m_syncTimer.isActive());
+    QCOMPARE(cloud.m_syncTimer.interval(), 60 * 60 * 1000);
+
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    QCOMPARE(cloud.m_syncTimer.interval(), 60 * 1000);
+
+    cloud.m_syncTimer.start(5000);
+    QVERIFY(favorites.add("Second", "Trips", {24.12, 56.95}));
+    QCOMPARE(cloud.m_syncTimer.interval(), 5000);
+
+    cloud.setAutoSync(false);
+    QVERIFY(favorites.add("Third", "Trips", {24.13, 56.96}));
+    QVERIFY(!cloud.m_syncTimer.isActive());
+    QCOMPARE(server.requests.size(), 3);
+}
+
 void MapViewTest::warnsManualCloudUploadMayHaveSucceeded()
 {
     const QTemporaryDir directory;
