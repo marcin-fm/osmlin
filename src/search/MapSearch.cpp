@@ -9,6 +9,7 @@
 #include "routing/RoutePoiCorridor.h"
 #include "SearchHistory.h"
 #include "HistoryPoiCategoryTitle.h"
+#include "PoiTypePhrase.h"
 
 #include <OsmAndCore.h>
 #include <OsmAndCore/Data/Amenity.h>
@@ -81,7 +82,7 @@ bool matchesPoi(const OsmAnd::Amenity &poi, bool checkName,
 {
     const auto remaining = checkName ? poiRemainingName(name, poi.getDecodedValues()) : QString{};
     const auto categories = poi.getDecodedCategories();
-    const auto typeName = categories.isEmpty() ? QString() : poiTitle(categories.first().subcategory);
+    const auto typeName = categories.isEmpty() ? QString() : poiTypePhrase(categories.first().subcategory);
     const bool matchesName = remaining.isEmpty() || OsmPoiEdits::matchesName(poi, remaining, typeName);
     return matchesName && conditions.matches(poi, now);
 }

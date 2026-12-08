@@ -4,6 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "search/PoiConditions.h"
+#include "search/PoiTypePhrase.h"
 #include "search/CoordinateFormats.h"
 #include "desktop/GeoLink.h"
 #include "search/SearchHistory.h"
@@ -143,6 +144,10 @@ void MapViewTest::searchesOfflineMapsOnPhone()
 
 void MapViewTest::searchesNamedPointsOfInterest()
 {
+    QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("en_US"))), QStringLiteral("Tourist attraction"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("fr_CA"))), QStringLiteral("Attraction touristique"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("pl_PL"))), QStringLiteral("Tourist attraction"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("unknown_poi_type"), QLocale(QStringLiteral("fr_FR"))), QStringLiteral("Unknown poi type"));
     MapSearch::Result address{QStringLiteral("Station"), {}, {13, 51}, 0, true};
     address.source = MapSearch::Result::Source::Address;
     QVERIFY(address.sameSourcePlace(MapSearch::Result::Source::Address, {13, 51}, QStringLiteral("station")));
@@ -210,7 +215,7 @@ void MapViewTest::searchesNamedPointsOfInterest()
     QVERIFY(foundAlternate);
     QSettings filterSettings(directory.filePath(QStringLiteral("eiffel-filter.ini")), QSettings::IniFormat);
     multilingual.setSettings(filterSettings);
-    const auto filterId = multilingual.saveCustomFilter({}, QStringLiteral("Eiffel lookup"), QStringLiteral("Attraction Q243"),
+    const auto filterId = multilingual.saveCustomFilter({}, QStringLiteral("Eiffel lookup"), QStringLiteral("Tourist attraction Q243"),
                                                         {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
     QVERIFY2(!filterId.isEmpty(), qPrintable(multilingual.filterError()));
     multilingual.setQuery({});
@@ -221,6 +226,20 @@ void MapViewTest::searchesNamedPointsOfInterest()
         foundFiltered |= multilingual.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
             == QLatin1String("Tour Eiffel");
     QVERIFY(foundFiltered);
+    const auto previousLocale = QLocale();
+    QLocale::setDefault(QLocale(QLocale::French, QLocale::France));
+    const auto frenchId = multilingual.saveCustomFilter({}, QStringLiteral("French Eiffel lookup"),
+        QStringLiteral("Attraction touristique Q243"),
+        {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
+    multilingual.setCategory(frenchId);
+    QTRY_VERIFY(!multilingual.busy());
+    bool foundFrench = false;
+    for (int row = 0; row < multilingual.rowCount(); ++row)
+        foundFrench |= multilingual.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
+            == QLatin1String("Tour Eiffel");
+    QLocale::setDefault(previousLocale);
+    QVERIFY(!frenchId.isEmpty());
+    QVERIFY(foundFrench);
     multilingual.setCategory({});
     multilingual.setQuery(QStringLiteral("No such Eiffel landmark 927461"));
     QTRY_VERIFY(!multilingual.busy());
@@ -1506,6 +1525,8 @@ void MapViewTest::editsCustomPoiFiltersWithTouch()
     tap("editCustomPoiFilter-user_eiffel_lookup");
     QTRY_VERIFY(item("customPoiNameConstraint") && item("customPoiNameConstraint")->isVisible());
     tap("customPoiNameConstraint");
+    for (const auto key : {Qt::Key_T, Qt::Key_O, Qt::Key_U, Qt::Key_R, Qt::Key_I, Qt::Key_S, Qt::Key_T, Qt::Key_Space})
+        QTest::keyClick(window, key);
     QTest::keyClick(window, Qt::Key_A);
     for (const auto key : {Qt::Key_T, Qt::Key_T, Qt::Key_R, Qt::Key_A, Qt::Key_C, Qt::Key_T, Qt::Key_I,
                            Qt::Key_O, Qt::Key_N, Qt::Key_Space})
@@ -1513,7 +1534,7 @@ void MapViewTest::editsCustomPoiFiltersWithTouch()
     QTest::keyClick(window, Qt::Key_Q);
     for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_3})
         QTest::keyClick(window, key);
-    QCOMPARE(item("customPoiNameConstraint")->property("text").toString(), QStringLiteral("attraction q243"));
+    QCOMPARE(item("customPoiNameConstraint")->property("text").toString(), QStringLiteral("tourist attraction q243"));
     tap("saveCustomPoiFilter");
     QTRY_COMPARE(map->search()->category(), eiffelFilter);
     QTRY_VERIFY(!map->search()->busy());

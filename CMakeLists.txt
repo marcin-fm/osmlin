@@ -354,6 +354,10 @@ set(map_styles
 )
 list(TRANSFORM map_styles PREPEND "${map_styles_dir}/")
 qt_add_resources(osmlin map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
+set(poi_phrase_dir "${PROJECT_SOURCE_DIR}/resources/poi-phrases")
+set(poi_phrase_files "${poi_phrase_dir}/en.json" "${poi_phrase_dir}/fr.json"
+                     "${poi_phrase_dir}/de.json" "${poi_phrase_dir}/ar.json")
+qt_add_resources(osmlin poi_phrases PREFIX "/poi-phrases" BASE "${poi_phrase_dir}" FILES ${poi_phrase_files})
 set(direction_sounds_dir "${CMAKE_CURRENT_SOURCE_DIR}/direction-sounds")
 set(direction_sounds
     "${direction_sounds_dir}/direction_notification.ogg"
@@ -581,6 +585,7 @@ if(BUILD_TESTING)
         FILES ${osmlin_qml_files} ${osmlin_qml_resources})
     target_include_directories(osmlin-map-test PRIVATE src tests)
     qt_add_resources(osmlin-map-test map_styles PREFIX "/styles" BASE "${map_styles_dir}" FILES ${map_styles})
+    qt_add_resources(osmlin-map-test poi_phrases PREFIX "/poi-phrases" BASE "${poi_phrase_dir}" FILES ${poi_phrase_files})
     qt_add_resources(osmlin-map-test direction_sounds PREFIX "/direction-sounds"
         BASE "${direction_sounds_dir}" FILES ${direction_sounds})
     qt_add_resources(osmlin-map-test profile_icons PREFIX "/profile-icons"
