@@ -17,6 +17,12 @@ private slots:
         QVERIFY(!PhonePalette::shouldManage("Phosh", {}, {}, {}, "0"));
         QVERIFY(!PhonePalette::shouldManage("Phosh", {}, {}, {}, {}, true));
         QVERIFY(!PhonePalette::shouldManage("Phosh", {}, {}, {}, {}, false, "/tmp/custom.conf"));
+        QVERIFY(PhonePalette::shouldManage("GNOME", {}, {}, {}, {}, false, {}, true));
+        QVERIFY(PhonePalette::shouldManage("", {}, {}, {}, {}, false, {}, true));
+        QVERIFY(!PhonePalette::shouldManage("KDE", {}, {}, {}, {}, false, {}, true));
+        QVERIFY(!PhonePalette::shouldManage("KDE:GNOME", {}, {}, {}, {}, false, {}, true));
+        QVERIFY(!PhonePalette::shouldManage("GNOME", "Fusion", {}, {}, {}, false, {}, true));
+        QVERIFY(!PhonePalette::shouldManage("GNOME", {}, "gtk3", {}, {}, false, {}, true));
     }
 
     void initiallyDarkThenLight()
@@ -92,6 +98,24 @@ private slots:
         QVERIFY(QCoreApplication::testAttribute(Qt::AA_SetPalette));
         controller.apply(Qt::ColorScheme::Light);
         QVERIFY(!QCoreApplication::testAttribute(Qt::AA_SetPalette));
+    }
+
+    void breezeSchemesFollowPortal()
+    {
+        const auto light = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                                  QStringLiteral("color-schemes/BreezeLight.colors"));
+        const auto dark = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+                                                 QStringLiteral("color-schemes/BreezeDark.colors"));
+        QVERIFY(!light.isEmpty());
+        QVERIFY(!dark.isEmpty());
+        PhonePalette controller(nullptr, {}, true);
+        controller.updatePortal(QVariant::fromValue(uint(1)));
+        QCOMPARE(qApp->property("KDE_COLOR_SCHEME_PATH").toString(), dark);
+        QCOMPARE(QGuiApplication::palette(), KColorScheme::createApplicationPalette(KSharedConfig::openConfig(dark)));
+        controller.updatePortal(QVariant::fromValue(uint(2)));
+        QCOMPARE(qApp->property("KDE_COLOR_SCHEME_PATH").toString(), light);
+        QCOMPARE(QGuiApplication::palette(), KColorScheme::createApplicationPalette(KSharedConfig::openConfig(light)));
+        qApp->setProperty("KDE_COLOR_SCHEME_PATH", QVariant());
     }
 };
 

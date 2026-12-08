@@ -1356,7 +1356,8 @@ Kirigami.ApplicationWindow {
             }
         ]
         handleClosedIcon.name: ""
-        handleClosedIcon.source: Qt.resolvedUrl("menu.svg")
+        handleClosedIcon.source: Qt.resolvedUrl(Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                                                ? "menu-dark.svg" : "menu.svg")
         readonly property var compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
                       dashboardAction, parkingAction, recordAction, openMapsAction]
@@ -4905,6 +4906,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 Layout.preferredHeight: 48
                 font.pixelSize: 24
                 background: Rectangle { color: map.nightColors ? "#cc222222" : "white"; radius: 4 }
+                contentItem: QQC.Label {
+                    text: parent.text
+                    font: parent.font
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    color: map.nightColors ? "#cccccc" : "#727272"
+                }
                 onClicked: root.globalDrawer.open()
             }
             QQC.ToolButton {

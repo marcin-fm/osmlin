@@ -50,6 +50,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickStyle>
 #include <QEventLoop>
 #include <QLockFile>
 #include <QProcess>
@@ -119,14 +120,19 @@ int main(int argc, char **argv)
         originalArguments.append(QString::fromLocal8Bit(argv[i]));
     QGuiApplication app(argc, argv);
     std::unique_ptr<PhonePalette> phonePalette;
+    const bool flatpak = !qgetenv("FLATPAK_ID").isEmpty();
     if (PhonePalette::shouldManage(qEnvironmentVariable("XDG_CURRENT_DESKTOP"),
                                    qgetenv("QT_QUICK_CONTROLS_STYLE"),
                                    qgetenv("QT_QPA_PLATFORMTHEME"),
                                    originalArguments,
                                    qgetenv("OSMLIN_FOLLOW_SYSTEM_PALETTE"),
                                    QCoreApplication::testAttribute(Qt::AA_SetPalette),
-                                   qgetenv("QT_QUICK_CONTROLS_CONF")))
-        phonePalette = std::make_unique<PhonePalette>();
+                                   qgetenv("QT_QUICK_CONTROLS_CONF"), flatpak)) {
+        const bool breeze = flatpak;
+        if (breeze)
+            QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
+        phonePalette = std::make_unique<PhonePalette>(nullptr, std::function<void()>{}, breeze);
+    }
     app.setQuitOnLastWindowClosed(false);
     app.setApplicationName(QStringLiteral("osmlin"));
     app.setOrganizationName(QStringLiteral("osmlin"));

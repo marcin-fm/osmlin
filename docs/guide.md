@@ -83,7 +83,7 @@ Enable **External sensors** in **Plugins** to connect Bluetooth Low Energy heart
 
 Keep the `OsmAnd-core`, `OsmAnd-core-legacy`, `OsmAnd-build`, and `OsmAnd-resources` checkouts alongside `osmlin`, or point `-DOSMAND_UPSTREAM` at the directory containing them. The build prepares patched copies in `build/native`; it needs the upstream revisions named in `scripts/prepare-native.sh` and internet access on its first run to fetch the core dependencies.
 
-You need CMake, Ninja, a C++17 compiler, the `sqlite3` command, Qt 6 Quick, OpenGL, Multimedia, Positioning, Sensors, Bluetooth, SQL (with QSQLite), TextToSpeech, and Core5Compat, plus Kirigami 6 at runtime, desktop OpenGL/EGL and GLU, and libarchive. On Fedora, install `sqlite`, `qt6-qtbase-devel`, `qt6-qtdeclarative-devel`, `qt6-qtmultimedia-devel`, `qt6-qtpositioning-devel`, `qt6-qtsensors-devel`, `qt6-qtconnectivity-devel`, `qt6-qtspeech-devel`, `qt6-qt5compat-devel`, `kf6-kirigami`, `libglvnd-devel`, `mesa-libGLU-devel`, `libarchive-devel`, and `zlib-ng-compat-devel` alongside the build tools. Use `qt6-qtwayland` for native Wayland and `bluez` for Bluetooth sensors. Install `qt6-qtspeech-speechd` with a configured Speech Dispatcher voice, or `qt6-qtspeech-flite`, for spoken directions.
+You need CMake, Ninja, a C++17 compiler, the `sqlite3` command, Qt 6 Quick, OpenGL, Multimedia, Positioning, Sensors, Bluetooth, SQL (with QSQLite), TextToSpeech, and Core5Compat, KDE Frameworks ColorScheme and Config, plus Kirigami 6 at runtime, desktop OpenGL/EGL and GLU, and libarchive. On Fedora, install `sqlite`, `qt6-qtbase-devel`, `qt6-qtdeclarative-devel`, `qt6-qtmultimedia-devel`, `qt6-qtpositioning-devel`, `qt6-qtsensors-devel`, `qt6-qtconnectivity-devel`, `qt6-qtspeech-devel`, `qt6-qt5compat-devel`, `kf6-kcolorscheme-devel`, `kf6-kconfig-devel`, `kf6-kirigami`, `libglvnd-devel`, `mesa-libGLU-devel`, `libarchive-devel`, and `zlib-ng-compat-devel` alongside the build tools. Use `qt6-qtwayland` for native Wayland and `bluez` for Bluetooth sensors. Install `qt6-qtspeech-speechd` with a configured Speech Dispatcher voice, or `qt6-qtspeech-flite`, for spoken directions.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -99,11 +99,12 @@ disk space. Changing compilers or build flags requires separate cache entries.
 
 You can also launch without a path and choose **Open maps…**. Extract any downloaded `.obf.zip` before opening it.
 
-On Phosh, osmlin applies a light/dark palette workaround when the initial Qt
-palette is light and no explicit Qt Quick style, configuration file, or platform theme was selected.
-Set `OSMLIN_FOLLOW_SYSTEM_PALETTE=0` to disable the workaround and retain a
-custom palette. If the initial palette is dark, osmlin leaves palette handling
-to the platform because it cannot reliably recover the platform's light palette.
+On non-KDE desktops, the Flatpak uses Breeze controls and follows the desktop's
+light/dark preference with the shipped Breeze color schemes. Native Phosh builds
+instead apply a palette workaround when the initial Qt palette is light; if it
+is dark, palette handling is left to the platform. An explicit Qt Quick style,
+configuration file, platform theme, or palette takes precedence. Set
+`OSMLIN_FOLLOW_SYSTEM_PALETTE=0` to disable this automatic handling.
 Maps downloaded through **Offline maps** are loaded together. The **Local** tab can back up a map to take it offline, restore it, or delete either copy.
 If you move the build or run it on another machine with compatible Qt/Kirigami and system libraries, keep `osmlin`, `core/libOsmAndCore_shared.so`, `resources/libOsmAndCore_ResourcesBundle_shared.so`, and `resources/proj/proj.db` together in the same directory layout.
 

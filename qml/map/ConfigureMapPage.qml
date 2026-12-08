@@ -19,6 +19,64 @@ Kirigami.ScrollablePage {
     property bool skiEnabled: false
     signal closeRequested
 
+    // Keep the native indicators and hit targets, adding an outline only
+    // where Breeze's unchecked dark indicator blends into the background.
+    component ContrastCheckDelegate: QQC.CheckDelegate {
+        id: control
+        Rectangle {
+            parent: control.indicator
+            anchors.fill: parent
+            radius: 4
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
+                                  page.Kirigami.Theme.textColor.b, 0.65)
+            visible: control.enabled && !control.checked && page.Kirigami.Theme.backgroundColor.hslLightness < 0.5
+            Accessible.ignored: true
+        }
+    }
+    component ContrastRadioDelegate: QQC.RadioDelegate {
+        id: control
+        Rectangle {
+            parent: control.indicator
+            anchors.fill: parent
+            radius: width / 2
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
+                                  page.Kirigami.Theme.textColor.b, 0.65)
+            visible: control.enabled && !control.checked && page.Kirigami.Theme.backgroundColor.hslLightness < 0.5
+            Accessible.ignored: true
+        }
+    }
+    component ContrastSwitchDelegate: QQC.SwitchDelegate {
+        id: control
+        Rectangle {
+            parent: control.indicator
+            anchors.fill: parent
+            radius: height / 2
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
+                                  page.Kirigami.Theme.textColor.b, 0.65)
+            visible: control.enabled && !control.checked && page.Kirigami.Theme.backgroundColor.hslLightness < 0.5
+            Accessible.ignored: true
+        }
+        Rectangle {
+            parent: control.indicator
+            x: control.visualPosition * (parent.width - width)
+            width: parent.height
+            height: parent.height
+            radius: height / 2
+            color: page.Kirigami.Theme.backgroundColor
+            border.width: 1
+            border.color: Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
+                                  page.Kirigami.Theme.textColor.b, 0.65)
+            visible: control.enabled && !control.checked && page.Kirigami.Theme.backgroundColor.hslLightness < 0.5
+            Accessible.ignored: true
+        }
+    }
+
     Component.onDestruction: {
         mapView.endMapModePreview()
         mapView.endMapAppearancePreview()
@@ -1298,7 +1356,7 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: mapSourceEntry
-                QQC.RadioDelegate {
+                ContrastRadioDelegate {
                     objectName: "mapSource" + entry.modelData.mapSource
                     text: entry.modelData.name
                     checked: page.mapView.mapSource === entry.modelData.mapSource
@@ -1308,7 +1366,7 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: onlineRasterEntry
-                QQC.RadioDelegate {
+                ContrastRadioDelegate {
                     objectName: "onlineRasterSource"
                     text: page.mapView.onlineBaseTitle || qsTr("Online map sources…")
                     checked: page.mapView.mapSource === MapView.OnlineRaster
@@ -1323,7 +1381,7 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: localRasterEntry
-                QQC.RadioDelegate {
+                ContrastRadioDelegate {
                     objectName: "localRasterSource"
                     text: page.mapView.localBaseTitle || qsTr("Local raster map…")
                     checked: page.mapView.mapSource === MapView.LocalRaster
@@ -1340,7 +1398,7 @@ Kirigami.ScrollablePage {
                 id: rasterLayersEntry
                 ColumnLayout {
                     spacing: 0
-                    QQC.SwitchDelegate {
+                    ContrastSwitchDelegate {
                         objectName: "rasterOverlay"
                         Layout.fillWidth: true
                         text: qsTr("Overlay: %1").arg(page.mapView.localOverlayTitle
@@ -1371,7 +1429,7 @@ Kirigami.ScrollablePage {
                         text: qsTr("Change overlay source…")
                         onClicked: rasterSourceDialog.choose(MapView.OverlayRaster)
                     }
-                    QQC.SwitchDelegate {
+                    ContrastSwitchDelegate {
                         objectName: "rasterUnderlay"
                         Layout.fillWidth: true
                         text: qsTr("Underlay: %1").arg(page.mapView.localUnderlayTitle
@@ -1402,7 +1460,7 @@ Kirigami.ScrollablePage {
                             onMoved: page.mapView.vectorOpacity = value
                         }
                     }
-                    QQC.SwitchDelegate {
+                    ContrastSwitchDelegate {
                         objectName: "underlayPolygons"
                         Layout.fillWidth: true
                         visible: page.mapView.rasterUnderlay
@@ -1417,7 +1475,7 @@ Kirigami.ScrollablePage {
                 id: wikipediaEntry
                 ColumnLayout {
                     spacing: 0
-                    QQC.SwitchDelegate {
+                    ContrastSwitchDelegate {
                         objectName: "showWikipedia"
                         Layout.fillWidth: true
                         text: qsTr("Wikipedia")
@@ -1425,11 +1483,21 @@ Kirigami.ScrollablePage {
                         onToggled: page.mapView.showWikipedia = checked
                     }
                     QQC.ItemDelegate {
+                        id: wikipediaLanguagesEntry
                         objectName: "configureWikipediaLanguages"
                         Layout.fillWidth: true
                         enabled: page.mapView.showWikipedia
                         text: page.mapView.wikipediaLanguages.length === 0 ? qsTr("Wikipedia languages: All")
                             : qsTr("Wikipedia languages: %1").arg(page.mapView.wikipediaLanguages.join(", "))
+                        contentItem: QQC.Label {
+                            text: wikipediaLanguagesEntry.text
+                            font: wikipediaLanguagesEntry.font
+                            color: wikipediaLanguagesEntry.enabled ? page.Kirigami.Theme.textColor
+                                                  : Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
+                                                            page.Kirigami.Theme.textColor.b, 0.72)
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                        }
                         onClicked: wikipediaLanguages.open()
                     }
                 }
@@ -1437,7 +1505,7 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: transportMasterEntry
-                QQC.CheckDelegate {
+                ContrastCheckDelegate {
                     objectName: "showTransport"
                     text: qsTr("Transport")
                     checked: page.mapView.showTransport
@@ -1447,7 +1515,7 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: poiLabelsEntry
-                QQC.CheckDelegate {
+                ContrastCheckDelegate {
                     objectName: "showPoiLabels"
                     text: qsTr("POI labels")
                     checked: page.mapView.showPoiLabels
@@ -1475,7 +1543,7 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: categoryEntry
-                QQC.CheckDelegate {
+                ContrastCheckDelegate {
                     objectName: "poiCategory-" + entry.modelData.category
                     text: entry.modelData.name
                     checked: page.mapView.poiCategories.includes(entry.modelData.category)
@@ -1497,7 +1565,7 @@ Kirigami.ScrollablePage {
                 RowLayout {
                     spacing: 0
 
-                    QQC.SwitchDelegate {
+                    ContrastSwitchDelegate {
                         objectName: "showDepthContours"
                         Layout.fillWidth: true
                         text: entry.modelData.name
@@ -1533,7 +1601,7 @@ Kirigami.ScrollablePage {
 
             Component {
                 id: styleEntry
-                QQC.SwitchDelegate {
+                ContrastSwitchDelegate {
                     objectName: entry.modelData.attribute
                     text: entry.modelData.name
                     checked: page.mapView.renderOptions.includes(entry.modelData.attribute)

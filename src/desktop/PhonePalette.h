@@ -9,6 +9,9 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <KColorScheme>
+#include <KSharedConfig>
+#include <QStandardPaths>
 #include <functional>
 
 // GTK's platform theme on Phosh reports the portal scheme but can retain a
@@ -20,10 +23,12 @@ public:
     static bool shouldManage(const QString &desktop, const QByteArray &quickStyle,
                              const QByteArray &platformTheme, const QStringList &arguments,
                              const QByteArray &followSystem = {}, bool explicitPalette = false,
-                             const QByteArray &quickConfig = {})
+                             const QByteArray &quickConfig = {}, bool flatpak = false)
     {
-        return desktop.split(QLatin1Char(':'), Qt::SkipEmptyParts)
-                   .contains(QStringLiteral("Phosh"), Qt::CaseInsensitive)
+        const auto desktops = desktop.split(QLatin1Char(':'), Qt::SkipEmptyParts);
+        const bool kde = desktops.contains(QStringLiteral("KDE"), Qt::CaseInsensitive);
+        const bool phosh = desktops.contains(QStringLiteral("Phosh"), Qt::CaseInsensitive);
+        return (flatpak ? !kde : phosh)
                && quickStyle.isEmpty() && platformTheme.isEmpty()
                && followSystem != "0" && !explicitPalette && quickConfig.isEmpty()
                && !arguments.contains(QStringLiteral("-style"))
@@ -32,17 +37,18 @@ public:
     }
 
     explicit PhonePalette(QObject *parent = nullptr,
-                          std::function<void()> resetPlatform = {})
+                          std::function<void()> resetPlatform = {},
+                          bool breeze = false)
         : QObject(parent), m_light(QGuiApplication::palette()),
           m_resetPlatform(resetPlatform ? std::move(resetPlatform) : [] {
               QPalette palette;
               palette.setResolveMask(0);
               QGuiApplication::setPalette(palette);
-          })
+          }), m_breeze(breeze)
     {
         // A dark startup palette supplies no reliable light baseline. Leave
         // the platform in charge rather than restoring dark on a light change.
-        if (m_light.color(QPalette::Window).lightness() < 128)
+        if (!m_breeze && m_light.color(QPalette::Window).lightness() < 128)
             return;
         connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
                 this, [this](Qt::ColorScheme scheme) {
@@ -88,7 +94,7 @@ public:
         const uint preference = unwrapped.toUInt(&ok);
         if (!ok || preference > 2) return;
         m_portalPreference = preference != 0;
-        if (preference == 0 && m_darkApplied) {
+        if (preference == 0 && m_darkApplied && !m_breeze) {
             m_resetPlatform();
             m_darkApplied = false;
             return;
@@ -100,8 +106,21 @@ public:
 
     void apply(Qt::ColorScheme scheme)
     {
-        if (!m_supported || scheme == Qt::ColorScheme::Unknown)
+        if ((!m_supported && !m_breeze) || scheme == Qt::ColorScheme::Unknown)
             return;
+        if (m_breeze) {
+            const auto name = scheme == Qt::ColorScheme::Dark
+                ? QStringLiteral("color-schemes/BreezeDark.colors")
+                : QStringLiteral("color-schemes/BreezeLight.colors");
+            const QString path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, name);
+            if (path.isEmpty())
+                return;
+            // Kirigami's Breeze backend reads this on ApplicationPaletteChange.
+            qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
+            QGuiApplication::setPalette(KColorScheme::createApplicationPalette(
+                KSharedConfig::openConfig(path)));
+            return;
+        }
         if (scheme != Qt::ColorScheme::Dark) {
             if (m_darkApplied) {
                 // Reacquire the current theme, not the potentially stale
@@ -140,4 +159,5 @@ private:
     bool m_supported = m_light.color(QPalette::Window).lightness() >= 128;
     bool m_portalPreference = false;
     bool m_portalChanged = false;
+    bool m_breeze = false;
 };

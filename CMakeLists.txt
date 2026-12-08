@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Bluetooth Concurrent Core5Compat DBus LinguistTools Multimedia Network Quick QuickControls2 OpenGL Positioning Sensors Sql TextToSpeech)
 find_package(Qt6NetworkAuth 6.9 QUIET)
+find_package(KF6ColorScheme REQUIRED)
 find_package(LibArchive REQUIRED)
 find_package(ZLIB REQUIRED)
 qt_standard_project_setup(REQUIRES 6.5)
@@ -266,7 +267,7 @@ set(osmlin_qml_files
     qml/widgets/DeviceWidgetPanel.qml
     qml/widgets/WidgetsPage.qml
 )
-set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg
+set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg
     qml/map/drawer-search-light.svg qml/map/drawer-search-dark.svg
     qml/map/drawer-places-light.svg qml/map/drawer-places-dark.svg
     qml/map/drawer-marker-light.svg qml/map/drawer-marker-dark.svg
@@ -386,6 +387,7 @@ qt_add_resources(osmlin weather_palettes PREFIX "/weather" BASE "${OSMAND_ROOT}/
     FILES ${weather_palettes})
 target_link_libraries(osmlin PRIVATE
     osmlin-astronomy-engine
+    KF6::ColorScheme
     Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Network Qt6::Positioning Qt6::Sensors Qt6::Sql LibArchive::LibArchive
     Qt6::Bluetooth Qt6::DBus Qt6::Multimedia Qt6::TextToSpeech OsmAndCore_shared ZLIB::ZLIB
 )
@@ -508,7 +510,7 @@ if(BUILD_TESTING)
     add_test(NAME background-notifications COMMAND dbus-run-session -- $<TARGET_FILE:osmlin-background-notifications-test>)
     add_executable(osmlin-phone-palette-test tests/desktop/PhonePaletteTest.cpp src/desktop/PhonePalette.h)
     target_include_directories(osmlin-phone-palette-test PRIVATE src)
-    target_link_libraries(osmlin-phone-palette-test PRIVATE Qt6::Gui Qt6::DBus Qt6::Test)
+    target_link_libraries(osmlin-phone-palette-test PRIVATE Qt6::Gui Qt6::DBus Qt6::Test KF6::ColorScheme)
     add_test(NAME phone-palette COMMAND osmlin-phone-palette-test)
     set_tests_properties(phone-palette PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(osmlin-ais-test tests/marine/AisDecoderTest.cpp src/marine/AisDecoder.cpp)

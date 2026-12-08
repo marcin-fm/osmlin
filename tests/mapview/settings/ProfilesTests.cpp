@@ -2026,6 +2026,26 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, compactTouch).release(0, compactPoint, window);
     auto *compactConfigPage = sceneItem(window->contentItem(), QStringLiteral("configureMapPage"));
     QTRY_VERIFY(compactConfigPage && compactConfigPage->isVisible());
+    waitForLayers(window);
+    auto *configScroll = compactConfigPage->property("flickable").value<QQuickItem *>();
+    QVERIFY(configScroll);
+    QTest::qWait(300);
+    saveScreenshot(window, QStringLiteral("phone-configure-map-initial.png"));
+    const auto configStartY = configScroll->property("contentY").toReal();
+    const auto configStart = configScroll->mapToScene(QPointF(configScroll->width() * 0.6,
+                                                               configScroll->height() * 0.8)).toPoint();
+    const auto configEnd = configScroll->mapToScene(QPointF(configScroll->width() * 0.6,
+                                                             configScroll->height() * 0.3)).toPoint();
+    QTest::touchEvent(window, compactTouch).press(0, configStart, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, compactTouch).move(0, (configStart + configEnd) / 2, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, compactTouch).move(0, configEnd, window);
+    QTest::qWait(50);
+    QTest::touchEvent(window, compactTouch).release(0, configEnd, window);
+    QTRY_VERIFY(configScroll->property("contentY").toReal() > configStartY + 30);
+    QTest::qWait(500);
+    saveScreenshot(window, QStringLiteral("phone-configure-map-touch-scrolled.png"));
     QVERIFY(QMetaObject::invokeMethod(compactConfigPage, "closeRequested"));
     waitForLayers(window);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.16, 56.93}, 16);
