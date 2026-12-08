@@ -507,9 +507,14 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
             }
             Kirigami.PlaceholderMessage {
+                objectName: "cloudInventoryEmpty"
                 Layout.fillWidth: true
-                visible: !page.backup.busy && !page.backup.error.length && page.backup.files.length === 0
-                text: qsTr("No cloud files")
+                visible: !page.backup.busy && !page.backup.error.length && cloudFiles.count === 0
+                text: {
+                    if (versionFilter.currentIndex === 3 && categoryFilter.currentIndex <= 0)
+                        return qsTr("Trash is empty")
+                    return page.backup.files.length === 0 ? qsTr("No cloud files") : qsTr("No files match this view")
+                }
             }
             Repeater {
                 id: cloudFiles

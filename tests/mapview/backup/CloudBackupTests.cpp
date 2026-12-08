@@ -768,6 +768,8 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_COMPARE(visibleMonths(), expectedMonths);
     auto *categoryFilter = item("cloudCategoryFilter");
     QVERIFY(categoryFilter && categoryFilter->setProperty("currentIndex", 2));
+    auto *emptyInventory = item("cloudInventoryEmpty");
+    QVERIFY(emptyInventory && !emptyInventory->isVisible());
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Newer.gpx"));
     QTRY_COMPARE(visibleMonths(), expectedMonths);
     auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
@@ -794,6 +796,15 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(!retention->isVisible());
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     QVERIFY(visibleMonths().isEmpty());
+    // Both filters apply: the favorites entry is in Trash, so it is absent
+    // from Current files even though the unfiltered inventory is populated.
+    QVERIFY(categoryFilter->setProperty("currentIndex", 1));
+    QVERIFY(versionFilter->setProperty("currentIndex", 1));
+    QTRY_VERIFY(emptyInventory->isVisible());
+    QCOMPARE(emptyInventory->property("text").toString(), QStringLiteral("No files match this view"));
+    QVERIFY(categoryFilter->setProperty("currentIndex", 0));
+    QVERIFY(versionFilter->setProperty("currentIndex", 0));
+    QTRY_VERIFY(!emptyInventory->isVisible());
     tap("cloudAutoSync");
     QVERIFY(backup.autoSync());
     tap("cloudCategoryGPX");
@@ -889,8 +900,11 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QCOMPARE(server.requests.at(10).path, QStringLiteral("/userdata/delete-file-version"));
     QCOMPARE(server.requests.at(10).fields.queryItemValue("updatetime"), QStringLiteral("1785339600000"));
     QVERIFY(backup.files().isEmpty());
+    QTRY_VERIFY(emptyInventory->isVisible());
+    QCOMPARE(emptyInventory->property("text").toString(), QStringLiteral("No cloud files"));
     selectTrash();
     QTRY_VERIFY(retention->isVisible());
+    QTRY_COMPARE(emptyInventory->property("text").toString(), QStringLiteral("Trash is empty"));
     saveScreenshot(window, QStringLiteral("phone-cloud-trash-empty.png"));
     QVERIFY(versionFilter->setProperty("currentIndex", 0));
     QTRY_VERIFY(!retention->isVisible());
