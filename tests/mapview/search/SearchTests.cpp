@@ -2318,6 +2318,14 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     QVERIFY(navigation.record(QStringLiteral("NavigationOnly"), {}, {13, 51}));
     tap(QStringLiteral("searchHistoryTab"));
+    map->search()->setQuery(QStringLiteral("Z"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    map->search()->setCategory(QStringLiteral("sustenance"));
+    QCOMPARE(map->search()->category(), QStringLiteral("sustenance"));
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    map->search()->setQuery(QStringLiteral("N"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    map->search()->setCategory({});
     map->search()->setQuery(QStringLiteral("NavigationOnly"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
     navigation.setEnabled(false);

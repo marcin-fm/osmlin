@@ -41,7 +41,8 @@ public:
                                const QVariantMap &metadata);
     Q_INVOKABLE bool accessEntry(const QString &token);
     Q_INVOKABLE QVariantList matching(const QString &query) const;
-    Q_INVOKABLE QVariantList matchingWithNavigation(const QString &query, SearchHistory *navigation) const;
+    Q_INVOKABLE QVariantList matchingWithNavigation(const QString &query, SearchHistory *navigation,
+                                                    bool showAllForShortQuery = true) const;
     Q_INVOKABLE QVariantList combinedHistory(SearchHistory *navigation) const;
     Q_INVOKABLE QVariantList filteredHistory(SearchHistory *navigation, const QString &query) const;
     Q_INVOKABLE QVariantList historyByDistance(SearchHistory *navigation, const QString &query,

@@ -56,7 +56,7 @@ Kirigami.ScrollablePage {
         const revision = historyRevision
         return history && tabs.currentIndex !== 1 && search.addressMode === MapSearch.Everywhere
             && !search.favoriteScope.length && search.query.trim().length
-            ? history.matchingWithNavigation(search.query, navigationHistory) : []
+            ? history.matchingWithNavigation(search.query, navigationHistory, !search.category.length) : []
     }
     function historyCategoryName(row) {
         const key = search.historyPoiCategory(row.historyPoiCategoryKey, row.historyPoiSubtypeKey)

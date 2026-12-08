@@ -461,7 +461,8 @@ QVariantList SearchHistory::historyByDistance(SearchHistory *navigation, const Q
     return rows;
 }
 
-QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchHistory *navigation) const
+QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchHistory *navigation,
+                                                  bool showAllForShortQuery) const
 {
     QVariantList matches;
     static const QRegularExpression separators(QStringLiteral("[\\s,]+"));
@@ -489,7 +490,7 @@ QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchH
     for (const auto &match : std::as_const(entries)) {
         const auto &entry = match.entry;
         // Android also tries the name with ASCII hyphens removed.
-        if (query.size() <= 1 || matcher.matches(entry.title)
+        if ((showAllForShortQuery && query.size() <= 1) || matcher.matches(entry.title)
             || (entry.title.contains(u'-') && matcher.matches(QString(entry.title).remove(u'-')))) {
             matches.append(QVariantMap{{QStringLiteral("title"), entry.title},
                                        {QStringLiteral("detail"), entry.detail},
