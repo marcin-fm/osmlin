@@ -503,7 +503,7 @@ title: qsTr("Search offline maps")
                     width: typeList.width
                     text: modelData.title
                     checked: typePicker.selected.includes(modelData.key)
-                    onToggled: {
+                    onClicked: {
                         if (checked && !typePicker.selected.includes(modelData.key))
                             typePicker.selected = [...typePicker.selected, modelData.key]
                         else if (!checked)
