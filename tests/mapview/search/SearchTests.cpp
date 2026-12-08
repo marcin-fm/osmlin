@@ -1951,11 +1951,39 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(persistedPoi.value(QStringLiteral("osmId")).toInteger(), rawId);
     QVERIFY(reloadedPoi.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Coffee shop"), QPointF(16.0, 52.0),
                                   {{QStringLiteral("poiCategoryKey"), QStringLiteral("sustenance")},
-                                   {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")}}));
+                                   {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")},
+                                   {QStringLiteral("alternateName"), QStringLiteral("Café")},
+                                   {QStringLiteral("osmId"), QString::number(rawId)},
+                                   {QStringLiteral("openingHours"), QStringLiteral("24/7")}}));
     QCOMPARE(reloadedPoi.count(), 1);
-    QVERIFY(!reloadedPoi.backupEntries().first().toObject().contains(QStringLiteral("osmId")));
-    QVERIFY(reloadedPoi.backupEntries().first().toObject().value(QStringLiteral("alternateName")).toString().isEmpty());
     QCOMPARE(reloadedPoi.backupEntries().first().toObject().value(QStringLiteral("longitude")).toDouble(), 16.0);
+    QVERIFY(reloadedPoi.recordPoi(QStringLiteral("Cafe"), {}, QPointF(16.0, 52.0), {}));
+    SearchHistory metadataRetained(recordedPath);
+    const auto retainedPoi = metadataRetained.backupEntries().first().toObject();
+    QCOMPARE(retainedPoi.value(QStringLiteral("poiCategoryKey")).toString(), QStringLiteral("sustenance"));
+    QCOMPARE(retainedPoi.value(QStringLiteral("poiSubtypeKey")).toString(), QStringLiteral("cafe"));
+    QCOMPARE(retainedPoi.value(QStringLiteral("alternateName")).toString(), QStringLiteral("Café"));
+    QCOMPARE(retainedPoi.value(QStringLiteral("typeName")).toString(), QStringLiteral("Coffee shop"));
+    QCOMPARE(retainedPoi.value(QStringLiteral("address")).toString(), QStringLiteral("Coffee shop"));
+    QCOMPARE(retainedPoi.value(QStringLiteral("osmId")).toInteger(), rawId);
+    QCOMPARE(retainedPoi.value(QStringLiteral("openingHours")).toString(), QStringLiteral("24/7"));
+    QVERIFY(metadataRetained.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Bakery"), QPointF(16.0, 52.0),
+                                       {{QStringLiteral("poiSubtypeKey"), QStringLiteral("bakery")}}));
+    const auto updatedPoi = metadataRetained.backupEntries().first().toObject();
+    QCOMPARE(updatedPoi.value(QStringLiteral("poiCategoryKey")).toString(), QStringLiteral("sustenance"));
+    QCOMPARE(updatedPoi.value(QStringLiteral("poiSubtypeKey")).toString(), QStringLiteral("bakery"));
+    QCOMPARE(updatedPoi.value(QStringLiteral("typeName")).toString(), QStringLiteral("Bakery"));
+    QVERIFY(metadataRetained.recordPoi(QStringLiteral("Cafe"), {}, QPointF(17.0, 53.0), {}));
+    QCOMPARE(metadataRetained.count(), 1);
+    const auto movedPoi = metadataRetained.backupEntries().first().toObject();
+    QCOMPARE(movedPoi.value(QStringLiteral("longitude")).toDouble(), 17.0);
+    QVERIFY(movedPoi.value(QStringLiteral("alternateName")).toString().isEmpty());
+    QVERIFY(movedPoi.value(QStringLiteral("poiCategoryKey")).toString().isEmpty());
+    QVERIFY(movedPoi.value(QStringLiteral("poiSubtypeKey")).toString().isEmpty());
+    QVERIFY(movedPoi.value(QStringLiteral("typeName")).toString().isEmpty());
+    QVERIFY(movedPoi.value(QStringLiteral("address")).toString().isEmpty());
+    QVERIFY(!movedPoi.contains(QStringLiteral("osmId")));
+    QVERIFY(!movedPoi.contains(QStringLiteral("openingHours")));
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("FEE SHOP")).size(), 1);
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("ket squ")).size(), 1);
     QJsonObject storedType{{"latitude", 51.0}, {"longitude", 17.0},

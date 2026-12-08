@@ -300,23 +300,28 @@ bool SearchHistory::recordPoi(const QString &title, const QString &detail, const
     Entry entry{title, detail, location};
     if (found != entries.end()) {
         entry = *found;
+        if (entry.location != location) {
+            entry.detail.clear();
+            entry.backupMetadata = {};
+        }
         entries.erase(found);
     }
-    if (entry.location != location)
-        entry.backupMetadata.remove(QStringLiteral("osmId"));
     entry.location = location;
-    entry.detail = detail;
+    if (!detail.isEmpty())
+        entry.detail = detail;
     entry.backupMetadata.insert(QStringLiteral("pointDescription"), serialized);
     entry.backupMetadata.insert(QStringLiteral("objectType"), QStringLiteral("POI"));
     entry.backupMetadata.insert(QStringLiteral("displayName"), title);
-    entry.backupMetadata.insert(QStringLiteral("typeName"), detail);
-    entry.backupMetadata.insert(QStringLiteral("poiCategoryKey"), metadata.value(QStringLiteral("poiCategoryKey")).toString());
-    entry.backupMetadata.insert(QStringLiteral("poiSubtypeKey"), metadata.value(QStringLiteral("poiSubtypeKey")).toString());
-    entry.backupMetadata.insert(QStringLiteral("alternateName"), metadata.value(QStringLiteral("alternateName")).toString());
-    entry.backupMetadata.insert(QStringLiteral("address"), detail);
-    const auto openingHours = metadata.value(QStringLiteral("openingHours")).toString();
-    if (!openingHours.isEmpty())
-        entry.backupMetadata.insert(QStringLiteral("openingHours"), openingHours);
+    if (!detail.isEmpty()) {
+        entry.backupMetadata.insert(QStringLiteral("typeName"), detail);
+        entry.backupMetadata.insert(QStringLiteral("address"), detail);
+    }
+    for (const auto &key : {QStringLiteral("poiCategoryKey"), QStringLiteral("poiSubtypeKey"),
+                            QStringLiteral("alternateName"), QStringLiteral("openingHours")}) {
+        const auto value = metadata.value(key).toString();
+        if (!value.isEmpty())
+            entry.backupMetadata.insert(key, value);
+    }
     bool validRawId = false;
     const auto rawId = metadata.value(QStringLiteral("osmId")).toString().toLongLong(&validRawId);
     if (validRawId && rawId > 0)
