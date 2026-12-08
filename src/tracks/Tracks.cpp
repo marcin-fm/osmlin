@@ -3170,6 +3170,12 @@ bool Tracks::hasContent(const Track &track)
 
 bool Tracks::importGpx(const QUrl &file, const QString &destination)
 {
+    bool ignored = true;
+    return importGpxWithSourceTime(file, destination, 0, ignored);
+}
+
+bool Tracks::importGpxWithSourceTime(const QUrl &file, const QString &destination, qint64 sourceTime, bool &timeSaved)
+{
     const auto source = file.toLocalFile();
     const auto suffix = QFileInfo(source).suffix().toLower();
     const bool convert = suffix == u"kml" || suffix == u"kmz";
@@ -3209,6 +3215,11 @@ bool Tracks::importGpx(const QUrl &file, const QString &destination)
         return false;
     }
 
+    if (sourceTime > 0) {
+        QFile restored(folder.filePath(track.file));
+        timeSaved = restored.open(QIODevice::ReadOnly)
+            && restored.setFileTime(QDateTime::fromMSecsSinceEpoch(sourceTime), QFileDevice::FileModificationTime);
+    }
     track.name = QFileInfo(track.file).completeBaseName();
     track.modified = QFileInfo(folder.filePath(track.file)).lastModified().toMSecsSinceEpoch();
     track.file = childPath(destination, track.file);

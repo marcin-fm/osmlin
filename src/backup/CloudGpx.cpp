@@ -103,7 +103,8 @@ std::optional<CloudGpx::Appearance> CloudGpx::decodeAppearance(const QString &na
 }
 
 QString CloudGpx::restore(const QString &type, const QString &name, const QByteArray &gzip,
-                          const Appearance &appearance, PlaceBackup &backup, bool &appearanceSaved)
+                          const Appearance &appearance, PlaceBackup &backup, bool &appearanceSaved,
+                          qint64 sourceTime, bool &timeSaved)
 {
     if ((type != u"GPX" && type != u"FAVOURITES") || !validPath(name))
         return QCoreApplication::translate("CloudBackup", "The cloud GPX file has an invalid name or type.");
@@ -119,5 +120,6 @@ QString CloudGpx::restore(const QString &type, const QString &name, const QByteA
     const auto separator = name.lastIndexOf(u'/');
     const auto folder = separator < 0 ? QString() : name.left(separator);
     return backup.importCloudGpx(path, type == u"FAVOURITES", folder,
-                                 appearance.color, appearance.width, appearanceSaved) ? QString() : backup.error();
+                                 appearance.color, appearance.width, appearanceSaved, sourceTime, timeSaved)
+        ? QString() : backup.error();
 }

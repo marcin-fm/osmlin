@@ -994,12 +994,16 @@ void CloudBackup::completeDownload(const QByteArray &body, const QByteArray &inf
     }
     const auto appearance = expectedInfo ? CloudGpx::decodeAppearance(name, info) : std::nullopt;
     bool appearanceSaved = true;
+    bool timeSaved = true;
     m_error = CloudGpx::restore(row.value(QStringLiteral("type")).toString(), name, body,
-                                appearance.value_or(CloudGpx::Appearance{}), *m_backup, appearanceSaved);
+                                appearance.value_or(CloudGpx::Appearance{}), *m_backup, appearanceSaved,
+                                row.value(QStringLiteral("sourceModified")).toLongLong(), timeSaved);
     if (m_error.isEmpty()) {
         m_result = expectedInfo && (!appearance || !appearanceSaved)
             ? tr("Restored the GPX track, but its appearance settings were unavailable.")
             : tr("Restored a local copy from OsmAnd Cloud.");
+        if (!timeSaved)
+            m_result += tr(" The original modification time could not be preserved.");
     }
     emit changed();
 }

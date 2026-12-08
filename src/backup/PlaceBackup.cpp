@@ -660,7 +660,8 @@ bool PlaceBackup::applyTrackAppearance(const QString &color, const QString &widt
 }
 
 bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QString &folder,
-                                const QString &color, const QString &width, bool &appearanceSaved)
+                                const QString &color, const QString &width, bool &appearanceSaved,
+                                qint64 sourceTime, bool &timeSaved)
 {
     if (favorites) {
         const auto document = Gpx::loadFrom(path);
@@ -672,7 +673,8 @@ bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QStr
         if (!Tracks::canImportGpx(path))
             return finish(tr("The cloud file contains no valid track geometry or waypoints."));
         QStringList created;
-        if (!m_tracks.ensureFolder(folder, created) || !m_tracks.importGpx(QUrl::fromLocalFile(path), folder)) {
+        if (!m_tracks.ensureFolder(folder, created)
+            || !m_tracks.importGpxWithSourceTime(QUrl::fromLocalFile(path), folder, sourceTime, timeSaved)) {
             const auto error = m_tracks.error();
             for (auto it = created.crbegin(); it != created.crend(); ++it)
                 m_tracks.removeEmptyFolder(*it);

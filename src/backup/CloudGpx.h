@@ -23,5 +23,5 @@ std::optional<Appearance> decodeAppearance(const QString &name, const QByteArray
 
 // Restore a selected remote version as a local copy, without overwriting existing places.
 QString restore(const QString &type, const QString &name, const QByteArray &gzip, const Appearance &appearance,
-                PlaceBackup &backup, bool &appearanceSaved);
+                PlaceBackup &backup, bool &appearanceSaved, qint64 sourceTime, bool &timeSaved);
 }

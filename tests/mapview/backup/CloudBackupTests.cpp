@@ -1310,22 +1310,26 @@ void MapViewTest::restoresCloudGpxVersions()
     server.results = {
         {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
         {"200 OK", R"({"allFiles":[
-            {"type":"GPX","name":"Folder A/Sub/Lake.gpx","filesize":100,"updatetimems":1785339600000},
+            {"type":"GPX","name":"Folder A/Sub/Lake.gpx","filesize":100,"clienttimems":1600000000000,"updatetimems":1785339600000},
             {"type":"FAVOURITES","name":"favorites.gpx","filesize":100,"updatetimems":1785339600001},
             {"type":"GPX","name":"../escape.gpx","filesize":100,"updatetimems":1785339600002},
             {"type":"GPX","name":"Broken/Missing.gpx","filesize":100,"updatetimems":1785339600003},
             {"type":"GPX","name":"Folder A/Sub/Lake.gpx","filesize":-1,"updatetimems":1785339600004},
-            {"type":"GPX","name":")" + QByteArray(252, 'a') + R"(.gpx","filesize":100,"updatetimems":1785339600005}
+            {"type":"GPX","name":")" + QByteArray(252, 'a') + R"(.gpx","filesize":100,"updatetimems":1785339600005},
+            {"type":"GPX","name":"NoTime.gpx","filesize":100,"updatetimems":1785339600006},
+            {"type":"GPX","name":"InvalidTime.gpx","filesize":100,"clienttimems":"invalid","updatetimems":1785339600007}
         ]})"},
         {"200 OK", track},
         {"200 OK", track},
         {"200 OK", points},
-        {"200 OK", track.chopped(1)}
+        {"200 OK", track.chopped(1)},
+        {"200 OK", track},
+        {"200 OK", track}
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin(QStringLiteral("test@example.org"), true);
-    QTRY_COMPARE(cloud.files().size(), 6);
+    QTRY_COMPARE(cloud.files().size(), 8);
     QVERIFY(!cloud.canRestore(cloud.files().at(5).toMap()));
     cloud.restore(cloud.files().at(5).toMap());
     QCOMPARE(server.requests.size(), 2);
@@ -1339,6 +1343,8 @@ void MapViewTest::restoresCloudGpxVersions()
     cloud.restore(cloud.files().first().toMap());
     QTRY_COMPARE(tracks.rowCount(), 1);
     QCOMPARE(tracks.fileName(0), QStringLiteral("Folder A/Sub/Lake.gpx"));
+    QCOMPARE(QFileInfo(directory.filePath(QStringLiteral("tracks/Folder A/Sub/Lake.gpx"))).lastModified().toMSecsSinceEpoch(),
+             1600000000000LL);
     const auto request = server.requests.at(2);
     QCOMPARE(request.method, QByteArray("GET"));
     QCOMPARE(request.path, QStringLiteral("/userdata/download-file"));
@@ -1348,6 +1354,8 @@ void MapViewTest::restoresCloudGpxVersions()
     cloud.restore(cloud.files().first().toMap());
     QTRY_COMPARE(tracks.rowCount(), 2);
     QVERIFY(tracks.rowForFile(QStringLiteral("Folder A/Sub/Lake (2).gpx")) >= 0);
+    QCOMPARE(QFileInfo(directory.filePath(QStringLiteral("tracks/Folder A/Sub/Lake (2).gpx"))).lastModified().toMSecsSinceEpoch(),
+             1600000000000LL);
     cloud.restore(cloud.files().at(1).toMap());
     QTRY_COMPARE(favorites.rowCount(), 1);
     QVERIFY(favorites.groups().contains(QStringLiteral("Cloud")));
@@ -1360,6 +1368,19 @@ void MapViewTest::restoresCloudGpxVersions()
     QVERIFY(!cloud.error().isEmpty());
     QVERIFY(!tracks.folders().contains(QStringLiteral("Broken")));
     QCOMPARE(tracks.rowCount(), 2);
+    int expectedTracks = 2;
+    for (const auto &version : cloud.files().mid(6)) {
+        const auto start = QDateTime::currentMSecsSinceEpoch();
+        const auto row = version.toMap();
+        QVERIFY(!row.contains(QStringLiteral("sourceModified")));
+        cloud.restore(row);
+        ++expectedTracks;
+        QTRY_COMPARE(tracks.rowCount(), expectedTracks);
+        QVERIFY(cloud.error().isEmpty());
+        const auto modified = QFileInfo(directory.filePath(QStringLiteral("tracks/") + row.value("name").toString()))
+                                  .lastModified().toMSecsSinceEpoch();
+        QVERIFY(modified >= start - 1000 && modified <= QDateTime::currentMSecsSinceEpoch() + 1000);
+    }
 }
 
 void MapViewTest::restoresCloudGpxAppearance_data()

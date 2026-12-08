@@ -55,7 +55,8 @@ public:
     Q_PROPERTY(bool supportsSearchHistory READ supportsSearchHistory CONSTANT FINAL)
     bool supportsSearchHistory() const { return m_searchHistory != nullptr; }
     bool importCloudGpx(const QString &path, bool favorites, const QString &folder,
-                        const QString &color, const QString &width, bool &appearanceSaved);
+                        const QString &color, const QString &width, bool &appearanceSaved,
+                        qint64 sourceTime, bool &timeSaved);
     QVariantList cloudItems() const;
     CloudItem prepareCloudItem(const QString &type, const QString &key);
     bool importCloudHistory(const QByteArray &data, bool navigation = false);
