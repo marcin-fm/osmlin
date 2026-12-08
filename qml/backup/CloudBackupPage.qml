@@ -505,27 +505,51 @@ Kirigami.ScrollablePage {
                 text: qsTr("No cloud files")
             }
             Repeater {
+                id: cloudFiles
                 model: {
                     if (!page.signedIn)
                         return []
-                    let files = Array.from(page.backup.files)
+                    const view = versionFilter.currentIndex
+                    const category = categoryFilter.currentIndex > 0 ? categoryFilter.currentText : ""
+                    const files = Array.from(page.backup.files).filter(file => {
+                        if (category && category !== file.type)
+                            return false
+                        switch (view) {
+                        case 1: return file.current && !file.deleted
+                        case 2: return !file.current && !file.deleted
+                        case 3: return file.current && file.deleted
+                        default: return true
+                        }
+                    })
                     // Android presents trash in descending deletion time; keep
                     // the service order in the other inventory views.
-                    if (versionFilter.currentIndex === 3) {
-                        files = files.filter(file => file.current && file.deleted)
+                    if (view === 3)
                         files.sort((a, b) => b.updated - a.updated)
-                    }
                     return files
                 }
                 delegate: ColumnLayout {
                     id: entry
                     required property var modelData
+                    required property int index
                     Layout.fillWidth: true
-                    visible: (categoryFilter.currentIndex <= 0 || categoryFilter.currentText === modelData.type)
-                        && (versionFilter.currentIndex === 0
-                            || (versionFilter.currentIndex === 1 && modelData.current && !modelData.deleted)
-                            || (versionFilter.currentIndex === 2 && !modelData.current && !modelData.deleted)
-                            || (versionFilter.currentIndex === 3 && modelData.current && modelData.deleted))
+                    QQC.Label {
+                        objectName: "cloudTrashMonth"
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        text: {
+                            if (versionFilter.currentIndex !== 3)
+                                return ""
+                            const date = new Date(entry.modelData.updated)
+                            const previousFile = cloudFiles.model[entry.index - 1]
+                            if (previousFile) {
+                                const previous = new Date(previousFile.updated)
+                                if (date.getFullYear() === previous.getFullYear() && date.getMonth() === previous.getMonth())
+                                    return ""
+                            }
+                            return date.toLocaleDateString(Qt.locale(), "MMMM yyyy")
+                        }
+                        font.bold: true
+                    }
                     Kirigami.Separator { Layout.fillWidth: true }
                     QQC.Label {
                         objectName: "cloudFileName"

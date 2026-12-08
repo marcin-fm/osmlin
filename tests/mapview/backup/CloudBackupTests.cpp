@@ -563,7 +563,10 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(server.listen(QHostAddress::LocalHost));
     auto activeInventory = cloudInventory;
     activeInventory.replace("1785339600010", "1785339599999");
-    activeInventory.replace("]}", R"(,{"type":"GPX","name":"Older.gpx","filesize":-1,"updatetimems":1785339599900},{"type":"GPX","name":"Newer.gpx","filesize":-1,"updatetimems":1785339599990}]})");
+    activeInventory.replace("]}", R"(,
+        {"type":"GPX","name":"Older.gpx","filesize":-1,"updatetimems":1770000000000},
+        {"type":"GPX","name":"Newer.gpx","filesize":-1,"updatetimems":1785339599990},
+        {"type":"FAVOURITES","name":"favorites.gpx","filesize":-1,"updatetimems":1785339599995}]})");
     const QByteArray appearance = R"({"type":"GPX","file":"/tracks/Trips/River.gpx","color":"#ff123456"})";
     server.results = {
         {"400 Bad Request", R"({"error":{"errorCode":104}})"},
@@ -654,12 +657,59 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(item("cloudCompressedSize")->property("text").toString().startsWith(QStringLiteral("Compressed size:")));
     QCOMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     auto *versionFilter = item("cloudVersionFilter");
-    QVERIFY(versionFilter && versionFilter->setProperty("currentIndex", 3));
-    QTRY_VERIFY(item("cloudFileName") && item("cloudFileName")->isVisible());
-    QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Newer.gpx"));
+    QVERIFY(versionFilter);
+    tap("cloudVersionFilter");
+    auto *versionPopup = versionFilter->property("popup").value<QObject *>();
+    QVERIFY(versionPopup);
+    QTRY_VERIFY(versionPopup->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(versionFilter->property("currentIndex").toInt(), 3);
+    QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("favorites.gpx"));
     QVERIFY(item("cloudFileSourceModified") && !item("cloudFileSourceModified")->isVisible());
+    const auto monthText = [](qint64 timestamp) {
+        return QLocale().toString(QDateTime::fromMSecsSinceEpoch(timestamp).date(), QStringLiteral("MMMM yyyy"));
+    };
+    const auto visibleMonths = [window] {
+        QStringList months;
+        QList<QQuickItem *> pending{window->contentItem()};
+        while (!pending.isEmpty()) {
+            auto *candidate = pending.takeFirst();
+            if (candidate->objectName() == QStringLiteral("cloudTrashMonth") && candidate->isVisible())
+                months.append(candidate->property("text").toString());
+            pending.append(candidate->childItems());
+        }
+        return months;
+    };
+    const QStringList expectedMonths{monthText(1785339599995LL), monthText(1770000000000LL)};
+    QTRY_COMPARE(visibleMonths(), expectedMonths);
+    auto *categoryFilter = item("cloudCategoryFilter");
+    QVERIFY(categoryFilter && categoryFilter->setProperty("currentIndex", 2));
+    QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Newer.gpx"));
+    QTRY_COMPARE(visibleMonths(), expectedMonths);
+    auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    if (!qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH")) {
+        const QPoint bottom(8, window->height() * 3 / 4);
+        const QPoint top(8, window->height() / 4);
+        for (int gesture = 0; gesture < 8 && !scroll->property("atYEnd").toBool(); ++gesture) {
+            QTest::touchEvent(window, touch).press(0, bottom, window);
+            QTest::qWait(50);
+            QTest::touchEvent(window, touch).move(0, (bottom + top) / 2, window);
+            QTest::qWait(50);
+            QTest::touchEvent(window, touch).move(0, top, window);
+            QTest::qWait(50);
+            QTest::touchEvent(window, touch).release(0, top, window);
+            QTRY_VERIFY(!scroll->property("moving").toBool());
+        }
+        QVERIFY(scroll->property("atYEnd").toBool());
+        saveScreenshot(window, QStringLiteral("phone-cloud-trash-months.png"));
+        QVERIFY(scroll->setProperty("contentY", scroll->property("originY")));
+    }
+    QVERIFY(categoryFilter->setProperty("currentIndex", 0));
     QVERIFY(versionFilter->setProperty("currentIndex", 0));
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
+    QVERIFY(visibleMonths().isEmpty());
     tap("cloudAutoSync");
     QVERIFY(backup.autoSync());
     tap("cloudCategoryGPX");
@@ -717,7 +767,6 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(deleteDialog);
     auto *page = item("cloudBackupPage");
     QVERIFY(page);
-    auto *scroll = page->property("flickable").value<QQuickItem *>();
     QVERIFY(scroll);
     const auto swipeStart = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.8}).toPoint();
     const auto swipeEnd = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.2}).toPoint();
