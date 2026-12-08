@@ -19,6 +19,14 @@ void CoordinateSearchTest::searchesCoordinates_data()
     QTest::addColumn<bool>("valid");
     QTest::newRow("origin") << QStringLiteral("0, 0") << QPointF(0, 0) << true;
     QTest::newRow("decimal") << QStringLiteral("12.34 -56.78") << QPointF(-56.78, 12.34) << true;
+    QTest::newRow("labelled-decimal") << QStringLiteral("Latitude 12.34 Longitude -56.78") << QPointF(-56.78, 12.34) << true;
+    QTest::newRow("labelled-abbreviated") << QStringLiteral("Lat: 12.34 Lon: 56.78") << QPointF(56.78, 12.34) << true;
+    QTest::newRow("labelled-bidi") << QStringLiteral("\u200eBreite -12.34 Länge 56.78\u202c") << QPointF(56.78, -12.34) << true;
+    QTest::newRow("labelled-range") << QStringLiteral("Latitude 91.0 Longitude 12.0") << QPointF() << false;
+    QTest::newRow("labelled-integer") << QStringLiteral("Latitude 12 Longitude 56.0") << QPointF() << false;
+    QTest::newRow("labelled-extra-token") << QStringLiteral("Latitude 12.0 Longitude 56.0 extra") << QPointF() << false;
+    QTest::newRow("labelled-double-space") << QStringLiteral("Latitude  12.0 Longitude 56.0") << QPointF() << false;
+    QTest::newRow("labelled-multiline") << QStringLiteral("Latitude 12.0\nLongitude 56.0") << QPointF() << false;
     QTest::newRow("decimal-commas") << QStringLiteral("(56,9500 24,1000)") << QPointF(24.1, 56.95) << true;
     QTest::newRow("hemisphere") << QStringLiteral("56° 57' N, 24° 6' E") << QPointF(24.1, 56.95) << true;
     QTest::newRow("geo-uri") << QStringLiteral("geo:56.95,24.1?z=17") << QPointF(24.1, 56.95) << true;

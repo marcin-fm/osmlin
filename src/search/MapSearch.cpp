@@ -456,7 +456,9 @@ std::optional<QPointF> parseOsmAndMapLink(const QString &text)
 
 std::optional<QPointF> parseLocation(QString query)
 {
-    static const QRegularExpression directionMarks(QStringLiteral("[\u200e\u200f\u061c]"));
+    static const QRegularExpression directionMarks(QStringLiteral("[\u200e\u200f\u202c\u061c]"));
+    static const QRegularExpression labelledDecimals(QStringLiteral(
+        "\\A\\p{L}{2,}:? (-?[0-9]+\\.[0-9]+) \\p{L}{2,}:? (-?[0-9]+\\.[0-9]+)\\z"));
     static const QRegularExpression decimalComma(QStringLiteral("(?<=\\d),(?=\\d{3})"));
     static const QRegularExpression separator(QStringLiteral("[,;\\s]+"));
     static const QRegularExpression whitespace(QStringLiteral("\\s+"));
@@ -497,6 +499,10 @@ std::optional<QPointF> parseLocation(QString query)
         return ProjectedCoordinates::parse(query);
     if (const auto grid = CoordinateFormats::parseGrid(query))
         return grid;
+    // A pasted labelled pair gives latitude first, as in Android's LocationParser fallback.
+    const auto labelled = labelledDecimals.match(query);
+    if (labelled.hasMatch())
+        query = labelled.captured(1) + u' ' + labelled.captured(2);
     if (query.isEmpty() || !std::any_of(query.cbegin(), query.cend(), [](QChar c) { return c.isDigit(); }))
         return std::nullopt;
     if (query.contains(sixtySubdegrees))
