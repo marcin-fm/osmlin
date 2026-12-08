@@ -4,10 +4,13 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
+#include "settings/ApplicationProfiles.h"
 
 #include <QDir>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <algorithm>
@@ -275,10 +278,16 @@ void MapViewTest::routesPublicTransportOffline()
 
 void MapViewTest::showsTransitItineraryWithTouch()
 {
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QVERIFY(profiles.setAvailable(QStringLiteral("public_transport"), true));
     const auto file = QUrl::fromLocalFile(QDir(QStringLiteral(OSMLIN_ROUTING_FIXTURES))
                                             .filePath(QStringLiteral("Routing_test_archive.obf")));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{file}},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -301,7 +310,20 @@ void MapViewTest::showsTransitItineraryWithTouch()
         QTest::touchEvent(window, touch).release(0, point, window);
     };
     tap(QStringLiteral("routeProfile"));
-    tap(QStringLiteral("routeProfile-public_transport"));
+    auto *selector = item(QStringLiteral("routeProfile"));
+    QVERIFY(selector);
+    auto *popup = selector->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("visible").toBool());
+    auto *profileChoices = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(profileChoices);
+    const auto transitChoice = [profileChoices] {
+        return sceneItem(profileChoices, QStringLiteral("routeProfile-public_transport"));
+    };
+    QTRY_VERIFY(transitChoice() && transitChoice()->isVisible());
+    QVERIFY(!window->grabWindow().isNull());
+    QTest::touchEvent(window, touch).press(0, sceneCenter(transitChoice()), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(transitChoice()), window);
     QTRY_COMPARE(planner->profile(), RouteProvider::transitProfile);
     planner->choosePoint({35.3248, 45.7479});
     QTRY_VERIFY2(planner->state() == RoutePlanner::Ready, qPrintable(planner->error()));
