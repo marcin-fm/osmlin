@@ -36,6 +36,7 @@ signals:
     void failed(const QString &message);
 
 private:
+    friend class MapViewTest;
     void sendCommand();
     void readResponse();
     void fail(const QString &message);

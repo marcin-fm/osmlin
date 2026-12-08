@@ -109,6 +109,7 @@ void MapViewTest::pollsObd2Adapter()
     QCOMPARE(adapter.requests.constLast(), "010D\r");
     adapter.respond("41 0D 1E\r>");
     QCOMPARE(session.speedKmh(), 30);
+    QVERIFY(session.m_speedExpiry.isActive());
     QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010C\r", 2000);
     adapter.respond("410C0FA0>");
     QCOMPARE(session.engineRpm(), 1000);
@@ -122,18 +123,30 @@ void MapViewTest::pollsObd2Adapter()
     adapter.respond("41057B\r>");
     QCOMPARE(session.reading(Obd2Session::Reading::CoolantTemperature), 83.0);
     QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
-    adapter.respond("010D\rNO DATA\r>");
+    const auto signalsBeforeSpeedNoData = readings.size();
+    adapter.respond("010D\rSEARCHING...\rBUS INIT...NO DATA\r>");
     QCOMPARE(session.speedKmh(), -1);
+    QCOMPARE(readings.size(), signalsBeforeSpeedNoData + 1);
+    QVERIFY(!session.m_speedExpiry.isActive());
     QVERIFY(!session.reading(Obd2Session::Reading::Speed).has_value());
     QCOMPARE(session.engineRpm(), 1000);
     QCOMPARE(session.reading(Obd2Session::Reading::CoolantTemperature), 83.0);
     QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010C\r", 2000);
-    adapter.respond("NO DATA\r>");
+    adapter.respond("BUS INIT...NO DATA\r>");
     QCOMPARE(session.engineRpm(), -1);
+    QVERIFY(!session.m_rpmExpiry.isActive());
     QVERIFY(!session.reading(Obd2Session::Reading::EngineRpm).has_value());
     QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
     adapter.respond("410D28\r>");
     QCOMPARE(session.speedKmh(), 40);
+    QVERIFY(session.m_speedExpiry.isActive());
+    const auto signalsBeforeExpiry = readings.size();
+    QVERIFY(QMetaObject::invokeMethod(&session.m_speedExpiry, "timeout", Qt::DirectConnection));
+    QCOMPARE(session.speedKmh(), -1);
+    QCOMPARE(readings.size(), signalsBeforeExpiry + 1);
+    QVERIFY(!session.m_speedExpiry.isActive());
+    QVERIFY(QMetaObject::invokeMethod(&session.m_speedExpiry, "timeout", Qt::DirectConnection));
+    QCOMPARE(readings.size(), signalsBeforeExpiry + 1);
     for (const QByteArray &metric : {"010F\r", "0146\r", "015C\r", "010A\r",
                                      "012F\r", "0104\r", "0111\r", "0142\r",
                                      "011F\r", "015E\r", "0105\r"}) {
