@@ -67,6 +67,12 @@ public:
         QByteArray body;
     };
 
+    struct Response {
+        QByteArray status;
+        QByteArray body;
+        bool truncated = false;
+    };
+
     CloudServer()
     {
         connect(this, &QTcpServer::newConnection, this, [this] {
@@ -96,10 +102,9 @@ public:
                     const auto fields = contentType.startsWith("application/x-www-form-urlencoded")
                         ? QUrlQuery(QString::fromLatin1(payload)) : QUrlQuery(url);
                     requests.append({method, url.path(), fields, contentType, payload});
-                    const auto &[status, body] = results.value(requests.size() - 1, {"500 Unexpected", "{}"});
-                    const auto advertisedSize = body.size() + (requests.size() == truncatedResponse ? 10 : 0);
+                    const auto [status, body, truncated] = results.value(requests.size() - 1, {"500 Unexpected", "{}"});
                     socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n"
-                                  "Connection: close\r\nContent-Length: " + QByteArray::number(advertisedSize)
+                                  "Connection: close\r\nContent-Length: " + QByteArray::number(body.size() + (truncated || requests.size() == truncatedResponse ? 10 : 0))
                                   + "\r\n\r\n" + body);
                     socket->disconnectFromHost();
                 });
@@ -113,7 +118,7 @@ public:
     }
 
     QList<Request> requests;
-    QList<QPair<QByteArray, QByteArray>> results;
+    QList<Response> results;
     qsizetype truncatedResponse = 0;
 };
 
@@ -374,7 +379,7 @@ void MapViewTest::signsInToCloudAndListsVersions()
         {"200 OK", R"({"id":33,"accesstoken":"test+token/?&"})"},
         {"200 OK", cloudInventory},
         {"200 OK", R"({"allFiles":[{"name":"incomplete.gpx"}]})"},
-        {"500 Unavailable", "{}"},
+        {"400 Bad Request", R"({"error":{"errorCode":106,"message":"File not available"}})"},
         {"200 OK", R"({"status":"ok"})"},
         {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trips/River.gpx","filesize":-1,"updatetimems":1785339600010}]})"},
         {"400 Bad Request", R"({"error":{"errorCode":103,"message":"Not registered"}})"},
@@ -530,7 +535,7 @@ void MapViewTest::signsInToCloudAndListsVersions()
           {"type":"GPX","name":"Trip.gpx","filesize":10,"updatetimems":10},
           {"type":"GPX","name":"Trip.gpx","filesize":-1,"updatetimems":20},
           {"type":"GPX","name":"Missing.gpx","filesize":-1,"updatetimems":30}]})"},
-        {"500 Unavailable", "{}"},
+        {"400 Bad Request", R"({"error":{"errorCode":106,"message":"File not available"}})"},
         {"200 OK", R"({"status":"ok"})"},
         {"200 OK", R"({"allFiles":[
           {"type":"GPX","name":"Trip.gpx","filesize":10,"updatetimems":10}]})"}
@@ -552,6 +557,77 @@ void MapViewTest::signsInToCloudAndListsVersions()
     QCOMPARE(restoreServer.requests.at(3).path, QStringLiteral("/userdata/delete-file-version"));
     QCOMPARE(restoreServer.requests.at(3).fields.queryItemValue("updatetime"), QStringLiteral("20"));
     QVERIFY(!restored.canRestoreFromTrash(marker));
+}
+
+void MapViewTest::reconcilesUncertainCloudDeletion()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites.gpx","filesize":10,"updatetimems":10}]})";
+    const QByteArray deleted = R"({"allFiles":[
+        {"type":"FAVOURITES","name":"favorites.gpx","filesize":10,"updatetimems":10},
+        {"type":"FAVOURITES","name":"favorites.gpx","filesize":-1,"updatetimems":20}]})";
+    const QByteArray accepted = R"({"status":"ok"})";
+    const QByteArray rejected = R"({"error":{"errorCode":106,"message":"File not available"}})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
+        {"500 Unavailable", "{}"}, {"500 Unavailable", "{}"}, {"200 OK", deleted},
+        {"200 OK", accepted}, {"200 OK", R"({"allFiles":[]})", true},
+        {"200 OK", inventory}, {"400 Bad Request", rejected, true},
+        {"200 OK", inventory}, {"200 OK", accepted, true},
+        {"200 OK", inventory}, {"200 OK", accepted}, {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.begin(QStringLiteral("test@example.org"), true);
+    QTRY_COMPARE(cloud.files().size(), 1);
+    const auto original = cloud.files().first().toMap();
+    cloud.moveToTrash(original);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("may have succeeded"), qPrintable(cloud.error()));
+    QVERIFY(cloud.files().isEmpty());
+    QCOMPARE(cloud.lastBackupTime(), 0LL);
+    cloud.moveToTrash(original);
+    cloud.deleteVersion(original);
+    QCOMPARE(server.requests.size(), 3);
+
+    cloud.refresh();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(cloud.files().isEmpty());
+    cloud.refresh();
+    QTRY_COMPARE(cloud.files().size(), 2);
+    const auto marker = cloud.files().last().toMap();
+    QVERIFY(cloud.canRestoreFromTrash(marker));
+    cloud.restoreFromTrash(marker);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("refresh", Qt::CaseInsensitive), qPrintable(cloud.error()));
+    QVERIFY(cloud.result().isEmpty());
+    QVERIFY(cloud.files().isEmpty());
+    cloud.restoreFromTrash(marker);
+    QCOMPARE(server.requests.size(), 7);
+
+    for (const int count : {9, 11}) {
+        cloud.refresh();
+        QTRY_COMPARE(cloud.files().size(), 1);
+        cloud.deleteVersion(original);
+        QTRY_VERIFY(!cloud.busy());
+        QCOMPARE(server.requests.size(), count);
+        QVERIFY2(cloud.error().contains("may have succeeded"), qPrintable(cloud.error()));
+        QVERIFY(cloud.result().isEmpty());
+        QVERIFY(cloud.files().isEmpty());
+    }
+
+    cloud.refresh();
+    QTRY_COMPARE(cloud.files().size(), 1);
+    cloud.deleteVersion(original);
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 14);
+    QVERIFY(cloud.error().isEmpty());
+    QVERIFY(!cloud.result().isEmpty());
+    QVERIFY(cloud.files().isEmpty());
 }
 
 void MapViewTest::opensCloudInventoryWithTouch()

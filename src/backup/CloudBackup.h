@@ -83,7 +83,7 @@ private:
     using Form = QList<QPair<QString, QString>>;
     enum Operation {
         Probe, RequestCode, VerifyCode, ListFiles, DownloadFile, DownloadInfo, UploadFile, UploadInfo,
-        DeleteVersion, RestoreTrash, TrashFile, TrashInfo, ListAfterChange, SyncList, SyncAfterUpload,
+        DeleteVersion, RestoreTrash, TrashFile, TrashInfo, ListAfterDeletion, ListAfterChange, SyncList, SyncAfterUpload,
         ConflictCloudList, ConflictCloudDownload
     };
 

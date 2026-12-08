@@ -671,7 +671,8 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
     }
     auto url = m_endpoint.resolved(QUrl(path));
     const bool download = operation == DownloadFile || operation == DownloadInfo || operation == ConflictCloudDownload;
-    const bool get = download || operation == ListFiles || operation == ListAfterChange || operation == SyncList || operation == SyncAfterUpload || operation == ConflictCloudList;
+    const bool afterChange = operation == ListAfterChange || operation == ListAfterDeletion;
+    const bool get = download || operation == ListFiles || afterChange || operation == SyncList || operation == SyncAfterUpload || operation == ConflictCloudList;
     if (get || !gzip.isEmpty())
         url.setQuery(QString::fromLatin1(encoded), QUrl::StrictMode);
     QNetworkRequest request(url);
@@ -698,7 +699,7 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         m_reply = m_network.post(request, multipart);
         multipart->setParent(m_reply);
     }
-    if (operation != ListAfterChange) {
+    if (!afterChange) {
         m_error.clear();
         m_result.clear();
     }
@@ -715,7 +716,16 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         auto *reply = std::exchange(m_reply, nullptr);
         m_response += reply->readAll();
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const bool ok = reply->error() == QNetworkReply::NoError;
+        const auto networkError = reply->error();
+        const bool ok = networkError == QNetworkReply::NoError;
+        const bool deletion = operation == DeleteVersion || operation == RestoreTrash
+            || operation == TrashFile || operation == TrashInfo;
+        // Qt maps HTTP 400 to ProtocolInvalidOperationError. A connection
+        // error after receiving headers does not establish a rejection.
+        const bool httpError = networkError == QNetworkReply::ProtocolInvalidOperationError
+            || (networkError >= QNetworkReply::ContentAccessDenied
+                && networkError <= QNetworkReply::UnknownContentError)
+            || networkError >= QNetworkReply::InternalServerError;
         auto response = std::exchange(m_response, {});
         reply->deleteLater();
         const bool downloaded = status == 200 && ok && response.size() <= limit;
@@ -760,7 +770,7 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
             return;
         }
         m_restoring.clear();
-        const auto body = response.size() <= limit && (ok || status >= 400)
+        const auto body = response.size() <= limit && (ok || (status >= 400 && (!deletion || httpError)))
             ? QJsonDocument::fromJson(response).object() : QJsonObject{};
         complete(operation, status, body);
     });
@@ -832,8 +842,13 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         completeUpload(operation, code, status, body);
         return;
     }
-    if (operation == ListAfterChange) {
+    if (operation == ListAfterChange || operation == ListAfterDeletion) {
         if (status != 200 || !error.isEmpty() || !readFiles(body)) {
+            if (operation == ListAfterDeletion) {
+                m_files.clear();
+                m_lastBackupTime = 0;
+                m_result.clear();
+            }
             if (!m_error.isEmpty())
                 m_error += u' ';
             m_error += tr("Could not refresh the cloud file list.");
@@ -850,7 +865,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
             setServiceError(code, status);
             m_error = tr("The cloud file was moved to trash, but its appearance settings were not. %1").arg(m_error);
         }
-        listFiles(ListAfterChange);
+        listFiles(ListAfterDeletion);
         return;
     }
     if (operation == Probe && code == (m_signIn ? 104 : 103)) {
@@ -894,7 +909,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
                 m_result = operation == TrashFile ? tr("Moved the cloud file to trash.")
                     : operation == RestoreTrash ? tr("Restored the cloud file from trash.")
                                                 : tr("Deleted the selected cloud version.");
-                listFiles(ListAfterChange);
+                listFiles(ListAfterDeletion);
                 return;
             }
             break;
@@ -903,6 +918,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         case UploadFile:
         case UploadInfo:
         case TrashInfo:
+        case ListAfterDeletion:
         case ListAfterChange:
         case SyncList:
         case SyncAfterUpload:
@@ -919,6 +935,12 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         const bool registrationUnavailable = (operation == Probe || operation == VerifyCode)
             && (status == 404 || (status >= 500 && status < 600));
         setServiceError(registrationUnavailable ? 6 : code, status);
+        if ((operation == DeleteVersion || operation == RestoreTrash || operation == TrashFile)
+            && (status < 400 || status >= 500 || error.isEmpty())) {
+            m_files.clear();
+            m_lastBackupTime = 0;
+            m_error = tr("The cloud operation may have succeeded. Refresh the cloud file list and review it before trying again.");
+        }
     }
     emit changed();
 }
