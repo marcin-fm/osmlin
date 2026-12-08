@@ -54,6 +54,102 @@ constexpr qsizetype maxResults = 80;
 constexpr qsizetype nearestCityLimit = 15;
 const QRegularExpression addressSeparators(QStringLiteral(R"([\s,;]+)"));
 
+struct PlusCodeLocality {
+    QString code;
+    QString name;
+    QPointF fallback;
+};
+
+std::optional<PlusCodeLocality> shortPlusCodeLocality(const QString &query, const QPointF &center)
+{
+    const auto text = query.simplified();
+    const auto separator = text.indexOf(u' ');
+    if (separator < 0)
+        return {};
+    const auto code = text.first(separator);
+    const auto fallback = CoordinateFormats::recoverShortPlusCode(code, center);
+    if (!fallback)
+        return {};
+    const auto words = text.sliced(separator + 1).split(addressSeparators, Qt::SkipEmptyParts);
+    return PlusCodeLocality{code, words.value(0), *fallback};
+}
+
+MapSearch::Result coordinateResult(const QPointF &point)
+{
+    MapSearch::Result result{QStringLiteral("%1, %2").arg(point.y(), 0, 'f', 6)
+                                .arg(point.x(), 0, 'f', 6),
+                            MapSearch::tr("Coordinates"), point, 0, true};
+    result.source = MapSearch::Result::Source::Coordinate;
+    return result;
+}
+
+class LocalityQueryController final : public OsmAnd::IQueryController {
+public:
+    explicit LocalityQueryController(std::shared_ptr<const OsmAnd::IQueryController> parent)
+        : m_parent(std::move(parent)) {}
+
+    bool isAborted() const override
+    {
+        return m_accepted >= 501 || m_parent->isAborted();
+    }
+
+    void accept() { ++m_accepted; }
+
+private:
+    std::shared_ptr<const OsmAnd::IQueryController> m_parent;
+    int m_accepted = 0;
+};
+
+QList<MapSearch::Result> findPlusCodeLocation(
+    const std::shared_ptr<const OsmAnd::IObfsCollection> &collection,
+    const PlusCodeLocality &locality, const QPointF &center, const QString &language,
+    const std::shared_ptr<OsmAnd::SimpleQueryController> &controller)
+{
+    static const QStringList settlementTypes{QStringLiteral("village"), QStringLiteral("town"),
+                                             QStringLiteral("city")};
+    OsmAnd::AmenitiesByNameSearch::Criteria criteria;
+    criteria.name = locality.name;
+    criteria.xy31 = OsmAnd::Utilities::convertLatLonTo31({center.y(), center.x()});
+    const OsmAnd::CollatorStringMatcher prefix(locality.name, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
+    const OsmAnd::CollatorStringMatcher exact(locality.name, OsmAnd::StringMatcherMode::CHECK_EQUALS);
+    auto limit = std::make_shared<LocalityQueryController>(controller);
+    std::optional<QPointF> bestLocation;
+    std::pair<qsizetype, qint64> bestRank{-1, -1};
+    OsmAnd::AmenitiesByNameSearch(collection).performSearch(criteria, [&](const auto &, const auto &entry) {
+        if (limit->isAborted())
+            return;
+        const auto &poi = *static_cast<const OsmAnd::AmenitiesByNameSearch::ResultEntry &>(entry).amenity;
+        const auto type = settlementTypes.indexOf(poi.subType);
+        if (type < 0)
+            return;
+        const auto localizedName = poi.getName(language, false);
+        const auto otherNames = poi.getOtherNames(false, {});
+        const auto matches = [&](const auto &matcher) {
+            return std::any_of(otherNames.cbegin(), otherNames.cend(),
+                               [&](const auto &name) { return matcher.matches(name); });
+        };
+        if (!prefix.matches(localizedName) && !matches(prefix))
+            return;
+
+        limit->accept();
+        bool populationValid = false;
+        const auto population = poi.getDecodedValue(QStringLiteral("population")).toLongLong(&populationValid);
+        // Android prefers an exact name before comparing settlement type and population.
+        const bool exactName = exact.matches(poi.nativeName) || matches(exact);
+        const std::pair<qsizetype, qint64> rank{type + (exactName ? 8 : 0), populationValid ? population : -1};
+        if (rank > bestRank) {
+            bestRank = rank;
+            const auto point = OsmAnd::Utilities::convert31ToLatLon(poi.position31);
+            bestLocation = QPointF(point.longitude, point.latitude);
+        }
+    }, limit);
+    if (controller->isAborted())
+        return {};
+    const auto location = bestLocation
+        ? CoordinateFormats::recoverShortPlusCode(locality.code, *bestLocation) : std::nullopt;
+    return {coordinateResult(location.value_or(locality.fallback))};
+}
+
 OsmAnd::AreaI localBox(int radius, const OsmAnd::PointI &origin)
 {
     constexpr auto edge = qint64(std::numeric_limits<int>::max());
@@ -1114,8 +1210,12 @@ MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
                 }
                 return;
             }
-            auto results = localResults();
-            results.append(m_worker.result());
+            auto results = m_worker.result();
+            if (results.isEmpty() || results.constFirst().source != Result::Source::Coordinate) {
+                auto local = localResults();
+                local.append(results);
+                results = std::move(local);
+            }
             setResults(std::move(results));
             setBusy(false);
         }
@@ -1238,6 +1338,7 @@ bool MapSearch::canSearchMore() const
     const auto querySize = m_query.trimmed().size();
     const bool namedSearch = !m_favoriteGroup && m_addressPath.isEmpty()
         && (m_addressMode == Postcode ? querySize > 0 : querySize >= 2)
+        && !(coordinatesAllowed() && shortPlusCodeLocality(m_query, m_center))
         && !CoordinateFormats::recoverShortPlusCode(m_query, m_center) && !parseLocation(m_query);
     return m_collection && (!m_category.isEmpty() || namedSearch) && !m_busy && m_radiusLevel < 7;
 }
@@ -1797,9 +1898,8 @@ void MapSearch::setCenter(const QPointF &center)
     if (m_center == center)
         return;
     m_center = center;
-    if (!m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
-        && (m_addressMode == Everywhere || m_addressMode == Address)
-        && CoordinateFormats::recoverShortPlusCode(m_query, m_center))
+    if (coordinatesAllowed() && (shortPlusCodeLocality(m_query, m_center)
+        || CoordinateFormats::recoverShortPlusCode(m_query, m_center)))
         queueSearch();
 }
 
@@ -1977,29 +2077,38 @@ QList<MapSearch::Result> MapSearch::localResults() const
     return results;
 }
 
+bool MapSearch::coordinatesAllowed() const
+{
+    return !m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
+        && (m_addressMode == Everywhere || m_addressMode == Address);
+}
+
 void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
 {
     m_openingLastCity = openingLastCity;
     if (m_controller)
         m_controller->abort();
     // SearchLocationAndUrlAPI gives a complete coordinate priority over names.
-    auto location = !m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
-        && (m_addressMode == Everywhere || m_addressMode == Address)
-        ? CoordinateFormats::recoverShortPlusCode(m_query, m_center) : std::nullopt;
-    if (!location && !m_favoriteGroup && m_category.isEmpty() && m_addressPath.isEmpty()
-        && (m_addressMode == Everywhere || m_addressMode == Address))
-        location = parseLocation(m_query);
+    const bool allowCoordinates = coordinatesAllowed();
+    const auto locality = allowCoordinates ? shortPlusCodeLocality(m_query, m_center) : std::nullopt;
+    const bool lookUpLocality = locality && !locality->name.isEmpty() && m_collection;
+    std::optional<QPointF> location;
+    if (locality && !lookUpLocality)
+        location = locality->fallback;
+    else if (!locality && allowCoordinates) {
+        location = CoordinateFormats::recoverShortPlusCode(m_query, m_center);
+        if (!location)
+            location = parseLocation(m_query);
+    }
     if (location) {
         m_queued = false;
         m_debounce.stop();
-        setResults({{QStringLiteral("%1, %2").arg(location->y(), 0, 'f', 6)
-                         .arg(location->x(), 0, 'f', 6),
-                     tr("Coordinates"), *location, 0, true}});
+        setResults({coordinateResult(*location)});
         setBusy(false);
         return;
     }
     if (!preserveResults)
-        setResults(localResults());
+        setResults(lookUpLocality ? QList<Result>{} : localResults());
     const auto querySize = m_query.trimmed().size();
     m_queued = !m_favoriteGroup && m_collection
         && (!m_category.isEmpty() || !m_addressPath.isEmpty() || m_addressMode == Address
@@ -2016,6 +2125,14 @@ void MapSearch::startSearch()
     if (m_controller || !m_queued)
         return;
     m_queued = false;
+    if (coordinatesAllowed()) {
+        if (const auto locality = shortPlusCodeLocality(m_query, m_center)) {
+            m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
+            m_worker.setFuture(QtConcurrent::run(findPlusCodeLocation, m_collection, *locality,
+                                                 m_center, searchLanguage(), m_controller));
+            return;
+        }
+    }
     PoiCategories categoryFilter;
     QString savedName;
     PoiConditions conditions;

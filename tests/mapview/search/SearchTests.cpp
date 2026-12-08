@@ -65,6 +65,55 @@ QUrl searchMap(const QString &fixture, const QTemporaryDir &directory)
 }
 }
 
+void MapViewTest::searchesPlusCodeLocalitiesInObf()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    // OsmAnd's olc.json pairs this OBF with the Kyiv, Sintra and Orlando queries.
+    const auto file = searchMap(QStringLiteral("olc"), directory);
+    QVERIFY(file.isLocalFile());
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    collection->addFile(QFileInfo(file.toLocalFile()));
+    MapSearch search;
+    const QPointF origin(37.62940, 55.75138);
+    search.setCenter(origin);
+    search.setCollection(collection);
+    const auto locationRole = search.roleNames().key("placeLocation");
+    const auto checkLocation = [&](const QPointF &expected) {
+        QTRY_VERIFY(!search.busy());
+        QCOMPARE(search.rowCount(), 1);
+        const auto location = search.data(search.index(0), locationRole).toPointF();
+        QVERIFY2(QLineF(location, expected).length() < 0.0001, qPrintable(search.query()));
+        QVERIFY(!search.canSearchMore());
+    };
+
+    search.setQuery(QStringLiteral("CGP5+95 Киев"));
+    checkLocation(QPointF(30.50794, 50.43594));
+    search.setQuery(QStringLiteral("QJRC+67 Sintra, Portugal"));
+    checkLocation(QPointF(-9.37931, 38.79056));
+    search.setQuery(QStringLiteral("9GWW+V2 Orlando, Florida, USA"));
+    checkLocation(QPointF(-81.45494, 28.39719));
+
+    const auto shortCode = QStringLiteral("QJRC+67");
+    const auto fallback = CoordinateFormats::recoverShortPlusCode(shortCode, origin);
+    QVERIFY(fallback);
+    search.setQuery(shortCode + QStringLiteral(" nonexistentlocality"));
+    checkLocation(*fallback);
+
+    const QPointF movedCenter(-9.39, 38.80);
+    search.setCenter(movedCenter);
+    const auto movedFallback = CoordinateFormats::recoverShortPlusCode(shortCode, movedCenter);
+    QVERIFY(movedFallback);
+    QVERIFY(*movedFallback != *fallback);
+    checkLocation(*movedFallback);
+
+    search.setCollection(nullptr);
+    search.setQuery(QStringLiteral("9GWW+V2 Orlando, Florida, USA"));
+    const auto withoutMaps = CoordinateFormats::recoverShortPlusCode(QStringLiteral("9GWW+V2"), movedCenter);
+    QVERIFY(withoutMaps);
+    checkLocation(*withoutMaps);
+}
+
 void MapViewTest::searchesOfflineMapsOnPhone()
 {
     QTemporaryDir directory;

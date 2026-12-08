@@ -129,6 +129,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Refresh an active short Plus Code result when the map center changes.
     - [x] Recover short Plus Codes relative to the map center.
     - [x] Accept valid full and short Plus Codes beyond 15 digits, decoding at the supported precision.
+    - [x] Recover short Plus Codes relative to a named offline locality, with the map center as fallback.
     - [x] Resolve coordinate queries in geo links without treating textual searches as the zero-coordinate placeholder.
     - [x] Expand offline named address, city and postcode searches and reset the search radius when the query changes.
     - [x] Restart search expansion at the default radius when the offline search source changes.

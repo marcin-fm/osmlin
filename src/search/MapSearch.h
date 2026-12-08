@@ -70,7 +70,7 @@ public:
     };
 
     struct Result {
-        enum class Source { Local, Poi, Address };
+        enum class Source { Local, Poi, Address, Coordinate };
         QString title;
         QString detail;
         QPointF location;
@@ -187,6 +187,7 @@ private:
     bool saveRecentCategories(const QStringList &categories);
     void clearQuery();
     void enterAddressSources(AddressSources sources);
+    bool coordinatesAllowed() const;
     void queueSearch(bool openingLastCity = false, bool preserveResults = false);
     void startSearch();
     void setBusy(bool busy);

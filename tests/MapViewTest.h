@@ -52,6 +52,7 @@ private slots:
     void appliesLiveMapUpdateWithTouch();
     void updatesOpenMapOnPhone();
     void searchesOfflineMapsOnPhone();
+    void searchesPlusCodeLocalitiesInObf();
     void searchesNamedPointsOfInterest();
     void showsPoiNamesWithTouch();
     void opensCoordinateResultWithTouch();
