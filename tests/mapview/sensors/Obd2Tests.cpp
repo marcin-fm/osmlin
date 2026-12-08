@@ -265,7 +265,7 @@ void MapViewTest::pollsObd2Adapter()
     QCOMPARE(readings.size(), signalsBeforeExpiry + 1);
     for (const QByteArray &metric : {"010F\r", "0146\r", "015C\r", "010A\r",
                                      "012F\r", "0104\r", "0111\r", "0142\r",
-                                     "011F\r", "015E\r", "0105\r"}) {
+                                     "011F\r", "015E\r", "ATRV\r", "0105\r"}) {
         QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), metric, 2000);
         adapter.respond(metric == "0105\r" ? "NO DATA\r>" : "?\r>");
         if (metric != "0105\r") {
