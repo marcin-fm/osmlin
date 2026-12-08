@@ -9,10 +9,10 @@ std::optional<CyclingMeasurement::Packet> CyclingMeasurement::decode(QByteArrayV
     if (bytes.empty())
         return std::nullopt;
     const auto flags = quint8(bytes[0]);
-    if (flags == 0 || (flags & ~0x03))
+    if (!(flags & 0x03))
         return std::nullopt;
     const qsizetype required = 1 + ((flags & 1) ? 6 : 0) + ((flags & 2) ? 4 : 0);
-    if (bytes.size() != required)
+    if (bytes.size() < required)
         return std::nullopt;
     Packet packet;
     qsizetype offset = 1;

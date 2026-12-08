@@ -365,6 +365,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Verify discovery, connection, and reconnect with a physical Bluetooth Running Speed and Cadence device.
   - [ ] Extend supported ANT+ devices beyond existing heart-rate support where Linux hardware access permits.
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
+    - [x] Decode known cycling speed and cadence fields when packets include reserved flags or trailing extension bytes; reject truncated known fields.
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
   - [ ] Add missing nautical and ski map controls and associated data options.
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
