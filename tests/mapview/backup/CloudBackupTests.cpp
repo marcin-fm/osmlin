@@ -18,6 +18,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QProcess>
 #include <QQuickWindow>
@@ -645,13 +646,18 @@ void MapViewTest::opensCloudInventoryWithTouch()
     saveScreenshot(window, QStringLiteral("phone-cloud-verification.png"));
     tap("cloudVerify");
     QTRY_VERIFY(item("cloudFileName") && item("cloudFileName")->isVisible());
+    QTRY_VERIFY(item("cloudFileSourceModified") && item("cloudFileSourceModified")->isVisible());
+    const auto sourceModified = QDateTime::fromMSecsSinceEpoch(1785339500000LL);
+    QCOMPARE(item("cloudFileSourceModified")->property("text").toString(),
+             QStringLiteral("Source modified: %1").arg(QLocale().toString(sourceModified, QLocale::ShortFormat)));
     QTRY_VERIFY(item("cloudCompressedSize") && item("cloudCompressedSize")->isVisible());
     QVERIFY(item("cloudCompressedSize")->property("text").toString().startsWith(QStringLiteral("Compressed size:")));
     QCOMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     auto *versionFilter = item("cloudVersionFilter");
     QVERIFY(versionFilter && versionFilter->setProperty("currentIndex", 3));
     QTRY_VERIFY(item("cloudFileName") && item("cloudFileName")->isVisible());
-    QCOMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Newer.gpx"));
+    QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Newer.gpx"));
+    QVERIFY(item("cloudFileSourceModified") && !item("cloudFileSourceModified")->isVisible());
     QVERIFY(versionFilter->setProperty("currentIndex", 0));
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     tap("cloudAutoSync");
@@ -664,6 +670,31 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(!backup.autoSync());
     QTRY_VERIFY(item("cloudLastManualRestoreTime") && !item("cloudLastManualRestoreTime")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-cloud-inventory.png"));
+    if (!qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH")) {
+        QQuickItem *inventoryView = item("cloudFileName")->parentItem();
+        while (inventoryView && !inventoryView->property("atYEnd").isValid())
+            inventoryView = inventoryView->parentItem();
+        QVERIFY(inventoryView);
+        const QPoint start(8, window->height() * 3 / 4);
+        const QPoint end(8, window->height() / 4);
+        const auto drag = [&](const QPoint &from, const QPoint &to) {
+            QTest::touchEvent(window, touch).press(0, from, window);
+            QTest::qWait(50);
+            QTest::touchEvent(window, touch).move(0, (from + to) / 2, window);
+            QTest::qWait(50);
+            QTest::touchEvent(window, touch).move(0, to, window);
+            QTest::qWait(50);
+            QTest::touchEvent(window, touch).release(0, to, window);
+            QTRY_VERIFY(!inventoryView->property("moving").toBool());
+        };
+        for (int gesture = 0; gesture < 8 && !inventoryView->property("atYEnd").toBool(); ++gesture)
+            drag(start, end);
+        QVERIFY(inventoryView->property("atYEnd").toBool());
+        saveScreenshot(window, QStringLiteral("phone-cloud-inventory-scrolled.png"));
+        for (int gesture = 0; gesture < 8 && !inventoryView->property("atYBeginning").toBool(); ++gesture)
+            drag(end, start);
+        QVERIFY(inventoryView->property("atYBeginning").toBool());
+    }
     tap("restoreCloudGpx");
     QTRY_VERIFY(!backup.result().isEmpty());
     QTRY_VERIFY(item("cloudLastManualRestoreTime") && item("cloudLastManualRestoreTime")->isVisible());

@@ -535,6 +535,15 @@ Kirigami.ScrollablePage {
                         wrapMode: Text.Wrap
                     }
                     QQC.Label {
+                        objectName: "cloudFileSourceModified"
+                        Layout.fillWidth: true
+                        visible: !entry.modelData.deleted && !entry.modelData.metadata
+                                 && entry.modelData.sourceModified !== undefined
+                        text: visible ? qsTr("Source modified: %1")
+                                        .arg(new Date(entry.modelData.sourceModified).toLocaleString(Qt.locale(), Locale.ShortFormat)) : ""
+                        wrapMode: Text.Wrap
+                    }
+                    QQC.Label {
                         objectName: "cloudCompressedSize"
                         Layout.fillWidth: true
                         visible: !entry.modelData.deleted && entry.modelData.compressedSize !== undefined
