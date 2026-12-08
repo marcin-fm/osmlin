@@ -1493,6 +1493,28 @@ void MapViewTest::editsCustomPoiFiltersWithTouch()
     QTRY_VERIFY(item("confirmRemoveCustomPoiFilter") && item("confirmRemoveCustomPoiFilter")->isVisible());
     tap("confirmRemoveCustomPoiFilter");
     QTRY_VERIFY(map->search()->customFilter(id).isEmpty());
+
+    const auto eiffel = searchMap(QStringLiteral("eiffel"), directory);
+    QVERIFY(eiffel.isLocalFile());
+    const QList<QUrl> parisMaps{testMap(), eiffel};
+    map->restoreMaps(parisMaps, {2.2945, 48.8584}, 16);
+    QTRY_COMPARE(map->openedMaps(), parisMaps);
+    const auto eiffelFilter = map->search()->saveCustomFilter({}, QStringLiteral("Eiffel lookup"), {},
+        {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
+    QVERIFY(!eiffelFilter.isEmpty());
+    QTRY_VERIFY(item("editCustomPoiFilter-user_eiffel_lookup") && item("editCustomPoiFilter-user_eiffel_lookup")->isVisible());
+    tap("editCustomPoiFilter-user_eiffel_lookup");
+    QTRY_VERIFY(item("customPoiNameConstraint") && item("customPoiNameConstraint")->isVisible());
+    QVERIFY(item("customPoiNameConstraint")->setProperty("text", QStringLiteral("Q243")));
+    tap("saveCustomPoiFilter");
+    QTRY_COMPARE(map->search()->category(), eiffelFilter);
+    QTRY_VERIFY(!map->search()->busy());
+    bool foundTower = false;
+    for (int row = 0; row < map->search()->rowCount(); ++row)
+        foundTower |= map->search()->osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
+            == QLatin1String("Tour Eiffel");
+    QVERIFY(foundTower);
+    saveScreenshot(window, QStringLiteral("phone-custom-poi-indexed-result.png"));
 }
 
 void MapViewTest::rejectsReentrantSearchHistoryWrites()
