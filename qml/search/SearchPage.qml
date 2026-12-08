@@ -503,7 +503,7 @@ title: qsTr("Search offline maps")
                     width: typeList.width
                     text: modelData.title
                     checked: typePicker.selected.includes(modelData.key)
-                    onClicked: {
+                    onToggled: {
                         if (checked && !typePicker.selected.includes(modelData.key))
                             typePicker.selected = [...typePicker.selected, modelData.key]
                         else if (!checked)
@@ -888,7 +888,7 @@ title: qsTr("Search offline maps")
                     text: modelData
                     checkable: true
                     checked: page.historySelectedCategories.includes(modelData)
-                    onToggled: {
+                    onClicked: {
                         const selected = page.historySelectedCategories
                         page.historySelectedCategories = checked
                             ? selected.concat([modelData]) : selected.filter(name => name !== modelData)
