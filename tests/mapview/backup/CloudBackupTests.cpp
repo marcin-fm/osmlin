@@ -313,6 +313,51 @@ void MapViewTest::resendsExpiredCloudCodeWithTouch()
     QCOMPARE(server.requests.size(), 4);
 }
 
+void MapViewTest::rejectsAmbiguousCloudVersionInventory()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray duplicate = R"({"allFiles":[
+        {"type":"GPX","name":"Trip.gpx","filesize":10,"updatetimems":10},
+        {"type":"GPX","name":"Trip.gpx","filesize":10,"updatetimems":10},
+        {"type":"GPX","name":"Other.gpx","filesize":10,"updatetimems":10}]})";
+    const QByteArray ambiguous = R"({"allFiles":[
+        {"type":"GPX","name":"Trip.gpx","filesize":-1,"updatetimems":10},
+        {"type":"GPX","name":"Trip.gpx","filesize":10,"updatetimems":10}]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", duplicate}, {"200 OK", ambiguous}, {"200 OK", duplicate}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    QVERIFY(cloud.error().isEmpty());
+    QCOMPARE(cloud.files().size(), 2);
+    const auto trip = cloud.files().first().toMap();
+    QCOMPARE(trip.value("name").toString(), QStringLiteral("Trip.gpx"));
+    QVERIFY(cloud.canMoveToTrash(trip));
+
+    cloud.refresh();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(cloud.files().isEmpty());
+    QVERIFY(!cloud.canMoveToTrash(trip));
+    QVERIFY(!cloud.canRestoreFromTrash(trip));
+    cloud.deleteVersion(trip);
+    cloud.moveToTrash(trip);
+    cloud.restoreFromTrash(trip);
+    QCOMPARE(server.requests.size(), 3);
+
+    cloud.refresh();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(cloud.error().isEmpty());
+    QCOMPARE(cloud.files().size(), 2);
+    QVERIFY(cloud.canMoveToTrash(trip));
+}
+
 void MapViewTest::signsInToCloudAndListsVersions()
 {
     const QTemporaryDir directory;

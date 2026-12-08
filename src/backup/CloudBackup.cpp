@@ -21,6 +21,7 @@
 #include <QXmlStreamReader>
 
 #include <algorithm>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -1046,11 +1047,26 @@ bool CloudBackup::readFiles(const QJsonObject &body)
     if (!inventory.isArray())
         return false;
     QVariantList files;
+    QMap<std::tuple<QString, QString, qint64>, QJsonObject> versionRows;
     qint64 lastBackupTime = 0;
     for (const auto &file : inventory.toArray()) {
-        auto entry = inventoryEntry(file.toObject());
+        const auto object = file.toObject();
+        auto entry = inventoryEntry(object);
         if (entry.isEmpty())
             return false;
+        const auto identity = std::make_tuple(entry.value(QStringLiteral("type")).toString(),
+                                              entry.value(QStringLiteral("name")).toString(),
+                                              entry.value(QStringLiteral("updated")).toLongLong());
+        const auto existing = versionRows.constFind(identity);
+        if (existing != versionRows.cend()) {
+            if (existing.value() == object)
+                continue;
+            // Version requests cannot distinguish rows sharing this identity.
+            m_files.clear();
+            m_lastBackupTime = 0;
+            return false;
+        }
+        versionRows.insert(identity, object);
         if (!entry.value(QStringLiteral("deleted")).toBool())
             lastBackupTime = std::max(lastBackupTime, entry.value(QStringLiteral("updated")).toLongLong());
         files.append(std::move(entry));
