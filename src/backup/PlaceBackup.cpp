@@ -740,17 +740,28 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
         const auto data = item.toObject();
         const auto type = data.value(QStringLiteral("type")).toString();
         const auto subtype = data.value(QStringLiteral("subtype")).toString();
-        const auto name = entryPath(data.value(QStringLiteral("file")).toString());
         const bool favorite = type == favoritesType;
-        const bool settings = type == QStringLiteral("GLOBAL") && name == generalSettings;
         const bool history = type == QStringLiteral("SEARCH_HISTORY");
         const bool navigationHistory = type == QStringLiteral("NAVIGATION_HISTORY");
         const bool roads = type == QStringLiteral("AVOID_ROADS");
+        const bool global = type == QStringLiteral("GLOBAL");
+        const bool gpx = type == QStringLiteral("GPX") || (type == u"FILE" && subtype == u"gpx");
+        auto fileName = data.value(QStringLiteral("file")).toString();
+        const auto legacyName = data.value(QStringLiteral("name"));
+        if (!data.contains(QStringLiteral("file")) && legacyName.isString()) {
+            if (favorite)
+                fileName = legacyName.toString() + QStringLiteral(".gpx");
+            else if (history || navigationHistory || roads || global)
+                fileName = legacyName.toString() + QStringLiteral(".json");
+            else if (gpx)
+                fileName = legacyName.toString();
+        }
+        const auto name = entryPath(fileName);
+        const bool settings = global && name == generalSettings;
         const bool style = type == QStringLiteral("FILE") && subtype == QStringLiteral("rendering_style");
         const bool map = type == QStringLiteral("FILE") && (subtype == u"obf_map" || subtype == u"road_map"
             || subtype == u"wiki_map" || subtype == u"srtm_map" || subtype == u"nautical_depth" || subtype == u"travel");
-        const bool track = type == QStringLiteral("GPX") || (type == QStringLiteral("FILE")
-            && (subtype == QStringLiteral("gpx") || (subtype.isEmpty() && name.startsWith(tracksPrefix))));
+        const bool track = gpx || (type == u"FILE" && subtype.isEmpty() && name.startsWith(tracksPrefix));
         if (!favorite && !track && !settings && !history && !navigationHistory && !style && !map && !roads) {
             if (!type.isEmpty() && type != QStringLiteral("PROFILE"))
                 unsupported.insert(type);

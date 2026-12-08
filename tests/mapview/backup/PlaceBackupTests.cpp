@@ -162,6 +162,38 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     Tracks tracks(directory.filePath("tracks"));
     PlaceBackup backup(favorites, tracks);
     backup.setRoutePlanner(&planner);
+    {
+        QSettings namedSettings(directory.filePath("named.ini"), QSettings::IniFormat);
+        RoutePlanner namedPlanner;
+        namedPlanner.setSettings(namedSettings);
+        PlaceBackup namedBackup(favorites, tracks);
+        namedBackup.setRoutePlanner(&namedPlanner);
+        const auto named = directory.filePath("named-roads.osf");
+        QVERIFY(writeFile(named, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"AVOID_ROADS","name":"legacy"}]})"},
+            {"legacy.json", roads}
+        })));
+        QVERIFY2(namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, true), qPrintable(namedBackup.error()));
+        QCOMPARE(namedPlanner.avoidedRoadsForBackup().size(), 2);
+        const auto namedState = namedPlanner.avoidedRoadsForBackup();
+        QVERIFY(writeFile(named, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"AVOID_ROADS","name":"missing"}]})"}
+        })));
+        QVERIFY(!namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, true));
+        QCOMPARE(namedPlanner.avoidedRoadsForBackup(), namedState);
+        QVERIFY(writeFile(named, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"AVOID_ROADS","name":"../escape"}]})"},
+            {"../escape.json", roads}
+        })));
+        QVERIFY(!namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, true));
+        QCOMPARE(namedPlanner.avoidedRoadsForBackup(), namedState);
+        QVERIFY(writeFile(named, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"AVOID_ROADS","name":"missing","file":"actual.json"}]})"},
+            {"actual.json", R"({"items":[{"latitude":48,"longitude":16,"roadId":987,"name":"Distinct","appModeKey":"car"}]})"}
+        })));
+        QVERIFY2(namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, true), qPrintable(namedBackup.error()));
+        QCOMPARE(namedPlanner.avoidedRoadsForBackup().size(), 3);
+    }
     planner.m_guidancePaused = true;
     const auto sessionKey = QStringLiteral("navigation/activeRoute");
     const QVariantMap savedSession{{QStringLiteral("paused"), true}, {QStringLiteral("destination"), QStringLiteral("sentinel")}};
@@ -517,6 +549,32 @@ void MapViewTest::roundTripsBackupSearchHistory()
         QVERIFY(persisted.open(QIODevice::ReadOnly));
         QCOMPARE(persisted.readAll(), persistedBeforeDuplicate);
     }
+    const auto named = directory.filePath("named-history.osf");
+    const QByteArray namedItems = R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#Named Place","lastAccessedTime":1}]})";
+    QVERIFY(writeFile(named, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","name":"legacy"}]})"},
+        {"legacy.json", namedItems}
+    })));
+    QVERIFY2(restored.importSelected(QUrl::fromLocalFile(named), false, false, false, false, true), qPrintable(restored.error()));
+    QCOMPARE(restoredHistory.matching("Named Place").size(), 1);
+    const auto afterNamed = restoredHistory.backupEntries();
+    QVERIFY(writeFile(named, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","name":"missing"}]})"}
+    })));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(named), false, false, false, false, true));
+    QCOMPARE(restoredHistory.backupEntries(), afterNamed);
+    QVERIFY(writeFile(named, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","name":"../escape"}]})"},
+        {"../escape.json", namedItems}
+    })));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(named), false, false, false, false, true));
+    QCOMPARE(restoredHistory.backupEntries(), afterNamed);
+    QVERIFY(writeFile(named, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","name":"missing","file":"actual.json"}]})"},
+        {"actual.json", namedItems}
+    })));
+    QVERIFY2(restored.importSelected(QUrl::fromLocalFile(named), false, false, false, false, true), qPrintable(restored.error()));
+    QCOMPARE(restoredHistory.backupEntries(), afterNamed);
 }
 
 void MapViewTest::roundTripsBackupNavigationHistory()
@@ -594,6 +652,36 @@ void MapViewTest::roundTripsBackupNavigationHistory()
     QVERIFY(!restored.importSelected(QUrl::fromLocalFile(invalidMixed), true, false, false, false, false, false, false, false, true));
     QCOMPARE(restoredFavorites.rowCount(), 1);
     QCOMPARE(restoredNavigation.count(), 1);
+
+    const auto named = directory.filePath("named-navigation.osf");
+    SearchHistory namedHistory(directory.filePath("named/navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
+    PlaceBackup namedBackup(restoredFavorites, restoredTracks);
+    namedBackup.setNavigationHistory(&namedHistory);
+    const QByteArray namedItems = R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#Named Station","lastAccessedTime":1,"source":"NAVIGATION"}]})";
+    QVERIFY(writeFile(named, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","name":"legacy"}]})"},
+        {"legacy.json", namedItems}
+    })));
+    QVERIFY2(namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, false, true), qPrintable(namedBackup.error()));
+    QCOMPARE(namedHistory.matching("Named Station").size(), 1);
+    const auto namedState = namedHistory.backupEntries();
+    QVERIFY(writeFile(named, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","name":"missing"}]})"}
+    })));
+    QVERIFY(!namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, false, true));
+    QCOMPARE(namedHistory.backupEntries(), namedState);
+    QVERIFY(writeFile(named, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","name":"../escape"}]})"},
+        {"../escape.json", namedItems}
+    })));
+    QVERIFY(!namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, false, true));
+    QCOMPARE(namedHistory.backupEntries(), namedState);
+    QVERIFY(writeFile(named, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","name":"missing","file":"actual.json"}]})"},
+        {"actual.json", namedItems}
+    })));
+    QVERIFY2(namedBackup.importSelected(QUrl::fromLocalFile(named), false, false, false, false, false, false, false, false, true), qPrintable(namedBackup.error()));
+    QCOMPARE(namedHistory.backupEntries(), namedState);
 
     SearchHistory metadataHistory(directory.filePath("metadata/navigation.json"), nullptr, nullptr,
                                   SearchHistory::Source::Navigation);
@@ -795,6 +883,56 @@ void MapViewTest::roundTripsAndroidPlaceBackup()
     using namespace MapDownloadFixtures;
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    {
+        Tracks namedTracks(directory.filePath(QStringLiteral("named/tracks")));
+        Favorites namedFavorites(directory.filePath(QStringLiteral("named/favorites.gpx")));
+        PlaceBackup namedBackup(namedFavorites, namedTracks);
+        const auto named = directory.filePath(QStringLiteral("named.osf"));
+        QVERIFY(writeFile(named, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"FILE","subtype":"gpx","name":"tracks/Legacy.gpx"}]})"},
+            {"tracks/Legacy.gpx", waypointGroupGpx}
+        })));
+        QVERIFY2(namedBackup.importSelected(QUrl::fromLocalFile(named), false, true, false), qPrintable(namedBackup.error()));
+        QCOMPARE(namedTracks.rowCount(), 1);
+        QCOMPARE(namedTracks.fileName(0), QStringLiteral("Legacy.gpx"));
+        QVERIFY(writeFile(named, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"GPX","name":"../escape.gpx"}]})"},
+            {"../escape.gpx", waypointGroupGpx}
+        })));
+        QVERIFY(!namedBackup.importSelected(QUrl::fromLocalFile(named), false, true, false));
+        QCOMPARE(namedTracks.rowCount(), 1);
+        QVERIFY(writeFile(named, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"GPX","name":"missing.gpx","file":"tracks/Actual.gpx"}]})"},
+            {"tracks/Actual.gpx", waypointGroupGpx}
+        })));
+        QVERIFY2(namedBackup.importSelected(QUrl::fromLocalFile(named), false, true, false), qPrintable(namedBackup.error()));
+        QCOMPARE(namedTracks.rowCount(), 2);
+        QVERIFY(namedTracks.rowForFile(QStringLiteral("Actual.gpx")) >= 0);
+    }
+    {
+        const auto legacyArchive = directory.filePath(QStringLiteral("legacy.osf"));
+        Favorites legacyFavorites(directory.filePath(QStringLiteral("legacy/favorites.gpx")));
+        Tracks legacyTracks(directory.filePath(QStringLiteral("legacy/tracks")));
+        PlaceBackup legacy(legacyFavorites, legacyTracks);
+        QVERIFY(writeFile(legacyArchive, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","name":"favorites-Legacy"}]})"},
+            {"favorites-Legacy.gpx", androidFavoriteGpx}
+        })));
+        QVERIFY2(legacy.importArchive(QUrl::fromLocalFile(legacyArchive)), qPrintable(legacy.error()));
+        QCOMPARE(legacyFavorites.rowCount(), 1);
+        QVERIFY(writeFile(legacyArchive, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","name":"../escape"}]})"},
+            {"../escape.gpx", androidFavoriteGpx}
+        })));
+        QVERIFY(!legacy.importArchive(QUrl::fromLocalFile(legacyArchive)));
+        QCOMPARE(legacyFavorites.rowCount(), 1);
+        QVERIFY(writeFile(legacyArchive, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","name":"favorites-Legacy","file":""}]})"},
+            {"favorites-Legacy.gpx", androidFavoriteGpx}
+        })));
+        QVERIFY(!legacy.importArchive(QUrl::fromLocalFile(legacyArchive)));
+        QCOMPARE(legacyFavorites.rowCount(), 1);
+    }
     const auto archive = directory.filePath(QStringLiteral("android.osf"));
     QVERIFY(writeFile(archive, archiveBytes({
         {"android.osf/items.json", androidBackupManifest},
@@ -1012,7 +1150,7 @@ void MapViewTest::roundTripsAndroidSmartFolderBackup()
         "track_filters_settings_pref":"[{\"folderName\":\"River walks\",\"creationTime\":1715850761874,\"filters\":[{\"filterType\":\"NAME\",\"value\":\"river\"},{\"filterType\":\"FOLDER\",\"selectedItems\":[\"Trips\"],\"isSelectAllItemsSelected\":false},{\"filterType\":\"LENGTH\",\"minValue\":0.0,\"maxValue\":700000.0,\"valueFrom\":1000.0,\"valueTo\":700000.0},{\"filterType\":\"DURATION\",\"minValue\":0,\"maxValue\":18000000,\"valueFrom\":0,\"valueTo\":7200000},{\"filterType\":\"MAX_ALTITUDE\",\"minValue\":0,\"maxValue\":12000,\"valueFrom\":100,\"valueTo\":3000},{\"filterType\":\"OTHER\",\"selectedParams\":[\"VISIBLE_ON_MAP\",\"WITH_WAYPOINTS\"]}]},{\"folderName\":\"Vehicle tracks\",\"creationTime\":1715850761874,\"organizeByParams\":{\"type\":\"LENGTH\",\"stepSize\":2000},\"filters\":[{\"filterType\":\"OTHER\",\"selectedParams\":[\"HAS_VEHICLE_METRICS\"]}]}]",
         "unrelated_android_setting":true
     })";
-    const auto globalManifest = R"({"version":3,"items":[{"type":"GLOBAL","file":"general_settings.json"}]})";
+    const auto globalManifest = R"({"version":3,"items":[{"type":"GLOBAL","name":"general_settings"}]})";
     QVERIFY(writeFile(source.toLocalFile(), archiveBytes({
         {"android.osf/items.json", globalManifest}, {"android.osf/general_settings.json", records}
     })));
@@ -1026,6 +1164,13 @@ void MapViewTest::roundTripsAndroidSmartFolderBackup()
     const QVariantMap expected{{"name", "river"}, {"folder", "Trips"}, {"minDistance", 1000.0},
         {"maxDuration", 7200.0}, {"minAltitude", 100.0}, {"maxAltitude", 3000.0},
         {"visible", true}, {"waypoints", true}};
+    QCOMPARE(tracks.smartFolders()->criteria("River walks (2)"), expected);
+    // A present file field wins over name, including when it cannot be restored.
+    const auto overriddenManifest = R"({"version":3,"items":[{"type":"GLOBAL","name":"general_settings","file":""}]})";
+    QVERIFY(writeFile(source.toLocalFile(), archiveBytes({
+        {"items.json", overriddenManifest}, {"general_settings.json", records}
+    })));
+    QVERIFY(!backup.importArchive(source));
     QCOMPARE(tracks.smartFolders()->criteria("River walks (2)"), expected);
     QVERIFY(tracks.smartFolders()->isSupported("River walks (2)"));
     const QVariantMap vehicleCriteria{{"vehicleMetrics", true}};
