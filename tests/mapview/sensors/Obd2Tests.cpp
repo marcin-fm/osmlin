@@ -193,6 +193,24 @@ void MapViewTest::handlesObd2ConnectionFailures()
     QTRY_COMPARE_WITH_TIMEOUT(failures.size(), 4, 5000);
     QCOMPARE(session.speedKmh(), -1);
     QCOMPARE(session.engineRpm(), -1);
+
+    session.start(adapter);
+    adapter.respond("ELM327\r>");
+    for (int i = 0; i < 5; ++i)
+        adapter.respond("OK\r>");
+    adapter.respond("410D1E\r>");
+    QCOMPARE(session.speedKmh(), 30);
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010C\r", 2000);
+    adapter.respond("UNABLE TO CONNECT EXTRA\r>");
+    QCOMPARE(failures.size(), 4);
+    QCOMPARE(session.speedKmh(), 30);
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
+    adapter.respond("010D\rSEARCHING...\rUNABLE TO CONNECT\r>");
+    QCOMPARE(failures.size(), 5);
+    QCOMPARE(session.speedKmh(), -1);
+    QVERIFY(!session.reading(Obd2Session::Reading::Speed).has_value());
+    QCOMPARE(failures.constLast().at(0).toString(),
+             QStringLiteral("The OBD adapter could not connect to the vehicle."));
 }
 
 void MapViewTest::restoresObd2ConnectionTransport()

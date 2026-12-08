@@ -199,6 +199,20 @@ void Obd2Session::readResponse()
         return;
     }
 
+    QByteArray status = response;
+    status.replace("\r", "").replace("\n", "").replace(" ", "").replace("\t", "").replace(".", "");
+    const QByteArray command = commandFor(m_reading);
+    if (status.startsWith(command))
+        status.remove(0, command.size());
+    if (status.startsWith("SEARCHING"))
+        status.remove(0, 9);
+    if (status.startsWith("BUSINIT"))
+        status.remove(0, 7);
+    if (status == "UNABLETOCONNECT") {
+        fail(tr("The OBD adapter could not connect to the vehicle."));
+        return;
+    }
+
     if (const auto value = decodeMetric(m_reading, response)) {
         const int index = static_cast<int>(m_reading);
         m_metrics[index] = *value;
