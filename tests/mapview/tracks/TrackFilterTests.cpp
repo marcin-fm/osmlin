@@ -671,7 +671,7 @@ void MapViewTest::filtersTrackWithTouch()
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY(importFixture(directory, tracks));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 640},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -709,15 +709,42 @@ void MapViewTest::filtersTrackWithTouch()
     QTRY_VERIFY(dialog->property("opened").toBool());
     auto *slider = item("gpsFilterSmoothing");
     QVERIFY(slider && slider->isVisible());
+    auto *smoothingDescription = item("gpsFilterSmoothingDescription");
+    QVERIFY(smoothingDescription && smoothingDescription->isVisible());
+    QVERIFY(smoothingDescription->property("text").toString().contains(QStringLiteral("oversimplify")));
+    auto *scroll = item("gpsFilterScroll");
+    QVERIFY(scroll);
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick && flick->property("atYEnd").isValid());
+    for (const auto *key : {"speed", "altitude"}) {
+        const QByteArray toggleName = QByteArray("gpsFilterEnable-") + key;
+        const QByteArray descriptionName = QByteArray("gpsFilterDescription-") + key;
+        auto *toggle = item(toggleName.constData());
+        auto *description = item(descriptionName.constData());
+        QVERIFY(toggle && toggle->isVisible());
+        QVERIFY(description && !description->isVisible());
+        tap(toggle->mapToScene({24, toggle->height() / 2}).toPoint());
+        QTRY_VERIFY(description->isVisible());
+        QVERIFY(description->property("text").toString().contains(QStringLiteral("selected range")));
+        QVERIFY(!window->grabWindow().isNull());
+        tap(toggle->mapToScene({78, toggle->height() / 2}).toPoint());
+        QTRY_VERIFY(!toggle->property("checked").toBool());
+        QTRY_VERIFY(!description->isVisible());
+    }
     auto *hdopToggle = item("gpsFilterEnable-hdop");
     QVERIFY(hdopToggle && hdopToggle->isVisible());
-    tap(sceneCenter(hdopToggle));
+    auto *hdopDescription = item("gpsFilterDescription-hdop");
+    QVERIFY(hdopDescription && !hdopDescription->isVisible());
+    tap(hdopToggle->mapToScene({24, hdopToggle->height() / 2}).toPoint());
     QTRY_VERIFY(hdopToggle->property("checked").toBool());
+    QTRY_VERIFY(hdopDescription->isVisible());
     QTRY_VERIFY(item("gpsFilterAvailableRange-hdop") && item("gpsFilterAvailableRange-hdop")->isVisible());
     auto *availableRange = item("gpsFilterAvailableRange-hdop");
     QCOMPARE(availableRange->property("text").toString(),
              QStringLiteral("Available range: 1.00 to 9.00"));
-    tap(sceneCenter(hdopToggle));
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter-guidance.png"));
+    tap(hdopToggle->mapToScene({78, hdopToggle->height() / 2}).toPoint());
+    QTRY_VERIFY(!hdopDescription->isVisible());
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());
     auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());
@@ -737,6 +764,19 @@ void MapViewTest::filtersTrackWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter.png"));
     auto *save = item("saveFilteredTrack");
     QVERIFY(save && save->isVisible() && save->isEnabled());
+    if (!flick->property("atYEnd").toBool()) {
+        const QPoint top = flick->mapToScene({flick->width() * 0.9, flick->height() * 0.2}).toPoint();
+        const QPoint bottom = flick->mapToScene({flick->width() * 0.9, flick->height() * 0.8}).toPoint();
+        auto swipe = QTest::touchEvent(window, touch, false);
+        swipe.press(0, bottom, window).commit();
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(16);
+            swipe.move(0, bottom + (top - bottom) * step / 8, window).commit();
+        }
+        swipe.release(0, top, window).commit();
+        QTRY_VERIFY(flick->property("atYEnd").toBool() && !flick->property("moving").toBool());
+    }
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter-bottom.png"));
     auto *copyName = item("gpsFilterCopyName");
     QVERIFY(copyName);
     QCOMPARE(copyName->property("text").toString(), QStringLiteral("morning-copy"));
@@ -754,4 +794,41 @@ void MapViewTest::filtersTrackWithTouch()
     tap(sceneCenter(save));
     QTRY_COMPARE(tracks.rowCount(), 2);
     QTRY_VERIFY(!dialog->property("visible").toBool());
+
+    const auto importAndOpen = [&](const QString &name, const QByteArray &points) {
+        QFile source(directory.filePath(name + QStringLiteral(".gpx")));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>)"
+            + points + "</trkseg></trk></gpx>";
+        QCOMPARE(source.write(gpx), gpx.size());
+        source.close();
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source.fileName())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "start", Q_ARG(QString, name + QStringLiteral(".gpx")),
+                                          Q_ARG(QString, name)));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+    };
+    const auto checkAvailability = [&](const QByteArray &key, bool available) {
+        const auto *label = item((QByteArray("gpsFilterNoData-") + key).constData());
+        const auto *toggle = item((QByteArray("gpsFilterEnable-") + key).constData());
+        QVERIFY(label && toggle);
+        QCOMPARE(label->isVisible(), !available);
+        QCOMPARE(toggle->isVisible(), available);
+        if (!available)
+            QVERIFY(label->property("text").toString().endsWith(QStringLiteral(": No data")));
+    };
+    importAndOpen(QStringLiteral("no-data"), R"(<trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/>)");
+    for (const auto *key : {"speed", "altitude", "hdop"})
+        checkAvailability(key, false);
+    QCOMPARE(dialog->property("summary").toMap().value(QStringLiteral("retained")).toInt(), 2);
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter-no-data.png"));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+
+    importAndOpen(QStringLiteral("altitude-only"),
+                  R"(<trkpt lat="0" lon="0"><ele>4</ele></trkpt><trkpt lat="0" lon="0.001"><ele>7</ele></trkpt>)");
+    checkAvailability("speed", false);
+    checkAvailability("altitude", true);
+    checkAvailability("hdop", false);
+    QCOMPARE(dialog->property("summary").toMap().value(QStringLiteral("retained")).toInt(), 2);
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter-mixed-data.png"));
 }

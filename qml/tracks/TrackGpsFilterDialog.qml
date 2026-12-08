@@ -69,6 +69,7 @@ QQC.Dialog {
 
     contentItem: QQC.ScrollView {
         id: scroll
+        objectName: "gpsFilterScroll"
         contentWidth: availableWidth
         implicitHeight: filters.implicitHeight
         clip: true
@@ -92,6 +93,12 @@ QQC.Dialog {
                 snapMode: QQC.Slider.SnapAlways
                 onMoved: previewTimer.restart()
             }
+            QQC.Label {
+                objectName: "gpsFilterSmoothingDescription"
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("Track points closer than this distance to the last visible point are hidden. High thresholds may oversimplify the track.")
+            }
 
             Repeater {
                 id: filterRows
@@ -100,10 +107,10 @@ QQC.Dialog {
                     id: row
                     required property var modelData
                     readonly property var ranges: dialog.limits[modelData.key]
+                    readonly property bool hasData: ranges !== undefined
                     readonly property bool singleValue: modelData.key === "hdop"
-                    readonly property bool enabledFilter: toggle.checked && visible
+                    readonly property bool enabledFilter: hasData && toggle.checked
                     Layout.fillWidth: true
-                    visible: ranges !== undefined
 
                     function reset() {
                         toggle.checked = false
@@ -124,13 +131,31 @@ QQC.Dialog {
                         id: toggle
                         objectName: "gpsFilterEnable-" + row.modelData.key
                         Layout.fillWidth: true
+                        visible: row.hasData
                         text: row.modelData.label
                         onToggled: previewTimer.restart()
                     }
                     QQC.Label {
+                        objectName: "gpsFilterNoData-" + row.modelData.key
+                        Layout.fillWidth: true
+                        visible: !row.hasData
+                        wrapMode: Text.Wrap
+                        text: qsTr("%1: No data").arg(row.modelData.label)
+                        Accessible.name: text
+                    }
+                    QQC.Label {
+                        objectName: "gpsFilterDescription-" + row.modelData.key
+                        Layout.fillWidth: true
+                        visible: row.enabledFilter
+                        wrapMode: Text.Wrap
+                        text: row.singleValue
+                            ? qsTr("Points above the maximum HDOP are hidden.")
+                            : qsTr("Points outside the selected range are hidden.")
+                    }
+                    QQC.Label {
                         objectName: "gpsFilterAvailableRange-" + row.modelData.key
                         Layout.fillWidth: true
-                        visible: row.singleValue && row.enabledFilter && row.ranges !== undefined
+                        visible: row.singleValue && row.enabledFilter
                         text: visible ? qsTr("Available range: %1 to %2")
                             .arg(Number(row.ranges[0]).toLocaleString(Qt.locale(), "f", 2))
                             .arg(Number(row.ranges[1]).toLocaleString(Qt.locale(), "f", 2)) : ""
