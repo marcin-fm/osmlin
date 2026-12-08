@@ -30,7 +30,7 @@ QQC.Dialog {
 
     function start(file: string, name: string) {
         fileName = file
-        copyName.text = qsTr("%1 (filtered)").arg(name)
+        copyName.text = name + "-copy"
         limits = tracks.gpsFilterLimits(file)
         smoothing.value = 0
         for (let i = 0; i < filterRows.count; ++i)

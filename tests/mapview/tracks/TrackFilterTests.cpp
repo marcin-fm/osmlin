@@ -738,7 +738,9 @@ void MapViewTest::filtersTrackWithTouch()
     auto *save = item("saveFilteredTrack");
     QVERIFY(save && save->isVisible() && save->isEnabled());
     auto *copyName = item("gpsFilterCopyName");
-    QVERIFY(copyName && copyName->setProperty("text", QStringLiteral("morning")));
+    QVERIFY(copyName);
+    QCOMPARE(copyName->property("text").toString(), QStringLiteral("morning-copy"));
+    QVERIFY(copyName->setProperty("text", QStringLiteral("morning")));
     tap(sceneCenter(save));
     auto *copyError = item("gpsFilterError");
     QTRY_VERIFY(copyError && copyError->isVisible());
