@@ -209,8 +209,20 @@ void MapViewTest::searchesNamedPointsOfInterest()
         const auto details = multilingual.osmPoi(row);
         if (details.value(QStringLiteral("names")).toMap().value(QString()).toString() == QLatin1String("Tour Eiffel")
             && details.value(QStringLiteral("alternateNames")).toMap().value(QStringLiteral("sr")).toString()
-                == QString::fromUtf8("Ајфелов торањ"))
+                == QString::fromUtf8("Ајфелов торањ")) {
             foundAlternate = true;
+            const auto metadata = multilingual.historyPoiMetadata(row);
+            const auto alternate = metadata.value(QStringLiteral("alternateName")).toString();
+            QCOMPARE(alternate, QString::fromUtf8("Ајфелов торањ"));
+            SearchHistory recorded(directory.filePath(QStringLiteral("eiffel-history.json")));
+            const auto title = multilingual.data(multilingual.index(row), role).toString();
+            const auto detail = multilingual.data(multilingual.index(row), multilingual.roleNames().key("placeDetail")).toString();
+            const auto location = multilingual.data(multilingual.index(row), multilingual.roleNames().key("placeLocation")).toPointF();
+            QVERIFY(recorded.recordPoi(title, detail, location, metadata));
+            SearchHistory reopened(directory.filePath(QStringLiteral("eiffel-history.json")));
+            QCOMPARE(reopened.backupEntries().first().toObject().value(QStringLiteral("alternateName")).toString(),
+                     alternate);
+        }
     }
     QVERIFY(foundAlternate);
     QSettings filterSettings(directory.filePath(QStringLiteral("eiffel-filter.ini")), QSettings::IniFormat);
@@ -241,6 +253,25 @@ void MapViewTest::searchesNamedPointsOfInterest()
     QVERIFY(!frenchId.isEmpty());
     QVERIFY(foundFrench);
     multilingual.setCategory({});
+    multilingual.setQuery(QStringLiteral("Q243"));
+    QTRY_VERIFY(!multilingual.busy());
+    bool foundIndexed = false;
+    for (int row = 0; row < multilingual.rowCount(); ++row) {
+        if (multilingual.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
+            != QLatin1String("Tour Eiffel"))
+            continue;
+        const auto metadata = multilingual.historyPoiMetadata(row);
+        QCOMPARE(metadata.value(QStringLiteral("alternateName")).toString(), QStringLiteral("Q243"));
+        SearchHistory history(directory.filePath(QStringLiteral("eiffel-indexed-history.json")));
+        QVERIFY(history.recordPoi(multilingual.data(multilingual.index(row), role).toString(),
+                                  multilingual.data(multilingual.index(row), multilingual.roleNames().key("placeDetail")).toString(),
+                                  multilingual.data(multilingual.index(row), multilingual.roleNames().key("placeLocation")).toPointF(), metadata));
+        SearchHistory reloaded(directory.filePath(QStringLiteral("eiffel-indexed-history.json")));
+        QCOMPARE(reloaded.backupEntries().first().toObject().value(QStringLiteral("alternateName")).toString(),
+                 QStringLiteral("Q243"));
+        foundIndexed = true;
+    }
+    QVERIFY(foundIndexed);
     multilingual.setQuery(QStringLiteral("No such Eiffel landmark 927461"));
     QTRY_VERIFY(!multilingual.busy());
     for (int row = 0; row < multilingual.rowCount(); ++row) {
@@ -1342,6 +1373,30 @@ void MapViewTest::matchesCustomPoiConditions()
     QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Q244")));
     QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Attraction Q243"), QStringLiteral("Attraction")));
     QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Attraction Q244"), QStringLiteral("Attraction")));
+    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Deutsch"), false),
+             QStringLiteral("Deutscher Name"));
+    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Autre"), true),
+             QStringLiteral("Autre"));
+    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Local"), true).isEmpty());
+    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), {}, false).isEmpty());
+    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Deutsch"), true).isEmpty());
+    place.decodedValuesOverride.insert(QStringLiteral("brand"), QStringLiteral("Example Brand"));
+    place.decodedValuesOverride.insert(QStringLiteral("ref"), QStringLiteral("AB123"));
+    place.decodedValuesOverride.insert(QStringLiteral("wikidata"), QStringLiteral("Q123456"));
+    place.decodedValuesOverride.insert(QStringLiteral("artist_name"), QStringLiteral("Excluded Artist"));
+    place.decodedValuesOverride.insert(QStringLiteral("addr:housename"), QStringLiteral("Excluded House"));
+    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Example"), true),
+             QStringLiteral("Example Brand"));
+    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("AB123"), true),
+             QStringLiteral("AB123"));
+    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Q123456"), true),
+             QStringLiteral("Q123456"));
+    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Excluded"), true).isEmpty());
+    QVERIFY(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Operator"), true).isEmpty());
+    place.decodedValuesOverride.insert(QStringLiteral("official_name"), QStringLiteral("Matching official"));
+    place.decodedValuesOverride.insert(QStringLiteral("brand"), QStringLiteral("Matching brand"));
+    QCOMPARE(OsmPoiEdits::matchedAlternateName(place, QStringLiteral("Local name"), QStringLiteral("Matching"), true),
+             QStringLiteral("Matching brand"));
     const QDateTime midday(QDate(2026, 11, 30), QTime(12, 0), QTimeZone::UTC);
     const auto hours = QStringLiteral("opening_hours");
     QVERIFY(!details.contains(QStringLiteral("openingHours")));
@@ -1854,18 +1909,21 @@ void MapViewTest::storesSearchHistory()
     SearchHistory recordedPoi(recordedPath);
     QVERIFY(recordedPoi.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Coffee shop"), QPointF(15.0, 51.0),
                                    {{QStringLiteral("poiCategoryKey"), QStringLiteral("sustenance")},
-                                    {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")}}));
+                                    {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")},
+                                    {QStringLiteral("alternateName"), QStringLiteral("Kaffee")}}));
     SearchHistory reloadedPoi(recordedPath);
     const auto persistedPoi = reloadedPoi.backupEntries().first().toObject();
     QCOMPARE(persistedPoi.value(QStringLiteral("pointDescription")).toString(), QStringLiteral("poi#Cafe"));
     QCOMPARE(persistedPoi.value(QStringLiteral("objectType")).toString(), QStringLiteral("POI"));
     QCOMPARE(persistedPoi.value(QStringLiteral("poiCategoryKey")).toString(), QStringLiteral("sustenance"));
     QCOMPARE(persistedPoi.value(QStringLiteral("poiSubtypeKey")).toString(), QStringLiteral("cafe"));
+    QCOMPARE(persistedPoi.value(QStringLiteral("alternateName")).toString(), QStringLiteral("Kaffee"));
     QCOMPARE(persistedPoi.value(QStringLiteral("displayName")).toString(), QStringLiteral("Cafe"));
     QVERIFY(reloadedPoi.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Coffee shop"), QPointF(16.0, 52.0),
                                   {{QStringLiteral("poiCategoryKey"), QStringLiteral("sustenance")},
                                    {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")}}));
     QCOMPARE(reloadedPoi.count(), 1);
+    QVERIFY(reloadedPoi.backupEntries().first().toObject().value(QStringLiteral("alternateName")).toString().isEmpty());
     QCOMPARE(reloadedPoi.backupEntries().first().toObject().value(QStringLiteral("longitude")).toDouble(), 16.0);
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("FEE SHOP")).size(), 1);
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("ket squ")).size(), 1);

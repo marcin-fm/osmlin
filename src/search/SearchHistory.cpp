@@ -292,6 +292,7 @@ bool SearchHistory::recordPoi(const QString &title, const QString &detail, const
     entry.backupMetadata.insert(QStringLiteral("typeName"), detail);
     entry.backupMetadata.insert(QStringLiteral("poiCategoryKey"), metadata.value(QStringLiteral("poiCategoryKey")).toString());
     entry.backupMetadata.insert(QStringLiteral("poiSubtypeKey"), metadata.value(QStringLiteral("poiSubtypeKey")).toString());
+    entry.backupMetadata.insert(QStringLiteral("alternateName"), metadata.value(QStringLiteral("alternateName")).toString());
     entry.backupMetadata.insert(QStringLiteral("address"), detail);
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     entry.markAccessed(now);

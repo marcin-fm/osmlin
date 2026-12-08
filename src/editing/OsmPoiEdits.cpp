@@ -413,6 +413,50 @@ QUrl OsmPoiEdits::contactUrl(const QString &kind, const QString &value)
     return url;
 }
 
+QString OsmPoiEdits::matchedAlternateName(const OsmAnd::Amenity &poi, const QString &title,
+                                         const QString &query, bool complete)
+{
+    if (query.isEmpty())
+        return {};
+    const OsmAnd::CollatorStringMatcher matcher(query, complete ? OsmAnd::StringMatcherMode::CHECK_EQUALS_FROM_SPACE
+                                                               : OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
+    if (matcher.matches(title))
+        return {};
+    if (matcher.matches(poi.nativeName))
+        return poi.nativeName;
+    auto locales = poi.localizedNames.keys();
+    std::sort(locales.begin(), locales.end());
+    for (const auto &locale : locales) {
+        const auto name = poi.localizedNames.value(locale);
+        if (matcher.matches(name))
+            return name;
+    }
+    const auto values = poi.getDecodedValuesHash();
+    auto keys = values.keys();
+    std::sort(keys.begin(), keys.end());
+    for (const auto &key : keys) {
+        if (key == QLatin1String("alt_name") || key.startsWith(QLatin1String("alt_name:"))) {
+            for (const auto &name : values.value(key).split(QLatin1Char(';'), Qt::SkipEmptyParts))
+                if (const auto trimmed = name.trimmed(); matcher.matches(trimmed))
+                    return trimmed;
+        }
+    }
+    // ObfConstants: search additional IDs, ref, and name/brand tags, with
+    // Android's exclusions for unrelated names and route display metadata.
+    for (const auto &key : keys) {
+        const bool excluded = key.startsWith(QLatin1String("route_name"))
+            || key == QLatin1String("shield_stub_name") || key.startsWith(QLatin1String("tiger:"))
+            || key.startsWith(QLatin1String("noname")) || key.startsWith(QLatin1String("name:etymology"))
+            || key.startsWith(QLatin1String("artist_name")) || key.startsWith(QLatin1String("addr:"));
+        const bool eligible = key == QLatin1String("ref") || key == QLatin1String("wikidata")
+            || key == QLatin1String("route_id")
+            || (!excluded && (key.contains(QLatin1String("name")) || key.contains(QLatin1String("brand"))));
+        if (eligible && matcher.matches(values.value(key)))
+            return values.value(key);
+    }
+    return {};
+}
+
 bool OsmPoiEdits::matchesName(const OsmAnd::Amenity &poi, const QString &query, const QString &typeName)
 {
     const OsmAnd::CollatorStringMatcher matcher(query, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);

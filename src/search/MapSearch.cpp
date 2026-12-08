@@ -710,6 +710,7 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                                    MapSearch::AddressMode addressMode,
                                    const MapSearch::AddressSources &addressSources,
                                    const std::optional<MapSearch::LastCity> &lastCity,
+                                   bool endsWithWordSeparator,
                                     const std::shared_ptr<OsmAnd::SimpleQueryController> &controller)
 {
     QList<MapSearch::Result> results;
@@ -717,6 +718,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
     const auto origin = OsmAnd::Utilities::convertLatLonTo31({location.y(), location.x()});
     const auto addressScope = addressSources.isEmpty() ? nullptr : addressSources.constFirst();
     const bool nearestCities = addressMode == MapSearch::Address && query.isEmpty() && !addressScope;
+    const auto words = query.split(addressSeparators, Qt::SkipEmptyParts);
+    const bool firstWordComplete = words.size() > 1 || endsWithWordSeparator;
     const auto limit = nearestCities ? nearestCityLimit : maxResults;
     QCollator collator;
     collator.setNumericMode(true);
@@ -729,7 +732,7 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                           int addressMatch = 0, QVariantMap osmPoi = {},
                           MapSearch::Result::Source source = MapSearch::Result::Source::Address,
                           int nameMatches = -1, bool buildingAddress = false,
-                          QString poiCategoryKey = {}, QString poiSubtypeKey = {}) {
+                          QString poiCategoryKey = {}, QString poiSubtypeKey = {}, QString alternateName = {}) {
         if (title.isEmpty())
             return;
 
@@ -745,6 +748,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
             duplicate->wikipedia |= wikipedia;
             if (duplicate->osmPoi.isEmpty())
                 duplicate->osmPoi = std::move(osmPoi);
+            if (duplicate->alternateName.isEmpty())
+                duplicate->alternateName = std::move(alternateName);
             if (buildingAddress && duplicate->shareAddress.isEmpty())
                 duplicate->shareAddress = MapSearch::tr("%1 %2").arg(title, detail).trimmed();
             return;
@@ -757,9 +762,9 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
         result.source = source;
         result.poiCategoryKey = std::move(poiCategoryKey);
         result.poiSubtypeKey = std::move(poiSubtypeKey);
+        result.alternateName = std::move(alternateName);
         if (buildingAddress)
             result.shareAddress = MapSearch::tr("%1 %2").arg(result.title, result.detail).trimmed();
-        const auto words = query.split(addressSeparators, Qt::SkipEmptyParts);
         for (const auto &word : words) {
             const OsmAnd::CollatorStringMatcher matcher(word, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
             if (matcher.matches(result.title) || matcher.matches(result.detail))
@@ -792,13 +797,15 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
             return category.category == QLatin1String("osmwiki");
         }) || !poi.getDecodedValue(QStringLiteral("wikipedia")).isEmpty();
         int nameMatches = 0;
-        for (const auto &word : query.split(addressSeparators, Qt::SkipEmptyParts))
+        for (const auto &word : words)
             if (OsmPoiEdits::matchesName(poi, word))
                 ++nameMatches;
+        const auto alternate = words.isEmpty() ? QString()
+            : OsmPoiEdits::matchedAlternateName(poi, title, words.first(), firstWordComplete);
         add(title, detail == title ? QString() : detail, poi.position31, nullptr, wikipedia, 0,
              OsmPoiEdits::details(poi), MapSearch::Result::Source::Poi, nameMatches, false,
              categories.isEmpty() ? QString{} : categories.first().category,
-             categories.isEmpty() ? QString{} : categories.first().subcategory);
+             categories.isEmpty() ? QString{} : categories.first().subcategory, alternate);
     };
 
     if (!categoryFilter.isEmpty()) {
@@ -1097,7 +1104,8 @@ QVariantMap MapSearch::historyPoiMetadata(int row) const
         return {};
     const auto &result = m_results.at(row);
     return {{QStringLiteral("poiCategoryKey"), result.poiCategoryKey},
-            {QStringLiteral("poiSubtypeKey"), result.poiSubtypeKey}};
+            {QStringLiteral("poiSubtypeKey"), result.poiSubtypeKey},
+            {QStringLiteral("alternateName"), result.alternateName}};
 }
 
 QString MapSearch::resultAddress(int row) const
@@ -1939,9 +1947,11 @@ void MapSearch::startSearch()
     }
     m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
     const auto scope = m_addressPath.isEmpty() ? AddressSources{} : m_addressPath.constLast();
+    const bool endsWithWordSeparator = !m_query.isEmpty()
+        && (m_query.back().isSpace() || m_query.back() == QLatin1Char(',') || m_query.back() == QLatin1Char(';'));
     m_worker.setFuture(QtConcurrent::run(findPlaces, m_collection, m_query.simplified(), m_center,
          searchLanguage(), categoryFilter, savedName, conditions, searchRadius(), m_addressMode, scope,
-         m_openingLastCity ? m_lastCity : std::nullopt, m_controller));
+         m_openingLastCity ? m_lastCity : std::nullopt, endsWithWordSeparator, m_controller));
 }
 
 void MapSearch::setBusy(bool busy)

@@ -88,6 +88,7 @@ public:
         bool favorite = false;
         QString poiCategoryKey;
         QString poiSubtypeKey;
+        QString alternateName;
 
         bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name) const
         {
