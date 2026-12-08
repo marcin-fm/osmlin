@@ -12,6 +12,7 @@ private slots:
     void preservesLocalTimeAcrossDaylightSaving();
     void weeklyInitialAlarmAndRetry();
     void weeklyRepeatsKeepElapsedAnchor();
+    void dailyRepeatsKeepElapsedAnchor();
     void retriesTwiceWithoutMovingRegularAlarm();
     void hourlyFailureWaitsForRegularAlarm();
 };
@@ -92,8 +93,41 @@ void LiveUpdateScheduleTest::weeklyInitialAlarmAndRetry()
     QCOMPARE(switched.next, QDateTime(QDate(2026, 3, 29), QTime(21, 34, 56, 123), zone));
     QVERIFY(!switched.retry.isValid());
     QCOMPARE(initialCheck(now, {Daily, Morning, false}, false).next,
-             QDateTime(QDate(2026, 3, 29), QTime(8, 0), zone));
+             QDateTime(QDate(2026, 3, 29), QTime(8, 34, 56, 123), zone));
     QVERIFY(!initialCheck(now, {Off}, false).next.isValid());
+}
+
+void LiveUpdateScheduleTest::dailyRepeatsKeepElapsedAnchor()
+{
+    const QTimeZone zone("Europe/Warsaw");
+    const Preferences daily{Daily, Morning, true};
+    const QDateTime now(QDate(2026, 3, 27), QTime(12, 34, 56, 123), zone);
+    const auto initial = initialCheck(now, daily, true);
+    const QDateTime first(QDate(2026, 3, 28), QTime(8, 34, 56, 123), zone);
+    QCOMPARE(initial.next, first);
+    QCOMPARE(nextAttempt(initial), now);
+    const auto blocked = afterAttempt(now, daily, initial, false);
+    QCOMPARE(blocked.next, first);
+    QCOMPARE(blocked.retry, now.addSecs(3600));
+    QVERIFY(blocked.fixedDaily);
+    const auto resumed = afterAttempt(first.addSecs(2 * 86400 + 60), daily, blocked, true);
+    QCOMPARE(resumed.next, first.addSecs(3 * 86400));
+    QCOMPARE(resumed.next.time(), QTime(9, 34, 56, 123));
+    QVERIFY(!resumed.retry.isValid());
+    const auto atBoundary = afterAttempt(first.addSecs(86400), daily, blocked, false);
+    QCOMPARE(atBoundary.next, first.addSecs(2 * 86400));
+    QCOMPARE(atBoundary.retry, first.addSecs(86400 + 3600));
+    QCOMPARE(atBoundary.retries, 1);
+    const auto clockMovedBack = afterAttempt(first.addSecs(-60), daily, blocked, true);
+    QCOMPARE(clockMovedBack.next, first);
+    QVERIFY(clockMovedBack.fixedDaily);
+    const QDateTime autumn(QDate(2026, 10, 24), QTime(8, 34, 56, 123), zone);
+    const auto afterAutumn = afterAttempt(autumn, daily, {autumn, {}, 0, false, true}, true);
+    QCOMPARE(afterAutumn.next, autumn.addSecs(86400));
+    QCOMPARE(afterAutumn.next.time(), QTime(7, 34, 56, 123));
+    const auto legacy = afterAttempt(first, daily, {first, {}, 0}, true);
+    QCOMPARE(legacy.next, nextRegularCheck(first, daily));
+    QVERIFY(legacy.fixedDaily);
 }
 
 void LiveUpdateScheduleTest::retriesTwiceWithoutMovingRegularAlarm()

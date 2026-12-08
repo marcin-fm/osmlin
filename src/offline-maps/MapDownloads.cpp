@@ -1616,7 +1616,8 @@ LiveUpdateSchedule::Check MapDownloads::readLiveSchedule(const QString &key) con
 {
     return {m_settings->value(key + u"/next").toDateTime(), m_settings->value(key + u"/retry").toDateTime(),
             std::clamp(m_settings->value(key + u"/retries").toInt(), 0, 2),
-            m_settings->value(key + u"/weeklyScheduleGeneration").toInt() == 1};
+            m_settings->value(key + u"/weeklyScheduleGeneration").toInt() == 1,
+            m_settings->value(key + u"/dailyScheduleGeneration").toInt() == 1};
 }
 
 void MapDownloads::writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule)
@@ -1628,6 +1629,10 @@ void MapDownloads::writeLiveSchedule(const QString &key, const LiveUpdateSchedul
         m_settings->setValue(key + u"/weeklyScheduleGeneration", 1);
     else
         m_settings->remove(key + u"/weeklyScheduleGeneration");
+    if (schedule.fixedDaily)
+        m_settings->setValue(key + u"/dailyScheduleGeneration", 1);
+    else
+        m_settings->remove(key + u"/dailyScheduleGeneration");
     emit liveUpdateScheduleChanged();
 }
 

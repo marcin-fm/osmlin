@@ -18,6 +18,7 @@ struct Check {
     QDateTime retry;
     int retries = 0;
     bool fixedWeekly = false;
+    bool fixedDaily = false;
 };
 
 Preferences readPreferences(int frequency, int timeOfDay, bool wifiOnly);

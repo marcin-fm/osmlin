@@ -8,6 +8,7 @@ namespace {
 constexpr int hourSeconds = 60 * 60;
 constexpr int additionalRetries = 2;
 constexpr qint64 weekMilliseconds = 7LL * 24 * hourSeconds * 1000;
+constexpr qint64 dayMilliseconds = 24LL * hourSeconds * 1000;
 }
 
 Preferences readPreferences(int frequency, int timeOfDay, bool wifiOnly)
@@ -38,11 +39,12 @@ QDateTime nextRegularCheck(const QDateTime &now, const Preferences &preferences)
 
 Check initialCheck(const QDateTime &now, const Preferences &preferences, bool immediate)
 {
-    if (preferences.frequency == Weekly) {
+    if (preferences.frequency == Weekly || preferences.frequency == Daily) {
         const int hour = preferences.timeOfDay == Morning ? 8 : 21;
         const QTime time(hour, now.time().minute(), now.time().second(), now.time().msec());
         const QDateTime first(now.date().addDays(1), time, now.timeZone());
-        return {first, immediate ? now : QDateTime(), 0, true};
+        return {first, immediate ? now : QDateTime(), 0,
+                preferences.frequency == Weekly, preferences.frequency == Daily};
     }
     return {immediate && preferences.frequency != Off ? now : nextRegularCheck(now, preferences), {}, 0};
 }
@@ -58,17 +60,23 @@ Check afterAttempt(const QDateTime &now, const Preferences &preferences, const C
     if (beforeRegularCheck) {
         result.next = previous.next;
         result.fixedWeekly = previous.fixedWeekly;
+        result.fixedDaily = previous.fixedDaily;
     } else if (preferences.frequency == Weekly && previous.fixedWeekly && previous.next.isValid()) {
         // Advance the persisted alarm anchor by whole elapsed weeks, not from
         // delivery time: delayed due checks must not drift the repeating alarm.
         const qint64 elapsed = previous.next.msecsTo(now);
         result.next = previous.next.addMSecs((elapsed / weekMilliseconds + 1) * weekMilliseconds);
         result.fixedWeekly = true;
+    } else if (preferences.frequency == Daily && previous.fixedDaily && previous.next.isValid()) {
+        const qint64 elapsed = previous.next.msecsTo(now);
+        result.next = previous.next.addMSecs((elapsed / dayMilliseconds + 1) * dayMilliseconds);
+        result.fixedDaily = true;
     } else {
         result.next = nextRegularCheck(now, preferences);
         // Legacy weekly entries have no reliable anchor provenance. Preserve
         // the pending check, then seed a new fixed cadence from legacy behavior.
         result.fixedWeekly = preferences.frequency == Weekly;
+        result.fixedDaily = preferences.frequency == Daily;
     }
     const int retries = beforeRegularCheck ? previous.retries : 0;
     if (!successful && preferences.frequency != Hourly && retries < additionalRetries) {
