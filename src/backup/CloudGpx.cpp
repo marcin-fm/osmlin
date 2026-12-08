@@ -50,7 +50,7 @@ bool CloudGpx::validPath(const QString &name)
     if (parts.size() > 32 || name.size() > 4096 || !name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
         return false;
     return std::all_of(parts.cbegin(), parts.cend(), [](const QString &part) {
-        return !part.isEmpty() && part != u"." && part != u".." && !part.contains(u'\\')
+        return !part.isEmpty() && part.toUtf8().size() <= 255 && part != u"." && part != u".." && !part.contains(u'\\')
             && !part.contains(u':') && std::none_of(part.cbegin(), part.cend(), [](QChar character) {
                    return character.category() == QChar::Other_Control;
                });

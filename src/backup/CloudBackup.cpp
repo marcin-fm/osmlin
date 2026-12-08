@@ -503,7 +503,7 @@ bool CloudBackup::canRestore(const QVariantMap &version) const
     const auto type = version.value(QStringLiteral("type")).toString();
     const auto name = version.value(QStringLiteral("name")).toString();
     return m_backup && m_state == SignedIn
-        && (((type == u"GPX" || type == u"FAVOURITES") && name.endsWith(QLatin1String(".gpx"), Qt::CaseInsensitive))
+        && (((type == u"GPX" || type == u"FAVOURITES") && CloudGpx::validPath(name))
             || (type == u"SEARCH_HISTORY" && name == u"search_history.json" && m_backup->supportsSearchHistory())
             || (type == u"NAVIGATION_HISTORY" && name == u"navigation_history.json" && m_backup->supportsNavigationHistory()))
         && !version.value(QStringLiteral("deleted")).toBool();

@@ -1287,6 +1287,10 @@ void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
 void MapViewTest::restoresCloudGpxVersions()
 {
     using namespace MapDownloadFixtures;
+    QVERIFY(CloudGpx::validPath(QString(251, u'a') + QStringLiteral(".gpx")));
+    QVERIFY(!CloudGpx::validPath(QString(252, u'a') + QStringLiteral(".gpx")));
+    QVERIFY(CloudGpx::validPath(QString(127, QChar(0x00e9)) + QStringLiteral("/ok.gpx")));
+    QVERIFY(!CloudGpx::validPath(QString(128, QChar(0x00e9)) + QStringLiteral("/ok.gpx")));
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -1306,18 +1310,21 @@ void MapViewTest::restoresCloudGpxVersions()
             {"type":"FAVOURITES","name":"favorites.gpx","filesize":100,"updatetimems":1785339600001},
             {"type":"GPX","name":"../escape.gpx","filesize":100,"updatetimems":1785339600002},
             {"type":"GPX","name":"Broken/Missing.gpx","filesize":100,"updatetimems":1785339600003},
-            {"type":"GPX","name":"Folder A/Sub/Lake.gpx","filesize":-1,"updatetimems":1785339600004}
+            {"type":"GPX","name":"Folder A/Sub/Lake.gpx","filesize":-1,"updatetimems":1785339600004},
+            {"type":"GPX","name":")" + QByteArray(252, 'a') + R"(.gpx","filesize":100,"updatetimems":1785339600005}
         ]})"},
         {"200 OK", track},
         {"200 OK", track},
         {"200 OK", points},
-        {"200 OK", track},
         {"200 OK", track.chopped(1)}
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin(QStringLiteral("test@example.org"), true);
-    QTRY_COMPARE(cloud.files().size(), 5);
+    QTRY_COMPARE(cloud.files().size(), 6);
+    QVERIFY(!cloud.canRestore(cloud.files().at(5).toMap()));
+    cloud.restore(cloud.files().at(5).toMap());
+    QCOMPARE(server.requests.size(), 2);
     QVERIFY(!cloud.canRestore(cloud.files().at(4).toMap()));
     cloud.restore(cloud.files().at(4).toMap());
     QCOMPARE(server.requests.size(), 2);
@@ -1340,9 +1347,9 @@ void MapViewTest::restoresCloudGpxVersions()
     cloud.restore(cloud.files().at(1).toMap());
     QTRY_COMPARE(favorites.rowCount(), 1);
     QVERIFY(favorites.groups().contains(QStringLiteral("Cloud")));
+    const auto requestsBeforeInvalid = server.requests.size();
     cloud.restore(cloud.files().at(2).toMap());
-    QTRY_VERIFY(!cloud.busy());
-    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(server.requests.size(), requestsBeforeInvalid);
     QCOMPARE(tracks.rowCount(), 2);
     cloud.restore(cloud.files().at(3).toMap());
     QTRY_VERIFY(!cloud.busy());
