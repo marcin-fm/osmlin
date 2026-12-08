@@ -49,34 +49,6 @@ Kirigami.ScrollablePage {
             Accessible.ignored: true
         }
     }
-    component ContrastSwitchDelegate: QQC.SwitchDelegate {
-        id: control
-        Rectangle {
-            parent: control.indicator
-            anchors.fill: parent
-            radius: height / 2
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
-                                  page.Kirigami.Theme.textColor.b, 0.65)
-            visible: control.enabled && !control.checked && page.Kirigami.Theme.backgroundColor.hslLightness < 0.5
-            Accessible.ignored: true
-        }
-        Rectangle {
-            parent: control.indicator
-            x: control.visualPosition * (parent.width - width)
-            width: parent.height
-            height: parent.height
-            radius: height / 2
-            color: page.Kirigami.Theme.backgroundColor
-            border.width: 1
-            border.color: Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
-                                  page.Kirigami.Theme.textColor.b, 0.65)
-            visible: control.enabled && !control.checked && page.Kirigami.Theme.backgroundColor.hslLightness < 0.5
-            Accessible.ignored: true
-        }
-    }
-
     Component.onDestruction: {
         mapView.endMapModePreview()
         mapView.endMapAppearancePreview()

@@ -487,9 +487,19 @@ void MapViewTest::editsApplicationProfilesWithTouch()
     QTRY_VERIFY(appearance->property("opened").toBool());
     auto *iconChoice = sceneItem(window->contentItem(), QStringLiteral("profileAppearanceIcon"));
     QTRY_VERIFY(iconChoice && iconChoice->isVisible());
-    tap(iconChoice);
-    QTest::keyClick(window, Qt::Key_Home);
-    QTest::keyClick(window, Qt::Key_Return);
+    auto *iconPopup = iconChoice->property("popup").value<QObject *>();
+    QVERIFY(iconPopup);
+    const auto selectGlobe = [&] {
+        tap(iconChoice);
+        QTRY_VERIFY(iconPopup->property("opened").toBool());
+        auto *choices = iconPopup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(choices);
+        auto *globe = sceneItem(choices, QStringLiteral("profileAppearanceIcon-ic_world_globe_dark"));
+        QTRY_VERIFY(globe && globe->isVisible());
+        tap(globe);
+        QTRY_VERIFY(!iconPopup->property("visible").toBool());
+    };
+    selectGlobe();
     QTRY_COMPARE(appearance->property("iconId").toString(), QStringLiteral("ic_world_globe_dark"));
     auto *cancelAppearance = sceneItem(window->contentItem(), QStringLiteral("cancelProfileAppearance"));
     QTRY_VERIFY(cancelAppearance && cancelAppearance->isVisible());
@@ -501,9 +511,7 @@ void MapViewTest::editsApplicationProfilesWithTouch()
 
     tap(editAppearance);
     QTRY_VERIFY(appearance->property("opened").toBool());
-    tap(iconChoice);
-    QTest::keyClick(window, Qt::Key_Home);
-    QTest::keyClick(window, Qt::Key_Return);
+    selectGlobe();
     QTRY_COMPARE(appearance->property("iconId").toString(), QStringLiteral("ic_world_globe_dark"));
     auto *saveAppearance = sceneItem(window->contentItem(), QStringLiteral("saveProfileAppearance"));
     QTRY_VERIFY(saveAppearance && saveAppearance->isVisible());

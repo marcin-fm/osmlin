@@ -2073,11 +2073,25 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(item("rememberApplicationProfile") && item("rememberApplicationProfile")->isVisible());
     waitForLayers(window);
     window->grabWindow();
+    auto *startupSwitch = item("rememberApplicationProfile");
+    auto *indicator = startupSwitch->property("indicator").value<QQuickItem *>();
+    QVERIFY(indicator);
+    QVERIFY(indicator->mapToItem(startupSwitch, indicator->boundingRect().center()).x()
+            > startupSwitch->width() / 2);
+    auto *thumb = sceneItem(indicator, QStringLiteral("switchThumb"));
+    QVERIFY(thumb);
+    const QSizeF trackSize(indicator->width(), indicator->height());
+    const QSizeF thumbSize(thumb->width(), thumb->height());
+    QVERIFY(!trackSize.isEmpty() && !thumbSize.isEmpty());
+    const auto uncheckedThumbX = thumb->x();
     auto *touch = QTest::createTouchDevice();
-    const auto position = sceneCenter(item("rememberApplicationProfile"));
+    const auto position = sceneCenter(startupSwitch);
     QTest::touchEvent(window, touch).press(0, position, window);
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_VERIFY(profiles.rememberLast());
+    QTRY_VERIFY(thumb->x() > uncheckedThumbX);
+    QCOMPARE(QSizeF(indicator->width(), indicator->height()), trackSize);
+    QCOMPARE(QSizeF(thumb->width(), thumb->height()), thumbSize);
     QVERIFY(!item("startupApplicationProfile")->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-profiles.png"));
 

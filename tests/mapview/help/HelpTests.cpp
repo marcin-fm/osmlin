@@ -117,10 +117,13 @@ void MapViewTest::browsesHelpWithTouch()
     auto *openMapsIcon = item("compactDrawerAction-openMapsAction-icon");
     QVERIFY(openMapsIcon);
     QTRY_VERIFY(openMapsIcon->property("valid").toBool());
-    QCOMPARE(openMapsIcon->property("color").value<QColor>(), drawerForeground);
+    const QColor actionIconColor = drawer->property("actionIconColor").value<QColor>();
+    QVERIFY(actionIconColor.isValid());
+    QCOMPARE(openMapsIcon->property("color").value<QColor>(), actionIconColor);
     QVERIFY(openMapsIcon->property("isMask").toBool());
     QVERIFY(drawerSearchAction->setProperty("enabled", true));
     QTRY_VERIFY(drawerSearch->isEnabled());
+    QCOMPARE(drawerSearchIcon->property("color").value<QColor>(), actionIconColor);
     QVERIFY(drawerSearchAction->setProperty("visible", false));
     QTRY_VERIFY(!drawerSearch->isVisible());
     QVERIFY(drawerSearchAction->setProperty("visible", true));

@@ -1076,6 +1076,7 @@ Kirigami.ApplicationWindow {
         objectName: "mainDrawer"
         property bool choosingProfile: false
         readonly property color foreground: Kirigami.Theme.textColor
+        readonly property color actionIconColor: drawerHeader.darkTheme ? "#a8a8a8" : "#606060"
         title: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)?.label ?? qsTr("App profiles")
         titleIcon: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)?.icon ?? ""
         modal: true
@@ -1297,6 +1298,10 @@ Kirigami.ApplicationWindow {
                             return Qt.resolvedUrl("drawer-open-maps.svg")
                         if (modelData === osmNotesAction || modelData === osmPoiEditsAction)
                             return Qt.resolvedUrl("drawer-edit.svg")
+                        if (modelData === profilesAction)
+                            return Qt.resolvedUrl("drawer-profiles.svg")
+                        if (modelData === languageAction)
+                            return Qt.resolvedUrl("drawer-language.svg")
                         return ""
                     }
                     objectName: "compactDrawerAction-" + modelData.objectName
@@ -1319,9 +1324,9 @@ Kirigami.ApplicationWindow {
                             source: compactDrawerAction.bundledIcon.toString().length ? compactDrawerAction.bundledIcon
                                     : compactDrawerAction.icon.source.toString().length ? compactDrawerAction.icon.source
                                     : compactDrawerAction.icon.name
-                            isMask: compactDrawerAction.bundledIcon.toString().length > 0
-                                    || !compactDrawerAction.enabled
-                            color: isMask ? root.globalDrawer.foreground : compactDrawerAction.icon.color
+                            isMask: true
+                            color: compactDrawerAction.enabled ? root.globalDrawer.actionIconColor
+                                                               : root.globalDrawer.foreground
                         }
                         QQC.Label {
                             objectName: compactDrawerAction.objectName + "-label"

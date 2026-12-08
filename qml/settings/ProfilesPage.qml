@@ -44,48 +44,8 @@ Kirigami.ScrollablePage {
     signal routingOptionsRequested
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
 
-    // Reinforce Breeze's faint dark outlines while keeping its native indicators and focus rings.
-    component ProfileSwitch: QQC.Switch {
-        id: control
-        readonly property color outlineColor: Qt.alpha(palette.windowText, 0.65)
-        readonly property bool needsOutline: enabled && !checked && palette.window.hslLightness < 0.5
-
-        Rectangle {
-            parent: control.indicator
-            anchors.fill: parent
-            anchors.margins: Math.floor(parent.height / 6)
-            radius: height / 2
-            color: "transparent"
-            border.color: control.outlineColor
-            visible: control.needsOutline
-            Accessible.ignored: true
-        }
-        Rectangle {
-            parent: control.indicator
-            x: control.visualPosition * (parent.width - width)
-            width: parent.height
-            height: parent.height
-            radius: height / 2
-            color: control.palette.button
-            border.color: control.outlineColor
-            visible: control.needsOutline && !control.down && !control.hovered && !control.visualFocus
-            Accessible.ignored: true
-        }
-    }
-
-    component ProfileCheckBox: QQC.CheckBox {
-        id: control
-        Rectangle {
-            parent: control.indicator
-            anchors.fill: parent
-            radius: 4
-            color: "transparent"
-            border.color: Qt.alpha(control.palette.windowText, 0.65)
-            visible: control.enabled && control.checkState === Qt.Unchecked
-                     && control.palette.window.hslLightness < 0.5
-                     && !control.down && !control.hovered && !control.visualFocus
-            Accessible.ignored: true
-        }
+    component ProfileSwitch: ContrastSwitchDelegate {
+        Layout.fillWidth: true
     }
 
     title: qsTr("App profiles")
@@ -479,23 +439,43 @@ required property var modelData
         }
         ColumnLayout {
             Kirigami.FormData.label: qsTr("Available profiles:")
+            Layout.fillWidth: true
+            spacing: 0
             Repeater {
                 model: page.profiles.profiles.filter(profile => profile.id !== "default")
-                RowLayout {
+                ProfileSwitch {
+                    id: profileSwitch
                     required property var modelData
-                    id: profileRow
-                    Kirigami.Icon {
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                        Layout.preferredHeight: Layout.preferredWidth
-                        source: profileRow.modelData.icon
-                        isMask: true
-                        color: profileRow.modelData.color
-                    }
-                    ProfileCheckBox {
-                        objectName: "enableProfile-" + profileRow.modelData.id
-                        text: profileRow.modelData.label
-                        checked: profileRow.modelData.available
-                        onToggled: page.profiles.setAvailable(profileRow.modelData.id, checked)
+                    objectName: "enableProfile-" + modelData.id
+                    text: modelData.label
+                    checked: modelData.available
+                    onToggled: page.profiles.setAvailable(modelData.id, checked)
+                    contentItem: Item {
+                        readonly property real switchSpace: profileSwitch.indicator.width + profileSwitch.spacing
+                        implicitWidth: profileContent.implicitWidth + switchSpace
+                        implicitHeight: profileContent.implicitHeight
+
+                        RowLayout {
+                            id: profileContent
+                            anchors.fill: parent
+                            anchors.leftMargin: profileSwitch.mirrored ? parent.switchSpace : 0
+                            anchors.rightMargin: profileSwitch.mirrored ? 0 : parent.switchSpace
+                            spacing: Kirigami.Units.mediumSpacing
+                            Kirigami.Icon {
+                                objectName: profileSwitch.objectName + "-icon"
+                                source: profileSwitch.modelData.icon
+                                isMask: true
+                                color: profileSwitch.checked ? profileSwitch.modelData.color
+                                                             : Qt.alpha(Kirigami.Theme.textColor, 0.65)
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                                Layout.preferredHeight: Layout.preferredWidth
+                            }
+                            QQC.Label {
+                                text: profileSwitch.text
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
                     }
                 }
             }
@@ -534,6 +514,7 @@ required property var modelData
                     Layout.preferredHeight: Layout.preferredWidth
                 }
                 QQC.ComboBox {
+                    id: appearanceIcon
                     objectName: "profileAppearanceIcon"
                     Accessible.name: qsTr("Profile icon")
                     Layout.fillWidth: true
@@ -542,6 +523,14 @@ required property var modelData
                     valueRole: "id"
                     currentValue: appearance.iconId
                     onActivated: appearance.iconId = currentValue
+                    delegate: QQC.MenuItem {
+                        required property var modelData
+                        required property int index
+                        objectName: "profileAppearanceIcon-" + modelData.id
+                        width: ListView.view?.width ?? implicitWidth
+                        text: modelData.label
+                        highlighted: appearanceIcon.highlightedIndex === index
+                    }
                 }
             }
             QQC.Button {
