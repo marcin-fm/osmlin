@@ -915,6 +915,8 @@ void MapViewTest::opensCloudInventoryWithTouch()
     tap("confirmCloudUpload");
     QTRY_VERIFY(!backup.busy());
     QVERIFY2(backup.error().isEmpty(), qPrintable(backup.error()));
+    QTRY_VERIFY(item("cloudLastManualUploadTime") && item("cloudLastManualUploadTime")->isVisible());
+    QVERIFY(item("cloudLastManualUploadTime")->property("text").toString().startsWith(QStringLiteral("Last completed manual item backup:")));
     QCOMPARE(server.requests.size(), 10);
     QCOMPARE(uploadedData(server.requests.at(7), "Trips/River.gpx"), waypointGroupGpx);
     QCOMPARE(QJsonDocument::fromJson(uploadedData(server.requests.at(8), "Trips/River.gpx.info"))
@@ -2549,6 +2551,7 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
     QVERIFY(server.requests.isEmpty());
     cloud.begin(QStringLiteral("test@example.org"), true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    QCOMPARE(cloud.lastManualUploadTime(), 0);
     cloud.upload(QStringLiteral("GPX"), QStringLiteral("Missing.gpx"));
     QVERIFY(!cloud.error().isEmpty());
     QCOMPARE(server.requests.size(), 2);
@@ -2566,13 +2569,34 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
     QVERIFY(cloud.error().contains(QStringLiteral("appearance upload could not be confirmed")));
     QVERIFY(cloud.error().contains(QStringLiteral("Review cloud versions")));
     QVERIFY(cloud.result().isEmpty());
+    QCOMPARE(cloud.lastManualUploadTime(), 0);
     QCOMPARE(cloud.files().size(), 3);
 
+    const auto uploadStarted = QDateTime::currentMSecsSinceEpoch();
     cloud.upload(QStringLiteral("GPX"), name);
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 9);
     QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
     QVERIFY(cloud.result().contains(name));
+    QVERIFY(cloud.lastManualUploadTime() >= uploadStarted);
+    QVERIFY(cloud.lastManualUploadTime() <= QDateTime::currentMSecsSinceEpoch());
+    {
+        QSettings reopenedSettings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        CloudServer reopenedServer;
+        QVERIFY(reopenedServer.listen(QHostAddress::LocalHost));
+        reopenedServer.results = {{"200 OK", R"({"id":"34","accesstoken":"token"})"},
+                                  {"200 OK", R"({"allFiles":[]})"},
+                                  {"200 OK", R"({"id":"35","accesstoken":"token"})"},
+                                  {"200 OK", R"({"allFiles":[]})"}};
+        CloudBackup reopened(reopenedSettings, reopenedServer.endpoint());
+        reopened.begin(QStringLiteral("TEST@example.org"), true);
+        QTRY_VERIFY(reopened.state() == CloudBackup::SignedIn && !reopened.busy());
+        QCOMPARE(reopened.lastManualUploadTime(), cloud.lastManualUploadTime());
+        reopened.signOut();
+        reopened.begin(QStringLiteral("other@example.org"), true);
+        QTRY_VERIFY(reopened.state() == CloudBackup::SignedIn && !reopened.busy());
+        QCOMPARE(reopened.lastManualUploadTime(), 0);
+    }
     const auto request = server.requests.at(6);
     QCOMPARE(request.method, QByteArray("POST"));
     QCOMPARE(request.path, QStringLiteral("/userdata/upload-file"));

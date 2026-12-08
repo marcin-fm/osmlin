@@ -156,6 +156,7 @@ QString CloudBackup::syncKey() const
 bool CloudBackup::autoSync() const { return m_settings.value(syncKey() + "/enabled", false).toBool(); }
 qint64 CloudBackup::lastSyncTime() const { return m_settings.value(syncKey() + "/lastSuccess", 0).toLongLong(); }
 qint64 CloudBackup::lastManualRestoreTime() const { return m_settings.value(syncKey() + "/lastManualRestore", 0).toLongLong(); }
+qint64 CloudBackup::lastManualUploadTime() const { return m_settings.value(syncKey() + "/lastManualUpload", 0).toLongLong(); }
 
 bool CloudBackup::syncCategoryEnabled(const QString &type) const
 {
@@ -1045,7 +1046,11 @@ void CloudBackup::completeUpload(Operation operation, int code, int status, cons
         listFiles(SyncAfterUpload);
         return;
     }
+    m_settings.setValue(syncKey() + "/lastManualUpload", QDateTime::currentMSecsSinceEpoch());
+    m_settings.sync();
     m_result = tr("Backed up %1 to OsmAnd Cloud.").arg(m_uploading.name);
+    if (m_settings.status() != QSettings::NoError)
+        m_error = tr("The backup succeeded, but its completion time could not be saved.");
     m_uploading = {};
     listFiles(ListAfterChange);
 }

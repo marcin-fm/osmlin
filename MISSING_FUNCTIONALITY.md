@@ -317,6 +317,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Restore a selected historical GPX version.
     - [x] Read cloud GPX downloads containing multiple gzip members within the restore size limit.
   - [x] Show the time of the last completed manual item restore for the signed-in account.
+  - [x] Show the time of the last completed manual item backup for the signed-in account.
   - [ ] Add remaining cloud data types beyond GPX, favorites and search history, including profiles and settings.
   - [x] Complete automatic synchronization and per-category settings.
     - [x] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.

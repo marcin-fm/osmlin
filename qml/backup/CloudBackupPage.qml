@@ -421,6 +421,15 @@ Kirigami.ScrollablePage {
                 wrapMode: Text.Wrap
             }
             QQC.Label {
+                objectName: "cloudLastManualUploadTime"
+                Layout.fillWidth: true
+                visible: page.backup.lastManualUploadTime > 0
+                text: qsTr("Last completed manual item backup: %1")
+                    .arg(Qt.formatDateTime(new Date(page.backup.lastManualUploadTime), Locale.ShortFormat))
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
                 objectName: "cloudLastManualRestoreTime"
                 Layout.fillWidth: true
                 visible: page.backup.lastManualRestoreTime > 0
