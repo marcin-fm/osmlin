@@ -22,6 +22,23 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::locationWakeWithoutPreviousFixAcceptsQueuedUpdate()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QVERIFY(location.startUpdates());
+    location.prepareForSleep(true);
+    location.prepareForSleep(false);
+    QVERIFY(!location.fix().isValid());
+
+    // GeoClue can queue its cache as an ordinary positionUpdated on start.
+    // With no earlier device fix, its payload cannot identify its origin.
+    const QGeoPositionInfo update(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
+    QMetaObject::invokeMethod(source, [source, update] { emit source->positionUpdated(update); },
+                              Qt::QueuedConnection);
+    QTRY_COMPARE(location.fix(), update);
+}
+
 void MapViewTest::rejectsStaleInitialDeviceFix()
 {
     const auto now = QDateTime::currentDateTimeUtc();

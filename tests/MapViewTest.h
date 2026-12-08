@@ -36,6 +36,7 @@ private slots:
     void locationRequestsAvailableMethods();
     void rejectsStaleInitialDeviceFix();
     void locationSuspendDoesNotRestoreStaleFix();
+    void locationWakeWithoutPreviousFixAcceptsQueuedUpdate();
     void firstRunLowSpaceRecovery();
     void storageSettingsRestartWithTouch();
     void migratedStorageReopensLibraries();
