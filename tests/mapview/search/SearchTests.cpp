@@ -208,6 +208,20 @@ void MapViewTest::searchesNamedPointsOfInterest()
             foundAlternate = true;
     }
     QVERIFY(foundAlternate);
+    QSettings filterSettings(directory.filePath(QStringLiteral("eiffel-filter.ini")), QSettings::IniFormat);
+    multilingual.setSettings(filterSettings);
+    const auto filterId = multilingual.saveCustomFilter({}, QStringLiteral("Eiffel lookup"), QStringLiteral("Q243"),
+                                                        {{QStringLiteral("tourism"), QVariant::fromValue(nullptr)}});
+    QVERIFY2(!filterId.isEmpty(), qPrintable(multilingual.filterError()));
+    multilingual.setQuery({});
+    multilingual.setCategory(filterId);
+    QTRY_VERIFY(!multilingual.busy());
+    bool foundFiltered = false;
+    for (int row = 0; row < multilingual.rowCount(); ++row)
+        foundFiltered |= multilingual.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
+            == QLatin1String("Tour Eiffel");
+    QVERIFY(foundFiltered);
+    multilingual.setCategory({});
     multilingual.setQuery(QStringLiteral("No such Eiffel landmark 927461"));
     QTRY_VERIFY(!multilingual.busy());
     for (int row = 0; row < multilingual.rowCount(); ++row) {
@@ -1302,6 +1316,11 @@ void MapViewTest::matchesCustomPoiConditions()
     QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Autre")));
     QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Historic")));
     QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Missing")));
+    place.decodedValuesOverride.insert(QStringLiteral("wikidata"), QStringLiteral("Q243"));
+    place.decodedValuesOverride.insert(QStringLiteral("operator"), QStringLiteral("Example Operator"));
+    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Q243")));
+    QVERIFY(OsmPoiEdits::matchesName(place, QStringLiteral("Operator")));
+    QVERIFY(!OsmPoiEdits::matchesName(place, QStringLiteral("Q244")));
     const QDateTime midday(QDate(2026, 11, 30), QTime(12, 0), QTimeZone::UTC);
     const auto hours = QStringLiteral("opening_hours");
     QVERIFY(!details.contains(QStringLiteral("openingHours")));

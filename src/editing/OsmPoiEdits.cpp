@@ -429,6 +429,10 @@ bool OsmPoiEdits::matchesName(const OsmAnd::Amenity &poi, const QString &query)
                 if (matcher.matches(name.trimmed()))
                     return true;
         }
+        // PoiUIFilter matches every decoded additional-info value, not just
+        // fields indexed for ordinary search.
+        if (matcher.matches(it.value()))
+            return true;
     }
     return false;
 }
