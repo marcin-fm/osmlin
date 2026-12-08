@@ -1,3 +1,5 @@
+#include <OsmAndCore/CollatorStringMatcher.h>
+
 #include "SearchHistory.h"
 #include "PoiConditions.h"
 
@@ -462,13 +464,15 @@ QVariantList SearchHistory::historyByDistance(SearchHistory *navigation, const Q
 QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchHistory *navigation) const
 {
     QVariantList matches;
-    const auto words = query.simplified().split(u' ', Qt::SkipEmptyParts);
+    static const QRegularExpression separators(QStringLiteral("[\\s,]+"));
+    const auto words = query.split(separators, Qt::SkipEmptyParts);
     if (words.isEmpty())
         return matches;
-    // SearchHistoryAPI matches the first unknown word at a word boundary.
-    const QRegularExpression matcher(QStringLiteral("(?:^|[^\\p{L}\\p{N}])")
-        + QRegularExpression::escape(words.first()),
-        QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+    // SearchHistoryAPI uses the first unknown word and honors completed words.
+    const bool wordComplete = words.size() > 1 || query.back().isSpace() || query.back() == u',';
+    const OsmAnd::CollatorStringMatcher matcher(words.first(), wordComplete
+        ? OsmAnd::StringMatcherMode::CHECK_EQUALS_FROM_SPACE
+        : OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
     struct Match { Entry entry; bool navigation; };
     QList<Match> entries;
     if (m_enabled) {
@@ -484,7 +488,9 @@ QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchH
     });
     for (const auto &match : std::as_const(entries)) {
         const auto &entry = match.entry;
-        if (query.size() <= 1 || matcher.match(entry.title).hasMatch()) {
+        // Android also tries the name with ASCII hyphens removed.
+        if (query.size() <= 1 || matcher.matches(entry.title)
+            || (entry.title.contains(u'-') && matcher.matches(QString(entry.title).remove(u'-')))) {
             matches.append(QVariantMap{{QStringLiteral("title"), entry.title},
                                        {QStringLiteral("detail"), entry.detail},
                                        {QStringLiteral("location"), entry.location},

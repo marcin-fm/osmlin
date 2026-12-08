@@ -1685,6 +1685,22 @@ void MapViewTest::storesSearchHistory()
         QCOMPARE(reopened.count(), 2);
     }
     const auto path = directory.filePath(QStringLiteral("search-history.json"));
+    {
+        const auto matchingPath = directory.filePath(QStringLiteral("collation-history.json"));
+        SearchHistory history(matchingPath);
+        QVERIFY(history.record(QStringLiteral("Café de l'Église"), {}, {24, 56}));
+        QVERIFY(history.record(QStringLiteral("North-West station"), {}, {25, 56}));
+        QVERIFY(!history.record(QStringLiteral("Invalid"), {}, {181, 0}));
+        SearchHistory reloadedMatching(matchingPath);
+        QCOMPARE(reloadedMatching.matching(QStringLiteral("cafe")).size(), 1);
+        QCOMPARE(reloadedMatching.matching(QStringLiteral("northwest")).size(), 1);
+        QCOMPARE(reloadedMatching.matching(QStringLiteral("west")).size(), 1);
+        QVERIFY(reloadedMatching.matching(QStringLiteral("orth")).isEmpty());
+        QCOMPARE(reloadedMatching.matching(QStringLiteral("cafe, de")).size(), 1);
+        QCOMPARE(reloadedMatching.matching(QStringLiteral("caf")).size(), 1);
+        QVERIFY(reloadedMatching.matching(QStringLiteral("caf ")).isEmpty());
+        QCOMPARE(reloadedMatching.count(), 2);
+    }
     const QPointF first(24.1, 56.95);
     const QPointF second(13.738, 51.049);
     {
