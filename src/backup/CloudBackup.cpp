@@ -817,12 +817,27 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
                 stopSync(tr("The local item changed during upload. Review the cloud version."));
                 return;
             }
+            const auto priorHash = m_settings.value(key + "/hash");
+            const auto priorRemote = m_settings.value(key + "/remote");
+            const auto priorInfo = m_settings.value(key + "/info");
             m_settings.remove(key + "/pending");
             m_settings.setValue(key + "/hash", m_syncHash);
             m_settings.setValue(key + "/remote", version);
             m_settings.setValue(key + "/info", currentVersion(m_syncType, m_syncName + ".info"));
             m_settings.sync();
             if (m_settings.status() != QSettings::NoError) {
+                // QSettings retains failed writes in its process-wide cache.
+                // Preserve the uncertain upload and the old baseline there as
+                // well as in the previously persisted journal.
+                m_settings.setValue(key + "/pending", true);
+                for (const auto &entry : {qMakePair(QStringLiteral("/hash"), priorHash),
+                                          qMakePair(QStringLiteral("/remote"), priorRemote),
+                                          qMakePair(QStringLiteral("/info"), priorInfo)}) {
+                    if (entry.second.isValid())
+                        m_settings.setValue(key + entry.first, entry.second);
+                    else
+                        m_settings.remove(key + entry.first);
+                }
                 stopSync(tr("Could not save cloud sync state."));
                 return;
             }

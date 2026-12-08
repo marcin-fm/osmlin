@@ -29,6 +29,7 @@
 #include <QUrlQuery>
 #include <QtTest>
 
+#include <functional>
 #include <zlib.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -71,6 +72,7 @@ public:
         QByteArray status;
         QByteArray body;
         bool truncated = false;
+        std::function<void()> beforeSend = {};
     };
 
     CloudServer()
@@ -102,7 +104,10 @@ public:
                     const auto fields = contentType.startsWith("application/x-www-form-urlencoded")
                         ? QUrlQuery(QString::fromLatin1(payload)) : QUrlQuery(url);
                     requests.append({method, url.path(), fields, contentType, payload});
-                    const auto [status, body, truncated] = results.value(requests.size() - 1, {"500 Unexpected", "{}"});
+                    const auto [status, body, truncated, beforeSend] =
+                        results.value(requests.size() - 1, {"500 Unexpected", "{}"});
+                    if (beforeSend)
+                        beforeSend();
                     socket->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\n"
                                   "Connection: close\r\nContent-Length: " + QByteArray::number(body.size() + (truncated || requests.size() == truncatedResponse ? 10 : 0))
                                   + "\r\n\r\n" + body);
@@ -1508,6 +1513,62 @@ void MapViewTest::clearsCloudRetryConsentOnSignOut()
     QTRY_VERIFY(!cloud.busy());
     QVERIFY2(cloud.error().contains("previous upload"), qPrintable(cloud.error()));
     QCOMPARE(server.requests.size(), 7); // No upload without fresh review.
+}
+
+void MapViewTest::retainsCloudUploadJournalAfterSettingsFailure()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("sync.ini");
+    const auto saved = directory.filePath("sync.saved");
+    QSettings settings(path, QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    const QByteArray uploaded = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1234}]})";
+    QString key;
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", uploaded, false, [&] {
+            QCOMPARE(settings.status(), QSettings::NoError);
+            const auto keys = settings.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$")));
+            QCOMPARE(keys.size(), 1);
+            key = keys.constFirst().chopped(8);
+            QVERIFY(settings.value(key + "/pending").toBool());
+
+            // Block the baseline write after the upload was sent and journaled.
+            QVERIFY(QFile::rename(path, saved));
+            QVERIFY(QDir().mkdir(path));
+        }},
+        {"200 OK", uploaded}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 5);
+    QVERIFY(!key.isEmpty());
+    QVERIFY2(cloud.error().contains("save cloud sync state"), qPrintable(cloud.error()));
+    QVERIFY(settings.value(key + "/pending").toBool());
+    QVERIFY(!settings.contains(key + "/hash"));
+    QVERIFY(!settings.contains(key + "/remote"));
+    QVERIFY(!settings.contains(key + "/info"));
+
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.conflict().isEmpty());
+    QCOMPARE(server.requests.size(), 6);
+    QVERIFY(QDir().rmdir(path));
+    QVERIFY(QFile::rename(saved, path));
 }
 
 void MapViewTest::retriesPendingCloudUploadMatchingBaseline()
