@@ -15,6 +15,7 @@ private slots:
     void dailyRepeatsKeepElapsedAnchor();
     void retriesTwiceWithoutMovingRegularAlarm();
     void hourlyFailureWaitsForRegularAlarm();
+    void hourlyRepeatsKeepElapsedAnchor();
 };
 
 using namespace LiveUpdateSchedule;
@@ -166,6 +167,36 @@ void LiveUpdateScheduleTest::hourlyFailureWaitsForRegularAlarm()
     QCOMPARE(nextAttempt(hourly), now.addSecs(3600));
     QVERIFY(!hourly.retry.isValid());
     QVERIFY(!nextAttempt(afterAttempt(now, {Off}, hourly, false)).isValid());
+}
+
+void LiveUpdateScheduleTest::hourlyRepeatsKeepElapsedAnchor()
+{
+    const QDateTime now(QDate(2026, 12, 1), QTime(10, 23, 45, 123), QTimeZone::UTC);
+    const Preferences hourly{Hourly, Morning, false};
+    const auto initial = initialCheck(now, hourly, true);
+    const auto first = now.addSecs(1);
+    QCOMPARE(initial.next, first);
+    QCOMPARE(nextAttempt(initial), now);
+    QCOMPARE(nextAttempt(initialCheck(now, hourly, false)), first);
+
+    const auto manual = afterAttempt(now, hourly, initial, true);
+    QCOMPARE(manual.next, first);
+    QVERIFY(!manual.retry.isValid());
+    QCOMPARE(afterAttempt(now.addSecs(-3600), hourly, manual, false).next, first);
+    QCOMPARE(afterAttempt(first, hourly, manual, true).next, first.addSecs(3600));
+
+    const auto delayed = first.addSecs(2 * 3600 + 35);
+    const auto failed = afterAttempt(delayed, hourly, manual, false);
+    QCOMPARE(failed.next, first.addSecs(3 * 3600));
+    QVERIFY(!failed.retry.isValid());
+    QCOMPARE(afterAttempt(failed.next, hourly, failed, true).next, first.addSecs(4 * 3600));
+
+    const QTimeZone zone("Europe/Warsaw");
+    QVERIFY(zone.isValid());
+    const QDateTime beforeDst(QDate(2026, 3, 29), QTime(1, 30), zone);
+    const auto dst = afterAttempt(beforeDst, hourly, {beforeDst, {}, 0}, true);
+    QCOMPARE(dst.next, beforeDst.addSecs(3600));
+    QCOMPARE(dst.next.time(), QTime(3, 30));
 }
 
 QTEST_APPLESS_MAIN(LiveUpdateScheduleTest)

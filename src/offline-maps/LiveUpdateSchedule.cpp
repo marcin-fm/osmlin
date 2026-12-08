@@ -7,8 +7,9 @@ namespace LiveUpdateSchedule {
 namespace {
 constexpr int hourSeconds = 60 * 60;
 constexpr int additionalRetries = 2;
-constexpr qint64 weekMilliseconds = 7LL * 24 * hourSeconds * 1000;
-constexpr qint64 dayMilliseconds = 24LL * hourSeconds * 1000;
+constexpr qint64 hourMilliseconds = hourSeconds * 1000LL;
+constexpr qint64 dayMilliseconds = 24 * hourMilliseconds;
+constexpr qint64 weekMilliseconds = 7 * dayMilliseconds;
 }
 
 Preferences readPreferences(int frequency, int timeOfDay, bool wifiOnly)
@@ -39,6 +40,8 @@ QDateTime nextRegularCheck(const QDateTime &now, const Preferences &preferences)
 
 Check initialCheck(const QDateTime &now, const Preferences &preferences, bool immediate)
 {
+    if (preferences.frequency == Hourly)
+        return {now.addSecs(1), immediate ? now : QDateTime(), 0};
     if (preferences.frequency == Weekly || preferences.frequency == Daily) {
         const int hour = preferences.timeOfDay == Morning ? 8 : 21;
         const QTime time(hour, now.time().minute(), now.time().second(), now.time().msec());
@@ -61,6 +64,9 @@ Check afterAttempt(const QDateTime &now, const Preferences &preferences, const C
         result.next = previous.next;
         result.fixedWeekly = previous.fixedWeekly;
         result.fixedDaily = previous.fixedDaily;
+    } else if (preferences.frequency == Hourly && previous.next.isValid()) {
+        const qint64 elapsed = previous.next.msecsTo(now);
+        result.next = previous.next.addMSecs((elapsed / hourMilliseconds + 1) * hourMilliseconds);
     } else if (preferences.frequency == Weekly && previous.fixedWeekly && previous.next.isValid()) {
         // Advance the persisted alarm anchor by whole elapsed weeks, not from
         // delivery time: delayed due checks must not drift the repeating alarm.

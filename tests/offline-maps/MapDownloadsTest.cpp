@@ -86,6 +86,7 @@ private slots:
     void manualWeeklyCheckPreservesPendingAlarm();
     void elapsedWeeklyRetryRunsAfterRestart();
     void delayedWeeklyAlarmKeepsAnchorAfterRestart();
+    void delayedHourlyAlarmKeepsAnchorAfterRestart();
     void delayedDailyAlarmKeepsAnchorAfterRestart();
     void dailyFailureAndLegacyMigrationSurviveRestart();
     void upgradesLegacyWeeklySchedules();
@@ -1975,6 +1976,41 @@ void MapDownloadsTest::delayedDailyAlarmKeepsAnchorAfterRestart()
     QSettings restored(settingsPath, QSettings::IniFormat);
     QCOMPARE(restored.value(key + u"next").toDateTime(), expected);
     QCOMPARE(restored.value(key + u"dailyScheduleGeneration").toInt(), 1);
+}
+
+void MapDownloadsTest::delayedHourlyAlarmKeepsAnchorAfterRestart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates/>"));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    const auto anchor = QDateTime::currentDateTime().addSecs(-2 * 3600 - 30);
+    const auto expected = anchor.addSecs(3 * 3600);
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        settings.setValue(key + u"frequency", int(LiveUpdateSchedule::Hourly));
+        settings.setValue(key + u"next", anchor);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        const auto url = QUrl::fromLocalFile(feed);
+        MapDownloads downloads(directory.path(), url, url, url);
+        downloads.setSettings(settings);
+        QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+        downloads.runDueLiveUpdatesOnce();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QCOMPARE(settings.value(key + u"next").toDateTime(), expected);
+        QVERIFY(!settings.value(key + u"retry").toDateTime().isValid());
+        settings.sync();
+    }
+    QSettings restored(settingsPath, QSettings::IniFormat);
+    QCOMPARE(restored.value(key + u"next").toDateTime(), expected);
 }
 
 void MapDownloadsTest::delayedWeeklyAlarmKeepsAnchorAfterRestart()
