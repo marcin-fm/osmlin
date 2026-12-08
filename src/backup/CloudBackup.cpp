@@ -803,7 +803,9 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
         m_restoring.clear();
         const auto body = response.size() <= limit && (ok || (status >= 400 && (!deletion || httpError)))
             ? QJsonDocument::fromJson(response).object() : QJsonObject{};
-        complete(operation, status, body);
+        // A successful HTTP header does not establish that the reply finished.
+        const auto completedStatus = !ok && status >= 200 && status < 300 ? 0 : status;
+        complete(operation, completedStatus, body);
     });
     emit changed();
 }

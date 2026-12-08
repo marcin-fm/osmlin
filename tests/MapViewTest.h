@@ -175,6 +175,7 @@ private slots:
     void notifiesCloudHistoryChangesWithoutCountChange();
     void clearsCloudRetryConsentOnSignOut();
     void retriesPendingCloudUploadMatchingBaseline();
+    void retainsCloudUploadJournalAfterTruncatedReply();
     void retainsCloudUploadJournalAfterSettingsFailure();
     void retriesOnlyReviewedCloudUpload();
     void restoresCloudGpxVersions();

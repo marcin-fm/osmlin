@@ -1901,6 +1901,43 @@ void MapViewTest::retriesOnlyReviewedCloudUpload()
     QVERIFY2(cloud.error().contains("favorites-Trips.gpx"), qPrintable(cloud.error()));
 }
 
+void MapViewTest::retainsCloudUploadJournalAfterTruncatedReply()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})", true}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 4);
+    QCOMPARE(server.requests.constLast().path, QStringLiteral("/userdata/upload-file"));
+    QVERIFY2(cloud.error().contains("Could not reach OsmAnd Cloud"), qPrintable(cloud.error()));
+    QCOMPARE(cloud.lastSyncTime(), qint64(0));
+
+    const QSettings stored(settingsPath, QSettings::IniFormat);
+    const auto pendingKeys = stored.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$")));
+    QCOMPARE(pendingKeys.size(), 1);
+    QVERIFY(stored.value(pendingKeys.constFirst()).toBool());
+}
+
 void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
 {
     const QTemporaryDir directory;
