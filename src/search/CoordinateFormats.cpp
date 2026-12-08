@@ -81,8 +81,8 @@ QString plusCode(const QPointF &location)
 
 std::optional<QPointF> decodePlusCode(const QString &query)
 {
-    static const QRegularExpression fullCode(QStringLiteral("^[2-9C][2-9CFGHJMPQRV][2-9CFGHJMPQRVWX]{6}"
-                                                             "\\+(?:[2-9CFGHJMPQRVWX]{2,7})?$"));
+    static const QRegularExpression fullCode(QStringLiteral("\\A[2-9C][2-9CFGHJMPQRV][2-9CFGHJMPQRVWX]{6}"
+                                                             "\\+(?:[2-9CFGHJMPQRVWX]{2,})?\\z"));
     static const QRegularExpression paddedCode(QStringLiteral("^[2-9C][2-9CFGHJMPQRV](?:[2-9CFGHJMPQRVWX]{2}){0,2}(?:00){1,3}\\+$"));
     if (!fullCode.match(query).hasMatch() && !paddedCode.match(query).hasMatch())
         return {};
@@ -100,7 +100,10 @@ std::optional<QPointF> decodePlusCode(const QString &query)
         latitude += plusAlphabet.indexOf(query.at(index)) * latitudeStep;
         longitude += plusAlphabet.indexOf(query.at(index + 1)) * longitudeStep;
     }
-    for (qsizetype i = 11; i < query.size(); ++i) {
+    // Android validates the entire code but ignores digits beyond its 15-digit precision.
+    constexpr qsizetype maximumLength = 16; // Includes the separator.
+    const auto decodeLength = std::min(query.size(), maximumLength);
+    for (qsizetype i = 11; i < decodeLength; ++i) {
         latitudeStep /= 5;
         longitudeStep /= 4;
         const auto digit = plusAlphabet.indexOf(query.at(i));
@@ -280,7 +283,7 @@ std::optional<QPointF> CoordinateFormats::parseGrid(const QString &query)
 std::optional<QPointF> CoordinateFormats::recoverShortPlusCode(const QString &query, const QPointF &reference)
 {
     const auto text = query.trimmed().toUpper();
-    static const QRegularExpression shortCode(QStringLiteral("^(?:[2-9CFGHJMPQRVWX]{2}){0,3}\\+(?:[2-9CFGHJMPQRVWX]{2,7})?$"));
+    static const QRegularExpression shortCode(QStringLiteral("\\A(?:[2-9CFGHJMPQRVWX]{2}){0,3}\\+(?:[2-9CFGHJMPQRVWX]{2,})?\\z"));
     if (text.size() < 2 || !shortCode.match(text).hasMatch() || !std::isfinite(reference.x()) || !std::isfinite(reference.y())
         || std::abs(reference.y()) > 90 || std::abs(reference.x()) > 180)
         return {};

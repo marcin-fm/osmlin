@@ -1,4 +1,5 @@
 #include "search/MapSearch.h"
+#include "search/CoordinateFormats.h"
 
 #include <QLineF>
 #include <QTest>
@@ -10,6 +11,7 @@ class CoordinateSearchTest : public QObject
 private slots:
     void searchesCoordinates_data();
     void searchesCoordinates();
+    void acceptsExcessPlusCodePrecision();
 };
 
 void CoordinateSearchTest::searchesCoordinates_data()
@@ -67,6 +69,25 @@ void CoordinateSearchTest::searchesCoordinates()
     if (valid) {
         const auto role = search.roleNames().key("placeLocation");
         QVERIFY(QLineF(search.data(search.index(0), role).toPointF(), expected).length() < 0.000001);
+    }
+}
+
+void CoordinateSearchTest::acceptsExcessPlusCodePrecision()
+{
+    const auto supported = CoordinateFormats::parseGrid(QStringLiteral("849VCWC8+R9CFGHJ"));
+    QVERIFY(supported);
+    MapSearch search;
+    search.setCenter(QPointF(-122.084, 37.422));
+    const auto locationRole = search.roleNames().key("placeLocation");
+    for (const auto &code : {QStringLiteral("849VCWC8+R9CFGHJWX"), QStringLiteral("CWC8+R9CFGHJWX")}) {
+        search.setQuery(code);
+        QCOMPARE(search.rowCount(), 1);
+        QCOMPARE(search.data(search.index(0), locationRole).toPointF(), *supported);
+        QVERIFY(!search.canSearchMore());
+    }
+    for (const auto &code : {QStringLiteral("849VCWC8+R9CFGHJW!"), QStringLiteral("CWC8+R9CFGHJW!")}) {
+        search.setQuery(code);
+        QCOMPARE(search.rowCount(), 0);
     }
 }
 
