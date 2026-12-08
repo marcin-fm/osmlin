@@ -414,6 +414,86 @@ void MapViewTest::retriesCloudSyncAfterInitialListFailure()
     QVERIFY(!cloud.m_syncTimer.isActive());
 }
 
+void MapViewTest::reportsCloudPreferenceWriteFailuresWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("settings.ini"));
+    QSettings settings(path, QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    backup.begin(QStringLiteral("test@example.org"), true);
+    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible() && control->isEnabled(), name);
+        revealControl(control);
+        const auto position = sceneCenter(control);
+        QVERIFY2(window->contentItem()->contains(position), name);
+        if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH"))
+            QVERIFY(compositorTap(position, window->devicePixelRatio()));
+        else {
+            QTest::touchEvent(window, touch).press(0, position, window);
+            QTest::touchEvent(window, touch).release(0, position, window);
+        }
+    };
+
+    const auto originalPath = path + QStringLiteral(".saved");
+    QVERIFY(QFile::rename(path, originalPath));
+    QVERIFY(QDir().mkdir(path));
+    tap("cloudAutoSync");
+    QVERIFY(!backup.autoSync());
+    QTRY_VERIFY(!item("cloudAutoSync")->property("checked").toBool());
+    QTRY_VERIFY(item("cloudPreferenceError")->isVisible());
+    QVERIFY(backup.preferenceError().contains(QStringLiteral("automatic cloud backup")));
+    tap("cloudCategoryNAVIGATION_HISTORY");
+    QVERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
+    QTRY_VERIFY(!item("cloudCategoryNAVIGATION_HISTORY")->property("checked").toBool());
+    QVERIFY(backup.preferenceError().contains(QStringLiteral("category")));
+    QTest::qWait(250); // Allow the inline message to finish opening.
+    saveScreenshot(window, QStringLiteral("phone-cloud-preference-write-error.png"));
+
+    QVERIFY(QDir().rmdir(path));
+    QVERIFY(QFile::rename(originalPath, path));
+    tap("cloudCategoryNAVIGATION_HISTORY");
+    QVERIFY(backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
+    QTRY_VERIFY(backup.preferenceError().isEmpty());
+    tap("cloudAutoSync");
+    QVERIFY(backup.autoSync());
+
+    QVERIFY(QFile::rename(path, originalPath));
+    QVERIFY(QDir().mkdir(path));
+    tap("cloudAutoSync");
+    QVERIFY(!backup.autoSync());
+    QTRY_VERIFY(!item("cloudAutoSync")->property("checked").toBool());
+    QVERIFY(!backup.preferenceError().isEmpty());
+    tap("cloudCategoryNAVIGATION_HISTORY");
+    QVERIFY(!backup.syncCategoryEnabled(QStringLiteral("NAVIGATION_HISTORY")));
+    QTRY_VERIFY(!item("cloudCategoryNAVIGATION_HISTORY")->property("checked").toBool());
+    QCOMPARE(server.requests.size(), 2);
+}
+
 void MapViewTest::signsInToCloudAndListsVersions()
 {
     const QTemporaryDir directory;

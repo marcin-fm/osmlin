@@ -23,6 +23,7 @@ class CloudBackup : public QObject
     Q_PROPERTY(State state READ state NOTIFY changed FINAL)
     Q_PROPERTY(QString email READ email NOTIFY changed FINAL)
     Q_PROPERTY(QString error READ error NOTIFY changed FINAL)
+    Q_PROPERTY(QString preferenceError READ preferenceError NOTIFY changed FINAL)
     Q_PROPERTY(QString result READ result NOTIFY changed FINAL)
     Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList files READ files NOTIFY changed FINAL)
@@ -43,6 +44,7 @@ public:
     State state() const { return m_state; }
     QString email() const { return m_email; }
     QString error() const { return m_error; }
+    QString preferenceError() const { return m_preferenceError; }
     QString result() const { return m_result; }
     bool busy() const { return m_reply != nullptr; }
     QVariantList files() const { return m_files; }
@@ -117,6 +119,7 @@ private:
     bool readFiles(const QJsonObject &body);
     void setServiceError(int code, int status);
     void scheduleSync(int delay = 60000);
+    void saveSyncPreference(const QString &key, bool enabled, const QString &errorMessage);
     void nextSyncItem();
     void stopSync(const QString &message);
     QString syncKey() const;
@@ -149,6 +152,7 @@ private:
     QString m_token;
     QString m_email;
     QString m_error;
+    QString m_preferenceError;
     QString m_result;
     QVariantList m_files;
     qint64 m_lastBackupTime = 0;

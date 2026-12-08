@@ -153,6 +153,7 @@ private slots:
     void draftsOsmPoiWithTouch();
     void signsInToCloudAndListsVersions();
     void retriesCloudSyncAfterInitialListFailure();
+    void reportsCloudPreferenceWriteFailuresWithTouch();
     void rejectsAmbiguousCloudVersionInventory();
     void reconcilesUncertainCloudDeletion();
     void reportsCloudAccountServiceErrors();

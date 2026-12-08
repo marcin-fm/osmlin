@@ -171,7 +171,8 @@ void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
         return;
     if (type != u"GPX" && type != u"FAVOURITES" && type != u"SEARCH_HISTORY" && type != u"NAVIGATION_HISTORY")
         return;
-    m_settings.setValue(syncKey() + "/categories/" + type, enabled);
+    saveSyncPreference(syncKey() + "/categories/" + type, enabled,
+                       tr("Could not save the cloud backup category setting. Check storage before restarting."));
     if (!enabled) {
         m_retryReviewedUpload = false;
         m_uploadReview = {};
@@ -184,8 +185,9 @@ void CloudBackup::setAutoSync(bool enabled)
 {
     if (m_state != SignedIn)
         return;
-    m_settings.setValue(syncKey() + "/enabled", enabled);
-    if (enabled)
+    saveSyncPreference(syncKey() + "/enabled", enabled,
+                       tr("Could not save the automatic cloud backup setting. Check storage before restarting."));
+    if (autoSync())
         scheduleSync(20000);
     else {
         m_syncTimer.stop();
@@ -193,6 +195,30 @@ void CloudBackup::setAutoSync(bool enabled)
         m_uploadReview = {};
     }
     emit changed();
+}
+
+void CloudBackup::saveSyncPreference(const QString &key, bool enabled, const QString &errorMessage)
+{
+    // QSettings retains its first error. Use a fresh handle to the same file
+    // so a user can retry after fixing the storage problem.
+    QSettings settings(m_settings.fileName(), m_settings.format());
+    const auto previous = settings.value(key);
+    settings.setValue(key, enabled);
+    settings.sync();
+    if (settings.status() == QSettings::NoError) {
+        m_preferenceError.clear();
+        return;
+    }
+
+    // A failed opt-in must not take effect. A failed opt-out still takes
+    // effect in this process, even though it may not survive a restart.
+    if (enabled) {
+        if (previous.isValid())
+            settings.setValue(key, previous);
+        else
+            settings.remove(key);
+    }
+    m_preferenceError = errorMessage;
 }
 
 void CloudBackup::scheduleSync(int delay)
@@ -459,6 +485,7 @@ void CloudBackup::signOut()
     m_token.clear();
     m_email.clear();
     m_error.clear();
+    m_preferenceError.clear();
     m_result.clear();
     m_files.clear();
     m_lastBackupTime = 0;

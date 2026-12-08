@@ -442,7 +442,19 @@ Kirigami.ScrollablePage {
                 objectName: "cloudAutoSync"
                 text: qsTr("Automatically back up selected categories")
                 checked: page.backup.autoSync
-                onClicked: page.backup.autoSync = checked
+                onClicked: {
+                    page.backup.autoSync = checked
+                    checked = Qt.binding(() => page.backup.autoSync)
+                }
+            }
+            Kirigami.InlineMessage {
+                objectName: "cloudPreferenceError"
+                Layout.fillWidth: true
+                visible: page.backup.preferenceError.length > 0
+                type: Kirigami.MessageType.Error
+                text: page.backup.preferenceError
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Label {
                 Layout.fillWidth: true
@@ -472,7 +484,10 @@ Kirigami.ScrollablePage {
                     objectName: "cloudCategory" + modelData.type
                     text: modelData.label
                     checked: page.signedIn && page.backup.syncCategoryEnabled(modelData.type)
-                    onClicked: page.backup.setSyncCategoryEnabled(modelData.type, checked)
+                    onClicked: {
+                        page.backup.setSyncCategoryEnabled(modelData.type, checked)
+                        checked = Qt.binding(() => page.signedIn && page.backup.syncCategoryEnabled(modelData.type))
+                    }
                 }
             }
             QQC.Button {
