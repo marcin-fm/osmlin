@@ -849,7 +849,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             if (!m_navigationHistory || !m_navigationHistory->available() || !file.open(QIODevice::ReadOnly))
                 return finish(tr("Navigation history is not available."));
             const auto document = QJsonDocument::fromJson(file.readAll());
-            if (!document.isObject() || !document.object().value("items").isArray())
+            if (!document.isObject() || (document.object().contains("items") && !document.object().value("items").isArray()))
                 return finish(tr("The backup contains invalid navigation history."));
             navigationHistory = document.object().value("items").toArray();
             if (!m_navigationHistory->importBackup(navigationHistory, true))
@@ -859,7 +859,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             if (!m_searchHistory || !m_searchHistory->available() || !file.open(QIODevice::ReadOnly))
                 return finish(tr("Search history is not available."));
             const auto document = QJsonDocument::fromJson(file.readAll());
-            if (!document.isObject() || !document.object().value("items").isArray() || !history.isEmpty())
+            if (!document.isObject() || (document.object().contains("items") && !document.object().value("items").isArray()))
                 return finish(tr("The backup contains invalid search history."));
             history = document.object().value("items").toArray();
             if (!m_searchHistory->importBackup(history, true))

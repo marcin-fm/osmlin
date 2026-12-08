@@ -479,6 +479,44 @@ void MapViewTest::roundTripsBackupSearchHistory()
     QCOMPARE(restoredHistory.count(), 1);
     QVERIFY(!restored.importSelected(QUrl::fromLocalFile(bad), false, true, false, false, false));
     QCOMPARE(restoredHistory.count(), 1);
+    const auto emptyMixed = directory.filePath("empty-mixed.osf");
+    const QByteArray mixedManifest = R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})";
+    QVERIFY(writeFile(emptyMixed, archiveBytes({{"items.json", mixedManifest}, {"search_history.json", "{}"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY2(restored.importSelected(QUrl::fromLocalFile(emptyMixed), true, false, false, false, true), qPrintable(restored.error()));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    QCOMPARE(restoredHistory.count(), 1);
+    const auto invalidMixed = directory.filePath("invalid-mixed.osf");
+    QVERIFY(writeFile(invalidMixed, archiveBytes({{"items.json", mixedManifest}, {"search_history.json", R"({"items":null})"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(invalidMixed), true, false, false, false, true));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    QCOMPARE(restoredHistory.count(), 1);
+    const auto duplicate = directory.filePath("duplicate.osf");
+    QVERIFY(writeFile(duplicate, archiveBytes({{"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"one.json"},{"type":"SEARCH_HISTORY","file":"two.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})"}, {"one.json", "{}"}, {"two.json", "{}"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(duplicate), true, false, false, false, true));
+    QCOMPARE(restoredHistory.count(), 1);
+    const auto historyBeforeDuplicate = restoredHistory.backupEntries();
+    const auto favoritesBeforeDuplicate = restoredFavorites.rowCount();
+    const auto persistedBeforeDuplicate = [&] {
+        QFile file(directory.filePath("restored/history.json"));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }();
+    QVERIFY(!persistedBeforeDuplicate.isEmpty());
+    const QByteArray nonempty = R"({"items":[{"latitude":1,"longitude":2,"pointDescription":"location#New","lastAccessedTime":1}]})";
+    for (const bool emptyFirst : {true, false}) {
+        QVERIFY(writeFile(duplicate, archiveBytes({
+            {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"SEARCH_HISTORY","file":"one.json"},{"type":"SEARCH_HISTORY","file":"two.json"}]})"},
+            {"one.json", emptyFirst ? QByteArray("{}") : nonempty},
+            {"two.json", emptyFirst ? nonempty : QByteArray("{}")},
+            {"favorites.gpx", androidFavoriteGpx}
+        })));
+        QVERIFY(!restored.importSelected(QUrl::fromLocalFile(duplicate), true, false, false, false, true));
+        QCOMPARE(restored.error(), QStringLiteral("The backup contains repeated search history."));
+        QCOMPARE(restoredHistory.backupEntries(), historyBeforeDuplicate);
+        QCOMPARE(restoredFavorites.rowCount(), favoritesBeforeDuplicate);
+        QFile persisted(directory.filePath("restored/history.json"));
+        QVERIFY(persisted.open(QIODevice::ReadOnly));
+        QCOMPARE(persisted.readAll(), persistedBeforeDuplicate);
+    }
 }
 
 void MapViewTest::roundTripsBackupNavigationHistory()
@@ -545,6 +583,17 @@ void MapViewTest::roundTripsBackupNavigationHistory()
     SearchHistory reloaded(directory.filePath("restored/navigation.json"), nullptr, nullptr,
                            SearchHistory::Source::Navigation);
     QCOMPARE(reloaded.count(), 1);
+    const auto emptyMixed = directory.filePath("empty-navigation-mixed.osf");
+    const QByteArray mixedManifest = R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})";
+    QVERIFY(writeFile(emptyMixed, archiveBytes({{"items.json", mixedManifest}, {"navigation_history.json", "{}"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY2(restored.importSelected(QUrl::fromLocalFile(emptyMixed), true, false, false, false, false, false, false, false, true), qPrintable(restored.error()));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    QCOMPARE(restoredNavigation.count(), 1);
+    const auto invalidMixed = directory.filePath("invalid-navigation-mixed.osf");
+    QVERIFY(writeFile(invalidMixed, archiveBytes({{"items.json", mixedManifest}, {"navigation_history.json", R"({"items":null})"}, {"favorites.gpx", androidFavoriteGpx}})));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(invalidMixed), true, false, false, false, false, false, false, false, true));
+    QCOMPARE(restoredFavorites.rowCount(), 1);
+    QCOMPARE(restoredNavigation.count(), 1);
 
     SearchHistory metadataHistory(directory.filePath("metadata/navigation.json"), nullptr, nullptr,
                                   SearchHistory::Source::Navigation);
