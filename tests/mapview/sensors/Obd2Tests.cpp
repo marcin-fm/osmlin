@@ -205,6 +205,13 @@ void MapViewTest::handlesObd2ConnectionFailures()
     QCOMPARE(failures.size(), 4);
     QCOMPARE(session.speedKmh(), 30);
     QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
+    adapter.respond("NO DATA\rUNABLE TO CONNECT\r>");
+    QCOMPARE(failures.size(), 4);
+    QCOMPARE(session.speedKmh(), 30);
+    QVERIFY(session.reading(Obd2Session::Reading::Speed).has_value());
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "0105\r", 2000);
+    adapter.respond("?\r>");
+    QTRY_COMPARE_WITH_TIMEOUT(adapter.requests.constLast(), "010D\r", 2000);
     adapter.respond("010D\rSEARCHING...\rUNABLE TO CONNECT\r>");
     QCOMPARE(failures.size(), 5);
     QCOMPARE(session.speedKmh(), -1);
