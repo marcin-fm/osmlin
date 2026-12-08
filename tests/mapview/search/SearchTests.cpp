@@ -1505,7 +1505,15 @@ void MapViewTest::editsCustomPoiFiltersWithTouch()
     QTRY_VERIFY(item("editCustomPoiFilter-user_eiffel_lookup") && item("editCustomPoiFilter-user_eiffel_lookup")->isVisible());
     tap("editCustomPoiFilter-user_eiffel_lookup");
     QTRY_VERIFY(item("customPoiNameConstraint") && item("customPoiNameConstraint")->isVisible());
-    QVERIFY(item("customPoiNameConstraint")->setProperty("text", QStringLiteral("Q243")));
+    tap("customPoiNameConstraint");
+    QTest::keyClick(window, Qt::Key_A);
+    for (const auto key : {Qt::Key_T, Qt::Key_T, Qt::Key_R, Qt::Key_A, Qt::Key_C, Qt::Key_T, Qt::Key_I,
+                           Qt::Key_O, Qt::Key_N, Qt::Key_Space})
+        QTest::keyClick(window, key);
+    QTest::keyClick(window, Qt::Key_Q);
+    for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_3})
+        QTest::keyClick(window, key);
+    QCOMPARE(item("customPoiNameConstraint")->property("text").toString(), QStringLiteral("attraction q243"));
     tap("saveCustomPoiFilter");
     QTRY_COMPARE(map->search()->category(), eiffelFilter);
     QTRY_VERIFY(!map->search()->busy());
@@ -1514,7 +1522,7 @@ void MapViewTest::editsCustomPoiFiltersWithTouch()
         foundTower |= map->search()->osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
             == QLatin1String("Tour Eiffel");
     QVERIFY(foundTower);
-    saveScreenshot(window, QStringLiteral("phone-custom-poi-indexed-result.png"));
+    saveScreenshot(window, QStringLiteral("phone-custom-poi-type-prefix-result.png"));
 }
 
 void MapViewTest::rejectsReentrantSearchHistoryWrites()
