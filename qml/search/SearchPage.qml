@@ -1091,6 +1091,8 @@ title: qsTr("Search offline maps")
             readonly property bool canEnterGroup: !page.showingHistory && (model.favoriteGroupResult ?? false)
             readonly property bool canEnterCategory: !page.showingHistory && (model.categorySuggestion ?? false)
             required property var model
+            readonly property string historyAlternateName: page.showingHistory ? (model.historyAlternateName ?? "") : ""
+            readonly property string detailText: [placeDetail, historyAlternateName].filter(s => s.length).join(" • ")
             readonly property string deviceDistance: {
                 if (canEnterGroup || canEnterCategory || (model.historyRequiresSource ?? false))
                     return ""
@@ -1108,7 +1110,7 @@ title: qsTr("Search offline maps")
             text: placeTitle
             Accessible.role: Accessible.Button
             Accessible.name: placeTitle
-            Accessible.description: [placeDetail, deviceDistance].filter(s => s.length).join(", ")
+            Accessible.description: [placeDetail, historyAlternateName, deviceDistance].filter(s => s.length).join(", ")
             Accessible.onPressAction: row.clicked()
             onClicked: {
                 if (page.showingHistory && page.selectingHistory) {
@@ -1160,11 +1162,13 @@ title: qsTr("Search offline maps")
                         elide: Text.ElideRight
                     }
                     QQC.Label {
+                        objectName: "searchResultDetail"
                         Layout.fillWidth: true
                         visible: text.length > 0
-                        text: row.placeDetail
+                        text: row.detailText
                         elide: Text.ElideRight
-                        color: Kirigami.Theme.disabledTextColor
+                        color: row.historyAlternateName.length > 0
+                               ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
                     }
                 }
                 QQC.Label {

@@ -147,6 +147,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve the place name and map zoom in a shared geo link.
     - [x] Include the available full address, rather than a generic category, in the shared place message.
   - [x] Keep stale history entries and deleted source objects from opening misleading place details.
+  - [x] Show and filter by alternate names in imported history entries.
 
 ## Map, resources and widgets
 

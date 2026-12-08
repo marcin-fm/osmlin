@@ -350,6 +350,8 @@ QVariantList SearchHistory::filteredHistory(SearchHistory *navigation, const QSt
                 || entry.detail.contains(needle, Qt::CaseInsensitive)
                 || entry.backupMetadata.value(QStringLiteral("typeName")).toString()
                        .contains(needle, Qt::CaseInsensitive)
+                || entry.backupMetadata.value(QStringLiteral("alternateName")).toString()
+                       .contains(needle, Qt::CaseInsensitive)
                 || description.typeName.contains(needle, Qt::CaseInsensitive))
                 rows.append({&entry, i, isNavigation});
         }
@@ -375,6 +377,7 @@ QVariantList SearchHistory::filteredHistory(SearchHistory *navigation, const QSt
             : month + u' ' + QString::number(date.year());
         result.append(QVariantMap{{QStringLiteral("placeTitle"), entry.title},
                                   {QStringLiteral("placeDetail"), entry.detail},
+                                  {QStringLiteral("historyAlternateName"), entry.backupMetadata.value(QStringLiteral("alternateName")).toString()},
                                   {QStringLiteral("placeLocation"), entry.location},
                                   {QStringLiteral("canEnterAddress"), false},
                                   {QStringLiteral("historyRequiresSource"), requiresSource(entry.backupMetadata)},

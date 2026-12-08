@@ -1871,10 +1871,18 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("ket squ")).size(), 1);
     QJsonObject storedType{{"latitude", 51.0}, {"longitude", 17.0},
                            {"pointDescription", "location#Example"},
-                           {"typeName", "Historic landmark"},
+                           {"typeName", "Historic landmark"}, {"alternateName", "Ancient Citadel"},
                            {"lastAccessedTime", now}, {"source", "SEARCH"}};
     QVERIFY(recentSearch.importBackup(QJsonArray{storedType}));
     QCOMPARE(recentSearch.filteredHistory(&recentNavigation, QStringLiteral("TORIC LAND")).size(), 1);
+    {
+        SearchHistory reloaded(directory.filePath(QStringLiteral("recent-search.json")));
+        const auto alternateRows = reloaded.filteredHistory(nullptr, QStringLiteral("CIENT CITA"));
+        QCOMPARE(alternateRows.size(), 1);
+        QCOMPARE(alternateRows.first().toMap().value(QStringLiteral("historyAlternateName")).toString(),
+                 QStringLiteral("Ancient Citadel"));
+        QVERIFY(reloaded.filteredHistory(nullptr, QStringLiteral("unknown citadel")).isEmpty());
+    }
     {
         SearchHistory addresses(directory.filePath(QStringLiteral("history-resolved-address.json")));
         const QStringList addressTypes{QStringLiteral("CITY"), QStringLiteral("VILLAGE"),
@@ -2044,8 +2052,9 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
-    window->showFullScreen();
+    window->showNormal();
     QVERIFY(QTest::qWaitForWindowExposed(window));
+    QCOMPARE(window->width(), 390);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
@@ -2053,6 +2062,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
 
     const QJsonObject deletedTrack{{"latitude", 51.0}, {"longitude", 13.0},
         {"pointDescription", "gpx_file#Deleted.gpx"}, {"objectType", "GPX_TRACK"},
+        {"alternateName", "Old trail"},
         {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
     QVERIFY(history.importBackup(QJsonArray{deletedTrack}));
 
@@ -2080,6 +2090,23 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QCOMPARE(resolvedCategory.toString(), QStringLiteral("Address"));
     tap(QStringLiteral("searchHistoryTab"));
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
+    auto *historyList = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    tap(QStringLiteral("searchHistoryFilter"));
+    for (const auto letter : {Qt::Key_O, Qt::Key_L, Qt::Key_D})
+        QTest::keyClick(window, letter);
+    QTRY_COMPARE(historyList->property("count").toInt(), 1);
+    QQuickItem *result = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(historyList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, result),
+                                          Q_ARG(int, 0)) && result && result->isVisible()
+                && result->property("historyAlternateName").toString() == QStringLiteral("Old trail"));
+    auto *alternateLabel = sceneItem(result, QStringLiteral("searchResultDetail"));
+    QVERIFY(alternateLabel);
+    saveScreenshot(window, QStringLiteral("phone-search-history-alternate-name.png"));
+    QTRY_VERIFY(alternateLabel->isVisible());
+    QVERIFY(alternateLabel->property("text").toString().contains(QStringLiteral("Old trail")));
+    for (int i = 0; i < 3; ++i)
+        QTest::keyClick(window, Qt::Key_Backspace);
+    QTRY_COMPARE(historyList->property("count").toInt(), 2);
     auto *sourceFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistorySourceFilter"));
     QVERIFY(sourceFilter && sourceFilter->isVisible());
     auto *sourcePopup = sourceFilter->property("popup").value<QObject *>();
@@ -2102,7 +2129,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     selectSource(1);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     selectSource(0);
- QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
+    QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     auto *categoryFilter = sceneItem(window->contentItem(), QStringLiteral("searchHistoryCategory"));
     QVERIFY(categoryFilter && categoryFilter->isVisible());
     auto *categoryPopup = categoryFilter->property("popup").value<QObject *>();
