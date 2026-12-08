@@ -147,6 +147,7 @@ public:
     QString profile() const;
     void setProfile(const QString &profile);
     QVariantList profiles() const { return RouteProvider::profiles(); }
+    Q_INVOKABLE QVariantList applicationRoutingProfiles() const;
     bool usesOfflineRouter() const { return RouteProvider::usesOfflineRouter(m_profile); }
     bool fastProfile() const { return RouteProvider::profileSpeed(m_profile) > 10; }
     bool supportsFastRouting() const { return RouteProvider::supportsFastRouting(m_profile); }

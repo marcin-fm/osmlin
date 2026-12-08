@@ -591,6 +591,27 @@ void MapViewTest::changesRoutingProfileWithTouch()
     QTRY_VERIFY(map->mapAvailable());
     auto *planner = map->routePlanner();
     QTRY_COMPARE(planner->profile(), QStringLiteral("truck"));
+    const auto customCar = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Custom car"));
+    QVERIFY(!customCar.isEmpty());
+    const auto customCar2 = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Another car"));
+    QVERIFY(!customCar2.isEmpty());
+    QVERIFY(customCar != customCar2);
+    auto routingRows = planner->applicationRoutingProfiles();
+    const auto findRoute = [](const QVariantList &rows, const QString &id) {
+        for (const auto &value : rows) {
+            const auto row = value.toMap();
+            if (row.value(QStringLiteral("id")).toString() == id)
+                return row;
+        }
+        return QVariantMap{};
+    };
+    QCOMPARE(findRoute(routingRows, customCar).value(QStringLiteral("routingProfile")).toString(), QStringLiteral("car"));
+    QCOMPARE(findRoute(routingRows, customCar2).value(QStringLiteral("routingProfile")).toString(), QStringLiteral("car"));
+    QVERIFY(profiles.setAvailable(customCar, false));
+    routingRows = planner->applicationRoutingProfiles();
+    QVERIFY(findRoute(routingRows, customCar).isEmpty());
+    QVERIFY(!findRoute(routingRows, customCar2).isEmpty());
+    QVERIFY(findRoute(routingRows, QStringLiteral("default")).isEmpty());
     planner->begin();
 
     const auto item = [window](const char *name) {

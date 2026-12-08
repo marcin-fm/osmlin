@@ -311,6 +311,25 @@ QString RoutePlanner::profile() const
     return m_profile;
 }
 
+QVariantList RoutePlanner::applicationRoutingProfiles() const
+{
+    QVariantList result;
+    if (!m_applicationProfiles)
+        return result;
+    for (const auto &value : m_applicationProfiles->profiles()) {
+        const auto row = value.toMap();
+        const auto id = row.value(QStringLiteral("id")).toString();
+        const auto router = m_applicationProfiles->routingProfileFor(id);
+        if (id == QLatin1String("default") || !row.value(QStringLiteral("available")).toBool()
+            || !RouteProvider::supportsProfile(router))
+            continue;
+        result.append(QVariantMap{{QStringLiteral("id"), id},
+                                  {QStringLiteral("name"), row.value(QStringLiteral("label"))},
+                                  {QStringLiteral("routingProfile"), router}});
+    }
+    return result;
+}
+
 void RoutePlanner::setProfile(const QString &profile)
 {
     if (m_profile == profile || !RouteProvider::supportsProfile(profile)
