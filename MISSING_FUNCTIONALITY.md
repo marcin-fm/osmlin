@@ -183,6 +183,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
     - [ ] Add Android's Globe View toggle under Configure map → Topography, retain the projection per profile, and support globe rotation, zoom and map interaction.
     - [ ] Add Android's 3D Buildings toggle and controls for building parts, coloring, opacity and viewing distance.
+      - [ ] Highlight the corresponding building footprint when a POI is selected with 3D Buildings enabled.
     - [ ] Create and edit altitude and slope palettes with color stops and a gradient preview, alongside the existing terrain palette text editor.
     - [ ] Apply manual sun altitude and azimuth to rendered 3D terrain lighting, with preview, Apply and Cancel.
     - [ ] Add Android's Live and Date lighting modes, updating the sun position as the map center changes.
@@ -326,6 +327,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Add slope gradient line coloring and palette selection to individual and batch track appearance.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
+  - [ ] Center the map on successive track waypoints without closing the waypoint list.
   - [x] Complete smart-folder filter support.
     - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
     - [x] Implement the remaining Android filter types.
