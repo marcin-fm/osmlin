@@ -420,7 +420,8 @@ void RoutePlaces::rebuildFavorites()
         const auto locations = m_favorites.mapLocations(true);
         for (const auto &favorite : locations->getVisibleFavoriteLocations()) {
             const auto coordinate = favorite->getLatLon();
-            places.append({favorite->getTitle(), favorite->getGroup(), {coordinate.longitude, coordinate.latitude}});
+            places.append({favorite->getTitle(), favorite->getGroup(), {coordinate.longitude, coordinate.latitude},
+                           favorite->getDescription()});
         }
         m_matches = RouteProximity::find(m_route, places, radius());
     }
@@ -483,8 +484,9 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                         return false;
                     if (kind == Poi)
                         return dismissed.poiIndex == matchIndex;
-                    return dismissed.place.title == place.title
-                        && dismissed.place.group == place.group && dismissed.place.location == place.location;
+                    return dismissed.place.title == place.title && dismissed.place.group == place.group
+                        && dismissed.place.location == place.location
+                        && dismissed.place.description == place.description;
                 })))
                 continue;
             // Android distinguishes POI and followed-GPX waypoint wrappers by
@@ -494,6 +496,7 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                 : QString::number(int(kind)) + QLatin1Char('/')
                     + QString::number(place.title.size()) + QLatin1Char(':') + place.title
                     + QString::number(place.group.size()) + QLatin1Char(':') + place.group
+                    + QString::number(place.description.size()) + QLatin1Char(':') + place.description
                     + QLatin1Char('/') + QString::number(place.location.x(), 'g', 17)
                     + QLatin1Char('/') + QString::number(place.location.y(), 'g', 17);
             const auto &next = m_route.at(node);
@@ -545,8 +548,8 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
         }
     };
     announce(m_waypointMatches, Waypoint, announceWaypoints());
-    announce(m_matches, Favorite, announceFavorites());
     announce(m_poiMatches, Poi, announcePoi());
+    announce(m_matches, Favorite, announceFavorites());
 }
 
 void RoutePlaces::publish()
@@ -570,7 +573,8 @@ void RoutePlaces::publish()
                     return dismissed.poiIndex == poiIndex;
                 return dismissed.alarmIndex == alarmIndex
                     && dismissed.place.title == place.title
-                    && dismissed.place.group == place.group && dismissed.place.location == place.location;
+                    && dismissed.place.group == place.group && dismissed.place.location == place.location
+                    && dismissed.place.description == place.description;
             })))
             return;
         rows.append({match.routeIndex, {

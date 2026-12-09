@@ -549,6 +549,24 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(findCommand(QStringLiteral("and_arrive_waypoint")));
     QVERIFY(findCommand(QStringLiteral("and_arrive_favorite")));
     QVERIFY(findCommand(QStringLiteral("and_arrive_poi")));
+    const auto pointCommandOrder = [&]() {
+        QStringList result;
+        for (const auto &event : recorded) {
+            for (const auto &value : event.at(1).toList()) {
+                const auto name = value.toMap().value(QStringLiteral("name")).toString();
+                if (name == QLatin1String("and_arrive_waypoint")
+                    || name == QLatin1String("and_arrive_poi")
+                    || name == QLatin1String("and_arrive_favorite")
+                    || name == QLatin1String("reached_waypoint")
+                    || name == QLatin1String("reached_poi")
+                    || name == QLatin1String("reached_favorite"))
+                    result.append(name);
+            }
+        }
+        return result;
+    };
+    QCOMPARE(pointCommandOrder(), (QStringList{QStringLiteral("and_arrive_waypoint"),
+        QStringLiteral("and_arrive_poi"), QStringLiteral("and_arrive_favorite")}));
     bool checkedApproachDistance = false;
     for (const auto &event : recorded) {
         const auto commands = event.at(1).toList();
@@ -573,6 +591,28 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(findCommand(QStringLiteral("reached_waypoint")));
     QVERIFY(findCommand(QStringLiteral("reached_favorite")));
     QVERIFY(findCommand(QStringLiteral("reached_poi")));
+    QCOMPARE(pointCommandOrder(), (QStringList{QStringLiteral("reached_waypoint"),
+        QStringLiteral("reached_poi"), QStringLiteral("reached_favorite")}));
+
+    const auto favoriteRow = [&] {
+        const auto rows = restored.places();
+        for (qsizetype i = 0; i < rows.size(); ++i)
+            if (rows.at(i).toMap().value(QStringLiteral("favorite")).toBool())
+                return i;
+        return qsizetype(-1);
+    };
+    QVERIFY(favoriteRow() >= 0);
+    restored.dismiss(favoriteRow());
+    QCOMPARE(favoriteRow(), qsizetype(-1));
+    const auto details = favorites.favoriteDetails(0);
+    const auto description = QStringLiteral("Use the south entrance");
+    QVERIFY(favorites.editFavorite(0, details, QStringLiteral("Favorite rest"), {}, description, {}));
+    QVERIFY(favoriteRow() >= 0);
+    QCOMPARE(restored.places().at(favoriteRow()).toMap().value(QStringLiteral("description")).toString(), description);
+    recorded.clear();
+    report(0.0096, 11);
+    QVERIFY(findCommand(QStringLiteral("and_arrive_favorite")));
+
     planner.clear();
     QVERIFY(restored.places().isEmpty());
 
@@ -1054,6 +1094,9 @@ void MapViewTest::findsFavoritesNearRoute()
     QVERIFY(matches.at(0).right);
     QVERIFY(qAbs(matches.at(0).deviation - 22.2) < 0.5);
     QCOMPARE(matches.at(1).place.title, QStringLiteral("First left"));
+    QCOMPARE(matches.at(1).routeIndex, matches.at(0).routeIndex);
+    QVERIFY(static_cast<float>(matches.at(0).deviation)
+            < static_cast<float>(matches.at(1).deviation));
     QVERIFY(!matches.at(1).right);
     QCOMPARE(matches.at(2).routeIndex, 2);
     QVERIFY(RouteProximity::find(route, places, -1).isEmpty());
