@@ -65,16 +65,23 @@ QGeoPositionInfo RouteProgress::estimateInTunnel(const QGeoPositionInfo &fix, co
         }
         const auto start = std::min(progress.remaining, m_remaining.at(alarm.first));
         const double remaining = start - tunnelSpeed * elapsedMs / 1000;
-        if (remaining <= 0 || m_remaining.at(alarm.last) - remaining >= 100)
+        const double beyondExit = m_remaining.at(alarm.last) - remaining;
+        if (beyondExit >= 100)
             return {};
 
-        const auto next = std::upper_bound(m_remaining.crbegin(), m_remaining.crend(),
-                                           remaining) - m_remaining.crbegin();
-        const auto edge = m_remaining.size() - next - 1;
+        // Continue along the tunnel's final segment, even if the road turns at the exit.
+        auto edge = alarm.last - 1;
+        if (beyondExit < 0) {
+            const auto next = std::upper_bound(m_remaining.crbegin(), m_remaining.crend(),
+                                               remaining) - m_remaining.crbegin();
+            edge = m_remaining.size() - next - 1;
+        }
         if (edge < 0 || edge + 1 >= route.points.size())
             return {};
         const auto from = coordinate(route.points.at(edge));
         const auto to = coordinate(route.points.at(edge + 1));
+        if (beyondExit >= 0 && from == to)
+            return {};
         const auto bearing = from.azimuthTo(to);
         auto position = from.atDistanceAndAzimuth(m_remaining.at(edge) - remaining, bearing);
         position.setAltitude(fix.coordinate().altitude());
