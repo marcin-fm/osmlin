@@ -1875,6 +1875,64 @@ void MapViewTest::protectsLinkedDownloadedTrackWithTouch()
     QCoreApplication::processEvents();
 }
 
+void MapViewTest::validatesRasterCatalogZoomDefaults()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QImage tile(256, 256, QImage::Format_ARGB32);
+    tile.fill(Qt::blue);
+    QByteArray image;
+    QBuffer buffer(&image);
+    QVERIFY(buffer.open(QIODevice::WriteOnly));
+    QVERIFY(tile.save(&buffer, "PNG"));
+    MapCatalog::Entry entry;
+    entry.type = MapCatalog::Type::Sqlite;
+    entry.fileName = QStringLiteral("raster.sqlitedb");
+    const auto source = directory.filePath(QStringLiteral("source.sqlitedb"));
+    const auto target = directory.filePath(entry.fileName);
+    const auto install = [&](int zoom, const QString &minimum) {
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("zoom-fixture"));
+            db.setDatabaseName(source);
+            if (!db.open())
+                return false;
+            QSqlQuery query(db);
+            if (!query.exec(QStringLiteral("DROP TABLE IF EXISTS info"))
+                || !query.exec(QStringLiteral("DROP TABLE IF EXISTS tiles"))
+                || !query.exec(QStringLiteral("CREATE TABLE info(tilenumbering%1)")
+                    .arg(minimum.isEmpty() ? QString() : QStringLiteral(",minzoom")))
+                || !query.exec(QStringLiteral("INSERT INTO info VALUES('simple'%1)")
+                    .arg(minimum.isEmpty() ? QString() : QStringLiteral(",") + minimum))
+                || !query.exec(QStringLiteral("CREATE TABLE tiles(x,y,z,image)")))
+                return false;
+            query.prepare(QStringLiteral("INSERT INTO tiles VALUES(0,0,?,?)"));
+            query.addBindValue(zoom);
+            query.addBindValue(image);
+            if (!query.exec())
+                return false;
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("zoom-fixture"));
+        return true;
+    };
+    QVERIFY(install(1, {}));
+    QVERIFY(MapCatalog::installArchive(source, entry, directory.path()).isEmpty());
+    MapView map;
+    QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(target)));
+    QFile prior(target);
+    QVERIFY(prior.open(QIODevice::ReadOnly));
+    const auto original = prior.readAll();
+    prior.close();
+    QVERIFY(install(0, {}));
+    QVERIFY(!MapCatalog::installArchive(source, entry, directory.path()).isEmpty());
+    QVERIFY(prior.open(QIODevice::ReadOnly));
+    QCOMPARE(prior.readAll(), original);
+    prior.close();
+    QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(target)));
+    QVERIFY(install(0, QStringLiteral("0")));
+    QVERIFY(MapCatalog::installArchive(source, entry, directory.path()).isEmpty());
+    QVERIFY(map.setLocalRasterSource(MapView::BaseRaster, QUrl::fromLocalFile(target)));
+}
+
 void MapViewTest::preservesRasterOnFailedUpdateWithTouch()
 {
     using namespace MapDownloadFixtures;

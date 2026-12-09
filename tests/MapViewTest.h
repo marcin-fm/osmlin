@@ -52,6 +52,7 @@ private slots:
     void duplicateMapConfirmationOnPhone();
     void retriesOfflineDownloadAfterRestartWithTouch();
     void preservesRasterOnFailedUpdateWithTouch();
+    void validatesRasterCatalogZoomDefaults();
     void appliesLiveMapUpdateWithTouch();
     void updatesOpenMapOnPhone();
     void searchesOfflineMapsOnPhone();

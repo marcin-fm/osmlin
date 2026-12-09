@@ -728,6 +728,7 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
                     const auto numbering = record.indexOf(QStringLiteral("tilenumbering"));
                     if (numbering >= 0)
                         bigPlanet = info.value(numbering).toString().compare(QStringLiteral("BigPlanet"), Qt::CaseInsensitive) == 0;
+                    minZoom = bigPlanet ? 0 : 1;
                     const auto minimum = record.indexOf(QStringLiteral("minzoom"));
                     const auto maximum = record.indexOf(QStringLiteral("maxzoom"));
                     if (minimum >= 0) minZoom = info.value(minimum).toInt();
