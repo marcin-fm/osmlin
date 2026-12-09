@@ -5114,7 +5114,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             id: map
             anchors.fill: parent
             focus: true
-            enabled: !routeSettingsSheet.visible
+            enabled: !routeSettingsSheet.blocksMapInput
             Accessible.role: root.navigationInfo?.enabled ? Accessible.Button : Accessible.Pane
             Accessible.name: qsTr("Map")
             Accessible.description: root.navigationInfo?.enabled

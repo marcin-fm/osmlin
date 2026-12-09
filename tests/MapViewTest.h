@@ -84,6 +84,7 @@ private slots:
     void routesAircraftWithoutOfflineData();
     void changesRoutingProfileWithTouch();
     void routesPublicTransportOffline();
+    void editsTransportExclusionsWithTouch();
     void editsNumericRoutingChoicesWithTouch();
     void onlineRoutingProvider();
     void onlineRoutingEngines();

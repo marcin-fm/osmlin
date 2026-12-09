@@ -15,10 +15,16 @@ QQC.Dialog {
     required property bool tracksAvailable
     required property bool simulationAvailable
     readonly property RoutePlanner planner: mapView.routePlanner
+    readonly property bool blocksMapInput: visible || transportTypes.visible
     readonly property bool canChangeRoute: !planner.guiding && !planner.guidancePaused
     readonly property var privateAccess: planner.routingOptions.find(option =>
         option.id === "allow_private" || option.id === "allow_private_for_truck")
     readonly property var shortRoute: planner.routingOptions.find(option => option.id === "short_way")
+    readonly property var transportExclusions: planner.publicTransport
+        ? ["avoid_bus", "avoid_ferry", "avoid_tram", "avoid_train", "avoid_share_taxi", "avoid_subway"]
+            .map(id => planner.routingOptions.find(option => option.id === id && option.kind === "switch"))
+            .filter(option => option !== undefined)
+        : []
     signal navigationSettingsRequested(string section)
     signal simulationSettingsRequested
     signal avoidedRoadsRequested
@@ -140,6 +146,17 @@ QQC.Dialog {
                 onClicked: sheet.avoidedRoadsRequested()
             }
             ActionRow {
+                objectName: "routeSheetAvoidTransportTypes"
+                visible: sheet.transportExclusions.length > 0
+                enabled: sheet.canChangeRoute
+                text: qsTr("Avoid transport types…")
+                icon.name: "public-transport"
+                onClicked: {
+                    sheet.close()
+                    transportTypes.open()
+                }
+            }
+            ActionRow {
                 objectName: "routeSheetShowAlongRoute"
                 visible: sheet.routePlacesAvailable && !sheet.planner.publicTransport
                 enabled: sheet.planner.state === RoutePlanner.Ready
@@ -218,6 +235,95 @@ QQC.Dialog {
             objectName: "closeRouteSettingsSheet"
             text: qsTr("Close")
             onClicked: sheet.close()
+        }
+    }
+
+    QQC.Dialog {
+        id: transportTypes
+        objectName: "avoidTransportTypesDialog"
+        parent: sheet.parent
+        x: 0
+        y: parent.height - height
+        width: parent.width
+        height: Math.min(implicitHeight, parent.height - Kirigami.Units.gridUnit * 2)
+        margins: 0
+        padding: 0
+        modal: true
+        title: qsTr("Avoid transport types…")
+        ListModel { id: transportDraft }
+        onAboutToShow: {
+            transportDraft.clear()
+            for (const option of sheet.transportExclusions)
+                transportDraft.append({ optionId: option.id, name: option.name, excluded: option.enabled })
+        }
+        onOpened: {
+            exclusions.contentItem.cancelFlick()
+            exclusions.contentItem.contentY = exclusions.contentItem.originY
+        }
+        onAccepted: {
+            if (!sheet.canChangeRoute || !sheet.planner.publicTransport)
+                return
+            for (let i = 0; i < transportDraft.count; ++i) {
+                const selection = transportDraft.get(i)
+                sheet.planner.setRoutingSwitch(selection.optionId, selection.excluded)
+            }
+        }
+
+        contentItem: QQC.ScrollView {
+            id: exclusions
+            objectName: "avoidTransportTypesList"
+            implicitHeight: exclusionRows.implicitHeight
+            contentHeight: exclusionRows.implicitHeight
+            contentWidth: availableWidth
+            clip: true
+            QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
+
+            ColumnLayout {
+                id: exclusionRows
+                width: exclusions.availableWidth
+                spacing: 0
+
+                QQC.Label {
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.largeSpacing * 2
+                    text: qsTr("Select public transport types to avoid for navigation:")
+                    wrapMode: Text.Wrap
+                }
+                SectionDivider {}
+                Repeater {
+                    model: transportDraft
+                    delegate: ToggleRow {
+                        required property int index
+                        required property string optionId
+                        required property string name
+                        required property bool excluded
+                        objectName: optionId
+                        text: name
+                        checked: excluded
+                        onToggled: transportDraft.setProperty(index, "excluded", checked)
+                    }
+                }
+            }
+        }
+
+        footer: QQC.Pane {
+            padding: Kirigami.Units.largeSpacing * 2
+            contentItem: RowLayout {
+                QQC.Button {
+                    objectName: "cancelAvoidTransportTypes"
+                    Layout.fillWidth: true
+                    text: qsTr("Cancel")
+                    onClicked: transportTypes.reject()
+                }
+                QQC.Button {
+                    objectName: "applyAvoidTransportTypes"
+                    Layout.fillWidth: true
+                    text: qsTr("Apply")
+                    highlighted: true
+                    enabled: sheet.canChangeRoute && sheet.planner.publicTransport
+                    onClicked: transportTypes.accept()
+                }
+            }
         }
     }
 }
