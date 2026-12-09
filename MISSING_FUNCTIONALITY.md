@@ -208,6 +208,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
     - [ ] Rename installed downloadable resources from the Local list.
     - [ ] Clear cached tiles for a local map source without deleting the source.
+    - [ ] Confirm and remove a map's downloaded live updates without deleting the base map, and reset its last-check and map-change dates.
     - [x] Install and manage downloadable terrain, raster, font, and star resources.
     - [x] Show installed resource sizes and retain largest-first ordering within Local resource groups.
     - [x] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
