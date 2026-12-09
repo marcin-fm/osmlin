@@ -6,6 +6,7 @@
 #include "plugins/BundledPlugins.h"
 #include "sensors/HeartRateSensor.h"
 #include "sensors/CyclingSensor.h"
+#include "sensors/BleTemperatureMeasurement.h"
 #include "location/MapLocation.h"
 #include "tracks/TrackRecorder.h"
 #include "tracks/Tracks.h"
@@ -206,6 +207,39 @@ void MapViewTest::cyclingPowerMeasurements()
 
 void MapViewTest::cyclingSensorMeasurements()
 {
+    const auto temp = [](const char *hex) { return decodeBleTemperature(QByteArray::fromHex(hex)); };
+    QVERIFY(!temp("00010000"));
+    QVERIFY(qAbs(temp("006f0100ff").value() - 36.7) < 1e-9);
+    QVERIFY(qAbs(temp("01800300ff").value() - 32.0) < 1e-9);
+    QVERIFY(!temp("0201000000"));
+    QVERIFY(!temp("0401000000"));
+    QVERIFY(temp("0601000000e807010100000001").has_value());
+    QVERIFY(!temp("00feff7f00"));
+    QVERIFY(!temp("0000008000"));
+    {
+        QTemporaryDir directory;
+        QSettings settings(directory.filePath(QStringLiteral("temp.ini")), QSettings::IniFormat);
+        CyclingSensor thermometer(settings, CyclingSensor::Temperature);
+        using Characteristic = QLowEnergyCharacteristic;
+        QCOMPARE(thermometer.subscriptionValue(Characteristic::Indicate), Characteristic::CCCDEnableIndication);
+        QVERIFY(thermometer.subscriptionValue(Characteristic::Notify).isEmpty());
+        QVERIFY(!thermometer.subscriptionConfirmed(true, Characteristic::CCCDEnableIndication));
+        thermometer.setState(CyclingSensor::Connecting);
+        QVERIFY(!thermometer.subscriptionConfirmed(false, Characteristic::CCCDEnableIndication));
+        QVERIFY(!thermometer.subscriptionConfirmed(true, Characteristic::CCCDEnableNotification));
+        QVERIFY(thermometer.subscriptionConfirmed(true, Characteristic::CCCDEnableIndication));
+        thermometer.updateMeasurement(QByteArray::fromHex("006f0100ff"));
+        QVERIFY(thermometer.hasTemperature());
+        thermometer.updateMeasurement(QByteArray::fromHex("00feff7f00"));
+        QVERIFY(qAbs(thermometer.temperature() - 36.7) < 1e-9);
+        thermometer.disconnectDevice();
+        QVERIFY(!thermometer.hasTemperature());
+        for (auto service : {CyclingSensor::Cycling, CyclingSensor::Running, CyclingSensor::Power}) {
+            CyclingSensor other(settings, service);
+            QCOMPARE(other.subscriptionValue(Characteristic::Notify), Characteristic::CCCDEnableNotification);
+            QVERIFY(other.subscriptionValue(Characteristic::Indicate).isEmpty());
+        }
+    }
     const auto decode = [](const char *hex) { return CyclingMeasurement::decode(QByteArray::fromHex(hex)); };
     QVERIFY(!decode(""));
     QVERIFY(!decode("01"));
@@ -455,6 +489,7 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     const auto cyclingKey = QStringLiteral("plugins/osmand.antplus/cyclingSensor");
     const auto runningKey = QStringLiteral("plugins/osmand.antplus/runningSensor");
     const auto powerKey = QStringLiteral("plugins/osmand.antplus/powerSensor");
+    const auto temperatureKey = QStringLiteral("plugins/osmand.antplus/temperatureSensor");
     settings.setValue(deviceKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AB")},
                                             {QStringLiteral("name"), QStringLiteral("Chest strap")}});
     settings.setValue(cyclingKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AC")},
@@ -463,12 +498,15 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
                                               {QStringLiteral("name"), QStringLiteral("Foot pod")}});
     settings.setValue(powerKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AF")},
                                             {QStringLiteral("name"), QStringLiteral("Power meter")}});
+    settings.setValue(temperatureKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AE")},
+                                                  {QStringLiteral("name"), QStringLiteral("Thermometer")}});
     ApplicationProfiles profiles(settings);
     BundledPlugins plugins(settings);
     HeartRateSensor sensor(settings, profiles);
     CyclingSensor cyclingSensor(settings);
     CyclingSensor runningSensor(settings, CyclingSensor::Running);
     CyclingSensor powerSensor(settings, CyclingSensor::Power);
+    CyclingSensor temperatureSensor(settings, CyclingSensor::Temperature);
     AntHeartRateSensor antSensor([](const std::atomic_bool &, int, const AntHeartRateSensor::Sample &) {
         return QStringLiteral("No ANT+ adapter in the test fixture.");
     });
@@ -479,7 +517,8 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
                                   {QStringLiteral("antHeartRateSensor"), QVariant::fromValue(&antSensor)},
                                  {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cyclingSensor)},
                                   {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
-                                  {QStringLiteral("powerSensor"), QVariant::fromValue(&powerSensor)},
+                                   {QStringLiteral("powerSensor"), QVariant::fromValue(&powerSensor)},
+                                   {QStringLiteral("temperatureSensor"), QVariant::fromValue(&temperatureSensor)},
                                  {QStringLiteral("heartRateSensor"), QVariant::fromValue(&sensor)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -495,6 +534,7 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QTRY_VERIFY(cyclingSensor.enabled());
     QTRY_VERIFY(runningSensor.enabled());
     QTRY_VERIFY(powerSensor.enabled());
+    QTRY_VERIFY(temperatureSensor.enabled());
     QVERIFY(action->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
@@ -588,12 +628,24 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     tap(QStringLiteral("forgetPowerSensor"));
     QTRY_VERIFY(powerSensor.savedAddress().isEmpty());
     QVERIFY(!settings.contains(powerKey));
+    reveal(QStringLiteral("forgetTemperatureSensor"));
+    temperatureSensor.setState(CyclingSensor::Connected);
+    temperatureSensor.updateMeasurement(QByteArray::fromHex("006f0100ff"));
+    const auto *temperatureStatus = sceneItem(window->contentItem(), QStringLiteral("temperatureSensorStatus"));
+    QVERIFY(temperatureStatus);
+    QTRY_VERIFY(temperatureStatus->property("text").toString().contains(QStringLiteral("36.7 °C")));
+    saveScreenshot(window, QStringLiteral("phone-temperature-sensor.png"));
+    tap(QStringLiteral("forgetTemperatureSensor"));
+    QTRY_VERIFY(temperatureSensor.savedAddress().isEmpty());
+    QVERIFY(!temperatureSensor.hasTemperature());
+    QVERIFY(!settings.contains(temperatureKey));
     QVERIFY(plugins.setEnabled(pluginId, false));
     QTRY_VERIFY(!sensor.enabled());
     QTRY_VERIFY(!antSensor.enabled());
     QTRY_VERIFY(!cyclingSensor.enabled());
     QTRY_VERIFY(!runningSensor.enabled());
     QTRY_VERIFY(!powerSensor.enabled());
+    QTRY_VERIFY(!temperatureSensor.enabled());
     QVERIFY(!action->property("visible").toBool());
     QVERIFY(!sensor.recordingHeartRate());
 }

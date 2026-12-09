@@ -500,6 +500,10 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Decode and display instantaneous cycling power with independent saved-device settings.
     - [ ] Verify discovery, connection, and reconnect with a physical Bluetooth Cycling Power device.
     - [ ] Add cycling power to supported widgets and GPX recording.
+  - [ ] Complete Bluetooth thermometer support.
+    - [x] Decode and display Health Thermometer measurements with independent saved-device settings and indication subscription.
+    - [ ] Verify discovery, connection, indication delivery, and reconnect with a physical Bluetooth thermometer.
+    - [ ] Add temperature to supported widgets and GPX recording.
   - [ ] Extend supported ANT+ devices beyond existing heart-rate support where Linux hardware access permits.
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt); osmlin [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
     - [x] Decode known cycling speed and cadence fields when packets include reserved flags or trailing extension bytes; reject truncated known fields.

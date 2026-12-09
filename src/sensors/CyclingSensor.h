@@ -4,6 +4,7 @@
 
 #include <QBluetoothDeviceInfo>
 #include <QHash>
+#include <QLowEnergyCharacteristic>
 #include <QObject>
 #include <QTimer>
 #include <QtQmlIntegration>
@@ -20,6 +21,9 @@ class CyclingSensor : public QObject
     QML_UNCREATABLE("Provided by the application")
     Q_PROPERTY(bool runningService READ runningService CONSTANT FINAL)
     Q_PROPERTY(bool powerService READ powerService CONSTANT FINAL)
+    Q_PROPERTY(bool temperatureService READ temperatureService CONSTANT FINAL)
+    Q_PROPERTY(bool hasTemperature READ hasTemperature NOTIFY readingChanged FINAL)
+    Q_PROPERTY(double temperature READ temperature NOTIFY readingChanged FINAL)
     Q_PROPERTY(int power READ power NOTIFY readingChanged FINAL)
     Q_PROPERTY(bool hasPower READ hasPower NOTIFY readingChanged FINAL)
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged FINAL)
@@ -36,7 +40,7 @@ class CyclingSensor : public QObject
     Q_PROPERTY(bool running READ running NOTIFY readingChanged FINAL)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
 public:
-    enum Service { Cycling, Running, Power };
+    enum Service { Cycling, Running, Power, Temperature };
     enum State { Idle, Scanning, Connecting, Connected };
     Q_ENUM(State)
     struct RunningMeasurement {
@@ -50,6 +54,9 @@ public:
     static std::optional<RunningMeasurement> decodeRunningMeasurement(QByteArrayView bytes);
     bool runningService() const { return m_serviceType == Running; }
     bool powerService() const { return m_serviceType == Power; }
+    bool temperatureService() const { return m_serviceType == Temperature; }
+    bool hasTemperature() const { return m_temperature.has_value(); }
+    double temperature() const { return m_temperature.value_or(0); }
     int power() const { return m_power.value_or(0); }
     bool hasPower() const { return m_power.has_value(); }
     bool enabled() const { return m_enabled; }
@@ -86,6 +93,8 @@ private:
     void startConnection(const QBluetoothDeviceInfo &device);
     void addDiscoveredDevice(const QBluetoothDeviceInfo &device);
     void openService();
+    QByteArray subscriptionValue(QLowEnergyCharacteristic::PropertyTypes properties) const;
+    bool subscriptionConfirmed(bool expectedDescriptor, const QByteArray &value) const;
     void updateMeasurement(const QByteArray &bytes);
     void restoreWheelCircumference();
     void fail(const QString &error);
@@ -114,4 +123,5 @@ private:
     bool m_enabled = false;
     bool m_running = false;
     std::optional<int> m_power;
+    std::optional<double> m_temperature;
 };

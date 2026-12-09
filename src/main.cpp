@@ -507,6 +507,7 @@ int main(int argc, char **argv)
         CyclingSensor cyclingSensor(settings);
         CyclingSensor runningSensor(settings, CyclingSensor::Running);
         CyclingSensor powerSensor(settings, CyclingSensor::Power);
+        CyclingSensor temperatureSensor(settings, CyclingSensor::Temperature);
         Obd2Adapter obd2Adapter(settings);
         TrackRecorder recorder(tracks, location, dataDir.filePath(QStringLiteral("recording.sqlite")),
                                &settings, &profiles, [&] {
@@ -560,6 +561,7 @@ int main(int argc, char **argv)
             {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cyclingSensor)},
             {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
             {QStringLiteral("powerSensor"), QVariant::fromValue(&powerSensor)},
+            {QStringLiteral("temperatureSensor"), QVariant::fromValue(&temperatureSensor)},
             {QStringLiteral("obd2Adapter"), QVariant::fromValue(&obd2Adapter)},
             {QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
             {QStringLiteral("onlineRasterSources"), QVariant::fromValue(&onlineRasterSources)},

@@ -1,4 +1,5 @@
 #include "CyclingSensor.h"
+#include "BleTemperatureMeasurement.h"
 
 #include <QBluetoothDeviceDiscoveryAgent>
 #include <QBluetoothUuid>
@@ -16,6 +17,8 @@ const auto circumferenceKey = QStringLiteral("plugins/osmand.antplus/wheelCircum
 
 QBluetoothUuid serviceUuid(CyclingSensor::Service service)
 {
+    if (service == CyclingSensor::Temperature)
+        return QBluetoothUuid(quint16(0x1809));
     if (service == CyclingSensor::Power)
         return QBluetoothUuid(quint16(0x1818));
     return QBluetoothUuid(quint16(service == CyclingSensor::Running ? 0x1814 : 0x1816));
@@ -23,6 +26,8 @@ QBluetoothUuid serviceUuid(CyclingSensor::Service service)
 
 QBluetoothUuid measurementUuid(CyclingSensor::Service service)
 {
+    if (service == CyclingSensor::Temperature)
+        return QBluetoothUuid(quint16(0x2a1c));
     if (service == CyclingSensor::Power)
         return QBluetoothUuid(quint16(0x2a63));
     return QBluetoothUuid(quint16(service == CyclingSensor::Running ? 0x2a53 : 0x2a5b));
@@ -32,7 +37,8 @@ QBluetoothUuid measurementUuid(CyclingSensor::Service service)
 CyclingSensor::CyclingSensor(QSettings &settings, Service service)
     : m_settings(settings)
     , m_serviceType(service)
-    , m_deviceKey(service == Power ? QStringLiteral("plugins/osmand.antplus/powerSensor")
+    , m_deviceKey(service == Temperature ? QStringLiteral("plugins/osmand.antplus/temperatureSensor")
+                  : service == Power ? QStringLiteral("plugins/osmand.antplus/powerSensor")
                   : service == Running ? QStringLiteral("plugins/osmand.antplus/runningSensor")
                                        : QStringLiteral("plugins/osmand.antplus/cyclingSensor"))
     , m_distance(service == Running ? -1 : 0)
@@ -194,6 +200,22 @@ void CyclingSensor::startConnection(const QBluetoothDeviceInfo &device)
     m_controller->connectToDevice();
 }
 
+QByteArray CyclingSensor::subscriptionValue(QLowEnergyCharacteristic::PropertyTypes properties) const
+{
+    const auto property = temperatureService() ? QLowEnergyCharacteristic::Indicate : QLowEnergyCharacteristic::Notify;
+    if (!properties.testFlag(property))
+        return {};
+    return temperatureService() ? QLowEnergyCharacteristic::CCCDEnableIndication
+                                : QLowEnergyCharacteristic::CCCDEnableNotification;
+}
+
+bool CyclingSensor::subscriptionConfirmed(bool expectedDescriptor, const QByteArray &value) const
+{
+    const auto expected = temperatureService() ? QLowEnergyCharacteristic::CCCDEnableIndication
+                                               : QLowEnergyCharacteristic::CCCDEnableNotification;
+    return m_state == Connecting && expectedDescriptor && value == expected;
+}
+
 void CyclingSensor::openService()
 {
     m_service = m_controller->createServiceObject(serviceUuid(m_serviceType), m_controller);
@@ -203,14 +225,14 @@ void CyclingSensor::openService()
         if (state != QLowEnergyService::RemoteServiceDiscovered) return;
         const auto characteristic = m_service->characteristic(measurementUuid(m_serviceType));
         const auto descriptor = characteristic.descriptor(cccdUuid);
-        if (!descriptor.isValid() || !characteristic.properties().testFlag(QLowEnergyCharacteristic::Notify)) {
-            fail(tr("The sensor does not send measurement notifications.")); return;
+        const auto value = subscriptionValue(characteristic.properties());
+        if (!descriptor.isValid() || value.isEmpty()) {
+            fail(tr("The sensor does not support measurement updates.")); return;
         }
-        m_service->writeDescriptor(descriptor, QLowEnergyCharacteristic::CCCDEnableNotification);
+        m_service->writeDescriptor(descriptor, value);
     });
     connect(m_service, &QLowEnergyService::descriptorWritten, this, [this](const QLowEnergyDescriptor &descriptor, const QByteArray &value) {
-        if (m_state != Connecting || value != QLowEnergyCharacteristic::CCCDEnableNotification
-            || descriptor != m_service->characteristic(measurementUuid(m_serviceType)).descriptor(cccdUuid))
+        if (!subscriptionConfirmed(descriptor == m_service->characteristic(measurementUuid(m_serviceType)).descriptor(cccdUuid), value))
             return;
         m_timeout.stop();
         const auto address = m_controller->remoteAddress();
@@ -231,6 +253,14 @@ void CyclingSensor::openService()
 
 void CyclingSensor::updateMeasurement(const QByteArray &bytes)
 {
+    if (temperatureService()) {
+        const auto value = decodeBleTemperature(bytes);
+        if (value) {
+            m_temperature = *value;
+            emit readingChanged();
+        }
+        return;
+    }
     if (powerService()) {
         // The signed instantaneous power follows the two-byte flags.
         if (bytes.size() < 4)
@@ -287,6 +317,7 @@ void CyclingSensor::disconnectDevice()
     m_decoder.reset(); m_lastWheel.reset(); m_lastCrank.reset();
     m_speed = -1; m_cadence = -1; m_stride = -1; m_running = false; m_distance = runningService() ? -1 : 0;
     m_power.reset();
+    m_temperature.reset();
     emit readingChanged();
     setState(Idle);
     m_error.clear(); emit errorChanged();

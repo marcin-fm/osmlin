@@ -334,6 +334,7 @@ Kirigami.ApplicationWindow {
     property CyclingSensor cyclingSensor
     property CyclingSensor runningSensor
     property CyclingSensor powerSensor
+    property CyclingSensor temperatureSensor
     property Obd2Adapter obd2Adapter
     property AisReceiver aisReceiver
     readonly property bool aisActive: aisReceiver !== null
@@ -1609,6 +1610,14 @@ Kirigami.ApplicationWindow {
         restoreMode: Binding.RestoreNone
     }
 
+    Binding {
+        target: root.temperatureSensor
+        property: "enabled"
+        value: root.heartRateActive
+        when: root.temperatureSensor !== null
+        restoreMode: Binding.RestoreNone
+    }
+
     Kirigami.Action {
         id: heartRateSensorAction
         objectName: "heartRateSensorAction"
@@ -1626,6 +1635,7 @@ Kirigami.ApplicationWindow {
             cyclingSensor: root.cyclingSensor
             runningSensor: root.runningSensor
             powerSensor: root.powerSensor
+            temperatureSensor: root.temperatureSensor
             onCloseRequested: root.pageStack.layers.pop()
         }
     }
