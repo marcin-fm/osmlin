@@ -625,10 +625,10 @@ int main(int argc, char **argv)
                     battery.refresh();
                     navigation.batteryLevel = battery.percentage();
                     if (const auto *progress = displayed ? planner->progressForFix(fix) : nullptr) {
-                        const auto time = fix.timestamp().toMSecsSinceEpoch();
-                        navigation.arrivalTime = time + qRound64(progress->remainingSeconds * 1000);
-                        navigation.nextStopTime = progress->secondsToStop > 0
-                            ? time + qRound64(progress->secondsToStop * 1000) : navigation.arrivalTime;
+                        navigation.hasRoute = true;
+                        navigation.arrivalDuration = qRound64(progress->remainingSeconds * 1000);
+                        navigation.nextStopDuration = progress->secondsToStop > 0
+                            ? qRound64(progress->secondsToStop * 1000) : navigation.arrivalDuration;
                         navigation.remainingDistance = qRound(progress->remaining);
                         navigation.nextStopDistance = progress->remainingToStop > 0
                             ? qRound(progress->remainingToStop) : navigation.remainingDistance;

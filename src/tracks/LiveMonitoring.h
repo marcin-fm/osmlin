@@ -6,6 +6,7 @@
 #include <QPointer>
 #include <QQueue>
 #include <QtQml/qqmlregistration.h>
+#include <functional>
 
 class ApplicationProfiles;
 class QSettings;
@@ -24,14 +25,16 @@ class LiveMonitoring final : public QObject
 
 public:
     struct Navigation {
-        qint64 arrivalTime = 0;
-        qint64 nextStopTime = 0;
+        qint64 arrivalDuration = 0;
+        qint64 nextStopDuration = 0;
         int remainingDistance = 0;
         int nextStopDistance = 0;
         int batteryLevel = -1;
+        bool hasRoute = false;
     };
 
-    LiveMonitoring(QSettings &settings, const ApplicationProfiles &profiles);
+    LiveMonitoring(QSettings &settings, const ApplicationProfiles &profiles,
+                   std::function<qint64()> wallClock = {});
 
     bool enabled() const { return m_enabled; }
     QString urlTemplate() const { return m_template; }
@@ -54,7 +57,8 @@ private:
         qint64 queuedAt;
     };
 
-    static QUrl expand(const QString &urlTemplate, const QGeoPositionInfo &fix, const Navigation &navigation);
+    static QUrl expand(const QString &urlTemplate, const QGeoPositionInfo &fix,
+                       const Navigation &navigation, qint64 time);
     QString settingsKey() const;
     void restoreOptions();
     void clearPending();
@@ -66,9 +70,10 @@ private:
     QNetworkAccessManager m_network;
     QPointer<QNetworkReply> m_reply;
     QElapsedTimer m_clock;
+    std::function<qint64()> m_wallClock;
     QQueue<Sample> m_pending;
     QGeoCoordinate m_lastPoint;
-    qint64 m_lastFixTime = 0;
+    qint64 m_lastSampleTime = 0;
     bool m_enabled = false;
     bool m_recording = false;
     QString m_template;

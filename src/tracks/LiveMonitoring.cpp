@@ -4,6 +4,7 @@
 #include "tracks/TrackRecorder.h"
 
 #include <QNetworkReply>
+#include <QDateTime>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QVariantMap>
@@ -15,7 +16,7 @@ namespace {
 
 bool validIntervals(int interval, int maximumAge)
 {
-    return interval >= 1 && interval <= 3600 && maximumAge >= 1 && maximumAge <= 86400;
+    return interval >= 0 && interval <= 3600 && maximumAge >= 1 && maximumAge <= 86400;
 }
 
 QString number(double value)
@@ -25,8 +26,10 @@ QString number(double value)
 
 } // namespace
 
-LiveMonitoring::LiveMonitoring(QSettings &settings, const ApplicationProfiles &profiles)
-    : m_settings(settings), m_profiles(profiles)
+LiveMonitoring::LiveMonitoring(QSettings &settings, const ApplicationProfiles &profiles,
+                               std::function<qint64()> wallClock)
+    : m_settings(settings), m_profiles(profiles),
+      m_wallClock(wallClock ? std::move(wallClock) : [] { return QDateTime::currentMSecsSinceEpoch(); })
 {
     m_clock.start();
     restoreOptions();
@@ -49,7 +52,7 @@ void LiveMonitoring::restoreOptions()
         m_interval = 5;
         m_maximumAge = 900;
     }
-    m_enabled = options.value(QStringLiteral("enabled")).toBool() && expand(m_template, {}, {}).isValid();
+    m_enabled = options.value(QStringLiteral("enabled")).toBool() && expand(m_template, {}, {}, 0).isValid();
     setError({});
     emit optionsChanged();
 }
@@ -58,10 +61,10 @@ bool LiveMonitoring::setOptions(bool enabled, const QString &urlTemplate, int in
 {
     const auto url = urlTemplate.trimmed();
     if (!validIntervals(interval, maximumAge)) {
-        setError(tr("Choose an interval from 1 to 3600 seconds and a maximum age from 1 to 86400 seconds."));
+        setError(tr("Choose an interval from 0 to 3600 seconds and a maximum age from 1 to 86400 seconds."));
         return false;
     }
-    if (enabled && !expand(url, {}, {}).isValid()) {
+    if (enabled && !expand(url, {}, {}, 0).isValid()) {
         setError(tr("Enter a valid HTTP or HTTPS address. Use placeholders {0} to {11} in the path or query."));
         return false;
     }
@@ -79,7 +82,8 @@ bool LiveMonitoring::setOptions(bool enabled, const QString &urlTemplate, int in
     return true;
 }
 
-QUrl LiveMonitoring::expand(const QString &urlTemplate, const QGeoPositionInfo &fix, const Navigation &navigation)
+QUrl LiveMonitoring::expand(const QString &urlTemplate, const QGeoPositionInfo &fix,
+                            const Navigation &navigation, qint64 time)
 {
     static const QRegularExpression authority(QStringLiteral("^https?://[^/?#]+"),
                                                QRegularExpression::CaseInsensitiveOption);
@@ -91,10 +95,11 @@ QUrl LiveMonitoring::expand(const QString &urlTemplate, const QGeoPositionInfo &
     const auto point = fix.coordinate();
     const std::array<QString, 12> fields{
         number(point.latitude()), number(point.longitude()),
-        QString::number(fix.timestamp().toMSecsSinceEpoch()),
+        QString::number(time),
         number(fix.attribute(QGeoPositionInfo::HorizontalAccuracy)), number(point.altitude()),
         number(fix.attribute(QGeoPositionInfo::GroundSpeed)), number(fix.attribute(QGeoPositionInfo::Direction)),
-        QString::number(navigation.arrivalTime), QString::number(navigation.nextStopTime),
+        QString::number(navigation.hasRoute ? time + navigation.arrivalDuration : 0),
+        QString::number(navigation.hasRoute ? time + navigation.nextStopDuration : 0),
         QString::number(navigation.remainingDistance), QString::number(navigation.nextStopDistance),
         QString::number(navigation.batteryLevel)
     };
@@ -132,7 +137,7 @@ void LiveMonitoring::clearPending()
 {
     m_pending.clear();
     m_lastPoint = {};
-    m_lastFixTime = 0;
+    m_lastSampleTime = 0;
     if (auto *reply = m_reply.data()) {
         m_reply.clear();
         reply->disconnect(this);
@@ -157,9 +162,11 @@ void LiveMonitoring::reportFix(const QGeoPositionInfo &fix, int minimumDistance,
 {
     if (!m_enabled || !m_recording || !fix.isValid())
         return;
-    const auto time = fix.timestamp().toMSecsSinceEpoch();
-    if (!m_lastPoint.isValid() || (time - m_lastFixTime >= qint64(m_interval) * 1000
-        && m_lastPoint.distanceTo(fix.coordinate()) >= minimumDistance)) {
+    const auto time = m_wallClock();
+    const bool intervalElapsed = time - m_lastSampleTime > qint64(m_interval) * 1000;
+    const bool movedFarEnough = !m_lastPoint.isValid()
+        || m_lastPoint.distanceTo(fix.coordinate()) >= minimumDistance;
+    if (intervalElapsed && movedFarEnough) {
         // Keep the backlog bounded if an endpoint cannot be reached for a long time.
         if (m_pending.size() == 1024) {
             if (!m_reply)
@@ -167,9 +174,9 @@ void LiveMonitoring::reportFix(const QGeoPositionInfo &fix, int minimumDistance,
             else
                 m_pending.removeAt(1);
         }
-        m_pending.enqueue({expand(m_template, fix, navigation), m_clock.elapsed()});
+        m_pending.enqueue({expand(m_template, fix, navigation, time), m_clock.elapsed()});
         m_lastPoint = fix.coordinate();
-        m_lastFixTime = time;
+        m_lastSampleTime = time;
     }
     sendNext();
 }

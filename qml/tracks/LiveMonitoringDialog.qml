@@ -70,7 +70,7 @@ QQC.Dialog {
         QQC.SpinBox {
             id: interval
             objectName: "liveMonitoringInterval"
-            from: 1
+            from: 0
             to: 3600
             editable: true
             Accessible.name: qsTr("Send interval (seconds)")
