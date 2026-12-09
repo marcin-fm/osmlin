@@ -2044,6 +2044,16 @@ void MapViewTest::speaksNamedRouteTurns()
     QCOMPARE(nowCommands.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("then"));
     QCOMPARE(nowCommands.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
 
+    // At turn-now a straight continuation is not another spoken maneuver.
+    planner.m_route.steps[1].turn = QStringLiteral("C");
+    planner.m_announcements.reset();
+    planner.announce(approach, fix);
+    QCOMPARE(recorded.size(), 1);
+    const auto turnBeforeStraight = recorded.takeFirst().at(1).toList();
+    QCOMPARE(turnBeforeStraight.size(), 1);
+    QCOMPARE(turnBeforeStraight.first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    QVERIFY(speech.isEmpty());
+
     // VoiceRouter.playMakeTurn uses turn, not takeExit, for a following turn.
     planner.m_route.steps[1].turn = QStringLiteral("TR");
     for (bool enabled : {true, false}) {
