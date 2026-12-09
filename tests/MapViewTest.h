@@ -83,6 +83,7 @@ private slots:
     void opensNavigationLinkOnPhone();
     void searchesFavoritesWithTouch();
     void searchesPoiCategoriesWithTouch();
+    void clearsCompactSearchQueryWithTouch();
     void storesCustomPoiFilters();
     void matchesCustomPoiConditions();
     void editsCustomPoiFiltersWithTouch();

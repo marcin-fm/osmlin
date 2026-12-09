@@ -1310,6 +1310,73 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QVERIFY(!copyHours->isVisible());
 }
 
+void MapViewTest::clearsCompactSearchQueryWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QCOMPARE(window->width(), 390);
+
+    auto *searchAction = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(searchAction && QMetaObject::invokeMethod(searchAction, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("placeQuery") && item("searchTabs"));
+    waitForLayers(window);
+    auto *query = item("placeQuery");
+    auto *tabs = item("searchTabs");
+    auto *clear = item("clearPlaceQuery");
+    QVERIFY(clear && !clear->isVisible());
+    QVERIFY(tabs->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *button) {
+        QVERIFY(button && button->isVisible());
+        const auto position = sceneCenter(button);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    for (const auto &tab : {qMakePair("searchCategories", 1), qMakePair("searchAddress", 3)}) {
+        tap(item(tab.first));
+        QTRY_COMPARE(tabs->property("currentIndex").toInt(), tab.second);
+        tap(query);
+        QTRY_VERIFY(query->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_C);
+        QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
+        QTRY_VERIFY(!tabs->isVisible());
+        QTRY_VERIFY(clear->isVisible());
+        auto *accessibleClear = QAccessible::queryAccessibleInterface(clear);
+        QVERIFY(accessibleClear);
+        QCOMPARE(accessibleClear->text(QAccessible::Name), QStringLiteral("Clear search query"));
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(clear->hasActiveFocus());
+        saveScreenshot(window, QStringLiteral("phone-search-query-%1.png").arg(tab.second));
+        tap(clear);
+        QTRY_VERIFY(query->property("text").toString().isEmpty());
+        QTRY_VERIFY(query->hasActiveFocus());
+        QTRY_VERIFY(tabs->isVisible());
+        QVERIFY(!clear->isVisible());
+        QCOMPARE(tabs->property("currentIndex").toInt(), tab.second);
+        saveScreenshot(window, QStringLiteral("phone-search-query-cleared-%1.png").arg(tab.second));
+    }
+
+    window->setWidth(1100);
+    QTRY_COMPARE(window->width(), 1100);
+    QTest::keyClick(window, Qt::Key_C);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
+    QVERIFY(tabs->isVisible());
+    QVERIFY(!clear->isVisible());
+}
+
 void MapViewTest::storesCustomPoiFilters()
 {
     const QTemporaryDir directory;
@@ -2410,6 +2477,15 @@ void MapViewTest::reopensSearchHistoryWithTouch()
         QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryTab")));
         waitForLayers(window);
     };
+    const auto selectHistory = [window, &tap] {
+        auto *clear = sceneItem(window->contentItem(), QStringLiteral("clearPlaceQuery"));
+        QVERIFY(clear);
+        if (clear->isVisible())
+            tap(QStringLiteral("clearPlaceQuery"));
+        auto *tab = sceneItem(window->contentItem(), QStringLiteral("searchHistoryTab"));
+        QTRY_VERIFY(tab && tab->isVisible());
+        tap(QStringLiteral("searchHistoryTab"));
+    };
     openSearch();
     auto *searchPage = window->findChild<QObject *>(QStringLiteral("searchPage"));
     QVERIFY(searchPage);
@@ -2419,7 +2495,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QVERIFY(QMetaObject::invokeMethod(searchPage, "historyCategoryName", Q_RETURN_ARG(QVariant, resolvedCategory),
                                       Q_ARG(QVariant, resolvedAddress)));
     QCOMPARE(resolvedCategory.toString(), QStringLiteral("Address"));
-    tap(QStringLiteral("searchHistoryTab"));
+    selectHistory();
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
     auto *historyList = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
     tap(QStringLiteral("searchHistoryFilter"));
@@ -2515,7 +2591,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QVERIFY(navigation.clear());
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     QVERIFY(navigation.record(QStringLiteral("NavigationOnly"), {}, {13, 51}));
-    tap(QStringLiteral("searchHistoryTab"));
+    selectHistory();
     map->search()->setQuery(QStringLiteral("Z"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
     map->search()->setCategory(QStringLiteral("sustenance"));
@@ -2595,7 +2671,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     }
     waitForLayers(window);
     openSearch();
-    tap(QStringLiteral("searchHistoryTab"));
+    selectHistory();
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryEntry")));
     tap(QStringLiteral("searchHistoryEntry"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("poiOpeningHours"))
@@ -2611,7 +2687,8 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     waitForLayers(window);
 
     openSearch();
-    tap(QStringLiteral("searchHistoryTab"));
+    QCOMPARE(map->search()->query(), QStringLiteral("56.95, 24.1"));
+    selectHistory();
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryEntry")));
     saveScreenshot(window, QStringLiteral("phone-search-history.png"));
     tap(QStringLiteral("searchHistoryEntry"));
@@ -2637,7 +2714,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     waitForLayers(window);
 
     openSearch();
-    tap(QStringLiteral("searchHistoryTab"));
+    selectHistory();
     QVERIFY(history.record(QStringLiteral("A second place"), {}, {24.2, 56.9}));
     QCOMPARE(history.rowCount(), 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);

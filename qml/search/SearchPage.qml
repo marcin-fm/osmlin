@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
     objectName: "searchPage"
 
     required property MapSearch search
+    required property bool compactLayout
     property ApplicationProfiles profiles
     property SearchHistory history
     property SearchHistory navigationHistory
@@ -641,6 +642,23 @@ title: qsTr("Search offline maps")
                 Accessible.name: qsTr("Searching")
             }
 
+            QQC.ToolButton {
+                objectName: "clearPlaceQuery"
+                visible: page.compactLayout && page.search.query.length > 0
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 2
+                Layout.minimumHeight: query.height
+                text: qsTr("Clear search query")
+                Accessible.name: text
+                display: QQC.AbstractButton.IconOnly
+                icon.source: Qt.resolvedUrl(Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                                            ? "drawer-close-dark.svg" : "drawer-close-light.svg")
+                icon.color: Kirigami.Theme.textColor
+                onClicked: {
+                    query.forceActiveFocus()
+                    page.search.query = ""
+                }
+            }
+
             QQC.Button {
                 objectName: "advancedCoordinateSearch"
                 visible: coordinateSearch.active && tabs.currentIndex === 0 && !page.search.favoriteScope.length
@@ -652,6 +670,8 @@ title: qsTr("Search offline maps")
 
         QQC.TabBar {
             id: tabs
+            objectName: "searchTabs"
+            visible: !page.compactLayout || !page.search.query.trim().length
 
             Component.onCompleted: {
                 if (page.search.category.length)

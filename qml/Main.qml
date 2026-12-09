@@ -3082,6 +3082,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
         SearchPage {
             search: map.search
+            compactLayout: !root.globalDrawer.isMenu
             profiles: root.profiles
             history: root.searchHistory
             navigationHistory: root.navigationHistory
@@ -4991,6 +4992,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             title: selectingStop ? qsTr("Add stop")
                 : selectingStart ? qsTr("Change start") : qsTr("Change destination")
             search: map.search
+            compactLayout: !root.globalDrawer.isMenu
             profiles: root.profiles
             history: root.searchHistory
             navigationHistory: root.navigationHistory
