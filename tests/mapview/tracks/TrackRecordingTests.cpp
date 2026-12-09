@@ -1129,6 +1129,40 @@ void MapViewTest::recoversUnfinishedTrack()
     const QPointF first(24.159547, 56.92607);
     const QPointF second(24.1612, 56.92632);
     {
+        const auto interruptedDb = directory.filePath(QStringLiteral("interrupted.sqlite"));
+        Tracks tracks(directory.filePath(QStringLiteral("interrupted-tracks")));
+        {
+            auto *source = new TestPositionSource;
+            MapLocation location(source);
+            TrackRecorder recorder(tracks, location, interruptedDb);
+            QVERIFY(recorder.setOptions(0, 0, 0, 0));
+            recorder.start();
+            QCOMPARE(source->starts, 1);
+            source->report(first, 1);
+            source->report(second, 2);
+            QCOMPARE(recorder.pointCount(), 2);
+            emit source->errorOccurred(QGeoPositionInfoSource::UpdateTimeoutError);
+            QCOMPARE(recorder.state(), TrackRecorder::Recording);
+            emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
+            QCOMPARE(recorder.state(), TrackRecorder::Paused);
+            source->report(first, 3);
+            QCOMPARE(recorder.pointCount(), 2);
+            recorder.start();
+            QCOMPARE(recorder.state(), TrackRecorder::Recording);
+            QCOMPARE(source->starts, 2);
+            QVERIFY(recorder.segmentPending());
+            source->report(first, 4);
+            source->report(second, 5);
+            QCOMPARE(recorder.pointCount(), 4);
+            QCOMPARE(recorder.visibleSegments().size(), 2);
+        }
+        MapLocation location(new TestPositionSource);
+        TrackRecorder restored(tracks, location, interruptedDb);
+        QCOMPARE(restored.state(), TrackRecorder::Paused);
+        QCOMPARE(restored.pointCount(), 4);
+        QCOMPARE(restored.visibleSegments().size(), 2);
+    }
+    {
         Tracks tracks(path);
         auto *source = new TestPositionSource;
         MapLocation location(source);
