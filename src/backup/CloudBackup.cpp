@@ -3,6 +3,7 @@
 #include "CloudGpx.h"
 #include "PlaceBackup.h"
 
+#include <QGuiApplication>
 #include <QHttpMultiPart>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -90,14 +91,7 @@ QByteArray syncHash(const PlaceBackup::CloudItem &item)
     return QCryptographicHash::hash(data + '\0' + item.info, QCryptographicHash::Sha256).toHex();
 }
 
-QString stringField(const QJsonValue &value)
-{
-    if (value.isDouble())
-        return QString::number(value.toInteger());
-    return value.toString();
-}
-
-qint64 inventoryInteger(const QJsonValue &value, bool &valid)
+qint64 integerField(const QJsonValue &value, bool &valid)
 {
     if (!value.isDouble())
         return value.toString().toLongLong(&valid);
@@ -109,14 +103,24 @@ qint64 inventoryInteger(const QJsonValue &value, bool &valid)
     return number;
 }
 
+QString stringField(const QJsonValue &value)
+{
+    if (!value.isDouble())
+        return value.toString();
+
+    bool valid = false;
+    const auto number = integerField(value, valid);
+    return valid ? QString::number(number) : QString();
+}
+
 QVariantMap inventoryEntry(const QJsonObject &file)
 {
     const auto type = file.value(QStringLiteral("type")).toString();
     const auto name = file.value(QStringLiteral("name")).toString();
     bool validSize = false;
     bool validTime = false;
-    const auto size = inventoryInteger(file.value(QStringLiteral("filesize")), validSize);
-    const auto updated = inventoryInteger(file.value(QStringLiteral("updatetimems")), validTime);
+    const auto size = integerField(file.value(QStringLiteral("filesize")), validSize);
+    const auto updated = integerField(file.value(QStringLiteral("updatetimems")), validTime);
     if (type.isEmpty() || name.isEmpty() || !validSize || !validTime || updated <= 0)
         return {};
     QVariantMap entry = {{"type", type}, {"name", name}, {"size", size}, {"updated", updated}, {"deleted", size < 0},
@@ -158,6 +162,15 @@ CloudBackup::CloudBackup(QSettings &settings, QUrl endpoint)
     }
     m_syncTimer.setSingleShot(true);
     connect(&m_syncTimer, &QTimer::timeout, this, &CloudBackup::syncNow);
+    m_resumeTimer.setSingleShot(true);
+    connect(&m_resumeTimer, &QTimer::timeout, this, &CloudBackup::scheduleSyncOnResume);
+    if (auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        connect(app, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            if (state == Qt::ApplicationActive && m_state == SignedIn && autoSync()
+                && !m_resumeTimer.isActive())
+                m_resumeTimer.start(20000);
+        });
+    }
 }
 
 QString CloudBackup::syncKey() const
@@ -204,6 +217,7 @@ void CloudBackup::setAutoSync(bool enabled)
         scheduleSync(20000);
     else {
         m_syncTimer.stop();
+        m_resumeTimer.stop();
         m_retryReviewedUpload = false;
         m_uploadReview = {};
     }
@@ -239,6 +253,15 @@ void CloudBackup::scheduleSync(int delay)
     if (m_state == SignedIn && autoSync()
         && (!m_syncTimer.isActive() || m_syncTimer.remainingTime() > delay))
         m_syncTimer.start(delay);
+}
+
+void CloudBackup::scheduleSyncOnResume()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 last = m_settings.value(syncKey() + "/lastAttempt", 0).toLongLong();
+    // Clamp before subtraction: malformed or future timestamps must not overflow.
+    const qint64 elapsed = last <= 0 ? 60000 : last >= now ? 0 : qMin<qint64>(60000, now - last);
+    scheduleSync(int(60000 - elapsed));
 }
 
 void CloudBackup::syncNow()
@@ -481,6 +504,7 @@ void CloudBackup::listFiles(Operation operation)
 void CloudBackup::signOut()
 {
     m_syncTimer.stop();
+    m_resumeTimer.stop();
     m_syncing = false;
     m_syncItems.clear();
     m_conflict.clear();
@@ -885,11 +909,13 @@ void CloudBackup::send(Operation operation, const QString &path, const Form &fie
 
 void CloudBackup::complete(Operation operation, int status, const QJsonObject &body)
 {
-    const auto error = body.value(QStringLiteral("error")).toObject();
+    const auto errorValue = body.value(QStringLiteral("error"));
+    const auto error = errorValue.toObject();
+    const bool hasError = !errorValue.isUndefined() && !errorValue.isNull();
     const auto code = stringField(error.value(QStringLiteral("errorCode"))).toInt();
     if (operation == ConflictCloudList) {
         const auto local = m_backup ? m_backup->prepareCloudItem(m_conflict.value("type").toString(), m_conflict.value("key").toString()) : PlaceBackup::CloudItem{};
-        if (status != 200 || !error.isEmpty() || !readFiles(body) || local.data.isEmpty()
+        if (status != 200 || hasError || !readFiles(body) || local.data.isEmpty()
             || syncHash(local) != m_conflict.value("hash").toByteArray()
             || currentVersion(local.type, local.name) != m_conflict.value("remote").toLongLong()
             || currentVersion(local.type, local.name + ".info") != m_conflict.value("info").toLongLong()
@@ -904,7 +930,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         return;
     }
     if (operation == SyncList || operation == SyncAfterUpload) {
-        if (status != 200 || !error.isEmpty() || !readFiles(body)) {
+        if (status != 200 || hasError || !readFiles(body)) {
             stopSync(tr("Could not refresh the cloud file list; sync will retry."));
             return;
         }
@@ -964,7 +990,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         return;
     }
     if (operation == ListAfterChange || operation == ListAfterDeletion) {
-        if (status != 200 || !error.isEmpty() || !readFiles(body)) {
+        if (status != 200 || hasError || !readFiles(body)) {
             if (operation == ListAfterDeletion) {
                 m_files.clear();
                 m_lastBackupTime = 0;
@@ -979,11 +1005,11 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
     }
     if (operation == TrashInfo) {
         m_trashInfoName.clear();
-        if (status >= 200 && status < 300 && error.isEmpty()
+        if (status >= 200 && status < 300 && !hasError
             && body.value(QStringLiteral("status")).toString() == u"ok") {
             m_result = tr("Moved the cloud file and its appearance settings to trash.");
         } else {
-            setServiceError(code, status);
+            setServiceError(code, status, error.value(QStringLiteral("message")).toString());
             m_error = tr("The cloud file was moved to trash, but its appearance settings were not. %1").arg(m_error);
         }
         listFiles(ListAfterDeletion);
@@ -995,7 +1021,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
     }
 
     bool success = false;
-    if (status >= 200 && status < 300 && error.isEmpty()) {
+    if (status >= 200 && status < 300 && !hasError) {
         switch (operation) {
         case Probe:
         case VerifyCode:
@@ -1055,7 +1081,8 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
         // service outages even when the response has no structured error.
         const bool registrationUnavailable = (operation == Probe || operation == VerifyCode)
             && (status == 404 || (status >= 500 && status < 600));
-        setServiceError(registrationUnavailable ? 6 : code, status);
+        setServiceError(registrationUnavailable ? 6 : code, status,
+                        error.value(QStringLiteral("message")).toString());
         if (operation == ListFiles)
             scheduleSync(60 * 60 * 1000);
         if ((operation == DeleteVersion || operation == RestoreTrash || operation == TrashFile)
@@ -1071,10 +1098,11 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
 void CloudBackup::completeUpload(Operation operation, int code, int status, const QJsonObject &body)
 {
     const auto uploadStatus = body.value(QStringLiteral("status")).toString();
+    const auto error = body.value(QStringLiteral("error"));
     if (status != 200 || uploadStatus != u"ok"
-        || !body.value(QStringLiteral("error")).toObject().isEmpty()) {
+        || (!error.isUndefined() && !error.isNull())) {
         m_uploading = {};
-        setServiceError(code, status);
+        setServiceError(code, status, error.toObject().value(QStringLiteral("message")).toString());
         if (m_syncing) {
             stopSync(tr("Cloud sync upload failed. %1").arg(m_error));
             return;
@@ -1097,13 +1125,25 @@ void CloudBackup::completeUpload(Operation operation, int code, int status, cons
         stopSync(tr("Automatic backup was stopped. Review the cloud item before retrying."));
         return;
     }
-    if (m_syncing) {
-        bool ok = false;
-        const auto version = stringField(body.value(QStringLiteral("updatetime"))).toLongLong(&ok);
-        if (!ok || version <= 0) {
+    if (m_syncing && !syncCategoryEnabled(m_syncType)) {
+        stopSync(tr("Automatic backup for this category was stopped. Review the cloud item before retrying."));
+        return;
+    }
+    bool ok = false;
+    const auto version = integerField(body.value(QStringLiteral("updatetime")), ok);
+    if (!ok || version <= 0) {
+        if (m_syncing) {
             stopSync(tr("The cloud did not confirm the uploaded version; sync needs review."));
-            return;
+        } else {
+            m_uploading = {};
+            m_error = operation == UploadInfo
+                ? tr("The GPX file was uploaded, but the appearance upload could not be confirmed. Review cloud versions before retrying.")
+                : tr("The cloud upload could not be confirmed and may have succeeded. Review cloud versions before retrying.");
+            listFiles(ListAfterChange);
         }
+        return;
+    }
+    if (m_syncing) {
         if (operation == UploadFile)
             m_syncUploadedVersion = version;
         else
@@ -1246,21 +1286,28 @@ bool CloudBackup::readFiles(const QJsonObject &body)
     return true;
 }
 
-void CloudBackup::setServiceError(int code, int status)
+void CloudBackup::setServiceError(int code, int status, const QString &detail)
 {
     switch (code) {
     case 4: m_error = tr("This account needs an OsmAnd Cloud subscription."); break;
     case 6: m_error = tr("OsmAnd Cloud is temporarily unavailable. Please try again later."); break;
     case 101: m_error = tr("OsmAnd Cloud did not accept this email address."); break;
-    case 102:
-    case 110: m_error = tr("This account needs a valid OsmAnd Cloud subscription."); break;
+    case 102: m_error = tr("This account needs a valid OsmAnd Cloud subscription."); break;
     case 103: m_error = tr("This email is not registered. Create an account to continue."); break;
-    case 104:
-    case 105: m_error = tr("The code or session has expired or is invalid."); break;
+    case 104: m_error = tr("The code or session has expired or is invalid."); break;
+    case 105: m_error = tr("OsmAnd Cloud rejected the device ID or token."); break;
     case 106: m_error = tr("This cloud file is no longer available. Refresh the file list."); break;
     case 107: m_error = tr("OsmAnd Cloud only accepts gzip-compressed uploads."); break;
-    case 108: m_error = tr("The OsmAnd Cloud storage limit has been reached."); break;
+    case 108: {
+        static const QRegularExpression quota(QStringLiteral(
+            R"(^Maximum size of OsmAnd Cloud exceeded ([0-9]{1,6}(?:\.[0-9]{1,3})? ?(?:B|KB|MB|GB|TB|KiB|MiB|GiB|TiB))\.)"));
+        const auto match = quota.match(detail);
+        m_error = match.hasMatch() ? tr("The OsmAnd Cloud storage limit of %1 has been reached.").arg(match.captured(1))
+                                  : tr("The OsmAnd Cloud storage limit has been reached.");
+        break;
+    }
     case 109: m_error = tr("This subscription is already linked to another account."); break;
+    case 110: m_error = tr("The OsmAnd Cloud subscription has expired or is not available. Check your subscription."); break;
     case 111: m_error = tr("This email is already registered. Sign in to continue."); break;
     default:
         m_error = status == 0 || status >= 500 ? tr("Could not reach OsmAnd Cloud.")

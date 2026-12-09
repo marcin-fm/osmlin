@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #define ZLIB_CONST
 #include <zlib.h>
 
@@ -104,8 +105,17 @@ std::optional<CloudGpx::Appearance> CloudGpx::decodeAppearance(const QString &na
     if (item.value(QStringLiteral("type")).toString() != u"GPX"
         || (file != name && file != QStringLiteral("tracks/") + name))
         return std::nullopt;
-    return Appearance{item.value(QStringLiteral("color")).toString(),
-                      item.value(QStringLiteral("width")).toVariant().toString()};
+    Appearance appearance{item.value(QStringLiteral("color")).toString(),
+                          item.value(QStringLiteral("width")).toVariant().toString(), std::nullopt};
+    const auto splitType = item.value(QStringLiteral("split_type"));
+    if (!splitType.isUndefined() || item.contains(QStringLiteral("split_interval"))) {
+        const auto interval = item.value(QStringLiteral("split_interval"));
+        bool converted = false;
+        const auto secondsOrMeters = interval.isDouble() ? interval.toDouble() : interval.toString().toDouble(&converted);
+        appearance.split = Appearance::Split{splitType.toString(),
+            interval.isDouble() || converted ? secondsOrMeters : std::numeric_limits<double>::quiet_NaN()};
+    }
+    return appearance;
 }
 
 QString CloudGpx::restore(const QString &type, const QString &name, const QByteArray &gzip,
@@ -126,6 +136,6 @@ QString CloudGpx::restore(const QString &type, const QString &name, const QByteA
     const auto separator = name.lastIndexOf(u'/');
     const auto folder = separator < 0 ? QString() : name.left(separator);
     return backup.importCloudGpx(path, type == u"FAVOURITES", folder,
-                                 appearance.color, appearance.width, appearanceSaved, sourceTime, timeSaved)
+                                  appearance, appearanceSaved, sourceTime, timeSaved)
         ? QString() : backup.error();
 }

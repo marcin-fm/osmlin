@@ -179,6 +179,7 @@ private slots:
     void draftsOsmPoiWithTouch();
     void signsInToCloudAndListsVersions();
     void retriesCloudSyncAfterInitialListFailure();
+    void schedulesCloudSyncOnResume();
     void reportsCloudPreferenceWriteFailuresWithTouch();
     void preservesEarlierCloudTimerAndRecoversListFailure();
     void rejectsAmbiguousCloudVersionInventory();
@@ -189,12 +190,14 @@ private slots:
     void resendsCloudSignupCodeAsLogin();
     void resendsExpiredCloudCodeWithTouch();
     void opensCloudInventoryWithTouch();
+    void showsCloudStorageTotalsWithTouch();
     void confirmsCloudSignOutWithTouch();
     void reviewsCloudConflictWithTouch();
     void reviewsCloudFavoriteChoiceWithTouch();
     void resolvesPersonalCloudConflict();
     void persistsCloudConflictPauseBeforeRestore_data();
     void persistsCloudConflictPauseBeforeRestore();
+    void cloudConflictPauseProcessRestart();
     void retainsUnsupportedCloudGpxConflict();
     void mergesCloudHistoryConflict();
     void mergesCloudNavigationHistoryConflict();
@@ -205,6 +208,7 @@ private slots:
     void clearsCloudRetryConsentOnSignOut();
     void retriesPendingCloudUploadMatchingBaseline();
     void retainsCloudUploadJournalAfterTruncatedReply();
+    void retainsCloudUploadJournalAfterMalformedError();
     void retainsCloudUploadJournalAfterSettingsFailure();
     void retriesOnlyReviewedCloudUpload();
     void restoresCloudGpxVersions();
@@ -213,6 +217,8 @@ private slots:
     void restoresCloudGpxAppearance();
     void uploadsCloudGpxAndFavoriteGroup();
     void warnsManualCloudUploadMayHaveSucceeded();
+    void stopsCloudSidecarWhenCategoryDisabled();
+    void reviewsUnconfirmedManualCloudVersion();
     void schedulesCloudSyncSoonAfterLocalChange();
     void cloudSyncProcessRestart();
     void cloudSearchHistory();

@@ -3174,7 +3174,8 @@ bool Tracks::importGpx(const QUrl &file, const QString &destination)
     return importGpxWithSourceTime(file, destination, 0, ignored);
 }
 
-bool Tracks::importGpxWithSourceTime(const QUrl &file, const QString &destination, qint64 sourceTime, bool &timeSaved)
+bool Tracks::importGpxWithSourceTime(const QUrl &file, const QString &destination, qint64 sourceTime, bool &timeSaved,
+                                    QString *importedFile)
 {
     const auto source = file.toLocalFile();
     const auto suffix = QFileInfo(source).suffix().toLower();
@@ -3223,6 +3224,8 @@ bool Tracks::importGpxWithSourceTime(const QUrl &file, const QString &destinatio
     track.name = QFileInfo(track.file).completeBaseName();
     track.modified = QFileInfo(folder.filePath(track.file)).lastModified().toMSecsSinceEpoch();
     track.file = childPath(destination, track.file);
+    if (importedFile)
+        *importedFile = track.file;
     addTrack(std::move(track));
     return true;
 }

@@ -268,7 +268,11 @@ bool PlaceBackup::importCloudHistory(const QByteArray &data, bool navigation)
     auto *history = navigation ? m_navigationHistory : m_searchHistory;
     if (!history || !history->available())
         return finish(navigation ? tr("Navigation history is not available.") : tr("Search history is not available."));
-    if (!json.isObject() || !json.object().value(QStringLiteral("items")).isArray())
+    if (!json.isObject())
+        return finish(tr("The backup contains invalid history."));
+    if (!json.object().contains(QStringLiteral("items")))
+        return finish({});
+    if (!json.object().value(QStringLiteral("items")).isArray())
         return finish(tr("The backup contains invalid history."));
     const auto entries = json.object().value(QStringLiteral("items")).toArray();
     if (!history->importBackup(entries, true) || !history->importBackup(entries))
@@ -367,12 +371,17 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
         if (CloudGpx::validPath(item.name) && !m_tracks.exportBackupGpx(key, QUrl::fromLocalFile(path)))
             exportError = m_tracks.error();
         const auto appearance = m_tracks.appearance(row);
-        if (!appearance.isEmpty()) {
+        const auto split = m_tracks.splitOptions(row);
+        if (!appearance.isEmpty() || !split.isEmpty()) {
             QJsonObject metadata{{"type", QStringLiteral("GPX")}, {"file", u'/' + tracksPrefix + key},
                                  {"subtype", QStringLiteral("gpx")}};
             for (const auto &field : {QStringLiteral("color"), QStringLiteral("width")}) {
                 if (appearance.contains(field))
                     metadata.insert(field, appearance.value(field).toString());
+            }
+            if (!split.isEmpty()) {
+                metadata.insert(QStringLiteral("split_type"), split.value(QStringLiteral("type")).toString());
+                metadata.insert(QStringLiteral("split_interval"), split.value(QStringLiteral("interval")).toDouble());
             }
             if (metadata.size() > 3)
                 item.info = QJsonDocument(metadata).toJson(QJsonDocument::Compact);
@@ -649,18 +658,18 @@ bool PlaceBackup::writeArchive(const QStringList &files, bool favorites, bool in
     return finish({}, tr("Backup saved."));
 }
 
-bool PlaceBackup::applyTrackAppearance(const QString &color, const QString &width)
+bool PlaceBackup::applyTrackAppearance(int row, const QString &color, const QString &width)
 {
     const auto parsedColor = QColor::fromString(color);
     const bool supportedWidth = !width.isEmpty() && Tracks::isValidWidth(width);
     if (!parsedColor.isValid() && !supportedWidth)
         return true;
-    return m_tracks.setAppearance(m_tracks.rowCount() - 1,
+    return m_tracks.setAppearance(row,
         parsedColor.isValid() ? parsedColor.name(QColor::HexArgb) : QString(), supportedWidth ? width : QString());
 }
 
 bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QString &folder,
-                                const QString &color, const QString &width, bool &appearanceSaved,
+                                const CloudGpx::Appearance &appearance, bool &appearanceSaved,
                                 qint64 sourceTime, bool &timeSaved)
 {
     if (favorites) {
@@ -673,14 +682,21 @@ bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QStr
         if (!Tracks::canImportGpx(path))
             return finish(tr("The cloud file contains no valid track geometry or waypoints."));
         QStringList created;
+        QString importedFile;
         if (!m_tracks.ensureFolder(folder, created)
-            || !m_tracks.importGpxWithSourceTime(QUrl::fromLocalFile(path), folder, sourceTime, timeSaved)) {
+            || !m_tracks.importGpxWithSourceTime(QUrl::fromLocalFile(path), folder, sourceTime, timeSaved, &importedFile)) {
             const auto error = m_tracks.error();
             for (auto it = created.crbegin(); it != created.crend(); ++it)
                 m_tracks.removeEmptyFolder(*it);
             return finish(error);
         }
-        appearanceSaved = applyTrackAppearance(color, width);
+        const auto row = m_tracks.rowForFile(importedFile);
+        appearanceSaved = applyTrackAppearance(row, appearance.color, appearance.width);
+        if (appearance.split) {
+            const auto &split = *appearance.split;
+            const bool splitSaved = m_tracks.setSplitOptions(row, split.type, split.interval);
+            appearanceSaved = appearanceSaved && splitSaved;
+        }
     }
     return finish({}, tr("Restored a local copy from OsmAnd Cloud."));
 }
@@ -1082,7 +1098,7 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             const auto error = m_tracks.error();
             return finish(rollback() ? error : tr("Import stopped. Some tracks could not be rolled back."));
         }
-        if (!applyTrackAppearance(entry.color, entry.width)) {
+        if (!applyTrackAppearance(m_tracks.rowCount() - 1, entry.color, entry.width)) {
             const auto error = m_tracks.error();
             return finish(rollback() ? error : tr("Import stopped. Some tracks could not be rolled back."));
         }

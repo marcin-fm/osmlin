@@ -12,8 +12,14 @@ constexpr qsizetype downloadLimit = 64 * 1024 * 1024;
 constexpr qsizetype appearanceLimit = 64 * 1024;
 
 struct Appearance {
+    struct Split {
+        QString type;
+        double interval;
+    };
+
     QString color;
     QString width;
+    std::optional<Split> split;
 };
 
 bool validPath(const QString &name);

@@ -13,6 +13,10 @@ class SearchHistory;
 class RoutePlanner;
 class Tracks;
 
+namespace CloudGpx {
+struct Appearance;
+}
+
 class PlaceBackup : public QObject
 {
     Q_OBJECT
@@ -55,7 +59,7 @@ public:
     Q_PROPERTY(bool supportsSearchHistory READ supportsSearchHistory CONSTANT FINAL)
     bool supportsSearchHistory() const { return m_searchHistory != nullptr; }
     bool importCloudGpx(const QString &path, bool favorites, const QString &folder,
-                        const QString &color, const QString &width, bool &appearanceSaved,
+                        const CloudGpx::Appearance &appearance, bool &appearanceSaved,
                         qint64 sourceTime, bool &timeSaved);
     QVariantList cloudItems() const;
     CloudItem prepareCloudItem(const QString &type, const QString &key);
@@ -76,7 +80,7 @@ signals:
     void routePlannerChanged();
 
 private:
-    bool applyTrackAppearance(const QString &color, const QString &width);
+    bool applyTrackAppearance(int row, const QString &color, const QString &width);
     bool writeArchive(const QStringList &files, bool favorites, bool smartFolders, bool profile, bool searchHistory, bool styles, bool maps, bool avoidedRoads, bool navigationHistory,
                       const QUrl &destination);
     bool finish(const QString &error, const QString &result = {});

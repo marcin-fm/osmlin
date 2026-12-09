@@ -15,6 +15,7 @@
 #include <QAccessible>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -30,6 +31,7 @@
 #include <QtTest>
 
 #include <functional>
+#include <limits>
 #include <zlib.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -406,6 +408,72 @@ void MapViewTest::rejectsFractionalCloudInventoryNumbers()
     QCOMPARE(cloud.lastBackupTime(), 1235LL);
 }
 
+void MapViewTest::schedulesCloudSyncOnResume()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    const auto active = [] {
+        return QMetaObject::invokeMethod(qGuiApp, "applicationStateChanged", Qt::DirectConnection,
+                                        Q_ARG(Qt::ApplicationState, Qt::ApplicationActive));
+    };
+    QVERIFY(active());
+    QVERIFY(!cloud.m_resumeTimer.isActive());
+    cloud.begin(QStringLiteral("test@example.org"), true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    QVERIFY(active());
+    QVERIFY(!cloud.m_resumeTimer.isActive());
+    cloud.setAutoSync(true);
+    cloud.m_syncTimer.start(3600000);
+    QVERIFY(active());
+    QVERIFY(cloud.m_resumeTimer.remainingTime() > 19000);
+    QVERIFY(cloud.m_resumeTimer.remainingTime() <= 21000);
+    QVERIFY(active());
+    QVERIFY(cloud.m_resumeTimer.remainingTime() <= 21000);
+    // Simulate an attempt after activation, just before the callback.
+    settings.setValue(cloud.syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch());
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_resumeTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(cloud.m_syncTimer.remainingTime() > 55000);
+    QVERIFY(cloud.m_syncTimer.remainingTime() <= 61000);
+    settings.setValue(cloud.syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch() - 120000);
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_resumeTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(cloud.m_syncTimer.remainingTime() <= 1000);
+    cloud.m_syncTimer.start(3600000);
+    settings.setValue(cloud.syncKey() + "/lastAttempt", QDateTime::currentMSecsSinceEpoch());
+    cloud.m_resumeTimer.start(1);
+    QTRY_VERIFY(!cloud.m_resumeTimer.isActive());
+    QVERIFY(cloud.m_syncTimer.remainingTime() > 55000);
+    QVERIFY(cloud.m_syncTimer.remainingTime() <= 61000);
+    cloud.m_syncTimer.start(5000);
+    settings.setValue(cloud.syncKey() + "/lastAttempt", std::numeric_limits<qint64>::max());
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_resumeTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(cloud.m_syncTimer.remainingTime() <= 5250);
+    cloud.m_syncTimer.start(3600000);
+    QVERIFY(QMetaObject::invokeMethod(&cloud.m_resumeTimer, "timeout", Qt::DirectConnection));
+    QVERIFY(cloud.m_syncTimer.remainingTime() > 55000);
+    QVERIFY(cloud.m_syncTimer.remainingTime() <= 61000);
+    cloud.setAutoSync(false);
+    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(active());
+    QVERIFY(!cloud.m_resumeTimer.isActive());
+    cloud.setAutoSync(true);
+    QVERIFY(active());
+    cloud.signOut();
+    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(active());
+    QVERIFY(!cloud.m_resumeTimer.isActive());
+    QCOMPARE(server.requests.size(), 2);
+}
+
 void MapViewTest::retriesCloudSyncAfterInitialListFailure()
 {
     const QTemporaryDir directory;
@@ -589,10 +657,12 @@ void MapViewTest::signsInToCloudAndListsVersions()
         {"400 Bad Request", R"({"error":{"errorCode":104,"message":"Needs verification"}})"},
         {"200 OK", R"({"status":"ok"})"},
         {"400 Bad Request", R"({"error":{"errorCode":105,"message":"Invalid token"}})"},
+        {"200 OK", R"({"id":33.5,"accesstoken":"test+token/?&"})"},
         {"200 OK", R"({"id":33,"accesstoken":"test+token/?&"})"},
         {"200 OK", cloudInventory},
         {"200 OK", R"({"allFiles":[{"name":"incomplete.gpx"}]})"},
         {"400 Bad Request", R"({"error":{"errorCode":106,"message":"File not available"}})"},
+        {"400 Bad Request", R"({"error":{"errorCode":105}})"},
         {"200 OK", R"({"status":"ok"})"},
         {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trips/River.gpx","filesize":-1,"updatetimems":1785339600010}]})"},
         {"400 Bad Request", R"({"error":{"errorCode":103,"message":"Not registered"}})"},
@@ -616,17 +686,23 @@ void MapViewTest::signsInToCloudAndListsVersions()
     cloud.verify(QStringLiteral("wrong"));
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(cloud.state(), CloudBackup::CodeRequired);
+    QCOMPARE(cloud.error(), QStringLiteral("OsmAnd Cloud rejected the device ID or token."));
+    cloud.verify(QStringLiteral("123456"));
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(cloud.state(), CloudBackup::CodeRequired);
     QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(server.requests.size(), 4);
     cloud.verify(QStringLiteral("123456"));
     QTRY_COMPARE(cloud.state(), CloudBackup::SignedIn);
     QTRY_COMPARE(cloud.files().size(), 3);
     QCOMPARE(server.requests.at(3).fields.queryItemValue("token"), QStringLiteral("123456"));
-    QCOMPARE(server.requests.at(4).method, QByteArray("GET"));
-    QCOMPARE(server.requests.at(4).path, QStringLiteral("/userdata/list-files"));
-    QCOMPARE(server.requests.at(4).fields.queryItemValue("deviceid"), QStringLiteral("33"));
-    QCOMPARE(server.requests.at(4).fields.queryItemValue("accessToken", QUrl::FullyDecoded),
+    QCOMPARE(server.requests.at(4).fields.queryItemValue("token"), QStringLiteral("123456"));
+    QCOMPARE(server.requests.at(5).method, QByteArray("GET"));
+    QCOMPARE(server.requests.at(5).path, QStringLiteral("/userdata/list-files"));
+    QCOMPARE(server.requests.at(5).fields.queryItemValue("deviceid"), QStringLiteral("33"));
+    QCOMPARE(server.requests.at(5).fields.queryItemValue("accessToken", QUrl::FullyDecoded),
              QStringLiteral("test+token/?&"));
-    QCOMPARE(server.requests.at(4).fields.queryItemValue("allVersions"), QStringLiteral("true"));
+    QCOMPARE(server.requests.at(5).fields.queryItemValue("allVersions"), QStringLiteral("true"));
     QVERIFY(cloud.files().at(1).toMap().value("deleted").toBool());
     QVERIFY(cloud.files().at(2).toMap().value("metadata").toBool());
     QCOMPARE(cloud.files().at(0).toMap().value("compressedSize").toLongLong(), 123LL);
@@ -648,17 +724,22 @@ void MapViewTest::signsInToCloudAndListsVersions()
     auto unknown = files.first().toMap();
     unknown.insert(QStringLiteral("updated"), 1785339600001LL);
     cloud.deleteVersion(unknown);
-    QCOMPARE(server.requests.size(), 6);
+    QCOMPARE(server.requests.size(), 7);
     cloud.deleteVersion(files.first().toMap());
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(!cloud.error().isEmpty());
     QCOMPARE(cloud.files(), files);
     cloud.deleteVersion(files.first().toMap());
     QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(cloud.error(), QStringLiteral("OsmAnd Cloud rejected the device ID or token."));
+    QCOMPARE(cloud.state(), CloudBackup::SignedIn);
+    QCOMPARE(cloud.files(), files);
+    cloud.deleteVersion(files.first().toMap());
+    QTRY_VERIFY(!cloud.busy());
     QVERIFY(cloud.error().isEmpty());
     QVERIFY(!cloud.result().isEmpty());
     QCOMPARE(cloud.files(), QVariantList{files.at(1)});
-    const auto request = server.requests.at(7);
+    const auto request = server.requests.at(9);
     QCOMPARE(request.method, QByteArray("POST"));
     QCOMPARE(request.path, QStringLiteral("/userdata/delete-file-version"));
     QCOMPARE(request.fields.queryItemValue("type"), QStringLiteral("GPX"));
@@ -688,6 +769,7 @@ void MapViewTest::signsInToCloudAndListsVersions()
           {"type":"GPX","name":"Trip.gpx.info","filesize":2,"updatetimems":21}]})"},
         {"400 Bad Request", R"({"error":{"errorCode":108}})"},
         {"400 Bad Request", R"({"error":{"errorCode":109}})"},
+        {"400 Bad Request", R"({"error":{"errorCode":110}})"},
         {"200 OK", R"({"status":"ok"})"},
         {"200 OK", R"({"status":"ok"})"},
         {"200 OK", R"({"allFiles":[
@@ -709,14 +791,19 @@ void MapViewTest::signsInToCloudAndListsVersions()
     trash.moveToTrash(current);
     QTRY_VERIFY(!trash.busy());
     QVERIFY(trash.error().contains(QStringLiteral("another account")));
+    const auto filesBeforeExpiry = trash.files();
+    trash.moveToTrash(current);
+    QTRY_VERIFY(!trash.busy());
+    QVERIFY(trash.error().contains(QStringLiteral("subscription has expired")));
+    QCOMPARE(trash.files(), filesBeforeExpiry);
     trash.moveToTrash(current);
     QTRY_COMPARE(trash.files().size(), 2);
     QVERIFY(!trash.canMoveToTrash(current));
-    QCOMPARE(trashServer.requests.at(4).path, QStringLiteral("/userdata/delete-file"));
-    QCOMPARE(trashServer.requests.at(4).fields.queryItemValue("name"), QStringLiteral("Trip.gpx"));
-    QVERIFY(!trashServer.requests.at(4).fields.hasQueryItem("updatetime"));
     QCOMPARE(trashServer.requests.at(5).path, QStringLiteral("/userdata/delete-file"));
-    QCOMPARE(trashServer.requests.at(5).fields.queryItemValue("name"), QStringLiteral("Trip.gpx.info"));
+    QCOMPARE(trashServer.requests.at(5).fields.queryItemValue("name"), QStringLiteral("Trip.gpx"));
+    QVERIFY(!trashServer.requests.at(5).fields.hasQueryItem("updatetime"));
+    QCOMPARE(trashServer.requests.at(6).path, QStringLiteral("/userdata/delete-file"));
+    QCOMPARE(trashServer.requests.at(6).fields.queryItemValue("name"), QStringLiteral("Trip.gpx.info"));
 
     CloudServer partialServer;
     QVERIFY(partialServer.listen(QHostAddress::LocalHost));
@@ -792,7 +879,8 @@ void MapViewTest::reconcilesUncertainCloudDeletion()
         {"200 OK", inventory}, {"400 Bad Request", rejected, true},
         {"200 OK", inventory}, {"200 OK", accepted, true},
         {"200 OK", inventory}, {"200 OK", accepted}, {"200 OK", R"({"allFiles":[]})", true},
-        {"200 OK", inventory}, {"200 OK", accepted}, {"200 OK", R"({"allFiles":[]})"}
+        {"200 OK", inventory}, {"200 OK", accepted}, {"200 OK", R"({"allFiles":[]})"},
+        {"200 OK", inventory}, {"200 OK", R"({"status":"ok","error":[]})"}
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.begin(QStringLiteral("test@example.org"), true);
@@ -854,6 +942,93 @@ void MapViewTest::reconcilesUncertainCloudDeletion()
     QVERIFY(cloud.error().isEmpty());
     QVERIFY(!cloud.result().isEmpty());
     QVERIFY(cloud.files().isEmpty());
+    cloud.refresh();
+    QTRY_COMPARE(cloud.files().size(), 1);
+    cloud.deleteVersion(original);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("may have succeeded"), qPrintable(cloud.error()));
+    QVERIFY(cloud.result().isEmpty());
+    QVERIFY(cloud.files().isEmpty());
+}
+
+void MapViewTest::showsCloudStorageTotalsWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"33","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[
+          {"type":"GPX","name":"a.gpx","filesize":10,"zipSize":100,"updatetimems":30},
+          {"type":"GPX","name":"a.gpx","filesize":10,"zipSize":40,"updatetimems":20},
+          {"type":"GPX","name":"gone.gpx","filesize":-1,"zipSize":900,"updatetimems":40},
+          {"type":"GPX","name":"gone.gpx","filesize":10,"zipSize":20,"updatetimems":10},
+          {"type":"GPX","name":"b.gpx","filesize":10,"zipSize":50,"updatetimems":50}]})"},
+        {"200 OK", R"({"allFiles":[
+          {"type":"GPX","name":"a.gpx","filesize":10,"zipSize":100,"updatetimems":30},
+          {"type":"GPX","name":"a.gpx","filesize":10,"updatetimems":20},
+          {"type":"GPX","name":"b.gpx","filesize":10,"updatetimems":50},
+          {"type":"GPX","name":"gone.gpx","filesize":-1,"zipSize":900,"updatetimems":40}]})"},
+        {"200 OK", R"({"allFiles":[
+          {"type":"GPX","name":"a.gpx","filesize":10,"zipSize":"9007199254740991","updatetimems":30},
+          {"type":"GPX","name":"b.gpx","filesize":10,"zipSize":1,"updatetimems":50}]})"}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    backup.begin(QStringLiteral("dev@example.org"), true);
+    QTRY_VERIFY(backup.state() == CloudBackup::SignedIn && !backup.busy());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("cloudCurrentStorage") && item("cloudHistoryStorage"));
+    auto *current = item("cloudCurrentStorage");
+    auto *history = item("cloudHistoryStorage");
+    QTRY_COMPARE(current->property("summary").toMap().value("bytes").toDouble(), 150.0);
+    QCOMPARE(history->property("summary").toMap().value("bytes").toDouble(), 60.0);
+    QVERIFY(!current->property("summary").toMap().value("incomplete").toBool());
+    QVERIFY(!history->property("summary").toMap().value("incomplete").toBool());
+    auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    auto *touch = QTest::createTouchDevice();
+    const QPoint bottom = scroll->mapToScene({8, scroll->height() * 3 / 4}).toPoint();
+    const QPoint top = scroll->mapToScene({8, scroll->height() / 4}).toPoint();
+    saveScreenshot(window, QStringLiteral("phone-cloud-totals-initial.png"));
+    for (int gesture = 0; gesture < 12 && !scroll->property("atYEnd").toBool(); ++gesture) {
+        QTest::touchEvent(window, touch).press(0, bottom, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, (bottom + top) / 2, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, top, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).release(0, top, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+        saveScreenshot(window, QStringLiteral("phone-cloud-totals-scroll-%1.png").arg(gesture));
+    }
+    QVERIFY(scroll->property("atYEnd").toBool());
+    revealControl(current);
+    saveScreenshot(window, QStringLiteral("phone-cloud-totals-complete.png"));
+    backup.refresh();
+    QTRY_VERIFY(!backup.busy());
+    QTRY_VERIFY(current->property("summary").toMap().value("incomplete").toBool());
+    QCOMPARE(current->property("summary").toMap().value("bytes").toDouble(), 100.0);
+    QVERIFY(history->property("summary").toMap().value("incomplete").toBool());
+    QVERIFY(current->property("text").toString().contains(QStringLiteral("some sizes unavailable")));
+    saveScreenshot(window, QStringLiteral("phone-cloud-totals-incomplete.png"));
+    backup.refresh();
+    QTRY_VERIFY(!backup.busy());
+    QTRY_VERIFY(current->property("summary").toMap().value("incomplete").toBool());
+    QVERIFY(!history->isVisible());
+    QCOMPARE(server.requests.size(), 4);
 }
 
 void MapViewTest::opensCloudInventoryWithTouch()
@@ -1507,6 +1682,99 @@ void MapViewTest::persistsCloudConflictPauseBeforeRestore()
     }
 }
 
+void MapViewTest::cloudConflictPauseProcessRestart()
+{
+    const auto phase = qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_PHASE");
+    if (!phase.isEmpty()) {
+        const QDir directory(qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_DIR"));
+        const bool fail = qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_FAIL") == "1";
+        const auto prefsPath = directory.filePath("sync.ini");
+        const auto savedPath = directory.filePath("sync.saved");
+        QSettings prefs(prefsPath, QSettings::IniFormat);
+        Favorites favorites(directory.filePath("favorites.gpx"));
+        Tracks tracks(directory.filePath("tracks"));
+        PlaceBackup local(favorites, tracks);
+        if (phase == "first")
+            QVERIFY(favorites.add("Local home", "personal", {24.11, 56.94}));
+        CloudBackup cloud(prefs, QUrl(qEnvironmentVariable("OSMLIN_CLOUD_PAUSE_ENDPOINT")));
+        cloud.setLocalBackup(local);
+        cloud.begin("pause-restart@example.org", true);
+        QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+        if (phase == "first") {
+            cloud.setSyncCategoryEnabled("FAVOURITES", true);
+            cloud.setAutoSync(true);
+            cloud.syncNow();
+            QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
+            prefs.sync();
+            QCOMPARE(prefs.status(), QSettings::NoError);
+            if (fail) {
+                QVERIFY(QFile::rename(prefsPath, savedPath));
+                QVERIFY(QDir().mkdir(prefsPath));
+            }
+            cloud.resolveConflictWithCloud();
+            QTRY_VERIFY(!cloud.busy());
+            if (fail) {
+                QVERIFY(cloud.error().contains("pause"));
+                QVERIFY(!cloud.conflict().isEmpty());
+                QCOMPARE(favorites.rowCount(), 1);
+                QVERIFY(QDir().rmdir(prefsPath));
+                QVERIFY(QFile::rename(savedPath, prefsPath));
+            } else {
+                QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+                QVERIFY(cloud.conflict().isEmpty());
+                QCOMPARE(favorites.rowCount(), 2);
+            }
+        } else {
+            QCOMPARE(cloud.autoSync(), fail);
+            QCOMPARE(favorites.rowCount(), fail ? 1 : 2);
+            QStringList names;
+            for (int row = 0; row < favorites.rowCount(); ++row)
+                names.append(favorites.favoriteDetails(row).value("name").toString());
+            QVERIFY(names.contains(QStringLiteral("Local home")));
+            QCOMPARE(names.contains(QStringLiteral("Cloud home")), !fail);
+            if (fail) {
+                cloud.syncNow();
+                QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
+                cloud.resolveConflictWithCloud();
+                QTRY_VERIFY(!cloud.busy());
+                QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+                QVERIFY(!cloud.autoSync());
+                QCOMPARE(favorites.rowCount(), 2);
+            }
+        }
+        return;
+    }
+
+    for (const bool fail : {false, true}) {
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        CloudServer fixture;
+        QVERIFY(fixture.listen(QHostAddress::LocalHost));
+        const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-personal.gpx","filesize":100,"updatetimems":1235}]})";
+        const QByteArray remote = R"(<gpx version="1.1"><wpt lat="56.95" lon="24.12"><name>Cloud home</name><type>personal</type></wpt></gpx>)";
+        fixture.results = {
+            {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
+            {"200 OK", inventory}, {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)},
+            {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
+            {"200 OK", inventory}, {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)}
+        };
+        for (const auto &step : {QStringLiteral("first"), QStringLiteral("second")}) {
+            QProcess child;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("OSMLIN_CLOUD_PAUSE_PHASE", step);
+            environment.insert("OSMLIN_CLOUD_PAUSE_DIR", directory.path());
+            environment.insert("OSMLIN_CLOUD_PAUSE_ENDPOINT", fixture.endpoint().toString());
+            environment.insert("OSMLIN_CLOUD_PAUSE_FAIL", fail ? "1" : "0");
+            child.setProcessEnvironment(environment);
+            child.start(QCoreApplication::applicationFilePath(), {"cloudConflictPauseProcessRestart"});
+            QTRY_VERIFY_WITH_TIMEOUT(child.state() == QProcess::NotRunning, 30000);
+            const auto output = child.readAllStandardOutput() + child.readAllStandardError();
+            QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0, output.constData());
+        }
+        QCOMPARE(fixture.requests.size(), fail ? 10 : 7);
+    }
+}
+
 void MapViewTest::retainsUnsupportedCloudGpxConflict()
 {
     const QTemporaryDir directory;
@@ -1878,13 +2146,14 @@ void MapViewTest::clearsCloudRetryConsentOnSignOut()
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QByteArray empty = R"({"allFiles":[]})";
+    CloudBackup cloud(settings, server.endpoint());
     server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
         {"200 OK", empty}, {"500 Unavailable", "{}"},
+        {"200 OK", empty, false, [&cloud] { cloud.signOut(); }},
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
         {"200 OK", empty}
     };
-    CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
     cloud.begin("sync@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
@@ -1896,13 +2165,15 @@ void MapViewTest::clearsCloudRetryConsentOnSignOut()
     QCOMPARE(server.requests.size(), 4);
     cloud.retryPendingUpload();
     QVERIFY(cloud.busy());
-    cloud.signOut(); // Abort retry before its fresh inventory can be processed.
+    // Let the mock receive the request, then sign out before it sends its reply.
+    QTRY_COMPARE(cloud.state(), CloudBackup::SignedOut);
+    QCOMPARE(server.requests.size(), 5);
     cloud.begin("sync@example.org", true);
     QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
     cloud.syncNow();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY2(cloud.error().contains("previous upload"), qPrintable(cloud.error()));
-    QCOMPARE(server.requests.size(), 7); // No upload without fresh review.
+    QCOMPARE(server.requests.size(), 8); // No upload without fresh review.
 }
 
 void MapViewTest::retainsCloudUploadJournalAfterSettingsFailure()
@@ -2123,6 +2394,58 @@ void MapViewTest::retainsCloudUploadJournalAfterTruncatedReply()
     QVERIFY(stored.value(pendingKeys.constFirst()).toBool());
 }
 
+void MapViewTest::retainsCloudUploadJournalAfterMalformedError()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto settingsPath = directory.filePath("settings.ini");
+    QSettings settings(settingsPath, QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234,"error":[]})"},
+        {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1235})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 4);
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(cloud.lastSyncTime(), qint64(0));
+    const QSettings stored(settingsPath, QSettings::IniFormat);
+    const auto pendingKeys = stored.allKeys().filter(QRegularExpression(QStringLiteral("/items/[^/]+/pending$")));
+    QCOMPARE(pendingKeys.size(), 1);
+    const auto key = pendingKeys.constFirst().chopped(8);
+    QVERIFY(stored.value(key + "/pending").toBool());
+    QVERIFY(!stored.contains(key + "/remote"));
+
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("previous upload"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 5);
+    QVERIFY(settings.value(key + "/pending").toBool());
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 8);
+    QCOMPARE(server.requests.at(6).path, QStringLiteral("/userdata/upload-file"));
+    QVERIFY(!settings.contains(key + "/pending"));
+    QCOMPARE(settings.value(key + "/remote").toLongLong(), qint64(1235));
+}
+
 void MapViewTest::notifiesCloudHistoryChangesWithoutCountChange()
 {
     const QTemporaryDir directory;
@@ -2307,18 +2630,32 @@ void MapViewTest::restoresCloudGpxAppearance_data()
     QTest::addColumn<QByteArray>("infoStatus");
     QTest::addColumn<QByteArray>("info");
     QTest::addColumn<bool>("styled");
+    QTest::addColumn<QVariantMap>("split");
+    QTest::addColumn<bool>("partial");
     const QByteArray valid = R"({"type":"GPX","file":"/tracks/Trips/Lake.gpx","subtype":"gpx","color":"#f1234567","width":6})";
-    QTest::newRow("current version") << 0 << false << false << QByteArray("200 OK") << valid << true;
-    QTest::newRow("historical version") << 1 << false << false << QByteArray() << QByteArray() << false;
-    QTest::newRow("deleted track") << 0 << true << false << QByteArray() << QByteArray() << false;
-    QTest::newRow("deleted sidecar") << 0 << false << true << QByteArray() << QByteArray() << false;
+    QTest::newRow("current version") << 0 << false << false << QByteArray("200 OK") << valid << true << QVariantMap() << false;
+    const auto withSplit = [&](const QByteArray &fields) { return valid.chopped(1) + ',' + fields + '}'; };
+    QTest::newRow("distance split") << 0 << false << false << QByteArray("200 OK")
+        << withSplit(R"("split_type":"distance","split_interval":125.5)") << true
+        << QVariantMap{{"type", QStringLiteral("distance")}, {"interval", 125.5}} << false;
+    QTest::newRow("time split") << 0 << false << false << QByteArray("200 OK")
+        << withSplit(R"("split_type":"time","split_interval":"30")") << true
+        << QVariantMap{{"type", QStringLiteral("time")}, {"interval", 30.0}} << false;
+    QTest::newRow("split disabled") << 0 << false << false << QByteArray("200 OK")
+        << withSplit(R"("split_type":"no_split")") << true
+        << QVariantMap{{"type", QStringLiteral("no_split")}, {"interval", 0}} << false;
+    QTest::newRow("invalid split") << 0 << false << false << QByteArray("200 OK")
+        << withSplit(R"("split_type":"time","split_interval":1.5)") << true << QVariantMap() << true;
+    QTest::newRow("historical version") << 1 << false << false << QByteArray() << QByteArray() << false << QVariantMap() << false;
+    QTest::newRow("deleted track") << 0 << true << false << QByteArray() << QByteArray() << false << QVariantMap() << false;
+    QTest::newRow("deleted sidecar") << 0 << false << true << QByteArray() << QByteArray() << false << QVariantMap() << false;
     QTest::newRow("different path") << 0 << false << false << QByteArray("200 OK")
-        << QByteArray(R"({"type":"GPX","file":"/tracks/Other/Lake.gpx","color":"#f1234567"})") << false;
+        << QByteArray(R"({"type":"GPX","file":"/tracks/Other/Lake.gpx","color":"#f1234567"})") << false << QVariantMap() << true;
     QTest::newRow("sidecar download error") << 0 << false << false << QByteArray("404 Not Found")
-        << QByteArray("not found") << false;
-    QTest::newRow("invalid JSON") << 0 << false << false << QByteArray("200 OK") << QByteArray("{") << false;
+        << QByteArray("not found") << false << QVariantMap() << true;
+    QTest::newRow("invalid JSON") << 0 << false << false << QByteArray("200 OK") << QByteArray("{") << false << QVariantMap() << true;
     QTest::newRow("oversized decoded sidecar") << 0 << false << false << QByteArray("200 OK")
-        << QByteArray(CloudGpx::appearanceLimit + 1, ' ') << false;
+        << QByteArray(CloudGpx::appearanceLimit + 1, ' ') << false << QVariantMap() << true;
 }
 
 void MapViewTest::restoresCloudGpxAppearance()
@@ -2329,6 +2666,8 @@ void MapViewTest::restoresCloudGpxAppearance()
     QFETCH(QByteArray, infoStatus);
     QFETCH(QByteArray, info);
     QFETCH(bool, styled);
+    QFETCH(QVariantMap, split);
+    QFETCH(bool, partial);
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
@@ -2366,7 +2705,8 @@ void MapViewTest::restoresCloudGpxAppearance()
     QVERIFY(!cloud.busy());
     QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
     QCOMPARE(server.requests.size(), infoStatus.isEmpty() ? 3 : 4);
-    QCOMPARE(cloud.lastManualRestoreTime() > 0, styled || infoStatus.isEmpty());
+    QCOMPARE(cloud.lastManualRestoreTime() > 0, !partial);
+    QCOMPARE(cloud.result().contains(QStringLiteral("unavailable")), partial);
     QCOMPARE(tracks.fileName(0), QStringLiteral("Trips/Lake.gpx"));
     if (!infoStatus.isEmpty()) {
         const auto request = server.requests.constLast();
@@ -2378,10 +2718,11 @@ void MapViewTest::restoresCloudGpxAppearance()
         QCOMPARE(tracks.appearance(0).value("width").toString(), QStringLiteral("6"));
         Tracks reopened(trackPath);
         QCOMPARE(reopened.appearance(0), tracks.appearance(0));
+        QCOMPARE(reopened.splitOptions(0), split);
     } else {
         QVERIFY(tracks.appearance(0).isEmpty());
-        QCOMPARE(cloud.result().contains(QStringLiteral("unavailable")), !infoStatus.isEmpty());
     }
+    QCOMPARE(tracks.splitOptions(0), split);
 }
 
 void MapViewTest::uploadsCloudProfile()
@@ -2419,8 +2760,8 @@ void MapViewTest::uploadsCloudProfile()
     server.results = {
         {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
         {"200 OK", R"({"allFiles":[]})"},
-        {"200 OK", R"({"status":"ok"})"},
-        {"200 OK", R"({"status":"ok"})"},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", R"({"status":"ok","updatetime":1235})"},
         {"200 OK", R"({"allFiles":[]})"}
     };
     CloudBackup cloud(settings, server.endpoint());
@@ -2462,10 +2803,12 @@ void MapViewTest::cloudNavigationHistory()
     const QByteArray inventory = R"({"allFiles":[{"type":"NAVIGATION_HISTORY","name":"navigation_history.json","filesize":100,"updatetimems":12}]})";
     server.results = {
         {"200 OK", R"({"id":"33","accesstoken":"token"})"}, {"200 OK", inventory},
-        {"200 OK", R"({"status":"ok"})"}, {"200 OK", inventory},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"}, {"200 OK", inventory},
         {"200 OK", CloudGpx::encodeGzip(item.data)},
         {"200 OK", QByteArray("bad gzip")},
         {"200 OK", CloudGpx::encodeGzip(R"({"items":[{"source":"SEARCH"}]})")},
+        {"200 OK", CloudGpx::encodeGzip(R"({})")},
+        {"200 OK", CloudGpx::encodeGzip(R"({"items":null})")},
         {"200 OK", CloudGpx::encodeGzip(item.data)}
     };
     CloudBackup cloud(settings, server.endpoint());
@@ -2495,6 +2838,28 @@ void MapViewTest::cloudNavigationHistory()
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(!cloud.error().isEmpty());
     QCOMPARE(navigation.count(), 2);
+    const auto before = navigation.backupEntries();
+    QFile historyFile(historyPath);
+    QVERIFY(historyFile.open(QIODevice::ReadOnly));
+    const auto persisted = historyFile.readAll();
+    historyFile.close();
+    QSignalSpy resets(&navigation, &QAbstractItemModel::modelReset);
+    cloud.restore(version);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(navigation.backupEntries(), before);
+    QVERIFY(historyFile.open(QIODevice::ReadOnly));
+    QCOMPARE(historyFile.readAll(), persisted);
+    historyFile.close();
+    QCOMPARE(resets.size(), 0);
+    cloud.restore(version);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(navigation.backupEntries(), before);
+    QVERIFY(historyFile.open(QIODevice::ReadOnly));
+    QCOMPARE(historyFile.readAll(), persisted);
+    historyFile.close();
+    QCOMPARE(resets.size(), 0);
     QVERIFY(QFile::remove(historyPath));
     QVERIFY(QDir().mkdir(historyPath));
     cloud.restore(version);
@@ -2502,7 +2867,7 @@ void MapViewTest::cloudNavigationHistory()
     QVERIFY(!cloud.error().isEmpty());
     QCOMPARE(navigation.count(), 2);
     QCOMPARE(search.count(), 1);
-    QCOMPARE(cloud.lastManualRestoreTime(), lastRestore);
+    QVERIFY(cloud.lastManualRestoreTime() >= lastRestore);
 }
 
 void MapViewTest::cloudSearchHistory()
@@ -2512,7 +2877,8 @@ void MapViewTest::cloudSearchHistory()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
-    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    const auto historyPath = directory.filePath(QStringLiteral("history.json"));
+    SearchHistory history(historyPath);
     QVERIFY(history.record(QStringLiteral("Local"), QString(), QPointF(24.11, 56.94)));
     PlaceBackup local(favorites, tracks);
     local.setSearchHistory(&history);
@@ -2523,10 +2889,12 @@ void MapViewTest::cloudSearchHistory()
     server.results = {
         {"200 OK", R"({"id":"33","accesstoken":"test-token"})"},
         {"200 OK", R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":12}]})"},
-        {"200 OK", R"({"status":"ok"})"},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
         {"200 OK", R"({"allFiles":[{"type":"SEARCH_HISTORY","name":"search_history.json","filesize":100,"updatetimems":12}]})"},
         {"200 OK", CloudGpx::encodeGzip(item.data)},
-        {"200 OK", QByteArray("bad gzip")}
+        {"200 OK", QByteArray("bad gzip")},
+        {"200 OK", CloudGpx::encodeGzip(R"({})")},
+        {"200 OK", CloudGpx::encodeGzip(R"({"items":null})")}
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.setLocalBackup(local);
@@ -2548,6 +2916,27 @@ void MapViewTest::cloudSearchHistory()
     QVERIFY(!cloud.error().isEmpty());
     QCOMPARE(history.count(), 1);
     QCOMPARE(cloud.lastManualRestoreTime(), lastRestore);
+    const auto before = history.backupEntries();
+    QFile historyFile(historyPath);
+    QVERIFY(historyFile.open(QIODevice::ReadOnly));
+    const auto persisted = historyFile.readAll();
+    historyFile.close();
+    QSignalSpy resets(&history, &QAbstractItemModel::modelReset);
+    cloud.restore(cloud.files().first().toMap());
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(history.backupEntries(), before);
+    QVERIFY(historyFile.open(QIODevice::ReadOnly));
+    QCOMPARE(historyFile.readAll(), persisted);
+    historyFile.close();
+    QCOMPARE(resets.size(), 0);
+    cloud.restore(cloud.files().first().toMap());
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(history.backupEntries(), before);
+    QVERIFY(historyFile.open(QIODevice::ReadOnly));
+    QCOMPARE(historyFile.readAll(), persisted);
+    QCOMPARE(resets.size(), 0);
 }
 
 void MapViewTest::cloudSyncProcessRestart()
@@ -2657,6 +3046,55 @@ void MapViewTest::schedulesCloudSyncSoonAfterLocalChange()
     QCOMPARE(server.requests.size(), 3);
 }
 
+void MapViewTest::stopsCloudSidecarWhenCategoryDisabled()
+{
+    for (const bool remoteChanged : {false, true}) {
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto source = directory.filePath("Trip.gpx");
+        QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+        QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+        Favorites favorites(directory.filePath("favorites.gpx"));
+        Tracks tracks(directory.filePath("tracks"));
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+        QVERIFY(tracks.setAppearance(0, "#0033aa", "thin"));
+        PlaceBackup local(favorites, tracks);
+        CloudServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        CloudBackup cloud(settings, server.endpoint());
+        cloud.setLocalBackup(local);
+        const QByteArray empty = R"({"allFiles":[]})";
+        const QByteArray remote = R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234}]})";
+        server.results = {
+            {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+            {"200 OK", empty},
+            {"200 OK", R"({"status":"ok","updatetime":1234})", false,
+             [&cloud] { cloud.setSyncCategoryEnabled("GPX", false); }},
+            {"200 OK", remoteChanged ? remote : empty}
+        };
+        cloud.begin("test@example.org", true);
+        QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+        cloud.setSyncCategoryEnabled("GPX", true);
+        cloud.setAutoSync(true);
+        const auto item = local.prepareCloudItem("GPX", tracks.fileName(0));
+        QVERIFY(!item.info.isEmpty());
+        const auto key = cloud.syncKey() + "/items/" + QString::fromLatin1(
+            QCryptographicHash::hash((item.type + QChar(0) + item.name).toUtf8(), QCryptographicHash::Sha256).toHex());
+        cloud.syncNow();
+        QTRY_VERIFY(!cloud.busy());
+        QCOMPARE(server.requests.size(), 4);
+        QVERIFY(cloud.error().contains("category"));
+        QVERIFY(settings.value(key + "/pending").toBool());
+        QCOMPARE(cloud.lastSyncTime(), 0);
+        cloud.setSyncCategoryEnabled("GPX", true);
+        cloud.syncNow();
+        QTRY_VERIFY(!cloud.busy());
+        QCOMPARE(server.requests.size(), 5);
+        QVERIFY(settings.value(key + "/pending").toBool());
+        QVERIFY(cloud.error().contains(remoteChanged ? "conflict" : "previous upload"));
+    }
+}
+
 void MapViewTest::warnsManualCloudUploadMayHaveSucceeded()
 {
     const QTemporaryDir directory;
@@ -2672,6 +3110,8 @@ void MapViewTest::warnsManualCloudUploadMayHaveSucceeded()
         {"200 OK", R"({"id":"1","accesstoken":"token"})"},
         {"200 OK", R"({"allFiles":[]})"},
         {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"400 Bad Request", R"({"error":{"errorCode":108,"message":"Maximum size of OsmAnd Cloud exceeded 5120 MB. Please contact support in order to investigate possible solutions."}})"},
+        {"400 Bad Request", R"({"error":{"errorCode":108,"message":"Maximum size of OsmAnd Cloud exceeded <b>10 GB</b>."}})"},
         {"400 Bad Request", R"({"error":{"errorCode":108}})"}
     };
     server.truncatedResponse = 3;
@@ -2690,9 +3130,72 @@ void MapViewTest::warnsManualCloudUploadMayHaveSucceeded()
     cloud.upload("FAVOURITES", "Trips");
     QTRY_VERIFY(!cloud.busy());
     QCOMPARE(server.requests.size(), 4);
-    QVERIFY(cloud.error().contains("storage limit"));
-    QVERIFY(!cloud.error().contains("may have succeeded"));
+    QCOMPARE(cloud.error(), QStringLiteral("The OsmAnd Cloud storage limit of 5120 MB has been reached."));
     QVERIFY(cloud.result().isEmpty());
+
+    for (int requestCount : {5, 6}) {
+        cloud.upload("FAVOURITES", "Trips");
+        QTRY_VERIFY(!cloud.busy());
+        QCOMPARE(server.requests.size(), requestCount);
+        QCOMPARE(cloud.error(), QStringLiteral("The OsmAnd Cloud storage limit has been reached."));
+        QVERIFY(cloud.result().isEmpty());
+    }
+}
+
+void MapViewTest::reviewsUnconfirmedManualCloudVersion()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("Trip.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.setAppearance(0, QStringLiteral("#0033aa"), QStringLiteral("thin")));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok"})"}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":123})"},
+        {"200 OK", R"({"status":"ok","updatetime":0})"}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":123.5})"}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":"124"})"},
+        {"200 OK", R"({"status":"ok","updatetime":125})"}, {"200 OK", empty}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin(QStringLiteral("test@example.org"), true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    const auto name = tracks.fileName(0);
+    cloud.upload(QStringLiteral("GPX"), name);
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 4);
+    QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
+    QVERIFY(cloud.error().contains(QStringLiteral("may have succeeded")));
+    QVERIFY(cloud.result().isEmpty());
+    QCOMPARE(cloud.lastManualUploadTime(), 0);
+    cloud.upload(QStringLiteral("GPX"), name);
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 7);
+    QVERIFY(cloud.error().contains(QStringLiteral("appearance")));
+    QVERIFY(cloud.result().isEmpty());
+    QCOMPARE(cloud.lastManualUploadTime(), 0);
+    cloud.upload(QStringLiteral("GPX"), name);
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 9);
+    QVERIFY(cloud.error().contains(QStringLiteral("may have succeeded")));
+    QVERIFY(cloud.result().isEmpty());
+    QCOMPARE(cloud.lastManualUploadTime(), 0);
+    cloud.upload(QStringLiteral("GPX"), name);
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 12);
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QVERIFY(cloud.result().contains(name));
+    QVERIFY(cloud.lastManualUploadTime() > 0);
 }
 
 void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
@@ -2725,6 +3228,7 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
     QSignalSpy localChanged(&cloud, &CloudBackup::localItemsChanged);
     QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
     QVERIFY(tracks.setAppearance(0, QStringLiteral("#0033aa"), QStringLiteral("thin")));
+    QVERIFY(tracks.setSplitOptions(0, QStringLiteral("distance"), 125.5));
     QVERIFY(favorites.add(QStringLiteral("Campsite"), QStringLiteral("Trips/North"), {24.11, 56.94}));
     QVERIFY(favorites.add(QStringLiteral("Other place"), QStringLiteral("Trip south"), {24.12, 56.95}));
     QCOMPARE(cloud.localItems().size(), 3);
@@ -2789,7 +3293,7 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
     QCOMPARE(request.fields.queryItemValue("accessToken", QUrl::FullyDecoded), QStringLiteral("test+token/?&"));
     QCOMPARE(request.fields.queryItemValue("autoSync"), QStringLiteral("false"));
     QVERIFY(request.fields.queryItemValue("clienttime").toLongLong() > 0);
-    QCOMPARE(uploadedData(request, name.toUtf8()), waypointGroupGpx);
+    QCOMPARE(uploadedData(request, name.toUtf8()), local.prepareCloudItem("GPX", name).data);
     const auto sidecar = server.requests.at(7);
     const auto infoName = name + QStringLiteral(".info");
     QCOMPARE(sidecar.fields.queryItemValue("name", QUrl::FullyDecoded), infoName);
@@ -2797,6 +3301,8 @@ void MapViewTest::uploadsCloudGpxAndFavoriteGroup()
     QCOMPARE(metadata.value("file").toString(), QStringLiteral("/tracks/") + name);
     QCOMPARE(metadata.value("color").toString(), QStringLiteral("#0033aa"));
     QCOMPARE(metadata.value("width").toString(), QStringLiteral("thin"));
+    QCOMPARE(metadata.value("split_type").toString(), QStringLiteral("distance"));
+    QCOMPARE(metadata.value("split_interval").toDouble(), 125.5);
 
     cloud.upload(QStringLiteral("FAVOURITES"), QStringLiteral("Trips/North"));
     QTRY_VERIFY(!cloud.busy());

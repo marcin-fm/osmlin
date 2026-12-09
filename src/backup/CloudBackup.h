@@ -119,8 +119,9 @@ private:
     void complete(Operation operation, int status, const QJsonObject &body);
     bool setDevice(const QJsonObject &body);
     bool readFiles(const QJsonObject &body);
-    void setServiceError(int code, int status);
+    void setServiceError(int code, int status, const QString &detail);
     void scheduleSync(int delay = 60000);
+    void scheduleSyncOnResume();
     void saveSyncPreference(const QString &key, bool enabled, const QString &errorMessage);
     void nextSyncItem();
     void stopSync(const QString &message);
@@ -132,6 +133,7 @@ private:
 
     QSettings &m_settings;
     QTimer m_syncTimer;
+    QTimer m_resumeTimer;
     QVariantList m_syncItems;
     QByteArray m_syncHash;
     QString m_syncName;

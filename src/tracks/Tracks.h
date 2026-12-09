@@ -168,7 +168,8 @@ public:
     Q_INVOKABLE bool setGradientAppearance(int row, const QString &color, const QString &width, const QString &coloring);
     Q_INVOKABLE bool setBatchAppearance(const QStringList &files, const QVariantMap &changes);
     Q_INVOKABLE bool importGpx(const QUrl &file, const QString &destination = {});
-    bool importGpxWithSourceTime(const QUrl &file, const QString &destination, qint64 sourceTime, bool &timeSaved);
+    bool importGpxWithSourceTime(const QUrl &file, const QString &destination, qint64 sourceTime, bool &timeSaved,
+                                 QString *importedFile = nullptr);
     Q_INVOKABLE bool exportGpx(const QString &fileName, const QUrl &destination);
     bool exportBackupGpx(const QString &fileName, const QUrl &destination);
     Q_INVOKABLE QString renameTrack(int row, const QString &name);

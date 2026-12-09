@@ -13,6 +13,23 @@ Kirigami.ScrollablePage {
     signal closeRequested
     readonly property bool signedIn: backup.state === CloudBackup.SignedIn
     readonly property bool awaitingCode: backup.state === CloudBackup.CodeRequired
+    function storageSummary(current) {
+        let total = 0
+        let count = 0
+        let incomplete = false
+        for (const file of backup.files) {
+            if (file.deleted || file.current !== current)
+                continue
+            ++count
+            const size = file.compressedSize
+            if (size === undefined || !Number.isSafeInteger(size) || size < 0
+                    || total > Number.MAX_SAFE_INTEGER - size)
+                incomplete = true
+            else
+                total += size
+        }
+        return { count: count, bytes: total, incomplete: incomplete }
+    }
     property bool codeHelpVisible: false
     onAwaitingCodeChanged: {
         if (!awaitingCode)
@@ -532,6 +549,26 @@ Kirigami.ScrollablePage {
             QQC.Label {
                 Layout.fillWidth: true
                 text: qsTr("Browse cloud files")
+            }
+            QQC.Label {
+                objectName: "cloudCurrentStorage"
+                Layout.fillWidth: true
+                readonly property var summary: page.storageSummary(true)
+                visible: summary.count > 0
+                text: summary.incomplete
+                      ? qsTr("Current files: at least %1 compressed (some sizes unavailable)").arg(UnitFormatter.dataSize(summary.bytes))
+                      : qsTr("Current files: %1 compressed").arg(UnitFormatter.dataSize(summary.bytes))
+                wrapMode: Text.Wrap
+            }
+            QQC.Label {
+                objectName: "cloudHistoryStorage"
+                Layout.fillWidth: true
+                readonly property var summary: page.storageSummary(false)
+                visible: summary.count > 0
+                text: summary.incomplete
+                      ? qsTr("Historical versions: at least %1 compressed (some sizes unavailable)").arg(UnitFormatter.dataSize(summary.bytes))
+                      : qsTr("Historical versions: %1 compressed").arg(UnitFormatter.dataSize(summary.bytes))
+                wrapMode: Text.Wrap
             }
             QQC.ComboBox {
                 id: versionFilter

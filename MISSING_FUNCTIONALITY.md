@@ -434,6 +434,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Upload and restore search history through the cloud backup protocol.
   - [x] Restore a selected historical GPX version.
     - [x] Read cloud GPX downloads containing multiple gzip members within the restore size limit.
+  - [x] Upload and restore GPX split settings in the Android cloud appearance sidecar.
   - [x] Show the time of the last completed manual item restore for the signed-in account.
   - [x] Show the time of the last completed manual item backup for the signed-in account.
   - [ ] Add remaining cloud backup support for profiles and settings.
