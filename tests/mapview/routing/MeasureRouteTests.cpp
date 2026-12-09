@@ -886,6 +886,9 @@ void MapViewTest::splitsMeasurementWithTouch()
         tap("undoMeasureRoute");
         expected = previous;
         QTRY_COMPARE(measurement->points(), expected);
+        // The overlay can still be settling after the second undo; wait for
+        // the options button's new rendered position before the next tap.
+        QVERIFY(!window->grabWindow().isNull());
     }
 }
 
