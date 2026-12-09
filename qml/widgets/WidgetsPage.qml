@@ -293,12 +293,13 @@ Kirigami.ScrollablePage {
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
         onAccepted: page.profiles.setAverageSpeedOptions(averageSlider.seconds, skipStops.checked)
         contentItem: ColumnLayout {
-            QQC.Label { text: qsTr("Time interval: %1").arg(averageSlider.seconds < 60
+            QQC.Label { id: averageIntervalLabel; text: qsTr("Time interval: %1").arg(averageSlider.seconds < 60
                 ? qsTr("%1 seconds").arg(averageSlider.seconds)
                 : qsTr("%1 minutes").arg(averageSlider.seconds / 60)) }
             QQC.Slider {
                 id: averageSlider
                 objectName: "averageSpeedInterval"
+                Accessible.name: averageIntervalLabel.text
                 Layout.fillWidth: true
                 from: 0
                 to: 62

@@ -9,6 +9,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 
+#include <QAccessible>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -238,6 +239,11 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
                 && item(QStringLiteral("averageSpeedInterval"))->isVisible());
     window->grabWindow();
     auto *slider = item(QStringLiteral("averageSpeedInterval"));
+    auto *accessibleInterval = QAccessible::queryAccessibleInterface(slider);
+    QVERIFY(accessibleInterval);
+    QCOMPARE(accessibleInterval->role(), QAccessible::Slider);
+    const auto previousName = accessibleInterval->text(QAccessible::Name);
+    QVERIFY(previousName.contains(QStringLiteral("Time interval")));
     auto *handle = qobject_cast<QQuickItem *>(slider->property("handle").value<QObject *>());
     QVERIFY(handle);
     const auto start = sceneCenter(handle);
@@ -248,6 +254,10 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     QTest::touchEvent(window, touch).release(0, end, window);
     const auto interval = slider->property("seconds").toInt();
     QVERIFY(interval > 1800);
+    QVERIFY(accessibleInterval->text(QAccessible::Name) != previousName);
+    QCOMPARE(accessibleInterval->text(QAccessible::Name),
+             QStringLiteral("Time interval: %1 minutes").arg(interval / 60));
+    saveScreenshot(window, QStringLiteral("phone-average-speed-settings.png"));
     QTRY_VERIFY(item(QStringLiteral("averageSpeedSkipStops")));
     tap(QStringLiteral("averageSpeedSkipStops"));
     QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
