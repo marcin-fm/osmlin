@@ -2116,6 +2116,11 @@ void MapViewTest::opensProfilesAndLauncherActions()
     tap("editWidgetPanelOrder");
     QTRY_VERIFY(item("editWidgetPanelOrder")->property("checked").toBool());
     QTRY_VERIFY(item("panelMoveUp-battery") && item("panelMoveUp-battery")->isVisible());
+    tap("widgetPanelTab-left");
+    QTRY_VERIFY(item("widgetPanelTab-left")->property("checked").toBool());
+    QTRY_VERIFY(!item("panelMoveUp-battery")->isVisible());
+    tap("widgetPanelTab-right");
+    QTRY_VERIFY(item("panelMoveUp-battery")->isVisible());
     auto *widgetScroll = qobject_cast<QQuickItem *>(
         item("widgetsPage")->property("flickable").value<QObject *>());
     QVERIFY(widgetScroll);

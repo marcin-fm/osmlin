@@ -2643,6 +2643,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         WidgetsPage {
             profiles: root.profiles
             averageSpeed: root.averageSpeed
+            compactLayout: !root.globalDrawer.isMenu
             vehicleMetricsAvailable: root.vehicleMetricsActive
             externalSensorsAvailable: root.heartRateActive
             developmentAvailable: root.developmentActive

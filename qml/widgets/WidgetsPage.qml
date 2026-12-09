@@ -12,11 +12,19 @@ Kirigami.ScrollablePage {
 
     required property ApplicationProfiles profiles
     property AverageSpeed averageSpeed
+    property bool compactLayout: false
     property bool vehicleMetricsAvailable: false
     property bool externalSensorsAvailable: false
     property bool developmentAvailable: false
     property bool recordingAvailable: false
     signal closeRequested
+
+    readonly property var panels: [
+        {id: "left", title: qsTr("Left panel")},
+        {id: "right", title: qsTr("Right panel")},
+        {id: "top", title: qsTr("Top panel")},
+        {id: "bottom", title: qsTr("Bottom panel")}
+    ]
 
     title: qsTr("Configure widgets")
     actions: [
@@ -49,20 +57,64 @@ Kirigami.ScrollablePage {
             model: [{id: "portrait", title: qsTr("Portrait")},
                     {id: "landscape", title: qsTr("Landscape")}]
         }
+        QQC.TabBar {
+            id: panelTabs
+            visible: page.compactLayout && panelOrderToggle.checked
+            Layout.fillWidth: true
+            currentIndex: 1
+
+            Repeater {
+                model: page.panels
+                delegate: QQC.TabButton {
+                    id: panelTab
+                    required property var modelData
+                    objectName: "widgetPanelTab-" + modelData.id
+                    text: modelData.title
+                    Accessible.name: text
+                    implicitHeight: Kirigami.Units.gridUnit * 3
+
+                    contentItem: Item {
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: Kirigami.Units.gridUnit * 0.9
+                            height: Kirigami.Units.gridUnit * 1.3
+                            radius: Kirigami.Units.smallSpacing / 2
+                            color: "transparent"
+                            border.color: panelTab.checked ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
+                            Rectangle {
+                                anchors.left: panelTab.modelData.id === "right" ? undefined : parent.left
+                                anchors.right: panelTab.modelData.id === "left" ? undefined : parent.right
+                                anchors.top: panelTab.modelData.id === "bottom" ? undefined : parent.top
+                                anchors.bottom: panelTab.modelData.id === "top" ? undefined : parent.bottom
+                                width: parent.width / 3
+                                height: parent.height / 3
+                                color: parent.border.color
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Repeater {
-            model: [{id: "left", title: qsTr("Left")}, {id: "right", title: qsTr("Right")},
-                    {id: "top", title: qsTr("Top")}, {id: "bottom", title: qsTr("Bottom")}]
+            model: page.panels
             delegate: ColumnLayout {
                 id: panelSection
                 required property var modelData
+                required property int index
                 Layout.fillWidth: true
-                visible: panelOrderToggle.checked
+                visible: panelOrderToggle.checked && (!page.compactLayout || index === panelTabs.currentIndex)
                 readonly property var orderedWidgets: {
                     const revision = page.profiles.widgets
                     return page.profiles.widgetsForLayout(layoutChoice.currentValue)
                         .filter(widget => widget.placement === modelData.id)
                 }
                 Kirigami.Heading { text: panelSection.modelData.title; level: 3 }
+                QQC.Label {
+                    visible: page.compactLayout && panelSection.orderedWidgets.length === 0
+                    Layout.fillWidth: true
+                    text: qsTr("No widgets assigned to this panel")
+                    wrapMode: Text.Wrap
+                }
                 Repeater {
                     model: panelSection.orderedWidgets
                     delegate: RowLayout {
@@ -70,10 +122,12 @@ Kirigami.ScrollablePage {
                         required property var modelData
                         required property int index
                         Layout.fillWidth: true
+                        Layout.minimumHeight: page.compactLayout ? Kirigami.Units.gridUnit * 2.5 : 0
                         QQC.Label {
                             Layout.fillWidth: true
                             text: panelRow.modelData.label
                             opacity: panelRow.modelData.enabled ? 1 : 0.6
+                            wrapMode: Text.Wrap
                         }
                         QQC.ToolButton {
                             objectName: "panelMoveUp-" + panelRow.modelData.id
