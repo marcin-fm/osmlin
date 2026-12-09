@@ -3282,6 +3282,101 @@ void MapViewTest::stopsCloudSidecarWhenCategoryDisabled()
     }
 }
 
+void MapViewTest::stopsCloudSidecarAfterCategoryReenabled()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath("Trip.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.setAppearance(0, "#0033aa", "thin"));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})", false, [&cloud] {
+             cloud.setSyncCategoryEnabled("GPX", false);
+             cloud.setSyncCategoryEnabled("GPX", true);
+         }},
+        {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", R"({"status":"ok","updatetime":1235})"},
+        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"Trip.gpx.info","filesize":100,"updatetimems":1235}]})"}
+    };
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("GPX", true);
+    cloud.setAutoSync(true);
+    const auto item = local.prepareCloudItem("GPX", tracks.fileName(0));
+    QVERIFY(!item.info.isEmpty());
+    const auto key = cloud.syncKey() + "/items/" + QString::fromLatin1(
+        QCryptographicHash::hash((item.type + QChar(0) + item.name).toUtf8(), QCryptographicHash::Sha256).toHex());
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 4);
+    QVERIFY(cloud.error().contains("category"));
+    QVERIFY(settings.value(key + "/pending").toBool());
+    QCOMPARE(cloud.lastSyncTime(), 0);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 5);
+    QVERIFY(cloud.error().contains("previous upload"));
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 9);
+    QCOMPARE(server.requests.at(7).fields.queryItemValue("name"), QStringLiteral("Trip.gpx.info"));
+    QVERIFY(!settings.value(key + "/pending").toBool());
+    QVERIFY(cloud.lastSyncTime() > 0);
+}
+
+void MapViewTest::cloudSidecarIgnoresOtherCategoryToggle()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath("Trip.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.setAppearance(0, "#0033aa", "thin"));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})", false, [&cloud] {
+             cloud.setSyncCategoryEnabled("FAVOURITES", false);
+             cloud.setSyncCategoryEnabled("FAVOURITES", true);
+         }},
+        {"200 OK", R"({"status":"ok","updatetime":1235})"},
+        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"Trip.gpx.info","filesize":100,"updatetimems":1235}]})"}
+    };
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("GPX", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 6);
+    QCOMPARE(server.requests.at(4).fields.queryItemValue("name"), QStringLiteral("Trip.gpx.info"));
+    QVERIFY(cloud.lastSyncTime() > 0);
+}
+
 void MapViewTest::warnsManualCloudUploadMayHaveSucceeded()
 {
     const QTemporaryDir directory;

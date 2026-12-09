@@ -200,6 +200,8 @@ void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
     saveSyncPreference(syncKey() + "/categories/" + type, enabled,
                        tr("Could not save the cloud backup category setting. Check storage before restarting."));
     if (!enabled) {
+        if (m_syncing && !m_uploading.name.isEmpty() && type == m_uploading.type)
+            m_uploadCategoryRevoked = true;
         m_retryReviewedUpload = false;
         m_uploadReview = {};
         // A request already sent must still be reconciled, not reclassified.
@@ -428,6 +430,7 @@ void CloudBackup::nextSyncItem()
             return;
         }
         m_uploading = {item.type, item.name, item.modified, info};
+        m_uploadCategoryRevoked = false;
         m_conflictUploadStarted = resolving;
         sendUpload(UploadFile, item.name, gzip);
         return;
@@ -1138,7 +1141,7 @@ void CloudBackup::completeUpload(Operation operation, int code, int status, cons
         stopSync(tr("Automatic backup was stopped. Review the cloud item before retrying."));
         return;
     }
-    if (m_syncing && !syncCategoryEnabled(m_syncType)) {
+    if (m_syncing && (m_uploadCategoryRevoked || !syncCategoryEnabled(m_syncType))) {
         stopSync(tr("Automatic backup for this category was stopped. Review the cloud item before retrying."));
         return;
     }

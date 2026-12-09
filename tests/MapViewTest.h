@@ -221,6 +221,8 @@ private slots:
     void uploadsCloudGpxAndFavoriteGroup();
     void warnsManualCloudUploadMayHaveSucceeded();
     void stopsCloudSidecarWhenCategoryDisabled();
+    void stopsCloudSidecarAfterCategoryReenabled();
+    void cloudSidecarIgnoresOtherCategoryToggle();
     void reviewsUnconfirmedManualCloudVersion();
     void schedulesCloudSyncSoonAfterLocalChange();
     void schedulesCloudSyncAfterTrackSettings();
