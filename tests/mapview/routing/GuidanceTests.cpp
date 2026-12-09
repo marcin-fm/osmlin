@@ -1362,6 +1362,31 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 2);
     }
+    {
+        RoutePlanner repeatPlanner;
+        const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+        repeatPlanner.setAvailableVoiceEngines({provider});
+        repeatPlanner.setVoiceProvider(provider);
+        repeatPlanner.m_guiding = true;
+        repeatPlanner.m_latestFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        repeatPlanner.m_latestFix.setAttribute(QGeoPositionInfo::GroundSpeed, 35.0);
+        repeatPlanner.m_route.steps = {
+            {QPointF(0.004, 0), QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")}
+        };
+        repeatPlanner.m_latestProgress.spokenStep = 0;
+        repeatPlanner.m_latestProgress.spokenDistance = 400;
+
+        QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 1);
+        auto command = recorded.takeFirst().at(1).toList().first().toMap();
+        QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("prepare_turn"));
+
+        repeatPlanner.announce(repeatPlanner.m_latestProgress, repeatPlanner.m_latestFix);
+        QCOMPARE(recorded.size(), 1);
+        command = recorded.first().at(1).toList().first().toMap();
+        QCOMPARE(command.value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
+    }
     // VoiceRouter.updateStatus announces a close straight intermediate after
     // the current turn; a sufficiently distant intermediate must wait.
     for (const double followingMetres : {50.0, 200.0, 230.0, 435.0}) {

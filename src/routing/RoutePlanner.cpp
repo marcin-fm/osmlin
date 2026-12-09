@@ -2854,7 +2854,8 @@ void RoutePlanner::repeatDirection()
         announceCommand(tr("Make a U-turn when possible."), QStringLiteral("make_ut_wp"));
         return;
     }
-    announce(m_latestProgress, m_latestFix, true);
+    // A manual repeat uses the profile's default speed for prompt timing.
+    announce(m_latestProgress, QGeoPositionInfo(), true);
 }
 
 void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const QGeoPositionInfo &fix, bool repeat)
