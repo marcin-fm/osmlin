@@ -521,6 +521,8 @@ Layout.fillWidth: page.compactLayout
             objectName: "profileDistanceUnit"
             Kirigami.FormData.label: qsTr("Units of length:")
             visible: !page.compactLayout
+            // Keep keyboard navigation on the combo while Breeze shows its popup.
+            popup.focus: false
             FontMetrics {
                 id: distanceUnitMetrics
                 font: distanceUnit.font

@@ -1327,9 +1327,47 @@ void MapViewTest::changesUnitsOnDesktop()
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
     QTRY_VERIFY(combo->property("popup").value<QObject *>()->property("visible").toBool());
     saveScreenshot(window, QStringLiteral("desktop-profile-units-popup.png"));
-    QTest::keyClick(window, Qt::Key_End);
+    QTRY_VERIFY(window->activeFocusItem() == combo);
+    for (int i = 0; i < 5; ++i)
+        QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(combo->property("highlightedIndex").toInt(), 5);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+    auto *popup = combo->property("popup").value<QObject *>();
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
+    QTRY_VERIFY(popup->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_COMPARE(combo->property("highlightedIndex").toInt(), 4);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+
+    QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem() != combo);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
+    QTRY_VERIFY(popup->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem() != combo);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
+    QTRY_VERIFY(popup->property("visible").toBool());
+    auto *content = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    QQuickItem *choice = nullptr;
+    const auto findChoice = [&](auto &&self, QQuickItem *parent) -> void {
+        if (parent->property("index").isValid() && parent->property("index").toInt() == 0
+            && parent->isVisible() && parent->width() > 0 && parent->height() > 0)
+            choice = parent;
+        for (auto *child : parent->childItems())
+            self(self, child);
+    };
+    QTRY_VERIFY(([&] { findChoice(findChoice, content); return choice != nullptr; })());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(choice));
+    QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    QTRY_VERIFY(!popup->property("visible").toBool());
 }
 
 void MapViewTest::adjustsScreenControlWithTouch()
