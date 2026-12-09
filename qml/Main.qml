@@ -2124,8 +2124,17 @@ Kirigami.ApplicationWindow {
             onConfigureQuickActionsRequested: root.pageStack.layers.push(quickActionsPage)
             onRoutingOptionsRequested: root.pageStack.layers.push(routeOptionsPage)
             onCoordinateFormatsRequested: root.pageStack.layers.push(coordinateFormatsPage)
+            onScreenControlRequested: durations => root.pageStack.layers.push(screenControlPage, { durations })
             onImportProfilesRequested: profilePicker.open()
             onExportProfileRequested: profileExport.openForActiveProfile()
+        }
+    }
+
+    Component {
+        id: screenControlPage
+        ScreenControlPage {
+            profiles: root.profiles
+            onCloseRequested: root.pageStack.layers.pop()
         }
     }
 

@@ -35,6 +35,13 @@ Kirigami.ScrollablePage {
         {name: qsTr("Meters"), unit: UnitFormatter.Meters},
         {name: qsTr("Feet"), unit: UnitFormatter.Feet}
     ]
+    readonly property var screenWakeDurations: [
+        {name: qsTr("Keep screen on"), seconds: 0},
+        {name: qsTr("5 seconds"), seconds: 5}, {name: qsTr("10 seconds"), seconds: 10},
+        {name: qsTr("15 seconds"), seconds: 15}, {name: qsTr("20 seconds"), seconds: 20},
+        {name: qsTr("30 seconds"), seconds: 30}, {name: qsTr("45 seconds"), seconds: 45},
+        {name: qsTr("60 seconds"), seconds: 60}
+    ]
     signal closeRequested
     signal configureWidgetsRequested
     signal configureQuickActionsRequested
@@ -42,6 +49,7 @@ Kirigami.ScrollablePage {
     signal importProfilesRequested
     signal exportProfileRequested
     signal routingOptionsRequested
+    signal screenControlRequested(var durations)
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
 
     component ProfileSwitch: ContrastSwitchDelegate {
@@ -239,36 +247,57 @@ Layout.fillWidth: page.compactLayout
                 text: modelData.name
             }
         }
+        QQC.ItemDelegate {
+            id: screenControlRow
+            objectName: "openScreenControl"
+            visible: page.compactLayout
+            Layout.fillWidth: true
+            Layout.minimumHeight: 56
+            text: qsTr("Screen control")
+            contentItem: RowLayout {
+                spacing: Kirigami.Units.largeSpacing
+                Kirigami.Icon {
+                    source: Qt.resolvedUrl("screen-control.svg")
+                    isMask: true
+                    color: Kirigami.Theme.textColor
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                    Layout.preferredHeight: Layout.preferredWidth
+                }
+                QQC.Label {
+                    text: screenControlRow.text
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+            }
+            onClicked: page.screenControlRequested(page.screenWakeDurations)
+        }
         ProfileSwitch {
             objectName: "systemScreenTimeout"
+            visible: !page.compactLayout
             text: qsTr("Use system screen timeout")
             checked: page.profiles.systemScreenTimeout
             onToggled: page.profiles.systemScreenTimeout = checked
         }
         QQC.ComboBox {
-objectName: "screenWakeSeconds"
-Layout.fillWidth: page.compactLayout
+            objectName: "screenWakeSeconds"
+            visible: !page.compactLayout
             Kirigami.FormData.label: qsTr("Screen timeout after interaction:")
             enabled: !page.profiles.systemScreenTimeout
             textRole: "name"
             valueRole: "seconds"
-            model: [
-                {name: qsTr("Keep screen on"), seconds: 0},
-                {name: qsTr("5 seconds"), seconds: 5}, {name: qsTr("10 seconds"), seconds: 10},
-                {name: qsTr("15 seconds"), seconds: 15}, {name: qsTr("20 seconds"), seconds: 20},
-                {name: qsTr("30 seconds"), seconds: 30}, {name: qsTr("45 seconds"), seconds: 45},
-                {name: qsTr("60 seconds"), seconds: 60}
-            ]
+            model: page.screenWakeDurations
             currentValue: page.profiles.screenWakeSeconds
             onActivated: page.profiles.screenWakeSeconds = currentValue
         }
         ProfileSwitch {
             objectName: "screenWakeInstructions"
+            visible: !page.compactLayout
             text: qsTr("Keep screen on for navigation instructions")
             checked: page.profiles.screenWakeInstructions
             onToggled: page.profiles.screenWakeInstructions = checked
         }
         QQC.Label {
+            visible: !page.compactLayout
             text: qsTr("Display inhibition depends on the desktop. It cannot wake or unlock a sleeping screen.")
             wrapMode: Text.Wrap
             Layout.fillWidth: true

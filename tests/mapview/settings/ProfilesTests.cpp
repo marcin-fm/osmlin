@@ -1332,6 +1332,81 @@ void MapViewTest::changesUnitsOnDesktop()
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
 }
 
+void MapViewTest::adjustsScreenControlWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("screen-control.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setSystemScreenTimeout(true);
+    profiles.setScreenWakeSeconds(0);
+    profiles.setScreenWakeInstructions(false);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 640},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("openScreenControl") && item("openScreenControl")->isVisible());
+    waitForLayers(window);
+    revealControl(item("openScreenControl"));
+    tap(item("openScreenControl"));
+    QTRY_VERIFY(item("screenControlPage") && item("screenControlPage")->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+
+    auto *wakeTime = item("screenControlWakeTime");
+    QVERIFY(wakeTime && !wakeTime->isEnabled());
+    tap(item("screenControlSystemTimeout"));
+    QTRY_VERIFY(wakeTime->isEnabled());
+    QVERIFY(!profiles.systemScreenTimeout());
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("screenControlWakeTimeSheet"));
+    QVERIFY(sheet);
+    tap(wakeTime);
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QVERIFY(!window->grabWindow().isNull());
+    tap(item("screenControlKeepOn"));
+    QTRY_VERIFY(item("screenControlDurationSlider")->isVisible());
+    tap(item("cancelScreenControlWakeTime"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QCOMPARE(profiles.screenWakeSeconds(), 0);
+
+    tap(wakeTime);
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QVERIFY(!window->grabWindow().isNull());
+    auto *keepOn = item("screenControlKeepOn");
+    QVERIFY(keepOn->property("checked").toBool());
+    tap(keepOn);
+    auto *slider = item("screenControlDurationSlider");
+    QTRY_VERIFY(slider->isVisible());
+    const QPoint lastStep = slider->mapToScene(QPointF(slider->width() - 3, slider->height() / 2)).toPoint();
+    QTest::touchEvent(window, touch).press(0, lastStep, window);
+    QTest::touchEvent(window, touch).release(0, lastStep, window);
+    QTRY_COMPARE(slider->property("value").toInt(), 7);
+    saveScreenshot(window, QStringLiteral("phone-screen-control-wake-time.png"));
+    tap(item("applyScreenControlWakeTime"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QTRY_COMPARE(profiles.screenWakeSeconds(), 60);
+    auto *instructions = item("screenControlNavigationInstructions");
+    QVERIFY(instructions);
+    revealControl(instructions);
+    tap(instructions);
+    QTRY_VERIFY(profiles.screenWakeInstructions());
+    saveScreenshot(window, QStringLiteral("phone-screen-control-settings.png"));
+}
+
 void MapViewTest::changesUnitsWithTouch()
 {
     QTemporaryDir directory;
