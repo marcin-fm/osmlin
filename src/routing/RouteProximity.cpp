@@ -1,6 +1,10 @@
+#include <OsmAndCore/QtExtensions.h>
+
 #include "RouteProximity.h"
 
 #include "RouteProjection.h"
+
+#include <OsmAndCore/Utilities.h>
 
 #include <algorithm>
 #include <cmath>
@@ -31,7 +35,9 @@ QList<RouteProximity::Match> RouteProximity::find(const QList<QPointF> &route, c
             const auto projected = RouteProjection::ontoSegment(location, start, end);
             if (!projected.coordinate.isValid())
                 continue;
-            const auto deviation = location.distanceTo(projected.coordinate);
+            const auto deviation = OsmAnd::Utilities::distance(
+                location.longitude(), location.latitude(),
+                projected.coordinate.longitude(), projected.coordinate.latitude());
             if (deviation < nearest.deviation) {
                 nearest.routeIndex = i;
                 // Android's dist() compares each double distance to the
