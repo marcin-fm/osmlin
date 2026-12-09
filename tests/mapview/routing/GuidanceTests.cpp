@@ -2753,6 +2753,37 @@ void MapViewTest::speaksRouteChanges()
 
 void MapViewTest::spacesRecalculationAnnouncements()
 {
+    // An intermediate reached while the worker is running changes the targets.
+    // Neither a successful nor a failed obsolete result owns the new request's
+    // location-only retry delay.
+    for (bool failed : {false, true}) {
+        RoutePlanner stale;
+        stale.setOffRouteRecalculation(false);
+        stale.setWrongDirectionRecalculation(false);
+        stale.m_route.points = {{0, 0}, {0, 0.02}};
+        stale.m_state = RoutePlanner::Ready;
+        stale.startGuidance();
+        stale.m_latestFix = QGeoPositionInfo({0.005, 0}, QDateTime::currentDateTimeUtc());
+        stale.m_requestedStopOffset = 0;
+        stale.m_passedStops = 1;
+        stale.m_rerouteWait = 4500;
+        stale.m_rerouteFinished.start();
+        QSignalSpy errors(&stale, &RoutePlanner::rerouteFailed);
+        auto result = stale.m_route;
+        if (failed)
+            result.error = QStringLiteral("obsolete error");
+        stale.finishReroute(result);
+        QCOMPARE(stale.m_rerouteWait, 0);
+        QVERIFY(!stale.m_rerouteFinished.isValid());
+        QVERIFY(errors.isEmpty());
+        stale.m_requestedStopOffset = stale.m_passedStops;
+        RouteProvider::Route currentFailure;
+        currentFailure.error = QStringLiteral("current error");
+        stale.finishReroute(currentFailure);
+        QCOMPARE(stale.m_rerouteWait, 3000);
+        QVERIFY(stale.m_rerouteFinished.isValid());
+        QCOMPARE(errors.size(), 1);
+    }
     RoutePlanner planner;
     QSignalSpy failures(&planner, &RoutePlanner::rerouteFailed);
     planner.setOffRouteRecalculation(false);

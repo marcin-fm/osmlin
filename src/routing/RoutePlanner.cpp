@@ -3341,6 +3341,14 @@ void RoutePlanner::announceDeviation(const RouteProgress::Update &progress, qint
 void RoutePlanner::finishReroute(RouteProvider::Route route)
 {
     m_rerouting = false;
+    if (m_requestedStopOffset != m_passedStops) {
+        // The intermediate targets changed during this calculation. Its
+        // backoff does not apply to a request for the remaining targets.
+        m_rerouteWait = 0;
+        m_rerouteFinished.invalidate();
+        updatePosition(m_latestFix);
+        return;
+    }
     if (route.error.isEmpty() && route.points.size() < 2)
         route.error = tr("Empty route calculated.");
     const QString failure = m_requestedStopOffset == m_passedStops ? route.error : QString();
