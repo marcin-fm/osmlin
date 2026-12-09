@@ -769,6 +769,69 @@ void MapViewTest::recordsTrackWithTouch()
 
 void MapViewTest::filtersRecordingFixes()
 {
+    // A failed first fix must leave the persisted boundary available for retry,
+    // and a successful retry must remain a separate segment after restart.
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+        const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+        QDateTime epoch;
+        const QPointF point(24.159547, 56.92607);
+        const QPointF distant(24.1612, 56.92732);
+        {
+            auto *source = new TestPositionSource;
+            epoch = source->epoch;
+            MapLocation location(source);
+            TrackRecorder recorder(tracks, location, database);
+            QVERIFY(recorder.setOptions(5, 50, 20, 7));
+            recorder.start();
+            source->report(distant, 1);
+            source->report(point, 7);
+            QVERIFY(recorder.startNewSegment());
+        }
+        {
+            auto *source = new TestPositionSource;
+            source->epoch = epoch;
+            MapLocation location(source);
+            TrackRecorder recorder(tracks, location, database);
+            QVERIFY(recorder.setOptions(5, 50, 20, 7));
+            QVERIFY(recorder.segmentPending());
+            recorder.start();
+            {
+                auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("segment-fix-failure"));
+                db.setDatabaseName(database);
+                QVERIFY(db.open());
+                QSqlQuery query(db);
+                QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_segment_fix BEFORE INSERT ON fixes "
+                                                  "BEGIN SELECT RAISE(FAIL, 'blocked'); END")));
+                source->report(point, 8);
+                QCOMPARE(recorder.state(), TrackRecorder::Paused);
+                QCOMPARE(recorder.pointCount(), 2);
+                QVERIFY(recorder.segmentPending());
+                QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_segment_fix")));
+                db.close();
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("segment-fix-failure"));
+            recorder.start();
+            source->report(point, 9);
+            QCOMPARE(recorder.pointCount(), 3);
+            QVERIFY(!recorder.segmentPending());
+            source->report(distant, 15);
+            QCOMPARE(recorder.pointCount(), 4);
+        }
+        {
+            auto *source = new TestPositionSource;
+            source->epoch = epoch;
+            MapLocation location(source);
+            TrackRecorder recorder(tracks, location, database);
+            QCOMPARE(recorder.state(), TrackRecorder::Paused);
+            QCOMPARE(recorder.pointCount(), 4);
+            QVERIFY(!recorder.segmentPending());
+            QCOMPARE(recorder.visibleSegments().size(), 2);
+        }
+    }
+
     {
         const QTemporaryDir segmentDirectory;
         QVERIFY(segmentDirectory.isValid());
