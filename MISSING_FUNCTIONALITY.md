@@ -234,7 +234,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls — Android [widget types](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/WidgetType.java).
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
-    - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer, including navigation, coordinates, markers and solar widgets.
+    - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer.
+      - [ ] Allow navigation, coordinate, marker and solar widgets to be moved out of their fixed panels and ordered separately in portrait and landscape.
       - [x] Place and independently order true bearing in portrait and landscape panels.
       - [x] Place and independently order the trip-recording maximum-speed widget.
       - [x] Place and independently order the trip-recording average-speed widget.
