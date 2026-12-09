@@ -1379,9 +1379,16 @@ void MapViewTest::sortsSavedTracksWithTouch()
     QVERIFY(sortDialog);
     QTRY_VERIFY(sortDialog->property("opened").toBool());
     const auto originalSort = tracks.sortMode();
-    auto *selectedCheck = item(qPrintable(QStringLiteral("trackSortCheck%1").arg(originalSort)));
-    QVERIFY(selectedCheck);
-    QVERIFY(selectedCheck->isVisible());
+    auto *selectedOption = item(qPrintable(QStringLiteral("trackSortOption%1").arg(originalSort)));
+    QVERIFY(selectedOption && selectedOption->property("checked").toBool());
+    if (sortDialog->property("compact").toBool()) {
+        auto *selectedIcon = item(qPrintable(QStringLiteral("trackSortIcon%1").arg(originalSort)));
+        QVERIFY(selectedIcon && selectedIcon->isVisible());
+        QCOMPARE(selectedIcon->property("color"), sortDialog->property("accent"));
+    } else {
+        auto *selectedCheck = item(qPrintable(QStringLiteral("trackSortCheck%1").arg(originalSort)));
+        QVERIFY(selectedCheck && selectedCheck->isVisible());
+    }
     auto *lastModifiedDivider = item("trackSortDivider2");
     QVERIFY(lastModifiedDivider);
     QVERIFY(lastModifiedDivider->isVisible());
