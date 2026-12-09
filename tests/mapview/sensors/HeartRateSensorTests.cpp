@@ -129,6 +129,12 @@ void MapViewTest::runningSensorMeasurements()
     running.setState(CyclingSensor::Idle);
     QCOMPARE(cycling.savedAddress(), QStringLiteral("01:23:45:67:89:AC"));
     QCOMPARE(running.savedAddress(), QStringLiteral("01:23:45:67:89:AD"));
+    QVERIFY(!running.hasDistance());
+    running.updateMeasurement(QByteArray::fromHex("000003aa"));
+    QVERIFY(!running.hasDistance());
+    running.updateMeasurement(QByteArray::fromHex("020003aa00000000"));
+    QVERIFY(running.hasDistance());
+    QCOMPARE(running.distance(), 0.0);
     running.updateMeasurement(QByteArray::fromHex("078003b49600d2040000"));
     QCOMPARE(running.speed(), 3.5);
     QVERIFY(running.running());
@@ -445,7 +451,7 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
         recorder.start();
         source->report(QPointF(24.159547, 56.92607), 1);
         rate = 92;
-        running.updateMeasurement(QByteArray::fromHex("0200005add040000"));
+        running.updateMeasurement(QByteArray::fromHex("0200005a00000000"));
         source->report(QPointF(24.1600, 56.9262), 8);
         rate.reset();
         running.fail(QStringLiteral("The sensor disconnected."));
@@ -471,7 +477,8 @@ void MapViewTest::recoversHeartRateInRecordedGpx()
     QVERIFY(xml.contains("<osmand:speed_sensor>4</osmand:speed_sensor>"));
     QVERIFY(xml.contains("<osmand:speed_sensor>0</osmand:speed_sensor>"));
     QVERIFY(xml.contains("<osmand:bike_distance_sensor>114.7</osmand:bike_distance_sensor>"));
-    QVERIFY(xml.contains("<osmand:bike_distance_sensor>124.5</osmand:bike_distance_sensor>"));
+    QVERIFY(xml.contains("<osmand:bike_distance_sensor>0</osmand:bike_distance_sensor>"));
+    QCOMPARE(xml.count("<osmand:bike_distance_sensor>"), 2);
     QCOMPARE(xml.count("<osmand:speed_sensor>"), 2);
     QCOMPARE(tracks.overview(0).value(QStringLiteral("avgHeartRate")).toDouble(), 82.0);
     QCOMPARE(tracks.overview(0).value(QStringLiteral("maxHeartRate")).toDouble(), 92.0);
