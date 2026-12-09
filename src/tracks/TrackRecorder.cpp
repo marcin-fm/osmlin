@@ -511,8 +511,10 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
         const auto elapsed = last.timestamp().msecsTo(recordedFix.timestamp());
         if (elapsed <= 0)
             return;
-        if (elapsed <= m_interval * 1000
-            || last.coordinate().distanceTo(coordinate) < m_minimumDistance)
+        // A pending segment has no preceding point for interval or distance
+        // filtering, but stored timestamps must still increase.
+        if (!m_segmentPending && (elapsed <= m_interval * 1000
+            || last.coordinate().distanceTo(coordinate) < m_minimumDistance))
             return;
         newSegment = newSegment || elapsed > segmentGapMs;
     }

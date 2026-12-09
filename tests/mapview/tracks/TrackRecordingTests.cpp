@@ -606,6 +606,41 @@ void MapViewTest::recordsTrackWithTouch()
 
 void MapViewTest::filtersRecordingFixes()
 {
+    {
+        const QTemporaryDir segmentDirectory;
+        QVERIFY(segmentDirectory.isValid());
+        Tracks segmentTracks(segmentDirectory.filePath(QStringLiteral("tracks")));
+        auto *segmentSource = new TestPositionSource;
+        MapLocation segmentLocation(segmentSource);
+        TrackRecorder segmentRecorder(segmentTracks, segmentLocation,
+                                      segmentDirectory.filePath(QStringLiteral("draft.sqlite")));
+        QVERIFY(segmentRecorder.setOptions(5, 50, 20, 7));
+        segmentRecorder.start();
+        const QPointF point(24.159547, 56.92607);
+        const QPointF distantPoint(24.1612, 56.92732);
+        segmentSource->report(distantPoint, -1);
+        segmentSource->report(point, 5);
+        QCOMPARE(segmentRecorder.pointCount(), 2);
+        QVERIFY(segmentRecorder.startNewSegment());
+        segmentSource->report(point, 5); // Duplicate timestamps remain invalid.
+        segmentSource->report(point, 6, 21); // Accuracy filter still applies.
+        segmentSource->report(point, 6, 20, -1, 1.0); // Speed filter still applies.
+        QVERIFY(segmentRecorder.segmentPending());
+        QCOMPARE(segmentRecorder.pointCount(), 2);
+        segmentSource->report(point, 6); // Within both old interval and distance.
+        QCOMPARE(segmentRecorder.pointCount(), 3);
+        QVERIFY(!segmentRecorder.segmentPending());
+        segmentSource->report(distantPoint, 7); // Still within the usual interval.
+        segmentSource->report(point, 12); // Still within the usual distance.
+        QCOMPARE(segmentRecorder.pointCount(), 3);
+        segmentSource->report(distantPoint, 13);
+        QCOMPARE(segmentRecorder.pointCount(), 4);
+        const auto segments = segmentRecorder.visibleSegments();
+        QCOMPARE(segments.size(), 2);
+        QCOMPARE(segments.first().points, (QList<QPointF>{distantPoint, point}));
+        QCOMPARE(segments.last().points, (QList<QPointF>{point, distantPoint}));
+    }
+
     // Export reconstruction differs from the live three-minute gap.
     const qint64 base = QDateTime(QDate(2026, 12, 5), QTime(12, 0), QTimeZone::UTC).toMSecsSinceEpoch();
     // Both Android thresholds are strict; establish a short previous interval.
@@ -739,7 +774,7 @@ QCOMPARE(explicitAndLegacy.first().segments.at(2), (QList<int>{2}));
     recorder.start();
     source->report(second, 12); // Duplicate timestamp must not consume the boundary.
     QVERIFY(recorder.segmentPending());
-    source->report(second, 13); // The pending segment does not bypass the quality settings.
+    source->report(second, 13, 21); // The pending segment does not bypass the accuracy limit.
     QVERIFY(recorder.segmentPending());
     QCOMPARE(recorder.pointCount(), 2);
     source->report(first, 18);
