@@ -619,13 +619,15 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
         } else {
             const auto links = root.value(QStringLiteral("links"));
             invalidPagination = !links.isUndefined() && !links.isNull() && !links.isArray();
+            bool foundNext = false;
             for (const auto &link : links.toArray()) {
                 if (!link.isObject()) {
                     invalidPagination = true;
                     continue;
                 }
                 const auto obj = link.toObject();
-                if (obj.value(QStringLiteral("rel")).toString() == QStringLiteral("next")) {
+                if (!foundNext && obj.value(QStringLiteral("rel")).toString() == QStringLiteral("next")) {
+                    foundNext = true;
                     const auto hrefValue = obj.value(QStringLiteral("href"));
                     const auto href = hrefValue.toString();
                     if (!hrefValue.isString() || href.isEmpty())
@@ -637,13 +639,12 @@ void StreetImageryLayer::requestSequencePage(const QUrl &url, int page)
                         else
                             next = url.resolved(nextLink);
                     }
-                    break;
                 }
             }
         }
         if (next.hasFragment())
             next.setFragment(QString());
-        if (!next.isEmpty() && next.scheme() == m_sequenceEndpoint.scheme()
+        if (!invalidPagination && !next.isEmpty() && next.scheme() == m_sequenceEndpoint.scheme()
             && next.host() == m_sequenceEndpoint.host() && next.port() == m_sequenceEndpoint.port()
             && next.userInfo().isEmpty() && !m_sequencePages.contains(next) && page < 99
             && !truncated && m_sequencePictures.size() < 10000) {

@@ -662,6 +662,45 @@ void MapViewTest::loadsPanoramaxViewport()
     QVERIFY(!layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
     QVERIFY(layer.pictureDetails(QStringLiteral("bad-link-partial")).isEmpty());
     server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+      {"id":"malformed-before-next","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z"}}],
+      "links":[42,{"rel":"next","href":"?page=must-not-request"}]})");
+    const auto beforeMalformed = server.requests.size();
+    layer.retrySequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("malformed-before-next")).isEmpty());
+    QVERIFY(layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    QCOMPARE(server.requests.size() - beforeMalformed, 1);
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+      {"id":"malformed-recovered","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z"}}],"links":[]})");
+    layer.retrySequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("malformed-recovered")).isEmpty());
+    QVERIFY(!layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    QVERIFY(layer.pictureDetails(QStringLiteral("malformed-before-next")).isEmpty());
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+      {"id":"malformed-after-next","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z"}}],
+      "links":[{"rel":"next","href":"?page=must-not-request"},42]})");
+    const auto beforeTrailingMalformed = server.requests.size();
+    layer.retrySequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("malformed-after-next")).isEmpty());
+    QVERIFY(layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    QCOMPARE(server.requests.size() - beforeTrailingMalformed, 1);
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
+      {"id":"non-next-first","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
+       "properties":{"datetime":"2024-07-18T05:49:24Z"}}],
+      "links":[{"rel":"prev","href":42},{"rel":"next","href":"?page=non-next"}]})");
+    server.sequenceBodies["/api/collections/sample-sequence/items?page=non-next"] =
+        QByteArrayLiteral(R"({"features":[
+          {"id":"non-next-second","collection":"sample-sequence","geometry":{"coordinates":[4,48]},
+           "properties":{"datetime":"2024-07-18T05:50:24Z"}}],"links":[]})");
+    const auto beforeNonNext = server.requests.size();
+    layer.retrySequence(QStringLiteral("sample-image"));
+    QTRY_VERIFY(!layer.pictureDetails(QStringLiteral("non-next-second")).isEmpty());
+    QCOMPARE(server.requests.size() - beforeNonNext, 2);
+    QVERIFY(!layer.pictureDetails(QStringLiteral("non-next-first")).isEmpty());
+    QVERIFY(!layer.sequenceStatus(QStringLiteral("sample-image")).contains(QStringLiteral("completely")));
+    server.sequenceBodies[firstPage] = QByteArrayLiteral(R"({"features":[
       {"id":"fragment-partial","collection":"sample-sequence","geometry":{"coordinates":[3,48]},
        "properties":{"datetime":"2024-07-18T05:49:24Z"}}],
       "links":[{"rel":"next","href":"?page=fragment#first"}]})");
