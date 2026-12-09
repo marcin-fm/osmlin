@@ -19,6 +19,7 @@ ColumnLayout {
     property TrackRecorder recorder
     property string trueBearingText: ""
     property string magneticBearingText: ""
+    property string relativeBearingText: ""
     signal recordingRequested
     property CyclingSensor cyclingSensor
     property CyclingSensor runningSensor
@@ -63,6 +64,8 @@ ColumnLayout {
             return trueBearingText
         case "magnetic_bearing":
             return magneticBearingText
+        case "relative_bearing":
+            return relativeBearingText
         case "battery": {
             const percentage = battery?.percentage ?? -1
             return percentage >= 0 ? qsTr("%1%").arg(percentage) : "?"
@@ -211,9 +214,9 @@ ColumnLayout {
             readonly property bool isSlope: modelData.id === "trip_recording_slope"
             objectName: "mapWidget-" + modelData.id
             Layout.alignment: Qt.AlignRight
-            visible: (modelData.id !== "trueBearing" && modelData.id !== "magnetic_bearing") || panel.widgetText(modelData).length > 0
-            text: (modelData.id === "trueBearing" || modelData.id === "magnetic_bearing") ? panel.widgetText(modelData) : qsTr("%1 · %2").arg(isSpeed && modelData.speedMode === 1 ? qsTr("%1 (last downhill)").arg(modelData.label) : isSpeed && modelData.speedMode === 2 ? qsTr("%1 (last uphill)").arg(modelData.label) : isMovingTime && modelData.movingTimeMode === 1 ? qsTr("Last downhill moving time") : isMovingTime && modelData.movingTimeMode === 2 ? qsTr("Last uphill moving time") : isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
-            Accessible.name: (modelData.id === "trueBearing" || modelData.id === "magnetic_bearing") ? qsTr("%1: %2").arg(modelData.label).arg(text)
+            visible: (modelData.id !== "trueBearing" && modelData.id !== "magnetic_bearing" && modelData.id !== "relative_bearing") || panel.widgetText(modelData).length > 0
+            text: (modelData.id === "trueBearing" || modelData.id === "magnetic_bearing" || modelData.id === "relative_bearing") ? panel.widgetText(modelData) : qsTr("%1 · %2").arg(isSpeed && modelData.speedMode === 1 ? qsTr("%1 (last downhill)").arg(modelData.label) : isSpeed && modelData.speedMode === 2 ? qsTr("%1 (last uphill)").arg(modelData.label) : isMovingTime && modelData.movingTimeMode === 1 ? qsTr("Last downhill moving time") : isMovingTime && modelData.movingTimeMode === 2 ? qsTr("Last uphill moving time") : isSlope ? (modelData.downhill ? qsTr("Last downhill slope") : qsTr("Last uphill slope")) : isZoom && modelData.mapScale ? qsTr("Map scale") : modelData.label).arg(panel.widgetText(modelData))
+            Accessible.name: (modelData.id === "trueBearing" || modelData.id === "magnetic_bearing" || modelData.id === "relative_bearing") ? qsTr("%1: %2").arg(modelData.label).arg(text)
                 : isBattery && panel.battery?.charging ? qsTr("%1, charging").arg(text) : text
             Accessible.role: isMemory || isZoom || isRecording || isSlope || isMovingTime || isSpeed ? Accessible.Button : Accessible.StaticText
             Accessible.onPressAction: {

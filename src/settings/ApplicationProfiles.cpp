@@ -401,6 +401,7 @@ constexpr Widget widgetsCatalog[] = {
     {"altitude", QT_TRANSLATE_NOOP("ApplicationProfiles", "Altitude at current location"), "location", false},
     {"trueBearing", QT_TRANSLATE_NOOP("ApplicationProfiles", "True bearing"), "location", false},
     {"magnetic_bearing", QT_TRANSLATE_NOOP("ApplicationProfiles", "Magnetic bearing"), "location", false},
+    {"relative_bearing", QT_TRANSLATE_NOOP("ApplicationProfiles", "Relative bearing"), "location", false},
     {"coordinates_map_center", QT_TRANSLATE_NOOP("ApplicationProfiles", "Map center coordinates"), "coordinates", false},
     {"coordinates_current_location", QT_TRANSLATE_NOOP("ApplicationProfiles", "Current location coordinates"), "coordinates", false},
     {"side_marker_1", QT_TRANSLATE_NOOP("ApplicationProfiles", "First map marker"), "markers", false},
@@ -452,6 +453,7 @@ bool supportsPlacement(const Widget *widget)
 {
     return widget && (QLatin1String(widget->id) == QLatin1String("trueBearing")
                       || QLatin1String(widget->id) == QLatin1String("magnetic_bearing")
+                      || QLatin1String(widget->id) == QLatin1String("relative_bearing")
                       || QLatin1String(widget->id) == QLatin1String("trip_recording_max_speed")
                       || QLatin1String(widget->id) == QLatin1String("trip_recording_avg_speed")
                       || QLatin1String(widget->id) == QLatin1String("trip_recording_moving_time")

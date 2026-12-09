@@ -12,6 +12,9 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QScopeGuard>
+#include <QSensorBackend>
+#include <QSensorManager>
 #include <QSettings>
 #include <QStyleHints>
 #include <QTemporaryDir>
@@ -21,6 +24,34 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+
+namespace {
+class TestCompass : public QSensorBackend
+{
+public:
+    explicit TestCompass(QSensor *sensor) : QSensorBackend(sensor), reading(setReading<QCompassReading>(nullptr)) {}
+    void start() override { ++starts; }
+    void stop() override { ++stops; }
+    void report(double angle) {
+        reading->setTimestamp(++timestamp);
+        reading->setAzimuth(angle);
+        newReadingAvailable();
+    }
+    QCompassReading *reading;
+    quint64 timestamp = 0;
+    int starts = 0;
+    int stops = 0;
+};
+class TestCompassFactory : public QSensorBackendFactory
+{
+public:
+    QSensorBackend *createBackend(QSensor *sensor) override {
+        backend = new TestCompass(sensor);
+        return backend;
+    }
+    TestCompass *backend = nullptr;
+};
+}
 
 void MapViewTest::locationWakeWithoutPreviousFixAcceptsQueuedUpdate()
 {
@@ -820,6 +851,16 @@ void MapViewTest::orientsMapWithTouchAndBearing()
 
 void MapViewTest::showsLiveLocationWidgets()
 {
+    const QByteArray type(QCompass::sensorType);
+    const QByteArray identifier("osmlin-test-relative-bearing");
+    const auto previousDefault = QSensor::defaultSensorForType(type);
+    TestCompassFactory factory;
+    QSensorManager::registerBackend(type, identifier, &factory);
+    QSensorManager::setDefaultBackend(type, identifier);
+    const auto cleanup = qScopeGuard([&] {
+        QSensorManager::setDefaultBackend(type, previousDefault);
+        QSensorManager::unregisterBackend(type, identifier);
+    });
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("widgets.ini")), QSettings::IniFormat);
@@ -842,6 +883,7 @@ void MapViewTest::showsLiveLocationWidgets()
     QVERIFY(window && QTest::qWaitForWindowActive(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
+    QVERIFY(!factory.backend);
     const QList<QUrl> maps{QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))};
     map->restoreMaps(maps, origin, 16);
     QTRY_VERIFY(map->mapAvailable());
@@ -870,6 +912,11 @@ void MapViewTest::showsLiveLocationWidgets()
     QTRY_VERIFY(item("showWidget-trueBearing")->property("checked").toBool());
     tap("showWidget-magnetic_bearing");
     QTRY_VERIFY(item("showWidget-magnetic_bearing")->property("checked").toBool());
+    tap("showWidget-relative_bearing");
+    QTRY_VERIFY(item("showWidget-relative_bearing")->property("checked").toBool());
+    QVERIFY(map->relativeBearingEnabled());
+    QVERIFY(factory.backend);
+    QCOMPARE(factory.backend->starts, 1);
     tap("widgetPlacement-trueBearing");
     auto *placementDialog = window->findChild<QObject *>(QStringLiteral("widgetPlacementDialog"));
     QVERIFY(placementDialog);
@@ -926,6 +973,38 @@ void MapViewTest::showsLiveLocationWidgets()
     };
     QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
                  expectedMagnetic(origin + QPointF(0, 0.01)));
+    QVERIFY(!item("mapWidget-relative_bearing")->isVisible());
+    const auto target = QGeoCoordinate(origin.y() + 0.01, origin.x());
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    map->setOrientation(MapView::NorthUp);
+    factory.backend->report(0);
+    QTRY_VERIFY(item("mapWidget-relative_bearing")->isVisible());
+    QCOMPARE(item("mapWidget-relative_bearing")->property("text").toString(),
+             UnitFormatter::azimuth(location.relativeBearing(target, 0, now), profiles.angleUnit()));
+    const auto compassValue = location.relativeBearing(target, 0, now);
+    const auto west = QGeoCoordinate(origin.y(), origin.x() - 0.01);
+    const auto westRelative = location.relativeBearing(west, 359, now);
+    QVERIFY(westRelative >= -180 && westRelative <= 180);
+    QVERIFY(westRelative < 0);
+    source->report(origin, 103, 20, 90, 0.5);
+    QCOMPARE(location.relativeBearing(target, 0, now), compassValue);
+    source->report(origin, 104, 20, 90, 1.0);
+    QVERIFY(location.relativeBearing(target, 0, now) != compassValue);
+    QTRY_COMPARE(item("mapWidget-relative_bearing")->property("text").toString(),
+                 UnitFormatter::azimuth(location.relativeBearing(target, 0, now), profiles.angleUnit()));
+    QCOMPARE(location.relativeBearing(target, nan, now), location.relativeBearing(target, 0, now));
+    source->report(origin, 105, 20, -1, 3.0);
+    QCOMPARE(location.relativeBearing(target, 0, now), compassValue);
+    QTRY_COMPARE(item("mapWidget-relative_bearing")->property("text").toString(),
+                 UnitFormatter::azimuth(compassValue, profiles.angleUnit()));
+    QVERIFY(std::isnan(location.relativeBearing(target, nan, now)));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("relative_bearing"), false));
+    QCOMPARE(factory.backend->stops, 1);
+    QVERIFY(std::isnan(map->compassHeading()));
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("relative_bearing"), true));
+    QTRY_COMPARE(factory.backend->starts, 2);
+    QTRY_VERIFY(!item("mapWidget-relative_bearing")->isVisible());
     QCOMPARE(location.magneticBearing(QGeoCoordinate(0, -1), QGeoCoordinate(0, 0), 1577836800000LL), 94.0);
     QVERIFY(std::isnan(location.magneticBearing(QGeoCoordinate(), QGeoCoordinate(0, 0), 1577836800000LL)));
     auto *bearingAccessible = QAccessible::queryAccessibleInterface(item("mapWidget-trueBearing"));
@@ -951,7 +1030,7 @@ void MapViewTest::showsLiveLocationWidgets()
     QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
                  expectedMagnetic(origin + QPointF(0, 0.01)));
     saveScreenshot(window, QStringLiteral("phone-location-widgets.png"));
-    source->report(origin, 103, 20, -1, -1, std::numeric_limits<double>::quiet_NaN());
+    source->report(origin, 106, 20, -1, -1, std::numeric_limits<double>::quiet_NaN());
     QTRY_VERIFY(!item("mapWidget-speed")->isVisible() && !item("mapWidget-altitude")->isVisible());
     QVERIFY(markers.setPassed(0, true));
     QTRY_VERIFY(!item("mapWidget-trueBearing")->isVisible());

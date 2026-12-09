@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="ar">
+<context><name>ApplicationProfiles</name>
+<message><source>Relative bearing</source><translation>التأثير النسبي</translation></message>
+</context>
 <context><name>HistoryPoiCategory</name>
 <message><source>Store</source><translation>متجر</translation></message>
 <message><source>Emergency</source><translation>طوارئ</translation></message>

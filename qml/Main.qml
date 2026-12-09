@@ -5184,6 +5184,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             weather: root.weatherActive ? root.weather : null
             recorder: root.recordingAvailable ? root.recorder : null
             routePlanner.applicationProfiles: root.profiles
+            relativeBearingEnabled: root.profiles?.widgets.some(widget => widget.id === "relative_bearing" && widget.enabled) ?? false
             maximumSpeedWidgetEnabled: root.profiles?.widgets.some(widget => widget.id === "max_speed" && widget.enabled) ?? false
             measureFrameRate: (deviceWidgets.visible && deviceWidgets.showsFrameRate)
                 || (leftDeviceWidgets.visible && leftDeviceWidgets.showsFrameRate)
@@ -5988,9 +5989,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             recorder: root.recorder
             trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
             magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
+            relativeBearingText: locationWidgets.visible ? locationWidgets.relativeBearingText() : ""
             onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled
-                && (((widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing") && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
+                && (((widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing" || widget.id === "relative_bearing") && widget.placement === "right") || (root.heartRateActive && widget.panel === "sensors")
                      || (root.recordingActive && root.recorder !== null && widget.panel === "recording"
                          && ((widget.id !== "trip_recording_max_speed" && widget.id !== "trip_recording_avg_speed" && widget.id !== "trip_recording_moving_time" && widget.id !== "trip_recording_uphill" && widget.id !== "trip_recording_downhill" && widget.id !== "trip_recording_slope") || widget.placement === "right"))
                      || (root.developmentActive && widget.panel === "development" && widget.placement === "right"))) ?? []
@@ -6010,9 +6012,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             recorder: root.recorder
             trueBearingText: locationWidgets.visible ? locationWidgets.bearingText() : ""
             magneticBearingText: locationWidgets.visible ? locationWidgets.magneticBearingText() : ""
+            relativeBearingText: locationWidgets.visible ? locationWidgets.relativeBearingText() : ""
             onRecordingRequested: recordingDialog.open()
             widgets: root.orderedPanelWidgets.filter(widget => widget.enabled && widget.placement === placement
-                && (widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing"
+                && (widget.panel === "device" || widget.id === "trueBearing" || widget.id === "magnetic_bearing" || widget.id === "relative_bearing"
                     || ((widget.id === "trip_recording_max_speed" || widget.id === "trip_recording_avg_speed" || widget.id === "trip_recording_moving_time" || widget.id === "trip_recording_uphill" || widget.id === "trip_recording_downhill" || widget.id === "trip_recording_slope") && root.recordingActive && root.recorder !== null)
                     || (root.developmentActive && widget.panel === "development"))) ?? []
             visible: map.mapAvailable && map.error.length === 0 && !placePanel.visible && !root.measuring
@@ -6114,6 +6117,16 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                                              root.profiles?.angleUnit ?? UnitFormatter.SignedDegrees)
             }
 
+            function relativeBearingText(): string {
+                // Reading coordinate subscribes to fixChanged even when only course or speed changes.
+                const origin = root.location?.coordinate
+                if (!origin?.isValid || !magneticTarget?.isValid || !root.location)
+                    return ""
+                const relative = root.location.relativeBearing(magneticTarget, map.compassHeading, Date.now())
+                return isFinite(relative)
+                    ? UnitFormatter.azimuth(relative, root.profiles?.angleUnit ?? UnitFormatter.SignedDegrees) : ""
+            }
+
             function magneticBearingText(): string {
                 if (!coordinate?.isValid || !magneticTarget?.isValid || !root.location)
                     return ""
@@ -6125,7 +6138,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             Repeater {
                 model: root.profiles?.widgets.filter(widget =>
                     widget.enabled && ((widget.panel === "location" && widget.id !== "trueBearing"
-                                        && widget.id !== "magnetic_bearing") || widget.id === "speed")) ?? []
+                                        && widget.id !== "magnetic_bearing" && widget.id !== "relative_bearing") || widget.id === "speed")) ?? []
                 delegate: QQC.Label {
                     required property var modelData
                     objectName: "mapWidget-" + modelData.id

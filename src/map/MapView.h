@@ -33,6 +33,7 @@
 
 #include <array>
 #include <atomic>
+#include <limits>
 
 class LocalRasterSource;
 class OnlineRasterSources;
@@ -142,6 +143,8 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(QStringList wikipediaLanguages READ wikipediaLanguages WRITE setWikipediaLanguages NOTIFY wikipediaLanguagesChanged FINAL)
     Q_PROPERTY(bool wikipediaEnabled READ wikipediaEnabled WRITE setWikipediaEnabled NOTIFY wikipediaEnabledChanged FINAL)
     Q_PROPERTY(Orientation orientation READ orientation WRITE setOrientation NOTIFY orientationChanged FINAL)
+    Q_PROPERTY(bool relativeBearingEnabled READ relativeBearingEnabled WRITE setRelativeBearingEnabled NOTIFY relativeBearingEnabledChanged FINAL)
+    Q_PROPERTY(double compassHeading READ compassHeading NOTIFY compassHeadingChanged FINAL)
     Q_PROPERTY(QPointF center READ center NOTIFY viewportChanged FINAL)
     Q_PROPERTY(float zoom READ zoom NOTIFY viewportChanged FINAL)
     Q_PROPERTY(bool measureFrameRate READ measureFrameRate WRITE setMeasureFrameRate NOTIFY measureFrameRateChanged FINAL)
@@ -381,6 +384,9 @@ public:
     Q_INVOKABLE void selectPoi(const QPointF &pixel);
     Orientation orientation() const;
     void setOrientation(Orientation orientation);
+    bool relativeBearingEnabled() const { return m_relativeBearingEnabled; }
+    void setRelativeBearingEnabled(bool enabled);
+    double compassHeading() const { return m_compassHeading; }
     float azimuth() const;
     float targetAzimuth() const { return m_requestedAzimuth; }
     float manualAzimuth() const;
@@ -524,6 +530,8 @@ signals:
     void wikipediaLanguagesChanged();
     void wikipediaEnabledChanged();
     void orientationChanged();
+    void relativeBearingEnabledChanged();
+    void compassHeadingChanged();
     void elevationChanged();
     void tiltPreferenceChanged();
 
@@ -535,6 +543,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    void updateCompassHeading(double heading);
     friend class MapViewRenderer;
     void startTunnelEstimate();
     void stopTunnelEstimate();
@@ -791,5 +800,7 @@ private:
     float m_manualAzimuth = 0;
     float m_requestedAzimuth = 0;
     QCompass m_compass;
+    bool m_relativeBearingEnabled = false;
+    double m_compassHeading = std::numeric_limits<double>::quiet_NaN();
     QElapsedTimer m_northReset;
 };

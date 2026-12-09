@@ -3035,11 +3035,21 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
         emit lightSensorAvailabilityChanged();
     });
     connect(&m_compass, &QCompass::readingChanged, this, [this] {
-        if (m_orientation != CompassDirection || !automaticRotationAllowed() || !m_compass.reading())
+        if (!m_compass.reading())
             return;
         const auto angle = m_compass.reading()->azimuth();
+        updateCompassHeading(angle);
+        if (m_orientation != CompassDirection || !automaticRotationAllowed())
+            return;
         if (std::isfinite(angle) && std::abs(std::remainder(angle - m_requestedAzimuth, 360.0)) > 5)
             rotateTo(angle);
+    });
+    connect(&m_compass, &QCompass::sensorError, this, [this](int) {
+        updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
+    });
+    connect(&m_compass, &QCompass::activeChanged, this, [this] {
+        if (!m_compass.isActive())
+            updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
     });
 }
 
@@ -4323,7 +4333,7 @@ void MapView::applyOrientation(Orientation orientation, std::optional<float> res
     const bool changed = m_orientation != orientation;
     m_orientation = orientation;
     m_northReset.invalidate();
-    m_compass.setActive(orientation == CompassDirection);
+    m_compass.setActive(orientation == CompassDirection || m_relativeBearingEnabled);
     if (orientation == NorthUp)
         rotateTo(0);
     else if (orientation == ManualRotation)
@@ -4336,6 +4346,27 @@ void MapView::applyOrientation(Orientation orientation, std::optional<float> res
     }
     if (changed)
         emit orientationChanged();
+}
+
+void MapView::setRelativeBearingEnabled(bool enabled)
+{
+    if (m_relativeBearingEnabled == enabled)
+        return;
+    m_relativeBearingEnabled = enabled;
+    m_compass.setActive(m_orientation == CompassDirection || enabled);
+    if (!m_compass.isActive())
+        updateCompassHeading(std::numeric_limits<double>::quiet_NaN());
+    emit relativeBearingEnabledChanged();
+}
+
+void MapView::updateCompassHeading(double heading)
+{
+    if (!std::isfinite(heading))
+        heading = std::numeric_limits<double>::quiet_NaN();
+    if ((std::isnan(heading) && std::isnan(m_compassHeading)) || heading == m_compassHeading)
+        return;
+    m_compassHeading = heading;
+    emit compassHeadingChanged();
 }
 
 float MapView::azimuth() const

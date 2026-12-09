@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
 <TS version="2.1" language="fr">
+<context><name>ApplicationProfiles</name>
+<message><source>Relative bearing</source><translation>Cap relatif</translation></message>
+</context>
 <context><name>HistoryPoiCategory</name>
 <message><source>Store</source><translation>Commerce</translation></message>
 <message><source>Emergency</source><translation>Urgences</translation></message>

@@ -291,10 +291,9 @@ void MapLocation::setMessage(const QString &message)
     m_message = message;
     emit messageChanged();
 }
-double MapLocation::magneticBearing(const QGeoCoordinate &origin, const QGeoCoordinate &destination, qint64 now) const
+namespace {
+float magneticBearingValue(const QGeoCoordinate &origin, const QGeoCoordinate &destination, qint64 now)
 {
-    if (!origin.isValid() || !destination.isValid())
-        return std::numeric_limits<double>::quiet_NaN();
     // OsmAnd Location.computeDistanceAndBearing: WGS84 Vincenty inverse, 20 iterations.
     constexpr double rad = 3.14159265358979323846 / 180.0;
     constexpr double f = (6378137.0 - 6356752.3142) / 6378137.0;
@@ -325,5 +324,45 @@ double MapLocation::magneticBearing(const QGeoCoordinate &origin, const QGeoCoor
     // Android constructs a destination Location with no altitude: getAltitude() returns zero.
     const auto field = AndroidGeomagneticField::calculate(float(destination.latitude()),
                                                            float(destination.longitude()), 0.0f, now);
-    return static_cast<int>(trueBearing - field.declination());
+    return trueBearing - field.declination();
+}
+}
+
+double MapLocation::magneticBearing(const QGeoCoordinate &origin, const QGeoCoordinate &destination, qint64 now) const
+{
+    if (!origin.isValid() || !destination.isValid())
+        return std::numeric_limits<double>::quiet_NaN();
+    return static_cast<int>(magneticBearingValue(origin, destination, now));
+}
+
+double MapLocation::relativeBearing(const QGeoCoordinate &destination, double compassHeading, qint64 now) const
+{
+    const auto origin = m_fix.coordinate();
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    if (!m_fix.isValid() || !origin.isValid() || !destination.isValid())
+        return nan;
+    const auto course = m_fix.attribute(QGeoPositionInfo::Direction);
+    const bool hasCourse = m_fix.hasAttribute(QGeoPositionInfo::Direction) && std::isfinite(course) && course >= 0;
+    const auto speed = m_fix.attribute(QGeoPositionInfo::GroundSpeed);
+    // Android Location.getSpeed() returns zero when speed is absent.
+    const double currentSpeed = m_fix.hasAttribute(QGeoPositionInfo::GroundSpeed) && std::isfinite(speed) && speed >= 0 ? speed : 0;
+    double heading = nan;
+    if (std::isfinite(compassHeading) && (currentSpeed < 1.0 || !hasCourse))
+        heading = compassHeading;
+    else if (hasCourse) {
+        const auto altitude = origin.altitude();
+        const auto field = AndroidGeomagneticField::calculate(float(origin.latitude()), float(origin.longitude()),
+                                                               std::isfinite(altitude) ? float(altitude) : 0.0f, now);
+        heading = course - field.declination();
+    }
+    if (!std::isfinite(heading))
+        return nan;
+    // Unlike a single adjustment, modulo also handles the full combination of
+    // signed initial bearing, declination and a compass heading near 360 degrees.
+    double relative = std::fmod(magneticBearingValue(origin, destination, now) - heading, 360.0);
+    if (relative > 180)
+        relative -= 360;
+    else if (relative < -180)
+        relative += 360;
+    return static_cast<int>(relative);
 }
