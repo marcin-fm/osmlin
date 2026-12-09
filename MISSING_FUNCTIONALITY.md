@@ -678,6 +678,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
         - [x] Scroll the expanded profile list by touch without moving the map and open Manage.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
+  - [ ] Assign newly pressed keys or controller buttons to actions beyond the built-in key list.
+  - [ ] Add external-control actions for cycling application profiles and toggling the main drawer.
   - [x] Complete dashboard card configuration and links to their owning screens.
     - [x] Show the destination and intermediate stops, and link to the map and route editor.
     - [x] Reorder and remove route waypoints from dashboard rows with confirmation.
