@@ -2164,7 +2164,11 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
     if (extracted.reverseSaved) {
         const auto origin = routePoints.takeFirst();
         const auto destination = routePoints.takeLast();
-        auto recalculated = calculate(maps, origin, destination, profile, routePoints, options);
+        // Saved route points are recalculated offline, independently of the
+        // online routing service selected for ordinary navigation.
+        auto recalculated = profile == aircraftProfile || profile == transitProfile
+            ? calculate(maps, origin, destination, profile, routePoints, options)
+            : calculateRoadRoute(maps, origin, destination, profile, routePoints, options);
         recalculated.stopIndices.clear();
         if (!recalculated.error.isEmpty())
             return recalculated;

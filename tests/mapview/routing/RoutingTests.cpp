@@ -237,6 +237,17 @@ void MapViewTest::routesOffline()
     QVERIFY(recalculated.stopIndices.isEmpty());
     QVERIFY(QLineF(recalculated.points.first(), end).length() < 0.001);
     QVERIFY(QLineF(recalculated.points.last(), start).length() < 0.001);
+    const auto recalculatedOffline = RouteProvider::followTrack(
+        reversedAttached, {fixture}, QStringLiteral("car"), {}, onlineOptions);
+    QVERIFY2(recalculatedOffline.error.isEmpty(), qPrintable(recalculatedOffline.error));
+    QCOMPARE(recalculatedOffline.points, recalculated.points);
+    const auto missingOffline = RouteProvider::followTrack(
+        reversedAttached, {}, QStringLiteral("car"), {}, onlineOptions);
+    QVERIFY(!missingOffline.error.isEmpty());
+    const auto straightAircraft = RouteProvider::followTrack(
+        reversedAttached, {}, QStringLiteral("aircraft"), {}, onlineOptions);
+    QVERIFY2(straightAircraft.error.isEmpty(), qPrintable(straightAircraft.error));
+    QCOMPARE(straightAircraft.points, (QList<QPointF>{end, middle, start}));
     RouteProvider::TrackApproach approach;
     const auto nearEnd = recalculated.points.at(recalculated.points.size() - 3);
     approach.position = {{nearEnd.y(), nearEnd.x()}, QDateTime::currentDateTimeUtc()};
