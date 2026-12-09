@@ -486,6 +486,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt); osmlin [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
     - [x] Decode known cycling speed and cadence fields when packets include reserved flags or trailing extension bytes; reject truncated known fields.
     - [ ] Expose the remaining vehicle metrics as individual map widgets, including fuel range, fuel consumption, and adapter voltage separate from vehicle battery voltage.
+    - [ ] Configure fuel tank capacity and fuel volume units per profile, and show remaining fuel and consumption in litres or US gallons as selected.
     - [ ] Let each profile select which vehicle metrics to record in GPX point extensions.
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
   - [x] Add nautical depth controls and downloads and expose the ski map style — Android [nautical plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/openseamaps/) and [ski plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/skimaps/); osmlin [ConfigureMapPage](qml/map/ConfigureMapPage.qml).
