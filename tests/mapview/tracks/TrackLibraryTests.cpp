@@ -790,6 +790,31 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     QVERIFY(reopenedRow >= 0);
     QCOMPARE(reopened.appearance(reopenedRow).value("visualization").toString(), QStringLiteral("altitude"));
     QCOMPARE(reopened.appearance(reopenedRow).value("linePosition").toString(), QStringLiteral("bottom"));
+    tap(item("trackAppearance"));
+    QTRY_VERIFY(scroll->isVisible());
+    reveal(visualization);
+    tap(visualization);
+    QTRY_VERIFY(item("track3dVisualization-") && item("track3dVisualization-")->isVisible());
+    tap(item("track3dVisualization-"));
+    QTRY_COMPARE(visualization->property("currentValue").toString(), QString());
+    QTRY_VERIFY(!line->isVisible());
+    reveal(save);
+    tap(save);
+    QTRY_COMPARE(tracks.appearance(row).value("visualization").toString(), QString());
+    QCOMPARE(tracks.appearance(row).value("linePosition").toString(), QStringLiteral("bottom"));
+    Tracks inactive(path);
+    const int inactiveRow = inactive.rowForFile("route.gpx");
+    QVERIFY(inactiveRow >= 0);
+    QCOMPARE(inactive.appearance(inactiveRow).value("visualization").toString(), QString());
+    QCOMPARE(inactive.appearance(inactiveRow).value("linePosition").toString(), QStringLiteral("bottom"));
+    tap(item("trackAppearance"));
+    QTRY_VERIFY(scroll->isVisible());
+    reveal(visualization);
+    tap(visualization);
+    QTRY_VERIFY(item("track3dVisualization-altitude") && item("track3dVisualization-altitude")->isVisible());
+    tap(item("track3dVisualization-altitude"));
+    QTRY_VERIFY(line->isVisible());
+    QCOMPARE(line->property("currentValue").toString(), QStringLiteral("bottom"));
 }
 
 void MapViewTest::selectsRouteSurfaceWithTouch()
