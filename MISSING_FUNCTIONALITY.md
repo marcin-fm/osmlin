@@ -74,6 +74,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve offline current-road references and include them in unnamed-next-street continue text.
     - [x] Recover speeding warnings after a backward position-fix clock change with a fresh warning delay.
     - [x] Rebase the off-route warning cooldown after a backward position-fix clock change.
+    - [x] Measure off-route deviation from the first route point until progress reaches an edge.
     - [x] Rebase hazard and traffic-calming warning cooldowns after a backward position-fix clock change.
     - [x] Restart the speeding-warning delay after changing the spoken speed-warning preference.
     - [x] Restart a pending speeding-warning delay after changing speed tolerance without resetting an existing cooldown.

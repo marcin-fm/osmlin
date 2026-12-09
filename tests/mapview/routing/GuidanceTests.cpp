@@ -686,9 +686,20 @@ void MapViewTest::tracksRouteProgress()
     QCOMPARE(atStart.currentNode, qsizetype(0));
     QCOMPARE(atStart.matchedEdge, qsizetype(0));
     QVERIFY(qsizetype(1) >= atStart.currentNode);
-    const auto start = progress.advance(fix(0.001, 0, 90), route, 12);
+
+    // At node zero, deviation is measured from the first route point.
+    const auto nearStart = progress.advance(fix(0.00027, 0, 90), route, 12, 20);
+    QCOMPARE(nearStart.currentNode, qsizetype(0));
+    QVERIFY(nearStart.offRoute);
+    const auto withinLimit = progress.advance(fix(0.00027, 0, 90), route, 12, 40);
+    QCOMPARE(withinLimit.currentNode, qsizetype(0));
+    QVERIFY(!withinLimit.offRoute);
+
+    progress.reset(route);
+    const auto start = progress.advance(fix(0.001, 0, 90), route, 12, 20);
     QCOMPARE(start.currentNode, qsizetype(1));
     QCOMPARE(start.matchedEdge, qsizetype(0));
+    QVERIFY(!start.offRoute);
     QVERIFY(qsizetype(1) >= start.currentNode);
     // For routeIndex 1 Android asks getDistanceToPoint(projection, 0).
     // Its integer route-distance part is zero because 0 <= currentRoute;

@@ -135,11 +135,13 @@ RouteProgress::Update RouteProgress::advance(const QGeoPositionInfo &fix, const 
         m_node = best + 1;
     }
 
-    // At the start there is no previous segment; match the first segment for distance and prompts.
+    // At the start, project onto the first edge for progress and prompts,
+    // but measure deviation from the first route point.
     const auto start = std::max<qsizetype>(0, m_node - 1);
     const auto projected = RouteProjection::ontoSegment(location, points.at(start), points.at(start + 1)).coordinate;
     const double allowedDeviation = recalcDistance > 0 ? recalcDistance : 2 * tolerance;
-    const double distanceFromRoute = location.distanceTo(projected);
+    const double distanceFromRoute = m_node == 0
+        ? location.distanceTo(coordinate(points.first())) : location.distanceTo(projected);
     const bool offRoute = distanceFromRoute > allowedDeviation;
     const auto next = coordinate(points.at(m_node));
     auto previous = QGeoCoordinate();
