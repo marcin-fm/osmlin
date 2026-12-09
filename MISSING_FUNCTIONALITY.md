@@ -302,6 +302,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
     - [x] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
+    - [ ] Plot recorded external-sensor data, including heart rate, cadence, power, temperature, and sensor speed, in track analysis.
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
     - [x] Show recorded time of day on track charts and retain chart-to-map selection.
     - [x] Accumulate nonnegative chart time from known intervals across clock corrections and segment gaps, without inventing time for unknown intervals.
