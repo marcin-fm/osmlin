@@ -140,6 +140,7 @@ public:
     Q_INVOKABLE QVariantMap neededTravelMaps(const QVariantList &articles) const;
     Q_INVOKABLE QVariantMap weatherRegionAt(const QPointF &location) const;
     Q_INVOKABLE QVariantMap itemDetails(const QString &archiveName) const;
+    Q_INVOKABLE QVariantMap storageSummary() const;
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void download(const QString &archiveName);

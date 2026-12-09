@@ -148,6 +148,50 @@ Kirigami.ScrollablePage {
             }
         }
 
+        ColumnLayout {
+            id: storageBanner
+            objectName: "offlineStorageSummary"
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+            visible: !page.firstRun && page.downloads.view !== MapDownloads.LocalMaps
+                     && page.downloads.activity.length === 0
+            property var summary: ({})
+            function refreshStorage() {
+                if (visible)
+                    summary = page.downloads.storageSummary()
+            }
+            onVisibleChanged: refreshStorage()
+            Component.onCompleted: refreshStorage()
+            Connections {
+                target: page.downloads
+                function onViewChanged() { storageBanner.refreshStorage() }
+                function onRegionChanged() { storageBanner.refreshStorage() }
+                function onTransferFinished() { storageBanner.refreshStorage() }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                QQC.Label {
+                    text: qsTr("Device memory")
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                QQC.Label {
+                    objectName: "offlineStorageAvailable"
+                    text: storageBanner.summary.freeSpace
+                          ? qsTr("Free %1").arg(storageBanner.summary.freeSpace)
+                          : qsTr("Storage unavailable")
+                }
+            }
+            QQC.ProgressBar {
+                objectName: "offlineStorageUsage"
+                Layout.fillWidth: true
+                visible: storageBanner.summary.usedFraction !== undefined
+                value: storageBanner.summary.usedFraction ?? 0
+                Accessible.name: qsTr("Device memory used")
+            }
+        }
+
         QQC.Switch {
             objectName: "automaticLiveUpdates"
             visible: page.downloads.view === MapDownloads.LocalMaps && !page.selectionMode

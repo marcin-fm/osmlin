@@ -1385,6 +1385,13 @@ void MapViewTest::navigatesDownloadRegionsOnPhone()
         QTest::touchEvent(window, touch).release(0, position, window);
     };
     const auto row = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineMapRow")); };
+    const auto storage = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineStorageSummary")); };
+    QTRY_VERIFY(storage() && storage()->isVisible());
+    const auto *available = sceneItem(window->contentItem(), QStringLiteral("offlineStorageAvailable"));
+    QVERIFY(available && available->property("text").toString().startsWith(QStringLiteral("Free ")));
+    const auto *usage = sceneItem(window->contentItem(), QStringLiteral("offlineStorageUsage"));
+    QVERIFY(usage && usage->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-offline-storage-downloads.png"));
     QTRY_VERIFY(row() && row()->isVisible());
     tap(row());
     QTRY_COMPARE(downloads.regionTitle(), QStringLiteral("Europe"));
@@ -1397,6 +1404,18 @@ void MapViewTest::navigatesDownloadRegionsOnPhone()
     QVERIFY(back && back->isVisible());
     tap(back);
     QTRY_COMPARE(downloads.regionTitle(), QStringLiteral("Europe"));
+
+    const auto local = [window] { return sceneItem(window->contentItem(), QStringLiteral("localMapsTab")); };
+    QTRY_VERIFY(local() && local()->isVisible());
+    tap(local());
+    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    QTRY_VERIFY(storage() && !storage()->isVisible());
+    const auto updates = [window] { return sceneItem(window->contentItem(), QStringLiteral("mapUpdatesTab")); };
+    QTRY_VERIFY(updates() && updates()->isVisible());
+    tap(updates());
+    QTRY_COMPARE(downloads.view(), MapDownloads::Updates);
+    QTRY_VERIFY(storage() && storage()->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-offline-storage-updates.png"));
 }
 
 void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
@@ -1478,6 +1497,8 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
 
     const auto cancel = [&] { return sceneItem(window->contentItem(), QStringLiteral("cancelDownloadButton")); };
     QTRY_VERIFY(cancel() && cancel()->isVisible());
+    const auto storage = [window] { return sceneItem(window->contentItem(), QStringLiteral("offlineStorageSummary")); };
+    QVERIFY(storage() && !storage()->isVisible());
     auto *cancelAccessible = QAccessible::queryAccessibleInterface(cancel());
     QVERIFY(cancelAccessible);
     QCOMPARE(cancelAccessible->text(QAccessible::Name), QStringLiteral("Cancel download"));
@@ -1504,6 +1525,7 @@ void MapViewTest::confirmsActiveDownloadCancellationOnPhone()
     QTRY_VERIFY(dialog->property("opened").toBool());
     tap(sceneItem(window->contentItem(), QStringLiteral("confirmCancelDownloadButton")));
     QTRY_VERIFY(downloads.activity().isEmpty());
+    QTRY_VERIFY(storage() && storage()->isVisible());
     QVERIFY(!downloads.canCancel());
     QVERIFY(downloads.installedMaps().isEmpty());
     QVERIFY(QDir(directory.path()).entryList({QStringLiteral(".map-*"), QStringLiteral(".extract-*")},

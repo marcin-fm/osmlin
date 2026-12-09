@@ -104,6 +104,26 @@ MapDownloads::MapDownloads(QString directory, QUrl catalog, QUrl endpoint, QUrl 
     refreshLiveMaps();
 }
 
+QVariantMap MapDownloads::storageSummary() const
+{
+    QFileInfo directory(m_directory);
+    // On first use, the maps directory may not exist yet. Only use its data
+    // directory, so an unavailable storage location cannot show another volume.
+    if (!directory.exists() && !directory.isSymLink())
+        directory.setFile(directory.absolutePath());
+    if (!directory.isDir() || !directory.isReadable())
+        return {};
+
+    const QStorageInfo storage(directory.absoluteFilePath());
+    const auto total = storage.bytesTotal();
+    const auto available = storage.bytesAvailable();
+    if (!storage.isValid() || !storage.isReady() || total <= 0 || available < 0 || available > total)
+        return {};
+
+    return {{QStringLiteral("freeSpace"), QLocale().formattedDataSize(available)},
+            {QStringLiteral("usedFraction"), 1.0 - double(available) / double(total)}};
+}
+
 void MapDownloads::loadRegionBoundaries()
 {
     QList<std::shared_ptr<const OsmAnd::WorldRegion>> regions;

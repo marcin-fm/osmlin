@@ -16,6 +16,7 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QSignalSpy>
+#include <QStorageInfo>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -56,6 +57,7 @@ private slots:
     void preservesExistingMapWhenInstallationCancelled();
     void corruptUpdateLeavesInstalledMapUntouched();
     void checksStorageBeforeReplacingMap();
+    void reportsDownloadStorageSummary();
     void warnsBeforeFirstTrackDownload();
     void checksFirstTrackDestinationAncestor();
     void firstTrackHardFailureAndPrecedence();
@@ -1782,6 +1784,30 @@ void MapDownloadsTest::firstTrackHardFailureAndPrecedence()
     QFile installed(target);
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), gpx);
+}
+
+void MapDownloadsTest::reportsDownloadStorageSummary()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto mapsPath = directory.filePath(QStringLiteral("maps"));
+    MapDownloads downloads(mapsPath);
+    const auto firstUse = downloads.storageSummary();
+    QVERIFY(!QFileInfo::exists(mapsPath));
+    const QStorageInfo expected(directory.path());
+    QVERIFY(expected.isValid() && expected.isReady());
+    QVERIFY(!firstUse.value(QStringLiteral("freeSpace")).toString().isEmpty());
+    const auto used = firstUse.value(QStringLiteral("usedFraction"), -1).toDouble();
+    QVERIFY(used >= 0 && used <= 1);
+    QVERIFY(QDir().mkpath(mapsPath));
+    QVERIFY(!downloads.storageSummary().isEmpty());
+
+    MapDownloads unavailable(directory.filePath(QStringLiteral("missing/maps")));
+    QVERIFY(unavailable.storageSummary().isEmpty());
+    const auto filePath = directory.filePath(QStringLiteral("file"));
+    QVERIFY(MapDownloadFixtures::writeFile(filePath, "file, not a map directory"));
+    MapDownloads invalid(filePath);
+    QVERIFY(invalid.storageSummary().isEmpty());
 }
 
 void MapDownloadsTest::checksStorageBeforeReplacingMap()
