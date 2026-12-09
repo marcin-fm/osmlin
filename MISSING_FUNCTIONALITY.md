@@ -169,7 +169,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete terrain appearance.
     - [x] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
-    - [ ] Adjust hillshade sun angle and azimuth as in Android.
+    - [ ] Apply manual sun altitude and azimuth to rendered 3D terrain lighting, with preview, Apply and Cancel.
+    - [ ] Add Android's Live and Date lighting modes, updating the sun position as the map center changes.
   - [ ] Fill remaining route, POI, transport and map-detail layer controls.
     - [x] Select POIs displayed by custom filters and toggle their rendered labels per profile.
     - [x] Hide transport layers without discarding the selected stops and transport settings.
