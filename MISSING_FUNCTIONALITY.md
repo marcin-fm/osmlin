@@ -633,6 +633,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Set keep-awake versus system timeout per profile.
     - [x] Offer display inhibition on navigation instructions and configurable duration where supported.
     - [ ] Identify a supported Phosh API for waking an already sleeping display; implement and verify it if available.
+    - [ ] Evaluate proximity-triggered display wake during navigation if Phosh exposes a supported wake operation and proximity sensor events.
     - [x] Release inhibition when navigation stops.
     - [x] Release inhibition on exit and continue when inhibition is refused.
     - [ ] Verify the actual compositor inhibition lifecycle on a Phosh device.
