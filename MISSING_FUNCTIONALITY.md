@@ -480,6 +480,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Identify the individual track 3D visualization, line-position, and wall-color selectors for screen readers.
     - [x] Identify the batch track wall-height and vertical-exaggeration inputs for screen readers.
     - [x] Identify the batch track line-style selector for screen readers.
+    - [x] Identify the individual track line-style selector for screen readers.
     - [x] Identify the batch track solid-color selector for screen readers.
     - [x] Identify the batch track coloring selector for screen readers.
     - [x] Identify the batch track 3D visualization selector for screen readers.

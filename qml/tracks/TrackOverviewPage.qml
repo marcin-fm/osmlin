@@ -442,6 +442,7 @@ Kirigami.ScrollablePage {
                 id: trackLineStyle
                 objectName: "trackLineStyle"
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Track line style")
                 textRole: "name"; valueRole: "value"
                 model: [
                     { name: qsTr("Line: Solid"), value: "solid" },
