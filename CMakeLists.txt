@@ -234,6 +234,7 @@ set(osmlin_qml_files
     qml/places/FavoritesPage.qml
     qml/places/MapMarkersPage.qml
     qml/places/MyPlacesPage.qml
+    qml/places/PlaceLibraryEmptyState.qml
     qml/plugins/PluginsPage.qml
     qml/routing/MeasureRoutePanel.qml
     qml/routing/NavigationInfoDialog.qml

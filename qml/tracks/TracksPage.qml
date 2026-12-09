@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
     objectName: "tracksPage"
 
     required property Tracks tracks
+    property bool compactLibrary: false
     property PlaceBackup placeBackup
     property OsmGpxUpload osmGpxUpload
     property ApplicationProfiles profiles
@@ -35,6 +36,9 @@ Kirigami.ScrollablePage {
     readonly property bool supportedSmartFolder: !smartFolder
         || (savedSmartFolders.includes(smartFolder) && smartFolders.isSupported(smartFolder))
     property var organization: ({})
+    readonly property bool libraryRoot: compactLibrary && !folder && !filtering && !selecting
+    readonly property bool noTrackRows: files.count === 0 && files.groups.length === 0
+        && subfolders.length === 0 && smartFolderNames.length === 0
     readonly property var subfolders: filtering ? []
         : (tracks?.folders ?? []).filter(path => page.parentOf(path) === folder)
     readonly property var smartFolderNames: !selecting && !filtering && !folder ? savedSmartFolders : []
@@ -1376,6 +1380,44 @@ Kirigami.ScrollablePage {
         header: Column {
             width: files.width
 
+            QQC.ItemDelegate {
+                id: sortRow
+                objectName: "sortTracksRow"
+                width: parent.width
+                visible: page.libraryRoot
+                implicitHeight: 60
+                leftPadding: Kirigami.Units.largeSpacing
+                icon.name: trackList.sortMode === Tracks.LastModified ? "document-open-recent" : "view-sort"
+                text: qsTr("Sort by")
+                readonly property string currentSort: trackList.sortOptions.find(
+                    option => option.mode === trackList.sortMode)?.label ?? ""
+                Accessible.description: currentSort
+                onClicked: sortDialog.start(false)
+
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    Kirigami.Icon {
+                        source: sortRow.icon.name
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                        Layout.preferredHeight: width
+                        Accessible.ignored: true
+                    }
+                    ColumnLayout {
+                        spacing: Kirigami.Units.smallSpacing
+                        QQC.Label { text: sortRow.text }
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: sortRow.currentSort
+                            elide: Text.ElideRight
+                            opacity: 0.75
+                        }
+                    }
+                }
+            }
+            Kirigami.Separator {
+                width: parent.width
+                visible: page.libraryRoot
+            }
             RowLayout {
                 width: parent.width
                 visible: page.selecting
@@ -1412,6 +1454,7 @@ Kirigami.ScrollablePage {
                 visible: !page.selecting
                 QQC.Label {
                     Layout.fillWidth: true
+                    visible: !page.libraryRoot
                     text: files.groups.length > 0 ? qsTr("%L1 groups").arg(files.groups.length)
                         : page.filtering ? qsTr("%L1 results").arg(files.count)
                         : page.folder ? qsTr("Tracks / %1").arg(page.folder) : qsTr("Tracks")
@@ -1564,6 +1607,23 @@ Kirigami.ScrollablePage {
         footer: Column {
             width: files.width
 
+            Loader {
+                width: files.width
+                active: page.libraryRoot && page.noTrackRows
+                sourceComponent: Item {
+                    implicitHeight: emptyTracks.implicitHeight
+                    PlaceLibraryEmptyState {
+                        id: emptyTracks
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.margins: Kirigami.Units.largeSpacing * 2
+                        title: qsTr("You don't have track files.")
+                        description: qsTr("You can import, create, or record track files using osmlin.")
+                        onImportRequested: picker.open()
+                    }
+                }
+            }
+
             Repeater {
                 model: files.groups
                 QQC.ItemDelegate {
@@ -1701,8 +1761,7 @@ Kirigami.ScrollablePage {
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
-            visible: files.count === 0 && files.groups.length === 0 && page.subfolders.length === 0
-                && page.smartFolderNames.length === 0
+            visible: page.noTrackRows && !page.libraryRoot
             text: !page.supportedSmartFolder ? qsTr("Unsupported Android filters")
                 : page.filtering ? qsTr("No matching tracks") : qsTr("No tracks")
             explanation: !page.supportedSmartFolder
@@ -1710,5 +1769,6 @@ Kirigami.ScrollablePage {
                 : page.filtering ? qsTr("Change the filters to search again.")
                 : qsTr("Import a GPX file to show its track on the map.")
         }
+
     }
 }

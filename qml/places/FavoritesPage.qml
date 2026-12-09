@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
 
     required property Favorites favorites
     readonly property bool compact: width < Kirigami.Units.gridUnit * 36
+    property bool compactLibrary: false
     property bool routeStopsAvailable: false
     signal placeChosen(point location, string title, string detail, string address)
     signal routeTargetRequested(point location, string target)
@@ -686,6 +687,22 @@ Kirigami.ScrollablePage {
         objectName: "favoriteList"
         model: page.favorites.grouped
         clip: true
+        header: Loader {
+            width: places.width
+            active: page.compactLibrary && places.count === 0 && favoriteSearch.text.length === 0
+            sourceComponent: Item {
+                implicitHeight: emptyFavorites.implicitHeight
+                PlaceLibraryEmptyState {
+                    id: emptyFavorites
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: Kirigami.Units.largeSpacing * 2
+                    title: qsTr("Add Favorites")
+                    description: qsTr("Import favorites or add them by marking points on the map.")
+                    onImportRequested: importPicker.open()
+                }
+            }
+        }
         section.property: "groupSection"
         section.delegate: QQC.ItemDelegate {
             required property string section
@@ -771,7 +788,7 @@ Kirigami.ScrollablePage {
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, implicitWidth)
-            visible: places.count === 0
+            visible: places.count === 0 && !places.headerItem?.active
             text: qsTr("No favorites")
             explanation: qsTr("Press and hold a location on the map to add a favorite.")
         }

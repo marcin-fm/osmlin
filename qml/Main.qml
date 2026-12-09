@@ -3221,6 +3221,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         MyPlacesPage {
             favorites: root.favorites
             tracks: root.tracks
+            compactLayout: !root.globalDrawer.isMenu
             placeBackup: root.placeBackup
             osmGpxUpload: root.editingActive ? root.osmGpxUpload : null
             profiles: root.profiles
