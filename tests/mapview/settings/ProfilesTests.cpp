@@ -1707,7 +1707,27 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     tap("copyPlaceCoordinatesMapLink");
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), mapUrl);
     saveScreenshot(window, QStringLiteral("phone-place-coordinate-link.png"));
-    tap("closePlace");
+    window->setHeight(420);
+    auto *details = item("placeDetailsScroll");
+    auto *collapse = item("togglePlaceDetails");
+    auto *navigation = item("routeToPlace");
+    auto *shortcuts = item("placePrimaryActions");
+    QVERIFY(details && collapse && navigation && shortcuts);
+    QTRY_VERIFY(details->property("contentHeight").toReal() > details->height() + 120);
+    QVERIFY(details->setProperty("contentY", details->property("contentHeight").toReal() - details->height()));
+    waitForLayers(window);
+    const auto viewportTop = details->mapToScene({0, 0}).y();
+    QTRY_VERIFY(shortcuts->mapToScene({0, shortcuts->height()}).y() <= viewportTop);
+    const auto actionIsPinned = [details, viewportTop](const QQuickItem *action) {
+        const auto relativeY = sceneCenter(action).y() - viewportTop;
+        return relativeY >= 0 && relativeY <= action->height() && relativeY < details->height();
+    };
+    QVERIFY(actionIsPinned(collapse));
+    QVERIFY(actionIsPinned(navigation));
+    saveScreenshot(window, QStringLiteral("phone-place-collapse-navigation-pinned.png"));
+    const auto collapseCenter = sceneCenter(collapse);
+    QTest::touchEvent(window, touch).press(0, collapseCenter, window);
+    QTest::touchEvent(window, touch).release(0, collapseCenter, window);
     QTRY_VERIFY(!item("copyShortPlaceCoordinates")->isVisible());
 }
 

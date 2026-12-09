@@ -715,29 +715,53 @@ QQC.Pane {
             color: Qt.alpha(Kirigami.Theme.textColor, 0.16)
         }
 
-        RowLayout {
+        Item {
+            id: navigationSlot
             Layout.fillWidth: true
             visible: panel.compactLayout
+            implicitHeight: placeNavigation.implicitHeight
             Layout.bottomMargin: Kirigami.Units.smallSpacing
+            z: 1
 
-            QQC.Button {
-                objectName: "togglePlaceDetails"
-                text: panel.detailsExpanded ? qsTr("Collapse") : qsTr("Details")
-                Accessible.description: panel.detailsExpanded ? qsTr("Expanded") : qsTr("Collapsed")
-                flat: true
-                Layout.minimumHeight: 48
-                onClicked: panel.detailsExpanded = !panel.detailsExpanded
-            }
-            Item {
-                Layout.fillWidth: true
-            }
-            QQC.Button {
-                objectName: panel.compactLayout ? "routeToPlace" : ""
-                text: qsTr("Navigation")
-                icon.name: "go-next"
-                flat: true
-                Layout.minimumHeight: 48
-                onClicked: panel.directionsToRequested()
+            Rectangle {
+                id: navigationBar
+                y: panel.detailsExpanded ? Math.max(0, placeDetails.contentY - navigationSlot.y) : 0
+                width: parent.width
+                height: placeNavigation.implicitHeight
+                color: Kirigami.Theme.backgroundColor
+
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: 1
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.16)
+                    visible: navigationBar.y > 0
+                }
+
+                RowLayout {
+                    id: placeNavigation
+                    anchors.fill: parent
+
+                    QQC.Button {
+                        objectName: "togglePlaceDetails"
+                        text: panel.detailsExpanded ? qsTr("Collapse") : qsTr("Details")
+                        Accessible.description: panel.detailsExpanded ? qsTr("Expanded") : qsTr("Collapsed")
+                        flat: true
+                        Layout.minimumHeight: 48
+                        onClicked: panel.detailsExpanded = !panel.detailsExpanded
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    QQC.Button {
+                        objectName: panel.compactLayout ? "routeToPlace" : ""
+                        text: qsTr("Navigation")
+                        icon.name: "go-next"
+                        flat: true
+                        Layout.minimumHeight: 48
+                        onClicked: panel.directionsToRequested()
+                    }
+                }
             }
         }
 
