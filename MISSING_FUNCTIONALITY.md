@@ -415,7 +415,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
     - [x] Show the Configure map depth-contour row only when the renderer provides its switch.
     - [x] Show the ski map style in Configure map when the ski plugin is enabled, retaining an already-selected style when disabled.
-  - [x] Complete imagery sequence navigation, filtering and cache controls — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
+  - [x] Navigate and filter street imagery sequences and reload cached tiles — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
     - [x] Navigate to the previous or next picture and retry an incomplete sequence.
     - [x] Clear the in-memory tile cache and reload the visible imagery.
     - [x] Retain Mapillary tile pictures with absent or empty sequence IDs and disable sequence navigation for them.
@@ -462,6 +462,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Filter Panoramax sequences by offset-bearing calendar dates or local timestamp dates.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
   - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
+    - [ ] Share individual or selected media notes with a choice of compatible applications, in addition to email.
     - [x] Copy a media note's name by long-pressing its viewer heading.
     - [x] Copy a media note's creation date by long-pressing its details.
     - [x] Copy a media note's format or size by long-pressing its separate detail row.
