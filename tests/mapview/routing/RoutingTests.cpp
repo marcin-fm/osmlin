@@ -194,6 +194,37 @@ void MapViewTest::routesOffline()
                              .arg(end.x(), 0, 'g', 17).arg(end.y(), 0, 'g', 17)
                              .arg(endpointError, 0, 'g', 17);
     QVERIFY(endpointError < 1.0);
+    // An ordinary track gap uses the offline router in both directions,
+    // even when an online provider is selected for ordinary routes.
+    using Document = OsmAnd::GpxDocument;
+    auto splitDocument = std::make_shared<Document>();
+    auto splitTrack = std::make_shared<Document::Track>();
+    for (const auto &point : {start, end}) {
+        auto segment = std::make_shared<Document::TrkSegment>();
+        auto gapPoint = std::make_shared<Document::WptPt>();
+        gapPoint->position = {point.y(), point.x()};
+        segment->points.append(gapPoint);
+        splitTrack->segments.append(segment);
+    }
+    splitDocument->tracks.append(splitTrack);
+    RouteProvider::TrackApproach wholeTrack;
+    wholeTrack.fromBeginning = true;
+    RouteProvider::TrackSelection gapSelection{splitDocument};
+    for (const bool reverse : {false, true}) {
+        gapSelection.reverse = reverse;
+        const auto joined = RouteProvider::followTrack(gapSelection, {fixture}, QStringLiteral("car"),
+                                                       wholeTrack, onlineOptions);
+        QVERIFY2(joined.error.isEmpty(), qPrintable(joined.error));
+        QVERIFY2(joined.warning.isEmpty(), qPrintable(joined.warning));
+        QVERIFY(joined.points.size() > 2);
+        QVERIFY(!joined.roads.isEmpty());
+        QCOMPARE(joined.points.first(), reverse ? end : start);
+        QCOMPARE(joined.points.last(), reverse ? start : end);
+        QCOMPARE(joined.edgeTimes.size(), joined.points.size() - 1);
+        for (const auto &step : joined.steps)
+            QCOMPARE(joined.points.value(step.pointIndex), step.location);
+    }
+
     const auto fallbackConnector = RouteProvider::followTrackWithTargets(
         shortSelection, {}, QStringLiteral("car"), roadApproach, onlineOptions, end, {});
     QVERIFY(fallbackConnector.error.isEmpty());
