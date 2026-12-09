@@ -15,16 +15,31 @@ QQC.Dialog {
     property bool canStart: true
     property ApplicationProfiles profiles
     property bool confirmDiscard: false
+    property bool intervalExpanded: false
+    readonly property bool startSheet: parent.width < Kirigami.Units.gridUnit * 36
+        && canStart && recorder?.state === TrackRecorder.Idle
+    readonly property var intervalValues: [0, 1, 2, 3, 5, 10, 15, 20, 30, 60, 90, 120, 180, 300]
 
     signal editWaypoint(var waypoint)
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2,
-                    Kirigami.Units.gridUnit * 22)
+    parent: QQC.Overlay.overlay
+    margins: startSheet ? 0 : -1
+    width: startSheet ? parent.width
+        : Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 22)
+    height: Math.min(implicitHeight, parent.height)
+    x: (parent.width - width) / 2
+    y: startSheet ? parent.height - height : (parent.height - height) / 2
     modal: true
     title: qsTr("Trip recording")
-    standardButtons: QQC.Dialog.Close
-    onClosed: confirmDiscard = false
+    onClosed: {
+        confirmDiscard = false
+        intervalExpanded = false
+    }
+
+    function intervalText(seconds: int): string {
+        return seconds === 0 ? qsTr("Continuously")
+            : seconds > 90 ? qsTr("%1 min").arg(seconds / 60) : qsTr("%1 s").arg(seconds)
+    }
 
     function durationText(seconds: real): string {
         const total = Math.round(seconds)
@@ -35,10 +50,123 @@ QQC.Dialog {
             : qsTr("%1 s").arg(total)
     }
 
-    contentItem: ColumnLayout {
+    footer: Loader {
+        sourceComponent: dialog.startSheet ? startActions : closeActions
+    }
+
+    Component {
+        id: startActions
+        RowLayout {
+            QQC.Button {
+                objectName: "cancelRecordingStart"
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.smallSpacing
+                text: qsTr("Cancel")
+                onClicked: dialog.reject()
+            }
+            QQC.Button {
+                objectName: "toggleRecording"
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.smallSpacing
+                text: qsTr("Start")
+                highlighted: true
+                onClicked: dialog.recorder.start()
+            }
+            QQC.Button {
+                objectName: "recordingOptions"
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.smallSpacing
+                text: qsTr("Settings")
+                onClicked: options.open()
+            }
+        }
+    }
+
+    Component {
+        id: closeActions
+        QQC.DialogButtonBox {
+            standardButtons: QQC.Dialog.Close
+            onRejected: dialog.reject()
+        }
+    }
+
+    contentItem: Flickable {
+        id: recordingScroll
+        objectName: "recordingDialogScroll"
+        contentWidth: width
+        contentHeight: recordingContent.implicitHeight
+        implicitHeight: contentHeight
+        implicitWidth: recordingContent.implicitWidth
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        QQC.ScrollBar.vertical: QQC.ScrollBar {}
+    }
+
+    ColumnLayout {
+        id: recordingContent
+        parent: recordingScroll.contentItem
+        width: recordingScroll.width
+
+        QQC.SwitchDelegate {
+            id: showOnMap
+            objectName: "showRecordingOnMap"
+            Layout.fillWidth: true
+            Layout.minimumHeight: Kirigami.Units.gridUnit * 2.5
+            visible: dialog.startSheet
+            text: qsTr("Show on map")
+            checked: dialog.recorder?.shown ?? false
+            Rectangle {
+                parent: showOnMap.indicator
+                anchors.fill: parent
+                radius: height / 2
+                color: "transparent"
+                border.color: showOnMap.palette.buttonText
+                visible: showOnMap.enabled && !showOnMap.checked
+                Accessible.ignored: true
+            }
+            onToggled: {
+                dialog.recorder.shown = checked
+                checked = Qt.binding(() => dialog.recorder.shown)
+            }
+        }
+        Kirigami.Separator {
+            Layout.fillWidth: true
+            visible: dialog.startSheet
+        }
+        QQC.ItemDelegate {
+            objectName: "expandRecordingInterval"
+            Layout.fillWidth: true
+            Layout.minimumHeight: Kirigami.Units.gridUnit * 2.5
+            visible: dialog.startSheet
+            text: qsTr("Logging interval: %1").arg(dialog.intervalText(dialog.recorder?.interval ?? 0))
+            Accessible.description: dialog.intervalExpanded ? qsTr("Expanded") : qsTr("Collapsed")
+            icon.name: dialog.intervalExpanded ? "go-up" : "go-down"
+            onClicked: dialog.intervalExpanded = !dialog.intervalExpanded
+        }
+        QQC.Slider {
+            objectName: "startRecordingInterval"
+            Layout.fillWidth: true
+            visible: dialog.startSheet && dialog.intervalExpanded
+            from: 0
+            to: dialog.intervalValues.length - 1
+            stepSize: 1
+            snapMode: QQC.Slider.SnapAlways
+            value: dialog.intervalValues.findIndex(seconds => seconds >= (dialog.recorder?.interval ?? 0))
+            Accessible.name: qsTr("Logging interval")
+            Accessible.description: dialog.intervalText(dialog.intervalValues[Math.round(value)])
+            onMoved: dialog.recorder.setOptions(dialog.intervalValues[Math.round(value)],
+                dialog.recorder.minimumDistance, dialog.recorder.maximumAccuracy, dialog.recorder.minimumSpeed)
+        }
+        QQC.Label {
+            Layout.fillWidth: true
+            visible: dialog.startSheet && dialog.intervalExpanded
+            text: qsTr("The logging interval sets how often osmlin requests the current position.")
+            wrapMode: Text.Wrap
+        }
         QQC.Label {
             objectName: "recordingStatus"
             Layout.fillWidth: true
+            visible: !dialog.startSheet
             wrapMode: Text.Wrap
             text: dialog.confirmDiscard ? qsTr("Discard the unfinished recording?")
                 : !dialog.recorder || dialog.recorder.state === TrackRecorder.Idle
@@ -112,8 +240,8 @@ QQC.Dialog {
             spacing: Kirigami.Units.smallSpacing
 
             QQC.Button {
-                objectName: "toggleRecording"
-                visible: !dialog.confirmDiscard && dialog.recorder !== null
+                objectName: dialog.startSheet ? "" : "toggleRecording"
+                visible: !dialog.startSheet && !dialog.confirmDiscard && dialog.recorder !== null
                          && (dialog.canStart || dialog.recorder.state === TrackRecorder.Recording)
                 text: !dialog.recorder || dialog.recorder.state === TrackRecorder.Idle
                       ? qsTr("Start") : (dialog.recorder.state === TrackRecorder.Recording
@@ -153,8 +281,8 @@ QQC.Dialog {
                 onClicked: dialog.recorder.saveAndContinue()
             }
             QQC.Button {
-                objectName: "recordingOptions"
-                visible: !dialog.confirmDiscard && dialog.recorder !== null
+                objectName: dialog.startSheet ? "" : "recordingOptions"
+                visible: !dialog.startSheet && !dialog.confirmDiscard && dialog.recorder !== null
                 text: qsTr("Settings")
                 onClicked: options.open()
             }
@@ -222,8 +350,10 @@ QQC.Dialog {
         id: options
         objectName: "recordingOptionsDialog"
         parent: dialog.parent
-        anchors.centerIn: parent
-        width: dialog.width
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
+        width: Math.min(dialog.width, parent.width - Kirigami.Units.largeSpacing * 2)
+        height: Math.min(implicitHeight, parent.height - Kirigami.Units.largeSpacing * 2)
         modal: true
         title: qsTr("Recording settings")
         property string selectedActivity
@@ -247,15 +377,28 @@ QQC.Dialog {
                                            accuracy.currentValue, speed.currentValue))
                 dialog.recorder.setActivity(selectedActivity)
         }
-        contentItem: ColumnLayout {
+        contentItem: Flickable {
+            id: settingsScroll
+            contentWidth: width
+            contentHeight: settingsRows.implicitHeight
+            implicitHeight: contentHeight
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            interactive: contentHeight > height
+            clip: true
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+        }
+        ColumnLayout {
+            id: settingsRows
+            parent: settingsScroll.contentItem
+            width: settingsScroll.width
             QQC.Label { text: qsTr("Recording interval") }
             RecordingChoice {
                 id: interval
                 objectName: "recordingInterval"
                 Accessible.name: qsTr("Recording interval")
-                values: [0, 1, 2, 3, 5, 10, 15, 20, 30, 60, 90, 120, 180, 300]
-                formatValue: value => value === 0 ? qsTr("Continuously")
-                    : value > 90 ? qsTr("%1 min").arg(value / 60) : qsTr("%1 s").arg(value)
+                values: dialog.intervalValues
+                formatValue: value => dialog.intervalText(value)
             }
             QQC.Label { text: qsTr("Minimum distance") }
             RecordingChoice {
