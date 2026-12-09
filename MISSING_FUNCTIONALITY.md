@@ -117,8 +117,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Extend quick search** — Android [search](../OsmAnd/OsmAnd/src/net/osmand/plus/search/); osmlin [MapSearch](src/search/MapSearch.cpp), [SearchPage](qml/search/SearchPage.qml).
   - [x] Add Android-style recent POI filters alongside saved filters, including ordering and removal.
     - [x] Clear place history and recent filters together without losing either if a save fails.
-  - [ ] Fill remaining search result details and actions.
-    - [ ] Share selected Quick Search history entries as GPX waypoints, preserving their names and available types — Android [selection action](../OsmAnd/OsmAnd/src/net/osmand/plus/search/dialogs/QuickSearchDialogFragment.java) and [GPX export](../OsmAnd/OsmAnd/src/net/osmand/plus/search/ShareHistoryAsyncTask.java); osmlin [SearchPage](qml/search/SearchPage.qml).
+  - [ ] Fill remaining search result details and actions — Android [Quick Search dialog](../OsmAnd/OsmAnd/src/net/osmand/plus/search/dialogs/QuickSearchDialogFragment.java).
+    - [ ] Share selected Quick Search history entries as GPX waypoints, preserving their names and available types.
     - [x] Open a searched favorite as saved, retaining its address for sharing.
     - [x] Search saved favorites by name and select them from the results.
     - [x] Show alternate names and related offline articles where supplied by the data.
@@ -196,7 +196,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Cancel an in-progress update without changing the installed map.
     - [x] Reject a batch when aggregate archive and installation space is insufficient.
     - [x] Confirm manual map downloads on metered or cellular connections.
-  - [x] Complete remaining live update scheduling and network-policy behavior — Android [LiveUpdatesHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/liveupdates/LiveUpdatesHelper.java); osmlin [LiveUpdateSchedule](src/offline-maps/LiveUpdateSchedule.cpp), [LiveUpdatesDialog](qml/offline-maps/LiveUpdatesDialog.qml), and [background timer](osmlin-live-updates.timer).
+  - [x] Complete remaining live update scheduling and network-policy behavior — Android [LiveUpdatesHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/liveupdates/LiveUpdatesHelper.java); osmlin [LiveUpdateSchedule](src/offline-maps/LiveUpdateSchedule.cpp).
     - [x] Retry each region when scheduled Wi-Fi-only updates are blocked, and allow manual checks.
     - [x] Stop a scheduled download if Wi-Fi is lost after retrieving the update index.
     - [x] Run due checks without starting a window, using the same installed maps, preferences and retry state.
@@ -225,7 +225,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [ ] Complete exit-specific recorded prompts and remaining Android maneuver and alert coverage.
     - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid; this requires a positioning backend that exposes the altitude datum.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
-  - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls.
+  - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls — Android [widget types](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/WidgetType.java).
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
     - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer, including navigation, coordinates, markers and solar widgets.
       - [x] Place and independently order true bearing in portrait and landscape panels.
@@ -236,9 +236,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Place and independently order the trip-recording descent widget.
       - [x] Place and independently order the trip-recording average-slope widget.
     - [x] Show distance and arrival time or time remaining to the next intermediate destination.
-    - [ ] Add a [map-center altitude widget](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/widgets/AltitudeWidget.java).
-    - [ ] Add a [relative bearing widget](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/widgets/BearingWidget.java) showing the signed angle to the target from compass heading or course.
-    - [x] Add a magnetic bearing widget for the next stop, destination or first marker — Android [BearingWidget](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/widgets/BearingWidget.java); osmlin [MapLocation](src/location/MapLocation.cpp) and [map widgets](qml/Main.qml).
+    - [ ] Add a map-center altitude widget.
+    - [ ] Add a relative bearing widget showing the signed angle to the target from compass heading or course.
+    - [x] Add a magnetic bearing widget for the next stop, destination or first marker.
     - [x] Add the per-profile maximum-speed widget.
     - [x] Show the maximum speed of the current trip recording.
     - [x] Show the trip-average speed of the current recording.
@@ -439,10 +439,10 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Verify discovery, connection, and reconnect with a physical Bluetooth Cycling Power device.
     - [ ] Add cycling power to supported widgets and GPX recording.
   - [ ] Extend supported ANT+ devices beyond existing heart-rate support where Linux hardware access permits.
-  - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
+  - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt); osmlin [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
     - [x] Decode known cycling speed and cadence fields when packets include reserved flags or trailing extension bytes; reject truncated known fields.
-    - [ ] Expose the remaining vehicle metrics as individual map widgets, including fuel range and consumption — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt), [remaining fuel](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/OBDRemainingFuelWidget.kt) and [fuel consumption](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/OBDFuelConsumptionWidget.kt); osmlin [widget definitions](src/settings/ApplicationProfiles.cpp) and [OBD readings](src/sensors/Obd2Session.cpp).
-    - [ ] Let each profile select which vehicle metrics to record and write available readings to OsmAnd GPX point extensions — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt); osmlin [TrackRecorder](src/tracks/TrackRecorder.cpp).
+    - [ ] Expose the remaining vehicle metrics as individual map widgets, including fuel range and consumption.
+    - [ ] Let each profile select which vehicle metrics to record in GPX point extensions.
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
   - [ ] Add missing nautical and ski map controls and associated data options.
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
@@ -497,7 +497,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Filter Panoramax date-only pictures by their calendar date regardless of time zone.
     - [x] Filter Panoramax sequences by offset-bearing calendar dates or local timestamp dates.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
-  - [ ] Fill remaining photo, audio and video note library actions — [MediaNotes](src/media/MediaNotes.cpp).
+  - [ ] Fill remaining photo, audio and video note library actions — Android [media notes](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/audionotes/); osmlin [MediaNotes](src/media/MediaNotes.cpp).
     - [ ] Share individual or selected media notes with a choice of compatible applications, in addition to email.
     - [x] Copy a media note's name by long-pressing its viewer heading.
     - [x] Copy a media note's creation date by long-pressing its details.
