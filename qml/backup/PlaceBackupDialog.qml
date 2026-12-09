@@ -11,18 +11,50 @@ Kirigami.Dialog {
     id: dialog
     objectName: "placeBackupDialog"
     title: qsTr("Backup and restore")
-    standardButtons: Kirigami.Dialog.Close
+    readonly property bool compact: parent.width < Kirigami.Units.gridUnit * 36
+    readonly property bool hasSelection: settingsGroup.selected + placesGroup.selected + resourcesGroup.selected > 0
+    standardButtons: Kirigami.Dialog.NoButton
     closePolicy: QQC.Popup.CloseOnEscape
-    padding: Kirigami.Units.largeSpacing
-    preferredWidth: Kirigami.Units.gridUnit * 22
+    padding: compact ? 0 : Kirigami.Units.largeSpacing
+    preferredWidth: compact ? parent.width : Kirigami.Units.gridUnit * 22
+    preferredHeight: compact ? parent.height : -1
+    width: compact ? parent.width : implicitWidth
+    height: compact ? parent.height : implicitHeight
+    margins: compact ? 0 : -1
+    y: compact ? 0 : Math.round((parent.height - height) / 2)
     property PlaceBackup backup
     property url externalFile
     property string externalName
     readonly property bool importingExternal: externalName.length > 0
 
+    onAboutToShow: {
+        settingsGroup.expanded = !compact
+        placesGroup.expanded = !compact
+        resourcesGroup.expanded = !compact
+        contentItem.contentItem.contentY = 0
+    }
+
     onClosed: {
         externalFile = ""
         externalName = ""
+    }
+
+    header: QQC.Pane {
+        padding: Kirigami.Units.largeSpacing
+        contentItem: ColumnLayout {
+            spacing: Kirigami.Units.smallSpacing
+            QQC.ToolButton {
+                icon.name: "window-close"
+                Accessible.name: qsTr("Close")
+                onClicked: dialog.close()
+            }
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 2
+                text: dialog.title
+                wrapMode: Text.Wrap
+            }
+        }
     }
 
     FileDialog {
@@ -45,11 +77,105 @@ Kirigami.Dialog {
                                                  smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked, roads.checked, navigationHistory.checked)
     }
 
+    component BackupCategory: QQC.CheckDelegate {
+        property bool available: true
+        visible: available
+        Layout.fillWidth: true
+        implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
+                                 Kirigami.Units.gridUnit * 3)
+        leftPadding: Kirigami.Units.largeSpacing * 2
+        rightPadding: leftPadding
+        icon.width: Kirigami.Units.gridUnit
+        icon.height: Kirigami.Units.gridUnit
+    }
+
+    component BackupGroup: ColumnLayout {
+        id: group
+        required property string title
+        required property string controlName
+        required property list<BackupCategory> categories
+        property bool expanded: false
+        default property alias rows: entries.data
+        readonly property var available: categories.filter(row => row.available)
+        readonly property int selected: available.filter(row => row.checked).length
+        Layout.fillWidth: true
+        visible: available.length > 0
+        spacing: 0
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 0
+            QQC.ItemDelegate {
+                id: heading
+                objectName: group.controlName
+                Layout.fillWidth: true
+                implicitHeight: Kirigami.Units.gridUnit * 3.5
+                leftPadding: Kirigami.Units.largeSpacing * 2
+                spacing: Kirigami.Units.gridUnit
+                text: group.title
+                Accessible.description: group.expanded ? qsTr("Expanded") : qsTr("Collapsed")
+                onClicked: group.expanded = !group.expanded
+
+                background: Rectangle {
+                    color: heading.down ? Kirigami.Theme.highlightColor : Kirigami.Theme.backgroundColor
+                }
+                contentItem: RowLayout {
+                    spacing: heading.spacing
+                    Kirigami.Icon {
+                        source: group.expanded ? "go-up" : "go-down"
+                        Layout.preferredWidth: Kirigami.Units.gridUnit
+                        Layout.preferredHeight: Layout.preferredWidth
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: heading.text
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.Wrap
+                        }
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: group.selected ? qsTr("%1/%2").arg(group.selected).arg(group.available.length) : qsTr("None")
+                            color: Qt.alpha(Kirigami.Theme.textColor, 0.72)
+                        }
+                    }
+                }
+            }
+            QQC.CheckBox {
+                objectName: group.controlName + "Selection"
+                Accessible.name: qsTr("Select all: %1").arg(group.title)
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                tristate: true
+                checkState: group.selected === 0 ? Qt.Unchecked
+                    : group.selected === group.available.length ? Qt.Checked : Qt.PartiallyChecked
+                nextCheckState: function() {
+                    const select = group.selected !== group.available.length
+                    for (const row of group.available)
+                        row.checked = select
+                    return select ? Qt.Checked : Qt.Unchecked
+                }
+            }
+        }
+        Kirigami.Separator {
+            Layout.fillWidth: true
+            visible: group.expanded
+        }
+        ColumnLayout {
+            id: entries
+            Layout.fillWidth: true
+            visible: group.expanded
+            spacing: 0
+        }
+    }
+
     ColumnLayout {
         spacing: Kirigami.Units.smallSpacing
 
         QQC.Label {
             Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
             objectName: "backupFileDescription"
             textFormat: Text.PlainText
             text: dialog.importingExternal
@@ -58,96 +184,98 @@ Kirigami.Dialog {
             wrapMode: Text.Wrap
         }
 
-        QQC.Label {
-            text: qsTr("Categories")
-        }
+        BackupGroup {
+            id: settingsGroup
+            title: qsTr("Settings")
+            controlName: "backupSettingsGroup"
+            categories: [profile, roads]
 
-        QQC.CheckBox {
-            id: favorites
-            objectName: "backupFavorites"
-            text: qsTr("Favorites")
-            checked: true
-        }
-        QQC.CheckBox {
-            id: tracks
-            objectName: "backupTracks"
-            text: qsTr("Tracks")
-            checked: true
-        }
-        QQC.CheckBox {
-            id: smartFolders
-            objectName: "backupSmartFolders"
-            text: qsTr("Smart folders")
-            checked: true
-        }
-        QQC.CheckBox {
-            id: roads
-            objectName: "backupAvoidedRoads"
-            visible: dialog.backup?.supportsAvoidedRoads ?? false
-            text: qsTr("Avoided roads")
-        }
-        QQC.Label {
-            Layout.fillWidth: true
-            visible: roads.checked
-            text: qsTr("Restore avoided roads separately from other categories. Unsupported profiles and directional restrictions are skipped.")
-            wrapMode: Text.Wrap
-        }
-        QQC.CheckBox {
-            id: history
-            objectName: "backupSearchHistory"
-            visible: dialog.backup?.supportsSearchHistory ?? false
-            text: qsTr("Search history")
-        }
-        QQC.CheckBox {
-            id: navigationHistory
-            objectName: "backupNavigationHistory"
-            visible: dialog.backup?.supportsNavigationHistory ?? false
-            text: qsTr("Navigation history")
-        }
-        QQC.CheckBox {
-            id: styles
-            objectName: "backupStyles"
-            visible: dialog.backup?.supportsStyles ?? false
-            text: qsTr("Custom map styles")
-        }
-        QQC.CheckBox {
-            id: maps
-            objectName: "backupMaps"
-            visible: dialog.backup?.supportsMaps ?? false
-            text: qsTr("Offline maps")
-        }
-        QQC.CheckBox {
-            id: profile
-            objectName: "backupProfile"
-            visible: dialog.backup?.supportsProfiles ?? false
-            text: dialog.importingExternal ? qsTr("App profiles") : qsTr("App profiles (export the active profile)")
-        }
-
-        QQC.Button {
-            Layout.fillWidth: true
-            objectName: "importPlaceBackup"
-            text: dialog.importingExternal ? qsTr("Import backup") : qsTr("Import backup…")
-            icon.name: "document-open"
-            enabled: favorites.checked || tracks.checked || smartFolders.checked || profile.checked || history.checked || styles.checked || maps.checked || roads.checked || navigationHistory.checked
-            onClicked: {
-                if (!dialog.importingExternal) {
-                    importPicker.open()
-                } else if (dialog.backup.importSelected(dialog.externalFile, favorites.checked, tracks.checked,
-                                                        smartFolders.checked, profile.checked, history.checked, styles.checked, maps.checked, roads.checked, navigationHistory.checked)) {
-                    dialog.externalFile = ""
-                    dialog.externalName = ""
-                }
+            BackupCategory {
+                id: profile
+                objectName: "backupProfile"
+                available: dialog.backup?.supportsProfiles ?? false
+                text: dialog.importingExternal ? qsTr("App profiles") : qsTr("App profiles (export the active profile)")
+                icon.name: "user-identity"
+            }
+            BackupCategory {
+                id: roads
+                objectName: "backupAvoidedRoads"
+                available: dialog.backup?.supportsAvoidedRoads ?? false
+                text: qsTr("Avoided roads")
+                icon.name: "dialog-warning"
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                visible: roads.checked
+                text: qsTr("Restore avoided roads separately from other categories. Unsupported profiles and directional restrictions are skipped.")
+                wrapMode: Text.Wrap
             }
         }
 
-        QQC.Button {
-            Layout.fillWidth: true
-            objectName: "exportPlaceBackup"
-            visible: !dialog.importingExternal
-            text: qsTr("Export backup…")
-            icon.name: "document-save"
-            enabled: favorites.checked || tracks.checked || smartFolders.checked || profile.checked || history.checked || styles.checked || maps.checked || roads.checked || navigationHistory.checked
-            onClicked: exportPicker.open()
+        BackupGroup {
+            id: placesGroup
+            title: qsTr("My Places")
+            controlName: "backupPlacesGroup"
+            categories: [favorites, tracks, smartFolders, history, navigationHistory]
+
+            BackupCategory {
+                id: favorites
+                objectName: "backupFavorites"
+                text: qsTr("Favorites")
+                icon.name: "bookmarks"
+                checked: true
+            }
+            BackupCategory {
+                id: tracks
+                objectName: "backupTracks"
+                text: qsTr("Tracks")
+                icon.name: "draw-polyline"
+                checked: true
+            }
+            BackupCategory {
+                id: smartFolders
+                objectName: "backupSmartFolders"
+                text: qsTr("Smart folders")
+                icon.name: "folder"
+                checked: true
+            }
+            BackupCategory {
+                id: history
+                objectName: "backupSearchHistory"
+                available: dialog.backup?.supportsSearchHistory ?? false
+                text: qsTr("Search history")
+                icon.name: "edit-find"
+            }
+            BackupCategory {
+                id: navigationHistory
+                objectName: "backupNavigationHistory"
+                available: dialog.backup?.supportsNavigationHistory ?? false
+                text: qsTr("Navigation history")
+                icon.name: "route"
+            }
+        }
+
+        BackupGroup {
+            id: resourcesGroup
+            title: qsTr("Resources")
+            controlName: "backupResourcesGroup"
+            categories: [styles, maps]
+
+            BackupCategory {
+                id: styles
+                objectName: "backupStyles"
+                available: dialog.backup?.supportsStyles ?? false
+                text: qsTr("Custom map styles")
+                icon.name: "draw-brush"
+            }
+            BackupCategory {
+                id: maps
+                objectName: "backupMaps"
+                available: dialog.backup?.supportsMaps ?? false
+                text: qsTr("Offline maps")
+                icon.name: "map-flat"
+            }
         }
 
         Kirigami.InlineMessage {
@@ -165,6 +293,39 @@ Kirigami.Dialog {
             type: Kirigami.MessageType.Positive
             visible: text.length > 0
             text: dialog.backup?.result ?? ""
+        }
+    }
+
+    footer: QQC.Pane {
+        padding: Kirigami.Units.largeSpacing
+        contentItem: GridLayout {
+            columns: dialog.importingExternal ? 1 : 2
+            QQC.Button {
+                Layout.fillWidth: true
+                objectName: "importPlaceBackup"
+                text: dialog.importingExternal ? qsTr("Import backup") : qsTr("Import backup…")
+                enabled: dialog.hasSelection
+                onClicked: {
+                    if (!dialog.importingExternal) {
+                        importPicker.open()
+                    } else if (dialog.backup.importSelected(dialog.externalFile, favorites.checked, tracks.checked,
+                                                            smartFolders.checked, profile.checked, history.checked,
+                                                            styles.checked, maps.checked, roads.checked,
+                                                            navigationHistory.checked)) {
+                        dialog.externalFile = ""
+                        dialog.externalName = ""
+                    }
+                }
+            }
+            QQC.Button {
+                Layout.fillWidth: true
+                objectName: "exportPlaceBackup"
+                visible: !dialog.importingExternal
+                text: qsTr("Export backup…")
+                highlighted: true
+                enabled: dialog.hasSelection
+                onClicked: exportPicker.open()
+            }
         }
     }
 }
