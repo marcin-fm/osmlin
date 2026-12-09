@@ -491,6 +491,8 @@ private slots:
     void managesCustomApplicationProfiles();
     void editsApplicationProfilesWithTouch();
     void cyclesOrientationWithQuickAction();
+    void changesCompactUnitsWithKeyboard_data();
+    void changesCompactUnitsWithKeyboard();
     void formatsProfileUnits();
     void changesUnitsWithTouch();
     void adjustsScreenControlWithTouch();

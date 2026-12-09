@@ -180,6 +180,7 @@ Kirigami.ScrollablePage {
                             id: choice
                             required property var modelData
                             objectName: "profile" + distanceSheet.unitRow.kind + "Choice-" + modelData.unit
+                            activeFocusOnTab: true
                             text: modelData.name
                             checked: distanceSheet.selectedUnit === modelData.unit
                             Layout.fillWidth: true

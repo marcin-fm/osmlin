@@ -1407,6 +1407,104 @@ void MapViewTest::adjustsScreenControlWithTouch()
     saveScreenshot(window, QStringLiteral("phone-screen-control-settings.png"));
 }
 
+void MapViewTest::changesCompactUnitsWithKeyboard_data()
+{
+    QTest::addColumn<bool>("rtl");
+    QTest::addColumn<bool>("angle");
+    QTest::newRow("angle-ltr") << false << true;
+    QTest::newRow("angle-rtl") << true << true;
+    QTest::newRow("distance-ltr") << false << false;
+    QTest::newRow("distance-rtl") << true << false;
+}
+
+void MapViewTest::changesCompactUnitsWithKeyboard()
+{
+    QFETCH(bool, rtl);
+    QFETCH(bool, angle);
+    const auto originalDirection = QGuiApplication::layoutDirection();
+    struct RestoreDirection {
+        Qt::LayoutDirection direction;
+        ~RestoreDirection() { QGuiApplication::setLayoutDirection(direction); }
+    } restore{originalDirection};
+    QGuiApplication::setLayoutDirection(rtl ? Qt::RightToLeft : Qt::LeftToRight);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("rtl-angle.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setAngleUnit(UnitFormatter::SignedDegrees);
+    profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("profileAngleUnitMobile") && item("profileAngleUnitMobile")->isVisible());
+    waitForLayers(window);
+    auto *button = item(angle ? "profileAngleUnitMobile" : "profileDistanceUnitMobile");
+    revealControl(button);
+    button->forceActiveFocus();
+    QVERIFY(button->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
+    QVERIFY(sheet);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    const auto choiceName = angle
+        ? QStringLiteral("profileAngleChoice-%1").arg(int(UnitFormatter::CompassDegrees))
+        : QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::MilesFeet));
+    const auto value = [&] { return angle ? int(profiles.angleUnit()) : int(profiles.distanceUnit()); };
+    const int original = value();
+    const int selected = angle ? int(UnitFormatter::CompassDegrees) : int(UnitFormatter::MilesFeet);
+    auto *choice = item(qPrintable(choiceName));
+    QTRY_VERIFY(choice && choice->isVisible());
+    QCOMPARE(choice->property("mirrored").toBool(), rtl);
+    const auto navigateTo = [window](QQuickItem *target, Qt::Key key) {
+        for (int i = 0; i < 20 && !target->hasActiveFocus(); ++i)
+            QTest::keyClick(window, key);
+        return target->hasActiveFocus();
+    };
+    QVERIFY2(navigateTo(choice, Qt::Key_Tab), "Tab did not reach the unit choice");
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(choice->property("checked").toBool());
+    QCOMPARE(value(), original);
+    auto *cancel = item("cancelProfileDistance");
+    QVERIFY(cancel);
+    QVERIFY2(navigateTo(cancel, Qt::Key_Tab), "Tab did not reach Cancel");
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QCOMPARE(value(), original);
+
+    button->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    choice = item(qPrintable(choiceName));
+    QTRY_VERIFY(choice && choice->isVisible());
+    QVERIFY(!choice->property("checked").toBool());
+    QVERIFY2(navigateTo(choice, Qt::Key_Backtab), "Backtab did not reach the unit choice");
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(choice->property("checked").toBool());
+    QCOMPARE(value(), original);
+    auto *apply = item("applyProfileDistance");
+    QVERIFY(apply);
+    QVERIFY2(navigateTo(apply, Qt::Key_Tab), "Tab did not reach Apply");
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QTRY_COMPARE(value(), selected);
+    QTRY_VERIFY(button->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QCOMPARE(value(), selected);
+    QTRY_VERIFY(button->hasActiveFocus());
+}
+
 void MapViewTest::changesUnitsWithTouch()
 {
     QTemporaryDir directory;
