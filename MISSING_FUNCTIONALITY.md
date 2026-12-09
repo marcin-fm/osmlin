@@ -50,9 +50,11 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Defer recalculation until a start is available; keep the final destination fixed.
   - [ ] Offer a separate action to swap the start and destination without reversing the order of intermediate stops.
   - [ ] Clear all intermediate stops in one action while keeping the start and destination.
-  - [x] Complete Android route-provider choices and alternatives beyond the existing offline routing implementation — [Android online routing](../OsmAnd/OsmAnd/src/net/osmand/plus/onlinerouting/), [RouteProvider](src/routing/RouteProvider.cpp).
+  - [ ] Complete Android online routing configuration and alternatives — [Android online routing](../OsmAnd/OsmAnd/src/net/osmand/plus/onlinerouting/), [RouteProvider](src/routing/RouteProvider.cpp).
     - [x] Configure and persist OSRM, GraphHopper, OpenRouteService, and GPX routing providers; select OSRM alternatives and fall back to offline routing.
     - [x] Verify online GPX road approximation against an offline map.
+    - [ ] Test an online provider configuration with an example route and report the result from its settings.
+    - [ ] Select a derived routing profile for online GPX road approximation.
 - [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
   - [x] Complete arrival and continuation actions for intermediate and final destinations.
   - [x] Preview maneuvers from the directions list.
