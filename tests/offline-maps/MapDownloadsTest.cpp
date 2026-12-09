@@ -101,6 +101,7 @@ private slots:
     void dailyFailureAndLegacyMigrationSurviveRestart();
     void upgradesLegacyWeeklySchedules();
     void weeklyMigrationRetriesSettingsWrite();
+    void wifiPreferenceRetriesSettingsWrite();
     void nativeSettingsSharePendingWrites();
     void upgradesLegacyWeeklyMissingAlarm_data();
     void upgradesLegacyWeeklyMissingAlarm();
@@ -2497,6 +2498,60 @@ void MapDownloadsTest::weeklyMigrationRetriesSettingsWrite()
     QCOMPARE(persisted.value(key + u"wifiOnly").toBool(), true);
     QTRY_VERIFY(downloads.error().isEmpty());
     QVERIFY(!downloads.dueLiveUpdatesFailed());
+}
+
+void MapDownloadsTest::wifiPreferenceRetriesSettingsWrite()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto format = QSettings::registerFormat(QStringLiteral("wifi-test"), readWeeklySettings, writeWeeklySettings);
+    QVERIFY(format != QSettings::InvalidFormat);
+    const auto path = directory.filePath(QStringLiteral("settings.wifi-test"));
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates/>"));
+    blockWeeklySettingsWrites = false;
+    QSettings settings(path, format);
+    settings.setValue(key + u"frequency", int(LiveUpdateSchedule::Weekly));
+    settings.setValue(key + u"timeOfDay", int(LiveUpdateSchedule::Morning));
+    settings.setValue(key + u"weeklyScheduleGeneration", 1);
+    settings.setValue(key + u"next", QDateTime::currentDateTime().addDays(7));
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    QFile disk(path);
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    const auto originalBytes = disk.readAll();
+    disk.close();
+    const auto url = QUrl::fromLocalFile(feed);
+    MapDownloads downloads(directory.path(), url, url, url);
+    downloads.setSettings(settings);
+    const auto originalNext = settings.value(key + u"next").toDateTime();
+    blockWeeklySettingsWrites = true;
+    downloads.setLiveUpdatePreferences(fileName, int(LiveUpdateSchedule::Weekly), int(LiveUpdateSchedule::Morning), true);
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(downloads.dueLiveUpdatesFailed());
+    QCOMPARE(settings.value(key + u"next").toDateTime(), originalNext);
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    QCOMPARE(disk.readAll(), originalBytes);
+    disk.close();
+    QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+    const auto rejected = rejectedWeeklySettingsWrites;
+    downloads.runDueLiveUpdatesOnce();
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(rejectedWeeklySettingsWrites > rejected);
+    QVERIFY(downloads.dueLiveUpdatesFailed());
+    const auto accepted = acceptedWeeklySettingsWrites;
+    blockWeeklySettingsWrites = false;
+    downloads.runDueLiveUpdatesOnce();
+    QTRY_COMPARE(finished.size(), 2);
+    QVERIFY(acceptedWeeklySettingsWrites > accepted);
+    QTRY_VERIFY(downloads.error().isEmpty());
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    QSettings::SettingsMap persisted;
+    QVERIFY(readWeeklySettings(disk, persisted));
+    QCOMPARE(persisted.value(key + u"wifiOnly").toBool(), true);
+    QCOMPARE(persisted.value(key + u"next").toDateTime(), originalNext);
 }
 
 void MapDownloadsTest::nativeSettingsSharePendingWrites()

@@ -1701,6 +1701,10 @@ void MapDownloads::setLiveUpdatePreferences(const QString &baseMap, int frequenc
         const bool immediate = preferences.frequency != LiveUpdateSchedule::Off
             && (previous.frequency == LiveUpdateSchedule::Off || pendingInitial);
         writeLiveSchedule(key, LiveUpdateSchedule::initialCheck(now, preferences, immediate));
+    } else {
+        // A network restriction change does not alter the schedule, but it
+        // still needs the same checked persistence and retry as schedule edits.
+        syncLiveSchedule();
     }
     m_liveTimer.start(0);
 }
