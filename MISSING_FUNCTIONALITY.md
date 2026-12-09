@@ -57,6 +57,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Test an online provider configuration with an example route and report the result from its settings.
     - [ ] Select a derived routing profile for online GPX road approximation.
 - [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
+  - [x] Set off-route and wrong-direction recalculation independently and retain the recalculation distance by routing profile.
   - [x] Complete arrival and continuation actions for intermediate and final destinations.
   - [x] Preview maneuvers from the directions list.
     - [x] Show the maneuver's expected time.
