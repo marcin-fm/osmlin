@@ -419,6 +419,33 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(restored.m_announcementStates.isEmpty());
     restored.m_waypointMatches = originalWaypoints;
     restored.m_announcementStates.clear();
+
+    // Editing a favorite's description gives it a new announcement identity.
+    const auto name = QStringLiteral("Edited favorite");
+    const auto location = QPointF(0.005, 0.0001);
+    const auto firstDescription = QStringLiteral("First description");
+    const auto secondDescription = QStringLiteral("Second description");
+    QVERIFY(favorites.addFavorite(name, {}, location, firstDescription, {}, {}));
+    restored.setShowFavorites(true);
+    restored.setAnnounceFavorites(true);
+    const auto favoritePrefix = QString::number(int(RoutePlaces::Favorite)) + QLatin1Char('/');
+    const auto favoriteStateCount = [&] {
+        return std::count_if(restored.m_announcementStates.keyBegin(),
+                             restored.m_announcementStates.keyEnd(),
+                             [&](const QString &key) { return key.startsWith(favoritePrefix); });
+    };
+    report(0.005, 1);
+    QCOMPARE(favoriteStateCount(), 1);
+    QVERIFY(favorites.editFavorite(0, favorites.favoriteDetails(0), name, {}, firstDescription, {}));
+    report(0.005, 2);
+    QCOMPARE(favoriteStateCount(), 1);
+    QVERIFY(favorites.editFavorite(0, favorites.favoriteDetails(0), name, {}, secondDescription, {}));
+    report(0.005, 3);
+    QCOMPARE(favoriteStateCount(), 2);
+    QVERIFY(favorites.remove(0));
+    restored.setShowFavorites(false);
+    restored.setAnnounceFavorites(false);
+    restored.m_announcementStates.clear();
     speech.clear();
     cues.clear();
     report(0.005, 1);
