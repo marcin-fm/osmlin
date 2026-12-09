@@ -211,6 +211,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Retry a failed manual download after restart.
     - [x] Restore the previous catalog region after restart.
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
+    - [x] Select installed or backed-up maps for batch backup, restore or confirmed deletion from the Local list.
     - [ ] Rename installed downloadable resources from the Local list.
     - [ ] Clear cached tiles for a local map source without deleting the source.
     - [ ] Confirm and remove a map's downloaded live updates without deleting the base map, and reset its last-check and map-change dates.
