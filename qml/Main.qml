@@ -3703,6 +3703,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         ConfigureMapPage {
             mapView: map
             compactLayout: !root.globalDrawer.isMenu
+            compactRouteLayers: !root.globalDrawer.isMenu
             profiles: root.profiles
             onlineRasterSources: root.onlineRasterSources
             downloads: root.downloads

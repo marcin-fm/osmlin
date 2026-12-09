@@ -18,6 +18,7 @@ Kirigami.ScrollablePage {
     property MapDownloads downloads
     property bool nauticalEnabled: false
     property bool skiEnabled: false
+    property bool compactRouteLayers: false
     signal closeRequested
 
     // Keep the native indicators and hit targets, adding an outline only
@@ -1275,6 +1276,7 @@ Kirigami.ScrollablePage {
     RouteLayersDialog {
         id: routeLayers
         mapView: page.mapView
+        compactLayout: page.compactRouteLayers
     }
 
     MapRenderAttributesDialog {

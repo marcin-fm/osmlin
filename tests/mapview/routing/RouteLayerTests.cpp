@@ -166,6 +166,8 @@ void MapViewTest::showsRouteLayersWithTouch()
     auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const char *name) {
         QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
+        revealControl(item(name));
+        window->grabWindow();
         const auto point = sceneCenter(item(name));
         QVERIFY2(QRect(QPoint(), window->size()).contains(point), name);
         QTest::touchEvent(window, touch).press(0, point, window);
@@ -189,22 +191,34 @@ void MapViewTest::showsRouteLayersWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("routeLayersDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    const bool compact = dialog->property("compactLayout").toBool();
     tap("routeLayer-showCycleRoutes");
     QTRY_VERIFY(item("routeLayer-showCycleRoutes")->property("checked").toBool());
-    tap("routeLayerNodes");
-    QTRY_VERIFY(item("routeLayerNodes")->property("checked").toBool());
+    if (compact)
+        tap("routeLayerDetails-showCycleRoutes");
+    const auto *cycleChoice = compact ? "routeLayerOption-showCycleRoutes-1" : "routeLayerNodes";
+    tap(cycleChoice);
+    QTRY_VERIFY(item(cycleChoice)->property("checked").toBool());
+    if (compact)
+        tap("routeLayerList");
     tap("routeLayer-showMtbRoutes");
-    tap("routeLayerOption-showMtbRoutes");
+    tap(compact ? "routeLayerDetails-showMtbRoutes" : "routeLayerOption-showMtbRoutes");
     tap("routeLayerOption-showMtbRoutes-1");
     QCOMPARE(map->routeLayerSettings().value(QStringLiteral("options")).toMap()
                  .value(QStringLiteral("showMtbRoutes")).toString(), QStringLiteral("showMtbScaleIMBATrails"));
     saveScreenshot(window, QStringLiteral("phone-route-layers.png"));
+    if (compact)
+        tap("routeLayerList");
     tap("routeLayer-showCycleRoutes");
-    QTRY_VERIFY(!item("routeLayerNodes")->isVisible());
+    if (compact)
+        tap("routeLayerDetails-showCycleRoutes");
+    QTRY_VERIFY(!item(cycleChoice)->isVisible());
     tap("routeLayer-showCycleRoutes");
-    QTRY_VERIFY(item("routeLayerNodes")->isVisible());
-    QVERIFY(item("routeLayerNodes")->property("checked").toBool());
-    window->grabWindow();
+    QTRY_VERIFY(item(cycleChoice)->isVisible() && item(cycleChoice)->property("checked").toBool());
+    if (compact) {
+        tap("routeLayerList");
+        tap("routeLayerDetails-pisteRoutes");
+    }
     tap("switchToWinterRouteStyle");
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("skimap"));
     window->grabWindow();
