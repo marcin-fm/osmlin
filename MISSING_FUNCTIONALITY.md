@@ -345,6 +345,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
     - [ ] Plot recorded external-sensor data, including heart rate, cadence, power, temperature, and sensor speed, in track analysis.
     - [ ] Plot recorded vehicle metrics such as engine RPM, coolant temperature, and fuel consumption in Analyze on map.
+    - [ ] Remember the Analyze on map axis and displayed metrics across tracks and app restarts, falling back when the next track lacks the saved data.
     - [x] Confirm and delete an individual GPX segment from the track overview while keeping the remaining segments.
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
     - [x] Show recorded time of day on track charts and retain chart-to-map selection.
@@ -579,6 +580,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 ## Accessibility and Linux integration
 
 - [ ] **Complete accessibility support** — Android [accessibility plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/accessibility/); osmlin [NavigationInfo](src/routing/NavigationInfo.cpp), [Main.qml](qml/Main.qml).
+  - [ ] Offer Android's per-profile Do not use animations setting for map transitions and interface animations.
+  - [ ] Offer a separate per-profile position animation setting for map following, including Android's adjustable location interpolation.
   - [x] Change and persist speech rate through the accessibility settings.
   - [x] Add remaining accessible navigation controls.
   - [ ] Offer Android's accessibility pinch magnification setting, magnifying the viewport during a pinch-out and applying the final map zoom on release.
