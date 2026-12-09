@@ -9,6 +9,8 @@
 #include <QAccessible>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QMap>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QQmlApplicationEngine>
@@ -1185,6 +1187,64 @@ void MapViewTest::recoversRecordingWaypoints()
     TrackRecorder recorder(tracks, location, database);
     QCOMPARE(recorder.state(), TrackRecorder::Idle);
     QVERIFY(recorder.waypoints().isEmpty());
+
+    // Recording recovery retains creation order for UI, while export follows
+    // Android's timestamp order, including equal and epoch-zero timestamps.
+    const QTemporaryDir orderedDirectory;
+    QVERIFY(orderedDirectory.isValid());
+    Tracks orderedTracks(orderedDirectory.filePath(QStringLiteral("tracks")));
+    const auto orderedDatabase = orderedDirectory.filePath(QStringLiteral("draft.sqlite"));
+    const auto localZone = QTimeZone::systemTimeZone();
+    const QDateTime firstTime(QDate(2025, 6, 10), QTime(12, 0), localZone);
+    {
+        TrackRecorder draft(orderedTracks, location, orderedDatabase);
+        draft.start();
+        for (const auto &name : {QStringLiteral("later"), QStringLiteral("first-tie"),
+                                 QStringLiteral("second-tie"), QStringLiteral("zero")})
+            QVERIFY(draft.addWaypoint(coordinate, name, {}, {}));
+    }
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("waypoint-order"));
+        db.setDatabaseName(orderedDatabase);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        const qint64 base = firstTime.toMSecsSinceEpoch();
+        query.prepare(QStringLiteral("UPDATE waypoints SET time = CASE name "
+                                     "WHEN 'later' THEN ? WHEN 'first-tie' THEN ? "
+                                     "WHEN 'second-tie' THEN ? ELSE 0 END"));
+        query.addBindValue(base + 10000);
+        query.addBindValue(base);
+        query.addBindValue(base);
+        QVERIFY(query.exec());
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("waypoint-order"));
+    {
+        TrackRecorder draft(orderedTracks, location, orderedDatabase);
+        const auto visible = draft.waypoints();
+        QCOMPARE(visible.size(), 4);
+        QCOMPARE(visible.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("later"));
+        QCOMPARE(visible.at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("first-tie"));
+        QCOMPARE(visible.at(2).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("second-tie"));
+        QCOMPARE(visible.at(3).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("zero"));
+        QVERIFY2(draft.finish(), qPrintable(draft.error()));
+    }
+    QCOMPARE(orderedTracks.rowCount(), 2);
+    const auto epochDate = QDateTime::fromMSecsSinceEpoch(0, localZone).date();
+    QMap<QDate, QStringList> waypointsByDate;
+    for (int i = 0; i < orderedTracks.rowCount(); ++i) {
+        const auto fileName = orderedTracks.fileName(i);
+        const auto date = QDate::fromString(QFileInfo(fileName).baseName().right(10), Qt::ISODate);
+        QVERIFY(date.isValid());
+        const auto document = OsmAnd::GpxDocument::loadFrom(
+            orderedDirectory.filePath(QStringLiteral("tracks/") + fileName));
+        QVERIFY(document);
+        for (const auto &point : document->points)
+            waypointsByDate[date].append(point->name);
+    }
+    QCOMPARE(waypointsByDate.value(epochDate), QStringList{QStringLiteral("zero")});
+    QCOMPARE(waypointsByDate.value(firstTime.date()),
+             (QStringList{QStringLiteral("first-tie"), QStringLiteral("second-tie"), QStringLiteral("later")}));
 }
 
 void MapViewTest::addsRecordingWaypointWithTouch()

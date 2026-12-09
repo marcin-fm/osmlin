@@ -831,7 +831,14 @@ bool TrackRecorder::saveDraft()
         if (!track->segments.isEmpty())
             documentFor(QDateTime(group.date, QTime(0, 0), Qt::LocalTime))->tracks.append(track);
     }
-    for (const auto &saved : std::as_const(m_waypoints)) {
+    // SavingTrackHelper.collectDBPoints exports by date, independently of
+    // the in-memory waypoint list shown to the user.
+    auto exportedWaypoints = m_waypoints;
+    std::stable_sort(exportedWaypoints.begin(), exportedWaypoints.end(),
+                     [](const RecordedWaypoint &a, const RecordedWaypoint &b) {
+                         return a.time < b.time;
+                     });
+    for (const auto &saved : std::as_const(exportedWaypoints)) {
         auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
         point->position = {saved.location.y(), saved.location.x()};
         point->timestamp = saved.time;
