@@ -71,6 +71,73 @@ void MapViewTest::filtersRecordingMotionThreshold()
     }
 }
 
+void MapViewTest::recordingActivityProfileDefaults()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("recording.ini")), QSettings::IniFormat);
+    QString custom;
+    {
+        ApplicationProfiles profiles(settings);
+        Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")),
+                               &settings, &profiles);
+        QCOMPARE(recorder.activity(), QString());
+        const QList<QPair<QString, QString>> defaults{
+            {QStringLiteral("car"), QStringLiteral("car")},
+            {QStringLiteral("pedestrian"), QStringLiteral("walking")},
+            {QStringLiteral("bicycle"), QStringLiteral("road_cycling")},
+            {QStringLiteral("boat"), QStringLiteral("motorboat")},
+            {QStringLiteral("motorcycle"), QStringLiteral("adventure_motorcycling")},
+            {QStringLiteral("horse"), QStringLiteral("horse_riding")},
+            {QStringLiteral("moped"), QStringLiteral("motor_scooter")},
+            {QStringLiteral("ski"), QStringLiteral("skiing")},
+            {QStringLiteral("train"), QStringLiteral("train_riding")},
+            {QStringLiteral("truck"), QStringLiteral("truck_hgv")}};
+        for (const auto &[id, activity] : defaults) {
+            QVERIFY(profiles.setAvailable(id, true));
+            profiles.setActive(id);
+            QCOMPARE(profiles.active(), id);
+            QCOMPARE(recorder.activity(), activity);
+        }
+        profiles.setActive(QStringLiteral("car"));
+        QVERIFY(recorder.setOptions(17, 0, 50, 0));
+        QVERIFY(!settings.value(QStringLiteral("recording/options/car")).toMap()
+                     .contains(QStringLiteral("activity")));
+        QVERIFY(recorder.setActivity(QStringLiteral("car")));
+        QCOMPARE(settings.value(QStringLiteral("recording/options/car")).toMap()
+                     .value(QStringLiteral("activity")).toString(), QStringLiteral("car"));
+        settings.remove(QStringLiteral("recording/options/car"));
+        custom = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Custom car"));
+        QVERIFY(!custom.isEmpty());
+        profiles.setActive(custom);
+        QCOMPARE(recorder.activity(), QStringLiteral("car"));
+        QVERIFY(recorder.setActivity(QString()));
+        QCOMPARE(recorder.activity(), QString());
+        profiles.setActive(QStringLiteral("pedestrian"));
+        QCOMPARE(recorder.activity(), QStringLiteral("walking"));
+        profiles.setActive(custom);
+        QCOMPARE(recorder.activity(), QString());
+        QVERIFY(recorder.setOptions(18, 0, 50, 0));
+        QVERIFY(settings.value(QStringLiteral("recording/options/") + custom).toMap()
+                    .contains(QStringLiteral("activity")));
+        settings.sync();
+    }
+    {
+        QSettings reloaded(directory.filePath(QStringLiteral("recording.ini")), QSettings::IniFormat);
+        ApplicationProfiles profiles(reloaded);
+        const auto options = reloaded.value(QStringLiteral("recording/options/") + custom).toMap();
+        QVERIFY(options.contains(QStringLiteral("activity")));
+        profiles.setActive(custom);
+        Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")),
+                               &reloaded, &profiles);
+        QCOMPARE(recorder.activity(), QString());
+    }
+}
+
 void MapViewTest::opensRecordingFromDrawerWithTouch()
 {
     const QTemporaryDir directory;

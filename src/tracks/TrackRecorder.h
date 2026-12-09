@@ -154,7 +154,7 @@ private:
     void recordFix(const QGeoPositionInfo &fix);
     void appendFix(const QGeoPositionInfo &fix, std::optional<int> heartRate,
                    const CyclingSample &cycling, bool newSegment);
-    void saveOptions();
+    void saveOptions(bool saveActivity = false);
     void restoreOptions();
     void restoreDraft();
     bool saveDraft();

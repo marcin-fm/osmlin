@@ -313,6 +313,7 @@ private slots:
     void filtersRecordingFixes();
     void filtersRecordingMotionThreshold();
     void recoversRecordingWaypoints();
+    void recordingActivityProfileDefaults();
     void addsRecordingWaypointWithTouch();
     void recoversUnfinishedTrack();
     void normalizesRecordedFixTimestamps();

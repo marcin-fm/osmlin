@@ -10,7 +10,9 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QMap>
+#include <QSet>
 #include <QSettings>
 #include <QColor>
 #include <QSqlQuery>
@@ -30,6 +32,39 @@ QString optionsKey(const ApplicationProfiles *profiles)
 {
     return QStringLiteral("recording/options/")
         + (profiles ? profiles->active() : QStringLiteral("default"));
+}
+
+QString defaultActivity(const ApplicationProfiles *profiles)
+{
+    if (!profiles)
+        return {};
+    static const QHash<QString, QString> defaults{
+        {QStringLiteral("bicycle"), QStringLiteral("road_cycling")},
+        {QStringLiteral("boat"), QStringLiteral("motorboat")},
+        {QStringLiteral("car"), QStringLiteral("car")},
+        {QStringLiteral("motorcycle"), QStringLiteral("adventure_motorcycling")},
+        {QStringLiteral("horse"), QStringLiteral("horse_riding")},
+        {QStringLiteral("moped"), QStringLiteral("motor_scooter")},
+        {QStringLiteral("pedestrian"), QStringLiteral("walking")},
+        {QStringLiteral("ski"), QStringLiteral("skiing")},
+        {QStringLiteral("train"), QStringLiteral("train_riding")},
+        {QStringLiteral("truck"), QStringLiteral("truck_hgv")}};
+    auto id = profiles->active();
+    if (const auto found = defaults.constFind(id); found != defaults.cend())
+        return *found;
+    QHash<QString, QString> parents;
+    for (const auto &row : profiles->profiles()) {
+        const auto profile = row.toMap();
+        parents.insert(profile.value(QStringLiteral("id")).toString(),
+                       profile.value(QStringLiteral("parent")).toString());
+    }
+    QSet<QString> visited{id};
+    for (id = parents.value(id); !id.isEmpty() && !visited.contains(id); id = parents.value(id)) {
+        if (const auto found = defaults.constFind(id); found != defaults.cend())
+            return *found;
+        visited.insert(id);
+    }
+    return {};
 }
 }
 
@@ -409,10 +444,12 @@ bool TrackRecorder::setActivity(const QString &activity)
 {
     if (!activity.isEmpty() && TrackActivity::label(activity).isEmpty())
         return false;
-    if (activity == m_activity)
+    if (activity == m_activity) {
+        saveOptions(true);
         return true;
+    }
     m_activity = activity;
-    saveOptions();
+    saveOptions(true);
     emit optionsChanged();
     return true;
 }
@@ -445,16 +482,19 @@ QVariantList TrackRecorder::activityOptions() const
     return TrackActivity::options();
 }
 
-void TrackRecorder::saveOptions()
+void TrackRecorder::saveOptions(bool saveActivity)
 {
     if (m_settings) {
-        m_settings->setValue(optionsKey(m_profiles), QVariantMap{
-            {QStringLiteral("interval"), m_interval},
-            {QStringLiteral("distance"), m_minimumDistance},
-            {QStringLiteral("accuracy"), m_maximumAccuracy},
-            {QStringLiteral("speed"), m_minimumSpeed},
-            {QStringLiteral("activity"), m_activity},
-            {QStringLiteral("autoSplit"), m_autoSplit}});
+        const auto key = optionsKey(m_profiles);
+        auto options = m_settings->value(key).toMap();
+        options.insert(QStringLiteral("interval"), m_interval);
+        options.insert(QStringLiteral("distance"), m_minimumDistance);
+        options.insert(QStringLiteral("accuracy"), m_maximumAccuracy);
+        options.insert(QStringLiteral("speed"), m_minimumSpeed);
+        options.insert(QStringLiteral("autoSplit"), m_autoSplit);
+        if (saveActivity)
+            options.insert(QStringLiteral("activity"), m_activity);
+        m_settings->setValue(key, options);
     }
 }
 
@@ -468,7 +508,8 @@ void TrackRecorder::restoreOptions()
     m_maximumAccuracy = qBound(0, options.value(QStringLiteral("accuracy"), 50).toInt(), 100);
     m_minimumSpeed = qBound(-1, options.value(QStringLiteral("speed"), 0).toInt(), 7);
     m_autoSplit = options.value(QStringLiteral("autoSplit"), true).toBool();
-    const auto activity = options.value(QStringLiteral("activity")).toString();
+    const auto savedActivity = options.constFind(QStringLiteral("activity"));
+    const auto activity = savedActivity == options.cend() ? defaultActivity(m_profiles) : savedActivity->toString();
     m_activity = TrackActivity::label(activity).isEmpty() ? QString() : activity;
     emit optionsChanged();
 }
