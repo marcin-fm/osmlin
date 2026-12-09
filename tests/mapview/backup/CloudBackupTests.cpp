@@ -1876,12 +1876,6 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
     QVERIFY(directory.isValid());
     const auto source = directory.filePath("Trip.gpx");
     QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
-    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
-    Favorites favorites(directory.filePath("favorites.gpx"));
-    Tracks tracks(directory.filePath("tracks"));
-    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
-    QVERIFY(tracks.setAppearance(0, QStringLiteral("#0033aa"), QStringLiteral("thin")));
-    PlaceBackup local(favorites, tracks);
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QByteArray inventory = R"({"allFiles":[
@@ -1889,29 +1883,62 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
         {"type":"GPX","name":"Trip.gpx.info","filesize":100,"updatetimems":1236}]})";
     server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", inventory}, {"200 OK", inventory},
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
         {"200 OK", inventory}, {"200 OK", inventory}
     };
-    CloudBackup cloud(settings, server.endpoint());
-    cloud.setLocalBackup(local);
-    cloud.begin("gpx@example.org", true);
-    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
-    cloud.setSyncCategoryEnabled("GPX", true);
-    cloud.setAutoSync(true);
-    cloud.syncNow();
-    QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
-    QCOMPARE(cloud.conflict().value("type").toString(), QStringLiteral("GPX"));
-    const auto conflict = cloud.conflict();
-    const auto requests = server.requests.size();
-    const auto before = local.prepareCloudItem("GPX", tracks.fileName(0));
-    QVERIFY(!before.data.isEmpty());
-    cloud.resolveConflictWithCloud();
-    QVERIFY(!cloud.busy());
-    QCOMPARE(cloud.conflict(), conflict);
-    QCOMPARE(server.requests.size(), requests);
-    QCOMPARE(tracks.rowCount(), 1);
-    const auto after = local.prepareCloudItem("GPX", tracks.fileName(0));
-    QCOMPARE(after.data, before.data);
-    QCOMPARE(after.info, before.info);
+    QByteArray originalData;
+    QByteArray originalInfo;
+    for (const bool restart : {false, true}) {
+        QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+        Favorites favorites(directory.filePath("favorites.gpx"));
+        Tracks tracks(directory.filePath("tracks"));
+        if (!restart) {
+            QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+            QVERIFY(tracks.setAppearance(0, QStringLiteral("#0033aa"), QStringLiteral("thin")));
+        }
+        QCOMPARE(tracks.rowCount(), 1);
+        PlaceBackup local(favorites, tracks);
+        const auto before = local.prepareCloudItem("GPX", tracks.fileName(0));
+        QVERIFY(!before.data.isEmpty());
+        QVERIFY(!before.info.isEmpty());
+        if (!restart) {
+            originalData = before.data;
+            originalInfo = before.info;
+        } else {
+            QCOMPARE(before.data, originalData);
+            QCOMPARE(before.info, originalInfo);
+        }
+        CloudBackup cloud(settings, server.endpoint());
+        cloud.setLocalBackup(local);
+        cloud.begin("gpx@example.org", true);
+        QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+        if (!restart) {
+            cloud.setSyncCategoryEnabled("GPX", true);
+            cloud.setAutoSync(true);
+        } else {
+            QVERIFY(cloud.autoSync());
+            QVERIFY(cloud.syncCategoryEnabled("GPX"));
+        }
+        cloud.syncNow();
+        QTRY_VERIFY(!cloud.busy() && !cloud.conflict().isEmpty());
+        QCOMPARE(cloud.conflict().value("type").toString(), QStringLiteral("GPX"));
+        const auto conflict = cloud.conflict();
+        const auto requests = server.requests.size();
+        cloud.resolveConflictWithCloud();
+        QVERIFY(!cloud.busy());
+        QCOMPARE(cloud.conflict(), conflict);
+        QCOMPARE(server.requests.size(), requests);
+        QCOMPARE(tracks.rowCount(), 1);
+        const auto after = local.prepareCloudItem("GPX", tracks.fileName(0));
+        QCOMPARE(after.data, originalData);
+        QCOMPARE(after.info, originalInfo);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    QCOMPARE(server.requests.size(), 6);
+    for (const auto &request : std::as_const(server.requests))
+        QVERIFY(!request.path.endsWith(QLatin1String("/upload-file")));
 }
 
 void MapViewTest::mergesCloudHistoryConflict()
