@@ -145,6 +145,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
+    - [ ] Open the associated travel article route or GPX track from a travel route point's place details.
     - [x] Display and copy a supplied POI description as plain text.
     - [x] Fall back to an English POI description when the unqualified description is absent.
     - [x] Prefer a POI description matching the selected interface language when available.
