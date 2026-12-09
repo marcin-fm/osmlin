@@ -505,6 +505,8 @@ QQC.Pane {
     QQC.Dialog {
         id: segmentDialog
         objectName: "measurementSegmentDialog"
+        readonly property int selectedPoint: panel.editor.selectedIndex
+        readonly property bool innerBoundary: panel.editor.canEditPoint(selectedPoint, MeasureRoute.JoinSegments)
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
         title: qsTr("Edit segments")
@@ -525,7 +527,25 @@ QQC.Pane {
                     required property var modelData
                     objectName: "measurement" + modelData.id
                     Layout.fillWidth: true
-                    enabled: panel.editor.canEditPoint(panel.editor.selectedIndex, modelData.operation)
+                    visible: {
+                        switch (modelData.operation) {
+                        case MeasureRoute.TrimBefore:
+                        case MeasureRoute.TrimAfter:
+                            return true
+                        case MeasureRoute.NewSegment:
+                            return segmentDialog.selectedPoint > 0
+                                && segmentDialog.selectedPoint === panel.editor.points.length - 1
+                        case MeasureRoute.JoinSegments:
+                            return segmentDialog.selectedPoint > 0
+                                && segmentDialog.selectedPoint < panel.editor.points.length - 1
+                                && segmentDialog.innerBoundary
+                        default:
+                            return segmentDialog.selectedPoint > 0
+                                && segmentDialog.selectedPoint < panel.editor.points.length - 1
+                                && !segmentDialog.innerBoundary
+                        }
+                    }
+                    enabled: panel.editor.canEditPoint(segmentDialog.selectedPoint, modelData.operation)
                     text: modelData.label
                     onClicked: {
                         if (panel.editor.editPoint(panel.editor.selectedIndex, modelData.operation)) {
