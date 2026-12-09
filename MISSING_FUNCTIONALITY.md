@@ -325,7 +325,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Export and restore selected custom rendering styles and supported offline OBF maps.
     - [x] Preserve unrecognized global settings and unchanged track metadata for re-export.
     - [x] Export and restore supported non-directional avoided roads as a standalone selected category, with unsupported profiles reported.
-    - [ ] Add Android quick actions, map sources, OSM note and edit drafts, navigation history and itinerary groups; support directional and unsupported-profile avoided roads.
+    - [x] Export and restore navigation history independently of search history.
+    - [ ] Export and restore Android quick actions, map sources, OSM note and edit drafts, and itinerary groups.
+    - [ ] Support directional and unsupported-profile avoided roads.
     - [ ] Add remaining applicable plugin and map-resource types, preserving unsupported fields where possible.
   - [ ] Complete category selection and conflict handling for partial restores, including mixed map and other categories and avoided roads with other stores.
 - [ ] **Expand cloud backup** — Android [backup](../OsmAnd/OsmAnd/src/net/osmand/plus/backup/); osmlin [CloudBackup](src/backup/CloudBackup.cpp), [CloudBackupPage](qml/backup/CloudBackupPage.qml).
@@ -334,7 +336,11 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Read cloud GPX downloads containing multiple gzip members within the restore size limit.
   - [x] Show the time of the last completed manual item restore for the signed-in account.
   - [x] Show the time of the last completed manual item backup for the signed-in account.
-  - [ ] Add remaining cloud data types beyond GPX, favorites and search history, including profiles and settings.
+  - [ ] Add remaining cloud backup support for profiles and settings.
+    - [x] Upload the active profile as a manual cloud backup.
+    - [ ] Restore profiles from the cloud.
+    - [ ] Back up and restore global settings through the cloud.
+  - [x] Upload and restore navigation history independently of search history.
   - [x] Complete automatic synchronization and per-category settings.
     - [x] Resume GPX and favorites sync after an app restart without re-uploading unchanged data.
     - [x] Retain failed items for retry and recheck remote changes before uploading.
@@ -342,7 +348,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Review local and remote changes by touch before resolving a conflict.
     - [x] Delete a selected remote version and move a current cloud file to or restore it from trash.
     - [x] Show the server deletion time in the trash list, using relative time for recent deletions.
-    - [ ] Allow choosing the cloud version for GPX and search-history conflicts, not only favorites.
+    - [x] Merge the cloud version when resolving a search-history or navigation-history conflict.
+    - [ ] Allow choosing the cloud version when resolving a GPX conflict.
     - [ ] Recover from interrupted deletion using a persistent quarantine.
   - [ ] Handle account entitlement and service limitations through a suitable Linux flow.
   - [ ] Verify cloud account, entitlement and backup operations against the real OsmAnd Cloud service with an authorized account.
