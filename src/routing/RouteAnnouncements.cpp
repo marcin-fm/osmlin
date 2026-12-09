@@ -141,13 +141,21 @@ void RouteAnnouncements::reset()
 }
 
 bool RouteAnnouncements::intermediateTurnArrival(qsizetype maneuver, double distance,
-                                                  const QString &profile, Prompt prompt)
+                                                  const QString &profile, Prompt prompt, bool repeat)
 {
     // VoiceRouter checks integer distance / 2 at zero speed, and only from
     // the prepare/turn-in branches, not from turn-now or periodic speech.
-    if ((prompt != Prepare && prompt != Approach) || maneuver == m_intermediateArrivalManeuver
+    if ((prompt != Prepare && prompt != Approach) || (!repeat && maneuver == m_intermediateArrivalManeuver)
         || !std::isfinite(distance) || distance <= 0 || distance > std::numeric_limits<int>::max()
         || int(distance) / 2 > int(RouteProvider::profileSpeed(profile) * 22))
+        return false;
+    m_intermediateArrivalManeuver = maneuver;
+    return true;
+}
+
+bool RouteAnnouncements::intermediateStraightArrival(qsizetype maneuver, Prompt prompt, bool repeat)
+{
+    if ((prompt != Prepare && prompt != Approach) || (!repeat && maneuver == m_intermediateArrivalManeuver))
         return false;
     m_intermediateArrivalManeuver = maneuver;
     return true;

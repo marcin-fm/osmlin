@@ -775,6 +775,15 @@ void MapViewTest::tracksRouteProgress()
         QSignalSpy recordedTurn(&turnStop, &RoutePlanner::speakCommands);
         turnStop.announce(atTurn, moving);
         QCOMPARE(recordedTurn.size(), 1);
+        turnStop.announce(atTurn, moving, true);
+        QCOMPARE(recordedTurn.size(), 2);
+        const auto repeatedCommands = recordedTurn.last().at(1).toList();
+        QCOMPARE(repeatedCommands.size(), 2);
+        QCOMPARE(repeatedCommands.last().toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("and_arrive_intermediate"));
+        QVERIFY(recordedTurn.last().first().toString().contains(QStringLiteral("intermediate destination")));
+        turnStop.announce(atTurn, moving);
+        QCOMPARE(recordedTurn.size(), 2);
         const auto recordedCommands = recordedTurn.first().at(1).toList();
         QCOMPARE(recordedCommands.size(), 2);
         QCOMPARE(recordedCommands.at(0).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("turn"));
@@ -799,7 +808,7 @@ void MapViewTest::tracksRouteProgress()
         QVERIFY(fallbackText.contains(QStringLiteral("Turn left")));
         QVERIFY(fallbackText.contains(QStringLiteral("intermediate destination")));
         turnStop.announce(atTurn, moving);
-        QCOMPARE(recordedTurn.size(), 1);
+        QCOMPARE(recordedTurn.size(), 2);
 
         // Unknown recorded maneuver falls back to complete text, including arrival.
         turnStop.m_route.steps[0].turn = QStringLiteral("unsupported");
@@ -1546,7 +1555,42 @@ void MapViewTest::speaksNamedRouteTurns()
         const auto arrivalArgs = arrival.value(QStringLiteral("args")).toList();
         QCOMPARE(arrivalArgs.size(), 1);
         QCOMPARE(arrivalArgs.first().toString(), QString());
+
+        auto prepareProgress = associatedProgress;
+        // The car prepare window is 1125–1437 m at the default speed.
+        prepareProgress.guidanceDistance = 1250;
+        prepareProgress.guidanceFollowingStep = -1;
+        auto closeFollowing = associatedProgress;
+        const auto &directions = associatedPlanner.m_progress.guidanceDirections()->directions;
+        QCOMPARE(directions.last().turn, QStringLiteral("TL"));
+        closeFollowing.guidanceFollowingStep = directions.size() - 1;
+        closeFollowing.guidanceFollowingDistance = 1;
+        const auto commandNames = [&associatedCommands] {
+            QStringList names;
+            for (const auto &command : associatedCommands.takeFirst().at(1).toList())
+                names.append(command.toMap().value(QStringLiteral("name")).toString());
+            return names;
+        };
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(prepareProgress, atStart);
+        QCOMPARE(associatedCommands.size(), 1);
+        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
+        associatedPlanner.announce(closeFollowing, atStart);
+        QCOMPARE(associatedCommands.size(), 1);
+        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"), QStringLiteral("bear_left")}));
+        associatedPlanner.announce(closeFollowing, atStart, true);
+        QCOMPARE(associatedCommands.size(), 1);
+        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("then"),
+                                             QStringLiteral("bear_left"), QStringLiteral("and_arrive_intermediate")}));
+        QVERIFY(associatedSpeech.isEmpty());
+
         associatedPlanner.setVoiceProvider(QStringLiteral("auto"));
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(prepareProgress, atStart);
+        QCOMPARE(associatedSpeech.size(), 1);
+        QVERIFY(associatedSpeech.takeFirst().first().toString().contains(QStringLiteral("intermediate destination")));
+        associatedPlanner.announce(associatedProgress, atStart);
+        QVERIFY(associatedSpeech.isEmpty());
 
         // A reroute contains only unpassed stops, while the planner retains the
         // complete stop list. The old stop must not enter the association.

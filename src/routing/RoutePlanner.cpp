@@ -2915,7 +2915,15 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         && RouteAnnouncements::includesFollowingTurn(prompt, progress.followingDistance / 1.2, 0, m_profile);
     const bool intermediateTurnArrival = progress.guidanceIntermediate && step
         && step->turn != QLatin1String("C")
-        && m_announcements.intermediateTurnArrival(progress.spokenStep, progress.spokenDistance, m_profile, prompt);
+        && m_announcements.intermediateTurnArrival(progress.spokenStep, progress.spokenDistance, m_profile, prompt, repeat);
+    const bool straightIntermediate = progress.guidanceIntermediate && step && step->turn == QLatin1String("C");
+    const bool straightArrival = straightIntermediate
+        && m_announcements.intermediateStraightArrival(progress.spokenStep, prompt, repeat);
+    const bool straightApproach = straightIntermediate && prompt == RouteAnnouncements::Approach
+        && following && following->turn != QLatin1String("C");
+    if (straightIntermediate && (prompt == RouteAnnouncements::Prepare || prompt == RouteAnnouncements::Approach)
+        && !straightArrival && !straightApproach)
+        return;
     const auto savedStep = step ? std::optional<RouteProvider::Step>(*step) : std::nullopt;
     const auto savedFollowing = following ? std::optional<RouteProvider::Step>(*following) : std::nullopt;
     QString currentRef, currentName;
@@ -2933,7 +2941,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     const auto followingDistance = formatDistance(progress.followingDistance);
     const auto render = [savedStep, savedFollowing, currentRef, currentName, namesEnabled, exitsEnabled,
                          followingDistance, distance, prompt, destination, followingIntermediate,
-                         intermediateTurnArrival, progress](const QString &locale) {
+                         intermediateTurnArrival, straightIntermediate, straightArrival, progress](const QString &locale) {
     const auto *step = savedStep ? &*savedStep : nullptr;
     const auto *following = savedFollowing ? &*savedFollowing : nullptr;
     const auto spokenInstruction = [&](const RouteProvider::Step *turn) {
@@ -2966,27 +2974,30 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         break;
     case RouteAnnouncements::Prepare:
     case RouteAnnouncements::Approach:
-        if (progress.guidanceIntermediate && step && step->turn == QLatin1String("C")
-            && prompt == RouteAnnouncements::Approach) {
-            message = tr("Continue for %1, then arrive at the intermediate destination.").arg(distance);
+        if (straightIntermediate && !following) {
+            if (straightArrival)
+                message = tr("Continue for %1, then arrive at the intermediate destination.").arg(distance);
             break;
         }
         if (destination) {
             message = tr("Destination in %1.").arg(distance);
             break;
         }
-        message = tr("In %1: %2.").arg(distance, spokenInstruction(step));
+        message = straightIntermediate ? tr("Continue for %1.").arg(distance)
+                                       : tr("In %1: %2.").arg(distance, spokenInstruction(step));
         if (following) {
             const auto &turn = following->turn;
             if (turn == QStringLiteral("TL") || turn == QStringLiteral("TSLL") || turn == QStringLiteral("TSHL")
                 || turn == QStringLiteral("TU") || turn == QStringLiteral("KL")) {
-                message = tr("In %1: %2. Then bear left.").arg(distance, spokenInstruction(step));
+                message = straightIntermediate ? tr("Continue for %1. Then bear left.").arg(distance)
+                                               : tr("In %1: %2. Then bear left.").arg(distance, spokenInstruction(step));
             } else if (turn == QStringLiteral("TR") || turn == QStringLiteral("TSLR") || turn == QStringLiteral("TSHR")
                        || turn == QStringLiteral("TRU") || turn == QStringLiteral("KR")) {
-                message = tr("In %1: %2. Then bear right.").arg(distance, spokenInstruction(step));
+                message = straightIntermediate ? tr("Continue for %1. Then bear right.").arg(distance)
+                                               : tr("In %1: %2. Then bear right.").arg(distance, spokenInstruction(step));
             }
         }
-        if (intermediateTurnArrival)
+        if (intermediateTurnArrival || straightArrival)
             message += tr(" Then arrive at the intermediate destination.");
         break;
     case RouteAnnouncements::Now:
@@ -3064,8 +3075,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                 else
                     commands.clear();
             }
-        } else if (progress.guidanceIntermediate && step && step->turn == QLatin1String("C")
-                   && prompt == RouteAnnouncements::Approach)
+        } else if (straightArrival && !straightApproach)
             commands << command(QStringLiteral("go_ahead"), {progress.spokenDistance, QVariantMap{}})
                      << command(QStringLiteral("and_arrive_intermediate"), {QString()});
         else if (destination)
@@ -3101,7 +3111,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                 }
             }
         }
-        if (intermediateTurnArrival && !commands.isEmpty())
+        if ((intermediateTurnArrival || (straightArrival && straightApproach)) && !commands.isEmpty())
             commands << command(QStringLiteral("and_arrive_intermediate"), {QString()});
         const auto previousRenderer = std::move(m_maneuverRenderer);
         m_maneuverRenderer = render;

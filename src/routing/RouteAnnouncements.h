@@ -14,7 +14,8 @@ public:
     static Prompt repeat(double distance, double groundSpeed, const QString &profile, double arrivalFactor = 1.0);
     static bool includesFollowingTurn(Prompt prompt, double distance, double groundSpeed,
                                       const QString &profile, double arrivalFactor = 1.0);
-    bool intermediateTurnArrival(qsizetype maneuver, double distance, const QString &profile, Prompt prompt);
+    bool intermediateTurnArrival(qsizetype maneuver, double distance, const QString &profile, Prompt prompt, bool repeat = false);
+    bool intermediateStraightArrival(qsizetype maneuver, Prompt prompt, bool repeat);
     static QString spokenStreet(const QString &ref, const QString &name, const QString &language);
     bool speedingWarningDue(qint64 timestamp);
     void clearPendingSpeedWarning();
