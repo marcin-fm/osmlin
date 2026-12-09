@@ -184,13 +184,14 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Toggle contour lines independently of the starting zoom, and retain their settings per profile.
       - [ ] Expose the active map style's contour color scheme, width, density and label direction.
     - [ ] Offer matching regional contour and elevation downloads from the Topography settings and use installed elevation data without a separate file selection.
+    - [ ] Cache terrain tiles generated from elevation files, show the cache size in Terrain settings, and link to local cache management.
     - [ ] Add Android's Globe View toggle under Configure map → Topography, retain the projection per profile, and support globe rotation, zoom and map interaction.
     - [ ] Add a per-profile 3D Relief toggle independent of map tilt and raster terrain overlays, using installed elevation data to raise the map surface.
       - [ ] Preview and apply vertical exaggeration from 1× to 3×.
       - [ ] Preview and apply per-profile terrain shadow intensity; suppress dynamic terrain shadows while the Hillshade layer is visible.
     - [ ] Add Android's 3D Buildings toggle and controls for building parts, coloring, opacity and viewing distance.
       - [ ] Highlight the corresponding building footprint when a POI is selected with 3D Buildings enabled.
-      - [ ] Toggle cast shadows for 3D buildings and terrain, using the shared Sun position controls.
+      - [ ] Toggle cast shadows for 3D buildings and terrain using the shared Sun position controls; disable the switch while Hillshade shades the relief.
     - [ ] Create and edit altitude and slope palettes with color stops and a gradient preview, alongside the existing terrain palette text editor.
     - [ ] Apply manual sun altitude and azimuth to rendered 3D terrain lighting, with preview, Apply and Cancel.
     - [ ] Add Android's Live and Date lighting modes, updating the sun position as the map center changes.
