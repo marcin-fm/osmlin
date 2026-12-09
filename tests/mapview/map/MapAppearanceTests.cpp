@@ -211,6 +211,51 @@ bool hasNightMapColors(const QImage &image)
 }
 }
 
+void MapViewTest::describesDesktopMapModesWithTouch()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 1000}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->setPalette(MapView::Day);
+    auto *action = window->findChild<QObject *>(QStringLiteral("configureMapAction"));
+    QVERIFY(action);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const QString &name) {
+        QQuickItem *control = nullptr;
+        QTRY_VERIFY((control = sceneItem(window->contentItem(), name)) && control->isVisible());
+        const QPoint point = sceneCenter(control);
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tap(QStringLiteral("openMapMode"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("mapModeDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *description = sceneItem(window->contentItem(), QStringLiteral("desktopMapModeDescription"));
+    QVERIFY(description && description->isVisible());
+    QCOMPARE(description->property("text").toString(),
+             QStringLiteral("Always displays the map in a light theme, ideal for daytime visibility."));
+    saveScreenshot(window, QStringLiteral("desktop-map-mode-day-description.png"));
+    tap(QStringLiteral("mapMode4"));
+    QCOMPARE(description->property("text").toString(),
+             QStringLiteral("Uses the device's light sensor to toggle between light and dark themes according to ambient light levels."));
+    saveScreenshot(window, QStringLiteral("desktop-map-mode-sensor-description.png"));
+    QCOMPARE(map->palette(), MapView::Day);
+    tap(QStringLiteral("cancelMapMode"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(map->palette(), MapView::Day);
+}
+
 void MapViewTest::switchesMapModeWithTouch()
 {
     const QTemporaryDir directory;

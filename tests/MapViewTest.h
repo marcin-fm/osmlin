@@ -345,6 +345,7 @@ private slots:
     void recoversUnfinishedTrack();
     void normalizesRecordedFixTimestamps();
     void switchesMapModeWithTouch();
+    void describesDesktopMapModesWithTouch();
     void showsCoordinateGridWithTouch();
     void measuresDistanceByTap();
     void radiusRulerTouchAndState();

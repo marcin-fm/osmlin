@@ -407,6 +407,13 @@ Kirigami.ScrollablePage {
                     onClicked: mapMode.chooseMode(modelData.mode)
                 }
             }
+            QQC.Label {
+                objectName: "desktopMapModeDescription"
+                visible: !page.compactLayout
+                Layout.fillWidth: true
+                text: mapMode.modeChoice?.summary ?? ""
+                wrapMode: Text.Wrap
+            }
         }
     }
 
