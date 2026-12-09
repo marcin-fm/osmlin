@@ -26,5 +26,20 @@ int main()
         std::printf("%.4f %.4f: declination error %.8f deg, inclination error %.8f deg, strength error %.5f nT\n", v.lat, v.lon, d, i, s);
         ok &= d <= 0.001f && i <= 0.001f && s <= 0.1f;
     }
+    // Independent NOAA WMM2020 test values, rounded to 0.1 nT:
+    // https://www.ngdc.noaa.gov/geomag/WMM/data/WMM2020/WMM2020COF.zip
+    // WMM2020COF/WMM2020_TEST_VALUES.txt: date, ellipsoid height (km),
+    // geodetic lat/lon, and X/Y/Z (nT). These test WMM, not ROM parity.
+    struct NoaaVector { float lat, lon, alt; std::int64_t time; float x, y, z; };
+    constexpr NoaaVector noaa[] = {
+        {89, -121, 28000, 1577836800000LL, -575.7f, -1396.0f, 56082.3f},
+        {-87, 38, 72000, 1656676800000LL, 7132.3f, -15063.2f, -48550.5f}
+    };
+    for (const auto &v : noaa) {
+        const auto f = AndroidGeomagneticField::calculate(v.lat, v.lon, v.alt, v.time);
+        const auto dx = std::abs(f.x - v.x), dy = std::abs(f.y - v.y), dz = std::abs(f.z - v.z);
+        std::printf("NOAA %.1f %.1f: X/Y/Z errors %.3f %.3f %.3f nT\n", v.lat, v.lon, dx, dy, dz);
+        ok &= dx <= 1.0f && dy <= 1.0f && dz <= 1.0f;
+    }
     return ok ? 0 : 1;
 }
