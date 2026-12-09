@@ -2547,6 +2547,18 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     };
     QTRY_VERIFY(categoryChecked(firstCategory, false));
     QTRY_VERIFY(categoryChecked(secondCategory, false));
+    // The source filter recreates the repeater delegates; wait for Flow to lay
+    // them out before tapping, otherwise both buttons can still be at (0, 0).
+    const auto categoriesLaidOut = [&] {
+        const auto *first = sceneItem(categoryFilter, firstCategory);
+        const auto *second = sceneItem(categoryFilter, secondCategory);
+        if (!first || !second)
+            return false;
+        const auto firstRect = first->mapRectToScene(first->boundingRect());
+        const auto secondRect = second->mapRectToScene(second->boundingRect());
+        return !firstRect.isEmpty() && !secondRect.isEmpty() && !firstRect.intersects(secondRect);
+    };
+    QTRY_VERIFY(categoriesLaidOut());
     tap(firstCategory);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     QTRY_VERIFY(categoryChecked(firstCategory, true));
