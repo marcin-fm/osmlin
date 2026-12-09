@@ -527,7 +527,7 @@ bool MapDownloads::retryRecoverableDownload()
         return false;
     }
     download(id);
-    return m_recoverableActive || m_pendingLowSpaceDownload == id;
+    return m_recoverableActive || m_pendingLowSpaceDownload == id || m_duplicatePendingId == id;
 }
 
 void MapDownloads::discardRecoverableDownload()
@@ -1279,7 +1279,7 @@ QList<MapDownloads::Row> MapDownloads::regionRows(const QString &current) const
 
 void MapDownloads::changeLocalMap(const QString &name, bool backedUp, LocalOperation operation)
 {
-    if (!m_activity.isEmpty() || lowSpaceConfirmationPending() || !validLocalOperation(name, backedUp, operation))
+    if (!m_activity.isEmpty() || downloadConfirmationPending() || !validLocalOperation(name, backedUp, operation))
         return;
 
     m_error = applyLocalOperation(name, backedUp, operation);
@@ -1426,7 +1426,7 @@ QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperat
         const auto name = map.value(QStringLiteral("name")).toString();
         const auto backedUp = map.value(QStringLiteral("backedUp")).toBool();
         QString error;
-        if (!m_activity.isEmpty() || lowSpaceConfirmationPending())
+        if (!m_activity.isEmpty() || downloadConfirmationPending())
             error = tr("Another map operation is in progress.");
         else if (!validLocalOperation(name, backedUp, operation))
             error = tr("Invalid map or operation.");
@@ -1567,12 +1567,16 @@ void MapDownloads::confirmMeteredDownload(bool accepted)
     if (accepted && resume) {
         m_meteredDownloadConfirmed = true;
         resume();
+    } else if (resume) {
+        m_duplicateApprovedId.clear();
     }
+    if (resume && m_liveOneShot && m_activity.isEmpty())
+        m_liveTimer.start(0);
 }
 
-bool MapDownloads::lowSpaceConfirmationPending() const
+bool MapDownloads::downloadConfirmationPending() const
 {
-    return !m_pendingLowSpaceDownload.isEmpty() || m_pendingLowSpaceBatch;
+    return !m_pendingLowSpaceDownload.isEmpty() || m_pendingLowSpaceBatch || !m_duplicatePendingId.isEmpty();
 }
 
 void MapDownloads::confirmLowSpaceDownload(bool accepted)
@@ -1587,8 +1591,37 @@ void MapDownloads::confirmLowSpaceDownload(bool accepted)
         m_approvedLowSpaceBatch = true;
         updateAll();
         m_approvedLowSpaceBatch = false;
+    } else if (!id.isEmpty()) {
+        m_duplicateApprovedId.clear();
     }
     if ((!id.isEmpty() || batch) && m_liveOneShot && m_activity.isEmpty())
+        m_liveTimer.start(0);
+}
+
+bool MapDownloads::hasDuplicateMap(const MapCatalog::Entry &entry) const
+{
+    if (entry.incremental || !entry.sourceUrl.isEmpty()
+        || (entry.type != MapCatalog::Type::Standard && entry.type != MapCatalog::Type::Roads)
+        || QFileInfo::exists(localPath(entry)))
+        return false;
+    const auto region = MapCatalog::liveRegion(entry.fileName);
+    if (region.isEmpty())
+        return false;
+    const auto suffix = entry.type == MapCatalog::Type::Standard ? QStringLiteral(".road.obf")
+                                                                : QStringLiteral(".obf");
+    return QFileInfo(QDir(m_directory).filePath(region + suffix)).isFile();
+}
+
+void MapDownloads::confirmDuplicateMap(bool accepted)
+{
+    const auto id = std::exchange(m_duplicatePendingId, {});
+    if (id.isEmpty())
+        return;
+    if (accepted && m_activity.isEmpty() && !downloadConfirmationPending() && !m_pendingMeteredDownload) {
+        m_duplicateApprovedId = id;
+        download(id);
+    }
+    if (m_liveOneShot && m_activity.isEmpty())
         m_liveTimer.start(0);
 }
 
@@ -1673,7 +1706,7 @@ void MapDownloads::checkDueLiveUpdates()
 {
     if (!m_liveOneShot)
         m_liveTimer.start(60000);
-    if (!m_activity.isEmpty() || m_pendingMeteredDownload || lowSpaceConfirmationPending())
+    if (!m_activity.isEmpty() || m_pendingMeteredDownload || downloadConfirmationPending())
         return;
     const auto now = QDateTime::currentDateTime();
     const auto files = automaticLiveUpdates() ? localFiles(QDir(m_directory)) : QStringList();
@@ -1716,7 +1749,7 @@ qint64 MapDownloads::liveDataTimestamp(const QString &baseMap, const QString &re
 
 void MapDownloads::updateLive(const QString &baseMap)
 {
-    if (!m_activity.isEmpty() || lowSpaceConfirmationPending())
+    if (!m_activity.isEmpty() || downloadConfirmationPending())
         return;
     const auto region = MapCatalog::liveRegion(baseMap);
     if (region.isEmpty())
@@ -1735,7 +1768,7 @@ void MapDownloads::updateLive(const QString &baseMap)
 
 void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QString &region, qint64 since)
 {
-    if (!m_activity.isEmpty() || lowSpaceConfirmationPending())
+    if (!m_activity.isEmpty() || downloadConfirmationPending())
         return;
     m_error.clear();
     m_downloadError.clear();
@@ -1806,13 +1839,21 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
 
 void MapDownloads::download(const QString &archiveName)
 {
-    if (!m_activity.isEmpty() || lowSpaceConfirmationPending())
+    if (!m_activity.isEmpty() || downloadConfirmationPending() || m_pendingMeteredDownload)
         return;
     const auto entry = std::find_if(m_entries.cbegin(), m_entries.cend(), [&archiveName](const auto &candidate) {
         return candidate.catalogId() == archiveName;
     });
-    if (entry == m_entries.cend() || entry->deprecated)
+    if (entry == m_entries.cend() || entry->deprecated) {
+        if (m_duplicateApprovedId == archiveName)
+            m_duplicateApprovedId.clear();
         return;
+    }
+    if (m_duplicateApprovedId != archiveName && hasDuplicateMap(*entry)) {
+        m_duplicatePendingId = archiveName;
+        emit duplicateMapConfirmationRequested();
+        return;
+    }
     if (deferMeteredDownload([this, archiveName] { download(archiveName); }))
         return;
     const auto compressed = std::max<qint64>(0, entry->downloadSize);
@@ -1835,6 +1876,7 @@ void MapDownloads::download(const QString &archiveName)
             ids.append(archiveName);
         saveRecoverableDownloads(ids);
         if (m_settings->status() != QSettings::NoError) {
+            m_duplicateApprovedId.clear();
             m_error = tr("Could not save download recovery state.");
             emit stateChanged();
             return;
@@ -1842,12 +1884,13 @@ void MapDownloads::download(const QString &archiveName)
         m_recoverableActive = true;
         m_activeRecoveryId = archiveName;
     }
-    startDownload(*entry);
+    const bool keepBoth = std::exchange(m_duplicateApprovedId, {}) == archiveName;
+    startDownload(*entry, keepBoth);
 }
 
 void MapDownloads::updateAll()
 {
-    if (!m_activity.isEmpty() || lowSpaceConfirmationPending())
+    if (!m_activity.isEmpty() || downloadConfirmationPending())
         return;
     QList<MapCatalog::Entry> queue;
     for (const auto &entry : m_entries) {
@@ -1891,9 +1934,18 @@ void MapDownloads::updateAll()
     startDownload(m_updateQueue.takeFirst());
 }
 
-void MapDownloads::startDownload(const MapCatalog::Entry &entry)
+void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth)
 {
     m_cancelled = false;
+    // Queued updates and a delayed start may see a counterpart that was not
+    // present when the download was requested. Stop rather than install
+    // without the explicit keep-both confirmation.
+    if (!keepBoth && hasDuplicateMap(entry)) {
+        m_installing = entry;
+        m_updateQueue.clear();
+        finishDownload(tr("A counterpart map is installed. Download this map individually to confirm keeping both."));
+        return;
+    }
     if (entry.type == MapCatalog::Type::Gpx
         && QFileInfo::exists(QDir(m_directory).filePath(QStringLiteral("../markers.json.gpx-journal")))) {
         m_installing = entry;

@@ -48,6 +48,7 @@ private slots:
     void activatesNewDownloadOnPhone_data();
     void activatesNewDownloadOnPhone();
     void sortsLocalResourcesWithTouch();
+    void duplicateMapConfirmationOnPhone();
     void retriesOfflineDownloadAfterRestartWithTouch();
     void preservesRasterOnFailedUpdateWithTouch();
     void appliesLiveMapUpdateWithTouch();

@@ -58,7 +58,13 @@ private slots:
     void warnsBeforeFirstTrackDownload();
     void checksFirstTrackDestinationAncestor();
     void firstTrackHardFailureAndPrecedence();
+    void duplicateMapKeepBoth_data();
+    void duplicateMapKeepBoth();
+    void duplicateMapFailureSurvivesRestart();
+    void queuedUpdateStopsForNewCounterpart();
+    void duplicateApprovalClearedWhenEntryDisappears();
     void warnsBeforeDownloadLeavesLittleSpace();
+    void meteredDeclineResumesOneShotCheck();
     void retainsMultipleFailedDownloadsAcrossRestart();
     void migratesLegacyDownloadRecovery();
     void specializedResourcePreflightAndRetry();
@@ -1261,6 +1267,209 @@ QByteArray catalog(qsizetype zipSize = 100, qint64 timestamp = mapTimestamp,
 }
 }
 
+void MapDownloadsTest::duplicateMapKeepBoth_data()
+{
+    QTest::addColumn<bool>("downloadRoad");
+    QTest::newRow("standard-over-roads") << false;
+    QTest::newRow("roads-over-standard") << true;
+}
+
+void MapDownloadsTest::duplicateMapKeepBoth()
+{
+    QFETCH(bool, downloadRoad);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto targetArchive = downloadRoad ? QStringLiteral("Monaco_europe_2.road.obf.zip")
+                                            : QStringLiteral("Monaco_europe_2.obf.zip");
+    const auto targetFile = downloadRoad ? QStringLiteral("Monaco_europe.road.obf")
+                                         : QStringLiteral("Monaco_europe.obf");
+    const auto oldFile = downloadRoad ? QStringLiteral("Monaco_europe.obf")
+                                      : QStringLiteral("Monaco_europe.road.obf");
+    const auto zip = archiveBytes(downloadRoad ? "Monaco_europe_2.road.obf" : "Monaco_europe_2.obf", mapBytes, false);
+    const auto index = archiveBytes("index.xml",
+        "<osmand_regions mapversion=\"1\"><region type=\"map\" name=\"Monaco_europe_2.obf.zip\"/>"
+        "<region type=\"road_map\" name=\"Monaco_europe_2.road.obf.zip\"/></osmand_regions>", true);
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto archivePath = directory.filePath(targetArchive);
+    QVERIFY(writeFile(indexPath, index));
+    QVERIFY(writeFile(archivePath, zip));
+    QVERIFY(writeFile(directory.filePath(oldFile), "original"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+    downloads.setSettings(settings);
+    QSignalSpy warning(&downloads, &MapDownloads::duplicateMapConfirmationRequested);
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    const auto queueBefore = settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList();
+    downloads.download(targetArchive);
+    QCOMPARE(warning.size(), 1);
+    downloads.confirmDuplicateMap(false);
+    QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), queueBefore);
+    QVERIFY(!QFile::exists(directory.filePath(targetFile)));
+    settings.setValue(QStringLiteral("downloads/recoverableCatalogIds"), QStringList{targetArchive});
+    QVERIFY(downloads.retryRecoverableDownload());
+    QCOMPARE(warning.size(), 2);
+    downloads.confirmDuplicateMap(true);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(QFile::exists(directory.filePath(targetFile)));
+    QFile old(directory.filePath(oldFile));
+    QVERIFY(old.open(QIODevice::ReadOnly));
+    QCOMPARE(old.readAll(), QByteArray("original"));
+    old.close();
+    QVERIFY(QFile::remove(directory.filePath(targetFile)));
+    QVERIFY(QFile::remove(directory.filePath(oldFile)));
+    downloads.download(targetArchive);
+    QCOMPARE(warning.size(), 2);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(QFile::exists(directory.filePath(targetFile)));
+}
+
+void MapDownloadsTest::duplicateMapFailureSurvivesRestart()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto archivePath = directory.filePath(QStringLiteral("broken.zip"));
+    const auto oldPath = directory.filePath(QStringLiteral("Monaco_europe.road.obf"));
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    const auto target = QStringLiteral("Monaco_europe_2.obf.zip");
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions mapversion=\"1\"><region type=\"map\" name=\"Monaco_europe_2.obf.zip\"/></osmand_regions>", true)));
+    QVERIFY(writeFile(archivePath, "invalid archive"));
+    QVERIFY(writeFile(oldPath, "original"));
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+        downloads.setSettings(settings);
+        downloads.setMeteredConnectionProvider([] { return false; });
+        downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QSignalSpy warning(&downloads, &MapDownloads::duplicateMapConfirmationRequested);
+        downloads.download(target);
+        QCOMPARE(warning.size(), 1);
+        downloads.confirmDuplicateMap(true);
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("Monaco_europe.obf"))));
+        QFile old(oldPath);
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("original"));
+        settings.sync();
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        QFile old(oldPath);
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("original"));
+        QVERIFY(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList().contains(target));
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+        downloads.setSettings(settings);
+        downloads.refresh();
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QSignalSpy warning(&downloads, &MapDownloads::duplicateMapConfirmationRequested);
+        QVERIFY(downloads.retryRecoverableDownload());
+        QCOMPARE(warning.size(), 1);
+        downloads.confirmDuplicateMap(false);
+    }
+}
+
+void MapDownloadsTest::duplicateApprovalClearedWhenEntryDisappears()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto archivePath = directory.filePath(archiveName);
+    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
+    QVERIFY(writeFile(indexPath, catalog(zip.size())));
+    QVERIFY(writeFile(archivePath, zip));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Monaco_europe.road.obf")), "counterpart"));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+    downloads.setMeteredConnectionProvider([] { return true; });
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QSignalSpy warning(&downloads, &MapDownloads::duplicateMapConfirmationRequested);
+    QSignalSpy metered(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
+    downloads.download(archiveName);
+    QCOMPARE(warning.size(), 1);
+    downloads.confirmDuplicateMap(true);
+    QCOMPARE(metered.size(), 1);
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions><region type=\"map\" name=\"Other_2.obf.zip\"/></osmand_regions>", true)));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QCOMPARE(downloads.rowCount(), 1);
+    downloads.confirmMeteredDownload(true);
+    QVERIFY(!QFile::exists(directory.filePath(fileName)));
+    QVERIFY(writeFile(indexPath, catalog(zip.size())));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    downloads.download(archiveName);
+    QCOMPARE(warning.size(), 2);
+    downloads.confirmDuplicateMap(true);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QVERIFY(QFile::exists(directory.filePath(fileName)));
+}
+
+void MapDownloadsTest::queuedUpdateStopsForNewCounterpart()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto zipPath = directory.filePath(QStringLiteral("first.zip"));
+    const auto first = directory.filePath(QStringLiteral("First.obf"));
+    const auto second = directory.filePath(QStringLiteral("Second.obf"));
+    const auto counterpart = directory.filePath(QStringLiteral("Second.road.obf"));
+    const auto third = directory.filePath(QStringLiteral("Third.obf"));
+    const auto oldMap = mapWithDate(mapTimestamp - 60000);
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("backup"))));
+    QVERIFY(writeFile(first, oldMap));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("backup/Second.obf")), oldMap));
+    QVERIFY(writeFile(third, oldMap));
+    const auto zip = archiveBytes("First_2.obf", mapBytes, false);
+    QVERIFY(writeFile(zipPath, zip));
+    const auto region = [](const QByteArray &name) {
+        return "<region type=\"map\" name=\"" + name + "\" timestamp=\""
+            + QByteArray::number(mapTimestamp) + "\"/>";
+    };
+    QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+        "<osmand_regions>" + region("First_2.obf.zip") + region("Second_2.obf.zip")
+        + region("Third_2.obf.zip") + "</osmand_regions>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const QStringList recoveryQueue{QStringLiteral("unrelated-retry")};
+    settings.setValue(QStringLiteral("downloads/recoverableCatalogIds"), recoveryQueue);
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(zipPath));
+    downloads.setSettings(settings);
+    downloads.setMeteredConnectionProvider([] { return false; });
+    downloads.setAvailableSpaceProvider([](const QString &) { return qint64(100 * 1024 * 1024); });
+    QSignalSpy installed(&downloads, &MapDownloads::mapInstalled);
+    bool counterpartWritten = false;
+    connect(&downloads, &MapDownloads::mapInstalled, &downloads, [&](const QUrl &path) {
+        if (path == QUrl::fromLocalFile(first))
+            counterpartWritten = writeFile(counterpart, "new counterpart");
+    });
+    downloads.refresh();
+    QTRY_COMPARE(downloads.updateCount(), 3);
+    QVERIFY(!QFile::exists(counterpart));
+    downloads.updateAll();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(counterpartWritten);
+    QCOMPARE(installed.size(), 1);
+    QVERIFY(downloads.error().contains(QStringLiteral("counterpart map is installed")));
+    QVERIFY(!QFile::exists(second));
+    QFile existing(counterpart);
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), QByteArray("new counterpart"));
+    QFile untouched(third);
+    QVERIFY(untouched.open(QIODevice::ReadOnly));
+    QCOMPARE(untouched.readAll(), oldMap);
+    QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), recoveryQueue);
+    QCOMPARE(downloads.updateCount(), 2);
+}
+
 void MapDownloadsTest::parsesNestedCatalogEntries()
 {
     using namespace MapDownloadFixtures;
@@ -1310,6 +1519,28 @@ void MapDownloadsTest::parsesNestedCatalogEntries()
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY(!downloads.error().isEmpty());
     QCOMPARE(downloads.rowCount(), 2);
+}
+
+void MapDownloadsTest::meteredDeclineResumesOneShotCheck()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(indexPath, catalog()));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+    downloads.setMeteredConnectionProvider([] { return true; });
+    QSignalSpy warning(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
+    QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    downloads.download(archiveName);
+    QCOMPARE(warning.size(), 1);
+    downloads.runDueLiveUpdatesOnce();
+    QTest::qWait(50);
+    QCOMPARE(finished.size(), 0);
+    downloads.confirmMeteredDownload(false);
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(!QFile::exists(directory.filePath(fileName)));
 }
 
 void MapDownloadsTest::warnsBeforeDownloadLeavesLittleSpace()

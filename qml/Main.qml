@@ -151,6 +151,7 @@ Kirigami.ApplicationWindow {
         target: root.downloads
         function onMeteredDownloadConfirmationRequested() { meteredDownloadDialog.open() }
         function onLowSpaceDownloadConfirmationRequested() { lowSpaceDownloadDialog.open() }
+        function onDuplicateMapConfirmationRequested() { duplicateMapDialog.open() }
         function onTransferFinished(error) {
             if (root.backgroundNotifications && !root.quitAfterCancellation && (!root.visible || !root.active))
                 root.backgroundNotifications.showResult(
@@ -169,6 +170,33 @@ Kirigami.ApplicationWindow {
                     root.quitConfirmed = true
                     root.close()
                 }
+            }
+        }
+    }
+    QQC.Dialog {
+        id: duplicateMapDialog
+        objectName: "duplicateMapDialog"
+        parent: QQC.Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        modal: true
+        title: qsTr("A map for this region is already installed")
+        onAccepted: root.downloads?.confirmDuplicateMap(true)
+        onClosed: root.downloads?.confirmDuplicateMap(false)
+        contentItem: QQC.Label {
+            text: qsTr("A standard or roads-only map for this region is already installed. Downloading this map will keep both.")
+            wrapMode: Text.Wrap
+        }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "cancelDuplicateMap"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+            QQC.Button {
+                objectName: "keepBothMaps"
+                text: qsTr("Keep both")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
             }
         }
     }
