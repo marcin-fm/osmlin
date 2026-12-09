@@ -1829,6 +1829,8 @@ void MapViewTest::addsRecordingWaypointWithTouch()
     for (const char key : QByteArray("water"))
         QTest::keyClick(window, key);
     QTRY_COMPARE(item("trackWaypointName")->property("text").toString(), QStringLiteral("water"));
+    QVERIFY(item("trackWaypointIcon"));
+    revealControl(item("trackWaypointIcon"));
     tap("trackWaypointIcon");
     QTRY_VERIFY(item("trackWaypointIcon")->hasActiveFocus());
     for (const char key : QByteArray("special_star")) {

@@ -549,14 +549,19 @@ void MapViewTest::addsTrackWaypointWithTouch()
     window->grabWindow();
     tap("saveWaypointAtPlace");
     QTRY_VERIFY(item("trackWaypointName") && item("trackWaypointName")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-add-track-waypoint-top.png"));
     tap("trackWaypointName");
     QTRY_VERIFY(item("trackWaypointName")->hasActiveFocus());
     for (const char key : QByteArray("field report"))
         QTest::keyClick(window, key);
     QTRY_COMPARE(item("trackWaypointName")->property("text").toString(), QStringLiteral("field report"));
+    QVERIFY(item("trackWaypointCategory"));
+    revealControl(item("trackWaypointCategory"));
     tap("trackWaypointCategory");
     for (const char key : QByteArray("walk"))
         QTest::keyClick(window, key);
+    QVERIFY(item("trackWaypointColor"));
+    revealControl(item("trackWaypointColor"));
     tap("trackWaypointColor");
     for (const char key : QByteArray("#123456"))
         QTest::keyClick(window, key);
@@ -646,6 +651,7 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
         QTest::keyClick(window, key);
     auto *category = sceneItem(window->contentItem(), QStringLiteral("trackWaypointCategory"));
     QVERIFY(category && category->isVisible());
+    revealControl(category);
     tap(sceneCenter(category));
     for (const char key : QByteArray("hike"))
         QTest::keyClick(window, key);

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC
 import QtQuick.Layouts
+import QtQuick.Shapes
 import org.kde.kirigami as Kirigami
 import Osmlin
 
@@ -12,6 +13,7 @@ QQC.Dialog {
 
     required property Tracks tracks
     property TrackRecorder recorder
+    property bool compactLayout: false
     readonly property bool recordingAvailable: recorder !== null && recorder.state !== TrackRecorder.Idle
     property point location
     property string fileName
@@ -19,19 +21,27 @@ QQC.Dialog {
     property bool confirmingDelete: false
     property string error
     property bool predefinedAutomatic: false
-    property string appearanceColor: ""
-    property string appearanceIcon: ""
-    property string appearanceShape: ""
+    property bool addressExpanded: false
+    property bool descriptionExpanded: false
     readonly property bool editingRecording: original.id !== undefined
     readonly property bool editing: editingRecording || original.index !== undefined
+    readonly property bool editingFields: !confirmingDelete && !predefinedAutomatic
+    readonly property color markerColor: Qt.color(colorField.text.trim()
+        || original.effective_color || "#d00d0d") ?? "#d00d0d"
+    readonly property string markerIcon: iconField.text.trim() || original.effective_icon || "special_star"
 
     signal saved(string fileName)
 
     title: confirmingDelete ? qsTr("Delete waypoint?")
-        : editing ? qsTr("Edit waypoint") : qsTr("Add waypoint")
+        : editing ? (compactLayout ? qsTr("Edit") : qsTr("Edit waypoint"))
+        : compactLayout ? qsTr("Add track waypoint") : qsTr("Add waypoint")
     modal: true
-    anchors.centerIn: parent
-    width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 25)
+    margins: compactLayout ? 0 : Kirigami.Units.largeSpacing
+    width: compactLayout ? parent.width
+        : Math.min(parent.width - 2 * margins, Kirigami.Units.gridUnit * 25)
+    height: compactLayout && editingFields ? parent.height : Math.min(implicitHeight, parent.height - 2 * margins)
+    x: (parent.width - width) / 2
+    y: (parent.height - height) / 2
 
     function showFor(coordinates: point, name: string, description: string, fileName: string, waypoint: var) {
         predefinedAutomatic = false
@@ -46,15 +56,16 @@ QQC.Dialog {
         category.text = waypoint.category ?? ""
         details.text = description
         address.text = waypoint.address ?? ""
-        appearanceColor = waypoint.color ?? ""
-        appearanceIcon = waypoint.icon ?? ""
-        appearanceShape = waypoint.background ?? ""
-        colorField.text = appearanceColor
-        iconField.text = appearanceIcon
+        colorField.text = waypoint.color ?? ""
+        iconField.text = waypoint.icon ?? ""
+        const appearanceShape = waypoint.background ?? ""
         shapePicker.model = shapePicker.standardShapes
         if (shapePicker.indexOfValue(appearanceShape) < 0)
             shapePicker.model = shapePicker.standardShapes.concat([{label: appearanceShape, value: appearanceShape}])
         shapePicker.currentIndex = shapePicker.indexOfValue(appearanceShape)
+        addressExpanded = address.text.length > 0
+        descriptionExpanded = details.text.length > 0
+        editor.contentY = 0
         dialog.open()
     }
 
@@ -94,7 +105,58 @@ QQC.Dialog {
         }
     }
 
-    contentItem: ColumnLayout {
+    function askToDelete() {
+        confirmingDelete = true
+        error = ""
+        editor.contentY = 0
+    }
+
+    component SectionLabel: QQC.Label {
+        Layout.fillWidth: true
+        Layout.topMargin: Kirigami.Units.largeSpacing
+        visible: dialog.compactLayout && dialog.editingFields
+        font.bold: true
+        Accessible.role: Accessible.Heading
+    }
+
+    component MarkerShape: Shape {
+        id: marker
+        property string outline: "circle"
+        required property color tint
+        width: 36
+        height: 36
+        ShapePath {
+            fillColor: marker.tint
+            strokeWidth: -1
+            PathSvg {
+                path: {
+                    switch (marker.outline) {
+                    case "square": return "M4 0 H32 Q36 0 36 4 V32 Q36 36 32 36 H4 Q0 36 0 32 V4 Q0 0 4 0 Z"
+                    case "octagon": return "M11 0 H25 L36 11 V25 L25 36 H11 L0 25 V11 Z"
+                    case "comment": return "M4 0 H32 Q36 0 36 4 V27 Q36 31 32 31 H13 L3 36 V31 Q0 31 0 27 V4 Q0 0 4 0 Z"
+                    default: return "M18 0 A18 18 0 1 1 18 36 A18 18 0 1 1 18 0 Z"
+                    }
+                }
+            }
+        }
+    }
+
+    contentItem: Flickable {
+        id: editor
+        objectName: "trackWaypointEditor"
+        clip: true
+        contentWidth: width
+        contentHeight: fields.implicitHeight
+        implicitHeight: fields.implicitHeight
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        QQC.ScrollBar.vertical: QQC.ScrollBar {}
+    }
+
+    ColumnLayout {
+        id: fields
+        parent: editor.contentItem
+        width: editor.width
         spacing: Kirigami.Units.smallSpacing
 
         QQC.CheckBox {
@@ -123,65 +185,148 @@ QQC.Dialog {
             Accessible.name: qsTr("GPX track")
         }
 
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 4
+            visible: dialog.editingFields && dialog.compactLayout
+            radius: 4
+            color: "#eae7e4"
+
+            MarkerShape {
+                anchors.centerIn: parent
+                outline: shapePicker.currentValue || dialog.original.effective_background || "circle"
+                tint: dialog.markerColor
+
+                Shape {
+                    anchors.centerIn: parent
+                    width: 24
+                    height: 24
+                    visible: dialog.markerIcon === "special_star" || dialog.markerIcon === "special_heart"
+                    ShapePath {
+                        fillColor: "white"
+                        strokeWidth: -1
+                        PathSvg {
+                            path: dialog.markerIcon === "special_heart"
+                                ? "M12 21 L3.7 12.6 A5 5 0 0 1 12 7 A5 5 0 0 1 20.3 12.6 Z"
+                                : "M12 17.27 L18.18 21 L16.54 13.97 L22 9.24 L14.81 8.63 L12 2 L9.19 8.63 L2 9.24 L7.46 13.97 L5.82 21 Z"
+                        }
+                    }
+                }
+            }
+        }
+
         QQC.TextField {
             id: waypointName
             objectName: "trackWaypointName"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
+            visible: dialog.editingFields
+            Layout.minimumHeight: dialog.compactLayout ? Kirigami.Units.gridUnit * 3 : implicitHeight
             placeholderText: qsTr("Name")
             Accessible.name: placeholderText
         }
 
-        QQC.TextField {
-            id: category
-            objectName: "trackWaypointCategory"
+        QQC.ItemDelegate {
+            visible: dialog.compactLayout && dialog.editingFields && !dialog.addressExpanded
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
-            placeholderText: qsTr("Group")
+            icon.name: "mark-location"
+            text: qsTr("Add address")
+            onClicked: {
+                dialog.addressExpanded = true
+                address.forceActiveFocus(Qt.OtherFocusReason)
+            }
+        }
+        QQC.TextField {
+            id: address
+            objectName: "trackWaypointAddress"
+            Layout.fillWidth: true
+            visible: dialog.editingFields && (!dialog.compactLayout || dialog.addressExpanded)
+            placeholderText: qsTr("Address")
             Accessible.name: placeholderText
+        }
+        QQC.ItemDelegate {
+            visible: dialog.compactLayout && dialog.editingFields && !dialog.descriptionExpanded
+            Layout.fillWidth: true
+            icon.name: "document-edit"
+            text: qsTr("Add description")
+            onClicked: {
+                dialog.descriptionExpanded = true
+                details.forceActiveFocus(Qt.OtherFocusReason)
+            }
         }
 
         QQC.TextField {
             id: details
             objectName: "trackWaypointDescription"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
+            visible: dialog.editingFields && (!dialog.compactLayout || dialog.descriptionExpanded)
             placeholderText: qsTr("Description")
             Accessible.name: placeholderText
         }
 
+        SectionLabel { text: qsTr("Select group") }
         QQC.TextField {
-            id: address
-            objectName: "trackWaypointAddress"
+            id: category
+            objectName: "trackWaypointCategory"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
-            placeholderText: qsTr("Address")
+            visible: dialog.editingFields
+            placeholderText: qsTr("Group")
             Accessible.name: placeholderText
         }
-
-        QQC.TextField {
-            id: colorField
-            objectName: "trackWaypointColor"
-            Layout.fillWidth: true
-            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
-            placeholderText: qsTr("Color (e.g. #d00d0d)")
-            Accessible.name: placeholderText
-        }
-
+        SectionLabel { text: qsTr("Select icon") }
         QQC.TextField {
             id: iconField
             objectName: "trackWaypointIcon"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
+            visible: dialog.editingFields
             placeholderText: qsTr("Icon name (default: special_star)")
             Accessible.name: placeholderText
         }
 
+        SectionLabel { text: qsTr("Select color") }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: dialog.compactLayout && dialog.editingFields
+            Repeater {
+                model: ["#d00d0d", "#ff5425", "#eecc22", "#87e030", "#00862a", "#00ffff"]
+                delegate: QQC.ToolButton {
+                    id: swatch
+                    required property string modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+                    checkable: true
+                    checked: dialog.markerColor == Qt.color(modelData)
+                    Accessible.name: qsTr("Set waypoint color to %1").arg(modelData)
+                    onClicked: colorField.text = modelData
+                    contentItem: Item {
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: Math.min(parent.width, parent.height)
+                            height: width
+                            radius: width / 2
+                            color: swatch.modelData
+                            border.width: swatch.checked ? 2 : 0
+                            border.color: Kirigami.Theme.textColor
+                        }
+                    }
+                }
+            }
+        }
+        QQC.TextField {
+            id: colorField
+            objectName: "trackWaypointColor"
+            Layout.fillWidth: true
+            visible: dialog.editingFields
+            placeholderText: qsTr("Color (e.g. #d00d0d)")
+            Accessible.name: placeholderText
+        }
+
+        SectionLabel { text: qsTr("Select shape") }
         QQC.ComboBox {
             id: shapePicker
             objectName: "trackWaypointShape"
             Layout.fillWidth: true
-            visible: !dialog.confirmingDelete && !dialog.predefinedAutomatic
+            visible: dialog.editingFields
             textRole: "label"
             valueRole: "value"
             Accessible.name: qsTr("Shape")
@@ -193,6 +338,15 @@ QQC.Dialog {
             model: standardShapes
         }
 
+        QQC.ItemDelegate {
+            objectName: dialog.compactLayout ? "deleteTrackWaypoint" : ""
+            visible: dialog.compactLayout && dialog.editing && !dialog.confirmingDelete
+            Layout.fillWidth: true
+            text: qsTr("Delete…")
+            icon.name: "edit-delete"
+            onClicked: dialog.askToDelete()
+        }
+
         QQC.Label {
             Layout.fillWidth: true
             visible: dialog.confirmingDelete
@@ -200,47 +354,53 @@ QQC.Dialog {
             wrapMode: Text.Wrap
         }
 
+    }
+
+    footer: ColumnLayout {
+        spacing: 0
+
         Kirigami.InlineMessage {
             objectName: "trackWaypointError"
             Layout.fillWidth: true
+            Layout.leftMargin: dialog.leftPadding
+            Layout.rightMargin: dialog.rightPadding
             visible: dialog.error.length > 0
             text: dialog.error
             type: Kirigami.MessageType.Error
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
-    }
 
-    footer: QQC.DialogButtonBox {
-        QQC.Button {
-            objectName: "deleteTrackWaypoint"
-            visible: dialog.editing && !dialog.confirmingDelete
-            text: qsTr("Delete…")
-            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.DestructiveRole
-            onClicked: {
-                dialog.confirmingDelete = true
-                dialog.error = ""
+        QQC.DialogButtonBox {
+            Layout.fillWidth: true
+            alignment: dialog.compactLayout ? 0 : Qt.AlignRight
+            QQC.Button {
+                objectName: dialog.compactLayout ? "" : "deleteTrackWaypoint"
+                visible: !dialog.compactLayout && dialog.editing && !dialog.confirmingDelete
+                text: qsTr("Delete…")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.DestructiveRole
+                onClicked: dialog.askToDelete()
             }
-        }
-        QQC.Button {
-            text: qsTr("Cancel")
-            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
-            onClicked: {
-                if (dialog.confirmingDelete) {
-                    dialog.confirmingDelete = false
-                    dialog.error = ""
-                } else {
-                    dialog.close()
+            QQC.Button {
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
+                onClicked: {
+                    if (dialog.confirmingDelete) {
+                        dialog.confirmingDelete = false
+                        dialog.error = ""
+                    } else {
+                        dialog.close()
+                    }
                 }
             }
-        }
-        QQC.Button {
-            objectName: "saveTrackWaypoint"
-            enabled: dialog.editing || (currentRecording.checked && dialog.recordingAvailable)
-                || (!currentRecording.checked && trackPicker.currentIndex >= 0)
-            text: dialog.confirmingDelete ? qsTr("Delete") : qsTr("Save")
-            QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ApplyRole
-            onClicked: dialog.commit()
+            QQC.Button {
+                objectName: "saveTrackWaypoint"
+                enabled: dialog.editing || (currentRecording.checked && dialog.recordingAvailable)
+                    || (!currentRecording.checked && trackPicker.currentIndex >= 0)
+                text: dialog.confirmingDelete ? qsTr("Delete") : qsTr("Save")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ApplyRole
+                onClicked: dialog.commit()
+            }
         }
     }
 }

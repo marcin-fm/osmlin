@@ -6208,6 +6208,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         id: waypointDialog
         tracks: root.tracks
         recorder: root.recordingAvailable ? root.recorder : null
+        compactLayout: !root.globalDrawer.isMenu
         onSaved: fileName => {
             if (editing) {
                 placePanel.dismiss()
