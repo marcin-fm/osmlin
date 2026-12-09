@@ -306,7 +306,8 @@ set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-d
     qml/map/compass-bearing-day.svg qml/map/compass-bearing-night.svg
     qml/map/compass-direction-day.svg qml/map/compass-direction-night.svg
     qml/map/compass-manual-day.svg qml/map/compass-manual-night.svg
-    qml/places/markers-empty-day.svg qml/places/markers-empty-night.svg)
+    qml/places/markers-empty-day.svg qml/places/markers-empty-night.svg
+    qml/places/marker-passed.svg qml/places/marker-restore.svg qml/places/marker-flag.svg)
 # Keep the Osmlin module flat in both resource bundles while organizing source by feature.
 foreach(source IN LISTS osmlin_qml_files osmlin_qml_resources)
     get_filename_component(resource_name "${source}" NAME)

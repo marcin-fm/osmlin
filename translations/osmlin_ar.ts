@@ -186,4 +186,9 @@
 <message><source>Cancel</source><translation>إلغاء</translation></message>
 <message><source>Apply</source><translation>تطبيق</translation></message>
 </context>
+<context><name>MapMarkersPage</name>
+<message><source>Restore marker %1</source><translation>استعادة العلامة %1</translation></message>
+<message><source>Mark %1 as passed</source><translation>تحديد %1 كمُجتازة</translation></message>
+<message><source>Actions for marker %1</source><translation>إجراءات العلامة %1</translation></message>
+</context>
 </TS>

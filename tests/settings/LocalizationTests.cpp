@@ -41,7 +41,8 @@ int main(int argc, char **argv)
     QQmlEngine engine;
     QQmlComponent component(&engine);
     component.setData("import QtQuick\nQtObject { property string text: qsTranslate(\"Main\", \"Search\");"
-                      " property string count: qsTranslate(\"RecordingDialog\", \"%n point(s) recorded\", \"\", 2) }", QUrl());
+                      " property string count: qsTranslate(\"RecordingDialog\", \"%n point(s) recorded\", \"\", 2);"
+                      " property string marker: qsTranslate(\"MapMarkersPage\", \"Restore marker %1\").arg(\"Same (1)\") }", QUrl());
     QObject *object = component.create();
     if (!object) {
         std::fprintf(stderr, "%s\n", qPrintable(component.errorString()));
@@ -122,6 +123,29 @@ int main(int argc, char **argv)
         }
         return true;
     }();
+    const bool markerMessages = [&] {
+        const char *sources[] = {"Restore marker %1", "Mark %1 as passed", "Actions for marker %1"};
+        const QStringList expected = locale.language() == QLocale::French
+            ? QStringList{QStringLiteral("Rétablir le marqueur %1"), QStringLiteral("Marquer %1 comme atteint"),
+                          QStringLiteral("Actions pour le marqueur %1")}
+            : locale.language() == QLocale::German
+            ? QStringList{QStringLiteral("Markierung %1 wiederherstellen"), QStringLiteral("%1 als erreicht markieren"),
+                          QStringLiteral("Aktionen für Markierung %1")}
+            : locale.language() == QLocale::Arabic
+            ? QStringList{QStringLiteral("استعادة العلامة %1"), QStringLiteral("تحديد %1 كمُجتازة"),
+                          QStringLiteral("إجراءات العلامة %1")} : QStringList{};
+        if (expected.size() != 3)
+            return false;
+        for (int i = 0; i < 3; ++i) {
+            const auto translated = QCoreApplication::translate("MapMarkersPage", sources[i]);
+            if (translated != expected[i] || translated.count(QStringLiteral("%1")) != 1
+                || translated.arg(QStringLiteral("Same (1)")) == translated.arg(QStringLiteral("Same (2)"))) {
+                std::fprintf(stderr, "Missing or incomplete MapMarkersPage translation: %s\n", sources[i]);
+                return false;
+            }
+        }
+        return object->property("marker").toString() == expected[0].arg(QStringLiteral("Same (1)"));
+    }();
     const auto trackFilters = QCoreApplication::translate(
         "TracksPage", "Track files (*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)");
     const auto openNow = QCoreApplication::translate("PluginPoiTokens", "Open now");
@@ -154,7 +178,7 @@ int main(int argc, char **argv)
     }();
     const bool ok = categoryFallback && categoryTranslated && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
         && batchMessages && mainMessages && startupMessages && shareMessages && imageryMessages && routePanelMessages
-        && trackFilterTranslated && pluginTokens && profileUnitMessages
+        && markerMessages && trackFilterTranslated && pluginTokens && profileUnitMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");

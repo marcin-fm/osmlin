@@ -441,6 +441,7 @@ Kirigami.ScrollablePage {
 
     ListView {
         id: list
+        objectName: "mapMarkersList"
         model: page.markers
         clip: true
         section.property: "markerPassed"
@@ -460,6 +461,7 @@ Kirigami.ScrollablePage {
             required property bool fromFavorite
             required property string favoriteGroup
             required property string trackFile
+            readonly property string accessibleMarkerName: text + " (" + (index + 1) + ")"
 
             objectName: "mapMarkerEntry"
             width: ListView.view.width
@@ -469,11 +471,13 @@ Kirigami.ScrollablePage {
             onClicked: page.markerChosen(markerLocation, text)
 
             contentItem: RowLayout {
-                Rectangle {
-                    Layout.preferredWidth: Kirigami.Units.largeSpacing
-                    Layout.preferredHeight: width
-                    radius: width / 2
-                    color: entry.markerColor
+                Kirigami.Icon {
+                    objectName: "mapMarkerFlag"
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                    source: Qt.resolvedUrl("marker-flag.svg")
+                    isMask: true
+                    color: entry.markerPassed ? Kirigami.Theme.disabledTextColor : entry.markerColor
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -502,8 +506,22 @@ Kirigami.ScrollablePage {
                     objectName: "toggleMarkerPassed"
                     width: Kirigami.Units.gridUnit * 2.5
                     height: width
-                    icon.name: entry.markerPassed ? "edit-undo" : "dialog-ok-apply"
-                    Accessible.name: entry.markerPassed ? qsTr("Restore marker") : qsTr("Mark as passed")
+                    Accessible.name: entry.markerPassed ? qsTr("Restore marker %1").arg(entry.accessibleMarkerName)
+                                                        : qsTr("Mark %1 as passed").arg(entry.accessibleMarkerName)
+                    contentItem: Kirigami.Icon {
+                        objectName: "markerPassedIcon"
+                        source: Qt.resolvedUrl(entry.markerPassed ? "marker-restore.svg" : "marker-passed.svg")
+                        isMask: true
+                        color: Kirigami.Theme.textColor
+                    }
+                    background: Rectangle {
+                        objectName: "markerPassedCircle"
+                        anchors.centerIn: parent
+                        width: Kirigami.Units.gridUnit * 1.5
+                        height: width
+                        radius: width / 2
+                        color: parent.down ? parent.palette.mid : parent.palette.alternateBase
+                    }
                     onClicked: page.markers.setPassed(entry.index, !entry.markerPassed)
                 }
                 QQC.ToolButton {
@@ -511,7 +529,7 @@ Kirigami.ScrollablePage {
                     width: Kirigami.Units.gridUnit * 2.5
                     height: width
                     icon.name: "view-more-symbolic"
-                    Accessible.name: qsTr("Marker actions")
+                    Accessible.name: qsTr("Actions for marker %1").arg(entry.accessibleMarkerName)
                     onClicked: markerMenu.open()
 
                     QQC.Menu {

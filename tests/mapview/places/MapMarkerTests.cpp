@@ -1234,16 +1234,77 @@ void MapViewTest::managesMapMarkersWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry")));
+    const auto markerName = sceneItem(window->contentItem(), QStringLiteral("mapMarkerEntry"))->property("text").toString();
+    QVERIFY(!markerName.isEmpty());
+    const auto accessibleMarkerName = markerName + QStringLiteral(" (1)");
+    const auto flag = [window] { return sceneItem(window->contentItem(), QStringLiteral("mapMarkerFlag")); };
+    QTRY_VERIFY(flag() && flag()->isVisible() && flag()->property("valid").toBool());
+    QTRY_VERIFY(flag()->width() > 0 && flag()->height() > 0);
+    QCOMPARE(flag()->property("color").value<QColor>(), MapMarkers::color(0));
+    auto *passButton = sceneItem(window->contentItem(), QStringLiteral("toggleMarkerPassed"));
+    auto *passCircle = sceneItem(window->contentItem(), QStringLiteral("markerPassedCircle"));
+    QVERIFY(passButton && passCircle && passCircle->isVisible());
+    auto *passIcon = sceneItem(window->contentItem(), QStringLiteral("markerPassedIcon"));
+    QTRY_VERIFY(passIcon && passIcon->property("valid").toBool());
+    QCOMPARE(passCircle->width(), passCircle->height());
+    QVERIFY(passCircle->width() < passButton->width());
+    auto *accessiblePass = QAccessible::queryAccessibleInterface(passButton);
+    QVERIFY(accessiblePass);
+    QCOMPARE(accessiblePass->role(), QAccessible::Button);
+    QCOMPARE(accessiblePass->text(QAccessible::Name), QStringLiteral("Mark %1 as passed").arg(accessibleMarkerName));
+    auto *actions = sceneItem(window->contentItem(), QStringLiteral("markerActions"));
+    auto *accessibleActions = actions ? QAccessible::queryAccessibleInterface(actions) : nullptr;
+    QVERIFY(accessibleActions);
+    QCOMPARE(accessibleActions->role(), QAccessible::Button);
+    QCOMPARE(accessibleActions->text(QAccessible::Name), QStringLiteral("Actions for marker %1").arg(accessibleMarkerName));
     emptyState = sceneItem(window->contentItem(), QStringLiteral("markersEmptyState"));
     QVERIFY(emptyState && !emptyState->isVisible());
     saveScreenshot(window, QStringLiteral("phone-map-markers.png"));
-    tap(QStringLiteral("toggleMarkerPassed"));
+    const auto tapCircleMargin = [window, touch](QQuickItem *button) {
+        const auto point = button->mapToScene(QPointF(button->width() * 0.1, button->height() * 0.5)).toPoint();
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    tapCircleMargin(passButton);
     QTRY_VERIFY(markers.activeMarkers().isEmpty());
+    QTRY_VERIFY(flag() && flag()->isVisible() && flag()->property("valid").toBool()
+                && flag()->property("color").value<QColor>() != MapMarkers::color(0));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("toggleMarkerPassed")));
-    tap(QStringLiteral("toggleMarkerPassed"));
+    passButton = sceneItem(window->contentItem(), QStringLiteral("toggleMarkerPassed"));
+    passCircle = sceneItem(window->contentItem(), QStringLiteral("markerPassedCircle"));
+    QVERIFY(passButton && passCircle && passCircle->isVisible());
+    passIcon = sceneItem(window->contentItem(), QStringLiteral("markerPassedIcon"));
+    QTRY_VERIFY(passIcon && passIcon->property("valid").toBool());
+    accessiblePass = QAccessible::queryAccessibleInterface(passButton);
+    QVERIFY(accessiblePass);
+    QCOMPARE(accessiblePass->text(QAccessible::Name), QStringLiteral("Restore marker %1").arg(accessibleMarkerName));
+    saveScreenshot(window, QStringLiteral("phone-map-markers-history.png"));
+    tapCircleMargin(passButton);
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
+    QTRY_VERIFY(flag() && flag()->property("color").value<QColor>() == MapMarkers::color(0));
     tap(QStringLiteral("mapMarkerEntry"));
     QTRY_VERIFY(QLineF(map->center(), selected).length() < 0.00001);
     waitForLayers(window);
     QTRY_VERIFY(panel->isVisible());
+    for (int i = 0; i < 24; ++i)
+        QVERIFY(markers.add(QStringLiteral("Marker %1").arg(i), {24.0 + i * 0.001, 56.9}));
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *list = sceneItem(window->contentItem(), QStringLiteral("mapMarkersList"));
+    QVERIFY(list && list->height() > 0);
+    const QPoint start = list->mapToScene(QPointF(list->width() * 0.5, list->height() * 0.8)).toPoint();
+    const QPoint end = list->mapToScene(QPointF(list->width() * 0.5, list->height() * 0.3)).toPoint();
+    const auto previousY = list->property("contentY").toDouble();
+    for (int swipe = 0; swipe < 8 && !list->property("atYEnd").toBool(); ++swipe) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int i = 1; i <= 10; ++i) {
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * i / 10, window);
+            QTest::qWait(25);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(500);
+    }
+    QTRY_VERIFY(list->property("contentY").toDouble() > previousY);
+    QTRY_VERIFY(list->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-map-markers-scrolled.png"));
 }
