@@ -65,6 +65,13 @@ void MapViewTest::decodesObd2Readings()
     QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "010d\rSEARCHING...\r41 0D 40\r>"), 64);
     QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "410D00"), 0);
     QCOMPARE(Obd2Session::decodeReading(Reading::EngineRpm, "41 0C 1A F8\r>"), 1726);
+    QCOMPARE(Obd2Session::decodeReading(Reading::EngineRpm, "010C\rSEARCHING...\r41 0C 1A\rF8\r>"), 1726);
+    QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "41\r0D\r40\r>"), 64);
+    QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "410D20\r410D40\r>"), 32);
+    QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "41 0C 1A\rGG\r>"));
+    QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "41 0D 1A\rF8\r>"));
+    QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "41\rNO DATA\r0D40\r>"));
+    QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "41\r0D40\r410C10\r>"));
     QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "BUS INIT...41 0D 40\r>"), 64);
     QCOMPARE(Obd2Session::decodeReading(Reading::EngineRpm, "BUSINIT410C1AF8\r>"), 1726);
     QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "BUS INIT...410C40\r>"));

@@ -75,8 +75,33 @@ std::optional<double> Obd2Session::decodeMetric(Reading reading, QByteArray resp
         return ok ? std::optional<double>(value) : std::nullopt;
     }
     const QByteArray prefix = QByteArrayLiteral("41") + command.mid(2);
+    const bool twoBytes = reading == Reading::EngineRpm || reading == Reading::BatteryVoltage
+        || reading == Reading::EngineRuntime || reading == Reading::FuelRate;
+    const qsizetype size = twoBytes ? 8 : 6;
     response.replace('\r', '\n');
-    for (QByteArray line : response.toUpper().split('\n')) {
+    response = response.toUpper();
+    auto frames = response.split('\n');
+    if (frames.size() > 1) {
+        QByteArray wrapped = response.trimmed();
+        if (wrapped.endsWith('>'))
+            wrapped.chop(1);
+        wrapped.replace("\n", "").replace(" ", "").replace("\t", "");
+        if (wrapped.startsWith(command))
+            wrapped.remove(0, command.size());
+        if (wrapped.startsWith("SEARCHING..."))
+            wrapped.remove(0, 12);
+        else if (wrapped.startsWith("SEARCHING"))
+            wrapped.remove(0, 9);
+        // Prefer complete individual frames. Only join an exact single reply,
+        // without merging multiple ECU replies or fragments after BUS INIT.
+        if (wrapped.size() == size && wrapped.startsWith(prefix)
+            && std::all_of(wrapped.cbegin(), wrapped.cend(), [](char c) {
+                   return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
+               })) {
+            frames.append(wrapped);
+        }
+    }
+    for (QByteArray line : frames) {
         line.replace(" ", "").replace("\t", "").replace(".", "").replace(">", "");
         if (line.startsWith(command))
             line.remove(0, command.size());
@@ -84,9 +109,6 @@ std::optional<double> Obd2Session::decodeMetric(Reading reading, QByteArray resp
             line.remove(0, 9);
         if (line.startsWith("BUSINIT"))
             line.remove(0, 7);
-        const bool twoBytes = reading == Reading::EngineRpm || reading == Reading::BatteryVoltage
-            || reading == Reading::EngineRuntime || reading == Reading::FuelRate;
-        const qsizetype size = twoBytes ? 8 : 6;
         if (line.size() != size || !line.startsWith(prefix))
             continue;
         if (!std::all_of(line.cbegin(), line.cend(), [](char c) {
