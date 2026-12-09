@@ -1309,34 +1309,42 @@ QCOMPARE(tracks.rowCount(), 1);
     const auto firstDate = datedSource->epoch.addSecs(1).date();
     const auto secondDate = datedSource->epoch.addSecs(86401).date();
     QVERIFY(firstDate != secondDate);
-    MapLocation datedLocation(datedSource);
-    TrackRecorder dated(datedTracks, datedLocation, datedDb);
-    QVERIFY(dated.setOptions(0, 0, 0, 0));
-    dated.start();
-    datedSource->report(first, 1);
-    datedSource->report(second, 2);
-    // The first Android interval is measured from epoch zero; establish a
-    // short preceding interval before crossing the two-hour track threshold.
-    datedSource->report(first, 86401);
-    QCOMPARE(dated.pointCount(), 3);
     QString stem;
     {
-        auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("dated-inspection"));
-        inspection.setDatabaseName(datedDb);
-        QVERIFY(inspection.open());
-        QSqlQuery query(inspection);
-        QVERIFY(query.exec(QStringLiteral("SELECT stem FROM fixes LIMIT 1")));
-        QVERIFY(query.next());
-        stem = query.value(0).toString();
+        MapLocation datedLocation(datedSource);
+        TrackRecorder dated(datedTracks, datedLocation, datedDb);
+        QVERIFY(dated.setOptions(0, 0, 0, 0));
+        dated.start();
+        datedSource->report(first, 1);
+        datedSource->report(second, 2);
+        // Establish a short interval before the two-hour track threshold.
+        datedSource->report(first, 86401);
+        QCOMPARE(dated.pointCount(), 3);
+        {
+            auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("dated-inspection"));
+            inspection.setDatabaseName(datedDb);
+            QVERIFY(inspection.open());
+            QSqlQuery query(inspection);
+            QVERIFY(query.exec(QStringLiteral("SELECT stem FROM fixes LIMIT 1")));
+            QVERIFY(query.next());
+            stem = query.value(0).toString();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("dated-inspection"));
+        const auto blockedName = stem + QLatin1Char('_') + secondDate.toString(Qt::ISODate) + QStringLiteral(".gpx");
+        QVERIFY(QDir().mkpath(QDir(datedPath).filePath(blockedName)));
+        QVERIFY(!dated.finish());
+        QCOMPARE(dated.pointCount(), 3);
+        QCOMPARE(QDir(datedPath).entryList({QStringLiteral("*.gpx")}, QDir::Files).size(), 1);
     }
-    QSqlDatabase::removeDatabase(QStringLiteral("dated-inspection"));
     const auto blockedName = stem + QLatin1Char('_') + secondDate.toString(Qt::ISODate) + QStringLiteral(".gpx");
-    QVERIFY(QDir().mkpath(QDir(datedPath).filePath(blockedName)));
-    QVERIFY(!dated.finish());
-    QCOMPARE(dated.pointCount(), 3);
-    QCOMPARE(QDir(datedPath).entryList({QStringLiteral("*.gpx")}, QDir::Files).size(), 1);
     QVERIFY(QDir().rmdir(QDir(datedPath).filePath(blockedName)));
-    QVERIFY2(dated.finish(), qPrintable(dated.error()));
+    {
+        MapLocation recoveredLocation(new TestPositionSource);
+        TrackRecorder recovered(datedTracks, recoveredLocation, datedDb);
+        QCOMPARE(recovered.state(), TrackRecorder::Paused);
+        QCOMPARE(recovered.pointCount(), 3);
+        QVERIFY2(recovered.finish(), qPrintable(recovered.error()));
+    }
     const auto datedFiles = QDir(datedPath).entryList({QStringLiteral("*.gpx")}, QDir::Files);
     QCOMPARE(datedFiles.size(), 2);
     const auto dayOne = OsmAnd::GpxDocument::loadFrom(QDir(datedPath).filePath(
