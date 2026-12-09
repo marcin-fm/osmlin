@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QDataStream>
 #include <QImage>
 #include <QDir>
 #include <QFile>
@@ -97,6 +98,8 @@ private slots:
     void delayedDailyAlarmKeepsAnchorAfterRestart();
     void dailyFailureAndLegacyMigrationSurviveRestart();
     void upgradesLegacyWeeklySchedules();
+    void weeklyMigrationRetriesSettingsWrite();
+    void nativeSettingsSharePendingWrites();
     void upgradesLegacyWeeklyMissingAlarm_data();
     void upgradesLegacyWeeklyMissingAlarm();
     void pausesAutomaticLiveUpdatesAcrossRestart();
@@ -1240,6 +1243,32 @@ void MapDownloadsTest::preservesInstalledPluginSource()
 namespace {
 using namespace MapDownloadFixtures;
 
+bool blockWeeklySettingsWrites = false;
+int rejectedWeeklySettingsWrites = 0;
+int acceptedWeeklySettingsWrites = 0;
+
+bool readWeeklySettings(QIODevice &device, QSettings::SettingsMap &map)
+{
+    QDataStream stream(&device);
+    stream >> map;
+    return stream.status() == QDataStream::Ok;
+}
+
+bool writeWeeklySettings(QIODevice &device, const QSettings::SettingsMap &map)
+{
+    if (blockWeeklySettingsWrites
+        && map.value(QStringLiteral("liveUpdates/monaco_europe/weeklyScheduleGeneration")).toInt() == 1) {
+        ++rejectedWeeklySettingsWrites;
+        return false;
+    }
+    QDataStream stream(&device);
+    stream << map;
+    if (stream.status() != QDataStream::Ok)
+        return false;
+    ++acceptedWeeklySettingsWrites;
+    return true;
+}
+
 const auto archiveName = QStringLiteral("Monaco_europe_2.obf.zip");
 const auto fileName = QStringLiteral("Monaco_europe.obf");
 constexpr qint64 mapTimestamp = 1704067200000;
@@ -2375,6 +2404,96 @@ void MapDownloadsTest::upgradesLegacyWeeklySchedules()
         QSettings restored(settingsPath, QSettings::IniFormat);
         QCOMPARE(restored.value(key + u"weeklyScheduleGeneration").toInt(), 1);
     }
+}
+
+void MapDownloadsTest::weeklyMigrationRetriesSettingsWrite()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto format = QSettings::registerFormat(QStringLiteral("weekly-test"),
+                                                   readWeeklySettings, writeWeeklySettings);
+    QVERIFY(format != QSettings::InvalidFormat);
+    const auto settingsPath = directory.filePath(QStringLiteral("settings.weekly-test"));
+    const auto feed = directory.filePath(QStringLiteral("live.xml"));
+    const auto key = QStringLiteral("liveUpdates/monaco_europe/");
+    QVERIFY(writeFile(directory.filePath(fileName), mapBytes));
+    QVERIFY(writeFile(feed, "<updates/>"));
+    blockWeeklySettingsWrites = false;
+    rejectedWeeklySettingsWrites = 0;
+    acceptedWeeklySettingsWrites = 0;
+    QSettings settings(settingsPath, format);
+    settings.setValue(key + u"frequency", int(LiveUpdateSchedule::Weekly));
+    settings.setValue(key + u"timeOfDay", int(LiveUpdateSchedule::Morning));
+    settings.setValue(key + u"next", QDateTime::currentDateTime().addSecs(-10));
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    QFile disk(settingsPath);
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    const auto originalBytes = disk.readAll();
+    QVERIFY(!originalBytes.isEmpty());
+    disk.close();
+
+    blockWeeklySettingsWrites = true;
+    const auto url = QUrl::fromLocalFile(feed);
+    MapDownloads downloads(directory.path(), url, url, url);
+    downloads.setSettings(settings);
+    QTRY_VERIFY_WITH_TIMEOUT(rejectedWeeklySettingsWrites > 0, 10000);
+    QVERIFY(!downloads.error().isEmpty());
+    QVERIFY(downloads.dueLiveUpdatesFailed());
+    QCOMPARE(settings.value(key + u"weeklyScheduleGeneration").toInt(), 1);
+    const auto migratedNext = settings.value(key + u"next").toDateTime();
+    QVERIFY(migratedNext.isValid());
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    QCOMPARE(disk.readAll(), originalBytes);
+    disk.close();
+
+    const auto rejectedBeforeRetry = rejectedWeeklySettingsWrites;
+    QSignalSpy finished(&downloads, &MapDownloads::dueLiveUpdatesFinished);
+    downloads.runDueLiveUpdatesOnce();
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(rejectedWeeklySettingsWrites > rejectedBeforeRetry);
+    QVERIFY(downloads.dueLiveUpdatesFailed());
+    QCOMPARE(settings.value(key + u"next").toDateTime(), migratedNext);
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    QCOMPARE(disk.readAll(), originalBytes);
+    disk.close();
+    settings.setValue(key + u"wifiOnly", true);
+    const auto writesBeforeRecovery = acceptedWeeklySettingsWrites;
+    blockWeeklySettingsWrites = false;
+    downloads.runDueLiveUpdatesOnce();
+    QTRY_COMPARE(finished.size(), 2);
+    QVERIFY(acceptedWeeklySettingsWrites > writesBeforeRecovery);
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    QSettings::SettingsMap persisted;
+    QVERIFY(readWeeklySettings(disk, persisted));
+    QCOMPARE(persisted.value(key + u"weeklyScheduleGeneration").toInt(), 1);
+    QCOMPARE(persisted.value(key + u"next").toDateTime(), migratedNext);
+    QCOMPARE(persisted.value(key + u"wifiOnly").toBool(), true);
+    QTRY_VERIFY(downloads.error().isEmpty());
+    QVERIFY(!downloads.dueLiveUpdatesFailed());
+}
+
+void MapDownloadsTest::nativeSettingsSharePendingWrites()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("settings.conf"));
+    const auto anchor = QDateTime::currentDateTimeUtc().addDays(7);
+    QSettings original(path, QSettings::NativeFormat);
+    original.setValue(QStringLiteral("liveUpdates/region/next"), anchor);
+    original.setValue(QStringLiteral("liveUpdates/region/wifiOnly"), true);
+    QSettings attempt(original.fileName(), original.format());
+    attempt.sync();
+    QCOMPARE(attempt.status(), QSettings::NoError);
+    QFile disk(path);
+    QVERIFY(disk.open(QIODevice::ReadOnly));
+    const auto contents = disk.readAll();
+    QVERIFY(contents.contains("wifiOnly=true"));
+    QVERIFY(contents.contains("next="));
+    disk.close();
+    QSettings restored(path, QSettings::NativeFormat);
+    QCOMPARE(restored.value(QStringLiteral("liveUpdates/region/next")).toDateTime(), anchor);
+    QCOMPARE(restored.value(QStringLiteral("liveUpdates/region/wifiOnly")).toBool(), true);
 }
 
 void MapDownloadsTest::upgradesLegacyWeeklyMissingAlarm_data()

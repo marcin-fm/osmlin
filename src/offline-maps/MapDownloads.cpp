@@ -310,7 +310,14 @@ QHash<int, QByteArray> MapDownloads::roleNames() const
 }
 
 QString MapDownloads::filter() const { return m_filter; }
-QString MapDownloads::error() const { return m_error; }
+QString MapDownloads::error() const
+{
+    const auto persistenceError = m_liveSchedulePending
+        ? tr("Could not save the live update schedule.") : QString();
+    if (m_error.isEmpty())
+        return persistenceError;
+    return persistenceError.isEmpty() ? m_error : m_error + QLatin1Char('\n') + persistenceError;
+}
 QString MapDownloads::activity() const { return m_activity; }
 qreal MapDownloads::progress() const { return m_progress; }
 bool MapDownloads::canCancel() const { return (m_reply || m_installControl) && !m_cancelled; }
@@ -1699,13 +1706,39 @@ void MapDownloads::writeLiveSchedule(const QString &key, const LiveUpdateSchedul
         m_settings->setValue(key + u"/dailyScheduleGeneration", 1);
     else
         m_settings->remove(key + u"/dailyScheduleGeneration");
+    syncLiveSchedule();
     emit liveUpdateScheduleChanged();
+}
+
+void MapDownloads::syncLiveSchedule()
+{
+    if (!m_settings)
+        return;
+    // QSettings::status() is sticky. A fresh instance shares the pending
+    // file-backed keys while giving this sync attempt an independent status.
+    QSettings attempt(m_settings->fileName(), m_settings->format());
+    attempt.setFallbacksEnabled(m_settings->fallbacksEnabled());
+    attempt.setAtomicSyncRequired(m_settings->isAtomicSyncRequired());
+    attempt.sync();
+    const bool pending = attempt.status() != QSettings::NoError;
+    if (pending == m_liveSchedulePending)
+        return;
+    m_liveSchedulePending = pending;
+    if (!m_liveScheduleNotifyQueued) {
+        m_liveScheduleNotifyQueued = true;
+        QMetaObject::invokeMethod(this, [this] {
+            m_liveScheduleNotifyQueued = false;
+            emit stateChanged();
+        }, Qt::QueuedConnection);
+    }
 }
 
 void MapDownloads::checkDueLiveUpdates()
 {
     if (!m_liveOneShot)
         m_liveTimer.start(60000);
+    if (m_liveSchedulePending)
+        syncLiveSchedule();
     if (!m_activity.isEmpty() || m_pendingMeteredDownload || downloadConfirmationPending())
         return;
     const auto now = QDateTime::currentDateTime();
