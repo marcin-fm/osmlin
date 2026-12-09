@@ -173,7 +173,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Save native route symbol class selections and retain raster layer composition across restarts.
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
-    - [ ] Confirm standard and roads-only counterparts before keeping both.
+    - [x] Confirm standard and roads-only counterparts before keeping both.
     - [ ] Replace an installed standard or roads-only counterpart safely after installing the new map.
     - [x] Account for both compressed download and expanded archive space.
     - [x] Warn before a first catalog GPX download when the existing destination filesystem would be left with less than 10 MiB free, while preserving hard-failure recovery.
