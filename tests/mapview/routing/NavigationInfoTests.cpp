@@ -426,6 +426,44 @@ void MapViewTest::opensNavigationInformationWithTouch()
     QTRY_COMPARE(info.announcementSeconds(), 300);
     QVERIFY(QMetaObject::invokeMethod(announcementInterval, "activated", Q_ARG(int, 9)));
     QTRY_COMPARE(info.announcementSeconds(), 180);
+
+    auto *smartAnnouncements = item("navigationSmartAnnouncements");
+    QVERIFY(smartAnnouncements);
+    tap(smartAnnouncements);
+    QTRY_VERIFY(!info.smartAnnouncements());
+    tap(item("navigationDirectionStyle"));
+    QTRY_VERIFY(directions->property("opened").toBool());
+    tap(item("navigationSidewiseDirections"));
+    QTRY_VERIFY(item("navigationSidewiseDirections")->property("checked").toBool());
+    info.setMode(NavigationInfo::Off);
+    QTRY_VERIFY(!directions->property("visible").toBool());
+
+    const auto preferenceControls = {"navigationSmartAnnouncements", "navigationAnnouncementInterval",
+                                     "navigationDirectionStyle", "navigationDirectionAudio",
+                                     "navigationDirectionHaptics"};
+    for (const auto *name : preferenceControls) {
+        QVERIFY(item(name));
+        QTRY_VERIFY(!item(name)->isEnabled());
+    }
+    QVERIFY(item("navigationAccessibilityMode")->isEnabled());
+    tap(item("navigationDirectionStyle"));
+    QVERIFY(!directions->property("visible").toBool());
+    tap(item("navigationDirectionAudio"));
+    QVERIFY(info.directionAudio());
+    saveScreenshot(window, QStringLiteral("phone-navigation-accessibility-off.png"));
+
+    info.setMode(NavigationInfo::System);
+    QTRY_COMPARE(info.enabled(), QAccessible::isActive());
+    for (const auto *name : preferenceControls)
+        QTRY_COMPARE(item(name)->isEnabled(), info.enabled());
+    info.setMode(NavigationInfo::On);
+    for (const auto *name : preferenceControls)
+        QTRY_VERIFY(item(name)->isEnabled());
+    QVERIFY(info.clockDirections());
+    QVERIFY(!info.smartAnnouncements());
+    QVERIFY(info.directionAudio());
+    QVERIFY(info.directionHaptics());
+    QCOMPARE(info.announcementSeconds(), 180);
     QTRY_VERIFY(item("backToNavigationInformation") && item("backToNavigationInformation")->isVisible()
                 && QRect(QPoint(), window->size()).contains(sceneCenter(item("backToNavigationInformation"))));
     QVERIFY(!window->grabWindow().isNull());

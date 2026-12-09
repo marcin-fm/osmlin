@@ -14,6 +14,7 @@ QQC.Dialog {
     property bool compactLayout: false
     property bool configuring: false
     property string latestAnnouncement: ""
+    readonly property bool accessibilityEnabled: info?.enabled ?? false
 
     margins: compactLayout ? 0 : Kirigami.Units.largeSpacing
     width: compactLayout ? parent.width
@@ -49,7 +50,11 @@ QQC.Dialog {
     }
     Connections {
         target: dialog.info
-        function onEnabledChanged() { dialog.updateCompass() }
+        function onEnabledChanged() {
+            dialog.updateCompass()
+            if (!dialog.accessibilityEnabled && directionDialog.visible)
+                directionDialog.reject()
+        }
         function onAnnounce(message) {
             if (dialog.visible)
                 dialog.latestAnnouncement = message
@@ -191,6 +196,8 @@ QQC.Dialog {
                 Layout.topMargin: Kirigami.Units.largeSpacing
             }
             PreferenceSwitch {
+                objectName: "navigationSmartAnnouncements"
+                enabled: dialog.accessibilityEnabled
                 text: qsTr("Announce only when direction changes")
                 checked: dialog.info?.smartAnnouncements ?? true
                 onToggled: dialog.info.smartAnnouncements = checked
@@ -200,6 +207,7 @@ QQC.Dialog {
                 objectName: "navigationAnnouncementInterval"
                 Accessible.name: qsTr("Announcement interval")
                 Layout.fillWidth: true
+                enabled: dialog.accessibilityEnabled
                 model: [qsTr("5 seconds"), qsTr("10 seconds"), qsTr("15 seconds"),
                         qsTr("20 seconds"), qsTr("30 seconds"), qsTr("45 seconds"),
                         qsTr("1 minute"), qsTr("1 minute 30 seconds"),
@@ -212,6 +220,7 @@ QQC.Dialog {
                 id: directionStyle
                 objectName: "navigationDirectionStyle"
                 Layout.fillWidth: true
+                enabled: dialog.accessibilityEnabled
                 text: qsTr("Direction style")
                 readonly property string currentStyle: dialog.info?.clockDirections
                     ? qsTr("Clockwise (12 sectors)") : qsTr("Sidewise (8 sectors)")
@@ -227,12 +236,14 @@ QQC.Dialog {
             }
             PreferenceSwitch {
                 objectName: "navigationDirectionAudio"
+                enabled: dialog.accessibilityEnabled
                 text: qsTr("Play a sound when turning away from the destination")
                 checked: dialog.info?.directionAudio ?? false
                 onToggled: dialog.info.directionAudio = checked
             }
             PreferenceSwitch {
                 objectName: "navigationDirectionHaptics"
+                enabled: dialog.accessibilityEnabled
                 text: qsTr("Vibrate when turning away from the destination")
                 checked: dialog.info?.directionHaptics ?? false
                 onToggled: dialog.info.directionHaptics = checked
