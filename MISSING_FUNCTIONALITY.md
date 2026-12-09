@@ -122,6 +122,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Add Android-style recent POI filters alongside saved filters, including ordering and removal.
     - [x] Clear place history and recent filters together without losing either if a save fails.
   - [ ] Fill remaining search result details and actions — Android [Quick Search dialog](../OsmAnd/OsmAnd/src/net/osmand/plus/search/dialogs/QuickSearchDialogFragment.java).
+    - [ ] Show the available street, house number and city directly in POI results so places with the same name can be distinguished.
     - [ ] Share selected Quick Search history entries as GPX waypoints, preserving their names and available types.
     - [x] Open a searched favorite as saved, retaining its address for sharing.
     - [x] Search saved favorites by name and select them from the results.
@@ -323,6 +324,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Restore one linked marker from History without leaving its source waypoint changed if the marker store rejects the write.
     - [x] Recover linked marker history and ordering after interrupted writes across the marker store and source GPX files.
   - [x] Preserve linked marker identity when [backing up or restoring a downloaded GPX](#map-resources-and-widgets), including after an interruption.
+- [ ] **Add multi-selection to Favorites** — Android [FavoriteMenu](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/favorites/dialogs/FavoriteMenu.java); osmlin [FavoritesPage](qml/places/FavoritesPage.qml).
+  - [ ] Select individual favorites in a folder or search results, then move them to another folder, export the selection as GPX, or delete it after confirmation.
+  - [ ] Add selected favorites to map markers, an existing GPX track, or the navigation plan.
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [x] Allow a zero-second live-monitoring interval and use the time of processing for samples and navigation estimates.
   - [x] Match Android's whole-meter distance to the first active marker in live-monitoring reports without a route.
