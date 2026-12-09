@@ -1392,6 +1392,8 @@ QCOMPARE(tracks.rowCount(), 1);
         TrackRecorder retry(retryTracks, retryLocation, retryDb);
         retry.start();
         source->report(first, 1);
+        QVERIFY(retry.startNewSegment());
+        QVERIFY(retry.segmentPending());
         QVERIFY(retry.addWaypoint(second, QStringLiteral("Saved waypoint"), {}, {}));
         {
             auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("clear-retry-trigger"));
@@ -1405,6 +1407,7 @@ QCOMPARE(tracks.rowCount(), 1);
         QVERIFY(!retry.finish());
         QVERIFY(!retry.error().isEmpty());
         QCOMPARE(retry.pointCount(), 1);
+        QVERIFY(retry.segmentPending());
         QCOMPARE(retry.waypoints().size(), 1);
         published = QDir(retryPath).entryList({QStringLiteral("*.gpx")}, QDir::Files);
         QCOMPARE(published.size(), 1);
@@ -1420,6 +1423,9 @@ QCOMPARE(tracks.rowCount(), 1);
         QVERIFY(query.exec(QStringLiteral("SELECT COUNT(*) FROM waypoints")));
         QVERIFY(query.next());
         QCOMPARE(query.value(0).toInt(), 1);
+        QVERIFY(query.exec(QStringLiteral("SELECT COUNT(*) FROM explicit_breaks")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), 1);
         QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_waypoint_delete")));
     }
     QSqlDatabase::removeDatabase(QStringLiteral("clear-retry-unblock"));
@@ -1429,6 +1435,7 @@ QCOMPARE(tracks.rowCount(), 1);
         TrackRecorder retry(retryTracks, retryLocation, retryDb);
         QCOMPARE(retry.state(), TrackRecorder::Paused);
         QCOMPARE(retry.pointCount(), 1);
+        QVERIFY(retry.segmentPending());
         QCOMPARE(retry.waypoints().size(), 1);
         QVERIFY2(retry.finish(), qPrintable(retry.error()));
         QCOMPARE(QDir(retryPath).entryList({QStringLiteral("*.gpx")}, QDir::Files), published);
@@ -1445,6 +1452,7 @@ QCOMPARE(tracks.rowCount(), 1);
         TrackRecorder retry(retryTracks, retryLocation, retryDb);
         QCOMPARE(retry.state(), TrackRecorder::Idle);
         QCOMPARE(retry.pointCount(), 0);
+        QVERIFY(!retry.segmentPending());
         QVERIFY(retry.waypoints().isEmpty());
     }
 }
