@@ -594,7 +594,7 @@ void MeasureRoute::retryRouting()
     emit changed();
 }
 
-bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int route)
+bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int route, const QString &sourceName)
 {
     State next;
     const auto validSaved = [](const Gpx::TrkSegment &track, const Gpx::Route &controls) {
@@ -757,6 +757,7 @@ bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int ro
     }
 
     m_source = std::move(source);
+    m_sourceName = sourceName;
     cancelApproximation();
     invalidateRoutes();
     m_state = std::move(next);
@@ -1319,6 +1320,7 @@ void MeasureRoute::reset()
     m_nextSerial = 0;
     m_savedSerial = 0;
     m_source.reset();
+    m_sourceName.clear();
     m_undo.clear();
     m_redo.clear();
     invalidateRoutes();

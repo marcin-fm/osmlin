@@ -4968,7 +4968,8 @@ QString MapView::saveMeasurement(const MeasureRoute *editor, const QString &name
 bool MapView::loadMeasurement(int trackRow, int segment, int route, MeasureRoute *editor)
 {
     const auto document = m_tracks ? m_tracks->document(trackRow) : nullptr;
-    if (!document || !editor || !editor->load(*document, segment, route))
+    if (!document || !editor || !editor->load(*document, segment, route,
+                                               QFileInfo(m_tracks->fileName(trackRow)).completeBaseName()))
         return false;
     const auto bounds = m_tracks->bounds(trackRow);
     if (bounds.isValid()) {

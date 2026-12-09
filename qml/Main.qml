@@ -6075,7 +6075,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             profiles: root.profiles
             canSave: root.tracks !== null
             canNavigate: map.mapName.length > 0 && measurement.paths.length === 1
-            suggestedName: Qt.formatDateTime(new Date(), "yyyy-MM-dd hh-mm")
+            suggestedName: () => measurement.sourceName || (root.tracks ? root.tracks.suggestedRouteName() : "")
             onCloseRequested: root.stopMeasurement()
             onNavigateRequested: {
                 if (map.navigateMeasurement(measurement))

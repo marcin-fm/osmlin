@@ -42,6 +42,7 @@ class MeasureRoute : public QObject
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
     Q_PROPERTY(bool modified READ modified NOTIFY changed)
+    Q_PROPERTY(QString sourceName READ sourceName NOTIFY changed)
     Q_PROPERTY(bool approximating READ approximating NOTIFY changed)
     Q_PROPERTY(bool approximationPreview READ approximationPreview NOTIFY changed)
     Q_PROPERTY(QString approximationError READ approximationError NOTIFY changed)
@@ -76,7 +77,9 @@ public:
     QString recalculationError() const { return m_recalculationError; }
     bool hasRoutedLegs() const;
     bool canRecalculate() const;
-    bool load(const OsmAnd::GpxDocument &document, int segment = -1, int route = -1);
+    bool load(const OsmAnd::GpxDocument &document, int segment = -1, int route = -1,
+              const QString &sourceName = {});
+    QString sourceName() const { return m_sourceName; }
     std::shared_ptr<OsmAnd::GpxDocument> toGpx() const;
     double distanceMeters() const;
     int selectedIndex() const { return m_state.selected; }
@@ -186,6 +189,7 @@ private:
     quint64 m_nextSerial = 0;
     quint64 m_savedSerial = 0;
     std::shared_ptr<const SourceDocument> m_source;
+    QString m_sourceName;
     QList<State> m_undo;
     QList<State> m_redo;
     QPointer<MapView> m_map;

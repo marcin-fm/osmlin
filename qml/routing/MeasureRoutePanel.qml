@@ -14,7 +14,7 @@ QQC.Pane {
     property ApplicationProfiles profiles
     required property bool canSave
     required property bool canNavigate
-    required property string suggestedName
+    required property var suggestedName
     property string inputMode: "append"
 
     signal closeRequested
@@ -135,7 +135,7 @@ QQC.Pane {
                 text: qsTr("Save as new track")
                 enabled: panel.canSave && panel.ready && panel.editor.points.length > 0
                 onClicked: {
-                    trackName.text = panel.suggestedName
+                    trackName.text = panel.suggestedName()
                     saveError.text = ""
                     saveDialog.open()
                 }
