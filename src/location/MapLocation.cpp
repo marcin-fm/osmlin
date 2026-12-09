@@ -164,6 +164,9 @@ void MapLocation::clearLostFix()
 {
     if (m_simulating || m_sleeping)
         return;
+    // Keep the last device fix for ordering and history, but do not restore
+    // it after a simulation or tunnel estimate until a newer fix arrives.
+    m_waitingForFreshFix = true;
     displayFix({}, false, false);
     if (m_following)
         setMessage(tr("Waiting for your location…"));

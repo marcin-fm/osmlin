@@ -1070,6 +1070,10 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     location.clearLostFix();
     QCOMPARE(location.fix(), lastMeasured);
     location.endSimulation();
+    QVERIFY(!location.fix().isValid());
+    QCOMPARE(location.deviceCoordinate(), lastMeasured.coordinate());
+    emit source->positionUpdated(lastMeasured);
+    QVERIFY(!location.fix().isValid());
     source->report({0, 0.00295}, 4, 10, 0, 18);
     QVERIFY(location.fix().isValid());
     QVERIFY(!navigation->m_gpsLost);
