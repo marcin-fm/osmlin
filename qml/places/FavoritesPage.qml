@@ -12,6 +12,7 @@ Kirigami.ScrollablePage {
     objectName: "favoritesPage"
 
     required property Favorites favorites
+    readonly property bool compact: width < Kirigami.Units.gridUnit * 36
     property bool routeStopsAvailable: false
     signal placeChosen(point location, string title, string detail, string address)
     signal routeTargetRequested(point location, string target)
@@ -272,6 +273,232 @@ Kirigami.ScrollablePage {
     }
 
     QQC.Dialog {
+        id: groupActions
+        objectName: "favoriteGroupActions"
+        property string group
+        property bool showError: false
+        property bool currentVisibility: true
+        readonly property string groupTitle: group || qsTr("Favorites")
+        readonly property int count: page.favorites.removableGroupCount(group)
+
+        parent: QQC.Overlay.overlay
+        x: 0
+        y: parent.height - height
+        width: parent.width
+        height: Math.min(implicitHeight, parent.height - Kirigami.Units.gridUnit * 2)
+        margins: 0
+        padding: 0
+        title: groupTitle
+        modal: true
+        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
+        onOpened: {
+            groupActionScroll.contentItem.contentY = 0
+            showError = false
+        }
+
+        header: RowLayout {
+            spacing: Kirigami.Units.gridUnit
+            Kirigami.Icon {
+                Layout.leftMargin: Kirigami.Units.largeSpacing * 2
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredHeight: Layout.preferredWidth
+                source: "folder"
+                isMask: true
+                color: page.favorites.groupColor(groupActions.group)
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.largeSpacing
+                Layout.bottomMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing * 2
+                spacing: 0
+                Kirigami.Heading {
+                    Layout.fillWidth: true
+                    level: 2
+                    text: groupActions.groupTitle
+                    elide: Text.ElideRight
+                }
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("%n favorite(s)", "", groupActions.count)
+                    color: Kirigami.Theme.disabledTextColor
+                }
+            }
+        }
+
+        component FolderAction: QQC.ItemDelegate {
+            Layout.fillWidth: true
+            implicitHeight: Kirigami.Units.gridUnit * 3
+            leftPadding: Kirigami.Units.largeSpacing * 2
+            rightPadding: leftPadding
+            spacing: Kirigami.Units.gridUnit
+            icon.width: Kirigami.Units.iconSizes.smallMedium
+            icon.height: icon.width
+        }
+
+        contentItem: QQC.ScrollView {
+            id: groupActionScroll
+            implicitHeight: groupActionRows.implicitHeight
+            contentWidth: availableWidth
+            contentHeight: groupActionRows.implicitHeight
+            QQC.ScrollBar.horizontal.policy: QQC.ScrollBar.AlwaysOff
+            clip: true
+
+            ColumnLayout {
+                id: groupActionRows
+                width: groupActionScroll.availableWidth
+                spacing: 0
+
+                Kirigami.Separator { Layout.fillWidth: true }
+                ContrastSwitchDelegate {
+                    id: visibilityToggle
+                    objectName: "favoriteGroupShowOnMap"
+                    Layout.fillWidth: true
+                    implicitHeight: Kirigami.Units.gridUnit * 3
+                    leftPadding: Kirigami.Units.largeSpacing * 2
+                    rightPadding: leftPadding
+                    spacing: Kirigami.Units.gridUnit
+                    icon.name: "map-globe"
+                    icon.width: Kirigami.Units.iconSizes.smallMedium
+                    icon.height: icon.width
+                    text: qsTr("Show on map")
+                    checked: groupActions.currentVisibility
+                    onToggled: {
+                        const name = groupActions.group
+                        groupActions.showError = !page.favorites.editGroup(name, name,
+                            page.favorites.groupColor(name).toString(), checked, false)
+                        if (groupActions.showError)
+                            checked = Qt.binding(() => groupActions.currentVisibility)
+                    }
+                }
+                Kirigami.Separator { Layout.fillWidth: true }
+                FolderAction {
+                    objectName: "renameFavoriteGroupAction"
+                    text: qsTr("Rename")
+                    icon.name: "document-edit"
+                    onClicked: renameGroup.open()
+                }
+                FolderAction {
+                    objectName: "editFavoriteGroupAppearanceAction"
+                    text: qsTr("Change default appearance")
+                    icon.name: "preferences-desktop-color"
+                    onClicked: {
+                        editGroup.group = groupActions.group
+                        groupActions.close()
+                        editGroup.open()
+                    }
+                }
+                Kirigami.Separator { Layout.fillWidth: true }
+                FolderAction {
+                    objectName: "deleteFavoriteGroupAction"
+                    text: qsTr("Delete")
+                    icon.name: "edit-delete"
+                    icon.color: Kirigami.Theme.negativeTextColor
+                    palette.text: Kirigami.Theme.negativeTextColor
+                    onClicked: deleteGroup.openFor(groupActions.group)
+                }
+                Kirigami.InlineMessage {
+                    Layout.fillWidth: true
+                    type: Kirigami.MessageType.Error
+                    visible: groupActions.showError
+                    text: page.favorites.error
+                    Accessible.role: Accessible.AlertMessage
+                    Accessible.name: text
+                }
+            }
+        }
+
+        function openFor(name: string) {
+            group = name
+            currentVisibility = page.favorites.groupVisible(name)
+            open()
+        }
+        Connections {
+            target: page.favorites
+            enabled: groupActions.visible
+            function onLocationsChanged() {
+                groupActions.currentVisibility = page.favorites.groupVisible(groupActions.group)
+            }
+        }
+
+        footer: Item {
+            implicitHeight: cancelActions.implicitHeight + 2 * Kirigami.Units.largeSpacing
+            QQC.Button {
+                id: cancelActions
+                objectName: "cancelFavoriteGroupActions"
+                anchors {
+                    verticalCenter: parent.verticalCenter
+                    left: parent.left
+                    right: parent.right
+                    margins: Kirigami.Units.largeSpacing * 2
+                }
+                text: qsTr("Cancel")
+                onClicked: groupActions.reject()
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: renameGroup
+        objectName: "renameFavoriteGroupDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(page.width - 4 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        title: qsTr("Rename folder")
+        modal: true
+        onOpened: {
+            folderName.text = groupActions.group
+            groupRenameError.visible = false
+            folderName.forceActiveFocus()
+            folderName.selectAll()
+        }
+
+        function save() {
+            const name = groupActions.group
+            if (page.favorites.editGroup(name, folderName.text, page.favorites.groupColor(name).toString(),
+                                         page.favorites.groupVisible(name), false)) {
+                close()
+                groupActions.close()
+            } else {
+                groupRenameError.visible = true
+            }
+        }
+
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: folderName
+                objectName: "renameFavoriteGroupName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Favorites")
+                Accessible.name: qsTr("Group name")
+                onAccepted: renameGroup.save()
+            }
+            Kirigami.InlineMessage {
+                id: groupRenameError
+                Layout.fillWidth: true
+                visible: false
+                type: Kirigami.MessageType.Error
+                text: page.favorites.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+        }
+        footer: RowLayout {
+            QQC.Button {
+                text: qsTr("Cancel")
+                flat: true
+                onClicked: renameGroup.reject()
+            }
+            Item { Layout.fillWidth: true }
+            QQC.Button {
+                objectName: "confirmRenameFavoriteGroup"
+                text: qsTr("Save")
+                flat: true
+                onClicked: renameGroup.save()
+            }
+        }
+    }
+
+    QQC.Dialog {
         id: editGroup
         objectName: "editFavoriteGroupDialog"
         property string group
@@ -359,11 +586,7 @@ Kirigami.ScrollablePage {
                 QQC.Button {
                     objectName: "deleteFavoriteGroup"
                     text: qsTr("Delete group…")
-                    onClicked: {
-                        deleteGroup.group = editGroup.group
-                        deleteGroup.count = page.favorites.removableGroupCount(editGroup.group)
-                        deleteGroup.open()
-                    }
+                    onClicked: deleteGroup.openFor(editGroup.group)
                 }
                 Item { Layout.fillWidth: true }
                 QQC.Button {
@@ -388,7 +611,12 @@ Kirigami.ScrollablePage {
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         modal: true
-        title: qsTr("Delete favorites group?")
+        title: page.compact ? qsTr("Delete folder") : qsTr("Delete favorites group?")
+        function openFor(name: string) {
+            group = name
+            count = page.favorites.removableGroupCount(name)
+            open()
+        }
         contentItem: ColumnLayout {
             QQC.Label {
                 Layout.fillWidth: true
@@ -422,6 +650,7 @@ Kirigami.ScrollablePage {
                 onClicked: {
                     if (page.favorites.removeGroup(deleteGroup.group)) {
                         editGroup.close()
+                        groupActions.close()
                         deleteGroup.close()
                     }
                 }
@@ -469,10 +698,14 @@ Kirigami.ScrollablePage {
             icon.name: "folder"
             Accessible.role: Accessible.Button
             Accessible.name: text
-            Accessible.description: qsTr("Edit favorites group")
+            Accessible.description: page.compact ? qsTr("Favorites group actions") : qsTr("Edit favorites group")
             onClicked: {
-                editGroup.group = group
-                editGroup.open()
+                if (page.compact) {
+                    groupActions.openFor(group)
+                } else {
+                    editGroup.group = group
+                    editGroup.open()
+                }
             }
         }
 
