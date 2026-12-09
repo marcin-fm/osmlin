@@ -1335,6 +1335,34 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
         QCOMPARE(live.steps.at(i).pointIndex, reopened.steps.at(i).pointIndex);
     }
 
+    // Clear and restore an embedded routed segment through the editor controls.
+    QVERIFY(measurement->load(*mixedReloaded));
+    const auto beforeClearPoints = measurement->points();
+    const auto beforeClearPaths = measurement->paths();
+    QTRY_VERIFY(mixedItem("measurementEditPoints") && mixedItem("measurementEditPoints")->isEnabled());
+    mixedTap(mixedItem("measurementEditPoints"));
+    auto *clearOptions = window->findChild<QObject *>(QStringLiteral("measurementOptions"));
+    QVERIFY(clearOptions);
+    QTRY_VERIFY(clearOptions->property("opened").toBool());
+    QTRY_VERIFY(mixedItem("clearMeasurement") && mixedItem("clearMeasurement")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-measurement-clear-options.png"));
+    mixedTap(mixedItem("clearMeasurement"));
+    QTRY_VERIFY(!clearOptions->property("opened").toBool());
+    QTRY_VERIFY(measurement->points().isEmpty());
+    QTRY_VERIFY(mixedItem("undoMeasureRoute") && mixedItem("undoMeasureRoute")->isEnabled());
+    mixedTap(mixedItem("undoMeasureRoute"));
+    QTRY_COMPARE(measurement->points(), beforeClearPoints);
+    QCOMPARE(measurement->paths(), beforeClearPaths);
+    const auto clearRestored = measurement->toGpx();
+    QVERIFY(clearRestored);
+    QCOMPARE(clearRestored->tracks.first()->segments.first()->routeSegments.size(), embeddedParts);
+    QCOMPARE(clearRestored->tracks.first()->segments.first()->routeTypes.size(), embeddedTypes);
+    QCOMPARE(clearRestored->routes.first()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
+             QStringLiteral("bicycle"));
+    QTRY_VERIFY(mixedItem("redoMeasureRoute") && mixedItem("redoMeasureRoute")->isEnabled());
+    mixedTap(mixedItem("redoMeasureRoute"));
+    QTRY_VERIFY(measurement->points().isEmpty());
+
     QVERIFY(map->loadMeasurement(0, -1, -1, measurement));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 8000);
     QCOMPARE(measurement->points().size(), 3);

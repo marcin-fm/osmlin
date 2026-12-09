@@ -490,6 +490,7 @@ QQC.Pane {
                 }
             }
             QQC.ItemDelegate {
+                objectName: "clearMeasurement"
                 Layout.fillWidth: true
                 text: qsTr("Clear all")
                 onClicked: {
