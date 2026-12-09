@@ -12,6 +12,9 @@ struct PoiCondition {
     QString key;
     QString tag;
     QString value;
+    bool textFallback = false;
+
+    bool matchesAdditional(QStringView name, QStringView decodedValue) const;
 };
 
 struct PoiConditions {

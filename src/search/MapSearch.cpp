@@ -249,6 +249,7 @@ const PoiCatalog &poiCatalog()
         std::optional<qsizetype> filter;
         QHash<QString, QString> typeCategories;
         QHash<QString, QStringList> references;
+        QSet<QString> textAdditionalKeys;
         const auto attributes = [&](QStringView name) {
             return xml.attributes().value(name).toString().split(u',', Qt::SkipEmptyParts);
         };
@@ -281,6 +282,8 @@ const PoiCatalog &poiCatalog()
             if (!xml.isStartElement())
                 continue;
             const auto name = xml.attributes().value(u"name").toString();
+            if (element == u"poi_additional" && xml.attributes().value(u"type") == u"text")
+                textAdditionalKeys.insert(name);
             const bool top = xml.attributes().value(u"top") == u"true";
             if (element == u"poi_category") {
                 category = name;
@@ -338,6 +341,12 @@ const PoiCatalog &poiCatalog()
         }
         if (xml.hasError())
             return PoiCatalog{};
+        for (auto &conditions : result.conditions) {
+            for (auto &condition : conditions) {
+                condition.textFallback = condition.tag.size() < condition.key.size()
+                    && textAdditionalKeys.contains(condition.tag);
+            }
+        }
         for (auto &types : result.types) {
             types.removeDuplicates();
             std::sort(types.begin(), types.end());

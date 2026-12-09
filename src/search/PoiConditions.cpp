@@ -9,6 +9,19 @@
 #include <algorithm>
 #include <ctime>
 
+bool PoiCondition::matchesAdditional(QStringView name, QStringView decodedValue) const
+{
+    // Android first checks for the exact decoded additional key.
+    if (name == key)
+        return true;
+    if (!textFallback || name != tag)
+        return false;
+    const auto values = decodedValue.split(u';');
+    return std::any_of(values.cbegin(), values.cend(), [&](QStringView entry) {
+        return entry.trimmed().compare(value, Qt::CaseInsensitive) == 0;
+    });
+}
+
 std::optional<bool> PoiConditions::openingStatus(const QString &hours, const QDateTime &now)
 {
     if (!now.isValid())
@@ -45,26 +58,10 @@ bool PoiConditions::matches(const OsmAnd::Amenity &place, const QDateTime &now) 
 
     if (groups.isEmpty())
         return true;
-    // OBF can store an additional as a type key or as a tag with a semicolon-separated value.
-    QMultiHash<QString, QString> tags;
-    if (place.decodedValuesOverride.isEmpty()) {
-        for (const auto &entry : place.getDecodedValues()) {
-            if (entry.declaration)
-                tags.insert(entry.declaration->tagName, entry.value);
-        }
-    } else {
-        for (auto entry = place.decodedValuesOverride.cbegin(); entry != place.decodedValuesOverride.cend(); ++entry)
-            tags.insert(entry.key(), entry.value());
-    }
+    const auto entries = place.getDecodedValues();
     const auto matchesValue = [&](const PoiCondition &condition) {
-        if (condition.key != condition.tag && tags.contains(condition.key))
-            return true;
-        const auto entries = tags.values(condition.tag);
-        return std::any_of(entries.cbegin(), entries.cend(), [&](const QString &entry) {
-            const auto values = QStringView(entry).split(u';');
-            return std::any_of(values.cbegin(), values.cend(), [&](QStringView value) {
-                return value.trimmed().compare(condition.value, Qt::CaseInsensitive) == 0;
-            });
+        return std::any_of(entries.cbegin(), entries.cend(), [&](const auto &entry) {
+            return entry.declaration && condition.matchesAdditional(entry.declaration->name, entry.value);
         });
     };
     return std::all_of(groups.cbegin(), groups.cend(), [&](const QList<PoiCondition> &group) {

@@ -270,6 +270,30 @@ void MapViewTest::searchesNamedPointsOfInterest()
         foundPoi |= search.data(search.index(row), role).toString().startsWith(QStringLiteral("Biergarten"))
             && !search.data(search.index(row), search.roleNames().key("categorySuggestion")).toBool();
     QVERIFY(foundPoi);
+    const auto accessibleBiergartens = MapSearch::readPluginFilters(QStringLiteral("search-test"),
+        QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("accessible-biergartens")},
+                               {QStringLiteral("name"), QStringLiteral("Accessible beer gardens")},
+                               {QStringLiteral("acceptedTypes"), QStringLiteral("{\"sustenance\":[\"biergarten\"]}")},
+                               {QStringLiteral("filterByName"), QStringLiteral("wheelchair:yes")}}});
+    QVERIFY(accessibleBiergartens && accessibleBiergartens->size() == 1);
+    QVERIFY(accessibleBiergartens->first().name.isEmpty());
+    MapSearch filteredSearch;
+    filteredSearch.setCenter(QPointF(13.73815, 51.04933));
+    filteredSearch.setCollection(collection);
+    filteredSearch.setPluginFilters(QStringLiteral("search-test"), *accessibleBiergartens);
+    filteredSearch.setCategory(accessibleBiergartens->firstKey());
+    QTRY_VERIFY(!filteredSearch.busy());
+    // The accessible Stausee result is 49 km from the fixture's search origin.
+    while (filteredSearch.searchRadius() < 60'000) {
+        QVERIFY(filteredSearch.canSearchMore());
+        filteredSearch.searchMore();
+        QTRY_VERIFY(!filteredSearch.busy());
+    }
+    QStringList accessibleNames;
+    for (int row = 0; row < filteredSearch.rowCount(); ++row)
+        accessibleNames.append(filteredSearch.data(filteredSearch.index(row), role).toString());
+    QVERIFY(accessibleNames.contains(QStringLiteral("Biergarten am Stausee")));
+    QVERIFY(!accessibleNames.contains(QStringLiteral("Biergarten Elbsegler")));
     // Eiffel's English name is in the OBF name index, not its French native
     // name. This exercises retrieval, rather than only ranking a found POI.
     const auto eiffel = searchMap(QStringLiteral("eiffel"), directory);
@@ -1534,6 +1558,11 @@ void MapViewTest::matchesCustomPoiConditions()
     place.decodedValuesOverride.remove(hours);
     const auto wheelchair = QStringLiteral("wheelchair");
     const auto seating = QStringLiteral("outdoor_seating");
+    const auto cuisine = QStringLiteral("cuisine");
+    const auto wheelchairYes = QStringLiteral("wheelchair_yes");
+    const auto wheelchairLimited = QStringLiteral("wheelchair_limited");
+    const auto seatingYes = QStringLiteral("outdoor_seating_yes");
+    const auto cuisineRegional = QStringLiteral("cuisine_regional");
     PoiConditions conditions;
     QVERIFY(conditions.matches(place, midday));
     conditions.openNow = true;
@@ -1551,17 +1580,22 @@ void MapViewTest::matchesCustomPoiConditions()
     QVERIFY(conditions.matches(place, midday));
     place.decodedValuesOverride[hours] = QStringLiteral("24/7");
     conditions.groups.insert(wheelchair, {
-        {QStringLiteral("wheelchair_yes"), wheelchair, QStringLiteral("yes")},
-        {QStringLiteral("wheelchair_limited"), wheelchair, QStringLiteral("limited")}});
-    conditions.groups.insert(seating, {{QStringLiteral("outdoor_seating_yes"), seating, QStringLiteral("yes")}});
-    place.decodedValuesOverride[wheelchair] = QStringLiteral("no; Limited ");
+        {wheelchairYes, wheelchair, QStringLiteral("yes")},
+        {wheelchairLimited, wheelchair, QStringLiteral("limited")}});
+    conditions.groups.insert(seating, {{seatingYes, seating, QStringLiteral("yes")}});
+    conditions.groups.insert(cuisine, {{cuisineRegional, cuisine, QStringLiteral("regional"), true}});
+    place.decodedValuesOverride[wheelchairLimited] = QStringLiteral("");
+    place.decodedValuesOverride[cuisine] = QStringLiteral("german; REGIONAL ");
     QVERIFY(!conditions.matches(place, midday));
-    place.decodedValuesOverride[seating] = QStringLiteral("yes");
+    place.decodedValuesOverride[seatingYes] = QStringLiteral("yes");
     QVERIFY(conditions.matches(place, midday));
-    place.decodedValuesOverride[wheelchair] = QStringLiteral("no");
+    place.decodedValuesOverride.remove(wheelchairLimited);
+    place.decodedValuesOverride[wheelchair] = QStringLiteral("yes");
     QVERIFY(!conditions.matches(place, midday));
-    place.decodedValuesOverride[QStringLiteral("wheelchair_yes")] = QStringLiteral("yes");
+    place.decodedValuesOverride[wheelchairYes] = QStringLiteral("yes");
     QVERIFY(conditions.matches(place, midday));
+    place.decodedValuesOverride[cuisine] = QStringLiteral("german; regionally inspired");
+    QVERIFY(!conditions.matches(place, midday));
 }
 
 void MapViewTest::editsCustomPoiFiltersWithTouch()
