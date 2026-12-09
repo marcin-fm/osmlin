@@ -446,9 +446,14 @@ required property var modelData
                 ProfileSwitch {
                     id: profileSwitch
                     required property var modelData
+                    readonly property string subtitle: modelData.custom
+                        ? qsTr("Custom profile") : qsTr("OsmAnd profile")
+                    readonly property color foreground: Kirigami.Theme.textColor
                     objectName: "enableProfile-" + modelData.id
                     text: modelData.label
                     checked: modelData.available
+                    Layout.minimumHeight: page.compactLayout ? 72 : implicitHeight
+                    Accessible.description: page.compactLayout ? subtitle : ""
                     onToggled: page.profiles.setAvailable(modelData.id, checked)
                     contentItem: Item {
                         readonly property real switchSpace: profileSwitch.indicator.width + profileSwitch.spacing
@@ -460,20 +465,38 @@ required property var modelData
                             anchors.fill: parent
                             anchors.leftMargin: profileSwitch.mirrored ? parent.switchSpace : 0
                             anchors.rightMargin: profileSwitch.mirrored ? 0 : parent.switchSpace
-                            spacing: Kirigami.Units.mediumSpacing
+                            spacing: page.compactLayout ? Kirigami.Units.largeSpacing : Kirigami.Units.mediumSpacing
                             Kirigami.Icon {
                                 objectName: profileSwitch.objectName + "-icon"
                                 source: profileSwitch.modelData.icon
                                 isMask: true
                                 color: profileSwitch.checked ? profileSwitch.modelData.color
-                                                             : Qt.alpha(Kirigami.Theme.textColor, 0.65)
-                                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                                                             : Qt.alpha(profileSwitch.foreground, 0.65)
+                                Layout.preferredWidth: page.compactLayout ? Kirigami.Units.iconSizes.medium
+                                                                          : Kirigami.Units.iconSizes.smallMedium
                                 Layout.preferredHeight: Layout.preferredWidth
                             }
-                            QQC.Label {
-                                text: profileSwitch.text
-                                elide: Text.ElideRight
+                            ColumnLayout {
                                 Layout.fillWidth: true
+                                spacing: 0
+                                QQC.Label {
+                                    text: profileSwitch.text
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                QQC.Label {
+                                    visible: page.compactLayout
+                                    text: profileSwitch.subtitle
+                                    color: Qt.alpha(profileSwitch.foreground, 0.75)
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                            }
+                            Rectangle {
+                                visible: page.compactLayout
+                                Layout.preferredWidth: 1
+                                Layout.preferredHeight: Kirigami.Units.gridUnit * 2
+                                color: Qt.alpha(profileSwitch.foreground, 0.18)
                             }
                         }
                     }
