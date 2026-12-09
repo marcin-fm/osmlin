@@ -254,6 +254,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show moving time for the last uphill or downhill of the current recording.
     - [x] Show average and maximum speed for the last uphill or downhill of the current recording.
   - [ ] Complete configurable quick-action buttons.
+    - [ ] Create, rename and remove separate map buttons with their own action lists and per-profile visibility.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [x] Change map style, orientation, base map source, raster overlay and underlay.
     - [ ] Toggle POIs and transport lines from quick actions.
