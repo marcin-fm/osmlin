@@ -273,6 +273,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [x] Allow a zero-second live-monitoring interval and use the time of processing for samples and navigation estimates.
   - [x] Match Android's whole-meter distance to the first active marker in live-monitoring reports without a route.
+  - [x] Retry queued live-monitoring samples when a device fix fails recording quality filters.
   - [ ] Complete Android track appearance options and batch operations not already available.
     - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
     - [x] Select an installed elevation gradient palette for an individual track, render it on the map, and retain it after reopening.
@@ -313,7 +314,6 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Keep both series visible on a shared elapsed or time-of-day axis when their time spans differ.
       - [x] Support selecting slope-only portions of the combined chart when elevation has no point there.
       - [x] Clear the selected point and map action when displayed analysis changes, including live route replacement or clear.
-- [x] Retry queued live-monitoring samples when a device fix fails recording quality filters.
 - [x] **Complete profile transfer** — Android [settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/); osmlin [ApplicationProfiles](src/settings/ApplicationProfiles.cpp), [ProfileArchive](src/backup/ProfileArchive.cpp).
   - [x] Handle Android profile conflicts without overwriting personal profiles.
   - [x] Preserve unsupported profile preferences for re-export and activate newly supported preferences when appropriate.
