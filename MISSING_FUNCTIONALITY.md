@@ -740,6 +740,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
   - [ ] Assign newly pressed keys or controller buttons to actions beyond the built-in key list.
   - [ ] Add external-control actions for cycling application profiles and toggling the main drawer.
+  - [ ] Provide a Linux equivalent for Android's external track flyover recorder, with video rendering that respects the active map projection.
+    - [ ] List recorded flyovers in My Places and allow playback, sharing and confirmed deletion.
   - [x] Complete dashboard card configuration and links to their owning screens.
     - [x] Show the destination and intermediate stops, and link to the map and route editor.
     - [x] Reorder and remove route waypoints from dashboard rows with confirmation.
