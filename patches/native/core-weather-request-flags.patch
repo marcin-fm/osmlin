@@ -1,0 +1,41 @@
+diff --git a/src/Map/WeatherTileResourcesManager.cpp b/src/Map/WeatherTileResourcesManager.cpp
+--- a/src/Map/WeatherTileResourcesManager.cpp
++++ b/src/Map/WeatherTileResourcesManager.cpp
+@@ -326,6 +326,8 @@ OsmAnd::WeatherTileResourcesManager::TileRequest::TileRequest()
+     , weatherType(WeatherType::Raster)
+     , tileId(TileId::zero())
+     , zoom(InvalidZoomLevel)
++    , localData(false)
++    , cacheOnly(false)
+ {
+ }
+ 
+@@ -349,6 +351,7 @@ void OsmAnd::WeatherTileResourcesManager::TileRequest::copy(TileRequest& dst, co
+     dst.zoom = src.zoom;
+     dst.bands = src.bands;
+     dst.localData = src.localData;
++    dst.cacheOnly = src.cacheOnly;
+     dst.queryController = src.queryController;
+ }
+ 
+diff --git a/src/Map/WeatherTileResourceProvider.cpp b/src/Map/WeatherTileResourceProvider.cpp
+--- a/src/Map/WeatherTileResourceProvider.cpp
++++ b/src/Map/WeatherTileResourceProvider.cpp
+@@ -265,6 +265,8 @@ OsmAnd::WeatherTileResourceProvider::TileRequest::TileRequest()
+     , weatherType(WeatherType::Raster)
+     , tileId(TileId::zero())
+     , zoom(InvalidZoomLevel)
++    , localData(false)
++    , cacheOnly(false)
+     , version(0)
+     , ignoreVersion(false)
+ {
+diff --git a/src/Map/WeatherTileResourcesManager_P.cpp b/src/Map/WeatherTileResourcesManager_P.cpp
+--- a/src/Map/WeatherTileResourcesManager_P.cpp
++++ b/src/Map/WeatherTileResourcesManager_P.cpp
+@@ -365,4 +365,5 @@ void OsmAnd::WeatherTileResourcesManager_P::obtainData(
+         rr.zoom = request.zoom;
+         rr.bands = request.bands;
+         rr.localData = request.localData;
++        rr.cacheOnly = request.cacheOnly;
+         rr.queryController = request.queryController;

@@ -27,6 +27,7 @@
 
 #include <OsmAndCore/IQueryController.h>
 #include <OsmAndCore/Map/GeoBandSettings.h>
+#include <OsmAndCore/Map/WeatherTileResourceProvider.h>
 #include <OsmAndCore/Map/WeatherTileResourcesManager.h>
 #include <OsmAndCore/Utilities.h>
 #include <OsmAndCore/WebClient.h>
@@ -1151,6 +1152,63 @@ void MapViewTest::managesOfflineWeatherForecast()
     QVERIFY(restored.title().isEmpty() && restored.times().isEmpty());
     QVERIFY(!restored.stale());
     QVERIFY(!settings.contains(QStringLiteral("weather/file")));
+}
+
+void MapViewTest::preservesWeatherTileRequestCachePolicy()
+{
+    using Manager = OsmAnd::WeatherTileResourcesManager;
+    Manager::TileRequest request;
+    request.localData = true;
+    request.cacheOnly = true;
+    Manager::TileRequest copied;
+    copied.localData = false;
+    copied.cacheOnly = false;
+    Manager::TileRequest::copy(copied, request);
+    QVERIFY(copied.localData);
+    QVERIFY(copied.cacheOnly);
+
+    const Manager::TileRequest defaults;
+    QVERIFY(!defaults.localData);
+    QVERIFY(!defaults.cacheOnly);
+    const OsmAnd::WeatherTileResourceProvider::TileRequest providerDefaults;
+    QVERIFY(!providerDefaults.localData);
+    QVERIFY(!providerDefaults.cacheOnly);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
+    WeatherForecast weather(settings);
+    QVERIFY(weather.openForecast(QUrl::fromLocalFile(QStringLiteral(OSMLIN_WEATHER_FIXTURE)), false));
+    QTRY_VERIFY(!weather.busy());
+    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+    const auto layer = weather.layer();
+    QVERIFY(layer.resources);
+    QVERIFY(!layer.resources->networkAccessAllowed);
+
+    request.weatherType = OsmAnd::WeatherType::Contour;
+    request.dateTimeFirst = layer.time;
+    request.zoom = layer.resources->getGeoTileZoom();
+    request.tileId = OsmAnd::TileId::fromXY(0, 0);
+    request.bands = {WeatherForecast::Temperature};
+    for (const bool cacheOnly : {true, false}) {
+        request.cacheOnly = cacheOnly;
+        const auto cloned = request.clone();
+        QVERIFY(cloned->localData);
+        QCOMPARE(cloned->cacheOnly, cacheOnly);
+
+        int calls = 0;
+        bool succeeded = false;
+        std::shared_ptr<Manager::Data> data;
+        layer.resources->obtainData(*cloned, [&](bool success, const auto &tile, const auto &) {
+            ++calls;
+            succeeded = success;
+            data = tile;
+        });
+        QCOMPARE(calls, 1);
+        // A cache probe can succeed without data; a regular fetch must report a missing tile.
+        QCOMPARE(succeeded, cacheOnly);
+        QVERIFY(!data);
+    }
 }
 
 void MapViewTest::playsOfflineWeatherForecast()

@@ -331,6 +331,7 @@ private slots:
     void terrainZoomRangeModel();
     void terrainOpacityProfiles();
     void managesOfflineWeatherForecast();
+    void preservesWeatherTileRequestCachePolicy();
     void separatesWeatherPackageSources();
     void importsCatalogWeatherAfterRestart();
     void replacesOpenCatalogWeatherSafely();
