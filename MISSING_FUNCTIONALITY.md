@@ -18,6 +18,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Fill gaps in [per-profile General settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/GeneralProfileSettingsFragment.java).
     - [ ] Choose a driving region automatically or manually for each profile and use its driving side, road-sign conventions and default units.
     - [ ] Offer per-profile screen orientation on phones where the compositor supports it, including inverted portrait and landscape.
+    - [x] Offer an illustrated map rotation chooser in compact profile settings, with the current mode selected and a hint for changing it from the compass.
     - [ ] Choose precise or rounded distances in navigation displays independently for each profile.
     - [ ] Let each profile opt into tapping an empty area of the map to hide and restore map controls.
 - [x] **Port first-run setup** — Android [first-use wizard](../OsmAnd/OsmAnd/src/net/osmand/plus/firstusage/); osmlin [startup](src/main.cpp).

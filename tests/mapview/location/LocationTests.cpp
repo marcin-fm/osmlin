@@ -861,15 +861,27 @@ void MapViewTest::orientsMapWithTouchAndBearing()
         };
         auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
         QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
-        QTRY_VERIFY(item("profileMapOrientation") && item("profileMapOrientation")->isVisible());
+        QTRY_VERIFY(item("profileMapOrientationMobile") && item("profileMapOrientationMobile")->isVisible());
+        QVERIFY(item("profileMapOrientation") && !item("profileMapOrientation")->isVisible());
         waitForLayers(window);
-        tap(item("profileMapOrientation"));
-        auto *popup = item("profileMapOrientation")->property("popup").value<QObject *>();
-        QVERIFY(popup);
-        QTRY_VERIFY(popup->property("opened").toBool());
-        auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
-        QTRY_VERIFY(sceneItem(choices, QStringLiteral("profileMapOrientation-3")));
-        tap(sceneItem(choices, QStringLiteral("profileMapOrientation-3")));
+        tap(item("profileMapOrientationMobile"));
+        auto *sheet = window->findChild<QObject *>(QStringLiteral("profileOrientationSheet"));
+        QVERIFY(sheet);
+        QTRY_VERIFY(sheet->property("opened").toBool());
+        auto *choices = qvariant_cast<QQuickItem *>(sheet->property("contentItem"));
+        QVERIFY(choices);
+        for (int mode = MapView::NorthUp; mode <= MapView::ManualRotation; ++mode) {
+            const auto name = QStringLiteral("profileOrientationChoice-%1").arg(mode);
+            QTRY_VERIFY(sceneItem(choices, name));
+            auto *choice = sceneItem(choices, name);
+            QCOMPARE(choice->property("checked").toBool(), mode == MapView::NorthUp);
+            auto *icon = sceneItem(choice, QStringLiteral("profileOrientationIcon"));
+            QVERIFY(icon);
+            QTRY_COMPARE(icon->property("status").toInt(), 1);
+        }
+        saveScreenshot(window, QStringLiteral("phone-profile-orientation-choices.png"));
+        tap(sceneItem(choices, QStringLiteral("profileOrientationChoice-3")));
+        QTRY_VERIFY(!sheet->property("opened").toBool());
         QTRY_COMPARE(map->orientation(), MapView::ManualRotation);
         QTRY_COMPARE(map->azimuth(), 0);
         saveScreenshot(window, QStringLiteral("phone-profile-orientation.png"));

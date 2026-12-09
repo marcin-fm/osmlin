@@ -367,10 +367,10 @@ Kirigami.ApplicationWindow {
     property var wikiReturnContext: null
     property int myPlacesTab: profiles?.myPlacesTab ?? 0
     readonly property var orientationModes: [
-        { name: qsTr("Manually rotated"), mode: MapView.ManualRotation },
-        { name: qsTr("Movement direction"), mode: MapView.MovementDirection },
-        { name: qsTr("Compass direction"), mode: MapView.CompassDirection },
-        { name: qsTr("North is up"), mode: MapView.NorthUp }
+        { name: qsTr("Manually rotated"), mode: MapView.ManualRotation, icon: "manual" },
+        { name: qsTr("Movement direction"), mode: MapView.MovementDirection, icon: "bearing" },
+        { name: qsTr("Compass direction"), mode: MapView.CompassDirection, icon: "direction" },
+        { name: qsTr("North is up"), mode: MapView.NorthUp, icon: "north" }
     ]
     readonly property var quickActionChoices: [
         { id: "orientation", name: qsTr("Change map orientation") },

@@ -32,6 +32,8 @@
 <message><source>Last used</source><translation>آخر استخدام</translation></message>
 <message><source>Select the profile that will be used on application start.</source><translation>حدد الوضع الذي سيتم استخدامه في بدء التطبيق.</translation></message>
 <message><source>Default profile: %1</source><translation>الوضع الافتراضي: %1</translation></message>
+<message><source>Rotate map to:</source><translation>تدوير الخريطة إلى:</translation></message>
+<message><source>Double tap the compass button to switch the map orientation mode.</source><translation>اضغط مرتين على زر البوصلة لتبديل وضع اتجاه الخريطة.</translation></message>
 </context>
 <context><name>PluginPoiTokens</name>
 <message><source>Open now</source><translation>مفتوح الآن</translation></message>
@@ -46,6 +48,10 @@
 <message><source>Boat</source><translation>قارب</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Manually rotated</source><translation>تدوير يدوي</translation></message>
+<message><source>Movement direction</source><translation>اتجاه الحركة</translation></message>
+<message><source>Compass direction</source><translation>اتجاه البوصلة</translation></message>
+<message><source>North is up</source><translation>الشمال لأعلى</translation></message>
 <message><source>Straight line</source><translation>خط مستقيم</translation></message>
 <message><source>Ski</source><translation>تزلج</translation></message>
 <message><source>On foot</source><translation>سيرا على الأقدام</translation></message>

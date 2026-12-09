@@ -219,6 +219,96 @@ Kirigami.ScrollablePage {
     }
 
     QQC.Popup {
+        id: orientationSheet
+        objectName: "profileOrientationSheet"
+        parent: QQC.Overlay.overlay
+        y: parent.height - height
+        width: parent.width
+        height: Math.min(implicitHeight, parent.height)
+        modal: true
+        focus: true
+        padding: 0
+        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
+        readonly property color selectionColor: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
+        background: Rectangle { color: Kirigami.Theme.backgroundColor }
+        contentItem: QQC.ScrollView {
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: parent.width
+                spacing: 0
+                QQC.Label {
+                    text: qsTr("Rotate map to:")
+                    font.bold: true
+                    Accessible.role: Accessible.Heading
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                }
+                QQC.Label {
+                    text: qsTr("Double tap the compass button to switch the map orientation mode.")
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 16
+                    Layout.bottomMargin: 8
+                }
+                Repeater {
+                    model: page.orientationModes
+                    QQC.RadioDelegate {
+                        id: choice
+                        required property var modelData
+                        objectName: "profileOrientationChoice-" + modelData.mode
+                        text: modelData.name
+                        checked: page.mapView.orientation === modelData.mode
+                        Layout.fillWidth: true
+                        implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
+                        contentItem: RowLayout {
+                            spacing: 12
+                            Image {
+                                objectName: "profileOrientationIcon"
+                                source: Qt.resolvedUrl("compass-" + choice.modelData.icon
+                                    + (Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? "-night.svg" : "-day.svg"))
+                                Layout.preferredWidth: 24
+                                Layout.preferredHeight: 24
+                            }
+                            QQC.Label {
+                                text: choice.text
+                                wrapMode: Text.Wrap
+                                Layout.fillWidth: true
+                            }
+                            Item { Layout.preferredWidth: choice.indicator.width + choice.spacing }
+                        }
+                        indicator: Rectangle {
+                            x: choice.mirrored ? choice.leftPadding : choice.width - width - choice.rightPadding
+                            y: (choice.height - height) / 2
+                            implicitWidth: 20
+                            implicitHeight: 20
+                            radius: width / 2
+                            color: "transparent"
+                            border.width: 2
+                            border.color: choice.checked ? orientationSheet.selectionColor
+                                : Qt.alpha(Kirigami.Theme.textColor, 0.55)
+                            Accessible.ignored: true
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 10
+                                height: width
+                                radius: width / 2
+                                color: orientationSheet.selectionColor
+                                visible: choice.checked
+                            }
+                        }
+                        onClicked: {
+                            page.mapView.orientation = modelData.mode
+                            orientationSheet.close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    QQC.Popup {
         id: distanceSheet
         objectName: "profileDistanceSheet"
         parent: QQC.Overlay.overlay
@@ -445,9 +535,9 @@ Kirigami.ScrollablePage {
             onClicked: page.routingOptionsRequested()
         }
         QQC.ComboBox {
-objectName: "profileMapOrientation"
-Layout.fillWidth: page.compactLayout
+            objectName: "profileMapOrientation"
             Kirigami.FormData.label: qsTr("Rotate map to:")
+            visible: !page.compactLayout
             model: page.orientationModes
             textRole: "name"
             valueRole: "mode"
@@ -460,6 +550,15 @@ Layout.fillWidth: page.compactLayout
                 width: ListView.view.width
                 text: modelData.name
             }
+        }
+        QQC.Button {
+            objectName: "profileMapOrientationMobile"
+            Kirigami.FormData.label: qsTr("Rotate map to:")
+            visible: page.compactLayout
+            Layout.fillWidth: true
+            text: page.orientationModes.find(option => option.mode === page.mapView.orientation)?.name ?? ""
+            Accessible.name: qsTr("Rotate map to:") + " " + text
+            onClicked: orientationSheet.open()
         }
         QQC.ItemDelegate {
             id: screenControlRow

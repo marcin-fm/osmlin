@@ -32,6 +32,8 @@
 <message><source>Last used</source><translation>Dernier utilisé</translation></message>
 <message><source>Select the profile that will be used on application start.</source><translation>Sélectionner le profil utilisé au démarrage de l'application.</translation></message>
 <message><source>Default profile: %1</source><translation>Profil par défaut : %1</translation></message>
+<message><source>Rotate map to:</source><translation>Orienter la carte :</translation></message>
+<message><source>Double tap the compass button to switch the map orientation mode.</source><translation>Appuyez deux fois sur le bouton boussole pour basculer entre les modes d'orientation de la carte.</translation></message>
 </context>
 <context><name>PluginPoiTokens</name>
 <message><source>Open now</source><translation>Ouvert</translation></message>
@@ -46,6 +48,10 @@
 <message><source>Boat</source><translation>Bateau</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Manually rotated</source><translation>Orientation manuelle</translation></message>
+<message><source>Movement direction</source><translation>Orientation du déplacement</translation></message>
+<message><source>Compass direction</source><translation>Orientation de la boussole</translation></message>
+<message><source>North is up</source><translation>Nord en haut</translation></message>
 <message><source>Straight line</source><translation>Ligne droite</translation></message>
 <message><source>Ski</source><translation>Ski</translation></message>
 <message><source>On foot</source><translation>À pied</translation></message>
