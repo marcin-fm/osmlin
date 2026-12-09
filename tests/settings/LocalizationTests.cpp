@@ -65,6 +65,7 @@ int main(int argc, char **argv)
                                     "Sky map", "Backup and restore", "Audio/video notes",
                                     "OpenStreetMap notes", "OpenStreetMap edits", "App profiles",
                                     "Map markers", "Display language", "System default",
+                                    "Manually rotated", "Movement direction", "Compass direction", "North is up",
                                     "Translations are incomplete. Untranslated text appears in English.",
                                     "Restart osmlin to apply the display language."}) {
             if (QCoreApplication::translate("Main", message) == QString::fromLatin1(message)) {
@@ -83,6 +84,16 @@ int main(int argc, char **argv)
                 || (QString::fromLatin1(message).contains(QStringLiteral("%1"))
                     && !translated.contains(QStringLiteral("%1"))))
                 return false;
+        }
+        return true;
+    }();
+    const bool orientationMessages = [] {
+        for (const auto *message : {"Rotate map to:",
+                                    "Double tap the compass button to switch the map orientation mode."}) {
+            if (QCoreApplication::translate("ProfilesPage", message) == QString::fromLatin1(message)) {
+                std::fprintf(stderr, "Missing ProfilesPage translation: %s\n", message);
+                return false;
+            }
         }
         return true;
     }();
@@ -178,7 +189,7 @@ int main(int argc, char **argv)
     }();
     const bool ok = categoryFallback && categoryTranslated && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
         && batchMessages && mainMessages && startupMessages && shareMessages && imageryMessages && routePanelMessages
-        && markerMessages && trackFilterTranslated && pluginTokens && profileUnitMessages
+        && markerMessages && orientationMessages && trackFilterTranslated && pluginTokens && profileUnitMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");
