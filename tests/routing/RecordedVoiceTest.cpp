@@ -18,7 +18,53 @@ private slots:
     void realEnglishSequences();
     void queuesStableBatchesAndCancels();
     void rendersDeferredFallback();
+    void fallbackReentrancyPreservesQueue();
 };
+
+void RecordedVoiceTest::fallbackReentrancyPreservesQueue()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("en_0.voice.zip")), archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} function turn(){return 'x.ogg';}"},
+        {"x.ogg", "audio"}})));
+    RecordedVoice voice(directory.path());
+    QStringList events;
+    voice.setPlaybackForTest([&](const QString &) { events.append(QStringLiteral("start")); }, [] {});
+    const QVariantList command{QVariantMap{{QStringLiteral("name"), QStringLiteral("turn")},
+                                           {QStringLiteral("args"), QVariantList{QStringLiteral("left"), 30, QVariantMap{}}}}};
+    const auto send = [&](const QString &text, const std::function<void(const QString &)> &speak) {
+        voice.dispatchCommandsOrSpeak(QStringLiteral("recorded:en_0.voice.zip"), false, false,
+                                      UnitFormatter::KilometersMeters, command, text, speak);
+    };
+    send(QStringLiteral("first"), [&](const QString &) {
+        events.append(QStringLiteral("fallback-enter"));
+        send(QStringLiteral("third"), [](const QString &) {});
+        events.append(QStringLiteral("fallback-exit"));
+    });
+    send(QStringLiteral("second"), [](const QString &) {});
+    voice.completePlaybackForTest(false, voice.playbackGenerationForTest());
+    QCOMPARE(events, (QStringList{QStringLiteral("start"), QStringLiteral("fallback-enter"),
+                                  QStringLiteral("fallback-exit"), QStringLiteral("start")}));
+    voice.completePlaybackForTest(true, voice.playbackGenerationForTest());
+    QCOMPARE(events.size(), 5);
+    voice.completePlaybackForTest(true, voice.playbackGenerationForTest());
+
+    events.clear();
+    send(QStringLiteral("cancel"), [&](const QString &) {
+        events.append(QStringLiteral("fallback-enter"));
+        voice.stop();
+        send(QStringLiteral("replacement"), [](const QString &) {});
+        events.append(QStringLiteral("fallback-exit"));
+    });
+    send(QStringLiteral("discarded"), [](const QString &) {});
+    voice.completePlaybackForTest(false, voice.playbackGenerationForTest());
+    QCOMPARE(events, (QStringList{QStringLiteral("start"), QStringLiteral("fallback-enter"),
+                                  QStringLiteral("start"), QStringLiteral("fallback-exit")}));
+    voice.completePlaybackForTest(true, voice.playbackGenerationForTest());
+    QCOMPARE(events.size(), 4);
+}
 
 void RecordedVoiceTest::rendersDeferredFallback()
 {

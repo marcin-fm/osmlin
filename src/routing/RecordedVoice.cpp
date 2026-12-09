@@ -351,14 +351,17 @@ void RecordedVoice::playbackCompleted(bool success)
     const auto generation = m_generation;
     auto fallback = std::move(m_current.fallback);
     m_current = {};
-    m_active = false;
+    // Keep ownership of the queue until failure observers and the fallback
+    // return. Reentrant dispatches must wait behind already queued batches.
     emit playbackFailed();
     if (generation != m_generation)
         return;
     if (fallback)
         fallback();
-    if (generation == m_generation && !m_active)
+    if (generation == m_generation) {
+        m_active = false;
         next();
+    }
 }
 
 void RecordedVoice::setPlaybackForTest(std::function<void(const QString &)> start, std::function<void()> stopBackend)
