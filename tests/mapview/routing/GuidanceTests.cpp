@@ -2621,6 +2621,31 @@ void MapViewTest::speaksRouteWarnings()
     gps.stopGuidance();
     QVERIFY(!gps.m_gpsLostTimer.isActive());
     QVERIFY(!gps.m_gpsObservedTime.isValid());
+
+    RoutePlanner recordedGps;
+    recordedGps.m_route.points = {{0, 0}, {0.01, 0}};
+    recordedGps.m_state = RoutePlanner::Ready;
+    const auto recordedGpsProvider = QStringLiteral("recorded:en_0.voice.zip");
+    recordedGps.setAvailableVoiceEngines({recordedGpsProvider});
+    recordedGps.setVoiceProvider(recordedGpsProvider);
+    recordedGps.startGuidance();
+    recordedGps.updatePosition(gpsFix);
+    QSignalSpy gpsCommands(&recordedGps, &RoutePlanner::speakCommands);
+    QSignalSpy recordedGpsText(&recordedGps, &RoutePlanner::speak);
+    QVERIFY(QMetaObject::invokeMethod(&recordedGps.m_gpsLostTimer, "timeout", Qt::DirectConnection));
+    QCOMPARE(gpsCommands.size(), 1);
+    QCOMPARE(gpsCommands.takeFirst().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("location_lost"));
+    recordedGps.updatePosition(gpsFix);
+    QCOMPARE(gpsCommands.size(), 1);
+    QCOMPARE(gpsCommands.takeFirst().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("location_recovered"));
+    QVERIFY(recordedGpsText.isEmpty());
+    recordedGps.setSpeakGpsStatus(false);
+    QVERIFY(QMetaObject::invokeMethod(&recordedGps.m_gpsLostTimer, "timeout", Qt::DirectConnection));
+    recordedGps.updatePosition(gpsFix);
+    QVERIFY(gpsCommands.isEmpty());
+    QVERIFY(recordedGpsText.isEmpty());
 }
 
 void MapViewTest::speaksRouteChanges()

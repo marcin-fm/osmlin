@@ -342,6 +342,34 @@ void RecordedVoiceTest::commandSequences()
     QCOMPARE(started.size(), beforeRoundabout + 1);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function location_lost(){return 'a.ogg';} "
+                      "function location_recovered(){return 'b.ogg';}"},
+        {"a.ogg", audio}, {"b.ogg", audio}})));
+    const auto beforeGps = started.size();
+    const auto doneBeforeGps = done.size();
+    QVERIFY(call({cmd("location_lost"), cmd("location_recovered")}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), doneBeforeGps + 1, 10000);
+    QCOMPARE(started.size(), beforeGps + 2);
+    QCOMPARE(started.at(beforeGps).at(0).toString(), QStringLiteral("a.ogg"));
+    QCOMPARE(started.at(beforeGps + 1).at(0).toString(), QStringLiteral("b.ogg"));
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function location_lost(){return 'missing.ogg';}"},
+        {"a.ogg", audio}})));
+    spoken.clear();
+    const auto gpsFallback = QStringLiteral("GPS signal lost.");
+    voice.dispatchCommandsOrSpeak(QStringLiteral("recorded:en_0.voice.zip"), false, false,
+                                  UnitFormatter::KilometersMeters, {cmd("location_lost")}, gpsFallback, speak);
+    QCOMPARE(spoken, QStringList{gpsFallback});
+    QCOMPARE(started.size(), beforeGps + 2);
+    spoken.clear();
+    const auto recoveredFallback = QStringLiteral("GPS signal recovered.");
+    voice.dispatchCommandsOrSpeak(QStringLiteral("recorded:en_0.voice.zip"), false, false,
+                                  UnitFormatter::KilometersMeters, {cmd("location_recovered")}, recoveredFallback, speak);
+    QCOMPARE(spoken, QStringList{recoveredFallback});
+    QCOMPARE(started.size(), beforeGps + 2);
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(){return 'a'.repeat(4096);}"},
         {"a.ogg", audio}})));
     QVERIFY(!call({cmd("turn")}));
