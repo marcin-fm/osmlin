@@ -262,6 +262,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Reconstruct timestamps along continuous approximated geometry from the recorded start time.
     - [ ] Reconstruct timestamps across discontinuities in approximated geometry.
     - [x] Withhold selected-point routing scopes for an imported track that still needs approximation, including tracks without timestamps.
+    - [x] Offer before/after routing scopes only when the selected point has a connected leg on that side.
+  - [x] Keep Add Before and Add After active for multiple points until the user finishes or dismisses the mode.
 
 ## Favorites, markers, tracks and profiles
 
