@@ -69,6 +69,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Play supported recorded approach and arrival prompts for nearby POIs, with text fallback.
     - [x] Use Android's direct position-to-place distance plus lateral deviation in recorded approach prompts.
     - [x] Apply reduced arrival-distance factors to turn-now prompts at or above the profile's default speed.
+    - [x] Choose Early, Normal, Late, or Very Late arrival announcements independently by routing profile and keep the selection after restart.
+    - [ ] Evaluate Linux equivalents for choosing a navigation audio stream and interrupting other media during prompts.
     - [x] Trigger the high-speed aircraft long-prepare timing window before the ordinary prepare prompt.
     - [x] Suppress periodic continue prompts when the next maneuver distance is invalid or nonpositive.
     - [x] Include enabled exit references in periodic continue prompts, with fallback for unsupported recorded exits.
