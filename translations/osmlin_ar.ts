@@ -150,4 +150,28 @@
 <context><name>Tracks</name>
 <message><source>Could not import the KML or KMZ file.</source><translation>تعذّر استيراد ملف KML أو KMZ.</translation></message>
 </context>
+<context><name>ProfilesPage</name>
+<message><source>Length</source><translation>الطول</translation></message>
+<message><source>Altitude</source><translation>الارتفاع</translation></message>
+<message><source>Speed</source><translation>السرعة</translation></message>
+<message><source>Kilometers and meters</source><translation>كم ، م</translation></message>
+<message><source>Miles and feet</source><translation>ميل ، قدم</translation></message>
+<message><source>Miles and meters</source><translation>ميل ، م</translation></message>
+<message><source>Miles and yards</source><translation>ميل ، ياردة</translation></message>
+<message><source>Nautical miles and feet</source><translation>ميل بحري/قدم</translation></message>
+<message><source>Nautical miles and meters</source><translation>ميل بحري/متر</translation></message>
+<message><source>Kilometers per hour</source><translation>كم/س</translation></message>
+<message><source>Miles per hour</source><translation>ميل/ساعة</translation></message>
+<message><source>Meters per second</source><translation>م/ث</translation></message>
+<message><source>Minutes per kilometer</source><translation>دقيقة/كم</translation></message>
+<message><source>Minutes per mile</source><translation>دقيقة/ميل</translation></message>
+<message><source>Knots</source><translation>عقدة</translation></message>
+<message><source>Meters</source><translation>أمتار</translation></message>
+<message><source>Feet</source><translation>قدم</translation></message>
+<message><source>Units of length:</source><translation>وحدات الطول:</translation></message>
+<message><source>Units of altitude:</source><translation>وحدات الارتفاع:</translation></message>
+<message><source>Speed units:</source><translation>وحدات السرعة:</translation></message>
+<message><source>Cancel</source><translation>إلغاء</translation></message>
+<message><source>Apply</source><translation>تطبيق</translation></message>
+</context>
 </TS>

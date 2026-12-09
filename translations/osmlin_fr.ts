@@ -150,4 +150,28 @@
 <context><name>Tracks</name>
 <message><source>Could not import the KML or KMZ file.</source><translation>Impossible d’importer le fichier KML ou KMZ.</translation></message>
 </context>
+<context><name>ProfilesPage</name>
+<message><source>Length</source><translation>Longueur</translation></message>
+<message><source>Altitude</source><translation>Altitude</translation></message>
+<message><source>Speed</source><translation>Vitesse</translation></message>
+<message><source>Kilometers and meters</source><translation>Kilomètres/mètres</translation></message>
+<message><source>Miles and feet</source><translation>Milles/pieds</translation></message>
+<message><source>Miles and meters</source><translation>Milles/mètres</translation></message>
+<message><source>Miles and yards</source><translation>Milles/yards</translation></message>
+<message><source>Nautical miles and feet</source><translation>Milles nautiques/pieds</translation></message>
+<message><source>Nautical miles and meters</source><translation>Milles nautiques/mètres</translation></message>
+<message><source>Kilometers per hour</source><translation>Kilomètres par heure</translation></message>
+<message><source>Miles per hour</source><translation>Milles par heure</translation></message>
+<message><source>Meters per second</source><translation>Mètres par seconde</translation></message>
+<message><source>Minutes per kilometer</source><translation>Minutes par kilomètre</translation></message>
+<message><source>Minutes per mile</source><translation>Minutes par mile</translation></message>
+<message><source>Knots</source><translation>Nœuds</translation></message>
+<message><source>Meters</source><translation>Mètres</translation></message>
+<message><source>Feet</source><translation>Pieds</translation></message>
+<message><source>Units of length:</source><translation>Unités de longueur :</translation></message>
+<message><source>Units of altitude:</source><translation>Unités d’altitude :</translation></message>
+<message><source>Speed units:</source><translation>Unité de vitesse :</translation></message>
+<message><source>Cancel</source><translation>Annuler</translation></message>
+<message><source>Apply</source><translation>Appliquer</translation></message>
+</context>
 </TS>

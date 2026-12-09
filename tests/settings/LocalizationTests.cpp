@@ -122,8 +122,27 @@ int main(int argc, char **argv)
         ? openNow == QStringLiteral("مفتوح الآن") && openAlways == QStringLiteral("مفتوح 7/24") : false;
     const bool trackFilterTranslated = !trackFilters.startsWith(QStringLiteral("Track files"))
         && trackFilters.endsWith(QStringLiteral("(*.gpx *.GPX *.kml *.KML *.kmz *.KMZ)"));
+    const bool profileUnitMessages = [&translator, locale] {
+        for (const auto *message : {"Length", "Altitude", "Speed", "Units of length:",
+                 "Units of altitude:", "Speed units:", "Kilometers and meters", "Miles and feet",
+                 "Miles and meters", "Miles and yards", "Nautical miles and meters",
+                 "Nautical miles and feet", "Kilometers per hour", "Miles per hour",
+                 "Meters per second", "Minutes per mile", "Minutes per kilometer", "Knots",
+                 "Meters", "Feet", "Cancel", "Apply"}) {
+            if (translator.translate("ProfilesPage", message).isEmpty()) {
+                std::fprintf(stderr, "Missing ProfilesPage translation: %s\n", message);
+                return false;
+            }
+        }
+        const auto mixedUnit = QCoreApplication::translate("ProfilesPage", "Miles and meters");
+        const auto language = locale.language();
+        return (language == QLocale::French && mixedUnit == QStringLiteral("Milles/mètres"))
+            || (language == QLocale::German && mixedUnit == QStringLiteral("Meilen/Meter"))
+            || (language == QLocale::Arabic && mixedUnit == QStringLiteral("ميل ، م"));
+    }();
     const bool ok = categoryFallback && categoryTranslated && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
-        && batchMessages && mainMessages && shareMessages && imageryMessages && routePanelMessages && trackFilterTranslated && pluginTokens
+        && batchMessages && mainMessages && shareMessages && imageryMessages && routePanelMessages
+        && trackFilterTranslated && pluginTokens && profileUnitMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),
                 QGuiApplication::layoutDirection() == Qt::RightToLeft ? "RTL" : "LTR");

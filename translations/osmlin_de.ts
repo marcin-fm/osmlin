@@ -150,4 +150,28 @@
 <context><name>Tracks</name>
 <message><source>Could not import the KML or KMZ file.</source><translation>Die KML- oder KMZ-Datei konnte nicht importiert werden.</translation></message>
 </context>
+<context><name>ProfilesPage</name>
+<message><source>Length</source><translation>Länge</translation></message>
+<message><source>Altitude</source><translation>Höhe</translation></message>
+<message><source>Speed</source><translation>Geschwindigkeit</translation></message>
+<message><source>Kilometers and meters</source><translation>Kilometer/Meter</translation></message>
+<message><source>Miles and feet</source><translation>Meilen/Fuß</translation></message>
+<message><source>Miles and meters</source><translation>Meilen/Meter</translation></message>
+<message><source>Miles and yards</source><translation>Meilen/Yards</translation></message>
+<message><source>Nautical miles and feet</source><translation>Seemeilen/Fuß</translation></message>
+<message><source>Nautical miles and meters</source><translation>Seemeilen/Meter</translation></message>
+<message><source>Kilometers per hour</source><translation>Kilometer pro Stunde</translation></message>
+<message><source>Miles per hour</source><translation>Meilen pro Stunde</translation></message>
+<message><source>Meters per second</source><translation>Meter pro Sekunde</translation></message>
+<message><source>Minutes per kilometer</source><translation>Minuten pro Kilometer</translation></message>
+<message><source>Minutes per mile</source><translation>Minuten pro Meile</translation></message>
+<message><source>Knots</source><translation>Knoten</translation></message>
+<message><source>Meters</source><translation>Meter</translation></message>
+<message><source>Feet</source><translation>Fuß</translation></message>
+<message><source>Units of length:</source><translation>Längeneinheiten:</translation></message>
+<message><source>Units of altitude:</source><translation>Höheneinheiten:</translation></message>
+<message><source>Speed units:</source><translation>Geschwindigkeitseinheit:</translation></message>
+<message><source>Cancel</source><translation>Abbrechen</translation></message>
+<message><source>Apply</source><translation>Anwenden</translation></message>
+</context>
 </TS>
