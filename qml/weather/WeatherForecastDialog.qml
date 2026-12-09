@@ -448,6 +448,7 @@ Kirigami.Dialog {
         }
 
         QQC.ComboBox {
+            id: contourPicker
             objectName: "weatherContourBand"
             Accessible.name: qsTr("Weather contour lines")
             Layout.fillWidth: true
@@ -460,28 +461,103 @@ Kirigami.Dialog {
                 const ecmwf = dialog.forecast.ecmwfSelected
                 const title = dialog.forecast.title
                 return [
-                    { label: qsTr("Off"), band: WeatherForecast.Off },
-                    { label: qsTr("Clouds"), band: WeatherForecast.Clouds },
-                    { label: qsTr("Temperature"), band: WeatherForecast.Temperature },
-                    { label: qsTr("Pressure"), band: WeatherForecast.Pressure },
-                    { label: qsTr("Wind speed"), band: WeatherForecast.Wind },
-                    { label: qsTr("Precipitation"), band: WeatherForecast.Precipitation }
+                    { label: qsTr("None"), band: WeatherForecast.Off, icon: "" },
+                    { label: qsTr("Temperature"), band: WeatherForecast.Temperature, icon: "contour-temperature.svg" },
+                    { label: qsTr("Precipitation"), band: WeatherForecast.Precipitation, icon: "contour-precipitation.svg" },
+                    { label: qsTr("Wind"), band: WeatherForecast.Wind, icon: "contour-wind.svg" },
+                    { label: qsTr("Cloud"), band: WeatherForecast.Clouds, icon: "contour-clouds.svg" },
+                    { label: qsTr("Air pressure"), band: WeatherForecast.Pressure, icon: "contour-pressure.svg" }
                 ].filter(item => dialog.forecast.supportsContourBand(item.band))
             }
             currentValue: dialog.forecast?.contourBand ?? WeatherForecast.Off
             onActivated: dialog.forecast.contourBand = currentValue
+
+            delegate: QQC.RadioDelegate {
+                id: contourRow
+                required property int index
+                required property var modelData
+                objectName: "weatherContourOption-" + modelData.band
+                width: contourPicker.popup.availableWidth
+                implicitHeight: Math.max(Kirigami.Units.gridUnit * 2.5,
+                                         implicitContentHeight + topPadding + bottomPadding)
+                spacing: Kirigami.Units.largeSpacing
+                text: modelData.label
+                checked: contourPicker.currentIndex === index
+                highlighted: contourPicker.highlightedIndex === index
+                Rectangle {
+                    parent: contourRow.indicator
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: "transparent"
+                    border.color: contourRow.highlighted ? contourRow.palette.highlightedText
+                                                        : contourRow.palette.buttonText
+                    visible: !contourRow.checked
+                    Accessible.ignored: true
+                }
+                contentItem: RowLayout {
+                    spacing: contourRow.spacing
+                    LayoutMirroring.enabled: contourRow.mirrored
+                    Kirigami.Icon {
+                        Layout.preferredWidth: Kirigami.Units.gridUnit
+                        Layout.preferredHeight: Layout.preferredWidth
+                        source: contourRow.modelData.icon.length > 0
+                            ? Qt.resolvedUrl(contourRow.modelData.icon) : "edit-clear"
+                        isMask: true
+                        color: contourRow.highlighted ? contourRow.palette.highlightedText
+                                                      : contourRow.palette.buttonText
+                        Accessible.ignored: true
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: contourRow.text
+                        elide: Text.ElideRight
+                        color: contourRow.highlighted ? contourRow.palette.highlightedText
+                                                      : contourRow.palette.buttonText
+                    }
+                }
+            }
         }
 
-        QQC.Slider {
-            objectName: "weatherContourOpacity"
+        ColumnLayout {
             Layout.fillWidth: true
             visible: !!dialog.forecast?.title && dialog.forecast.contourBand !== WeatherForecast.Off
-            Accessible.name: qsTr("Weather contour opacity")
-            from: 0
-            to: 1
-            stepSize: 0.01
-            value: dialog.forecast?.contourOpacity ?? 0
-            onMoved: dialog.forecast.contourOpacity = value
+            spacing: Kirigami.Units.smallSpacing
+
+            RowLayout {
+                Layout.fillWidth: true
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Transparency")
+                }
+                QQC.Label {
+                    text: qsTr("%1%").arg(transparency.value)
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.75)
+                }
+            }
+            QQC.Slider {
+                id: transparency
+                objectName: "weatherContourTransparency"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Contour transparency")
+                from: 0
+                to: 100
+                stepSize: 1
+                snapMode: QQC.Slider.SnapAlways
+                value: Math.round(100 * (1 - (dialog.forecast?.contourOpacity ?? 0.5)))
+                onMoved: dialog.forecast.contourOpacity = 1 - value / 100
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("0")
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.75)
+                }
+                QQC.Label {
+                    text: qsTr("100")
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.75)
+                }
+            }
         }
     }
 }

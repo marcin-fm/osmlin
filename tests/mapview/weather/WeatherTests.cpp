@@ -1406,6 +1406,7 @@ void MapViewTest::showsOfflineWeatherWithTouch()
     const auto tap = [&](const char *name) {
         auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
         QVERIFY2(item && item->isVisible(), name);
+        revealControl(item);
         const auto point = sceneCenter(item);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
@@ -1437,17 +1438,27 @@ void MapViewTest::showsOfflineWeatherWithTouch()
     tap("weatherContourBand");
     auto *contours = sceneItem(window->contentItem(), QStringLiteral("weatherContourBand"));
     QVERIFY(contours);
-    QTRY_VERIFY(contours->property("popup").value<QObject *>()->property("visible").toBool());
-    QTest::keyClick(window, Qt::Key_Home);
-    QTest::keyClick(window, Qt::Key_Down);
-    QTest::keyClick(window, Qt::Key_Down);
-    QTest::keyClick(window, Qt::Key_Return);
+    auto *contourPopup = contours->property("popup").value<QObject *>();
+    QVERIFY(contourPopup);
+    QTRY_VERIFY(contourPopup->property("visible").toBool());
+    auto *off = sceneItem(window->contentItem(), QStringLiteral("weatherContourOption-0"));
+    QVERIFY(off && off->property("checked").toBool());
+    saveScreenshot(window, QStringLiteral("phone-weather-contour-menu.png"));
+    tap("weatherContourOption-2");
     QTRY_COMPARE(weather.contourBand(), WeatherForecast::Temperature);
+    QTRY_VERIFY(!contourPopup->property("visible").toBool());
     QCOMPARE(weather.layer().band, WeatherForecast::Off);
     QCOMPARE(weather.layer().contourUnit, QStringLiteral("°F"));
     QVERIFY(weather.layer().resources);
-    auto *opacity = sceneItem(window->contentItem(), QStringLiteral("weatherContourOpacity"));
-    QVERIFY(opacity && opacity->isVisible());
+    auto *transparency = sceneItem(window->contentItem(), QStringLiteral("weatherContourTransparency"));
+    QVERIFY(transparency && transparency->isVisible());
+    QCOMPARE(transparency->property("value").toInt(), 50);
+    revealControl(transparency);
+    transparency->forceActiveFocus();
+    QTRY_VERIFY(transparency->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Right);
+    QTRY_COMPARE(transparency->property("value").toInt(), 51);
+    QVERIFY(qAbs(weather.contourOpacity() - 0.49f) < 0.001f);
     saveScreenshot(window, QStringLiteral("phone-weather-contour-controls.png"));
     closeDialog();
     QTRY_VERIFY_WITH_TIMEOUT(!weather.layer().resources->getBandSettings()

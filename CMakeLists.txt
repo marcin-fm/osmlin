@@ -269,6 +269,8 @@ set(osmlin_qml_files
     qml/widgets/WidgetsPage.qml
 )
 set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg
+    qml/weather/contour-temperature.svg qml/weather/contour-precipitation.svg qml/weather/contour-wind.svg
+    qml/weather/contour-clouds.svg qml/weather/contour-pressure.svg
     qml/map/drawer-close-light.svg qml/map/drawer-close-dark.svg
     qml/map/drawer-chevron.svg qml/map/drawer-open-maps.svg qml/map/drawer-edit.svg
     qml/map/drawer-profiles.svg qml/map/drawer-language.svg
