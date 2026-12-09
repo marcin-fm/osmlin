@@ -660,12 +660,14 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Release inhibition when navigation stops.
     - [x] Release inhibition on exit and continue when inhibition is refused.
     - [ ] Verify the actual compositor inhibition lifecycle on a Phosh device.
-  - [ ] Ship remaining translations and support pluralization, RTL layouts and scalable text.
+  - [ ] Complete interface localization and large-text support — [translation catalogs](translations/README.md).
     - [x] Localize offline-map batch results and deletion confirmation with plural forms.
     - [x] Localize primary map and common menu actions in French, German and Arabic.
     - [x] Localize place-sharing actions in French, German and Arabic.
     - [x] Localize street imagery filters and calendar controls in French, German and Arabic.
     - [x] Keep the map menu visible and operable in the Arabic portrait layout.
+    - [ ] Translate remaining messages in the partial French, German and Arabic catalogs.
+    - [ ] Verify and fix RTL layouts and clipping with enlarged system text in primary phone flows.
   - [ ] Provide installable desktop and Phosh packages with required native libraries, resources and Qt/Kirigami dependencies.
     - [x] Build an x86-64 Fedora RPM with native libraries, runtime dependencies, and desktop and MIME integration.
     - [x] Build AMD64 and ARM64 Flatpaks and publish both to the signed development update repository.
