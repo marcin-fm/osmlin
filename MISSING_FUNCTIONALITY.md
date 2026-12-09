@@ -105,6 +105,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Open an individual leg on the map and return to the same itinerary.
   - [ ] Fill remaining GPX-following options — Android [FollowTrackFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/FollowTrackFragment.java); osmlin [RoutePanel](qml/routing/RoutePanel.qml).
     - [ ] Open the editor or snap-to-road workflow directly for the track selected in Follow track.
+    - [ ] Import a GPX file from Follow track and select it for navigation after a successful import.
     - [x] Preserve paused navigation and its saved session when GPX route options are changed.
     - [x] Map intermediate stops to the first nearby pass on a looping GPX route, preserving stop order.
     - [x] Honor an explicitly replaced GPX start without constraining it to previous navigation progress.
