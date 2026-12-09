@@ -40,7 +40,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 ## Navigation
 
-- [x] **Complete route editing** — Android [route preparation](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/); osmlin [RoutePlanner](src/routing/RoutePlanner.cpp), [route controls](qml/Main.qml).
+- [ ] **Complete route editing** — Android [route preparation](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/); osmlin [RoutePlanner](src/routing/RoutePlanner.cpp), [route controls](qml/Main.qml).
   - [x] Stage waypoint changes separately from the active route.
     - [x] Apply reordered, added and removed stops together.
     - [x] Cancel edits without changing the existing destination or route.
@@ -48,6 +48,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Finish stop optimization edge cases.
     - [x] Use the first intermediate as the origin if there is neither an explicit start nor a location fix.
     - [x] Defer recalculation until a start is available; keep the final destination fixed.
+  - [ ] Offer a separate action to swap the start and destination without reversing the order of intermediate stops.
   - [x] Complete Android route-provider choices and alternatives beyond the existing offline routing implementation — [Android online routing](../OsmAnd/OsmAnd/src/net/osmand/plus/onlinerouting/), [RouteProvider](src/routing/RouteProvider.cpp).
     - [x] Configure and persist OSRM, GraphHopper, OpenRouteService, and GPX routing providers; select OSRM alternatives and fall back to offline routing.
     - [x] Verify online GPX road approximation against an offline map.
