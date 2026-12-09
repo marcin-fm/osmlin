@@ -40,7 +40,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 ## Navigation
 
-- [ ] **Complete route editing** — Android [route preparation](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/); osmlin [RoutePlanner](src/routing/RoutePlanner.cpp), [route controls](qml/Main.qml).
+- [x] **Complete route editing** — Android [route preparation](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/); osmlin [RoutePlanner](src/routing/RoutePlanner.cpp), [route controls](qml/Main.qml).
   - [x] Stage waypoint changes separately from the active route.
     - [x] Apply reordered, added and removed stops together.
     - [x] Cancel edits without changing the existing destination or route.
@@ -262,7 +262,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 ## Favorites, markers, tracks and profiles
 
-- [ ] **Complete linked favorites and markers** — Android [favorites](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/favorites/), [map markers](../OsmAnd/OsmAnd/src/net/osmand/plus/mapmarkers/); osmlin [Favorites](src/places/Favorites.cpp), [MapMarkers](src/places/MapMarkers.cpp).
+- [x] **Complete linked favorites and markers** — Android [favorites](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/favorites/), [map markers](../OsmAnd/OsmAnd/src/net/osmand/plus/mapmarkers/); osmlin [Favorites](src/places/Favorites.cpp), [MapMarkers](src/places/MapMarkers.cpp).
   - [x] Keep linked markers synchronized when favorites or groups are moved, renamed or deleted.
     - [x] Preserve the enabled-group link after a successful rename followed by a failed marker-store write and restart.
     - [x] Distinguish renaming a group from moving its last favorite to a different group.
@@ -375,7 +375,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete resource cleanup and settings retention on package update, disable and removal.
     - [x] Reject a package update with a malformed bundled online map source list while retaining the installed package.
     - [x] Reject a package update when a present bundled map source list exceeds extraction limits, while allowing absent optional lists.
-- [ ] **Complete weather and terrain** — Android [weather](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/weather/); osmlin [WeatherForecast](src/weather/WeatherForecast.cpp), [WeatherForecastDialog](qml/weather/WeatherForecastDialog.qml).
+- [x] **Complete regional weather downloads and updates** — Android [weather](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/weather/); osmlin [WeatherForecast](src/weather/WeatherForecast.cpp), [WeatherForecastDialog](qml/weather/WeatherForecastDialog.qml). Terrain appearance is tracked under [map configuration](#map-resources-and-widgets).
   - [x] Download the named region and its outlying subregions rather than only a map-center area.
   - [x] Add scheduled refresh and Wi-Fi-only options for regional forecasts.
     - [x] Choose manual, twice-daily, daily, or weekly updates for each downloaded region.
