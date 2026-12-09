@@ -52,6 +52,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Clear all intermediate stops in one action while keeping the start and destination.
   - [ ] Complete Android online routing configuration and alternatives — [Android online routing](../OsmAnd/OsmAnd/src/net/osmand/plus/onlinerouting/), [RouteProvider](src/routing/RouteProvider.cpp).
     - [x] Configure and persist OSRM, GraphHopper, OpenRouteService, and GPX routing providers; select OSRM alternatives and fall back to offline routing.
+    - [x] Save multiple named configurations for one routing provider and select them per profile.
     - [x] Verify online GPX road approximation against an offline map.
     - [ ] Test an online provider configuration with an example route and report the result from its settings.
     - [ ] Select a derived routing profile for online GPX road approximation.
