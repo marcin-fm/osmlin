@@ -118,7 +118,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Add Android-style recent POI filters alongside saved filters, including ordering and removal.
     - [x] Clear place history and recent filters together without losing either if a save fails.
   - [ ] Fill remaining search result details and actions.
-    - [ ] Share selected Quick Search history entries as GPX waypoints, preserving their names and available types.
+    - [ ] Share selected Quick Search history entries as GPX waypoints, preserving their names and available types — Android [selection action](../OsmAnd/OsmAnd/src/net/osmand/plus/search/dialogs/QuickSearchDialogFragment.java) and [GPX export](../OsmAnd/OsmAnd/src/net/osmand/plus/search/ShareHistoryAsyncTask.java); osmlin [SearchPage](qml/search/SearchPage.qml).
     - [x] Open a searched favorite as saved, retaining its address for sharing.
     - [x] Search saved favorites by name and select them from the results.
     - [x] Show alternate names and related offline articles where supplied by the data.
@@ -196,7 +196,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Cancel an in-progress update without changing the installed map.
     - [x] Reject a batch when aggregate archive and installation space is insufficient.
     - [x] Confirm manual map downloads on metered or cellular connections.
-  - [x] Complete remaining live update scheduling and network-policy behavior — [LiveUpdateSchedule](src/offline-maps/LiveUpdateSchedule.cpp).
+  - [x] Complete remaining live update scheduling and network-policy behavior — Android [LiveUpdatesHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/liveupdates/LiveUpdatesHelper.java); osmlin [LiveUpdateSchedule](src/offline-maps/LiveUpdateSchedule.cpp), [LiveUpdatesDialog](qml/offline-maps/LiveUpdatesDialog.qml), and [background timer](osmlin-live-updates.timer).
     - [x] Retry each region when scheduled Wi-Fi-only updates are blocked, and allow manual checks.
     - [x] Stop a scheduled download if Wi-Fi is lost after retrieving the update index.
     - [x] Run due checks without starting a window, using the same installed maps, preferences and retry state.
