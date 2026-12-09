@@ -282,10 +282,12 @@ bool TrackRecorder::updateWaypoint(qint64 id, const QString &name, const QString
         setError(tr("Enter a color such as #e6a530."));
         return false;
     }
+    const auto time = QDateTime::currentDateTimeUtc();
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
-        "UPDATE waypoints SET name = ?, category = ?, description = ?, color = ?, icon = ?, background = ?, address = ?"
+        "UPDATE waypoints SET time = ?, name = ?, category = ?, description = ?, color = ?, icon = ?, background = ?, address = ?"
         " WHERE id = ?"));
+    query.addBindValue(time.toMSecsSinceEpoch());
     query.addBindValue(name);
     query.addBindValue(category);
     query.addBindValue(description);
@@ -298,6 +300,7 @@ bool TrackRecorder::updateWaypoint(qint64 id, const QString &name, const QString
         setError(tr("Could not update the recording waypoint."));
         return false;
     }
+    point->time = time;
     point->name = name;
     point->category = category;
     point->description = description;

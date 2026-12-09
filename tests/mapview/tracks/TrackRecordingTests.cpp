@@ -1063,6 +1063,8 @@ void MapViewTest::recoversRecordingWaypoints()
     }
     qint64 keep = 0;
     qint64 remove = 0;
+    const auto oldTime = QDateTime::currentDateTimeUtc().addDays(-3).toMSecsSinceEpoch();
+    QDateTime updatedTime;
     {
         TrackRecorder recorder(tracks, location, database, &settings);
         QVERIFY(recorder.shown());
@@ -1087,6 +1089,18 @@ void MapViewTest::recoversRecordingWaypoints()
         QVERIFY(keep > 0 && remove > keep);
     }
     {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("waypoint-old-time"));
+        db.setDatabaseName(database);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        query.prepare(QStringLiteral("UPDATE waypoints SET time = ? WHERE id = ?"));
+        query.addBindValue(oldTime);
+        query.addBindValue(keep);
+        QVERIFY(query.exec());
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("waypoint-old-time"));
+    {
         TrackRecorder recorder(tracks, location, database, &settings);
         QVERIFY(!recorder.shown());
         recorder.setShown(true);
@@ -1097,9 +1111,43 @@ void MapViewTest::recoversRecordingWaypoints()
                  QStringLiteral("#d00d0d"));
         QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("address")).toString(),
                  QStringLiteral("Forest road"));
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("waypoint-fail-update"));
+            db.setDatabaseName(database);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_waypoint_update BEFORE UPDATE ON waypoints "
+                                              "BEGIN SELECT RAISE(FAIL, 'blocked'); END")));
+            QVERIFY(!recorder.updateWaypoint(keep, QStringLiteral("Rejected"), {}, {}, {}));
+            QCOMPARE(recorder.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
+                     QStringLiteral("River"));
+            QVERIFY(!recorder.error().isEmpty());
+            QVERIFY(query.exec(QStringLiteral("SELECT time, name FROM waypoints WHERE id = %1").arg(keep)));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toLongLong(), oldTime);
+            QCOMPARE(query.value(1).toString(), QStringLiteral("River"));
+            query.finish();
+            QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_waypoint_update")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("waypoint-fail-update"));
+        const auto beforeUpdate = QDateTime::currentDateTimeUtc();
         QVERIFY(recorder.updateWaypoint(keep, QStringLiteral("Crossing"), QStringLiteral("Hike"),
                                         QStringLiteral("Downstream"),
                                         {{QStringLiteral("background"), QStringLiteral("square")}}));
+        const auto afterUpdate = QDateTime::currentDateTimeUtc();
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("waypoint-check-time"));
+            db.setDatabaseName(database);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("SELECT time FROM waypoints WHERE id = %1").arg(keep)));
+            QVERIFY(query.next());
+            updatedTime = QDateTime::fromMSecsSinceEpoch(query.value(0).toLongLong(), Qt::UTC);
+            QVERIFY(updatedTime >= beforeUpdate && updatedTime <= afterUpdate);
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("waypoint-check-time"));
         QVERIFY(recorder.removeWaypoint(remove));
         QVERIFY(!recorder.removeWaypoint(remove));
     }
@@ -1125,7 +1173,15 @@ void MapViewTest::recoversRecordingWaypoints()
     QCOMPARE(point.value(QStringLiteral("location")).toPointF(), coordinate);
     QFile exported(directory.filePath(QStringLiteral("tracks/") + tracks.fileName(0)));
     QVERIFY(exported.open(QIODevice::ReadOnly));
-    QVERIFY(exported.readAll().contains("Forest road"));
+    QVERIFY(tracks.fileName(0).endsWith(u'_' + updatedTime.toLocalTime().date().toString(Qt::ISODate)
+                                      + QStringLiteral(".gpx")));
+    const auto saved = OsmAnd::GpxDocument::loadFrom(exported);
+    QVERIFY(saved);
+    QCOMPARE(saved->points.size(), 1);
+    // The GPX writer may omit fractional seconds.
+    QCOMPARE(saved->points.constFirst()->timestamp.toSecsSinceEpoch(), updatedTime.toSecsSinceEpoch());
+    QCOMPARE(saved->points.constFirst()->getValues().value(QStringLiteral("address")).toString(),
+             QStringLiteral("Forest road"));
     TrackRecorder recorder(tracks, location, database);
     QCOMPARE(recorder.state(), TrackRecorder::Idle);
     QVERIFY(recorder.waypoints().isEmpty());
