@@ -439,6 +439,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Extend supported ANT+ devices beyond existing heart-rate support where Linux hardware access permits.
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
     - [x] Decode known cycling speed and cadence fields when packets include reserved flags or trailing extension bytes; reject truncated known fields.
+    - [ ] Expose the remaining vehicle metrics as individual map widgets, including fuel range and consumption — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt), [remaining fuel](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/OBDRemainingFuelWidget.kt) and [fuel consumption](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/OBDFuelConsumptionWidget.kt); osmlin [widget definitions](src/settings/ApplicationProfiles.cpp) and [OBD readings](src/sensors/Obd2Session.cpp).
+    - [ ] Let each profile select which vehicle metrics to record and write available readings to OsmAnd GPX point extensions — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt); osmlin [TrackRecorder](src/tracks/TrackRecorder.cpp).
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
   - [ ] Add missing nautical and ski map controls and associated data options.
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
