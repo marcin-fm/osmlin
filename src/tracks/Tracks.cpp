@@ -3463,11 +3463,58 @@ void Tracks::removeEntry(int row)
     emit trackRemoved(fileName);
 }
 
-bool Tracks::saveRecording(const OsmAnd::GpxDocument &document, const QString &fileName)
+bool Tracks::saveRecording(const OsmAnd::GpxDocument &document, const QString &fileName,
+                           const QList<QPair<QString, QString>> &rawLinks)
 {
     const auto path = QDir(m_directory).filePath(fileName);
-    if (!writeGpx(document, path))
-        return false;
+    if (rawLinks.isEmpty()) {
+        if (!writeGpx(document, path))
+            return false;
+    } else {
+        QByteArray xml;
+        QBuffer buffer(&xml);
+        if (!buffer.open(QIODevice::WriteOnly)
+            || !document.saveTo(buffer, path, QStringLiteral("osmlin"))) {
+            setError(tr("Could not save the GPX track."));
+            return false;
+        }
+        buffer.close();
+        for (const auto &[marker, raw] : rawLinks) {
+            QString escaped;
+            QXmlStreamWriter writer(&escaped);
+            writer.writeStartElement(QStringLiteral("x"));
+            writer.writeAttribute(QStringLiteral("href"), raw);
+            writer.writeEndElement();
+            const auto first = escaped.indexOf(u'"');
+            const auto last = escaped.lastIndexOf(u'"');
+            const auto key = QByteArray(" href=\"") + marker.toUtf8() + '"';
+            const auto offset = xml.indexOf(key);
+            if (writer.hasError() || first < 0 || last <= first || offset < 0
+                || xml.indexOf(key, offset + key.size()) >= 0) {
+                setError(tr("Could not save the GPX track."));
+                return false;
+            }
+            auto attribute = escaped.mid(first + 1, last - first - 1);
+            // XML parsers normalize literal attribute whitespace; character
+            // references are needed to retain the original waypoint name.
+            attribute.replace(u'\t', QStringLiteral("&#9;"));
+            attribute.replace(u'\n', QStringLiteral("&#10;"));
+            attribute.replace(u'\r', QStringLiteral("&#13;"));
+            xml.replace(offset, key.size(), QByteArray(" href=\"") + attribute.toUtf8() + '"');
+        }
+        QXmlStreamReader reader(xml);
+        while (!reader.atEnd())
+            reader.readNext();
+        if (reader.hasError() || !QDir().mkpath(m_directory)) {
+            setError(tr("Could not save the GPX track."));
+            return false;
+        }
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(xml) != xml.size() || !file.commit()) {
+            setError(tr("Could not save the GPX track."));
+            return false;
+        }
+    }
     const int existing = rowForFile(fileName);
     const bool joined = existing >= 0 && m_tracks.at(existing).joinSegments;
     auto track = load(path, nullptr, nullptr, nullptr, joined);

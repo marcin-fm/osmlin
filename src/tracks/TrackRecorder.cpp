@@ -850,6 +850,7 @@ bool TrackRecorder::saveDraft()
                      [](const RecordedWaypoint &a, const RecordedWaypoint &b) {
                          return a.time < b.time;
                      });
+    QMap<QDate, QList<QPair<QString, QString>>> rawLinks;
     for (const auto &saved : std::as_const(exportedWaypoints)) {
         auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
         point->position = {saved.location.y(), saved.location.x()};
@@ -857,6 +858,16 @@ bool TrackRecorder::saveDraft()
         point->name = saved.name;
         point->type = saved.category;
         point->description = saved.description;
+        // SavingTrackHelper.collectDBPoints treats three-character extensions
+        // as links for recorded media waypoints and JOSM interoperability.
+        if (saved.name.size() > 4 && saved.name.at(saved.name.size() - 4) == u'.') {
+            auto link = std::make_shared<OsmAnd::GpxDocument::Link>();
+            const auto marker = QStringLiteral("osmlin-recorded-link-")
+                + QUuid::createUuid().toString(QUuid::Id128);
+            link->url = QUrl(marker);
+            point->links.append(link);
+            rawLinks[saved.time.toLocalTime().date()].append({marker, saved.name});
+        }
         const auto addAppearance = [&point](const QString &name, const QString &value) {
             if (value.isEmpty())
                 return;
@@ -876,7 +887,7 @@ bool TrackRecorder::saveDraft()
         // The persisted per-draft UUID makes each dated path stable on retry.
         const QString fileName = m_fileStem + u'_' + it.key().toString(Qt::ISODate)
             + QStringLiteral(".gpx");
-        if (!m_tracks.saveRecording(*it.value(), fileName)) {
+        if (!m_tracks.saveRecording(*it.value(), fileName, rawLinks.value(it.key()))) {
             setError(m_tracks.error());
             return false;
         }

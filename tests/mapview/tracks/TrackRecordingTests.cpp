@@ -19,6 +19,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
+#include <QXmlStreamReader>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
@@ -1292,11 +1293,17 @@ void MapViewTest::recoversRecordingWaypoints()
             {QStringLiteral("icon"), QStringLiteral("special_star")},
             {QStringLiteral("address"), QStringLiteral("Forest road")}}));
         QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("Duplicate location"), {}, {}));
+        QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("photo.tmp"), {}, {}));
+        QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral(".jpg"), {}, {}));
+        QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("photo%zz.jpg"), {}, {}));
+        QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("a&\"<.jpg"), {}, {}));
+        QVERIFY(recorder.addWaypoint(coordinate, QStringLiteral("a\t\n\r.jpg"), {}, {}));
+        QVERIFY(recorder.addWaypoint(coordinate, QString::fromUtf8("żółć 📷.jpg"), {}, {}));
         QVERIFY(recorder.canSave());
         QCOMPARE(recorder.pointCount(), 0);
-        QCOMPARE(recorder.waypoints().size(), 2);
+        QCOMPARE(recorder.waypoints().size(), 8);
         keep = recorder.waypoints().first().toMap().value(QStringLiteral("id")).toLongLong();
-        remove = recorder.waypoints().last().toMap().value(QStringLiteral("id")).toLongLong();
+        remove = recorder.waypoints().at(1).toMap().value(QStringLiteral("id")).toLongLong();
         QVERIFY(keep > 0 && remove > keep);
     }
     {
@@ -1359,12 +1366,14 @@ void MapViewTest::recoversRecordingWaypoints()
             db.close();
         }
         QSqlDatabase::removeDatabase(QStringLiteral("waypoint-check-time"));
+        const auto photo = recorder.waypoints().at(2).toMap().value(QStringLiteral("id")).toLongLong();
+        QVERIFY(recorder.updateWaypoint(photo, QStringLiteral("photo.jpg"), {}, {}, {}));
         QVERIFY(recorder.removeWaypoint(remove));
         QVERIFY(!recorder.removeWaypoint(remove));
     }
     {
         TrackRecorder recorder(tracks, location, database);
-        QCOMPARE(recorder.waypoints().size(), 1);
+        QCOMPARE(recorder.waypoints().size(), 7);
         QCOMPARE(recorder.state(), TrackRecorder::Paused);
         QVERIFY2(recorder.finish(), qPrintable(recorder.error()));
         QCOMPARE(recorder.state(), TrackRecorder::Idle);
@@ -1373,8 +1382,12 @@ void MapViewTest::recoversRecordingWaypoints()
     }
     QCOMPARE(tracks.rowCount(), 1);
     const auto points = tracks.overview(0).value(QStringLiteral("waypoints")).toList();
-    QCOMPARE(points.size(), 1);
-    const auto point = points.first().toMap();
+    QCOMPARE(points.size(), 7);
+    const auto pointIt = std::find_if(points.cbegin(), points.cend(), [](const auto &value) {
+        return value.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("Crossing");
+    });
+    QVERIFY(pointIt != points.cend());
+    const auto point = pointIt->toMap();
     QCOMPARE(point.value(QStringLiteral("name")).toString(), QStringLiteral("Crossing"));
     QCOMPARE(point.value(QStringLiteral("category")).toString(), QStringLiteral("Hike"));
     QCOMPARE(point.value(QStringLiteral("description")).toString(), QStringLiteral("Downstream"));
@@ -1386,13 +1399,34 @@ void MapViewTest::recoversRecordingWaypoints()
     QVERIFY(exported.open(QIODevice::ReadOnly));
     QVERIFY(tracks.fileName(0).endsWith(u'_' + updatedTime.toLocalTime().date().toString(Qt::ISODate)
                                       + QStringLiteral(".gpx")));
+    const auto xml = exported.readAll();
+    QVERIFY(exported.seek(0));
     const auto saved = OsmAnd::GpxDocument::loadFrom(exported);
     QVERIFY(saved);
-    QCOMPARE(saved->points.size(), 1);
-    // The GPX writer may omit fractional seconds.
-    QCOMPARE(saved->points.constFirst()->timestamp.toSecsSinceEpoch(), updatedTime.toSecsSinceEpoch());
-    QCOMPARE(saved->points.constFirst()->getValues().value(QStringLiteral("address")).toString(),
-             QStringLiteral("Forest road"));
+    QCOMPARE(saved->points.size(), 7);
+    const auto crossing = std::find_if(saved->points.cbegin(), saved->points.cend(), [](const auto &p) { return p->name == QStringLiteral("Crossing"); });
+    QVERIFY(crossing != saved->points.cend());
+    QCOMPARE((*crossing)->timestamp.toSecsSinceEpoch(), updatedTime.toSecsSinceEpoch());
+    QCOMPARE((*crossing)->getValues().value(QStringLiteral("address")).toString(), QStringLiteral("Forest road"));
+    QVERIFY(xml.contains("Forest road"));
+    QVERIFY(xml.contains("<link href=\"photo.jpg\""));
+    // Android writes the original name as the XML attribute, not a parsed URL.
+    QVERIFY(xml.contains("<link href=\"photo%zz.jpg\""));
+    QVERIFY(xml.contains("<link href=\"a&amp;&quot;&lt;.jpg\""));
+    QXmlStreamReader xmlReader(xml);
+    QStringList hrefs;
+    while (!xmlReader.atEnd()) {
+        xmlReader.readNext();
+        if (xmlReader.isStartElement() && xmlReader.name() == u"link")
+            hrefs.append(xmlReader.attributes().value(u"href").toString());
+    }
+    QVERIFY2(!xmlReader.hasError(), qPrintable(xmlReader.errorString()));
+    QVERIFY(hrefs.contains(QStringLiteral("photo%zz.jpg")));
+    QVERIFY(hrefs.contains(QStringLiteral("a&\"<.jpg")));
+    QVERIFY(hrefs.contains(QStringLiteral("a\t\n\r.jpg")));
+    QVERIFY(hrefs.contains(QString::fromUtf8("żółć 📷.jpg")));
+    QVERIFY(!xml.contains("<link href=\".jpg\""));
+    QVERIFY(!xml.contains("<link href=\"Crossing\""));
     TrackRecorder recorder(tracks, location, database);
     QCOMPARE(recorder.state(), TrackRecorder::Idle);
     QVERIFY(recorder.waypoints().isEmpty());
@@ -1454,6 +1488,117 @@ void MapViewTest::recoversRecordingWaypoints()
     QCOMPARE(waypointsByDate.value(epochDate), QStringList{QStringLiteral("zero")});
     QCOMPARE(waypointsByDate.value(firstTime.date()),
              (QStringList{QStringLiteral("first-tie"), QStringLiteral("second-tie"), QStringLiteral("later")}));
+    {
+    QSettings retrySettings(directory.filePath(QStringLiteral("retry.ini")), QSettings::IniFormat);
+    TrackRecorder retry(tracks, location, directory.filePath(QStringLiteral("retry.sqlite")), &retrySettings);
+    retry.start();
+    const auto invalid = QStringLiteral("bad") + QChar(1) + QStringLiteral(".jpg");
+    QVERIFY(retry.addWaypoint(coordinate, invalid, {}, {}));
+    QVERIFY(!retry.finish());
+    QVERIFY(!retry.error().isEmpty());
+    QCOMPARE(retry.state(), TrackRecorder::Paused);
+    QVERIFY(retry.canSave());
+    QCOMPARE(retry.waypoints().size(), 1);
+    QCOMPARE(tracks.rowCount(), 1);
+    const auto id = retry.waypoints().first().toMap().value(QStringLiteral("id")).toLongLong();
+    QVERIFY(retry.updateWaypoint(id, QStringLiteral("fixed.jpg"), {}, {}, {}));
+    QVERIFY2(retry.finish(), qPrintable(retry.error()));
+    QCOMPARE(tracks.rowCount(), 2);
+
+    // A directory at the exact output path makes QSaveFile commit fail even
+    // when the process has elevated permissions. Retrying retains the draft.
+    const auto ioPath = directory.filePath(QStringLiteral("io-tracks"));
+    const auto ioDb = directory.filePath(QStringLiteral("io.sqlite"));
+    Tracks ioTracks(ioPath);
+    TrackRecorder io(ioTracks, location, ioDb);
+    io.start();
+    QVERIFY(io.addWaypoint(coordinate, QStringLiteral("io%zz.jpg"), {}, {}));
+    QString ioStem;
+    QDate ioDate;
+    {
+        auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("io-waypoint-inspection"));
+        inspection.setDatabaseName(ioDb);
+        QVERIFY(inspection.open());
+        QSqlQuery query(inspection);
+        QVERIFY(query.exec(QStringLiteral("SELECT stem, time FROM waypoints LIMIT 1")));
+        QVERIFY(query.next());
+        ioStem = query.value(0).toString();
+        ioDate = QDateTime::fromMSecsSinceEpoch(query.value(1).toLongLong()).toLocalTime().date();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("io-waypoint-inspection"));
+    const auto ioName = ioStem + u'_' + ioDate.toString(Qt::ISODate) + QStringLiteral(".gpx");
+    QVERIFY(QDir().mkpath(QDir(ioPath).filePath(ioName)));
+    QVERIFY(!io.finish());
+    QVERIFY(!io.error().isEmpty());
+    QVERIFY(io.canSave());
+    QCOMPARE(io.waypoints().size(), 1);
+    QCOMPARE(ioTracks.rowCount(), 0);
+    QVERIFY(QDir().rmdir(QDir(ioPath).filePath(ioName)));
+    QVERIFY2(io.finish(), qPrintable(io.error()));
+    QCOMPARE(ioTracks.rowCount(), 1);
+
+    // A later-date I/O failure must retain both raw links for a stable retry.
+    const auto datedPath = directory.filePath(QStringLiteral("dated-link-tracks"));
+    const auto datedDb = directory.filePath(QStringLiteral("dated-link.sqlite"));
+    Tracks datedTracks(datedPath);
+    {
+        TrackRecorder dated(datedTracks, location, datedDb);
+        dated.start();
+        QVERIFY(dated.addWaypoint(coordinate, QStringLiteral("first%zz.jpg"), {}, {}));
+        QVERIFY(dated.addWaypoint(coordinate, QStringLiteral("second&.jpg"), {}, {}));
+    }
+    const auto firstTime = QDateTime(QDate(2025, 1, 10), QTime(12, 0), Qt::LocalTime);
+    const auto secondTime = firstTime.addDays(1);
+    QString datedStem;
+    {
+        auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("dated-link-inspection"));
+        inspection.setDatabaseName(datedDb);
+        QVERIFY(inspection.open());
+        QSqlQuery query(inspection);
+        QVERIFY(query.exec(QStringLiteral("SELECT id, stem FROM waypoints ORDER BY id")));
+        QVERIFY(query.next());
+        const auto firstId = query.value(0).toLongLong();
+        datedStem = query.value(1).toString();
+        QVERIFY(query.next());
+        const auto secondId = query.value(0).toLongLong();
+        QSqlQuery update(inspection);
+        QVERIFY(update.prepare(QStringLiteral("UPDATE waypoints SET time = ? WHERE id = ?")));
+        update.addBindValue(firstTime.toMSecsSinceEpoch());
+        update.addBindValue(firstId);
+        QVERIFY(update.exec());
+        update.bindValue(0, secondTime.toMSecsSinceEpoch());
+        update.bindValue(1, secondId);
+        QVERIFY(update.exec());
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("dated-link-inspection"));
+    const auto firstName = datedStem + u'_' + firstTime.date().toString(Qt::ISODate) + QStringLiteral(".gpx");
+    const auto secondName = datedStem + u'_' + secondTime.date().toString(Qt::ISODate) + QStringLiteral(".gpx");
+    QVERIFY(QDir().mkpath(QDir(datedPath).filePath(secondName)));
+    {
+        TrackRecorder dated(datedTracks, location, datedDb);
+        QCOMPARE(dated.waypoints().size(), 2);
+        QVERIFY(!dated.finish());
+        QVERIFY(!dated.error().isEmpty());
+        QCOMPARE(dated.state(), TrackRecorder::Paused);
+        QCOMPARE(dated.waypoints().size(), 2);
+        QVERIFY(dated.canSave());
+    }
+    QFile firstFile(QDir(datedPath).filePath(firstName));
+    QVERIFY(firstFile.open(QIODevice::ReadOnly));
+    QVERIFY(firstFile.readAll().contains("<link href=\"first%zz.jpg\""));
+    firstFile.close();
+    QVERIFY(QDir().rmdir(QDir(datedPath).filePath(secondName)));
+    TrackRecorder dated(datedTracks, location, datedDb);
+    QCOMPARE(dated.state(), TrackRecorder::Paused);
+    QCOMPARE(dated.waypoints().size(), 2);
+    QVERIFY(dated.canSave());
+    QVERIFY2(dated.finish(), qPrintable(dated.error()));
+    QCOMPARE(datedTracks.rowCount(), 2);
+    QCOMPARE(QDir(datedPath).entryList({QStringLiteral("*.gpx")}, QDir::Files).size(), 2);
+    QFile secondFile(QDir(datedPath).filePath(secondName));
+    QVERIFY(secondFile.open(QIODevice::ReadOnly));
+    QVERIFY(secondFile.readAll().contains("<link href=\"second&amp;.jpg\""));
+    }
 }
 
 void MapViewTest::addsRecordingWaypointWithTouch()

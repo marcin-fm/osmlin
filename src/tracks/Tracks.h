@@ -115,7 +115,8 @@ public:
     Q_INVOKABLE bool updateWaypointGroup(const QString &fileName, const QString &group,
                                          const QVariantMap &changes);
     Q_INVOKABLE bool removeSegment(const QString &fileName, const QVariantMap &choice);
-    bool saveRecording(const OsmAnd::GpxDocument &document, const QString &fileName);
+    bool saveRecording(const OsmAnd::GpxDocument &document, const QString &fileName,
+                       const QList<QPair<QString, QString>> &rawLinks = {});
     bool saveRoute(const OsmAnd::GpxDocument &document, const QString &name, bool shown);
     int saveWaypoints(OsmAnd::GpxDocument &document, const QString &name);
     int saveGeneratedTrack(OsmAnd::GpxDocument &document, const QString &name);
