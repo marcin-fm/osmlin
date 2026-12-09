@@ -52,6 +52,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 ## Navigation
 
+- [ ] Complete Android navigation route-line appearance, including profile-owned settings and preview/Apply/Cancel.
+  - [x] Draw the default navigation route using the current map style's day/night route color.
 - [ ] **Complete route editing** — Android [route preparation](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/); osmlin [RoutePlanner](src/routing/RoutePlanner.cpp), [route controls](qml/Main.qml).
   - [x] Stage waypoint changes separately from the active route.
     - [x] Apply reordered, added and removed stops together.

@@ -821,7 +821,8 @@ public:
             if (std::exchange(m_stopOverlayPending, false))
                 updateStopOverlay();
             const auto routeZoom = qRound(m_renderer->getZoom());
-            if (std::exchange(m_routePending, false) || (routeZoom != m_routeZoom && !m_transitLegs.isEmpty()))
+            if (std::exchange(m_routePending, false)
+                || (routeZoom != m_routeZoom && (!m_route.isEmpty() || !m_transitLegs.isEmpty())))
                 updateRoute(routeZoom);
             if (std::exchange(m_favoritesPending, false))
                 updateFavorites();
@@ -1801,8 +1802,19 @@ private:
             return;
 
         m_routeLines = std::make_shared<OsmAnd::VectorLinesCollection>();
-        if (m_route.size() >= 2)
-            addLine(m_routeLines, m_route, 0xff2678e5, 0xff124686, 6, -100000);
+        if (m_route.size() >= 2) {
+            const auto definitions = OsmAnd::MapStyleBuiltinValueDefinitions::get();
+            OsmAnd::MapStyleEvaluator evaluator(m_style, 1);
+            evaluator.setBooleanValue(definitions->id_INPUT_NIGHT_MODE, m_night);
+            evaluator.setIntegerValue(definitions->id_INPUT_MINZOOM, zoom);
+            evaluator.setIntegerValue(definitions->id_INPUT_MAXZOOM, zoom);
+            quint32 color = 0xff2678e5;
+            OsmAnd::MapStyleEvaluationResult result(m_style->getValueDefinitionsCount());
+            const auto attribute = m_style->getAttribute(QStringLiteral("route"));
+            if (attribute && evaluator.evaluate(attribute, &result))
+                result.getIntegerValue(definitions->id_OUTPUT_COLOR, color);
+            addLine(m_routeLines, m_route, color, 0, 6, -100000);
+        }
         if (!m_transitLegs.isEmpty())
             m_transitStops = std::make_shared<OsmAnd::MapMarkersCollection>();
         int order = -100000;
@@ -2366,7 +2378,7 @@ private:
         m_terrainPending = true;
         m_weatherPending = true;
         m_tracksPending = true;
-        m_routePending |= !m_transitLegs.isEmpty();
+        m_routePending |= !m_route.isEmpty() || !m_transitLegs.isEmpty();
         const float magnifier = m_appearance.magnifier / 100.0f;
         m_renderer->setVisualZoomShift(magnifier - 1.0f);
         const auto environment = std::make_shared<OsmAnd::MapPresentationEnvironment>(

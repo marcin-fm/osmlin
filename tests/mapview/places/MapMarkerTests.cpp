@@ -7,6 +7,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
+#include "fixtures/MapDownloadFixtures.h"
 
 #include <OsmAndCore/GpxDocument.h>
 
@@ -440,8 +441,31 @@ void MapViewTest::plansMarkerRouteWithTouch()
     QVERIFY(!map->routeThroughMarkers({3}, false, false).isEmpty());
     QCOMPARE(planner->state(), RoutePlanner::Ready);
     waitForLayers(window);
-    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(38, 120, 229)));
-    saveScreenshot(window, QStringLiteral("phone-marker-route.png"));
+    const auto customPath = directory.filePath(QStringLiteral("navigation.render.xml"));
+    QVERIFY(MapDownloadFixtures::writeFile(customPath, R"(<renderingStyle name="Navigation test" depends="default">
+      <renderingAttribute name="route">
+        <case color="#12da34" strokeWidth="12"><apply_if nightMode="true" color="#e72ab9"/></case>
+      </renderingAttribute></renderingStyle>)"));
+    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
+    const auto style = map->importMapStyle(QUrl::fromLocalFile(customPath));
+    QVERIFY(!style.isEmpty());
+    QVERIFY(map->setMapAppearance(style, 100, 100));
+    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(18, 218, 52)));
+    saveScreenshot(window, QStringLiteral("phone-marker-route-style-day.png"));
+    map->setPalette(MapView::Night);
+    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(231, 42, 185)));
+    saveScreenshot(window, QStringLiteral("phone-marker-route-style-night.png"));
+    map->setPalette(MapView::Day);
+    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(18, 218, 52)));
+    QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
+    QTRY_VERIFY(!showsTrack(window->grabWindow(), qRgb(18, 218, 52)));
+    QVERIFY(map->previewMapAppearance(style, 100, 100));
+    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(18, 218, 52)));
+    QCOMPARE(map->mapStyle(), QStringLiteral("default"));
+    map->endMapAppearancePreview();
+    QTRY_VERIFY(!showsTrack(window->grabWindow(), qRgb(18, 218, 52)));
+    QVERIFY(map->setMapAppearance(style, 100, 100));
+    QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(18, 218, 52)));
 
     source->report(start, 1);
     QVERIFY(location.fix().isValid());
