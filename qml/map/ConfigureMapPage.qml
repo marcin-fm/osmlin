@@ -1338,7 +1338,10 @@ Kirigami.ScrollablePage {
     }
 
     ListView {
+        id: configurationList
         objectName: "mapConfigurationList"
+        // Kirigami's overlay scrollbar can be on either side of the list.
+        readonly property real scrollBarGutter: Kirigami.Units.largeSpacing * 2
         model: [
             { section: qsTr("Map source"), name: qsTr("Offline vector maps"), mapSource: MapView.OfflineVector },
             { section: qsTr("Map source"), name: qsTr("OsmAnd HD (online)"), mapSource: MapView.OsmAndHd },
@@ -1388,11 +1391,14 @@ Kirigami.ScrollablePage {
             level: 2
             text: section
             padding: Kirigami.Units.smallSpacing
+            leftPadding: padding + configurationList.scrollBarGutter
+            rightPadding: leftPadding
         }
         delegate: Loader {
             id: entry
             required property var modelData
-            width: ListView.view.width
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(0, configurationList.width - 2 * configurationList.scrollBarGutter)
             sourceComponent: {
                 if (modelData.mapSource !== undefined)
                     return mapSourceEntry

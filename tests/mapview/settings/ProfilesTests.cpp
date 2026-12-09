@@ -2162,6 +2162,22 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(configScroll->property("contentY").toReal() > configStartY + 30);
     QTest::qWait(500);
     saveScreenshot(window, QStringLiteral("phone-configure-map-touch-scrolled.png"));
+    auto *poiLabels = sceneItem(window->contentItem(), QStringLiteral("showPoiLabels"));
+    QTRY_VERIFY(poiLabels && poiLabels->isVisible());
+    auto *poiIndicator = poiLabels->property("indicator").value<QQuickItem *>();
+    QVERIFY(poiIndicator);
+    const auto indicatorEnd = poiIndicator->mapToItem(configScroll, QPointF(poiIndicator->width(), 0));
+    const auto indicatorStart = poiIndicator->mapToItem(configScroll, QPointF());
+    if (QGuiApplication::layoutDirection() == Qt::RightToLeft)
+        QVERIFY(indicatorStart.x() >= 16);
+    else
+        QVERIFY(indicatorEnd.x() <= configScroll->width() - 16);
+    const bool labelsWereShown = map->showPoiLabels();
+    const auto poiPoint = sceneCenter(poiIndicator);
+    QTest::touchEvent(window, compactTouch).press(0, poiPoint, window);
+    QTest::touchEvent(window, compactTouch).release(0, poiPoint, window);
+    QTRY_COMPARE(map->showPoiLabels(), !labelsWereShown);
+    map->setShowPoiLabels(labelsWereShown);
     QVERIFY(QMetaObject::invokeMethod(compactConfigPage, "closeRequested"));
     waitForLayers(window);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.16, 56.93}, 16);
@@ -2192,8 +2208,10 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *startupSwitch = item("rememberApplicationProfile");
     auto *indicator = startupSwitch->property("indicator").value<QQuickItem *>();
     QVERIFY(indicator);
-    QVERIFY(indicator->mapToItem(startupSwitch, indicator->boundingRect().center()).x()
-            > startupSwitch->width() / 2);
+    const bool mirrored = startupSwitch->property("mirrored").toBool();
+    const auto indicatorCenter = indicator->mapToItem(startupSwitch, indicator->boundingRect().center()).x();
+    QVERIFY(mirrored ? indicatorCenter < startupSwitch->width() / 2
+                     : indicatorCenter > startupSwitch->width() / 2);
     auto *thumb = sceneItem(indicator, QStringLiteral("switchThumb"));
     QVERIFY(thumb);
     const QSizeF trackSize(indicator->width(), indicator->height());
@@ -2205,7 +2223,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTest::touchEvent(window, touch).release(0, position, window);
     QTRY_VERIFY(profiles.rememberLast());
-    QTRY_VERIFY(thumb->x() > uncheckedThumbX);
+    QTRY_VERIFY(mirrored ? thumb->x() < uncheckedThumbX : thumb->x() > uncheckedThumbX);
     QCOMPARE(QSizeF(indicator->width(), indicator->height()), trackSize);
     QCOMPARE(QSizeF(thumb->width(), thumb->height()), thumbSize);
     QVERIFY(!item("startupApplicationProfile")->isEnabled());
