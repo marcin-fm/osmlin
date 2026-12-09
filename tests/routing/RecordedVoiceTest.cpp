@@ -14,6 +14,7 @@ private slots:
     void playsLocalAudioQueue();
     void reportsInvalidPlayback();
     void commandSequences();
+    void legacyExitSequence();
     void realEnglishSequences();
     void queuesStableBatchesAndCancels();
     void rendersDeferredFallback();
@@ -373,6 +374,49 @@ void RecordedVoiceTest::commandSequences()
                       "function turn(){return 'a'.repeat(4096);}"},
         {"a.ogg", audio}})));
     QVERIFY(!call({cmd("turn")}));
+}
+
+void RecordedVoiceTest::legacyExitSequence()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("en_0.voice.zip"));
+    const QByteArray script = "function setMode(m){} function setMetricConst(m){} "
+        "function go_ahead(d,s){return d===3800?'continue.ogg':'missing.ogg';} "
+        "function then(){return 'then.ogg';} "
+        "function turn(t,d,s){return t==='left'&&d===-1&&s.marker==='road'?'left.ogg':'missing.ogg';}";
+    QVERIFY(writeFile(path, archiveBytes({{"en_tts.js", script},
+                                           {"continue.ogg", "audio"}, {"then.ogg", "audio"}, {"left.ogg", "audio"}})));
+
+    RecordedVoice voice(directory.path());
+    QStringList played;
+    voice.setPlaybackForTest([&](const QString &file) { played.append(QFileInfo(file).fileName()); }, [] {});
+    QSignalSpy finished(&voice, &RecordedVoice::queueFinished);
+    const auto command = [](const QString &name, const QVariantList &args = {}) -> QVariant {
+        return QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("args"), args}};
+    };
+    const QVariantMap street{{QStringLiteral("marker"), QStringLiteral("road")}};
+    const QVariantList commands{command("go_ahead", {3800, QVariantMap{}}), command("then"),
+                                command("take_exit", {"left", -1, "12", 12, street})};
+    const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+    QVERIFY(voice.dispatchCommands(provider, false, false, UnitFormatter::KilometersMeters, commands));
+    const QStringList expected{QStringLiteral("continue.ogg"), QStringLiteral("then.ogg"), QStringLiteral("left.ogg")};
+    for (qsizetype i = 0; i < expected.size(); ++i) {
+        QCOMPARE(played, expected.mid(0, i + 1));
+        voice.completePlaybackForTest(true, voice.playbackGenerationForTest());
+    }
+    QCOMPARE(finished.size(), 1);
+
+    QVERIFY(writeFile(path, archiveBytes({{"en_tts.js", script},
+                                           {"continue.ogg", "audio"}, {"then.ogg", "audio"}})));
+    QStringList spoken;
+    voice.dispatchCommandsOrSpeak(provider, false, false, UnitFormatter::KilometersMeters, commands,
+                                  QStringLiteral("Continue, then turn left"),
+                                  [&](const QString &text) { spoken.append(text); });
+    QCOMPARE(spoken, QStringList{QStringLiteral("Continue, then turn left")});
+    QCOMPARE(played, expected);
+    QCOMPARE(finished.size(), 1);
 }
 
 void RecordedVoiceTest::realEnglishSequences()
