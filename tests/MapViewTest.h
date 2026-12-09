@@ -335,6 +335,8 @@ private slots:
     void discardsLiveMonitoringSamplesOnTransition();
     void configuresLiveMonitoringWithTouch();
     void filtersRecordingFixes();
+    void recordsStaleProviderCallbacks();
+    void excludesCachedFixAfterServiceLoss();
     void filtersRecordingMotionThreshold();
     void recoversRecordingWaypoints();
     void recordingActivityProfileDefaults();

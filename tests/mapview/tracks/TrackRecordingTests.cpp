@@ -29,6 +29,99 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::excludesCachedFixAfterServiceLoss()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+    const QGeoPositionInfo cached(QGeoCoordinate(56.92, 24.15), QDateTime::currentDateTimeUtc().addSecs(-600));
+    {
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, database);
+        QVERIFY(recorder.setOptions(0, 0, 0, 0));
+        recorder.start();
+        QCOMPARE(source->starts, 1);
+        QCOMPARE(recorder.pointCount(), 0);
+        emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        source->cached = cached;
+        recorder.start();
+        QCOMPARE(source->starts, 2);
+        QCOMPARE(recorder.state(), TrackRecorder::Recording);
+        QCOMPARE(location.fix(), cached);
+        QCOMPARE(recorder.pointCount(), 0);
+        QVERIFY(recorder.recordedPositions().isEmpty());
+        QVERIFY(recorder.visibleSegments().isEmpty());
+
+        // A callback carries no indication of whether its fix came from a cache.
+        emit source->positionUpdated(cached);
+        QCOMPARE(recorder.pointCount(), 1);
+        QCOMPARE(recorder.recordedPositions().first(), cached);
+        QVERIFY(recorder.visibleSegments().isEmpty()); // A single point is not a line.
+        emit source->positionUpdated(cached);
+        QCOMPARE(recorder.pointCount(), 1);
+    }
+    MapLocation reopenedLocation(new TestPositionSource);
+    TrackRecorder reopened(tracks, reopenedLocation, database);
+    QCOMPARE(reopened.state(), TrackRecorder::Paused);
+    QCOMPARE(reopened.pointCount(), 1);
+    QCOMPARE(reopened.recordedPositions().first(), cached);
+    QVERIFY(reopened.visibleSegments().isEmpty());
+}
+
+void MapViewTest::recordsStaleProviderCallbacks()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    auto *source = new TestPositionSource;
+    const auto now = QDateTime::currentDateTimeUtc();
+    source->cached = QGeoPositionInfo(QGeoCoordinate(56.92, 24.15), now);
+    MapLocation location(source);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("draft.sqlite")));
+    QVERIFY(recorder.setOptions(0, 0, 0, 0));
+    recorder.start();
+    QCOMPARE(recorder.pointCount(), 0); // Explicit last-known lookup is display only.
+    QCOMPARE(location.fix(), source->cached);
+
+    QGeoPositionInfo fix(QGeoCoordinate(56.93, 24.16), now.addSecs(-3600));
+    emit source->positionUpdated(fix);
+    QCOMPARE(recorder.pointCount(), 1);
+    QCOMPARE(recorder.recordedPositions().first(), fix);
+    QCOMPARE(location.fix(), source->cached); // Recording does not rewind the map.
+    emit source->positionUpdated(fix);
+    QCOMPARE(recorder.pointCount(), 1);
+    fix.setCoordinate(QGeoCoordinate(56.94, 24.17));
+    emit source->positionUpdated(fix); // Duplicate timestamp, different coordinates.
+    QCOMPARE(recorder.pointCount(), 1);
+    fix.setTimestamp(now.addSecs(-3599));
+    emit source->positionUpdated(fix);
+    QCOMPARE(recorder.pointCount(), 2);
+    fix.setTimestamp(now.addSecs(3600));
+    emit source->positionUpdated(fix); // Future outlier must not poison recording order.
+    QCOMPARE(recorder.pointCount(), 2);
+    fix.setTimestamp(now.addSecs(-3598));
+    emit source->positionUpdated(fix);
+    QCOMPARE(recorder.pointCount(), 3);
+
+    location.beginSimulation(MapLocation::SimulationSource::Navigation);
+    fix.setTimestamp(now.addSecs(-3597));
+    emit source->positionUpdated(fix);
+    QCOMPARE(recorder.pointCount(), 3);
+    location.endSimulation();
+    location.prepareForSleep(true);
+    emit source->positionUpdated(fix);
+    QCOMPARE(recorder.pointCount(), 3);
+    location.prepareForSleep(false);
+    emit source->positionUpdated(fix); // Wake requires a newer device fix.
+    QCOMPARE(recorder.pointCount(), 3);
+    fix.setTimestamp(now.addSecs(1));
+    emit source->positionUpdated(fix);
+    QCOMPARE(recorder.pointCount(), 4);
+}
+
 void MapViewTest::filtersRecordingMotionThreshold()
 {
     const QTemporaryDir directory;
@@ -1063,7 +1156,7 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         QCOMPARE(TrackRecorder::recordingTimestamp(now.addMSecs(sign * limit), now), now);
         QCOMPARE(TrackRecorder::recordingTimestamp(now.addMSecs(sign * (limit + 1)), now), now);
     }
-    // A provider callback with an implausibly future time reaches the recorder.
+    // Future callbacks are rejected without poisoning the next fix.
     {
         auto *source = new TestPositionSource;
         MapLocation location(source);
@@ -1076,6 +1169,21 @@ void MapViewTest::normalizesRecordedFixTimestamps()
             emit source->positionUpdated(fix);
         };
         report(now.addDays(29), 24.160547);
+        QCOMPARE(recorder.pointCount(), 0);
+        report(QDateTime::currentDateTimeUtc(), 24.160547);
+        QCOMPARE(recorder.pointCount(), 1);
+        const auto timestamp = recorder.recordedPositions().first().timestamp();
+        QVERIFY(timestamp >= now && timestamp <= QDateTime::currentDateTimeUtc());
+    }
+    // Exercise the recorder's fallback independently of the location guard.
+    {
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("future.sqlite")));
+        recorder.start();
+        QGeoPositionInfo fix(QGeoCoordinate(56.92607, 24.159547), now.addDays(29));
+        fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 2.5);
+        emit location.recordingFix(fix);
         QCOMPARE(recorder.pointCount(), 1);
         const auto timestamp = recorder.recordedPositions().first().timestamp();
         QVERIFY(timestamp >= now && timestamp <= QDateTime::currentDateTimeUtc());
@@ -1330,7 +1438,7 @@ QCOMPARE(tracks.rowCount(), 1);
     const auto datedDb = directory.filePath(QStringLiteral("dated.sqlite"));
     Tracks datedTracks(datedPath);
     auto *datedSource = new TestPositionSource;
-    datedSource->epoch = QDateTime::currentDateTime().addSecs(-10);
+    datedSource->epoch = QDateTime::currentDateTime().addDays(-1).addSecs(-10);
     const auto firstDate = datedSource->epoch.addSecs(1).date();
     const auto secondDate = datedSource->epoch.addSecs(86401).date();
     QVERIFY(firstDate != secondDate);

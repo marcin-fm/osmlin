@@ -6,6 +6,10 @@
 
 #include <cmath>
 
+namespace {
+constexpr qint64 deviceFixClockToleranceMs = 20 * 60 * 1000;
+}
+
 MapLocation::MapLocation(QGeoPositionInfoSource *source, QObject *parent)
     : QObject(parent), m_source(source)
 {
@@ -185,6 +189,14 @@ void MapLocation::endSimulation()
 void MapLocation::connectSource()
 {
     connect(m_source, &QGeoPositionInfoSource::positionUpdated, this, [this](const QGeoPositionInfo &fix) {
+        // A provider callback can be older than the display fix. Unlike an
+        // explicit lastKnownPosition lookup it is eligible for recording.
+        // Do not let a future timestamp prevent later recorder samples.
+        if (!m_sleeping && !m_simulating && fix.isValid()
+            && fix.timestamp().msecsTo(QDateTime::currentDateTimeUtc()) >= -deviceFixClockToleranceMs
+            && (!m_waitingForFreshFix || !m_deviceFix.isValid()
+                || fix.timestamp() > m_deviceFix.timestamp()))
+            emit recordingFix(fix);
         if (acceptFix(fix))
             emit devicePositionUpdated(fix.coordinate());
     });
@@ -221,12 +233,11 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
 
     // Providers may return a cached position as their first callback even
     // when lastKnownPosition() is empty. Do not display it as current.
-    constexpr qint64 initialFixMaxAgeMs = 20 * 60 * 1000;
     const auto ageMs = fix.timestamp().msecsTo(QDateTime::currentDateTimeUtc());
     // A provider timestamp far ahead of the system clock can prevent
     // subsequent valid fixes from passing the timestamp order check.
-    if (ageMs < -initialFixMaxAgeMs
-        || (!m_deviceFix.isValid() && ageMs > initialFixMaxAgeMs)
+    if (ageMs < -deviceFixClockToleranceMs
+        || (!m_deviceFix.isValid() && ageMs > deviceFixClockToleranceMs)
         || (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp())
         || (m_waitingForFreshFix && m_deviceFix.isValid() && fix.timestamp() == m_deviceFix.timestamp()))
         return false;
@@ -235,8 +246,6 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
     if (changed) {
         m_deviceFix = fix;
         emit deviceFixChanged(fix);
-        if (!m_simulating)
-            emit recordingFix(fix);
         emit deviceCoordinateChanged();
     }
     const bool displayed = !m_simulating;
