@@ -36,6 +36,42 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::announcesDestinationAfterLastTurn()
+{
+    for (const bool withStop : {false, true}) {
+        for (const bool near : {false, true}) {
+            RoutePlanner planner;
+            planner.m_route.points = {{0, 0}, {0.001, 0}, {near ? 0.0012 : 0.01, 0}};
+            planner.m_route.steps = {{planner.m_route.points.at(1), QStringLiteral("Turn left"),
+                                      111, 1, QStringLiteral("TL")}};
+            if (withStop)
+                planner.m_route.stopIndices = {0};
+            planner.m_progress.reset(planner.m_route, withStop ? QList<QPointF>{{0, 0}} : QList<QPointF>{});
+            QGeoPositionInfo fix(QGeoCoordinate(0, 0.00099), QDateTime::currentDateTimeUtc());
+            fix.setAttribute(QGeoPositionInfo::GroundSpeed, 0);
+            const auto progress = planner.m_progress.advance(fix, planner.m_route, 1);
+            const double following = progress.remaining - (withStop ? progress.guidanceDistance : progress.spokenDistance);
+            QVERIFY(following > 0);
+            const auto provider = QStringLiteral("recorded:en_0.voice.zip");
+            planner.setAvailableVoiceEngines({provider});
+            planner.setVoiceProvider(provider);
+            QSignalSpy commands(&planner, &RoutePlanner::speakCommands);
+            planner.announce(progress, fix);
+            QCOMPARE(commands.size(), 1);
+            const auto result = commands.first();
+            QCOMPARE(result.first().toString().contains(QStringLiteral("arrive at the destination")), near);
+            QStringList names;
+            for (const auto &command : result.at(1).toList())
+                names.append(command.toMap().value(QStringLiteral("name")).toString());
+            if (near)
+                QCOMPARE(names, (QStringList{QStringLiteral("turn"), QStringLiteral("then"),
+                                             QStringLiteral("go_ahead"), QStringLiteral("and_arrive_destination")}));
+            else
+                QCOMPARE(names, (QStringList{QStringLiteral("turn")}));
+        }
+    }
+}
+
 void MapViewTest::preservesNativeLaneDirectionsInGpx_data()
 {
     QTest::addColumn<QUrl>("map");

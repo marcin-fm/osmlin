@@ -115,6 +115,7 @@ private slots:
     void preservesNativeLaneDirectionsInGpx();
     void showsSilentTurnLanesDuringGuidance();
     void tracksRouteProgress();
+    void announcesDestinationAfterLastTurn();
     void advisesTurnAroundAfterSustainedWrongDirection();
     void estimatesTunnelPositionDuringGpsLoss();
     void spacesRecalculationAnnouncements();
