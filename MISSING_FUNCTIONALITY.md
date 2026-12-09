@@ -240,6 +240,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show distance and arrival time or time remaining to the next intermediate destination.
     - [ ] Add a map-center altitude widget.
     - [ ] Add a relative bearing widget showing the signed angle to the target from compass heading or course.
+    - [ ] Add glide ratio to the target and average glide ratio over a selectable interval.
+    - [ ] Show the active route's elevation profile in a map widget.
     - [x] Add a magnetic bearing widget for the next stop, destination or first marker.
     - [x] Add the per-profile maximum-speed widget.
     - [x] Show the maximum speed of the current trip recording.
