@@ -287,6 +287,96 @@ void MapViewTest::reportsCloudAccountServiceErrors()
     QCOMPARE(server.requests.size(), 2);
 }
 
+void MapViewTest::reportsCloudSubscriptionAccountWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"400 Bad Request", R"({"error":{"errorCode":109,"message":"Subscription: user was already signed up as owner@example.org"}})"},
+        {"400 Bad Request", R"({"error":{"errorCode":109,"message":"user was already signed up as <b>owner@example.org</b>"}})"},
+        {"400 Bad Request", R"({"error":{"errorCode":109,"message":"user was already signed up as owner@example.org\nsecret"}})"},
+        {"400 Bad Request", R"({"error":{"errorCode":109}})"},
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&cloud)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        QTRY_VERIFY(item(name) && item(name)->isVisible() && item(name)->isEnabled());
+        const auto position = sceneCenter(item(name));
+        QVERIFY(window->contentItem()->contains(position));
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
+    QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("test@example.org")));
+    for (int i = 0; i < 4; ++i) {
+        tap("cloudSignIn");
+        QTRY_COMPARE(server.requests.size(), i + 1);
+        QTRY_VERIFY(!cloud.busy());
+        QCOMPARE(cloud.state(), CloudBackup::SignedOut);
+        auto *error = item("cloudBackupError");
+        QTRY_VERIFY(error && error->isVisible());
+        const auto expected = i == 0
+            ? QStringLiteral("This subscription is already linked to another account: owner@example.org.")
+            : QStringLiteral("This subscription is already linked to another account.");
+        QCOMPARE(cloud.error(), expected);
+        QCOMPARE(error->property("text").toString(), expected);
+        auto *accessible = QAccessible::queryAccessibleInterface(error);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), expected);
+        if (i == 0) {
+            QTest::qWait(1000); // Allow the inline-message reveal animation to finish.
+            saveScreenshot(window, QStringLiteral("phone-cloud-linked-account.png"));
+            auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
+            QVERIFY(scroll);
+            const QPoint bottom = scroll->mapToScene({8, scroll->height() * 3 / 4}).toPoint();
+            const QPoint top = scroll->mapToScene({8, scroll->height() / 4}).toPoint();
+            const auto swipe = [&](const QPoint &from, const QPoint &to) {
+                QTest::touchEvent(window, touch).press(0, from, window);
+                QTest::qWait(50);
+                QTest::touchEvent(window, touch).move(0, (from + to) / 2, window);
+                QTest::qWait(50);
+                QTest::touchEvent(window, touch).move(0, to, window);
+                QTest::qWait(50);
+                QTest::touchEvent(window, touch).release(0, to, window);
+                QTRY_VERIFY(!scroll->property("moving").toBool());
+            };
+            const bool scrollable = !scroll->property("atYEnd").toBool();
+            for (int gesture = 0; gesture < 8 && !scroll->property("atYEnd").toBool(); ++gesture)
+                swipe(bottom, top);
+            QVERIFY(scroll->property("atYEnd").toBool());
+            if (scrollable) {
+                saveScreenshot(window, QStringLiteral("phone-cloud-linked-account-bottom.png"));
+                for (int gesture = 0; gesture < 8 && !scroll->property("atYBeginning").toBool(); ++gesture)
+                    swipe(top, bottom);
+                QVERIFY(scroll->property("atYBeginning").toBool());
+            }
+        }
+    }
+    tap("cloudSignIn");
+    QTRY_COMPARE(cloud.state(), CloudBackup::SignedIn);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(cloud.error().isEmpty());
+    QTRY_VERIFY(!item("cloudBackupError")->isVisible());
+    QCOMPARE(server.requests.size(), 6);
+}
+
 void MapViewTest::retriesCloudDeviceRegistrationAfterOutage()
 {
     const QTemporaryDir directory;

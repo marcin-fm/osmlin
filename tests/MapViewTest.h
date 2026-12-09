@@ -186,6 +186,7 @@ private slots:
     void rejectsFractionalCloudInventoryNumbers();
     void reconcilesUncertainCloudDeletion();
     void reportsCloudAccountServiceErrors();
+    void reportsCloudSubscriptionAccountWithTouch();
     void retriesCloudDeviceRegistrationAfterOutage();
     void resendsCloudSignupCodeAsLogin();
     void resendsExpiredCloudCodeWithTouch();

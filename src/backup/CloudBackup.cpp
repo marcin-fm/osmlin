@@ -1322,7 +1322,18 @@ void CloudBackup::setServiceError(int code, int status, const QString &detail)
                                   : tr("The OsmAnd Cloud storage limit has been reached.");
         break;
     }
-    case 109: m_error = tr("This subscription is already linked to another account."); break;
+    case 109: {
+        const auto prefix = QStringLiteral("user was already signed up as ");
+        const auto index = detail.indexOf(prefix);
+        const auto login = index < 0 ? QString() : detail.mid(index + prefix.size());
+        // Never render arbitrary service text, markup, or control characters.
+        static const QRegularExpression email(
+            QStringLiteral(R"(\A[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\z)"));
+        m_error = login.size() <= 254 && email.match(login).hasMatch()
+            ? tr("This subscription is already linked to another account: %1.").arg(login)
+            : tr("This subscription is already linked to another account.");
+        break;
+    }
     case 110: m_error = tr("The OsmAnd Cloud subscription has expired or is not available. Check your subscription."); break;
     case 111: m_error = tr("This email is already registered. Sign in to continue."); break;
     default:
