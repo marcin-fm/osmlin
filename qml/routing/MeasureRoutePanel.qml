@@ -482,6 +482,7 @@ QQC.Pane {
             QQC.ItemDelegate {
                 Layout.fillWidth: true
                 enabled: panel.editor.points.length > 1
+                objectName: "reverseMeasurementPoints"
                 text: qsTr("Reverse points")
                 onClicked: {
                     panel.editor.reverse()

@@ -4,6 +4,7 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "routing/RouteProvider.h"
+#include "settings/ApplicationProfiles.h"
 
 #include <QAccessible>
 #include <QDateTime>
@@ -11,6 +12,7 @@
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -107,6 +109,38 @@ void MapViewTest::editsMeasuredRoute()
     QVERIFY(!route.hasRoutedLegs());
     QVERIFY(route.redo());
     QVERIFY(route.hasRoutedLegs());
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    const auto customCar = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Custom car"));
+    QVERIFY(!customCar.isEmpty());
+    MeasureRoute reversed;
+    reversed.setApplicationProfiles(&profiles);
+    QVERIFY(reversed.setRoutingProfile(customCar, MeasureRoute::NewPoints));
+    QVERIFY(reversed.append(a));
+    QVERIFY(reversed.append(middle));
+    QVERIFY(reversed.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::NewPoints));
+    QVERIFY(reversed.reverse());
+    QCOMPARE(reversed.routingProfile(), customCar);
+    QVERIFY(reversed.undo());
+    QCOMPARE(reversed.routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(reversed.redo());
+    QCOMPARE(reversed.routingProfile(), customCar);
+
+    MeasureRoute reversedGap;
+    for (int i = 0; i < 6; ++i)
+        QVERIFY(reversedGap.append({24 + i * .01, 57}));
+    QVERIFY(reversedGap.editPoint(2, MeasureRoute::SplitAfter));
+    QVERIFY(reversedGap.removePoint(2));
+    QVERIFY(reversedGap.removePoint(1));
+    QVERIFY(reversedGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
+    QVERIFY(reversedGap.reverse());
+    QCOMPARE(reversedGap.routingProfile(), QString());
+    QVERIFY(reversedGap.append(b));
+    QCOMPARE(reversedGap.paths().size(), 3);
+    QVERIFY(!reversedGap.hasRoutedLegs());
 }
 
 void MapViewTest::editsMeasurementSegments()
@@ -355,6 +389,21 @@ void MapViewTest::splitsMeasurementWithTouch()
     QTRY_COMPARE(measurement->paths().size(), 2);
     tap("undoMeasureRoute");
     QTRY_COMPARE(measurement->paths().size(), 1);
+    QVERIFY(measurement->setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
+    tap("measurementEditPoints");
+    QTRY_VERIFY(item("reverseMeasurementPoints") && item("reverseMeasurementPoints")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-measurement-reverse-options.png"));
+    tap("reverseMeasurementPoints");
+    QTRY_COMPARE(measurement->points().first(), original.last());
+    QCOMPARE(measurement->routingProfile(), QString());
+    tap("undoMeasureRoute");
+    QTRY_COMPARE(measurement->points(), original);
+    QCOMPARE(measurement->routingProfile(), QStringLiteral("car"));
+    tap("redoMeasureRoute");
+    QTRY_COMPARE(measurement->points().first(), original.last());
+    QCOMPARE(measurement->routingProfile(), QString());
+    tap("undoMeasureRoute");
+    QTRY_COMPARE(measurement->points(), original);
     // Cancelled input must not consume the next map touch as a point edit.
     const auto position = map->mapToScene({135, 250}).toPoint();
     QTest::touchEvent(window, touch).press(0, position, window);
