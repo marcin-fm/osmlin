@@ -389,8 +389,8 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QSignalSpy speech(&planner, &RoutePlanner::speak);
     QSignalSpy cues(&planner, &RoutePlanner::playPointCue);
     planner.startGuidance();
-    const auto report = [&](double longitude, int seconds) {
-        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+    const auto report = [&](double longitude, int seconds, double latitude = 0.0) {
+        QGeoPositionInfo fix({latitude, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
         fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
         planner.updatePosition(fix);
     };
@@ -532,7 +532,8 @@ void MapViewTest::showsFollowedTrackWaypoints()
     restored.m_announcementStates.clear();
     QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
     cues.clear();
-    report(0.005, 9);
+    const QGeoCoordinate offCenterFix(0.00015, 0.005);
+    report(offCenterFix.longitude(), 9, offCenterFix.latitude());
     QCOMPARE(cues.size(), 2);
     const auto poiPrefix = QString::number(int(RoutePlaces::Poi)) + QLatin1Char('/');
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 1);
@@ -555,10 +556,11 @@ void MapViewTest::showsFollowedTrackWaypoints()
                 != QStringLiteral("and_arrive_waypoint"))
             continue;
         const double actual = commands.first().toMap().value(QStringLiteral("args")).toList().first().toDouble();
-        const QGeoCoordinate position(0, 0.005), waypoint(0.0001, 0.005);
+        const QGeoCoordinate projectedPosition(0, 0.005), waypoint(0.0001, 0.005);
         const double deviation = RouteProximity::find(planner.points(),
             {{QStringLiteral("Rest"), {}, {0.005, 0.0001}}}, 100).first().deviation;
-        QVERIFY(qAbs(actual - (position.distanceTo(waypoint) + deviation)) < 0.1);
+        QVERIFY(qAbs(actual - (projectedPosition.distanceTo(waypoint) + deviation)) < 0.1);
+        QVERIFY(qAbs(actual - (offCenterFix.distanceTo(waypoint) + deviation)) > 1.0);
         checkedApproachDistance = true;
     }
     QVERIFY(checkedApproachDistance);

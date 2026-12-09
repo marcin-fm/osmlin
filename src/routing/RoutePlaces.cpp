@@ -508,9 +508,9 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                 state = 1;
                 if (approach.isEmpty()) {
                     approach.append(place.title);
-                    const QGeoCoordinate location(place.location.y(), place.location.x());
-                    approachDistance = fix.coordinate().isValid() && location.isValid()
-                        ? fix.coordinate().distanceTo(location) + match.deviation : distance + match.deviation;
+                    const QGeoCoordinate pointLocation(place.location.y(), place.location.x());
+                    approachDistance = pointLocation.isValid()
+                        ? location.distanceTo(pointLocation) + match.deviation : distance + match.deviation;
                 }
             }
         }
