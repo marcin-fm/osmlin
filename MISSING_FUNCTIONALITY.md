@@ -181,6 +181,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete terrain appearance.
     - [x] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
+    - [ ] Toggle contour lines independently of the starting zoom, and retain their settings per profile.
+      - [ ] Expose the active map style's contour color scheme, width, density and label direction.
+    - [ ] Offer matching regional contour and elevation downloads from the Topography settings and use installed elevation data without a separate file selection.
     - [ ] Add Android's Globe View toggle under Configure map → Topography, retain the projection per profile, and support globe rotation, zoom and map interaction.
     - [ ] Add a per-profile 3D Relief toggle independent of map tilt and raster terrain overlays, using installed elevation data to raise the map surface.
       - [ ] Preview and apply vertical exaggeration from 1× to 3×.
@@ -272,6 +275,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Change map style, orientation, base map source, raster overlay and underlay.
     - [ ] Toggle POIs and transport lines from quick actions.
     - [ ] Toggle ski slopes from a quick-action button when the current map style supports them.
+    - [ ] Toggle contour lines and the selected terrain layer from quick actions.
+    - [ ] Switch among configured terrain palettes from a quick action, either by cycling or by opening a chooser.
     - [x] Add remaining navigation destination, pause/resume and voice actions.
     - [x] Add the interface action to open the navigation view.
     - [ ] Lock and unlock in-app touch input from a quick-action button.
