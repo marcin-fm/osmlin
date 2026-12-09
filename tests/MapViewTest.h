@@ -311,6 +311,7 @@ private slots:
     void retriesLiveMonitoringSamples();
     void configuresLiveMonitoringWithTouch();
     void filtersRecordingFixes();
+    void filtersRecordingMotionThreshold();
     void recoversRecordingWaypoints();
     void addsRecordingWaypointWithTouch();
     void recoversUnfinishedTrack();

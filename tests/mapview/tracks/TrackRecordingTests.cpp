@@ -25,6 +25,51 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::filtersRecordingMotionThreshold()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto settingsPath = directory.filePath(QStringLiteral("trip.ini"));
+    const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
+    const QPointF point(24.159547, 56.92607);
+    QDateTime epoch;
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+        auto *source = new TestPositionSource;
+        epoch = source->epoch;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, database, &settings, &profiles);
+        QVERIFY(recorder.setOptions(0, 0, 0, -1));
+        recorder.start();
+        source->report(point, 1, 20, -1, -1); // No speed.
+        source->report(point, 2, 20, -1, 0.0);
+        source->report(point, 3, 20, -1, 0.0000005);
+        QCOMPARE(recorder.pointCount(), 0);
+        source->report(point, 4, 20, -1, static_cast<double>(0.000001f));
+        QCOMPARE(recorder.pointCount(), 1);
+        settings.sync();
+    }
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+        auto *source = new TestPositionSource;
+        source->epoch = epoch;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, database, &settings, &profiles);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        QCOMPARE(recorder.minimumSpeed(), -1);
+        QCOMPARE(recorder.pointCount(), 1);
+        recorder.start();
+        source->report(point, 5, 20, -1, 0.0000005);
+        QCOMPARE(recorder.pointCount(), 1);
+        source->report(point, 6, 20, -1, 0.000002);
+        QCOMPARE(recorder.pointCount(), 2);
+    }
+}
+
 void MapViewTest::opensRecordingFromDrawerWithTouch()
 {
     const QTemporaryDir directory;
