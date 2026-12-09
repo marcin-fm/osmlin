@@ -24,6 +24,7 @@
 #include <QPromise>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSaveFile>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -35,6 +36,34 @@
 using namespace MapViewTestSupport;
 
 namespace {
+class ArchiveInput : public QIODevice
+{
+public:
+    ArchiveInput(QByteArray bytes, qint64 advertised, bool sequential = false)
+        : m_bytes(std::move(bytes)), m_advertised(advertised), m_sequential(sequential)
+    {
+        open(QIODevice::ReadOnly | QIODevice::Unbuffered);
+    }
+    qint64 size() const override { return m_advertised; }
+    bool isSequential() const override { return m_sequential; }
+protected:
+    qint64 readData(char *data, qint64 maxSize) override
+    {
+        const auto count = std::min({maxSize, qint64(3), qint64(m_bytes.size()) - m_offset});
+        if (count > 0) {
+            std::copy_n(m_bytes.constData() + m_offset, count, data);
+            m_offset += count;
+        }
+        return count;
+    }
+    qint64 writeData(const char *, qint64) override { return -1; }
+private:
+    QByteArray m_bytes;
+    qint64 m_advertised;
+    qint64 m_offset = 0;
+    bool m_sequential;
+};
+
 const auto androidBackupManifest = QByteArrayLiteral(R"({"version":3,"items":[
     {"type":"FAVOURITES","file":"favorites-Walks.gpx"},
     {"type":"GPX","file":"/tracks/Trips.osf/River.gpx","subtype":"gpx","color":"#80665544","width":"12"},
@@ -44,6 +73,66 @@ const auto androidBackupManifest = QByteArrayLiteral(R"({"version":3,"items":[
 const auto androidFavoriteGpx = QByteArrayLiteral(
     "<gpx version=\"1.1\"><wpt lat=\"56.93\" lon=\"24.15\">"
     "<name>Bridge</name><type>Walks</type></wpt></gpx>");
+}
+
+void MapViewTest::rejectsShortArchiveEntries()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("backup.osf"));
+    const auto original = QByteArrayLiteral("old backup");
+    const auto attempt = [&](QIODevice &input) {
+        QSaveFile output(path);
+        if (!output.open(QIODevice::WriteOnly))
+            return false;
+        auto writer = OsfArchive::openZipWriter(output);
+        return writer && OsfArchive::writeEntry(writer.get(), QStringLiteral("entry"), input)
+            && archive_write_close(writer.get()) == ARCHIVE_OK && output.commit();
+    };
+    const auto verifyPreserved = [&] {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+    };
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(original), qint64(original.size()));
+    }
+    ArchiveInput shortInput("abc", 6);
+    QVERIFY(!attempt(shortInput));
+    verifyPreserved();
+    ArchiveInput excessInput("abcdef", 3);
+    QVERIFY(!attempt(excessInput));
+    verifyPreserved();
+    ArchiveInput sequentialInput("abc", 3, true);
+    QVERIFY(!attempt(sequentialInput));
+    verifyPreserved();
+    ArchiveInput unknownInput("abc", -1);
+    QVERIFY(!attempt(unknownInput));
+    verifyPreserved();
+    ArchiveInput normalInput("abcdef", 6);
+    QVERIFY(attempt(normalInput));
+    auto reader = OsfArchive::openZip(path);
+    QVERIFY(reader);
+    archive_entry *header = nullptr;
+    QCOMPARE(archive_read_next_header(reader.get(), &header), ARCHIVE_OK);
+    QByteArray actual;
+    QBuffer extracted(&actual);
+    QVERIFY(extracted.open(QIODevice::WriteOnly));
+    QVERIFY(OsfArchive::extract(reader.get(), extracted, 1024));
+    QCOMPARE(actual, QByteArrayLiteral("abcdef"));
+    QCOMPARE(archive_read_next_header(reader.get(), &header), ARCHIVE_EOF);
+    ArchiveInput emptyInput({}, 0);
+    QVERIFY(attempt(emptyInput));
+    reader = OsfArchive::openZip(path);
+    QVERIFY(reader);
+    QCOMPARE(archive_read_next_header(reader.get(), &header), ARCHIVE_OK);
+    QCOMPARE(archive_entry_size(header), qint64(0));
+    actual.clear();
+    QVERIFY(OsfArchive::extract(reader.get(), extracted, 1024));
+    QVERIFY(actual.isEmpty());
+    QCOMPARE(archive_read_next_header(reader.get(), &header), ARCHIVE_EOF);
 }
 
 void MapViewTest::avoidsRestoreDuringRoadLookupCompletion()

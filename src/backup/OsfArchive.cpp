@@ -123,21 +123,28 @@ OsfArchive::Writer OsfArchive::openZipWriter(QIODevice &output)
 
 bool OsfArchive::writeEntry(archive *writer, const QString &path, QIODevice &input)
 {
+    if (input.isSequential() || input.pos() != 0)
+        return false;
+    const auto expectedSize = input.size();
+    if (expectedSize < 0)
+        return false;
     const std::unique_ptr<archive_entry, decltype(&archive_entry_free)> header(archive_entry_new(),
                                                                              &archive_entry_free);
     if (!header)
         return false;
     archive_entry_set_pathname_utf8(header.get(), path.toUtf8().constData());
-    archive_entry_set_size(header.get(), input.size());
+    archive_entry_set_size(header.get(), expectedSize);
     archive_entry_set_filetype(header.get(), AE_IFREG);
     archive_entry_set_perm(header.get(), 0600);
     if (archive_write_header(writer, header.get()) != ARCHIVE_OK)
         return false;
     char buffer[64 * 1024];
     qint64 size;
+    qint64 remaining = expectedSize;
     while ((size = input.read(buffer, sizeof(buffer))) > 0) {
-        if (archive_write_data(writer, buffer, size) != size)
+        if (size > remaining || archive_write_data(writer, buffer, size) != size)
             return false;
+        remaining -= size;
     }
-    return size == 0 && archive_write_finish_entry(writer) == ARCHIVE_OK;
+    return size == 0 && remaining == 0 && archive_write_finish_entry(writer) == ARCHIVE_OK;
 }

@@ -223,6 +223,7 @@ private slots:
     void publishesOsmNotesWithTouch();
     void exportsFavoritesFromPhone();
     void roundTripsAndroidPlaceBackup();
+    void rejectsShortArchiveEntries();
     void roundTripsBackupStyles();
     void roundTripsBackupMaps();
     void preservesBackupMetadata();
