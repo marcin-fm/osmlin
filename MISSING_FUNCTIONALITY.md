@@ -122,6 +122,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
     - [ ] Offer an explicit online address search from Quick Search, with feedback when the network is unavailable.
+    - [ ] When Quick Search recognizes an incomplete coordinate, offer to complete it in the coordinate entry dialog with the typed value prefilled.
     - [x] Find coordinates in OpenStreetMap map-fragment links, including paired marker coordinates.
     - [x] Find paired OpenStreetMap marker coordinates without a map fragment.
     - [x] Find coordinates in OpenStreetMap short links and links to `osm.org`.
