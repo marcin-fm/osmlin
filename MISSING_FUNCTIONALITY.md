@@ -689,6 +689,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
         - [x] Show the built-in Aircraft profile's localized straight-line routing subtitle.
         - [x] Show supported routing subtitles for locally created custom profiles with known routing types.
         - [x] Show supported routing subtitles for non-plugin imports with an explicit default derived profile and matching original and effective routing IDs.
+        - [ ] Resolve routing subtitles for recognized derived and plugin routing profiles, and show the localized “User profile” fallback when a custom profile has no matching routing type.
         - [x] Scroll the expanded profile list by touch without moving the map and open Manage.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
