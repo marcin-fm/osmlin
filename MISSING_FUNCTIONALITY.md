@@ -412,6 +412,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Use the localized download action label from static and feed-mapped item descriptions.
     - [ ] Support remaining Android download item and field variants beyond the catalog types accepted by osmlin.
   - [ ] Complete resource cleanup and settings retention on package update, disable and removal.
+    - [ ] Apply avoided roads supplied by a plugin when enabled and remove its contributions on disable without deleting unrelated user entries.
     - [x] Reject a package update with a malformed bundled online map source list while retaining the installed package.
     - [x] Reject a package update when a present bundled map source list exceeds extraction limits, while allowing absent optional lists.
 - [x] **Complete regional weather downloads and updates** — Android [weather](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/weather/); osmlin [WeatherForecast](src/weather/WeatherForecast.cpp), [WeatherForecastDialog](qml/weather/WeatherForecastDialog.qml). Terrain appearance is tracked under [map configuration](#map-resources-and-widgets).
