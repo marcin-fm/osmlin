@@ -200,7 +200,8 @@ Route approximateTrack(const QList<QUrl> &maps, const QList<QPointF> &points,
                         const QString &profile, double distance, const Options &options,
                         const std::shared_ptr<ApproximationProgress> &progress = {});
 std::shared_ptr<OsmAnd::GpxDocument> exportMeasurement(
-    const QList<QPointF> &points, const QList<QString> &profiles, const QList<Route> &legs);
+    const QList<QPointF> &points, const QList<QString> &profiles, const QList<Route> &legs,
+    const QDateTime &approximationStart = {});
 
 struct TrackSelection {
     std::shared_ptr<const OsmAnd::GpxDocument> document;

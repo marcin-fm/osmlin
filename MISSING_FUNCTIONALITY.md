@@ -255,6 +255,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preview approximation with a profile and adjustable distance threshold, then apply or cancel it.
       - [x] Reach the approximation threshold slider by keyboard and adjust it with arrow, plus, equals and minus keys.
     - [x] Offer Android's approximation warning and straight-line alternative when snapping a timestamped track that needs approximation.
+    - [x] Reconstruct timestamps along continuous approximated geometry from the recorded start time.
+    - [ ] Reconstruct timestamps across discontinuities in approximated geometry.
     - [x] Withhold selected-point routing scopes for an imported track that still needs approximation, including tracks without timestamps.
 
 ## Favorites, markers, tracks and profiles

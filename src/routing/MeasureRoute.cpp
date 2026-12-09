@@ -880,18 +880,13 @@ std::shared_ptr<Gpx> MeasureRoute::toGpx() const
             profiles = {profiles.first(), profiles.last()};
             legs = {*matched};
         }
-        const auto output = (roadGeometry || matched) ? RouteProvider::exportMeasurement(points, profiles, legs) : nullptr;
+        QDateTime approximationStart;
+        if (matched && m_state.points.at(first).source && m_state.points.at(first).source->waypoint)
+            approximationStart = m_state.points.at(first).source->waypoint->timestamp;
+        const auto output = (roadGeometry || matched)
+            ? RouteProvider::exportMeasurement(points, profiles, legs, approximationStart) : nullptr;
         const auto segment = output ? output->tracks.first()->segments.first().shared_ptr()
                                      : std::make_shared<Gpx::TrkSegment>();
-        // Android seeds the approximated segment's calculated times from the
-        // first recorded point. Preserve that anchor even though we do not yet
-        // calculate timestamps for the remaining generated geometry.
-        if (matched && !segment->points.isEmpty() && m_state.points.at(first).source
-            && m_state.points.at(first).source->waypoint) {
-            const auto time = m_state.points.at(first).source->waypoint->timestamp;
-            if (time.isValid() && time.toMSecsSinceEpoch() > 0)
-                segment->points.first()->timestamp = time;
-        }
         std::shared_ptr<const Gpx::TrkSegment> original;
         for (qsizetype i = first; i < end && !original; ++i)
             if (m_state.points.at(i).source)

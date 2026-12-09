@@ -18,6 +18,7 @@
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
+#include <OsmAndCore/Utilities.h>
 
 using namespace MapViewTestSupport;
 
@@ -831,6 +832,21 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(partialSegments.first()->points.last()->timestamp, uncoveredSegment->points.last()->timestamp);
     QVERIFY(!partialSegments.last()->routeSegments.isEmpty());
     QCOMPARE(partialSegments.last()->points.first()->timestamp, recordedSegment->points.first()->timestamp);
+    const auto &generated = partialSegments.last()->points;
+    QVERIFY(generated.size() > 2);
+    bool advanced = false;
+    for (qsizetype i = 1; i < generated.size(); ++i) {
+        const auto &a = generated.at(i - 1);
+        const auto &b = generated.at(i);
+        QVERIFY(a->timestamp.isValid());
+        QVERIFY(b->timestamp.isValid());
+        const auto distance = OsmAnd::Utilities::distance(
+            a->position.longitude, a->position.latitude, b->position.longitude, b->position.latitude);
+        const auto duration = a->speed > 0 ? qint64(distance / a->speed * 1000.0) : 0;
+        QCOMPARE(a->timestamp.msecsTo(b->timestamp), duration);
+        advanced |= duration > 0;
+    }
+    QVERIFY(advanced);
     QCOMPARE(partialGpx->routes.size(), 2);
     QVERIFY(partialGpx->routes.first()->points.isEmpty());
     QCOMPARE(partialGpx->routes.last()->points.size(), observed.size());
@@ -857,7 +873,8 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
         QVERIFY(untimedStart.applyApproximation());
         const auto untimedGpx = untimedStart.toGpx();
         QVERIFY(untimedGpx);
-        QVERIFY(!untimedGpx->tracks.first()->segments.last()->points.first()->timestamp.isValid());
+        for (const auto &point : untimedGpx->tracks.first()->segments.last()->points)
+            QVERIFY(!point->timestamp.isValid());
     }
     recordedSegment->points.first()->timestamp = recordedTime;
 

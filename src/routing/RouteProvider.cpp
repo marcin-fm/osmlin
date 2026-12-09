@@ -890,6 +890,46 @@ std::shared_ptr<Gpx::TrkSegment> exportSegment(const NativeSegments &segments,
     return result;
 }
 
+void addApproximationTimes(Gpx::TrkSegment &track, const NativeSegments &segments, const QDateTime &start)
+{
+    if (!start.isValid() || start.toMSecsSinceEpoch() <= 0 || track.points.isEmpty())
+        return;
+
+    // Keep the source anchor even when the generated geometry cannot be timed.
+    track.points.first()->timestamp = start;
+    QList<qint64> elapsed;
+    elapsed.reserve(track.points.size());
+    elapsed.append(0);
+    QList<float> speeds;
+    speeds.reserve(track.points.size());
+    const auto maximumElapsed = std::numeric_limits<qint64>::max() - start.toMSecsSinceEpoch();
+    for (const auto &road : segments) {
+        const auto speed = road->segmentSpeed;
+        const auto edges = std::abs(road->getEndPointIndex() - road->getStartPointIndex());
+        if (edges == 0 || !std::isfinite(speed) || edges > track.points.size() - elapsed.size())
+            return;
+        for (int edge = 0; edge < edges; ++edge) {
+            const auto &a = track.points.at(elapsed.size() - 1)->position;
+            const auto &b = track.points.at(elapsed.size())->position;
+            const auto distance = OsmAnd::Utilities::distance(a.longitude, a.latitude, b.longitude, b.latitude);
+            const auto duration = speed > 0 ? distance / speed * 1000.0 : 0.0;
+            if (!std::isfinite(duration) || duration >= double(maximumElapsed - elapsed.last()))
+                return;
+            speeds.append(speed);
+            elapsed.append(elapsed.last() + static_cast<qint64>(duration));
+        }
+    }
+    if (elapsed.size() != track.points.size() || speeds.isEmpty())
+        return;
+
+    // Shared endpoints use the next road's speed, as on Android.
+    speeds.append(speeds.last());
+    for (qsizetype i = 0; i < elapsed.size(); ++i) {
+        track.points[i]->timestamp = start.addMSecs(elapsed.at(i));
+        track.points[i]->speed = speeds.at(i);
+    }
+}
+
 void setPointExtension(Gpx::WptPt &point, const QString &name, const QString &value)
 {
     auto extension = std::make_shared<Extension>();
@@ -1950,7 +1990,8 @@ RouteProvider::Route RouteProvider::approximateTrack(const QList<QUrl> &maps, co
 
 std::shared_ptr<Gpx> RouteProvider::exportMeasurement(const QList<QPointF> &points,
                                                        const QList<QString> &profiles,
-                                                       const QList<Route> &legs)
+                                                       const QList<Route> &legs,
+                                                       const QDateTime &approximationStart)
 {
     auto document = std::make_shared<Gpx>();
     if (points.size() < 2)
@@ -1987,8 +2028,18 @@ std::shared_ptr<Gpx> RouteProvider::exportMeasurement(const QList<QPointF> &poin
     }
     routePoints.push_back(pointCount - 1);
 
+    const auto exported = exportSegment(segments, routePoints);
+    if (approximationStart.isValid() && approximationStart.toMSecsSinceEpoch() > 0
+        && !exported->points.isEmpty()) {
+        // Inserted straight connectors do not carry the original road's speed.
+        if (legs.size() == 1 && legs.first().geometry
+            && segments.size() == legs.first().geometry->segments.size())
+            addApproximationTimes(*exported, segments, approximationStart);
+        else
+            exported->points.first()->timestamp = approximationStart;
+    }
     auto track = std::make_shared<Gpx::Track>();
-    track->segments.append(exportSegment(segments, routePoints));
+    track->segments.append(exported);
     document->tracks.append(track);
     auto route = std::make_shared<Gpx::Route>();
     for (qsizetype i = 0; i < points.size(); ++i) {
