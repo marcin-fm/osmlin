@@ -520,8 +520,12 @@ Kirigami.ScrollablePage {
                                && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".obf")
                                && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
                 enabled: !page.downloads.activity.length
-                text: itemDetails.details.updateAvailable ? qsTr("Update")
-                    : itemDetails.details.installed ? qsTr("Open") : qsTr("Download")
+                text: {
+                    if (itemDetails.details.installed && !itemDetails.details.updateAvailable)
+                        return qsTr("Open")
+                    return itemDetails.details.downloadActionLabel
+                        || (itemDetails.details.updateAvailable ? qsTr("Update") : qsTr("Download"))
+                }
                 onClicked: {
                     if (itemDetails.details.installed && !itemDetails.details.updateAvailable) {
                         if ((itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))

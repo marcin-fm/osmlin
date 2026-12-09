@@ -358,6 +358,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Import and use the existing SQLite tile database belonging to an Android plugin source.
   - [ ] Complete dynamic download-feed field mappings.
     - [x] Map JSON feed fields, including nested objects, and retain static entries when a feed fails.
+    - [x] Use the localized download action label from static and feed-mapped item descriptions.
     - [ ] Support remaining Android download item and field variants beyond the catalog types accepted by osmlin.
   - [ ] Complete resource cleanup and settings retention on package update, disable and removal.
     - [x] Reject a package update with a malformed bundled online map source list while retaining the installed package.

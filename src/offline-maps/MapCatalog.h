@@ -39,6 +39,7 @@ struct Entry {
     QString sourceName;
     QString subfolder;
     bool deprecated = false;
+    QString downloadActionLabel;
 
     QString catalogId() const { return sourceUrl.isEmpty() ? archiveName : fileName; }
 };

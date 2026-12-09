@@ -257,8 +257,19 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                 entry.timestamp = seconds * 1000;
                 entry.type = *type;
                 entry.deprecated = typeName == QLatin1String("deleted_map");
-                entry.description = localized(item.value(QStringLiteral("description")).toObject()
-                                                  .value(QStringLiteral("text")));
+                const auto description = item.value(QStringLiteral("description")).toObject();
+                entry.description = localized(description.value(QStringLiteral("text")));
+                const auto buttons = description.value(QStringLiteral("button")).toArray();
+                for (const auto &value : buttons) {
+                    const auto button = value.toObject();
+                    const auto action = button.value(QStringLiteral("action")).toString();
+                    if (button.contains(QStringLiteral("url"))
+                        || action.compare(QLatin1String("download"), Qt::CaseInsensitive) != 0)
+                        continue;
+                    entry.downloadActionLabel = localized(button).trimmed();
+                    if (!entry.downloadActionLabel.isEmpty())
+                        break;
+                }
                 entry.firstSubName = localized(item.value(QStringLiteral("firstsubname")));
                 entry.secondSubName = localized(item.value(QStringLiteral("secondsubname")));
                 entry.regionId = id;

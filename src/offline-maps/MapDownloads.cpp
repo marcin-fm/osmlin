@@ -567,6 +567,7 @@ QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
             {QStringLiteral("fileName"), item->fileName},
             {QStringLiteral("type"), MapCatalog::typeLabel(item->type)},
             {QStringLiteral("description"), item->description},
+            {QStringLiteral("downloadActionLabel"), item->downloadActionLabel},
             {QStringLiteral("sourceName"), item->sourceName},
             {QStringLiteral("deprecated"), item->deprecated},
             {QStringLiteral("firstSubName"), item->firstSubName},
@@ -1003,6 +1004,7 @@ void MapDownloads::rememberInstalledSource(const MapCatalog::Entry &entry)
     retain(QStringLiteral("regionId"), entry.regionId);
     retain(QStringLiteral("sourceUrl"), entry.sourceUrl);
     retain(QStringLiteral("description"), entry.description);
+    retain(QStringLiteral("downloadActionLabel"), entry.downloadActionLabel);
     if (entry.type == MapCatalog::Type::Gpx) {
         retain(QStringLiteral("catalogId"), entry.catalogId());
     }
@@ -1036,6 +1038,7 @@ void MapDownloads::restoreInstalledSource(MapCatalog::Entry &entry) const
     entry.regionId = metadata.value(QStringLiteral("regionId")).toString();
     entry.sourceUrl = metadata.value(QStringLiteral("sourceUrl")).toUrl();
     entry.description = metadata.value(QStringLiteral("description")).toString();
+    entry.downloadActionLabel = metadata.value(QStringLiteral("downloadActionLabel")).toString();
 }
 
 void MapDownloads::updateRows()

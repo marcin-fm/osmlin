@@ -2287,7 +2287,7 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
                 heldMap = socket;
                 return;
             }
-            const auto feed = QByteArrayLiteral(R"({"maps":[{"file":"Outer_harbor_2.obf.zip","title":"Outer harbor survey","bytes":"123","url":")")
+            const auto feed = QByteArrayLiteral(R"({"maps":[{"file":"Outer_harbor_2.obf.zip","title":"Outer harbor survey","bytes":"123","action":"dOwNlOaD","actionLabel":"Get outer","url":")")
                 + QByteArray("http://127.0.0.1:") + QByteArray::number(server.serverPort())
                 + "/outer.zip\"}]}";
             const auto wrongSuffix = QByteArrayLiteral(R"({"maps":[{"file":"invalid.gpx","url":"http://127.0.0.1/invalid.gpx"}]})");
@@ -2308,8 +2308,8 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.harbor","name":{"":"Harbor maps"},"regionsJson":[)"
         R"({"path":"harbor","name":{"":"Harbor"},"type":"map","description":{"text":{"":"Harbor catalog"}},)"
         R"("items-url":{"url":"http://127.0.0.1:%1/index.json","format":"json","items-path":"maps",)"
-        R"("mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url","containerSize":"@bytes"}},"items":[)"
-        R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},"firstsubname":{"":"Coast"},"secondsubname":{"":"Survey"},"description":{"text":{"":"Local chart"}},)"
+        R"("mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url","containerSize":"@bytes","description":{"button":[{"action":"@action","":"@actionLabel"}]}}},"items":[)"
+        R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},"firstsubname":{"":"Coast"},"secondsubname":{"":"Survey"},"description":{"text":{"":"Local chart"},"button":[null,{"url":"https://example.test/","action":"download","":"Unsafe"},{"action":"unsupported","":"Ignore"},{"action":"DoWnLoAd","":"Get chart"}]},)"
         R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]},)"
         R"({"path":"harbor/second","name":{"":"Second"},"type":"map","items-url":{"url":"http://127.0.0.1:%1/second.json",)"
         R"("format":"json","items-path":"maps","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
@@ -2350,6 +2350,8 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
                 QCryptographicHash::Sha256).toHex().left(24)));
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("description")).toString(),
                  QStringLiteral("Local chart"));
+        QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("downloadActionLabel")).toString(),
+                 QStringLiteral("Get chart"));
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("sourceName")).toString(),
                  QStringLiteral("Harbor maps"));
         holdMap = true;
@@ -2432,6 +2434,12 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     PluginPackages restored(storage);
     restored.restoreEnabledStyles(*map, settings, nullptr, nullptr, &downloads);
     QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+    const auto restoredStatic = QStringLiteral("plugin-%1-Harbor_2.obf")
+        .arg(QString::fromLatin1(QCryptographicHash::hash(
+            QByteArrayLiteral("plugin:example.harbor/harbor/Harbor_2.obf.zip"),
+            QCryptographicHash::Sha256).toHex().left(24)));
+    QCOMPARE(downloads.itemDetails(restoredStatic).value(QStringLiteral("downloadActionLabel")).toString(),
+             QStringLiteral("Get chart"));
     auto *open = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
     waitForLayers(window);
@@ -2457,6 +2465,8 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
             QCryptographicHash::Sha256).toHex().left(24)));
     QTRY_COMPARE(downloads.itemDetails(outerFile).value(QStringLiteral("downloadSize")).toString(),
                  QLocale().formattedDataSize(123));
+    QCOMPARE(downloads.itemDetails(outerFile).value(QStringLiteral("downloadActionLabel")).toString(),
+             QStringLiteral("Get outer"));
     QTRY_VERIFY(row() && row()->property("mapTitle").toString() == QStringLiteral("Harbor survey"));
     QCOMPARE(row()->property("subName").toString(), QStringLiteral("Coast • Survey"));
     saveScreenshot(window, QStringLiteral("phone-plugin-downloads.png"));
@@ -2473,9 +2483,13 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QVERIFY(sourceLabel && sourceLabel->isVisible());
     QCOMPARE(sourceLabel->property("text").toString(), QStringLiteral("Source: Harbor maps"));
     saveScreenshot(window, QStringLiteral("phone-plugin-description.png"));
-    auto *dialog = window->findChild<QObject *>(QStringLiteral("offlineMapDetailsDialog"));
-    QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "close"));
-    tapRow(1);
+    auto *downloadButton = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDownload"));
+    QVERIFY(downloadButton && downloadButton->isVisible());
+    QCOMPARE(downloadButton->property("text").toString(), QStringLiteral("Get chart"));
+    QVERIFY(downloads.installedMaps().isEmpty());
+    const auto downloadPosition = sceneCenter(downloadButton);
+    QTest::touchEvent(window, touch).press(1, downloadPosition, window);
+    QTest::touchEvent(window, touch).release(1, downloadPosition, window);
     QTRY_COMPARE(downloads.installedMaps().size(), 1);
     QVERIFY(requests.contains(QByteArrayLiteral("GET /harbor.zip HTTP/1.1")));
     const auto installed = downloads.installedMaps().constFirst();
