@@ -395,6 +395,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Handle discovery results and retain running-device settings independently of cycling devices.
     - [x] Decode measurements and include compatible fields in GPX recording.
       - [x] Decode running speed and cadence from Bluetooth Running Speed and Cadence measurements.
+      - [x] Retain known running measurements when packets contain reserved flags or trailing extension bytes; reject truncated known fields.
     - [ ] Verify discovery, connection, and reconnect with a physical Bluetooth Running Speed and Cadence device.
   - [ ] Complete Bluetooth cycling power support.
     - [x] Decode and display instantaneous cycling power with independent saved-device settings.

@@ -76,7 +76,7 @@ std::optional<CyclingSensor::RunningMeasurement> CyclingSensor::decodeRunningMea
     const auto flags = quint8(bytes[0]);
     const bool hasStride = flags & 1;
     const bool hasDistance = flags & 2;
-    if ((flags & ~7) || bytes.size() != 4 + (hasStride ? 2 : 0) + (hasDistance ? 4 : 0))
+    if (bytes.size() < 4 + (hasStride ? 2 : 0) + (hasDistance ? 4 : 0))
         return {};
     RunningMeasurement reading{qFromLittleEndian<quint16>(bytes.data() + 1) / 256.0,
                                double(quint8(bytes[3])), {}, {}, bool(flags & 4)};

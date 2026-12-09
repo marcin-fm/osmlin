@@ -96,8 +96,15 @@ void MapViewTest::runningSensorMeasurements()
     QCOMPARE(distance->distance, full->distance);
     QVERIFY(!decode("01000000"));
     QVERIFY(!decode("02000000d20400"));
-    QVERIFY(!decode("08000000"));
-    QVERIFY(!decode("0000000000"));
+    const auto extended = decode("8f8003b49600d2040000abcd");
+    QVERIFY(extended && extended->running);
+    QCOMPARE(extended->speed, full->speed);
+    QCOMPARE(extended->cadence, full->cadence);
+    QCOMPARE(extended->stride, full->stride);
+    QCOMPARE(extended->distance, full->distance);
+    QVERIFY(decode("08000000"));
+    QVERIFY(decode("0000000000"));
+    QVERIFY(!decode("8f8003b49600d20400"));
 
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -133,6 +140,12 @@ void MapViewTest::runningSensorMeasurements()
     QCOMPARE(running.distance(), 123.4);
     running.updateMeasurement(QByteArray::fromHex("01000000"));
     QCOMPARE(running.speed(), 3.0);
+    running.updateMeasurement(QByteArray::fromHex("8f8003b49600d2040000abcd"));
+    QCOMPARE(running.speed(), 3.5);
+    QCOMPARE(running.distance(), 123.4);
+    running.updateMeasurement(QByteArray::fromHex("8f0000ff0000"));
+    QCOMPARE(running.speed(), 3.5);
+    QCOMPARE(running.distance(), 123.4);
     // A connected sensor can stop reporting without disconnecting. Its old
     // values must not continue to appear in widgets or recorded samples.
     QVERIFY(QMetaObject::invokeMethod(&running.m_wheelIdle, "timeout", Qt::DirectConnection));
