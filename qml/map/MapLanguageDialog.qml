@@ -17,8 +17,9 @@ QQC.Dialog {
 
     title: qsTr("Map language")
     anchors.centerIn: QQC.Overlay.overlay
-    width: Math.min(QQC.Overlay.overlay?.width ?? 400, Kirigami.Units.gridUnit * 26)
-    height: Math.min(QQC.Overlay.overlay?.height ?? 600, Kirigami.Units.gridUnit * 31)
+    margins: Kirigami.Units.largeSpacing
+    width: Math.min((QQC.Overlay.overlay?.width ?? 400) - 2 * margins, Kirigami.Units.gridUnit * 26)
+    height: Math.min((QQC.Overlay.overlay?.height ?? 600) - 2 * margins, Kirigami.Units.gridUnit * 31)
     modal: true
     focus: true
 
@@ -48,18 +49,39 @@ QQC.Dialog {
             Layout.fillWidth: true
             Layout.fillHeight: true
             ListView {
+                id: languageList
+                objectName: "mapLanguageList"
                 clip: true
+                readonly property real scrollBarGutter: Kirigami.Units.largeSpacing * 2
                 model: dialog.matchingLanguages
-                delegate: QQC.RadioDelegate {
+                delegate: Item {
                     required property var modelData
-                    objectName: "mapLanguage-" + modelData.id
                     width: ListView.view.width
-                    text: modelData.name
-                    checked: dialog.pendingLanguage === modelData.id
-                    onClicked: {
-                        dialog.pendingLanguage = modelData.id
-                        if (!dialog.mapView.transliterationConfigured)
-                            dialog.pendingTransliterate = modelData.id === "en"
+                    height: languageChoice.implicitHeight
+                    QQC.RadioDelegate {
+                        id: languageChoice
+                        x: languageList.scrollBarGutter
+                        width: Math.max(0, parent.width - 2 * languageList.scrollBarGutter)
+                        objectName: "mapLanguage-" + modelData.id
+                        text: modelData.name
+                        checked: dialog.pendingLanguage === modelData.id
+                        Rectangle {
+                            parent: languageChoice.indicator
+                            anchors.fill: parent
+                            radius: width / 2
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Qt.rgba(dialog.Kirigami.Theme.textColor.r, dialog.Kirigami.Theme.textColor.g,
+                                                  dialog.Kirigami.Theme.textColor.b, 0.65)
+                            visible: languageChoice.enabled && !languageChoice.checked
+                                     && dialog.Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                            Accessible.ignored: true
+                        }
+                        onClicked: {
+                            dialog.pendingLanguage = modelData.id
+                            if (!dialog.mapView.transliterationConfigured)
+                                dialog.pendingTransliterate = modelData.id === "en"
+                        }
                     }
                 }
             }

@@ -108,6 +108,19 @@ void MapViewTest::changesMapLanguageWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     auto *touch = QTest::createTouchDevice();
+    const auto swipeUp = [&](QQuickItem *list, qreal endFraction) {
+        const QPoint start = list->mapToScene({list->width() * 0.55, list->height() * 0.85}).toPoint();
+        const QPoint end = list->mapToScene({list->width() * 0.55, list->height() * endFraction}).toPoint();
+        auto sequence = QTest::touchEvent(window, touch);
+        sequence.press(0, start, window).commit();
+        for (int step = 1; step <= 12; ++step) {
+            QTest::qWait(20);
+            sequence.move(0, start + (end - start) * step / 12, window).commit();
+        }
+        QTest::qWait(100);
+        sequence.release(0, end, window).commit();
+        QTRY_VERIFY(!list->property("moving").toBool());
+    };
     const auto tap = [&](const char *name) {
         QTRY_VERIFY2(item(name) && item(name)->isVisible() && item(name)->isEnabled(), name);
         const auto point = sceneCenter(item(name));
@@ -120,16 +133,39 @@ void MapViewTest::changesMapLanguageWithTouch()
     waitForLayers(window);
     QTRY_VERIFY(item("mapConfigurationList"));
     auto *list = item("mapConfigurationList");
-    const QPoint start = list->mapToScene({list->width() * 0.6, list->height() - 70}).toPoint();
-    QTest::touchEvent(window, touch).press(0, start, window);
-    QTest::touchEvent(window, touch).move(0, start - QPoint(0, 100), window);
-    QTest::touchEvent(window, touch).move(0, start - QPoint(0, 270), window);
-    QTest::touchEvent(window, touch).release(0, start - QPoint(0, 270), window);
-    QTRY_VERIFY(!list->property("moving").toBool());
+    const auto languageRowInViewport = [&] {
+        const auto *row = item("mapLanguage");
+        return row && row->isVisible()
+            && list->contains(row->mapToItem(list, {row->width() / 2, row->height() / 2}));
+    };
+    for (int swipe = 0; swipe < 10 && !languageRowInViewport(); ++swipe)
+        swipeUp(list, 0.5);
+    QVERIFY(languageRowInViewport());
+    saveScreenshot(window, QStringLiteral("phone-map-language-configure-row.png"));
     tap("mapLanguage");
     auto *dialog = window->findChild<QObject *>(QStringLiteral("mapLanguageDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *languageList = item("mapLanguageList");
+    QVERIFY(languageList);
+    const QRectF viewport(QPointF(), QSizeF(window->size()));
+    for (const auto *name : {"mapLanguageFilter", "cancelMapLanguage", "applyMapLanguage"}) {
+        auto *control = item(name);
+        QVERIFY2(control, name);
+        QVERIFY2(viewport.contains(control->mapRectToScene(QRectF(0, 0, control->width(), control->height()))),
+                 name);
+    }
+    saveScreenshot(window, QStringLiteral("phone-map-language-initial.png"));
+    const qreal originalY = languageList->property("contentY").toReal();
+    for (int gesture = 0; gesture < 32 && !languageList->property("atYEnd").toBool(); ++gesture) {
+        swipeUp(languageList, 0.15);
+        if (gesture == 0)
+            saveScreenshot(window, QStringLiteral("phone-map-language-scrolled.png"));
+    }
+    QVERIFY(languageList->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-map-language-bottom.png"));
+    languageList->setProperty("contentY", originalY);
+    QTRY_VERIFY(item("mapLanguage-en") && item("mapLanguage-en")->isVisible());
     tap("mapLanguage-en");
     QTRY_VERIFY(item("transliterateMapLanguage")->property("checked").toBool());
     tap("showLocalMapLanguage");
