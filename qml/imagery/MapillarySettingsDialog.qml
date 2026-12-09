@@ -11,18 +11,32 @@ QQC.Dialog {
     objectName: panoramax ? "panoramaxSettingsDialog" : "mapillarySettingsDialog"
     property StreetImageryLayer layer
     property bool panoramax: false
+    property bool compactLayout: false
     title: panoramax ? qsTr("Panoramax street imagery") : qsTr("Street-level imagery")
-    anchors.centerIn: QQC.Overlay.overlay
+    parent: QQC.Overlay.overlay
+    x: Math.round(((parent?.width ?? width) - width) / 2)
+    y: Math.round(((parent?.height ?? height) - height) / (compactLayout ? 1 : 2))
+    margins: compactLayout ? 0 : Kirigami.Units.largeSpacing
     modal: true
+    focus: true
     readonly property real maximumWidth: Kirigami.Units.gridUnit * 24
     property string selectedContributorId: ""
     property string selectedContributorLabel: ""
     property bool contributorUnresolved: false
-    width: Math.min((QQC.Overlay.overlay?.width ?? maximumWidth) - 2 * Kirigami.Units.largeSpacing,
-                    maximumWidth)
-    height: Math.min(implicitHeight, (QQC.Overlay.overlay?.height ?? implicitHeight)
-                     - 2 * Kirigami.Units.largeSpacing)
-    standardButtons: QQC.Dialog.Close
+    width: compactLayout ? (parent?.width ?? maximumWidth)
+        : Math.min((parent?.width ?? maximumWidth) - 2 * Kirigami.Units.largeSpacing, maximumWidth)
+    height: Math.min(implicitHeight, (parent?.height ?? implicitHeight) - 2 * Kirigami.Units.largeSpacing)
+    padding: 0
+
+    component SectionRule: Kirigami.Separator {
+        Layout.fillWidth: true
+    }
+
+    component FilterSwitch: ContrastSwitchDelegate {
+        Layout.fillWidth: true
+        implicitHeight: Math.max(Kirigami.Units.gridUnit * 2.8,
+                                 implicitContentHeight + topPadding + bottomPadding)
+    }
 
     function toDate(text) {
         const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
@@ -34,6 +48,7 @@ QQC.Dialog {
     }
 
     onOpened: {
+        settingsFlick.contentY = 0
         fromDate.text = layer ? Qt.formatDate(layer.from, "yyyy-MM-dd") : ""
         throughDate.text = layer ? Qt.formatDate(layer.through, "yyyy-MM-dd") : ""
         panorama.checked = layer?.panoramaOnly ?? false
@@ -64,6 +79,8 @@ QQC.Dialog {
         anchors.centerIn: parent
         modal: true
         title: targetFrom ? qsTr("From date") : qsTr("Through date")
+        width: Math.min(20 * Kirigami.Units.gridUnit,
+                        (parent?.width ?? 20 * Kirigami.Units.gridUnit) - 2 * Kirigami.Units.largeSpacing)
         footer: QQC.DialogButtonBox {
             QQC.Button {
                 objectName: "imageryDateCancel"
@@ -178,11 +195,20 @@ QQC.Dialog {
         }
     }
 
-    contentItem: QQC.ScrollView {
+    contentItem: Flickable {
+      id: settingsFlick
       clip: true
-      contentWidth: availableWidth
+      implicitHeight: settingsForm.implicitHeight + 2 * Kirigami.Units.largeSpacing
+      contentHeight: implicitHeight
+      flickableDirection: Flickable.VerticalFlick
+      boundsBehavior: Flickable.StopAtBounds
+      QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
       ColumnLayout {
-        width: parent.width
+        id: settingsForm
+        x: Kirigami.Units.largeSpacing
+        y: Kirigami.Units.largeSpacing
+        width: settingsFlick.width - 2 * Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.smallSpacing
 
         QQC.Label {
@@ -203,9 +229,11 @@ QQC.Dialog {
             text: qsTr("Retry")
             onClicked: dialog.layer.retry()
         }
-        QQC.Switch {
+        FilterSwitch {
             objectName: dialog.panoramax ? "showPanoramaxInSettings" : "showMapillary"
-            text: dialog.panoramax ? qsTr("Show Panoramax on the map") : qsTr("Show Mapillary on the map")
+            text: dialog.compactLayout ? dialog.title
+                : dialog.panoramax ? qsTr("Show Panoramax on the map") : qsTr("Show Mapillary on the map")
+            icon.name: checked ? "view-visible" : "view-hidden"
             enabled: dialog.layer?.available ?? false
             checked: dialog.layer?.showOnMap ?? false
             onToggled: {
@@ -213,42 +241,110 @@ QQC.Dialog {
                     dialog.layer.showOnMap = checked
             }
         }
-        QQC.Label { text: qsTr("From (YYYY-MM-DD)") }
+        SectionRule {}
         RowLayout {
-        Layout.fillWidth: true
-        QQC.TextField {
-            id: fromDate
-            objectName: dialog.panoramax ? "panoramaxFrom" : "mapillaryFrom"
             Layout.fillWidth: true
-            maximumLength: 10
-            inputMethodHints: Qt.ImhDate
+            Kirigami.Icon {
+                source: Qt.resolvedUrl("drawer-configure-light.svg")
+                color: Kirigami.Theme.textColor
+                isMask: true
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredHeight: Layout.preferredWidth
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                QQC.Label {
+                    text: qsTr("Tile cache")
+                }
+                QQC.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: Kirigami.Theme.disabledTextColor
+                    text: qsTr("Tile cache: %1 / %2 KiB (memory only)")
+                          .arg(Math.ceil((dialog.layer?.cacheBytes ?? 0) / 1024))
+                          .arg(Math.ceil((dialog.layer?.cacheLimit ?? 0) / 1024))
+                }
+            }
+            QQC.Button {
+                objectName: dialog.panoramax ? "clearPanoramaxCache" : "clearMapillaryCache"
+                text: dialog.compactLayout ? qsTr("Reload") : qsTr("Clear tile cache")
+                flat: dialog.compactLayout
+                enabled: dialog.layer !== null
+                onClicked: dialog.layer.clearCache()
+            }
         }
-        QQC.Button {
-            objectName: dialog.panoramax ? "pickPanoramaxFrom" : "pickMapillaryFrom"
-            text: qsTr("Choose")
-            onClicked: datePicker.pick(true)
+        SectionRule {}
+        Kirigami.Heading {
+            level: 4
+            text: qsTr("Filter")
+            Accessible.role: Accessible.Heading
         }
+        QQC.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Filter images by date or type.")
         }
-        QQC.Label { text: qsTr("Through (YYYY-MM-DD)") }
         RowLayout {
-        Layout.fillWidth: true
-        QQC.TextField {
-            id: throughDate
-            objectName: dialog.panoramax ? "panoramaxThrough" : "mapillaryThrough"
+            Kirigami.Icon {
+                source: "view-calendar"
+                color: Kirigami.Theme.textColor
+                isMask: true
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredHeight: Layout.preferredWidth
+            }
+            QQC.Label {
+                text: qsTr("Date")
+            }
+        }
+        GridLayout {
             Layout.fillWidth: true
-            maximumLength: 10
-            inputMethodHints: Qt.ImhDate
+            columns: dialog.compactLayout ? 2 : 1
+            columnSpacing: Kirigami.Units.largeSpacing
+            RowLayout {
+                Layout.fillWidth: true
+                QQC.TextField {
+                    id: fromDate
+                    objectName: dialog.panoramax ? "panoramaxFrom" : "mapillaryFrom"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    placeholderText: qsTr("From")
+                    Accessible.name: qsTr("From (YYYY-MM-DD)")
+                    maximumLength: 10
+                    inputMethodHints: Qt.ImhDate
+                }
+                QQC.ToolButton {
+                    objectName: dialog.panoramax ? "pickPanoramaxFrom" : "pickMapillaryFrom"
+                    text: qsTr("From date")
+                    display: QQC.AbstractButton.IconOnly
+                    icon.name: "go-down"
+                    onClicked: datePicker.pick(true)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                QQC.TextField {
+                    id: throughDate
+                    objectName: dialog.panoramax ? "panoramaxThrough" : "mapillaryThrough"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    placeholderText: qsTr("To")
+                    Accessible.name: qsTr("Through (YYYY-MM-DD)")
+                    maximumLength: 10
+                    inputMethodHints: Qt.ImhDate
+                }
+                QQC.ToolButton {
+                    objectName: dialog.panoramax ? "pickPanoramaxThrough" : "pickMapillaryThrough"
+                    text: qsTr("Through date")
+                    display: QQC.AbstractButton.IconOnly
+                    icon.name: "go-down"
+                    onClicked: datePicker.pick(false)
+                }
+            }
         }
-        QQC.Button {
-            objectName: dialog.panoramax ? "pickPanoramaxThrough" : "pickMapillaryThrough"
-            text: qsTr("Choose")
-            onClicked: datePicker.pick(false)
-        }
-        }
-        QQC.CheckBox {
+        FilterSwitch {
             id: panorama
             objectName: dialog.panoramax ? "panoramaxPanoramasOnly" : "mapillaryPanoramasOnly"
-            text: qsTr("Panoramas only")
+            text: qsTr("Display only 360° images")
         }
         QQC.Label {
             visible: dialog.panoramax
@@ -315,34 +411,15 @@ QQC.Dialog {
             wrapMode: Text.Wrap
             text: qsTr("Enter valid dates with the start on or before the end.")
         }
-        QQC.Button {
-            objectName: dialog.panoramax ? "applyPanoramaxFilters" : "applyMapillaryFilters"
-            text: qsTr("Apply filters")
-            enabled: dialog.layer !== null
-            onClicked: {
-                lookupDelay.stop()
-                if (dialog.panoramax && contributor.text.trim()
-                        && (!dialog.selectedContributorId
-                            || contributor.text.trim() !== (dialog.selectedContributorLabel || dialog.selectedContributorId).trim())) {
-                    dialog.contributorUnresolved = true
-                    return
-                }
-                const from = dialog.toDate(fromDate.text)
-                const through = dialog.toDate(throughDate.text)
-                if ((!from && fromDate.text) || (!through && throughDate.text)
-                        || !dialog.layer.setFilters(from ?? new Date(NaN), through ?? new Date(NaN), panorama.checked)) {
-                    filterError.visible = true
-                    return
-                }
-                if (dialog.panoramax)
-                    dialog.layer.setContributorWithLabel(contributor.text.trim() ? dialog.selectedContributorId : "",
-                                                         contributor.text.trim() ? dialog.selectedContributorLabel : "")
-                dialog.close()
-            }
-        }
+      }
+    }
+
+    footer: RowLayout {
         QQC.Button {
             objectName: dialog.panoramax ? "clearPanoramaxFilters" : "clearMapillaryFilters"
-            text: qsTr("Clear filters")
+            text: dialog.compactLayout ? qsTr("Reset") : qsTr("Clear filters")
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            flat: dialog.compactLayout
             enabled: dialog.layer !== null
             onClicked: {
                 lookupDelay.stop()
@@ -361,19 +438,39 @@ QQC.Dialog {
                     dialog.layer.setContributor("")
             }
         }
+        Item { Layout.fillWidth: true }
         QQC.Button {
-            objectName: dialog.panoramax ? "clearPanoramaxCache" : "clearMapillaryCache"
-            text: qsTr("Clear tile cache")
+            text: qsTr("Close")
+            flat: dialog.compactLayout
+            onClicked: dialog.close()
+        }
+        QQC.Button {
+            objectName: dialog.panoramax ? "applyPanoramaxFilters" : "applyMapillaryFilters"
+            text: dialog.compactLayout ? qsTr("Apply") : qsTr("Apply filters")
+            Layout.rightMargin: Kirigami.Units.largeSpacing
             enabled: dialog.layer !== null
-            onClicked: dialog.layer.clearCache()
+            onClicked: {
+                lookupDelay.stop()
+                if (dialog.panoramax && contributor.text.trim()
+                        && (!dialog.selectedContributorId
+                            || contributor.text.trim() !== (dialog.selectedContributorLabel || dialog.selectedContributorId).trim())) {
+                    dialog.contributorUnresolved = true
+                    settingsFlick.contentY = Math.max(0, settingsFlick.contentHeight - settingsFlick.height)
+                    return
+                }
+                const from = dialog.toDate(fromDate.text)
+                const through = dialog.toDate(throughDate.text)
+                if ((!from && fromDate.text) || (!through && throughDate.text)
+                        || !dialog.layer.setFilters(from ?? new Date(NaN), through ?? new Date(NaN), panorama.checked)) {
+                    filterError.visible = true
+                    settingsFlick.contentY = Math.max(0, settingsFlick.contentHeight - settingsFlick.height)
+                    return
+                }
+                if (dialog.panoramax)
+                    dialog.layer.setContributorWithLabel(contributor.text.trim() ? dialog.selectedContributorId : "",
+                                                         contributor.text.trim() ? dialog.selectedContributorLabel : "")
+                dialog.close()
+            }
         }
-        QQC.Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: qsTr("Tile cache: %1 / %2 KiB (memory only)")
-                  .arg(Math.ceil((dialog.layer?.cacheBytes ?? 0) / 1024))
-                  .arg(Math.ceil((dialog.layer?.cacheLimit ?? 0) / 1024))
-        }
-      }
     }
 }

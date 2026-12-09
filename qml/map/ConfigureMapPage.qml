@@ -1317,11 +1317,13 @@ Kirigami.ScrollablePage {
     MapillarySettingsDialog {
         id: mapillarySettings
         layer: page.mapView.mapillary
+        compactLayout: page.compactLayout
     }
     MapillarySettingsDialog {
         id: panoramaxSettings
         layer: page.mapView.panoramax
         panoramax: true
+        compactLayout: page.compactLayout
     }
 
     RouteLayersDialog {
