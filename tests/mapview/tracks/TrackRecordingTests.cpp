@@ -1031,6 +1031,74 @@ QCOMPARE(tracks.rowCount(), 1);
     QVERIFY(dayOne && dayTwo);
     QCOMPARE(dayOne->tracks.first()->segments.first()->points.size(), 2);
     QCOMPARE(dayTwo->tracks.first()->segments.first()->points.size(), 1);
+
+    // Publishing can succeed before clearing the SQLite draft fails. Roll back
+    // all deletes and retry the same publication after restarting the recorder.
+    const auto retryPath = directory.filePath(QStringLiteral("clear-retry-tracks"));
+    const auto retryDb = directory.filePath(QStringLiteral("clear-retry.sqlite"));
+    QStringList published;
+    {
+        Tracks retryTracks(retryPath);
+        auto *source = new TestPositionSource;
+        MapLocation retryLocation(source);
+        TrackRecorder retry(retryTracks, retryLocation, retryDb);
+        retry.start();
+        source->report(first, 1);
+        QVERIFY(retry.addWaypoint(second, QStringLiteral("Saved waypoint"), {}, {}));
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("clear-retry-trigger"));
+            db.setDatabaseName(retryDb);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_waypoint_delete BEFORE DELETE ON waypoints "
+                                              "BEGIN SELECT RAISE(ABORT, 'blocked'); END")));
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("clear-retry-trigger"));
+        QVERIFY(!retry.finish());
+        QVERIFY(!retry.error().isEmpty());
+        QCOMPARE(retry.pointCount(), 1);
+        QCOMPARE(retry.waypoints().size(), 1);
+        published = QDir(retryPath).entryList({QStringLiteral("*.gpx")}, QDir::Files);
+        QCOMPARE(published.size(), 1);
+    }
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("clear-retry-unblock"));
+        db.setDatabaseName(retryDb);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("SELECT COUNT(*) FROM fixes")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), 1);
+        QVERIFY(query.exec(QStringLiteral("SELECT COUNT(*) FROM waypoints")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), 1);
+        QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_waypoint_delete")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("clear-retry-unblock"));
+    {
+        Tracks retryTracks(retryPath);
+        MapLocation retryLocation(new TestPositionSource);
+        TrackRecorder retry(retryTracks, retryLocation, retryDb);
+        QCOMPARE(retry.state(), TrackRecorder::Paused);
+        QCOMPARE(retry.pointCount(), 1);
+        QCOMPARE(retry.waypoints().size(), 1);
+        QVERIFY2(retry.finish(), qPrintable(retry.error()));
+        QCOMPARE(QDir(retryPath).entryList({QStringLiteral("*.gpx")}, QDir::Files), published);
+        QCOMPARE(retryTracks.rowCount(), 1);
+        const auto saved = OsmAnd::GpxDocument::loadFrom(QDir(retryPath).filePath(published.first()));
+        QVERIFY(saved);
+        QCOMPARE(saved->tracks.first()->segments.first()->points.size(), 1);
+        QCOMPARE(saved->points.size(), 1);
+        QCOMPARE(saved->points.first()->name, QStringLiteral("Saved waypoint"));
+    }
+    {
+        Tracks retryTracks(retryPath);
+        MapLocation retryLocation(new TestPositionSource);
+        TrackRecorder retry(retryTracks, retryLocation, retryDb);
+        QCOMPARE(retry.state(), TrackRecorder::Idle);
+        QCOMPARE(retry.pointCount(), 0);
+        QVERIFY(retry.waypoints().isEmpty());
+    }
 }
 
 void MapViewTest::recoversRecordingWaypoints()
