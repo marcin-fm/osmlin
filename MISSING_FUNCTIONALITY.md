@@ -419,6 +419,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Add missing nautical and ski map controls and associated data options.
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
     - [x] Show the Configure map depth-contour row only when the renderer provides its switch.
+    - [x] Expose the renderer's depth-contour width and color scheme in contour settings.
+    - [x] List depth maps and depth contours separately in the download catalog.
+    - [x] Install catalog depth-contour packages and retain the installed copy if an update fails.
     - [x] Show the ski map style in Configure map when the ski plugin is enabled, retaining an already-selected style when disabled.
   - [x] Navigate and filter street imagery sequences and reload cached tiles — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
     - [x] Navigate to the previous or next picture and retry an incomplete sequence.
