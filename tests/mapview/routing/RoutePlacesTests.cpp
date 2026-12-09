@@ -269,6 +269,8 @@ void MapViewTest::showsFollowedTrackWaypoints()
         QTRY_COMPARE(radiusPlanner.state(), RoutePlanner::Ready);
         radiusPlaces.setShowFavorites(true);
         QCOMPARE(radiusPlaces.places().size(), 2);
+        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Boundary waypoint"));
         // Force different recalculation inputs to expose an accidental
         // favorites rebuild when the waypoint category is toggled.
         radiusPlaces.m_radius = 50;
@@ -295,6 +297,8 @@ void MapViewTest::showsFollowedTrackWaypoints()
         // A favorites mutation must not implicitly recalculate waypoints.
         QVERIFY(radiusFavorites.add(QStringLiteral("Near favorite"), {}, {0.005, 0.0001}));
         QCOMPARE(radiusPlaces.places().size(), 2);
+        QCOMPARE(radiusPlaces.places().first().toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Near favorite"));
         const auto afterFavoriteAdded = radiusPlaces.places();
         QVERIFY(std::any_of(afterFavoriteAdded.cbegin(), afterFavoriteAdded.cend(),
                             [](const QVariant &row) {

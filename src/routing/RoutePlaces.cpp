@@ -16,6 +16,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <tuple>
 
 namespace {
 bool validRadius(int metres)
@@ -557,6 +558,7 @@ void RoutePlaces::publish()
     const auto edge = m_planner ? m_planner->routeEdge() : -1;
     struct Row {
         qsizetype position;
+        float deviation;
         QVariantMap data;
     };
     QList<Row> rows;
@@ -577,7 +579,7 @@ void RoutePlaces::publish()
                     && dismissed.place.description == place.description;
             })))
             return;
-        rows.append({match.routeIndex, {
+        rows.append({match.routeIndex, static_cast<float>(match.deviation), {
             {QStringLiteral("title"), place.title},
             {QStringLiteral("group"), place.group},
             {QStringLiteral("location"), place.location},
@@ -594,8 +596,7 @@ void RoutePlaces::publish()
             {QStringLiteral("length"), length}
         }});
     };
-    for (const auto &favorite : m_matches)
-        append(favorite, Favorite, -1, favorite.routeIndex, 0);
+    // Keep Android's category order when route position and deviation tie.
     for (qsizetype i = 0; i < m_waypointMatches.size(); ++i) {
         const auto &waypoint = m_waypointMatches.at(i);
         append(waypoint, Waypoint, -1, waypoint.routeIndex, 0, -1, i);
@@ -604,6 +605,8 @@ void RoutePlaces::publish()
         const auto &poi = m_poiMatches.at(i);
         append(poi, Poi, -1, poi.routeIndex, 0, i);
     }
+    for (const auto &favorite : m_matches)
+        append(favorite, Favorite, -1, favorite.routeIndex, 0);
     if (m_planner && showAlarms()) {
         const auto &alarms = m_planner->alarms();
         const int enabledTypes = visibleAlarmTypes() | m_planner->spokenWarnings();
@@ -628,7 +631,9 @@ void RoutePlaces::publish()
             append(match, Alarm, i, alarm.last, alarm.length);
         }
     }
-    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) { return a.position < b.position; });
+    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+        return std::tie(a.position, a.deviation) < std::tie(b.position, b.deviation);
+    });
     QVariantList places;
     places.reserve(rows.size());
     for (auto &row : rows)
