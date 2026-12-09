@@ -350,6 +350,8 @@ QQC.Pane {
                     ]
                     if (panel.editor.points.length > 1)
                         choices.push({ label: qsTr("Entire route"), value: MeasureRoute.EntireRoute })
+                    if (panel.editor.pointRoutingRestricted)
+                        return choices
                     if (panel.editor.selectedIndex > 0)
                         choices.push({ label: qsTr("Before selected point"), value: MeasureRoute.BeforePoint })
                     if (panel.editor.selectedIndex >= 0

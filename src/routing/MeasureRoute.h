@@ -45,6 +45,7 @@ class MeasureRoute : public QObject
     Q_PROPERTY(QString approximationError READ approximationError NOTIFY changed)
     Q_PROPERTY(double approximationProgress READ approximationProgress NOTIFY changed)
     Q_PROPERTY(bool approximationWarningNeeded READ approximationWarningNeeded NOTIFY changed)
+    Q_PROPERTY(bool pointRoutingRestricted READ pointRoutingRestricted NOTIFY changed)
 
 public:
     explicit MeasureRoute(QObject *parent = nullptr);
@@ -85,6 +86,7 @@ public:
     QString approximationError() const { return m_approximationError; }
     double approximationProgress() const;
     bool approximationWarningNeeded() const;
+    bool pointRoutingRestricted() const;
     void setSelectedIndex(int index);
 
     Q_INVOKABLE bool append(const QPointF &point);

@@ -173,18 +173,20 @@ double MeasureRoute::approximationProgress() const
     return m_approximationProgress->fraction.load();
 }
 
-bool MeasureRoute::approximationWarningNeeded() const
+bool MeasureRoute::pointRoutingRestricted() const
 {
     if (!m_source || m_state.skipApproximationWarning || m_state.points.size() <= 2)
         return false;
-    bool timestamp = false;
-    for (const auto &point : m_state.points) {
-        if (!point.profile.isEmpty())
-            return false;
-        if (point.source && point.source->waypoint && point.source->waypoint->timestamp.isValid())
-            timestamp = true;
-    }
-    return timestamp;
+    return std::none_of(m_state.points.cbegin(), m_state.points.cend(),
+                        [](const auto &point) { return !point.profile.isEmpty(); });
+}
+
+bool MeasureRoute::approximationWarningNeeded() const
+{
+    return pointRoutingRestricted()
+        && std::any_of(m_state.points.cbegin(), m_state.points.cend(), [](const auto &point) {
+            return point.source && point.source->waypoint && point.source->waypoint->timestamp.isValid();
+        });
 }
 
 bool MeasureRoute::connectTrackStraight()
@@ -1091,6 +1093,8 @@ bool MeasureRoute::setRoutingProfile(const QString &profile, ProfileScope scope)
 {
     if ((!profile.isEmpty() && !RouteProvider::usesOfflineRouter(resolveProfile(profile)))
         || scope < NewPoints || scope > OutgoingLeg)
+        return false;
+    if (pointRoutingRestricted() && scope != NewPoints && scope != EntireRoute)
         return false;
     if ((scope == BeforePoint || scope == AfterPoint) && !contains(m_state.selected))
         return false;

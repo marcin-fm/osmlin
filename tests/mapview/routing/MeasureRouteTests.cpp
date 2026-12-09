@@ -643,6 +643,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     warningTap(find("measurementConnectStraight"));
     QTRY_VERIFY(!warning->property("opened").toBool());
     QVERIFY(!measurement->approximationWarningNeeded());
+    QVERIFY(!measurement->pointRoutingRestricted());
     QCOMPARE(measurement->paths(), recordedPaths);
     QVERIFY(measurement->undo());
     QVERIFY(measurement->approximationWarningNeeded());
@@ -664,6 +665,48 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(measurement->paths(), recordedPaths);
     QVERIFY(measurement->approximationWarningNeeded());
     QCOMPARE(recordedSegment->points.size(), 3);
+
+    OsmAnd::GpxDocument untimed;
+    auto untimedTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto untimedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const auto &coordinate : observed) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {coordinate.y(), coordinate.x()};
+        untimedSegment->points.append(point);
+    }
+    untimedTrack->segments.append(untimedSegment);
+    untimed.tracks.append(untimedTrack);
+    QVERIFY(measurement->load(untimed));
+    measurement->setSelectedIndex(1);
+    QVERIFY(measurement->pointRoutingRestricted());
+    QVERIFY(!measurement->approximationWarningNeeded());
+    const auto untimedPoints = measurement->points();
+    for (const auto scope : {MeasureRoute::BeforePoint, MeasureRoute::AfterPoint,
+                             MeasureRoute::IncomingLeg, MeasureRoute::OutgoingLeg})
+        QVERIFY(!measurement->setRoutingProfile(QStringLiteral("car"), scope));
+    QCOMPARE(measurement->points(), untimedPoints);
+
+    warningTap(find("measurementRouting"));
+    auto *untimedRouting = window->findChild<QObject *>(QStringLiteral("measurementRoutingDialog"));
+    QVERIFY(untimedRouting);
+    QTRY_VERIFY(untimedRouting->property("opened").toBool());
+    auto *untimedScope = find("measurementRouteScope");
+    QTRY_VERIFY(untimedScope && untimedScope->isVisible());
+    QCOMPARE(untimedScope->property("count").toInt(), 2);
+    warningTap(untimedScope);
+    auto *scopePopup = untimedScope->property("popup").value<QObject *>();
+    QVERIFY(scopePopup);
+    QTRY_VERIFY(scopePopup->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-measurement-untimed-routing-scopes.png"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!scopePopup->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!untimedRouting->property("opened").toBool());
+    QVERIFY(measurement->setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
+    QVERIFY(!measurement->pointRoutingRestricted());
+    QVERIFY(measurement->undo());
+    QVERIFY(measurement->pointRoutingRestricted());
+
     measurement->reset();
     for (const auto &point : observed)
         QVERIFY(measurement->append(point));
