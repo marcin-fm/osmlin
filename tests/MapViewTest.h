@@ -237,6 +237,7 @@ private slots:
     void filtersFavoritesByNameAndGroup();
     void filtersFavoritesFromPhone();
     void addsFavoriteWithTouch();
+    void favoriteGroupDesktopKeyboard();
     void storesMapMarkers();
     void markerSideWidgetBackend();
     void markerSideWidgetTouch();
