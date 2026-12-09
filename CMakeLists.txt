@@ -276,6 +276,9 @@ set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-d
     qml/map/drawer-close-light.svg qml/map/drawer-close-dark.svg
     qml/map/drawer-chevron.svg qml/map/drawer-open-maps.svg qml/map/drawer-edit.svg
     qml/map/drawer-profiles.svg qml/map/drawer-language.svg
+    qml/map/mode-day.svg qml/map/mode-day_filled.svg qml/map/mode-night.svg qml/map/mode-night_filled.svg
+    qml/map/mode-sunset.svg qml/map/mode-sunset_filled.svg qml/map/mode-light_sensor.svg qml/map/mode-light_sensor_filled.svg
+    qml/map/mode-mode_app_theme.svg qml/map/mode-mode_app_theme_filled.svg
     qml/map/back-light.svg qml/map/back-dark.svg
     qml/map/drawer-search-light.svg qml/map/drawer-search-dark.svg
     qml/map/drawer-places-light.svg qml/map/drawer-places-dark.svg

@@ -12,6 +12,7 @@ Kirigami.ScrollablePage {
     objectName: "configureMapPage"
 
     required property MapView mapView
+    property bool compactLayout: false
     property ApplicationProfiles profiles
     property OnlineRasterSources onlineRasterSources
     property MapDownloads downloads
@@ -127,34 +128,130 @@ Kirigami.ScrollablePage {
         objectName: "mapModeDialog"
         title: qsTr("Map mode")
         modal: true
+        focus: true
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        width: page.compactLayout ? QQC.Overlay.overlay?.width ?? page.width
+                                  : Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: page.compactLayout ? QQC.Overlay.overlay?.height ?? page.height : implicitHeight
+        margins: page.compactLayout ? 0 : Kirigami.Units.largeSpacing
+        padding: page.compactLayout ? 0 : Kirigami.Units.largeSpacing
         property int selectedMode: MapView.Day
-        Component.onCompleted: standardButton(QQC.Dialog.Cancel).objectName = "cancelMapMode"
+        readonly property color actionColor: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+            ? "#e09a38" : "#965900"
+        readonly property var modes: [
+            { name: qsTr("Day"), mode: MapView.Day, glyph: "day",
+              summary: qsTr("Always displays the map in a light theme, ideal for daytime visibility.") },
+            { name: qsTr("Night"), mode: MapView.Night, glyph: "night",
+              summary: qsTr("Always displays the map in a dark theme, suited for nighttime or low-light conditions.") },
+            { name: qsTr("Automatic (sunrise and sunset)"), compactName: qsTr("Sunrise and sunset"),
+              mode: MapView.Automatic, glyph: "sunset",
+              summary: qsTr("Automatically switches between day and night themes based on local sunrise and sunset times.") },
+            { name: qsTr("Light sensor"), mode: MapView.LightSensor, glyph: "light_sensor",
+              summary: qsTr("Uses the device's light sensor to toggle between light and dark themes according to ambient light levels.") },
+            { name: qsTr("App theme"), mode: MapView.AppTheme, glyph: "mode_app_theme",
+              summary: qsTr("Uses the app's color scheme for the map.") }
+        ]
+        readonly property var modeChoice: modes.find(choice => choice.mode === selectedMode)
+
+        function chooseMode(mode) {
+            selectedMode = mode
+            page.mapView.previewMapMode(mode)
+        }
+
+        function applyMode() {
+            page.mapView.palette = selectedMode
+            accept()
+        }
+
         onAboutToShow: {
-            selectedMode = page.mapView.palette
-            page.mapView.previewMapMode(selectedMode)
+            modeSettings.contentY = 0
+            chooseMode(page.mapView.palette)
         }
         onClosed: page.mapView.endMapModePreview()
-        footer: QQC.DialogButtonBox {
-            standardButtons: QQC.DialogButtonBox.Cancel
-            onRejected: mapMode.reject()
-            QQC.Button {
-                objectName: "applyMapMode"
-                text: qsTr("Apply")
-                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ApplyRole
-                onClicked: {
-                    page.mapView.palette = mapMode.selectedMode
-                    mapMode.accept()
+        header: RowLayout {
+            spacing: 8
+            QQC.ToolButton {
+                objectName: page.compactLayout ? "cancelMapMode" : ""
+                visible: page.compactLayout
+                text: qsTr("Cancel")
+                display: QQC.AbstractButton.IconOnly
+                icon.source: Qt.resolvedUrl(Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                                            ? "drawer-close-dark.svg" : "drawer-close-light.svg")
+                icon.color: Kirigami.Theme.textColor
+                Layout.preferredWidth: 48
+                Layout.preferredHeight: 52
+                onClicked: mapMode.reject()
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                Layout.margins: page.compactLayout ? 0 : Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                font.pixelSize: page.compactLayout ? 20 : Kirigami.Units.gridUnit
+                font.bold: true
+                wrapMode: Text.Wrap
+                text: mapMode.title
+                Accessible.role: Accessible.Heading
+            }
+        }
+        footer: Loader {
+            sourceComponent: page.compactLayout ? compactMapModeFooter : desktopMapModeFooter
+
+            Component {
+                id: desktopMapModeFooter
+                QQC.DialogButtonBox {
+                    standardButtons: QQC.DialogButtonBox.Cancel
+                    Component.onCompleted: standardButton(QQC.DialogButtonBox.Cancel).objectName = "cancelMapMode"
+                    onRejected: mapMode.reject()
+                    QQC.Button {
+                        objectName: "applyMapMode"
+                        text: qsTr("Apply")
+                        QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ApplyRole
+                        onClicked: mapMode.applyMode()
+                    }
+                }
+            }
+
+            Component {
+                id: compactMapModeFooter
+                RowLayout {
+                    QQC.Button {
+                        id: applyButton
+                        objectName: "applyMapMode"
+                        text: qsTr("Apply")
+                        enabled: mapMode.selectedMode !== page.mapView.palette
+                        Layout.fillWidth: true
+                        Layout.minimumHeight: 40
+                        Layout.margins: 16
+                        background: Rectangle {
+                            radius: 4
+                            color: applyButton.enabled ? mapMode.actionColor
+                                : Qt.alpha(Kirigami.Theme.textColor, 0.10)
+                            opacity: applyButton.down ? 0.8 : 1
+                            border.color: Kirigami.Theme.textColor
+                            border.width: applyButton.visualFocus ? 1 : 0
+                        }
+                        contentItem: QQC.Label {
+                            text: applyButton.text
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.bold: true
+                            color: !applyButton.enabled ? Kirigami.Theme.disabledTextColor
+                                : mapMode.actionColor.hslLightness > 0.5 ? "#201a12" : "white"
+                        }
+                        onClicked: mapMode.applyMode()
+                    }
                 }
             }
         }
         contentItem: ColumnLayout {
+            id: mapModeContent
+            spacing: page.compactLayout ? 0 : Kirigami.Units.smallSpacing
             Item {
                 id: modePreview
                 objectName: "mapModePreview"
                 Layout.fillWidth: true
-                Layout.preferredHeight: Kirigami.Units.gridUnit * 6
+                Layout.preferredHeight: page.compactLayout ? mapModeContent.height * 0.57
+                                                          : Kirigami.Units.gridUnit * 6
                 Binding {
                     target: page.mapView
                     property: "parent"
@@ -162,24 +259,100 @@ Kirigami.ScrollablePage {
                     when: mapMode.visible
                 }
             }
+            Flickable {
+                id: modeSettings
+                objectName: "mapModeSettings"
+                visible: page.compactLayout
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: width
+                contentHeight: settingsColumn.implicitHeight + 32
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+                ColumnLayout {
+                    id: settingsColumn
+                    x: 16
+                    y: 16
+                    width: Math.max(0, modeSettings.width - 32)
+                    spacing: 16
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QQC.Label {
+                            text: mapMode.title
+                            font.pixelSize: 16
+                            font.bold: true
+                        }
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            horizontalAlignment: mirrored ? Text.AlignLeft : Text.AlignRight
+                            wrapMode: Text.Wrap
+                            text: mapMode.modeChoice.compactName ?? mapMode.modeChoice.name
+                            font.pixelSize: 16
+                            opacity: 0.75
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Repeater {
+                            model: page.compactLayout ? mapMode.modes : []
+                            QQC.RadioButton {
+                                id: segment
+                                required property var modelData
+                                objectName: "mapMode" + modelData.mode
+                                text: modelData.compactName ?? modelData.name
+                                checked: mapMode.selectedMode === modelData.mode
+                                focusPolicy: Qt.StrongFocus
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.minimumHeight: 40
+                                padding: 0
+                                indicator: null
+                                background: Rectangle {
+                                    color: segment.checked || segment.down || segment.visualFocus
+                                        ? Qt.alpha(mapMode.actionColor, 0.14) : "transparent"
+                                    border.color: segment.checked || segment.visualFocus
+                                        ? mapMode.actionColor : Qt.alpha(Kirigami.Theme.textColor, 0.20)
+                                }
+                                contentItem: Item {
+                                    Kirigami.Icon {
+                                        anchors.centerIn: parent
+                                        width: 24
+                                        height: 24
+                                        source: Qt.resolvedUrl("mode-" + segment.modelData.glyph
+                                                               + (segment.checked ? "_filled.svg" : ".svg"))
+                                        isMask: true
+                                        color: segment.checked ? Kirigami.Theme.textColor : mapMode.actionColor
+                                    }
+                                }
+                                onClicked: mapMode.chooseMode(modelData.mode)
+                            }
+                        }
+                    }
+
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: mapMode.modeChoice.summary
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 16
+                        opacity: 0.75
+                    }
+                }
+            }
             Repeater {
-                model: [
-                    { name: qsTr("Day"), mode: MapView.Day },
-                    { name: qsTr("Night"), mode: MapView.Night },
-                    { name: qsTr("App theme"), mode: MapView.AppTheme },
-                    { name: qsTr("Automatic (sunrise and sunset)"), mode: MapView.Automatic },
-                    { name: qsTr("Light sensor"), mode: MapView.LightSensor }
-                ]
+                model: page.compactLayout ? [] : mapMode.modes
+                    .slice().sort((first, second) => first.mode - second.mode)
                 QQC.RadioDelegate {
                     required property var modelData
                     Layout.fillWidth: true
                     objectName: "mapMode" + modelData.mode
                     text: modelData.name
                     checked: mapMode.selectedMode === modelData.mode
-                    onClicked: {
-                        mapMode.selectedMode = modelData.mode
-                        page.mapView.previewMapMode(modelData.mode)
-                    }
+                    onClicked: mapMode.chooseMode(modelData.mode)
                 }
             }
         }

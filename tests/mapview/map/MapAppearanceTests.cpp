@@ -98,6 +98,9 @@ void MapViewTest::switchesMapModeWithTouch()
             QCOMPARE(map->palette(), MapView::Day);
         }
         tapModeControl(QStringLiteral("openMapMode"));
+        QTRY_VERIFY(modeDialog->property("opened").toBool());
+        auto *applyMode = sceneItem(window->contentItem(), QStringLiteral("applyMapMode"));
+        QVERIFY(applyMode && !applyMode->isEnabled());
         auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapModePreview"));
         QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);
         const auto previewImage = [&] {
@@ -117,7 +120,7 @@ void MapViewTest::switchesMapModeWithTouch()
         QCOMPARE(nightChanges.size(), 1);
         QTRY_VERIFY(hasNightMapColors(previewImage()));
         QTRY_VERIFY(previewImage() != dayPreview);
-        QTest::qWait(1500);
+        QVERIFY(applyMode->isEnabled());
         saveScreenshot(window, QStringLiteral("phone-map-mode-preview-night.png"));
         tapModeControl(QStringLiteral("mapMode2"));
         QCOMPARE(map->palette(), MapView::Day);

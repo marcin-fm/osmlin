@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- OsmAnd: res/drawable/ic_action_map_sunset_filled.xml -->
+  <path fill="white" d="M11,2H13V5H11V2Z"/>
+  <path fill="white" d="M2,13H5V11H2V13Z"/>
+  <path fill="white" d="M7,13V12C7,9.2386 9.2386,7 12,7C14.7614,7 17,9.2386 17,12V13H15C15,13 9.008,13 7,13Z"/>
+  <path fill="white" d="M19,13H22V11H19V13Z"/>
+  <path fill="white" d="M19.7782,5.636L18.364,4.2218L16.2426,6.3431L17.6569,7.7573L19.7782,5.636Z"/>
+  <path fill="white" d="M6.3432,7.7573L7.7574,6.3431L5.636,4.2218L4.2218,5.636L6.3432,7.7573Z"/>
+  <path fill="white" d="M23,15V17H1V15H23Z"/>
+  <path fill="white" d="M21,21V19H3V21H21Z"/>
+</svg>
