@@ -428,6 +428,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Decode numeric Panoramax picture capture times in milliseconds.
     - [x] Truncate fractional Panoramax capture milliseconds toward zero.
     - [x] Decode Panoramax date-only capture times with UTC offsets.
+    - [x] Honor Android's Panoramax UTC offset boundaries when decoding capture timestamps.
     - [x] Fall back to the Panoramax picture date when its timestamp is absent.
     - [x] Filter Panoramax date-only pictures by their calendar date regardless of time zone.
     - [x] Filter Panoramax sequences by offset-bearing calendar dates or local timestamp dates.

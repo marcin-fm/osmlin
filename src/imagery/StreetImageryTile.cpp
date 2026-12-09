@@ -175,15 +175,20 @@ QDateTime captureTime(const QVariant &value)
     const QString hoursMinutes = match.captured(2).isEmpty() ? QStringLiteral("00:00") : match.captured(2);
     const QString seconds = match.captured(3).isEmpty() ? QStringLiteral("00") : match.captured(3);
     const QString millis = match.captured(4).left(3).leftJustified(3, QLatin1Char('0'));
-    QString offset = match.captured(5);
-    if (offset.isEmpty())
-        offset = QStringLiteral("Z");
-    else if (offset.size() == 3)
-        offset += QStringLiteral(":00");
-    else if (offset.size() == 5)
-        offset.insert(3, QLatin1Char(':'));
-    return QDateTime::fromString(match.captured(1) + u'T' + hoursMinutes + u':'
-                                + seconds + u'.' + millis + offset, Qt::ISODateWithMs).toUTC();
+    const QString offset = match.captured(5);
+    int offsetSeconds = 0;
+    if (!offset.isEmpty() && offset != QStringLiteral("Z")) {
+        QString digits = offset.mid(1);
+        digits.remove(QLatin1Char(':'));
+        const int minutes = digits.left(2).toInt() * 60
+            + (digits.size() == 4 ? digits.mid(2).toInt() : 0);
+        if (minutes > 18 * 60)
+            return {};
+        offsetSeconds = minutes * 60 * (offset.startsWith(QLatin1Char('-')) ? -1 : 1);
+    }
+    const auto utc = QDateTime::fromString(match.captured(1) + u'T' + hoursMinutes + u':'
+                                            + seconds + u'.' + millis + u'Z', Qt::ISODateWithMs);
+    return utc.isValid() ? utc.addSecs(-offsetSeconds) : QDateTime{};
 }
 
 QDate captureDate(const QVariant &timestamp, const QVariant &date)
