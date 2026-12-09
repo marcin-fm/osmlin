@@ -370,6 +370,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
     - [x] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
+    - [x] Fill elevation chart sections to the baseline without bridging missing data.
+    - [ ] Fill slope and speed chart sections as Android does.
     - [ ] Plot recorded external-sensor data, including heart rate, cadence, power, temperature, and sensor speed, in track analysis.
     - [ ] Plot recorded vehicle metrics such as engine RPM, coolant temperature, and fuel consumption in Analyze on map.
     - [ ] Remember the Analyze on map axis and displayed metrics across tracks and app restarts, falling back when the next track lacks the saved data.

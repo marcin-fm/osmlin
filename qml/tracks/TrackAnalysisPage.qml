@@ -601,10 +601,20 @@ Kirigami.ScrollablePage {
                         else
                             ctx.lineTo(px, py)
                     }
-                    if (section.length === 1)
+                    if (section.length === 1) {
                         ctx.fill()
-                    else
+                    } else {
                         ctx.stroke()
+                        if (page.metric === "elevation") {
+                            const baseline = height - inset
+                            ctx.lineTo(plotX(section[section.length - 1][page.axis]), baseline)
+                            ctx.lineTo(plotX(section[0][page.axis]), baseline)
+                            ctx.closePath()
+                            ctx.globalAlpha = 0.5
+                            ctx.fill()
+                            ctx.globalAlpha = 1
+                        }
+                    }
                 }
                 if (page.combined) {
                     ctx.strokeStyle = ink

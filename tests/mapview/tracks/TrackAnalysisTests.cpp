@@ -10,6 +10,7 @@
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QTemporaryDir>
@@ -972,6 +973,54 @@ void MapViewTest::selectsTrackChartPointWithTouch()
     QVERIFY(analysisPage->setProperty("analysis", savedAnalysis));
     chooseAxis("trackChartAxis-distance");
     QTRY_COMPARE(analysisPage->property("axis").toString(), QStringLiteral("distance"));
+    QFile gapFile(directory.filePath(QStringLiteral("filled-gap.gpx")));
+    QVERIFY(gapFile.open(QIODevice::WriteOnly));
+    const QByteArray gapGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
+      <trkpt lat="0" lon="0"><ele>30</ele></trkpt>
+      <trkpt lat="0" lon="0.001"><ele>50</ele></trkpt>
+      <trkpt lat="0" lon="0.002"></trkpt>
+      <trkpt lat="0" lon="0.003"><ele>30</ele></trkpt>
+      <trkpt lat="0" lon="0.004"><ele>50</ele></trkpt>
+      </trkseg></trk></gpx>)";
+    QCOMPARE(gapFile.write(gapGpx), gapGpx.size());
+    gapFile.close();
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(gapFile.fileName())));
+    QVERIFY(analysisPage->setProperty("analysis", tracks.chart(tracks.rowForFile(QStringLiteral("filled-gap.gpx")))));
+    QTRY_COMPARE(analysisPage->property("sectionCount").toInt(), 2);
+    waitForLayers(window);
+    const auto filledSectionsWithoutBridge = [&] {
+        const QImage frame = window->grabWindow();
+        if (frame.isNull())
+            return false;
+        const auto colorAt = [&](qreal x) {
+            const auto scene = plot->mapToScene(QPointF(plot->width() * x, plot->height() * 0.75));
+            const auto pixel = (scene * frame.devicePixelRatio()).toPoint();
+            return frame.rect().contains(pixel) ? frame.pixelColor(pixel) : QColor();
+        };
+        const QColor left = colorAt(0.125);
+        const QColor gap = colorAt(0.5);
+        const QColor right = colorAt(0.875);
+        const QColor highlight = plot->property("highlight").value<QColor>();
+        if (!left.isValid() || !gap.isValid() || !right.isValid() || !highlight.isValid())
+            return false;
+        const auto blended = [&](const QColor &actual) {
+            return qAbs(actual.red() - (gap.red() + highlight.red()) / 2) <= 8
+                && qAbs(actual.green() - (gap.green() + highlight.green()) / 2) <= 8
+                && qAbs(actual.blue() - (gap.blue() + highlight.blue()) / 2) <= 8;
+        };
+        const auto difference = qMax(qAbs(highlight.red() - gap.red()),
+                                qMax(qAbs(highlight.green() - gap.green()),
+                                     qAbs(highlight.blue() - gap.blue())));
+        return difference > 40 && blended(left) && blended(right);
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(filledSectionsWithoutBridge(), 10000);
+    saveScreenshot(window, QStringLiteral("track-analysis-filled-gap.png"));
+    tap(plot->mapToScene(QPointF(plot->width() * 0.15, plot->height() / 2)).toPoint());
+    QTRY_VERIFY(item("showTrackChartPoint")->isEnabled());
+    QVERIFY(analysisPage->property("selected").toMap().value(QStringLiteral("location")).toPointF().x() < 0.0025);
+    tap(plot->mapToScene(QPointF(plot->width() * 0.85, plot->height() / 2)).toPoint());
+    QTRY_VERIFY(analysisPage->property("selected").toMap().value(QStringLiteral("location")).toPointF().x() > 0.0025);
+    QVERIFY(analysisPage->setProperty("analysis", savedAnalysis));
     QFile segmentsFile(directory.filePath(QStringLiteral("segments.gpx")));
     QVERIFY(segmentsFile.open(QIODevice::WriteOnly));
     const QByteArray segmentsGpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk>
