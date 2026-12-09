@@ -553,6 +553,39 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(route.startingSegment());
     QVERIFY(route.redo());
     QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 3);
+
+    // Reversal must relocate segment boundaries without joining the gaps.
+    MeasureRoute segmented;
+    for (int i = 0; i < 6; ++i)
+        QVERIFY(segmented.append({24 + i * .01, 57}));
+    QVERIFY(segmented.editPoint(2, MeasureRoute::SplitAfter));
+    const auto originalPaths = segmented.paths();
+    const auto originalDistance = segmented.distanceMeters();
+    QVERIFY(segmented.reverse());
+    QCOMPARE(segmented.paths().size(), 2);
+    QCOMPARE(segmented.paths().first().toList(), QVariantList({original.at(5), original.at(4), original.at(3)}));
+    QCOMPARE(segmented.paths().last().toList(), QVariantList({original.at(2), original.at(1), original.at(0)}));
+    QVERIFY(qAbs(segmented.distanceMeters() - originalDistance) < 0.001);
+    const auto reversedDocument = segmented.toGpx();
+    QVERIFY(reversedDocument);
+    QCOMPARE(reversedDocument->tracks.first()->segments.size(), 2);
+    MeasureRoute reopenedReversed;
+    QVERIFY(reopenedReversed.load(*reversedDocument));
+    QCOMPARE(reopenedReversed.paths(), segmented.paths());
+    QVERIFY(segmented.undo());
+    QCOMPARE(segmented.paths(), originalPaths);
+    QVERIFY(segmented.redo());
+    QCOMPARE(segmented.paths(), reopenedReversed.paths());
+
+    // A mixed route requiring an unavailable router must not export partial data.
+    QVERIFY(segmented.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
+    QVERIFY(segmented.append({24.1, 57}));
+    QVERIFY(segmented.hasRoutedLegs());
+    QVERIFY(!segmented.routingError().isEmpty());
+    QVERIFY(!segmented.toGpx());
+    QVERIFY(segmented.undo());
+    QVERIFY(!segmented.hasRoutedLegs());
+    QVERIFY(segmented.toGpx());
 }
 
 void MapViewTest::splitsMeasurementWithTouch()
