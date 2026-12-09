@@ -271,7 +271,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Reopen a saved destination's route after restart without the originating book.
     - [x] Offer matching standard-map and Wikipedia downloads for a destination, including multiple or unavailable region matches.
     - [x] Remove a saved article from its list and undo the removal without reopening the book.
-  - [ ] Reopen recently read articles in their last-used languages from travel-guide search history.
+  - [ ] Complete travel-guide search history.
+    - [ ] Reopen recently read articles in their last-used languages.
+    - [ ] Clear article history from travel-guide options without removing saved articles.
 - [ ] **Extend route measurement** — Android [measurement tool](../OsmAnd/OsmAnd/src/net/osmand/plus/measurementtool/); osmlin [MeasureRoute](src/routing/MeasureRoute.cpp).
   - [ ] Port remaining Android GPX approximation and snap-to-road controls.
     - [x] Allow progress and cancellation without damaging the original track.
