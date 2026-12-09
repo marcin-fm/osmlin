@@ -15,12 +15,18 @@ Kirigami.ScrollablePage {
     required property TravelGuide guide
     property MapDownloads downloads: null
     required property point mapCenter
+    property bool compactLayout: false
     property var travelResources: ({ status: "", items: [] })
     property alias selectedTab: tabs.currentIndex
     property alias searchText: searchField.text
     signal closeRequested
     signal articleChosen(var article)
     signal savedArticleRemoved(var article)
+
+    Binding on globalToolBarStyle {
+        when: page.compactLayout
+        value: Kirigami.ApplicationHeaderStyle.ToolBar
+    }
 
     function searchFor(query: string) {
         tabs.currentIndex = 0
@@ -49,22 +55,57 @@ Kirigami.ScrollablePage {
             objectName: "closeTravelGuide"
             text: qsTr("Back to map")
             icon.name: "go-previous"
+            visible: !page.compactLayout
             onTriggered: page.closeRequested()
         },
         Kirigami.Action {
-            text: qsTr("Travel books")
-            icon.name: "bookmarks-organize"
+            objectName: "travelBookOptionsAction"
+            text: page.compactLayout ? qsTr("Options") : qsTr("Travel books")
+            icon.name: page.compactLayout ? "" : "bookmarks-organize"
             onTriggered: booksDialog.open()
         }
     ]
 
+    component TravelTab: QQC.TabButton {
+        id: tab
+        display: page.compactLayout ? QQC.AbstractButton.TextUnderIcon : QQC.AbstractButton.TextOnly
+        Binding on implicitHeight {
+            when: page.compactLayout
+            value: Math.max(tab.contentItem.implicitHeight + tab.topPadding + tab.bottomPadding,
+                            Kirigami.Units.gridUnit * 3.5)
+        }
+        font.bold: page.compactLayout && checked
+        icon.width: Kirigami.Units.iconSizes.smallMedium
+        icon.height: Kirigami.Units.iconSizes.smallMedium
+        icon.color: page.compactLayout && checked ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+        palette.buttonText: icon.color
+    }
+
+    readonly property QQC.TabBar navigation: QQC.TabBar {
+        id: tabs
+        parent: page.compactLayout ? phoneNavigation : desktopNavigation
+        Layout.fillWidth: true
+        Layout.maximumWidth: page.compactLayout ? Kirigami.Units.gridUnit * 22 : Infinity
+        Layout.alignment: Qt.AlignHCenter
+        position: page.compactLayout ? QQC.TabBar.Footer : QQC.TabBar.Header
+        onCurrentIndexChanged: page.refresh()
+        TravelTab {
+            objectName: "travelExploreTab"
+            text: qsTr("Explore")
+            icon.name: page.compactLayout ? "compass" : ""
+        }
+        TravelTab {
+            objectName: "travelSavedTab"
+            text: page.compactLayout ? qsTr("Bookmarked articles") : qsTr("Saved")
+            icon.name: page.compactLayout ? "bookmark-new" : ""
+        }
+    }
+
     header: ColumnLayout {
-        QQC.TabBar {
-            id: tabs
+        ColumnLayout {
+            id: desktopNavigation
             Layout.fillWidth: true
-            onCurrentIndexChanged: page.refresh()
-            QQC.TabButton { objectName: "travelExploreTab"; text: qsTr("Explore") }
-            QQC.TabButton { objectName: "travelSavedTab"; text: qsTr("Saved") }
+            visible: !page.compactLayout
         }
         Kirigami.SearchField {
             id: searchField
@@ -78,21 +119,69 @@ Kirigami.ScrollablePage {
         }
     }
 
+    footer: QQC.Control {
+        id: phoneNavigationBar
+        visible: page.compactLayout
+        Kirigami.Theme.colorSet: Kirigami.Theme.Header
+        Kirigami.Theme.inherit: false
+        background: Rectangle { color: Kirigami.Theme.backgroundColor }
+        contentItem: ColumnLayout {
+            id: phoneNavigation
+            spacing: 0
+        }
+    }
+
     ListView {
         id: list
         model: tabs.currentIndex === 0 ? page.guide.results : page.guide.saved
         header: ColumnLayout {
             width: list.width
-            visible: tabs.currentIndex === 0 && page.guide.saved.length > 0
+            height: visible ? implicitHeight : 0
+            visible: tabs.currentIndex === 0
+                && (page.guide.saved.length > 0 || (page.compactLayout && !page.guide.books.length))
+            QQC.Frame {
+                visible: page.compactLayout && page.guide.books.length === 0
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                padding: Kirigami.Units.largeSpacing
+
+                contentItem: ColumnLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    RowLayout {
+                        Kirigami.Heading {
+                            Layout.fillWidth: true
+                            level: 3
+                            text: qsTr("No travel books")
+                            wrapMode: Text.Wrap
+                        }
+                        Kirigami.Icon {
+                            source: "document-open"
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                            Layout.preferredHeight: Layout.preferredWidth
+                        }
+                    }
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Open a Wikivoyage travel book to read guides offline.")
+                        wrapMode: Text.Wrap
+                    }
+                    QQC.Button {
+                        objectName: "travelOpenBooks"
+                        Layout.fillWidth: true
+                        text: qsTr("Open travel books…")
+                        onClicked: picker.open()
+                    }
+                }
+            }
             Kirigami.Heading {
-                visible: page.travelResources.items.length > 0
+                visible: page.guide.saved.length > 0 && page.travelResources.items.length > 0
                 text: qsTr("Maps for saved destinations")
                 level: 2
             }
             QQC.Label {
                 objectName: "travelResourcesStatus"
                 Layout.fillWidth: true
-                visible: page.travelResources.status !== "ready"
+                visible: page.guide.saved.length > 0 && page.travelResources.status !== "ready"
                 wrapMode: Text.Wrap
                 text: page.travelResources.status === "regions" ? qsTr("Region boundaries are unavailable; maps for saved destinations cannot be discovered.")
                     : page.travelResources.status === "catalog" ? qsTr("Load the map catalog to find maps for saved destinations.")
@@ -101,7 +190,7 @@ Kirigami.ScrollablePage {
             }
             QQC.Button {
                 objectName: "refreshTravelResources"
-                visible: page.downloads && page.travelResources.status === "catalog"
+                visible: page.guide.saved.length > 0 && page.downloads && page.travelResources.status === "catalog"
                 enabled: page.downloads && !page.downloads.activity.length
                 text: qsTr("Load map catalog")
                 onClicked: page.downloads.refresh()
@@ -109,7 +198,7 @@ Kirigami.ScrollablePage {
             QQC.Label {
                 objectName: "travelResourcesError"
                 Layout.fillWidth: true
-                visible: page.downloads && page.downloads.error.length > 0
+                visible: page.guide.saved.length > 0 && page.downloads && page.downloads.error.length > 0
                 text: page.downloads ? page.downloads.error : ""
                 wrapMode: Text.Wrap
             }
@@ -178,6 +267,7 @@ Kirigami.ScrollablePage {
         width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 24)
         visible: list.count === 0 && (tabs.currentIndex !== 0 || !page.guide.busy)
             && !(tabs.currentIndex === 0 && page.guide.saved.length > 0)
+            && !(page.compactLayout && (tabs.currentIndex === 1 || !page.guide.books.length))
         text: tabs.currentIndex === 1 ? qsTr("No saved articles")
             : !page.guide.books.length ? qsTr("No travel books")
             : searchField.text.trim().length === 1 ? qsTr("Enter at least two characters")
@@ -193,7 +283,11 @@ Kirigami.ScrollablePage {
 
     Kirigami.Dialog {
         id: booksDialog
-        title: qsTr("Travel books")
+        objectName: "travelBooksDialog"
+        title: page.compactLayout ? qsTr("Options") : qsTr("Travel books")
+        parent: page.compactLayout ? QQC.Overlay.overlay : page
+        preferredWidth: page.compactLayout ? parent.width : -1
+        y: page.compactLayout ? parent.height - height : Math.round((parent.height - height) / 2)
         standardButtons: Kirigami.Dialog.Close
         ColumnLayout {
             Repeater {
@@ -217,6 +311,8 @@ Kirigami.ScrollablePage {
                 }
             }
             QQC.Button {
+                objectName: "travelPickBook"
+                Layout.fillWidth: page.compactLayout
                 text: qsTr("Open travel books…")
                 icon.name: "document-open"
                 onClicked: picker.open()

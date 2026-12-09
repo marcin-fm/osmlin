@@ -1984,6 +1984,7 @@ Kirigami.ApplicationWindow {
             guide: root.travelGuide
             downloads: root.downloads
             mapCenter: map.center
+            compactLayout: !root.globalDrawer.isMenu
             onCloseRequested: root.pageStack.layers.pop()
             onArticleChosen: article => root.pageStack.layers.push(travelArticlePage, {article: article, guides: guides})
             onSavedArticleRemoved: article => root.showPassiveNotification(
