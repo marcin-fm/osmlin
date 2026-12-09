@@ -1341,6 +1341,31 @@ void MapViewTest::speaksNamedRouteTurns()
     QCOMPARE(RouteAnnouncements::repeat(std::numeric_limits<double>::quiet_NaN(), defaultSpeed,
                                          QStringLiteral("car")), RouteAnnouncements::None);
     {
+        RoutePlanner planner;
+        planner.m_route.steps = {
+            {{0.001, 0}, QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")},
+            {{0.002, 0}, QString(), 0, 2, QStringLiteral("TR")}
+        };
+        planner.m_route.steps[1].streetName = QStringLiteral("Main Street");
+        RouteProgress::Update progress{};
+        progress.spokenStep = 0;
+        progress.spokenDistance = 1;
+        progress.followingStep = 1;
+        progress.followingDistance = 10;
+        QGeoPositionInfo fix(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 1);
+        QSignalSpy speech(&planner, &RoutePlanner::speak);
+        planner.setSpeakStreetNames(true);
+        planner.announce(progress, fix);
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("Main Street")));
+        planner.m_announcements.reset();
+        planner.setSpeakStreetNames(false);
+        planner.announce(progress, fix);
+        QCOMPARE(speech.size(), 1);
+        QVERIFY(!speech.takeFirst().first().toString().contains(QStringLiteral("Then in")));
+    }
+    {
         RoutePlanner emptyInstruction;
         emptyInstruction.m_route.steps = {{{0.001, 0}, QString(), 0, 1, QStringLiteral("TL")}};
         auto &step = emptyInstruction.m_route.steps[0];

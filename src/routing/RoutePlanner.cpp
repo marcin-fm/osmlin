@@ -3004,7 +3004,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         if (!step)
             break;
         if (following && following->turn != QStringLiteral("C") && following->turn != QStringLiteral("TRU")
-            && !following->instruction.isEmpty()) {
+            && !spokenInstruction(following).isEmpty()) {
             message = tr("%1. Then in %2: %3.").arg(spokenInstruction(step),
                 followingDistance, spokenInstruction(following));
         } else if (followingIntermediate) {
