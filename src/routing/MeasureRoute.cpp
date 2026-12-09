@@ -719,7 +719,7 @@ bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int ro
         }
         if (segment < 0 && next.points.isEmpty()) {
             for (const auto &path : document.routes)
-                appendPath(path->points);
+                appendPath(path->points, true);
         }
     }
     if (next.points.isEmpty())

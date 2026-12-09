@@ -7,6 +7,7 @@
 #include "settings/ApplicationProfiles.h"
 
 #include <QAccessible>
+#include <QBuffer>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -21,6 +22,29 @@
 #include <OsmAndCore/Utilities.h>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::importsRouteOnlyProfiles()
+{
+    QBuffer input;
+    input.setData(R"xml(<gpx version="1.1" creator="test"
+        xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
+        <rte><rtept lat="57" lon="24"><extensions><osmand:profile>car</osmand:profile></extensions></rtept>
+        <rtept lat="57" lon="24.5"/></rte></gpx>)xml");
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto document = OsmAnd::GpxDocument::loadFrom(input);
+    QVERIFY(document);
+    MeasureRoute explicitRoute;
+    QVERIFY(explicitRoute.load(*document, -1, 0));
+    QVERIFY(explicitRoute.hasRoutedLegs());
+    QVERIFY(!explicitRoute.routingError().isEmpty());
+    QVERIFY(!explicitRoute.toGpx());
+    MeasureRoute automaticRoute;
+    QVERIFY(automaticRoute.load(*document));
+    QCOMPARE(automaticRoute.points(), explicitRoute.points());
+    QCOMPARE(automaticRoute.hasRoutedLegs(), explicitRoute.hasRoutedLegs());
+    QCOMPARE(automaticRoute.routingError(), explicitRoute.routingError());
+    QVERIFY(!automaticRoute.toGpx());
+}
 
 void MapViewTest::editsMeasuredRoute()
 {

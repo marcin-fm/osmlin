@@ -442,6 +442,7 @@ private slots:
     void managesOnlineRasterCatalog();
     void rendersOnlineRasterWithTouch();
     void editsMeasuredRoute();
+    void importsRouteOnlyProfiles();
     void editsMeasurementSegments();
     void splitsMeasurementWithTouch();
     void snapsMeasuredRouteWithTouch();
