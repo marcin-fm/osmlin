@@ -27,6 +27,12 @@
 <message><source>User defined</source><translation>Benutzerdefiniert</translation></message>
 <message><source>Christmas</source><translation>Weihnachten</translation></message>
 </context>
+<context><name>ProfilesPage</name>
+<message><source>Default profile</source><translation>Standardprofil</translation></message>
+<message><source>Last used</source><translation>Zuletzt verwendet</translation></message>
+<message><source>Select the profile that will be used on application start.</source><translation>Wählen Sie das Profil, das beim Start der App verwendet werden soll.</translation></message>
+<message><source>Default profile: %1</source><translation>Standardprofil: %1</translation></message>
+</context>
 <context><name>PluginPoiTokens</name>
 <message><source>Open now</source><translation>Jetzt offen</translation></message>
 <message><source>Open 24/7</source><translation>24/7 geöffnet</translation></message>

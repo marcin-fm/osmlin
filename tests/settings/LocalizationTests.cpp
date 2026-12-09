@@ -73,6 +73,18 @@ int main(int argc, char **argv)
         }
         return true;
     }();
+    const bool startupMessages = [] {
+        for (const auto *message : {"Default profile", "Last used",
+                                    "Select the profile that will be used on application start.",
+                                    "Default profile: %1"}) {
+            const auto translated = QCoreApplication::translate("ProfilesPage", message);
+            if (translated == QString::fromLatin1(message)
+                || (QString::fromLatin1(message).contains(QStringLiteral("%1"))
+                    && !translated.contains(QStringLiteral("%1"))))
+                return false;
+        }
+        return true;
+    }();
     const bool shareMessages = [] {
         for (const auto *message : {"Share location", "Copy message", "Copy name", "Copy address",
                                     "Copy coordinates", "Copy opening hours", "Copy geo link", "Copy map link"}) {
@@ -141,7 +153,7 @@ int main(int argc, char **argv)
             || (language == QLocale::Arabic && mixedUnit == QStringLiteral("ميل ، م"));
     }();
     const bool ok = categoryFallback && categoryTranslated && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
-        && batchMessages && mainMessages && shareMessages && imageryMessages && routePanelMessages
+        && batchMessages && mainMessages && startupMessages && shareMessages && imageryMessages && routePanelMessages
         && trackFilterTranslated && pluginTokens && profileUnitMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
     std::printf("%s: %s / %s / %s\n", argv[1], qPrintable(text), qPrintable(count),

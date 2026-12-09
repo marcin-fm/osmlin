@@ -61,6 +61,32 @@ Kirigami.ScrollablePage {
         Layout.fillWidth: true
     }
 
+    component StartupChoice: QQC.RadioDelegate {
+        id: startupChoice
+        Layout.fillWidth: true
+        implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
+        indicator: Rectangle {
+            x: startupChoice.mirrored ? startupChoice.leftPadding : startupChoice.width - width - startupChoice.rightPadding
+            y: (startupChoice.height - height) / 2
+            implicitWidth: 20
+            implicitHeight: 20
+            radius: width / 2
+            color: "transparent"
+            border.width: 2
+            border.color: startupChoice.checked ? (page.activeProfile?.color ?? Kirigami.Theme.highlightColor)
+                                                : Qt.alpha(Kirigami.Theme.textColor, 0.55)
+            Accessible.ignored: true
+            Rectangle {
+                anchors.centerIn: parent
+                width: 10
+                height: width
+                radius: width / 2
+                color: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
+                visible: startupChoice.checked
+            }
+        }
+    }
+
     component UnitSheetButton: QQC.Button {
         id: button
         Layout.fillWidth: true
@@ -129,6 +155,67 @@ Kirigami.ScrollablePage {
         text: qsTr("Back to map")
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
+    }
+
+    QQC.Popup {
+        id: startupSheet
+        objectName: "profileStartupSheet"
+        parent: QQC.Overlay.overlay
+        y: parent.height - height
+        width: parent.width
+        height: Math.min(implicitHeight, parent.height)
+        modal: true
+        focus: true
+        padding: 0
+        closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
+        background: Rectangle { color: Kirigami.Theme.backgroundColor }
+        contentItem: QQC.ScrollView {
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: parent.width
+                spacing: 0
+                QQC.Label {
+                    text: qsTr("Default profile")
+                    font.bold: true
+                    Layout.fillWidth: true
+                    Layout.margins: 16
+                }
+                QQC.Label {
+                    text: qsTr("Select the profile that will be used on application start.")
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 16
+                    Layout.bottomMargin: 8
+                }
+                StartupChoice {
+                    objectName: "profileStartupLastUsed"
+                    text: qsTr("Last used")
+                    checked: page.profiles.rememberLast
+                    Layout.fillWidth: true
+                    onClicked: {
+                        page.profiles.rememberLast = true
+                        startupSheet.close()
+                    }
+                }
+                Repeater {
+                    model: page.profiles.profiles.filter(profile => profile.available)
+                    StartupChoice {
+                        required property var modelData
+                        objectName: "profileStartupChoice-" + modelData.id
+                        text: modelData.label
+                        checked: !page.profiles.rememberLast && page.profiles.startup === modelData.id
+                        Layout.fillWidth: true
+                        onClicked: {
+                            page.profiles.startup = modelData.id
+                            page.profiles.rememberLast = false
+                            startupSheet.close()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     QQC.Popup {
@@ -296,20 +383,46 @@ Kirigami.ScrollablePage {
         }
         ProfileSwitch {
             objectName: "rememberApplicationProfile"
+            visible: !page.compactLayout
             Kirigami.FormData.label: qsTr("Startup:")
             text: qsTr("Use last profile")
             checked: page.profiles.rememberLast
             onToggled: page.profiles.rememberLast = checked
         }
-        QQC.ComboBox {
-            objectName: "startupApplicationProfile"
+        RowLayout {
+            visible: !page.compactLayout
             Kirigami.FormData.label: qsTr("Default profile:")
-            enabled: !page.profiles.rememberLast
-            model: page.profiles.profiles.filter(profile => profile.available)
-            textRole: "label"
-            valueRole: "id"
-            currentValue: page.profiles.startup
-            onActivated: page.profiles.startup = currentValue
+            QQC.ComboBox {
+                id: startupProfile
+                objectName: "startupApplicationProfile"
+                Accessible.name: qsTr("Default profile")
+                enabled: !page.profiles.rememberLast
+                model: page.profiles.profiles.filter(profile => profile.available)
+                textRole: "label"
+                valueRole: "id"
+                currentValue: page.profiles.startup
+                onActivated: page.profiles.startup = currentValue
+                contentItem: QQC.Label {
+                    leftPadding: startupProfile.mirrored ? 0 : Kirigami.Units.mediumSpacing
+                    rightPadding: startupProfile.mirrored ? Kirigami.Units.mediumSpacing : 0
+                    text: startupProfile.displayText
+                    font: startupProfile.font
+                    color: startupProfile.enabled ? page.Kirigami.Theme.textColor
+                                                  : Qt.alpha(page.Kirigami.Theme.textColor, 0.72)
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+            }
+        }
+        QQC.Button {
+            objectName: "profileStartupMobile"
+            visible: page.compactLayout
+            Layout.fillWidth: true
+            Kirigami.FormData.label: qsTr("Default profile:")
+            text: page.profiles.rememberLast ? qsTr("Last used")
+                : (page.profiles.profiles.find(profile => profile.id === page.profiles.startup)?.label ?? "")
+            Accessible.name: qsTr("Default profile: %1").arg(text)
+            onClicked: startupSheet.open()
         }
         QQC.Button {
             objectName: "configureMapWidgets"

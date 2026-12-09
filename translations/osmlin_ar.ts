@@ -27,6 +27,12 @@
 <message><source>User defined</source><translation>محددة من قبل المستخدم</translation></message>
 <message><source>Christmas</source><translation>عيد الميلاد</translation></message>
 </context>
+<context><name>ProfilesPage</name>
+<message><source>Default profile</source><translation>الوضع الافتراضي</translation></message>
+<message><source>Last used</source><translation>آخر استخدام</translation></message>
+<message><source>Select the profile that will be used on application start.</source><translation>حدد الوضع الذي سيتم استخدامه في بدء التطبيق.</translation></message>
+<message><source>Default profile: %1</source><translation>الوضع الافتراضي: %1</translation></message>
+</context>
 <context><name>PluginPoiTokens</name>
 <message><source>Open now</source><translation>مفتوح الآن</translation></message>
 <message><source>Open 24/7</source><translation>مفتوح 7/24</translation></message>
