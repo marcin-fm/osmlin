@@ -71,6 +71,7 @@ private slots:
     void matchesCustomPoiConditions();
     void editsCustomPoiFiltersWithTouch();
     void storesSearchHistory();
+    void accessesExactSearchHistoryEntry();
     void rejectsReentrantSearchHistoryWrites();
     void reopensSearchHistoryWithTouch();
     void browsesOfflineAddressesWithTouch();

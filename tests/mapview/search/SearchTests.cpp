@@ -2300,6 +2300,65 @@ void MapViewTest::storesSearchHistory()
     QVERIFY(afterFailure.matching(QStringLiteral("Deleted")).first().toMap().value(QStringLiteral("requiresSource")).toBool());
 }
 
+void MapViewTest::accessesExactSearchHistoryEntry()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("history.json"));
+    SearchHistory history(path);
+    const auto previousAccess = QDateTime::currentMSecsSinceEpoch() - 60'000;
+    const QJsonObject poi{{"latitude", 51.0}, {"longitude", 13.0},
+        {"pointDescription", "poi#Same"}, {"objectType", "POI"},
+        {"lastAccessedTime", previousAccess}, {"source", "SEARCH"}};
+    QJsonObject favorite = poi;
+    favorite.insert("pointDescription", "favorite#Same");
+    favorite.insert("objectType", "FAVORITE");
+    favorite.insert("extra", "preserve");
+    QVERIFY(history.importBackup({poi, favorite}));
+
+    const auto entries = history.filteredHistory(nullptr, QStringLiteral("Same"));
+    QCOMPARE(entries.size(), 2);
+    const auto chosen = std::find_if(entries.cbegin(), entries.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("historyPointType")).toString() == QStringLiteral("favorite");
+    });
+    QVERIFY(chosen != entries.cend());
+    const auto token = chosen->toMap().value(QStringLiteral("historyEntryToken")).toString();
+    QVERIFY(!token.isEmpty());
+    const auto matches = history.matching(QStringLiteral("Same"));
+    QCOMPARE(matches.size(), 2);
+    QCOMPARE(std::count_if(matches.cbegin(), matches.cend(), [&token](const QVariant &match) {
+        return match.toMap().value(QStringLiteral("historyEntryToken")).toString() == token;
+    }), 1);
+
+    const auto before = history.backupEntries();
+    const auto savedPath = path + QStringLiteral(".saved");
+    QVERIFY(QFile::rename(path, savedPath));
+    QVERIFY(QDir().mkdir(path));
+    QVERIFY(!history.accessEntry(token));
+    QVERIFY(!history.error().isEmpty());
+    QCOMPARE(history.backupEntries(), before);
+    QVERIFY(QDir().rmdir(path));
+    QVERIFY(QFile::rename(savedPath, path));
+
+    QVERIFY(history.accessEntry(token));
+    QVERIFY(history.error().isEmpty());
+    const auto after = history.backupEntries();
+    QCOMPARE(after.size(), 2);
+    for (const auto &value : after) {
+        const auto entry = value.toObject();
+        if (entry.value("objectType").toString() == QStringLiteral("FAVORITE")) {
+            QCOMPARE(entry.value("extra").toString(), QStringLiteral("preserve"));
+            QVERIFY(entry.value("lastAccessedTime").toInteger() > previousAccess);
+        } else {
+            QCOMPARE(entry.value("objectType").toString(), QStringLiteral("POI"));
+            QCOMPARE(entry.value("lastAccessedTime").toInteger(), previousAccess);
+        }
+    }
+    SearchHistory reopened(path);
+    QCOMPARE(reopened.backupEntries(), after);
+    QVERIFY(!reopened.accessEntry(token));
+}
+
 void MapViewTest::reopensSearchHistoryWithTouch()
 {
     const QTemporaryDir directory;
