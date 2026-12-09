@@ -654,6 +654,43 @@ void MapViewTest::filtersRecordingFixes()
     QCOMPARE(split.at(0).segments.at(0), (QList<int>{0, 1}));
     QCOMPARE(split.at(0).segments.at(1), (QList<int>{2}));
     QCOMPARE(split.at(1).segments.first(), (QList<int>{3}));
+    // At six minutes the alternative tenfold interval test is also strict.
+    // One millisecond below ten times the preceding interval stays together.
+    for (const qint64 delta : {qint64(399999), qint64(400000), qint64(400001)}) {
+        const auto boundary = splitRecordedEvents({
+            {base, 0, false, false}, {base + 40000, 1, false, false},
+            {base + 40000 + delta, 2, false, false}}, true);
+        QCOMPARE(boundary.size(), 1);
+        QCOMPARE(boundary.first().segments.size(), delta < 400000 ? 1 : 2);
+    }
+    for (const qint64 delta : {qint64(359999), qint64(360000), qint64(360001),
+                                qint64(7199999), qint64(7200000), qint64(7200001)}) {
+        const QList<RecordingSplitEvent> events = {
+            {base, 0, false, false}, {base + 1000, 1, false, false},
+            {base + 1000 + delta, 2, false, false}};
+        const auto automatic = splitRecordedEvents(events, true);
+        QCOMPARE(automatic.size(), delta < 7200000 ? 1 : 2);
+        if (delta < 7200000)
+            QCOMPARE(automatic.first().segments.size(), delta < 360000 ? 1 : 2);
+        const auto disabled = splitRecordedEvents(events, false);
+        QCOMPARE(disabled.size(), 1);
+        QCOMPARE(disabled.first().segments.first(), (QList<int>{0, 1, 2}));
+    }
+    // The tenfold rule precedes even the two-hour track boundary.
+    const auto longPrevious = splitRecordedEvents({
+        {base, 0, false, false}, {base + 1000000, 1, false, false},
+        {base + 8200000, 2, false, false}}, true);
+    QCOMPARE(longPrevious.size(), 1);
+    QCOMPARE(longPrevious.last().segments.last(), (QList<int>{0, 1, 2}));
+    // Explicit breaks split even with auto-splitting disabled, and an exact
+    // two-hour marker starts a new track without becoming a recorded fix.
+    for (const qint64 delta : {qint64(7199999), qint64(7200000)}) {
+        const auto boundary = splitRecordedEvents({
+            {base, 0, false, false}, {base + delta, -1, true, false},
+            {base + delta + 1000, 1, false, false}}, false);
+        QCOMPARE(boundary.size(), delta < 7200000 ? 1 : 2);
+        QCOMPARE(boundary.last().segments.last(), (QList<int>{1}));
+    }
     const auto unsplit = splitRecordedEvents(gaps, false);
     QCOMPARE(unsplit.size(), 1);
     QCOMPARE(unsplit.first().segments.first(), (QList<int>{0, 1, 2, 3}));
