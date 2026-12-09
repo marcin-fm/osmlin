@@ -682,6 +682,116 @@ void MapViewTest::trackAppearanceKeyboardFocusAndCancel()
     QCOMPARE(reopened.appearance(reopenedRow), original);
 }
 
+void MapViewTest::retainsTrack3dLinePositionWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath("tracks");
+    QVERIFY(QDir().mkpath(path));
+    const QByteArray gpx = R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="0" lon="0"><ele>10</ele></trkpt><trkpt lat="0" lon="0.001"><ele>20</ele></trkpt></trkseg></trk></gpx>)";
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(path).filePath("route.gpx"), gpx));
+    Tracks tracks(path);
+    const int row = tracks.rowForFile("route.gpx");
+    QVERIFY(row >= 0);
+    tracks.setShown(row, true);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+        window->showMaximized();
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [&](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
+        const auto point = sceneCenter(control);
+        QVERIFY(window->contentItem()->contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("trackEntry") && item("trackEntry")->isVisible());
+    waitForLayers(window);
+    tap(item("trackEntry"));
+    QTRY_VERIFY(item("trackAppearance") && item("trackAppearance")->isVisible());
+    waitForLayers(window);
+    tap(item("trackAppearance"));
+    QTRY_VERIFY(item("trackAppearanceScroll") && item("trackAppearanceScroll")->isVisible());
+    auto *scroll = item("trackAppearanceScroll");
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick);
+    const auto reveal = [&](QQuickItem *control) {
+        QVERIFY(control);
+        for (int attempt = 0; attempt < 5; ++attempt) {
+            if (control->isVisible() && scroll->contains(scroll->mapFromScene(sceneCenter(control))))
+                return;
+            const bool above = scroll->mapFromScene(sceneCenter(control)).y() < 0;
+            const auto start = scroll->mapToScene({scroll->width() - 45, above ? 35.0 : scroll->height() - 35}).toPoint();
+            const auto end = scroll->mapToScene({scroll->width() - 45, above ? scroll->height() - 35 : 35.0}).toPoint();
+            QVERIFY(window->contentItem()->contains(start) && window->contentItem()->contains(end));
+            QTest::touchEvent(window, touch).press(0, start, window);
+            QTest::touchEvent(window, touch).move(0, end, window);
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QVERIFY(QTest::qWaitFor([&] { return !flick->property("moving").toBool(); }, 5000));
+        }
+        QVERIFY(control->isVisible() && scroll->contains(scroll->mapFromScene(sceneCenter(control))));
+    };
+    auto *visualization = item("track3dVisualization");
+    QVERIFY(visualization);
+    reveal(visualization);
+    tap(visualization);
+    QTRY_VERIFY(item("track3dVisualization-altitude") && item("track3dVisualization-altitude")->isVisible());
+    tap(item("track3dVisualization-altitude"));
+    QTRY_COMPARE(visualization->property("currentValue").toString(), QStringLiteral("altitude"));
+    auto *line = item("track3dLine");
+    QTRY_VERIFY(line && line->isVisible());
+    reveal(line);
+    auto *popup = line->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    tap(line);
+    QTRY_VERIFY(popup->property("visible").toBool());
+    auto *choices = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(choices);
+    QQuickItem *bottom = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(choices, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, bottom), Q_ARG(int, 1)) && bottom);
+    QCOMPARE(bottom->property("text").toString(), QStringLiteral("Line: Bottom"));
+    QTRY_VERIFY(bottom->isVisible() && choices->contains(choices->mapFromScene(sceneCenter(bottom))));
+    tap(bottom);
+    QTRY_COMPARE(line->property("currentValue").toString(), QStringLiteral("bottom"));
+    reveal(visualization);
+    tap(visualization);
+    QTRY_VERIFY(item("track3dVisualization-") && item("track3dVisualization-")->isVisible());
+    tap(item("track3dVisualization-"));
+    QTRY_COMPARE(visualization->property("currentValue").toString(), QString());
+    QTRY_VERIFY(!line->isVisible());
+    QCOMPARE(line->property("currentValue").toString(), QStringLiteral("bottom"));
+    tap(visualization);
+    QTRY_VERIFY(item("track3dVisualization-altitude") && item("track3dVisualization-altitude")->isVisible());
+    tap(item("track3dVisualization-altitude"));
+    QTRY_COMPARE(visualization->property("currentValue").toString(), QStringLiteral("altitude"));
+    QTRY_VERIFY(line->isVisible());
+    QCOMPARE(line->property("currentValue").toString(), QStringLiteral("bottom"));
+    reveal(line);
+    saveScreenshot(window, QStringLiteral("phone-track-3d-bottom-retained.png"));
+    auto *save = item("saveTrackAppearance");
+    QVERIFY(save);
+    reveal(save);
+    tap(save);
+    QTRY_COMPARE(tracks.appearance(row).value("visualization").toString(), QStringLiteral("altitude"));
+    QTRY_COMPARE(tracks.appearance(row).value("linePosition").toString(), QStringLiteral("bottom"));
+    Tracks reopened(path);
+    const int reopenedRow = reopened.rowForFile("route.gpx");
+    QVERIFY(reopenedRow >= 0);
+    QCOMPARE(reopened.appearance(reopenedRow).value("visualization").toString(), QStringLiteral("altitude"));
+    QCOMPARE(reopened.appearance(reopenedRow).value("linePosition").toString(), QStringLiteral("bottom"));
+}
+
 void MapViewTest::selectsRouteSurfaceWithTouch()
 {
     QTemporaryDir directory;
