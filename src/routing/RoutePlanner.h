@@ -366,6 +366,7 @@ signals:
     void roadAvoidanceFailed(const QString &message);
     void routeChanged();
     void routeCalculationSucceeded();
+    void rerouteFailed(const QString &message);
     void routeEdgeChanged();
     void measuredRouteProgress(const QGeoPositionInfo &fix);
     void guidanceChanged();
@@ -541,6 +542,8 @@ private:
     QVariantMap m_navigation;
     QString m_guidance;
     bool m_guiding = false;
+    quint64 m_guidanceGeneration = 0;
+    quint64 m_calculationGeneration = 0;
     bool m_guidancePaused = false;
     bool m_rerouting = false;
     QGeoPositionInfo m_latestFix;

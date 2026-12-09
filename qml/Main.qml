@@ -137,6 +137,7 @@ Kirigami.ApplicationWindow {
         function onNavigationChanged() { root.updateBackgroundNotifications() }
         function onRouteChanged() { root.updateBackgroundNotifications() }
         function onIntermediateArrived() { root.showPassiveNotification(qsTr("Intermediate destination reached.")) }
+        function onRerouteFailed(message) { root.showPassiveNotification(qsTr("Error calculating route: %1").arg(message)) }
     }
     Connections {
         target: root.recorder

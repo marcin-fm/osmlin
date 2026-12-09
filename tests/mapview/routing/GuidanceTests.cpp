@@ -20,6 +20,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QPromise>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickWindow>
@@ -2603,6 +2604,7 @@ void MapViewTest::speaksRouteChanges()
 void MapViewTest::spacesRecalculationAnnouncements()
 {
     RoutePlanner planner;
+    QSignalSpy failures(&planner, &RoutePlanner::rerouteFailed);
     planner.setOffRouteRecalculation(false);
     planner.setWrongDirectionRecalculation(false);
     planner.setSpokenWarning(RoutePlanner::RouteDeviation, false);
@@ -2637,6 +2639,68 @@ void MapViewTest::spacesRecalculationAnnouncements()
     planner.updatePosition(position(135, 0));
     reroute(137, 0);
     QCOMPARE(speech.count(), 3);
+    QVERIFY(failures.isEmpty());
+
+    // Each completed failure is reported once, but a result made stale by
+    // passing an intermediate stop is ignored, just like a superseded route.
+    const auto original = planner.points();
+    RouteProvider::Route failed;
+    failed.error = QStringLiteral("routing unavailable");
+    planner.finishReroute(failed);
+    QCOMPARE(failures.size(), 1);
+    QCOMPARE(failures.last().first().toString(), failed.error);
+    QCOMPARE(planner.points(), original);
+    planner.m_requestedStopOffset = planner.m_passedStops + 1;
+    planner.finishReroute(failed);
+    QCOMPARE(failures.size(), 1);
+    QCOMPARE(planner.points(), original);
+    planner.m_requestedStopOffset = planner.m_passedStops;
+    planner.finishReroute(failed);
+    QCOMPARE(failures.size(), 2);
+    QCOMPARE(planner.points(), original);
+    planner.finishReroute({});
+    QCOMPARE(failures.size(), 3);
+    QVERIFY(!failures.last().first().toString().isEmpty());
+    QCOMPARE(planner.points(), original);
+
+    // updatePosition emits guidanceChanged synchronously. A pause and resume
+    // during that signal starts a new guidance session even though guiding is
+    // true again before finishReroute returns.
+    bool restarted = false;
+    const auto connection = QObject::connect(&planner, &RoutePlanner::guidanceChanged, &planner, [&] {
+        if (restarted)
+            return;
+        restarted = true;
+        planner.pauseGuidance();
+        planner.startGuidance();
+    });
+    planner.m_guidance = QStringLiteral("force guidance change");
+    planner.finishReroute(failed);
+    QObject::disconnect(connection);
+    QVERIFY(restarted);
+    QVERIFY(planner.guiding());
+    QCOMPARE(failures.size(), 3);
+    QCOMPARE(planner.points(), original);
+
+    // A quick action can start a replacement calculation without stopping
+    // guidance or changing the stop offset.
+    bool replaced = false;
+    bool replacementAccepted = false;
+    planner.m_destinationSet = true;
+    planner.m_end = {0, 0.02};
+    planner.updatePosition(position(140, 0));
+    const auto replaceConnection = QObject::connect(&planner, &RoutePlanner::guidanceChanged, &planner, [&] {
+        if (replaced)
+            return;
+        replaced = true;
+        replacementAccepted = planner.quickActionPoint({0.01, 0.02}, 1);
+    });
+    planner.m_guidance = QStringLiteral("force replacement");
+    planner.finishReroute(failed);
+    QObject::disconnect(replaceConnection);
+    QVERIFY(replaced);
+    QVERIFY(replacementAccepted);
+    QCOMPARE(failures.size(), 3);
 }
 
 void MapViewTest::announcesTrackTurns()
@@ -3943,6 +4007,7 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QCOMPARE(planner.guidance(), QStringLiteral("Off route"));
     QCOMPARE(planner.points(), original);
     planner.setOffRouteRecalculation(true);
+    QSignalSpy rerouteFailures(&planner, &RoutePlanner::rerouteFailed);
     planner.updatePosition(offRoute);
     QCOMPARE(planner.state(), RoutePlanner::Ready);
     QVERIFY(planner.guiding());
@@ -3950,6 +4015,9 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QCOMPARE(planner.points(), original);
     QTRY_COMPARE_WITH_TIMEOUT(planner.guidance(), QStringLiteral("Off route"), 15000);
     QCOMPARE(planner.points(), original);
+    QTRY_COMPARE_WITH_TIMEOUT(rerouteFailures.size(), 1, 15000);
+    QVERIFY(!rerouteFailures.first().first().toString().isEmpty());
+    QVERIFY(planner.guiding());
 
     planner.stopGuidance();
     planner.startGuidance();
@@ -3959,6 +4027,30 @@ void MapViewTest::recalculatesAnOfflineRoute()
     QCOMPARE(planner.state(), RoutePlanner::Idle);
     QVERIFY(!planner.guiding());
     QVERIFY(planner.points().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(!planner.m_calculationInFlight, 15000);
+    QCOMPARE(rerouteFailures.size(), 1); // The cleared calculation must not report an error.
+    // Hold a failed result at the existing watcher boundary until after clear,
+    // independent of worker scheduling and map fixture speed.
+    RoutePlanner canceled;
+    canceled.m_route.points = {{0, 0}, {0, 0.02}};
+    canceled.m_route.distance = 2224;
+    canceled.m_state = RoutePlanner::Ready;
+    canceled.startGuidance();
+    QSignalSpy canceledFailures(&canceled, &RoutePlanner::rerouteFailed);
+    QPromise<RouteProvider::Route> pending;
+    pending.start();
+    canceled.m_calculationInFlight = true;
+    canceled.m_rerouting = true;
+    canceled.m_worker.setFuture(pending.future());
+    canceled.clear();
+    QVERIFY(canceled.m_discardCalculation);
+    RouteProvider::Route canceledResult;
+    canceledResult.error = QStringLiteral("canceled result");
+    pending.addResult(canceledResult);
+    pending.finish();
+    QTRY_VERIFY_WITH_TIMEOUT(!canceled.m_calculationInFlight, 15000);
+    QVERIFY(canceledFailures.isEmpty());
+    QVERIFY(canceled.points().isEmpty());
     planner.begin();
     planner.choosePoint(end);
     planner.choosePoint(start);

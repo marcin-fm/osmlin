@@ -2347,6 +2347,7 @@ void RoutePlanner::startGuidance()
 
 void RoutePlanner::initializeGuidance(bool paused, bool restarting)
 {
+    ++m_guidanceGeneration;
     resetGpsObservation();
     m_lastSpokenAt = QDateTime::currentMSecsSinceEpoch();
     setArrivalPending(false);
@@ -2383,6 +2384,7 @@ void RoutePlanner::pauseGuidance()
 {
     if (!m_guiding || m_arrivalPending)
         return;
+    ++m_guidanceGeneration;
     resetGpsObservation();
     m_guiding = false;
     m_guidancePaused = true;
@@ -2404,6 +2406,7 @@ void RoutePlanner::pauseGuidance()
 
 void RoutePlanner::stopGuidance()
 {
+    ++m_guidanceGeneration;
     resetGpsObservation();
     m_arrivalBeforeRecalculation.reset();
     m_arrivalError.clear();
@@ -3322,6 +3325,12 @@ void RoutePlanner::announceDeviation(const RouteProgress::Update &progress, qint
 void RoutePlanner::finishReroute(RouteProvider::Route route)
 {
     m_rerouting = false;
+    if (route.error.isEmpty() && route.points.size() < 2)
+        route.error = tr("Empty route calculated.");
+    const QString failure = m_requestedStopOffset == m_passedStops ? route.error : QString();
+    const auto guidanceGeneration = m_guidanceGeneration;
+    const auto calculationGeneration = m_calculationGeneration;
+    const auto requestedStopOffset = m_requestedStopOffset;
     // RouteRecalculationHelper spaces repeated location-only requests by 3–120 seconds.
     m_rerouteWait = std::clamp(m_rerouteWait * 3 / 2, 3000, 120000);
     m_rerouteFinished.start();
@@ -3345,6 +3354,10 @@ void RoutePlanner::finishReroute(RouteProvider::Route route)
             announceRoute(true);
     }
     updatePosition(m_latestFix);
+    if (!failure.isEmpty() && m_guiding && m_guidanceGeneration == guidanceGeneration
+        && m_calculationGeneration == calculationGeneration
+        && m_requestedStopOffset == requestedStopOffset && m_passedStops == requestedStopOffset)
+        emit rerouteFailed(failure);
 }
 
 void RoutePlanner::setMaps(const QList<QUrl> &maps)
@@ -4060,6 +4073,7 @@ void RoutePlanner::calculate()
 
 void RoutePlanner::startCalculation(const QPointF &start)
 {
+    ++m_calculationGeneration;
     m_discardCalculation = false;
     m_calculationInFlight = true;
     auto options = optionsForProfile(m_profile);
