@@ -14,6 +14,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
@@ -737,7 +738,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
 
     // Missing source time must remain missing rather than acquire an epoch value.
     const auto recordedTime = recordedSegment->points.first()->timestamp;
-    for (const auto &time : {QDateTime(), QDateTime::fromMSecsSinceEpoch(0, Qt::UTC)}) {
+    for (const auto &time : {QDateTime(), QDateTime::fromMSecsSinceEpoch(0, QTimeZone::utc())}) {
         recordedSegment->points.first()->timestamp = time;
         MeasureRoute untimedStart;
         untimedStart.setRoutingMaps({fixture});
@@ -762,6 +763,30 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(!whollyUncovered.applyApproximation());
     QCOMPARE(whollyUncovered.paths().first(), originalMixedPaths.first());
 
+    // Android uses zero as the absent-time sentinel, even if a GPX parser
+    // represents that instant as a valid date. Any nonzero time still counts.
+    OsmAnd::GpxDocument epochDocument;
+    auto epochTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto epochSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    const auto epoch = QDateTime::fromMSecsSinceEpoch(0, QTimeZone::utc());
+    QVERIFY(recordedSegment->points.size() >= 3);
+    for (qsizetype i = 0; i < 3; ++i) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = recordedSegment->points.at(i)->position;
+        point->timestamp = epoch;
+        epochSegment->points.append(point);
+    }
+    epochTrack->segments.append(epochSegment);
+    epochDocument.tracks.append(epochTrack);
+    MeasureRoute epochRoute;
+    QVERIFY(epochRoute.load(epochDocument));
+    QVERIFY(!epochRoute.approximationWarningNeeded());
+    auto beforeEpoch = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+    beforeEpoch->position = epochSegment->points.last()->position;
+    beforeEpoch->timestamp = epoch.addMSecs(-1);
+    epochSegment->points.last() = beforeEpoch;
+    QVERIFY(epochRoute.load(epochDocument));
+    QVERIFY(epochRoute.approximationWarningNeeded());
     // Exercise the same partial result through the editor's visible controls.
     QVERIFY(measurement->load(*recorded));
     const auto mixedBeforeTouch = measurement->paths();

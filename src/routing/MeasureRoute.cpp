@@ -216,7 +216,10 @@ bool MeasureRoute::approximationWarningNeeded() const
 {
     return pointRoutingRestricted()
         && std::any_of(m_state.points.cbegin(), m_state.points.cend(), [](const auto &point) {
-            return point.source && point.source->waypoint && point.source->waypoint->timestamp.isValid();
+            if (!point.source || !point.source->waypoint)
+                return false;
+            const auto time = point.source->waypoint->timestamp;
+            return time.isValid() && time.toMSecsSinceEpoch() != 0;
         });
 }
 
