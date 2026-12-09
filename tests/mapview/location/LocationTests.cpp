@@ -85,6 +85,47 @@ void MapViewTest::rejectsStaleInitialDeviceFix()
     QCOMPARE(callbackUpdates.size(), 1);
 }
 
+void MapViewTest::rejectsFutureDatedDeviceFix()
+{
+    const auto now = QDateTime::currentDateTimeUtc();
+    const QGeoPositionInfo future(QGeoCoordinate(1, 1), now.addDays(1));
+    const QGeoPositionInfo first(QGeoCoordinate(2, 2), now.addSecs(-30));
+    const QGeoPositionInfo current(QGeoCoordinate(3, 3), now);
+    auto *source = new TestPositionSource;
+    source->cached = future;
+    MapLocation location(source);
+    const QSignalSpy updates(&location, &MapLocation::devicePositionUpdated);
+    const QSignalSpy navigation(&location, &MapLocation::positionForNavigation);
+    QVERIFY(location.startUpdates());
+    QVERIFY(!location.fix().isValid());
+    emit source->positionUpdated(future);
+    QVERIFY(!location.fix().isValid());
+    QVERIFY(updates.isEmpty());
+    QVERIFY(navigation.isEmpty());
+
+    emit source->positionUpdated(first);
+    QCOMPARE(location.fix(), first);
+    emit source->positionUpdated(future);
+    QCOMPARE(location.fix(), first);
+    QCOMPARE(updates.size(), 1);
+    QCOMPARE(navigation.size(), 1);
+    emit source->positionUpdated(current);
+    QCOMPARE(location.fix(), current);
+    emit source->positionUpdated(first);
+    QCOMPARE(location.fix(), current);
+    QCOMPARE(updates.size(), 2);
+    QCOMPARE(navigation.size(), 2);
+
+    location.prepareForSleep(true);
+    location.prepareForSleep(false);
+    emit source->positionUpdated(future);
+    QVERIFY(!location.fix().isValid());
+    const QGeoPositionInfo afterWake(QGeoCoordinate(4, 4), now.addSecs(1));
+    emit source->positionUpdated(afterWake);
+    QCOMPARE(location.fix(), afterWake);
+    QCOMPARE(updates.size(), 3);
+}
+
 void MapViewTest::showsWideDesktopCompass()
 {
     QQmlApplicationEngine engine;

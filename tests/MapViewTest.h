@@ -35,6 +35,7 @@ private slots:
     void nearbyIgnoresRejectedDeviceFixes();
     void locationRequestsAvailableMethods();
     void rejectsStaleInitialDeviceFix();
+    void rejectsFutureDatedDeviceFix();
     void locationSuspendDoesNotRestoreStaleFix();
     void locationWakeWithoutPreviousFixAcceptsQueuedUpdate();
     void firstRunLowSpaceRecovery();
