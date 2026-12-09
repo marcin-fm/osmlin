@@ -1461,11 +1461,18 @@ void MapViewTest::changesUnitsWithTouch()
     QTRY_VERIFY(sheet->property("visible").toBool());
     auto *choice = item(qPrintable(QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::NauticalFeet))));
     QTRY_VERIFY(choice && choice->isVisible());
+    auto *indicator = choice->property("indicator").value<QQuickItem *>();
+    QVERIFY(indicator && indicator->x() < choice->width() / 2);
+    auto *cancel = item("cancelProfileDistance");
+    auto *apply = item("applyProfileDistance");
+    QVERIFY(cancel && apply);
+    QTRY_VERIFY(qAbs(cancel->width() - apply->width()) <= 1);
+    saveScreenshot(window, QStringLiteral("phone-profile-units-sheet.png"));
     const auto normalHeight = choice->height();
     QVERIFY(choice->setProperty("text", QStringLiteral("A deliberately long translated nautical distance unit label that wraps across multiple lines on a narrow phone")));
     QTRY_VERIFY(choice->height() > normalHeight);
     revealControl(choice);
-    saveScreenshot(window, QStringLiteral("phone-profile-units-sheet.png"));
+    saveScreenshot(window, QStringLiteral("phone-profile-units-sheet-wrapped.png"));
     tap(choice);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     tap(item("cancelProfileDistance"));
@@ -1483,7 +1490,13 @@ void MapViewTest::changesUnitsWithTouch()
     QCOMPARE(item("profileSpeedUnit")->property("currentText").toString(), QStringLiteral("Knots"));
     auto *altitudeRow = item("profileAltitudeUnitMobile");
     auto *speedRow = item("profileSpeedUnitMobile");
+    auto *angleRow = item("profileAngleUnitMobile");
     QVERIFY(altitudeRow && speedRow && altitudeRow->isVisible() && speedRow->isVisible());
+    QVERIFY(angleRow && angleRow->isVisible());
+    QVERIFY(item("profileAngleUnit") && !item("profileAngleUnit")->isVisible());
+    QVERIFY(item("profileDistanceUnitMobile")->mapToScene(QPointF()).y() < altitudeRow->mapToScene(QPointF()).y());
+    QVERIFY(altitudeRow->mapToScene(QPointF()).y() < speedRow->mapToScene(QPointF()).y());
+    QVERIFY(speedRow->mapToScene(QPointF()).y() < angleRow->mapToScene(QPointF()).y());
     QCOMPARE(altitudeRow->property("text").toString(), QStringLiteral("Feet"));
     QCOMPARE(speedRow->property("text").toString(), QStringLiteral("Knots"));
     revealControl(altitudeRow);
@@ -1512,6 +1525,33 @@ void MapViewTest::changesUnitsWithTouch()
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(profiles.speedUnit(), UnitFormatter::KilometersPerHour);
     saveScreenshot(window, QStringLiteral("phone-profile-units.png"));
+
+    const auto originalAngle = profiles.angleUnit();
+    revealControl(angleRow);
+    saveScreenshot(window, QStringLiteral("phone-profile-angle-row.png"));
+    tap(angleRow);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    auto *mils = item(qPrintable(QStringLiteral("profileAngleChoice-%1").arg(int(UnitFormatter::Mils))));
+    QTRY_VERIFY(mils && mils->isVisible());
+    revealControl(mils);
+    saveScreenshot(window, QStringLiteral("phone-profile-angle-sheet.png"));
+    tap(mils);
+    QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Mils));
+    tap(item("cancelProfileDistance"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QCOMPARE(profiles.angleUnit(), originalAngle);
+
+    tap(angleRow);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    QCOMPARE(sheet->property("selectedUnit").toInt(), int(originalAngle));
+    QTRY_VERIFY(mils->isVisible());
+    revealControl(mils);
+    tap(mils);
+    tap(item("applyProfileDistance"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QTRY_COMPARE(profiles.angleUnit(), UnitFormatter::Mils);
+    QCOMPARE(angleRow->property("text").toString(), QStringLiteral("Mils"));
+    saveScreenshot(window, QStringLiteral("phone-profile-angle-applied.png"));
 }
 
 void MapViewTest::roundTripsCoordinateFormats()

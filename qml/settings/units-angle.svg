@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <defs><linearGradient id="angle" x1="16" y1="8" x2="3" y2="21" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#727272"/><stop offset="1" stop-color="#727272" stop-opacity="0"/></linearGradient></defs>
+  <path fill="#727272" d="M5 3H3V21H21V19H5V3Z"/>
+  <path fill="url(#angle)" d="M19 17C19 10.3726 13.6274 5 7 5V17H19Z"/>
+</svg>

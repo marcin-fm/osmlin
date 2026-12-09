@@ -35,6 +35,11 @@ Kirigami.ScrollablePage {
         {name: qsTr("Meters"), unit: UnitFormatter.Meters},
         {name: qsTr("Feet"), unit: UnitFormatter.Feet}
     ]
+    readonly property var angleUnits: [
+        {name: qsTr("Degrees"), unit: UnitFormatter.SignedDegrees},
+        {name: qsTr("Degrees (0–360°)"), unit: UnitFormatter.CompassDegrees},
+        {name: qsTr("Mils"), unit: UnitFormatter.Mils}
+    ]
     readonly property var screenWakeDurations: [
         {name: qsTr("Keep screen on"), seconds: 0},
         {name: qsTr("5 seconds"), seconds: 5}, {name: qsTr("10 seconds"), seconds: 10},
@@ -56,6 +61,69 @@ Kirigami.ScrollablePage {
         Layout.fillWidth: true
     }
 
+    component UnitSheetButton: QQC.Button {
+        id: button
+        Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        implicitHeight: Math.max(36, implicitContentHeight + topPadding + bottomPadding)
+        contentItem: QQC.Label {
+            text: button.text
+            color: button.highlighted ? distanceSheet.applyTextColor : distanceSheet.actionColor
+            font.weight: Font.Medium
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+        }
+        background: Rectangle {
+            radius: 4
+            color: button.highlighted ? distanceSheet.actionColor : distanceSheet.secondaryButtonColor
+            opacity: button.down ? 0.8 : 1
+            border.width: button.visualFocus ? 2 : 0
+            border.color: button.highlighted ? distanceSheet.applyTextColor : distanceSheet.actionColor
+        }
+    }
+
+    component CompactUnitRow: QQC.ItemDelegate {
+        id: unitRow
+        required property string kind
+        required property string title
+        required property string iconSource
+        required property int currentUnit
+        required property var options
+        signal applyUnit(int unit)
+
+        objectName: "profile" + kind + "UnitMobile"
+        visible: page.compactLayout
+        Layout.fillWidth: true
+        text: options.find(option => option.unit === currentUnit)?.name ?? ""
+        Accessible.name: qsTr("%1: %2").arg(title).arg(text)
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Kirigami.Icon {
+                source: Qt.resolvedUrl(unitRow.iconSource)
+                isMask: true
+                color: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredHeight: Layout.preferredWidth
+            }
+            ColumnLayout {
+                spacing: 0
+                Layout.fillWidth: true
+                QQC.Label { text: unitRow.title; Layout.fillWidth: true }
+                QQC.Label {
+                    text: unitRow.text
+                    opacity: 0.75
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+            }
+        }
+        onClicked: {
+            distanceSheet.unitRow = unitRow
+            distanceSheet.open()
+        }
+    }
+
     title: qsTr("App profiles")
     actions: Kirigami.Action {
         text: qsTr("Back to map")
@@ -73,19 +141,28 @@ Kirigami.ScrollablePage {
         height: Math.min(implicitHeight, parent.height)
         modal: true
         focus: true
+        padding: 0
         closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
         property int selectedUnit: page.profiles.distanceUnit
-        property string unitKind: "distance"
-        readonly property var options: unitKind === "speed" ? page.speedUnits
-            : unitKind === "altitude" ? page.altitudeUnits : page.distanceUnits
-        onAboutToShow: selectedUnit = unitKind === "speed" ? page.profiles.speedUnit
-            : unitKind === "altitude" ? page.profiles.altitudeUnit : page.profiles.distanceUnit
+        readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+        readonly property color actionColor: darkSurface ? "#e09a38" : "#965900"
+        readonly property color applyTextColor: darkSurface ? "#181818" : "#ffffff"
+        readonly property color secondaryButtonColor: darkSurface ? "#303435" : "#e5e5e5"
+        readonly property color selectionColor: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
+        background: Rectangle { color: Kirigami.Theme.backgroundColor }
+        property CompactUnitRow unitRow: distanceMobile
+        readonly property var options: unitRow.options
+        onAboutToShow: selectedUnit = unitRow.currentUnit
         contentItem: ColumnLayout {
+            spacing: 0
+
             QQC.Label {
-                text: distanceSheet.unitKind === "speed" ? qsTr("Speed")
-                    : distanceSheet.unitKind === "altitude" ? qsTr("Altitude") : qsTr("Length")
+                text: distanceSheet.unitRow.title
                 font.bold: true
+                font.pixelSize: 16
+                Accessible.role: Accessible.Heading
                 Layout.fillWidth: true
+                Layout.margins: 16
             }
             QQC.ScrollView {
                 Layout.fillWidth: true
@@ -100,18 +177,46 @@ Kirigami.ScrollablePage {
                     Repeater {
                         model: distanceSheet.options
                         QQC.RadioDelegate {
+                            id: choice
                             required property var modelData
-                            objectName: "profile" + (distanceSheet.unitKind === "speed" ? "Speed"
-                                : distanceSheet.unitKind === "altitude" ? "Altitude" : "Distance") + "Choice-" + modelData.unit
+                            objectName: "profile" + distanceSheet.unitRow.kind + "Choice-" + modelData.unit
                             text: modelData.name
                             checked: distanceSheet.selectedUnit === modelData.unit
                             Layout.fillWidth: true
+                            leftPadding: mirrored ? 16 : 22
+                            rightPadding: mirrored ? 22 : 16
+                            implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
+                            background: Rectangle {
+                                color: choice.down || choice.visualFocus
+                                    ? Qt.alpha(distanceSheet.selectionColor, 0.18) : "transparent"
+                            }
                             contentItem: QQC.Label {
-                                text: parent.text
+                                text: choice.text
+                                font.pixelSize: 16
                                 wrapMode: Text.Wrap
                                 verticalAlignment: Text.AlignVCenter
-                                leftPadding: parent.mirrored ? parent.indicator.width + parent.spacing : 0
-                                rightPadding: parent.mirrored ? 0 : parent.indicator.width + parent.spacing
+                                leftPadding: choice.mirrored ? 0 : 50
+                                rightPadding: choice.mirrored ? 50 : 0
+                            }
+                            indicator: Rectangle {
+                                x: choice.mirrored ? choice.width - width - choice.rightPadding : choice.leftPadding
+                                y: (choice.height - height) / 2
+                                implicitWidth: 20
+                                implicitHeight: 20
+                                radius: width / 2
+                                color: "transparent"
+                                border.width: 2
+                                border.color: choice.checked ? distanceSheet.selectionColor
+                                    : Qt.alpha(Kirigami.Theme.textColor, 0.55)
+                                Accessible.ignored: true
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 10
+                                    height: width
+                                    radius: width / 2
+                                    color: distanceSheet.selectionColor
+                                    visible: choice.checked
+                                }
                             }
                             onClicked: distanceSheet.selectedUnit = modelData.unit
                         }
@@ -120,24 +225,19 @@ Kirigami.ScrollablePage {
             }
             RowLayout {
                 Layout.fillWidth: true
-                QQC.Button {
+                Layout.margins: 16
+                spacing: 16
+                UnitSheetButton {
                     objectName: "cancelProfileDistance"
                     text: qsTr("Cancel")
-                    Layout.fillWidth: true
                     onClicked: distanceSheet.close()
                 }
-                QQC.Button {
+                UnitSheetButton {
                     objectName: "applyProfileDistance"
                     text: qsTr("Apply")
                     highlighted: true
-                    Layout.fillWidth: true
                     onClicked: {
-                        if (distanceSheet.unitKind === "speed")
-                            page.profiles.speedUnit = distanceSheet.selectedUnit
-                        else if (distanceSheet.unitKind === "altitude")
-                            page.profiles.altitudeUnit = distanceSheet.selectedUnit
-                        else
-                            page.profiles.distanceUnit = distanceSheet.selectedUnit
+                        distanceSheet.unitRow.applyUnit(distanceSheet.selectedUnit)
                         distanceSheet.close()
                     }
                 }
@@ -320,35 +420,14 @@ Layout.fillWidth: page.compactLayout
             currentValue: page.profiles.distanceUnit
             onActivated: page.profiles.distanceUnit = currentValue
         }
-        QQC.ItemDelegate {
+        CompactUnitRow {
             id: distanceMobile
-            objectName: "profileDistanceUnitMobile"
-            visible: page.compactLayout
-            text: page.distanceUnits.find(option => option.unit === page.profiles.distanceUnit)?.name ?? ""
-            Accessible.name: qsTr("Length: %1").arg(text)
-            Layout.fillWidth: true
-            contentItem: RowLayout {
-                spacing: Kirigami.Units.largeSpacing
-                Kirigami.Icon {
-                    source: Qt.resolvedUrl("units-length.svg")
-                    isMask: true
-                    color: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                    Layout.preferredHeight: Layout.preferredWidth
-                }
-                ColumnLayout {
-                    spacing: 0
-                    Layout.fillWidth: true
-                    QQC.Label { text: qsTr("Length"); Layout.fillWidth: true }
-                    QQC.Label {
-                        text: distanceMobile.text
-                        opacity: 0.75
-                        wrapMode: Text.Wrap
-                        Layout.fillWidth: true
-                    }
-                }
-            }
-            onClicked: { distanceSheet.unitKind = "distance"; distanceSheet.open() }
+            kind: "Distance"
+            title: qsTr("Length")
+            iconSource: "units-length.svg"
+            currentUnit: page.profiles.distanceUnit
+            options: page.distanceUnits
+            onApplyUnit: unit => page.profiles.distanceUnit = unit
         }
         QQC.ComboBox {
             id: speedUnit
@@ -378,57 +457,39 @@ Layout.fillWidth: page.compactLayout
             currentValue: page.profiles.altitudeUnit
             onActivated: page.profiles.altitudeUnit = currentValue
         }
-        Repeater {
-            model: [
-                {kind: "altitude", title: qsTr("Altitude"), icon: "units-altitude.svg",
-                    value: page.profiles.altitudeUnit, options: page.altitudeUnits},
-                {kind: "speed", title: qsTr("Speed"), icon: "units-speed.svg",
-                    value: page.profiles.speedUnit, options: page.speedUnits}
-            ]
-            QQC.ItemDelegate {
-                id: unitMobile
-required property var modelData
-                objectName: "profile" + (modelData.kind === "speed" ? "Speed" : "Altitude") + "UnitMobile"
-                visible: page.compactLayout
-                Layout.fillWidth: true
-                text: modelData.options.find(option => option.unit === modelData.value)?.name ?? ""
-                Accessible.name: qsTr("%1: %2").arg(modelData.title).arg(text)
-                contentItem: RowLayout {
-                    spacing: Kirigami.Units.largeSpacing
-                    Kirigami.Icon {
-                        source: Qt.resolvedUrl(unitMobile.modelData.icon)
-                        isMask: true
-                        color: page.activeProfile?.color ?? Kirigami.Theme.highlightColor
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                        Layout.preferredHeight: Layout.preferredWidth
-                    }
-                    ColumnLayout {
-                        spacing: 0
-                        Layout.fillWidth: true
-                        QQC.Label { text: unitMobile.modelData.title; Layout.fillWidth: true }
-                        QQC.Label {
-                            text: unitMobile.text
-                            opacity: 0.75
-                            wrapMode: Text.Wrap
-                            Layout.fillWidth: true
-                        }
-                    }
-                }
-                onClicked: { distanceSheet.unitKind = modelData.kind; distanceSheet.open() }
-            }
+        CompactUnitRow {
+            kind: "Altitude"
+            title: qsTr("Altitude")
+            iconSource: "units-altitude.svg"
+            currentUnit: page.profiles.altitudeUnit
+            options: page.altitudeUnits
+            onApplyUnit: unit => page.profiles.altitudeUnit = unit
+        }
+        CompactUnitRow {
+            kind: "Speed"
+            title: qsTr("Speed")
+            iconSource: "units-speed.svg"
+            currentUnit: page.profiles.speedUnit
+            options: page.speedUnits
+            onApplyUnit: unit => page.profiles.speedUnit = unit
         }
         QQC.ComboBox {
             objectName: "profileAngleUnit"
             Kirigami.FormData.label: qsTr("Angular units:")
+            visible: !page.compactLayout
             textRole: "name"
             valueRole: "unit"
-            model: [
-                {name: qsTr("Degrees"), unit: UnitFormatter.SignedDegrees},
-                {name: qsTr("Degrees (0–360°)"), unit: UnitFormatter.CompassDegrees},
-                {name: qsTr("Mils"), unit: UnitFormatter.Mils}
-            ]
+            model: page.angleUnits
             currentValue: page.profiles.angleUnit
             onActivated: page.profiles.angleUnit = currentValue
+        }
+        CompactUnitRow {
+            kind: "Angle"
+            title: qsTr("Angular unit")
+            iconSource: "units-angle.svg"
+            currentUnit: page.profiles.angleUnit
+            options: page.angleUnits
+            onApplyUnit: unit => page.profiles.angleUnit = unit
         }
         QQC.ComboBox {
             objectName: "profileAccessibilitySpeechRate"
