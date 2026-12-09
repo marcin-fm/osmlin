@@ -1330,6 +1330,26 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
              QStringLiteral("bicycle"));
     QCOMPARE(mixedExport->routes.last()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
              QStringLiteral("car"));
+    // Starting another segment must preserve the recently matched route and
+    // its export metadata, even without the original offline map.
+    const auto matchedPath = mixedAppliedPaths.last();
+    const auto matchedParts = mixedExport->tracks.first()->segments.last()->routeSegments.size();
+    QVERIFY(matchedParts > 0);
+    mixedSaved.setRoutingMaps({});
+    QVERIFY(mixedSaved.editPoint(mixedSaved.points().size() - 1, MeasureRoute::NewSegment));
+    QCOMPARE(mixedSaved.paths().last(), matchedPath);
+    QVERIFY(mixedSaved.append({0.005, 0.005}));
+    QCOMPARE(mixedSaved.paths().at(1), matchedPath);
+    const auto editedMixed = mixedSaved.toGpx();
+    QVERIFY2(editedMixed, qPrintable(mixedSaved.routingError()));
+    QCOMPARE(editedMixed->tracks.first()->segments.size(), 3);
+    QCOMPARE(editedMixed->tracks.first()->segments.at(1)->routeSegments.size(), matchedParts);
+    QVERIFY(mixedSaved.undo());
+    QCOMPARE(mixedSaved.paths(), mixedAppliedPaths);
+    QVERIFY(mixedSaved.redo());
+    QCOMPARE(mixedSaved.paths().at(1), matchedPath);
+    QVERIFY(mixedSaved.undo());
+    QVERIFY(mixedSaved.undo());
     QVERIFY(mixedSaved.undo());
     QCOMPARE(mixedSaved.paths().first(), embeddedPath);
     QVERIFY(mixedSaved.redo());

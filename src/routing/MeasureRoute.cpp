@@ -777,7 +777,7 @@ std::shared_ptr<Gpx> MeasureRoute::toGpx() const
         return {};
 
     auto document = std::make_shared<Gpx>();
-    const bool routed = hasRoutedLegs() || !m_state.matchedSegments.isEmpty();
+    const bool routed = hasRoutedLegs();
     document->creator = routed ? QStringLiteral("OsmAndRouterV2") : QStringLiteral("osmlin");
     if (m_source) {
         document->metadata = m_source->metadata;
@@ -1350,9 +1350,7 @@ void MeasureRoute::commit(State next)
     m_routingCancelled = false;
     next.matchedSegments.clear();
     next.savedSegments.clear();
-    // Keep an untouched embedded segment even when another segment is edited.
-    // A changed segment must be recalculated, but its neighbours remain usable
-    // without requiring their original offline maps.
+    // Keep the geometry of untouched segments when another segment is edited.
     QList<QPair<qsizetype, qsizetype>> oldRanges;
     for (qsizetype first = 0; first < m_state.points.size();) {
         qsizetype end = first + 1;
@@ -1361,14 +1359,18 @@ void MeasureRoute::commit(State next)
         oldRanges.append({first, end});
         first = end;
     }
+    const auto storedSegments = qMax(m_state.savedSegments.size(), m_state.matchedSegments.size());
     for (qsizetype first = 0; first < next.points.size();) {
         qsizetype end = first + 1;
         while (end < next.points.size() && !next.points.at(end).startsSegment)
             ++end;
         std::shared_ptr<const SavedSegment> retained;
-        for (qsizetype segment = 0; segment < oldRanges.size() && segment < m_state.savedSegments.size(); ++segment) {
+        RouteProvider::Route retainedMatch;
+        for (qsizetype segment = 0; segment < oldRanges.size() && segment < storedSegments; ++segment) {
             const auto [oldFirst, oldEnd] = oldRanges.at(segment);
-            if (!m_state.savedSegments.at(segment) || oldEnd - oldFirst != end - first)
+            const auto saved = m_state.savedSegments.value(segment);
+            const auto *matched = matchedSegment(segment, false);
+            if ((!saved && !matched) || oldEnd - oldFirst != end - first)
                 continue;
             bool same = true;
             for (qsizetype i = 0; i < end - first; ++i) {
@@ -1380,11 +1382,14 @@ void MeasureRoute::commit(State next)
                 }
             }
             if (same) {
-                retained = m_state.savedSegments.at(segment);
+                retained = saved;
+                if (matched)
+                    retainedMatch = *matched;
                 break;
             }
         }
         next.savedSegments.append(retained);
+        next.matchedSegments.append(std::move(retainedMatch));
         first = end;
     }
     next.serial = ++m_nextSerial;
