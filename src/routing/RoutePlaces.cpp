@@ -98,6 +98,7 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
     if (m_planner)
         disconnect(m_planner, nullptr, this, nullptr);
     m_dismissed.clear();
+    m_announcementStates.clear();
     m_planner = planner;
     if (planner) {
         connect(planner, &RoutePlanner::routeChanged, this, &RoutePlaces::resetForRoute);
@@ -105,6 +106,11 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
             m_dismissed.clear();
             m_announcementStates.clear();
             resetForRoute();
+        });
+        connect(planner, &RoutePlanner::trackSelectionChanged, this, [this] {
+            m_dismissed.removeIf([](const auto &place) { return place.kind == Waypoint; });
+            const auto prefix = QString::number(int(Waypoint)) + QStringLiteral("/index/");
+            m_announcementStates.removeIf([&](const auto &entry) { return entry.key().startsWith(prefix); });
         });
         connect(planner, &RoutePlanner::trackChanged, this, &RoutePlaces::rebuild);
         connect(planner, &RoutePlanner::routeEdgeChanged, this, &RoutePlaces::publish);
@@ -379,23 +385,16 @@ void RoutePlaces::dismiss(int index)
                          selected.value(QStringLiteral("description")).toString()},
                         static_cast<Kind>(selected.value(QStringLiteral("kind")).toInt()),
                         selected.value(QStringLiteral("alarmIndex"), -1).toLongLong(),
-                        selected.value(QStringLiteral("poiIndex"), -1).toLongLong()});
+                         selected.value(QStringLiteral("poiIndex"), -1).toLongLong(),
+                         selected.value(QStringLiteral("waypointOccurrence"), -1).toLongLong()});
     publish();
 }
 
 bool RoutePlaces::waypointDismissed(qsizetype index) const
 {
-    const auto &place = m_waypointMatches.at(index).place;
-    const auto equal = [&](const RouteProximity::Place &other) {
-        return place.title == other.title && place.group == other.group
-            && place.location == other.location && place.description == other.description;
-    };
-    qsizetype occurrence = 0;
-    for (qsizetype i = 0; i < index; ++i)
-        if (equal(m_waypointMatches.at(i).place))
-            ++occurrence;
-    return occurrence < std::count_if(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
-        return dismissed.kind == Waypoint && equal(dismissed.place);
+    const auto occurrence = m_waypointMatches.at(index).place.occurrence;
+    return occurrence >= 0 && std::any_of(m_dismissed.cbegin(), m_dismissed.cend(), [&](const auto &dismissed) {
+        return dismissed.kind == Waypoint && dismissed.waypointOccurrence == occurrence;
     });
 }
 
@@ -433,7 +432,15 @@ void RoutePlaces::resetForRoute()
     if (m_route != points) {
         m_route = points;
         m_dismissed.removeIf([](const auto &place) { return place.kind != Waypoint; });
-        m_announcementStates.clear();
+        // A failed calculation can temporarily clear the geometry. The
+        // selected track still owns the same waypoint occurrences.
+        if (m_planner && m_planner->followingTrack()
+            && (m_planner->state() == RoutePlanner::Calculating || m_planner->state() == RoutePlanner::Failed)) {
+            const auto prefix = QString::number(int(Waypoint)) + QStringLiteral("/index/");
+            m_announcementStates.removeIf([&](const auto &entry) { return !entry.key().startsWith(prefix); });
+        } else {
+            m_announcementStates.clear();
+        }
         queuePoiSearch();
     }
     rebuild();
@@ -480,15 +487,13 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                         && dismissed.place.group == place.group && dismissed.place.location == place.location;
                 })))
                 continue;
-            // Android's AmenityLocationPoint uses object identity. The POI
-            // list is immutable within a search generation; replacement
-            // clears its states before publishing the new list.
-            const QString key = kind == Poi
-                ? QStringLiteral("%1/index/%2").arg(int(kind)).arg(matchIndex)
+            // Android distinguishes POI and followed-GPX waypoint wrappers by
+            // identity. Their indices are scoped to a search or track selection.
+            const QString key = kind == Poi || kind == Waypoint
+                ? QStringLiteral("%1/index/%2").arg(int(kind)).arg(kind == Poi ? matchIndex : place.occurrence)
                 : QString::number(int(kind)) + QLatin1Char('/')
                     + QString::number(place.title.size()) + QLatin1Char(':') + place.title
                     + QString::number(place.group.size()) + QLatin1Char(':') + place.group
-                    + (kind == Waypoint ? QString::number(place.description.size()) + QLatin1Char(':') + place.description : QString())
                     + QLatin1Char('/') + QString::number(place.location.x(), 'g', 17)
                     + QLatin1Char('/') + QString::number(place.location.y(), 'g', 17);
             const auto &next = m_route.at(node);
@@ -581,6 +586,7 @@ void RoutePlaces::publish()
             {QStringLiteral("alarm"), kind == Alarm},
             {QStringLiteral("alarmIndex"), alarmIndex},
             {QStringLiteral("poiIndex"), poiIndex},
+            {QStringLiteral("waypointOccurrence"), kind == Waypoint ? place.occurrence : -1},
             {QStringLiteral("length"), length}
         }});
     };

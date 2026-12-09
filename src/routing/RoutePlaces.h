@@ -94,6 +94,7 @@ private:
         Kind kind;
         qsizetype alarmIndex;
         qsizetype poiIndex = -1;
+        qsizetype waypointOccurrence = -1;
     };
 
     QSettings &m_settings;

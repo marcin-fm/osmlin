@@ -10,6 +10,8 @@ struct Place {
     QString group;
     QPointF location;
     QString description;
+    // Index in the selected GPX document, independent of route match order.
+    qsizetype occurrence = -1;
 };
 
 struct Match {

@@ -401,6 +401,7 @@ signals:
     void draftEndpointsChanged();
     void nextTargetChanged();
     void trackChanged();
+    void trackSelectionChanged();
     void trackConnectRoutePointsStraightChanged();
     void trackFromBeginningChanged();
     void trackRouteConnectionsChanged();

@@ -2285,6 +2285,7 @@ void RoutePlanner::restoreNavigation(Tracks *tracks, const QGeoPositionInfo &fix
         bool remainingOk = false;
         const auto remaining = saved.value(QStringLiteral("remaining")).toDouble(&remainingOk);
         m_trackRemaining = remainingOk && std::isfinite(remaining) && remaining >= 0 ? remaining : -1;
+        emit trackSelectionChanged();
         emit trackChanged();
         emit trackConnectRoutePointsStraightChanged();
         calculate();
@@ -2527,10 +2528,11 @@ QList<RouteProximity::Place> RoutePlanner::trackWaypoints() const
     QList<RouteProximity::Place> result;
     if (!m_track.document)
         return result;
-    for (const auto &point : m_track.document->points) {
+    for (qsizetype i = 0; i < m_track.document->points.size(); ++i) {
+        const auto &point = m_track.document->points.at(i);
         const auto &position = point->position;
         if (QGeoCoordinate(position.latitude, position.longitude).isValid())
-            result.append({point->name, point->type, {position.longitude, position.latitude}, point->description});
+            result.append({point->name, point->type, {position.longitude, position.latitude}, point->description, i});
     }
     return result;
 }
@@ -2545,6 +2547,7 @@ bool RoutePlanner::followTrack(RouteProvider::TrackSelection selection, const QG
         setProfile(QStringLiteral("pedestrian"));
     m_track = std::move(selection);
     m_trackStart = fix;
+    emit trackSelectionChanged();
     emit trackChanged();
     emit trackConnectRoutePointsStraightChanged();
     calculate();
@@ -3998,6 +4001,7 @@ void RoutePlanner::clear()
         m_trackFile.clear();
         m_trackStart = {};
         m_trackRemaining = -1;
+        emit trackSelectionChanged();
         emit trackChanged();
     }
     if (!m_stops.isEmpty()) {

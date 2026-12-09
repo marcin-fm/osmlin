@@ -393,18 +393,21 @@ void MapViewTest::showsFollowedTrackWaypoints()
         fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
         planner.updatePosition(fix);
     };
-    // Distinct names and groups can contain separators. Android compares the
-    // fields rather than concatenating them into an ambiguous identity.
+    // Every followed-GPX wrapper has independent announcement state, even
+    // when two occurrences contain identical values.
     const auto originalWaypoints = restored.m_waypointMatches;
     restored.m_waypointMatches = RouteProximity::find(planner.points(), {
-        {QStringLiteral("A/B"), QStringLiteral("C"), {0.005, 0.0001}},
-        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}},
-        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}, QStringLiteral("different description")},
-        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}}
+        {QStringLiteral("A/B"), QStringLiteral("C"), {0.005, 0.0001}, {}, 0},
+        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}, {}, 1},
+        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}, QStringLiteral("different description"), 2},
+        {QStringLiteral("A"), QStringLiteral("B/C"), {0.005, 0.0001}, {}, 3}
     }, 100);
     QCOMPARE(restored.m_waypointMatches.size(), 4);
     report(0.005, 1);
-    QCOMPARE(restored.m_announcementStates.size(), 3);
+    QCOMPARE(restored.m_announcementStates.size(), 4);
+    const auto waypointPrefix = QString::number(int(RoutePlaces::Waypoint)) + QStringLiteral("/index/");
+    QCOMPARE(restored.m_announcementStates.value(waypointPrefix + QStringLiteral("1")), 1);
+    QCOMPARE(restored.m_announcementStates.value(waypointPrefix + QStringLiteral("3")), 1);
     // A derived-list rebuild must not discard point identities; an
     // actual route recalculation must reset all announcement states.
     const auto identities = restored.m_announcementStates;
@@ -599,6 +602,7 @@ void MapViewTest::dismissesEqualWaypointOccurrences()
         auto point = std::make_shared<Document::WptPt>();
         point->name = QStringLiteral("Rest");
         point->description = description;
+        point->comment = QString::number(document->points.size());
         point->position = {0.001, 0.005};
         document->points.append(point);
     }
@@ -609,20 +613,58 @@ void MapViewTest::dismissesEqualWaypointOccurrences()
     QCOMPARE(places.places().size(), 2);
     QCOMPARE(places.places().at(0).toMap().value(QStringLiteral("description")).toString(), QStringLiteral("first"));
     QCOMPARE(places.places().at(1).toMap().value(QStringLiteral("description")).toString(), QStringLiteral("other"));
+    QVERIFY(!places.waypointDismissed(0));
+    QVERIFY(places.waypointDismissed(1));
+    places.rebuild();
+    QCOMPARE(places.places().size(), 2);
+    QVERIFY(!places.waypointDismissed(0));
+    QVERIFY(places.waypointDismissed(1));
+    // Match order may change independently of the source occurrence order.
+    places.m_waypointMatches.swapItemsAt(0, 1);
     QVERIFY(places.waypointDismissed(0));
     QVERIFY(!places.waypointDismissed(1));
-    places.rebuild();
+    places.publish();
     QCOMPARE(places.places().size(), 2);
     places.dismiss(0);
     QCOMPARE(places.places().size(), 1);
     QCOMPARE(places.places().first().toMap().value(QStringLiteral("description")).toString(), QStringLiteral("other"));
-    emit planner.routeCalculationSucceeded();
+    const auto reverseKey = QString::number(int(RoutePlaces::Waypoint)) + QStringLiteral("/index/1");
+    places.m_announcementStates.insert(reverseKey, 1);
+    planner.reverse();
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(places.places().size(), 3);
+    QVERIFY(!places.waypointDismissed(1));
+    QVERIFY(!places.m_announcementStates.contains(reverseKey));
+    places.dismiss(1);
+    places.m_announcementStates.insert(reverseKey, 1);
+    const auto savedPoints = segment->points;
+    segment->points.clear();
+    planner.reverse();
+    QTRY_COMPARE(planner.state(), RoutePlanner::Failed);
+    QVERIFY(std::any_of(places.m_dismissed.cbegin(), places.m_dismissed.cend(), [](const auto &place) {
+        return place.kind == RoutePlaces::Waypoint && place.waypointOccurrence == 1;
+    }));
+    QCOMPARE(places.m_announcementStates.value(reverseKey), 1);
+    segment->points = savedPoints;
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
     QCOMPARE(places.places().size(), 3);
     places.dismiss(0);
     QCOMPARE(places.places().size(), 2);
     places.setShowWaypoints(false);
     places.setShowWaypoints(true);
     QCOMPARE(places.places().size(), 3);
+    places.dismiss(1);
+    const auto waypointKey = QString::number(int(RoutePlaces::Waypoint)) + QStringLiteral("/index/1");
+    places.m_announcementStates.insert(waypointKey, 1);
+    auto replacement = std::make_shared<Document>();
+    replacement->tracks = document->tracks;
+    replacement->points = document->points;
+    QVERIFY(planner.followTrack({replacement}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(places.places().size(), 3);
+    QVERIFY(!places.waypointDismissed(1));
+    QVERIFY(!places.m_announcementStates.contains(waypointKey));
 }
 
 void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
@@ -825,6 +867,8 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     places.dismiss(1);
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());
+    QVERIFY(places.waypointDismissed(0));
+    const auto occurrenceKey = QString::number(int(RoutePlaces::Waypoint)) + QStringLiteral("/index/0");
     // Include kinds for which this fixture has no map-backed result. Their
     // dismissals must follow the same accepted-route lifecycle.
     places.m_dismissed.append({{QStringLiteral("POI"), {}, {0.005, 0}}, RoutePlaces::Poi, -1});
@@ -835,6 +879,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QVERIFY(places.places().isEmpty());
     QSignalSpy successes(&planner, &RoutePlanner::routeCalculationSucceeded);
     places.m_announcementStates.insert(QStringLiteral("prior waypoint"), 1);
+    places.m_announcementStates.insert(occurrenceKey, 1);
     auto failed = planner.m_route;
     failed.error = QStringLiteral("Synthetic routing failure");
     planner.m_rerouting = true;
@@ -845,6 +890,8 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QVERIFY(places.places().isEmpty());
     QCOMPARE(places.m_dismissed.size(), 4);
     QCOMPARE(places.m_announcementStates.value(QStringLiteral("prior waypoint")), 1);
+    QCOMPARE(places.m_announcementStates.value(occurrenceKey), 1);
+    QVERIFY(places.waypointDismissed(0));
 
     planner.m_rerouting = true;
     planner.m_requestedStopOffset = planner.m_passedStops + 1;
@@ -854,6 +901,8 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QVERIFY(places.places().isEmpty());
     QCOMPARE(places.m_dismissed.size(), 4);
     QCOMPARE(places.m_announcementStates.value(QStringLiteral("prior waypoint")), 1);
+    QCOMPARE(places.m_announcementStates.value(occurrenceKey), 1);
+    QVERIFY(places.waypointDismissed(0));
 
     planner.setRouteRecalculationDistance(20);
     planner.startGuidance();
@@ -879,6 +928,7 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
     QVERIFY(restoredTitles.contains(QStringLiteral("Rest")));
     QVERIFY(restoredTitles.contains(QStringLiteral("Cafe")));
     QVERIFY(places.m_announcementStates.isEmpty());
+    QVERIFY(!places.waypointDismissed(0));
     places.dismiss(1);
     places.dismiss(0);
     QVERIFY(places.places().isEmpty());
