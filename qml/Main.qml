@@ -1659,6 +1659,7 @@ Kirigami.ApplicationWindow {
         id: navigationInfoDialog
         parent: QQC.Overlay.overlay
         info: root.navigationInfo
+        compactLayout: !root.globalDrawer.isMenu
     }
 
     QQC.Dialog {

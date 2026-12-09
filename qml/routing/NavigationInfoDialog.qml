@@ -11,17 +11,24 @@ QQC.Dialog {
     objectName: "navigationInfoDialog"
 
     property NavigationInfo info
+    property bool compactLayout: false
     property bool configuring: false
     property string latestAnnouncement: ""
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+    margins: compactLayout ? 0 : Kirigami.Units.largeSpacing
+    width: compactLayout ? parent.width
+        : Math.min(parent.width - 2 * margins, Kirigami.Units.gridUnit * 26)
+    height: Math.min(implicitHeight, parent.height - 2 * margins)
+    x: (parent.width - width) / 2
+    y: compactLayout ? parent.height - height : (parent.height - height) / 2
     title: configuring ? qsTr("Accessibility settings") : qsTr("Navigation information")
     modal: true
     standardButtons: QQC.Dialog.Close
     onClosed: {
+        directionDialog.close()
         configuring = false
         latestAnnouncement = ""
+        view.contentY = 0
     }
     onOpened: settingsButton.forceActiveFocus(Qt.PopupFocusReason)
 
@@ -32,6 +39,7 @@ QQC.Dialog {
     onVisibleChanged: updateCompass()
     onConfiguringChanged: {
         updateCompass()
+        view.contentY = 0
         if (opened) {
             if (configuring)
                 modeControl.forceActiveFocus(Qt.OtherFocusReason)
@@ -48,11 +56,56 @@ QQC.Dialog {
         }
     }
 
-    contentItem: ColumnLayout {
+    component PreferenceSwitch: ContrastSwitchDelegate {
+        id: row
+        Layout.fillWidth: true
         spacing: Kirigami.Units.largeSpacing
+        implicitHeight: Math.max(Kirigami.Units.gridUnit * 3,
+            contentItem.implicitHeight + topPadding + bottomPadding)
+        contentItem: QQC.Label {
+            text: row.text
+            font: row.font
+            wrapMode: Text.Wrap
+            leftPadding: row.mirrored ? row.indicator.width + row.spacing : 0
+            rightPadding: !row.mirrored ? row.indicator.width + row.spacing : 0
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    component DialogView: Flickable {
+        clip: true
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: width
+        contentHeight: implicitHeight
+        QQC.ScrollBar.vertical: QQC.ScrollBar {}
+    }
+
+    component DirectionChoice: QQC.RadioButton {
+        id: choice
+        Layout.fillWidth: true
+        implicitHeight: Math.max(Kirigami.Units.gridUnit * 2.5,
+            contentItem.implicitHeight + topPadding + bottomPadding)
+        Rectangle {
+            parent: choice.indicator
+            anchors.fill: parent
+            radius: width / 2
+            color: "transparent"
+            border.color: Qt.alpha(choice.Kirigami.Theme.textColor, 0.65)
+            visible: !choice.checked && choice.Kirigami.Theme.backgroundColor.hslLightness < 0.5
+            Accessible.ignored: true
+        }
+    }
+
+    contentItem: DialogView {
+        id: view
+        implicitHeight: dialog.configuring ? preferences.implicitHeight : information.implicitHeight
 
         ColumnLayout {
+            id: information
+            width: view.width
             visible: !dialog.configuring
+            spacing: Kirigami.Units.smallSpacing
 
             QQC.Label {
                 objectName: "navigationLocationUnavailable"
@@ -86,7 +139,7 @@ QQC.Dialog {
                     wrapMode: Text.Wrap
                 }
             }
-            QQC.Switch {
+            PreferenceSwitch {
                 objectName: "automaticNavigationAnnouncements"
                 visible: (dialog.info?.enabled ?? false) && dialog.info.hasTarget
                 text: qsTr("Announce direction automatically")
@@ -117,7 +170,10 @@ QQC.Dialog {
         }
 
         ColumnLayout {
+            id: preferences
+            width: view.width
             visible: dialog.configuring
+            spacing: Kirigami.Units.smallSpacing
 
             QQC.Label { text: qsTr("Accessibility mode") }
             QQC.ComboBox {
@@ -129,28 +185,15 @@ QQC.Dialog {
                 currentIndex: dialog.info?.mode ?? NavigationInfo.System
                 onActivated: dialog.info.mode = currentIndex
             }
-            QQC.Switch {
-                objectName: "navigationClockDirections"
-                text: qsTr("Use clock directions")
-                checked: dialog.info?.clockDirections ?? false
-                onToggled: dialog.info.clockDirections = checked
+            Kirigami.Heading {
+                level: 4
+                text: qsTr("Announce")
+                Layout.topMargin: Kirigami.Units.largeSpacing
             }
-            QQC.Switch {
+            PreferenceSwitch {
                 text: qsTr("Announce only when direction changes")
                 checked: dialog.info?.smartAnnouncements ?? true
                 onToggled: dialog.info.smartAnnouncements = checked
-            }
-            QQC.Switch {
-                objectName: "navigationDirectionAudio"
-                text: qsTr("Play a sound when turning away from the destination")
-                checked: dialog.info?.directionAudio ?? false
-                onToggled: dialog.info.directionAudio = checked
-            }
-            QQC.Switch {
-                objectName: "navigationDirectionHaptics"
-                text: qsTr("Vibrate when turning away from the destination")
-                checked: dialog.info?.directionHaptics ?? false
-                onToggled: dialog.info.directionHaptics = checked
             }
             QQC.Label { text: qsTr("Announcement interval") }
             QQC.ComboBox {
@@ -165,11 +208,109 @@ QQC.Dialog {
                 currentIndex: intervals.indexOf(dialog.info?.announcementSeconds ?? 10)
                 onActivated: index => dialog.info.announcementSeconds = intervals[index]
             }
+            QQC.ItemDelegate {
+                id: directionStyle
+                objectName: "navigationDirectionStyle"
+                Layout.fillWidth: true
+                text: qsTr("Direction style")
+                readonly property string currentStyle: dialog.info?.clockDirections
+                    ? qsTr("Clockwise (12 sectors)") : qsTr("Sidewise (8 sectors)")
+                Accessible.name: text + ", " + currentStyle
+                contentItem: ColumnLayout {
+                    QQC.Label { text: directionStyle.text }
+                    QQC.Label {
+                        text: directionStyle.currentStyle
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                }
+                onClicked: directionDialog.open()
+            }
+            PreferenceSwitch {
+                objectName: "navigationDirectionAudio"
+                text: qsTr("Play a sound when turning away from the destination")
+                checked: dialog.info?.directionAudio ?? false
+                onToggled: dialog.info.directionAudio = checked
+            }
+            PreferenceSwitch {
+                objectName: "navigationDirectionHaptics"
+                text: qsTr("Vibrate when turning away from the destination")
+                checked: dialog.info?.directionHaptics ?? false
+                onToggled: dialog.info.directionHaptics = checked
+            }
             QQC.Button {
                 objectName: "backToNavigationInformation"
                 text: qsTr("Navigation information")
                 icon.name: "go-previous"
                 onClicked: dialog.configuring = false
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: directionDialog
+        objectName: "navigationDirectionDialog"
+        parent: QQC.Overlay.overlay
+        margins: dialog.margins
+        modal: true
+        width: dialog.width
+        height: Math.min(implicitHeight, parent.height - 2 * margins)
+        x: dialog.x
+        y: dialog.compactLayout ? parent.height - height : (parent.height - height) / 2
+        title: qsTr("Direction style")
+        footer: QQC.Control {
+            padding: Kirigami.Units.largeSpacing
+            contentItem: RowLayout {
+                spacing: Kirigami.Units.largeSpacing
+                QQC.Button {
+                    objectName: "cancelNavigationDirections"
+                    Layout.fillWidth: true
+                    text: qsTr("Cancel")
+                    onClicked: directionDialog.reject()
+                }
+                QQC.Button {
+                    objectName: "applyNavigationDirections"
+                    Layout.fillWidth: true
+                    text: qsTr("Apply")
+                    highlighted: true
+                    onClicked: directionDialog.accept()
+                }
+            }
+        }
+        onAboutToShow: {
+            directionView.contentY = 0
+            if (dialog.info?.clockDirections)
+                clockDirections.checked = true
+            else
+                sidewiseDirections.checked = true
+        }
+        onAccepted: dialog.info.clockDirections = clockDirections.checked
+
+        contentItem: DialogView {
+            id: directionView
+            implicitHeight: directionOptions.implicitHeight
+
+            ColumnLayout {
+                id: directionOptions
+                width: directionView.width
+
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Choose style to express relative directions while moving")
+                    wrapMode: Text.Wrap
+                }
+                QQC.ButtonGroup { id: directions }
+                DirectionChoice {
+                    id: sidewiseDirections
+                    objectName: "navigationSidewiseDirections"
+                    text: qsTr("Sidewise (8 sectors)")
+                    QQC.ButtonGroup.group: directions
+                }
+                DirectionChoice {
+                    id: clockDirections
+                    objectName: "navigationClockDirections"
+                    text: qsTr("Clockwise (12 sectors)")
+                    QQC.ButtonGroup.group: directions
+                }
             }
         }
     }
