@@ -4146,6 +4146,39 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     const auto straightGap = RouteProvider::followTrack({split}, {}, QStringLiteral("car"), whole);
     QCOMPARE(straightGap.points, withGap.points);
     QVERIFY(straightGap.warning.isEmpty());
+
+    // Both Qt's spherical distance and Android's WGS84 distance place these
+    // gaps on opposite sides of the 60 m intermediate connector threshold.
+    for (const double longitude : {0.00052, 0.00056}) {
+        const double distance = QGeoCoordinate(0, 0).distanceTo(QGeoCoordinate(0, longitude));
+        const bool aboveThreshold = longitude == 0.00056;
+        if (aboveThreshold)
+            QVERIFY(distance > 60 && distance < 65);
+        else
+            QVERIFY(distance > 55 && distance < 60);
+        auto boundaryDocument = std::make_shared<Document>();
+        auto boundaryTrack = std::make_shared<Document::Track>();
+        for (const QList<QPointF> points : {QList<QPointF>{{0, 0}}, QList<QPointF>{{longitude, 0}, {0.003, 0}}}) {
+            auto part = std::make_shared<Document::TrkSegment>();
+            for (const auto &point : points) {
+                auto entry = std::make_shared<Document::WptPt>();
+                entry->position = {point.y(), point.x()};
+                part->points.append(entry);
+            }
+            boundaryTrack->segments.append(part);
+        }
+        boundaryDocument->tracks.append(boundaryTrack);
+        const QList<QPointF> expected{{0, 0}, {longitude, 0}, {0.003, 0}};
+        for (const bool connections : {true, false}) {
+            whole.routeConnections = connections;
+            // With no offline maps, a connector attempt fails and reports a
+            // warning while keeping the original track as a straight fallback.
+            const auto boundary = RouteProvider::followTrack({boundaryDocument}, {}, QStringLiteral("car"), whole);
+            QVERIFY2(boundary.error.isEmpty(), qPrintable(boundary.error));
+            QCOMPARE(boundary.points, expected);
+            QCOMPARE(!boundary.warning.isEmpty(), connections && aboveThreshold);
+        }
+    }
 }
 
 void MapViewTest::announcesConsecutiveTrackTurns_data()
