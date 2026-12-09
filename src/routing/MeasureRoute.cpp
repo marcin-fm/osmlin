@@ -1261,20 +1261,31 @@ bool MeasureRoute::setRoutingProfile(const QString &profile, ProfileScope scope)
         return false;
 
     State next = m_state;
-    if (scope == NewPoints || scope == EntireRoute || scope == AfterPoint)
-        next.profile = profile;
     const auto first = scope == IncomingLeg ? next.selected - 1
         : scope == AfterPoint || scope == OutgoingLeg ? next.selected : 0;
     const auto end = singleLeg ? first + 1 : scope == NewPoints ? 0
         : scope == BeforePoint ? next.selected : next.points.size();
-    bool changed = next.profile != m_state.profile;
+    bool changed = false;
     for (qsizetype i = first; i < end; ++i) {
+        const bool gap = i + 1 < next.points.size()
+            ? next.points.at(i + 1).startsSegment : next.trailingGap;
+        if (gap)
+            continue;
         changed |= next.points.at(i).profile != profile;
         next.points[i].profile = profile;
     }
-    if (changed)
+
+    next.profile = profile;
+    if (scope != NewPoints && !next.points.isEmpty() && !next.trailingGap) {
+        const auto &lastProfile = next.points.constLast().profile;
+        next.profile = RouteProvider::usesOfflineRouter(resolveProfile(lastProfile))
+            ? lastProfile : QString();
+    }
+    if (changed || next.profile != m_state.profile) {
         commit(std::move(next));
-    return changed;
+        return true;
+    }
+    return false;
 }
 
 bool MeasureRoute::clear()

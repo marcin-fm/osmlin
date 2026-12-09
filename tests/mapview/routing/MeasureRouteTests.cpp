@@ -283,6 +283,35 @@ void MapViewTest::editsMeasuredRoute()
 
 void MapViewTest::editsMeasurementSegments()
 {
+    MeasureRoute finalMode;
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(finalMode.append({24 + i * .01, 57}));
+    QVERIFY(finalMode.setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
+    QVERIFY(finalMode.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::NewPoints));
+    finalMode.setSelectedIndex(2);
+    QVERIFY(finalMode.setRoutingProfile(QStringLiteral("pedestrian"), MeasureRoute::BeforePoint));
+    QCOMPARE(finalMode.routingProfile(), QStringLiteral("car"));
+    QVERIFY(finalMode.undo());
+    QCOMPARE(finalMode.routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(finalMode.redo());
+    QCOMPARE(finalMode.routingProfile(), QStringLiteral("car"));
+
+    MeasureRoute terminalMode;
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(terminalMode.append({24 + i * .01, 57}));
+    QVERIFY(terminalMode.editPoint(3, MeasureRoute::NewSegment));
+    QVERIFY(terminalMode.append({24.05, 57}));
+    QVERIFY(terminalMode.removePoint(4));
+    terminalMode.setSelectedIndex(1);
+    QVERIFY(terminalMode.setRoutingProfile(QStringLiteral("car"), MeasureRoute::BeforePoint));
+    QCOMPARE(terminalMode.routingProfile(), QStringLiteral("car"));
+    QVERIFY(terminalMode.undo());
+    QVERIFY(terminalMode.routingProfile().isEmpty());
+    QVERIFY(terminalMode.redo());
+    QVERIFY(terminalMode.append({24.08, 57}));
+    QCOMPARE(terminalMode.paths().size(), 2);
+    QCOMPARE(terminalMode.routingProfile(), QStringLiteral("car"));
+
     MeasureRoute route;
     for (int i = 0; i < 6; ++i)
         QVERIFY(route.append({24 + i * .01, 57}));
