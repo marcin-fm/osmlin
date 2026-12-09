@@ -631,6 +631,34 @@ void MapViewTest::trackAppearanceKeyboardFocusAndCancel()
     QCOMPARE(window->activeFocusItem(), arrows);
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_COMPARE(arrows->property("checked").toBool(), !originalArrows);
+
+    auto *visualization = item("track3dVisualization");
+    QVERIFY(visualization && visualization->isVisible());
+    visualization->forceActiveFocus();
+    QTRY_COMPARE(window->activeFocusItem(), visualization);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(visualization->property("currentValue").toString(), QStringLiteral("altitude"));
+    for (const auto &entry : {qMakePair("track3dVisualization", "Track 3D visualization"),
+                              qMakePair("track3dLine", "Track 3D line position"),
+                              qMakePair("track3dWall", "Track 3D wall color")}) {
+        auto *control = item(entry.first);
+        QVERIFY(control && control->isVisible());
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::ComboBox);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(entry.second));
+    }
+    auto *linePosition = item("track3dLine");
+    linePosition->forceActiveFocus();
+    QTRY_COMPARE(window->activeFocusItem(), linePosition);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(linePosition->property("currentValue").toString(), QStringLiteral("bottom"));
+    saveScreenshot(window, QStringLiteral("phone-individual-track-3d-line-position.png"));
+
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!item("trackAppearanceScroll") || !item("trackAppearanceScroll")->isVisible());
     QTRY_COMPARE(window->activeFocusItem(), appearance);

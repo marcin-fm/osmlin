@@ -466,6 +466,7 @@ Kirigami.ScrollablePage {
             QQC.ComboBox {
                 id: track3d
                 objectName: "track3dVisualization"
+                Accessible.name: qsTr("Track 3D visualization")
                 Layout.fillWidth: true
                 textRole: "name"; valueRole: "value"
                 delegate: QQC.ItemDelegate {
@@ -489,6 +490,7 @@ Kirigami.ScrollablePage {
             QQC.ComboBox {
                 id: track3dLine
                 objectName: "track3dLine"
+                Accessible.name: qsTr("Track 3D line position")
                 Layout.fillWidth: true
                 visible: track3d.currentValue !== ""
                 textRole: "name"; valueRole: "value"
@@ -501,6 +503,7 @@ Kirigami.ScrollablePage {
             QQC.ComboBox {
                 id: track3dWall
                 objectName: "track3dWall"
+                Accessible.name: qsTr("Track 3D wall color")
                 Layout.fillWidth: true
                 visible: track3d.currentValue !== ""
                 textRole: "name"; valueRole: "value"
