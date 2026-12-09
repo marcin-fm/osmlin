@@ -666,6 +666,34 @@ void MapViewTest::activatesAndroidPluginProfiles()
         QVERIFY(!other->first().conditions.openNow);
         QVERIFY(!other->first().conditions.openAlways);
     }
+    {
+        const QLocale previousLocale;
+        const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+        const auto parse = [](const QString &words) {
+            return MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+                QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("portuguese")},
+                                       {QStringLiteral("name"), QStringLiteral("Portuguese")},
+                                       {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                       {QStringLiteral("filterByName"), words}}});
+        };
+        for (const auto *locale : {"pt_PT", "pt_BR", "pt_AO"}) {
+            QLocale::setDefault(QLocale(QString::fromLatin1(locale)));
+            const auto result = parse(QStringLiteral("coffee ABERTO_AGORA aberto_amanhã"));
+            QVERIFY(result && result->size() == 1);
+            QCOMPARE(result->first().name, QStringLiteral("coffee aberto_amanhã"));
+            QVERIFY(result->first().conditions.openNow);
+            QVERIFY(!result->first().conditions.openAlways);
+            const auto english = parse(QStringLiteral("open_now open_24/7"));
+            QVERIFY(english && english->first().conditions.openNow && english->first().conditions.openAlways);
+            const auto unresolved = parse(QStringLiteral("sempre_aberto_(24/7) aberto_24_horas"));
+            QVERIFY(unresolved && !unresolved->first().conditions.openNow && !unresolved->first().conditions.openAlways);
+            QCOMPARE(unresolved->first().name, QStringLiteral("sempre_aberto_(24/7) aberto_24_horas"));
+        }
+        QLocale::setDefault(QLocale::c());
+        const auto other = parse(QStringLiteral("aberto_agora"));
+        QVERIFY(other && !other->first().conditions.openNow);
+        QCOMPARE(other->first().name, QStringLiteral("aberto_agora"));
+    }
     const auto attributes = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
         QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("access")},
                                {QStringLiteral("name"), QStringLiteral("Accessible")},

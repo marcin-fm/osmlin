@@ -1571,6 +1571,10 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
             break;
         }
     }
+    // Both Android Portuguese resource variants use the same open-now token.
+    // Their 24-hour tokens differ by territory and need separate handling.
+    if (language == QLocale::Portuguese)
+        openToken = QStringLiteral("aberto_agora");
 
     QMap<QString, CustomFilter> filters;
     for (const auto &value : items) {
