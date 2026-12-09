@@ -519,12 +519,12 @@ bool TrackRecorder::passesQualityFilters(const QGeoPositionInfo &fix) const
     if (!fix.isValid())
         return false;
     const auto accuracy = fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
-    const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
+    const auto speed = static_cast<float>(fix.attribute(QGeoPositionInfo::GroundSpeed));
     if (m_maximumAccuracy > 0 && !(accuracy >= 0 && accuracy <= m_maximumAccuracy))
         return false;
-    constexpr double androidMotionThreshold = 0.000001f; // Android stores the "> 0" option as a float, in m/s.
+    constexpr float androidMotionThreshold = 0.000001f; // Android stores the "> 0" option as a float, in m/s.
     return m_minimumSpeed == -1 ? speed >= androidMotionThreshold
-                                : m_minimumSpeed == 0 || speed >= m_minimumSpeed / 3.6;
+                                : m_minimumSpeed == 0 || speed >= m_minimumSpeed / 3.6f;
 }
 
 QDateTime TrackRecorder::recordingTimestamp(const QDateTime &fixTime, const QDateTime &now)

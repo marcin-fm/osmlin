@@ -24,6 +24,9 @@
 
 #include <OsmAndCore/GpxDocument.h>
 
+#include <cmath>
+#include <limits>
+
 using namespace MapViewTestSupport;
 
 void MapViewTest::filtersRecordingMotionThreshold()
@@ -803,6 +806,28 @@ QCOMPARE(explicitAndLegacy.first().segments.at(2), (QList<int>{2}));
     const auto database = directory.filePath(QStringLiteral("draft.sqlite"));
     const QPointF first(24.159547, 56.92607);
     const QPointF second(24.1612, 56.92632);
+    for (int kmh = 1; kmh <= 7; ++kmh) {
+        QSettings boundarySettings(directory.filePath(QStringLiteral("speed-%1.ini").arg(kmh)),
+                                   QSettings::IniFormat);
+        auto *boundarySource = new TestPositionSource;
+        boundarySource->epoch = QDateTime::currentDateTimeUtc().addSecs(-10);
+        MapLocation boundaryLocation(boundarySource);
+        TrackRecorder boundary(tracks, boundaryLocation,
+                               directory.filePath(QStringLiteral("speed-%1.sqlite").arg(kmh)),
+                               &boundarySettings);
+        QVERIFY(boundary.setOptions(0, 0, 0, kmh));
+        boundary.start();
+
+        const float threshold = kmh / 3.6f;
+        boundarySource->report(first, 1, 20, -1, std::nextafter(threshold, 0.0f));
+        QCOMPARE(boundary.pointCount(), 0);
+        boundarySource->report(first, 2, 20, -1, threshold);
+        QCOMPARE(boundary.pointCount(), 1);
+        boundarySource->report(second, 3, 20, -1,
+                               std::nextafter(threshold, std::numeric_limits<float>::infinity()));
+        QCOMPARE(boundary.pointCount(), 2);
+    }
+
     QDateTime recordingEpoch;
     {
         auto *source = new TestPositionSource;
