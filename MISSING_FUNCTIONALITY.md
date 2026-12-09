@@ -607,6 +607,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 ## Accessibility and Linux integration
 
 - [ ] **Complete accessibility support** — Android [accessibility plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/accessibility/); osmlin [NavigationInfo](src/routing/NavigationInfo.cpp), [Main.qml](qml/Main.qml).
+  - [x] Identify stored plugin package Update, Export and Remove actions by package in the accessibility tree.
   - [ ] Offer Android's per-profile Do not use animations setting for map transitions and interface animations.
   - [ ] Offer a separate per-profile position animation setting for map following, including Android's adjustable location interpolation.
   - [x] Change and persist speech rate through the accessibility settings.

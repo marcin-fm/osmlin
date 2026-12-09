@@ -2938,6 +2938,111 @@ void MapViewTest::rejectsMalformedPluginPackages()
     QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("outside.txt"))));
 }
 
+void MapViewTest::identifiesPluginPackageActions()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
+    const auto first = directory.filePath(QStringLiteral("first.osf"));
+    const auto second = directory.filePath(QStringLiteral("second.osf"));
+    QVERIFY(writeBytes(first, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
+        {"rendering/valley.render.xml", valleyStyle}, {"resources/ridge.render.xml", ridgeStyle}})));
+    auto other = renderManifest;
+    other.replace("example.styles", "example.other");
+    other.replace("Valley styles", "Mountain styles");
+    QVERIFY(writeBytes(second, MapDownloadFixtures::archiveBytes({{"items.json", other},
+        {"rendering/valley.render.xml", valleyStyle}, {"resources/ridge.render.xml", ridgeStyle}})));
+    QVERIFY(packages.importPackage(QUrl::fromLocalFile(first)));
+    QVERIFY(packages.importPackage(QUrl::fromLocalFile(second)));
+    QCOMPARE(packages.packages().size(), 2);
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
+    packages.restoreEnabledStyles(*map, settings);
+    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    saveScreenshot(window, QStringLiteral("phone-package-accessibility-top.png"));
+    auto *touch = QTest::createTouchDevice();
+    const qreal initialY = scroll->property("contentY").toReal();
+    for (int swipe = 0; swipe < 12; ++swipe) {
+        const qreal before = scroll->property("contentY").toReal();
+        const auto start = scroll->mapToScene(QPointF(scroll->width() * 0.8, scroll->height() * 0.8)).toPoint();
+        const auto end = scroll->mapToScene(QPointF(scroll->width() * 0.8, scroll->height() * 0.2)).toPoint();
+        auto sequence = QTest::touchEvent(window, touch);
+        sequence.press(0, start, window).commit();
+        for (int step = 1; step <= 12; ++step) {
+            QTest::qWait(20);
+            sequence.move(0, start + (end - start) * step / 12, window).commit();
+        }
+        sequence.release(0, end, window).commit();
+        QTest::qWait(500);
+        if (qAbs(scroll->property("contentY").toReal() - before) < 1)
+            break;
+    }
+    QTRY_VERIFY(!scroll->property("moving").toBool());
+    QVERIFY(scroll->property("contentY").toReal() > initialY);
+    const qreal bottom = scroll->property("originY").toReal() + scroll->property("contentHeight").toReal()
+        + scroll->property("bottomMargin").toReal() - scroll->height();
+    QVERIFY(scroll->property("contentY").toReal() >= bottom - 2);
+    saveScreenshot(window, QStringLiteral("phone-package-accessibility-bottom.png"));
+
+    const auto findNamed = [&](const QString &objectName, const QString &name) {
+        const auto find = [&](auto &&self, QQuickItem *root) -> QQuickItem * {
+            if (root->objectName() == objectName) {
+                auto *accessible = QAccessible::queryAccessibleInterface(root);
+                if (accessible && accessible->text(QAccessible::Name) == name)
+                    return root;
+            }
+            for (auto *child : root->childItems())
+                if (auto *found = self(self, child))
+                    return found;
+            return nullptr;
+        };
+        return find(find, window->contentItem());
+    };
+    for (const auto &name : {QStringLiteral("Valley styles"), QStringLiteral("Mountain styles")}) {
+        for (const auto &verb : {QStringLiteral("Update"), QStringLiteral("Export"), QStringLiteral("Remove")}) {
+            auto *control = findNamed(verb.toLower() + QStringLiteral("PluginPackage"), verb + u' ' + name);
+            QVERIFY(control);
+            auto *accessible = QAccessible::queryAccessibleInterface(control);
+            QCOMPARE(accessible->role(), QAccessible::Button);
+            QVERIFY(!accessible->state().disabled);
+        }
+    }
+    QVERIFY(packages.setStylePluginEnabled(QStringLiteral("example.styles"), true));
+    QTRY_VERIFY(findNamed(QStringLiteral("updatePluginPackage"), QStringLiteral("Update Valley styles"))
+                && !findNamed(QStringLiteral("updatePluginPackage"), QStringLiteral("Update Valley styles"))->isEnabled());
+    auto *disabled = findNamed(QStringLiteral("removePluginPackage"), QStringLiteral("Remove Valley styles"));
+    QVERIFY(disabled && QAccessible::queryAccessibleInterface(disabled)->state().disabled);
+    QVERIFY(findNamed(QStringLiteral("exportPluginPackage"), QStringLiteral("Export Valley styles"))->isEnabled());
+    QVERIFY(findNamed(QStringLiteral("updatePluginPackage"), QStringLiteral("Update Mountain styles"))->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-package-accessibility-disabled.png"));
+
+    auto *row = sceneItem(window->contentItem(), QStringLiteral("storedPluginPackage"));
+    QVERIFY(row);
+    auto model = row->property("modelData").toMap();
+    model.insert(QStringLiteral("name"), QStringLiteral("  "));
+    QVERIFY(row->setProperty("modelData", model));
+    for (const auto &verb : {QStringLiteral("Update"), QStringLiteral("Export"), QStringLiteral("Remove")})
+        QTRY_VERIFY(findNamed(verb.toLower() + QStringLiteral("PluginPackage"), verb + QStringLiteral(" package")));
+}
+
 void MapViewTest::opensPluginPackageWithTouch()
 {
     const QTemporaryDir directory;

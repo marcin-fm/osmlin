@@ -385,6 +385,7 @@ private slots:
     void rejectsMalformedPluginPackages_data();
     void rejectsMalformedPluginPackages();
     void opensPluginPackageWithTouch();
+    void identifiesPluginPackageActions();
     void opensPluginUpdateWithTouch();
     void togglesPluginStylesWithTouch();
     void managesMediaNotes();

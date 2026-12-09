@@ -156,6 +156,7 @@ Kirigami.ScrollablePage {
             model: page.pluginPackages?.packages ?? []
             delegate: ColumnLayout {
                 id: packageRow
+                objectName: "storedPluginPackage"
                 required property var modelData
                 Layout.fillWidth: true
 
@@ -208,6 +209,9 @@ Kirigami.ScrollablePage {
                     QQC.Button {
                         objectName: "updatePluginPackage"
                         text: qsTr("Update…")
+                        Accessible.name: packageRow.modelData.name.trim().length > 0
+                            ? qsTr("Update %1").arg(packageRow.modelData.name)
+                            : qsTr("Update package")
                         enabled: !packageRow.modelData.stylePlugins.some(plugin => plugin.enabled)
                         onClicked: {
                             updatePicker.key = packageRow.modelData.key
@@ -215,7 +219,11 @@ Kirigami.ScrollablePage {
                         }
                     }
                     QQC.Button {
+                        objectName: "exportPluginPackage"
                         text: qsTr("Export…")
+                        Accessible.name: packageRow.modelData.name.trim().length > 0
+                            ? qsTr("Export %1").arg(packageRow.modelData.name)
+                            : qsTr("Export package")
                         icon.name: "document-save"
                         onClicked: {
                             exportPicker.key = packageRow.modelData.key
@@ -225,6 +233,9 @@ Kirigami.ScrollablePage {
                     QQC.Button {
                         objectName: "removePluginPackage"
                         text: qsTr("Remove…")
+                        Accessible.name: packageRow.modelData.name.trim().length > 0
+                            ? qsTr("Remove %1").arg(packageRow.modelData.name)
+                            : qsTr("Remove package")
                         icon.name: "edit-delete"
                         enabled: !packageRow.modelData.stylePlugins.some(plugin => plugin.enabled)
                         onClicked: {
