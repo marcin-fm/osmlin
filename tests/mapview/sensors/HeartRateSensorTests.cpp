@@ -157,6 +157,40 @@ void MapViewTest::runningSensorMeasurements()
     QVERIFY(!settings.contains(runningKey));
 }
 
+void MapViewTest::cyclingPowerMeasurements()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("sensors.ini")), QSettings::IniFormat);
+    const auto key = QStringLiteral("plugins/osmand.antplus/powerSensor");
+    settings.setValue(key, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AF")},
+                                      {QStringLiteral("name"), QStringLiteral("Power meter")}});
+    CyclingSensor power(settings, CyclingSensor::Power);
+    QVERIFY(power.powerService());
+    QCOMPARE(power.savedAddress(), QStringLiteral("01:23:45:67:89:AF"));
+    QVERIFY(!power.hasPower());
+    power.updateMeasurement(QByteArray::fromHex("0000fa00"));
+    QVERIFY(power.hasPower());
+    QCOMPARE(power.power(), 250);
+    power.updateMeasurement(QByteArray::fromHex("0000"));
+    QCOMPARE(power.power(), 250);
+    power.updateMeasurement(QByteArray::fromHex("fffff6ff010203"));
+    QCOMPARE(power.power(), -10);
+    QVERIFY(QMetaObject::invokeMethod(&power.m_wheelIdle, "timeout", Qt::DirectConnection));
+    QVERIFY(!power.hasPower());
+    power.updateMeasurement(QByteArray::fromHex("00000000"));
+    QVERIFY(power.hasPower());
+    QCOMPARE(power.power(), 0);
+    power.setState(CyclingSensor::Connected);
+    power.fail(QStringLiteral("Disconnected"));
+    QVERIFY(!power.hasPower());
+    QCOMPARE(power.error(), QStringLiteral("Disconnected"));
+    CyclingSensor reopened(settings, CyclingSensor::Power);
+    QCOMPARE(reopened.savedAddress(), power.savedAddress());
+    reopened.forgetDevice();
+    QVERIFY(!settings.contains(key));
+}
+
 void MapViewTest::cyclingSensorMeasurements()
 {
     const auto decode = [](const char *hex) { return CyclingMeasurement::decode(QByteArray::fromHex(hex)); };
@@ -407,17 +441,21 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     const auto deviceKey = QStringLiteral("plugins/osmand.antplus/heartRateSensor");
     const auto cyclingKey = QStringLiteral("plugins/osmand.antplus/cyclingSensor");
     const auto runningKey = QStringLiteral("plugins/osmand.antplus/runningSensor");
+    const auto powerKey = QStringLiteral("plugins/osmand.antplus/powerSensor");
     settings.setValue(deviceKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AB")},
                                             {QStringLiteral("name"), QStringLiteral("Chest strap")}});
     settings.setValue(cyclingKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AC")},
                                              {QStringLiteral("name"), QStringLiteral("Wheel sensor")}});
     settings.setValue(runningKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AD")},
                                               {QStringLiteral("name"), QStringLiteral("Foot pod")}});
+    settings.setValue(powerKey, QVariantMap{{QStringLiteral("address"), QStringLiteral("01:23:45:67:89:AF")},
+                                            {QStringLiteral("name"), QStringLiteral("Power meter")}});
     ApplicationProfiles profiles(settings);
     BundledPlugins plugins(settings);
     HeartRateSensor sensor(settings, profiles);
     CyclingSensor cyclingSensor(settings);
     CyclingSensor runningSensor(settings, CyclingSensor::Running);
+    CyclingSensor powerSensor(settings, CyclingSensor::Power);
     AntHeartRateSensor antSensor([](const std::atomic_bool &, int, const AntHeartRateSensor::Sample &) {
         return QStringLiteral("No ANT+ adapter in the test fixture.");
     });
@@ -427,7 +465,8 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
                                   {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
                                   {QStringLiteral("antHeartRateSensor"), QVariant::fromValue(&antSensor)},
                                  {QStringLiteral("cyclingSensor"), QVariant::fromValue(&cyclingSensor)},
-                                 {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
+                                  {QStringLiteral("runningSensor"), QVariant::fromValue(&runningSensor)},
+                                  {QStringLiteral("powerSensor"), QVariant::fromValue(&powerSensor)},
                                  {QStringLiteral("heartRateSensor"), QVariant::fromValue(&sensor)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -442,6 +481,7 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QTRY_VERIFY(antSensor.enabled());
     QTRY_VERIFY(cyclingSensor.enabled());
     QTRY_VERIFY(runningSensor.enabled());
+    QTRY_VERIFY(powerSensor.enabled());
     QVERIFY(action->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
@@ -523,11 +563,24 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QTRY_VERIFY(cyclingSensor.error().isEmpty());
     QVERIFY(!settings.contains(cyclingKey));
     saveScreenshot(window, QStringLiteral("phone-cycling-sensor.png"));
+    reveal(QStringLiteral("forgetPowerSensor"));
+    powerSensor.setState(CyclingSensor::Connected);
+    powerSensor.updateMeasurement(QByteArray::fromHex("0000fa00"));
+    const auto *powerStatus = sceneItem(window->contentItem(), QStringLiteral("powerSensorStatus"));
+    QVERIFY(powerStatus);
+    QTRY_COMPARE(powerStatus->property("text").toString(), QStringLiteral("250 W"));
+    saveScreenshot(window, QStringLiteral("phone-power-sensor.png"));
+    powerSensor.fail(QStringLiteral("Power sensor disconnected"));
+    verifyError(QStringLiteral("powerSensorError"), powerSensor.error());
+    tap(QStringLiteral("forgetPowerSensor"));
+    QTRY_VERIFY(powerSensor.savedAddress().isEmpty());
+    QVERIFY(!settings.contains(powerKey));
     QVERIFY(plugins.setEnabled(pluginId, false));
     QTRY_VERIFY(!sensor.enabled());
     QTRY_VERIFY(!antSensor.enabled());
     QTRY_VERIFY(!cyclingSensor.enabled());
     QTRY_VERIFY(!runningSensor.enabled());
+    QTRY_VERIFY(!powerSensor.enabled());
     QVERIFY(!action->property("visible").toBool());
     QVERIFY(!sensor.recordingHeartRate());
 }

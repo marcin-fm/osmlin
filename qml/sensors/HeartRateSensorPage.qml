@@ -14,6 +14,7 @@ required property HeartRateSensor sensor
 property AntHeartRateSensor antSensor
     property CyclingSensor cyclingSensor
     property CyclingSensor runningSensor
+    property CyclingSensor powerSensor
     signal closeRequested
 
     title: qsTr("External sensors")
@@ -32,6 +33,8 @@ property AntHeartRateSensor antSensor
             cyclingSensor.stopScan()
         if (!visible && runningSensor)
             runningSensor.stopScan()
+        if (!visible && powerSensor)
+            powerSensor.stopScan()
     }
 
     ColumnLayout {
@@ -198,22 +201,29 @@ property AntHeartRateSensor antSensor
         MotionSensorControls {
             sensor: page.runningSensor
         }
+        MotionSensorControls {
+            sensor: page.powerSensor
+        }
     }
 
     component MotionSensorControls: ColumnLayout {
         id: controls
         required property CyclingSensor sensor
         readonly property bool running: sensor && sensor.runningService
+        readonly property bool power: sensor && sensor.powerService
+        readonly property string sensorType: power ? "Power" : running ? "Running" : "Cycling"
+        readonly property string sensorName: sensorType.toLowerCase() + "Sensor"
         Layout.fillWidth: true
         visible: sensor !== null
 
         Kirigami.Heading {
             Layout.fillWidth: true
             level: 2
-            text: controls.running ? qsTr("Running speed and cadence") : qsTr("Cycling speed and cadence")
+            text: controls.power ? qsTr("Cycling power")
+                : controls.running ? qsTr("Running speed and cadence") : qsTr("Cycling speed and cadence")
         }
         QQC.Label {
-            objectName: controls.running ? "runningSensorStatus" : "cyclingSensorStatus"
+            objectName: controls.sensorName + "Status"
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: {
@@ -225,8 +235,11 @@ property AntHeartRateSensor antSensor
                 if (sensor.state === CyclingSensor.Scanning && sensor.devices.length === 0)
                     return qsTr("Searching for nearby sensors…")
                 if (sensor.state !== CyclingSensor.Connected)
-                    return controls.running ? qsTr("Connect a Bluetooth running sensor.")
-                                            : qsTr("Connect a Bluetooth cycling sensor.")
+                    return controls.power ? qsTr("Connect a Bluetooth cycling power sensor.")
+                         : controls.running ? qsTr("Connect a Bluetooth running sensor.")
+                                             : qsTr("Connect a Bluetooth cycling sensor.")
+                if (controls.power)
+                    return sensor.hasPower ? qsTr("%1 W").arg(sensor.power) : qsTr("Connected. Waiting for a reading…")
                 const speed = sensor.speed < 0 ? "—" : (sensor.speed * 3.6).toFixed(1)
                 const cadence = sensor.cadence < 0 ? "—" : sensor.cadence.toFixed(0)
                 const distance = sensor.distance < 0 ? "—" : sensor.distance.toFixed(0)
@@ -240,12 +253,12 @@ property AntHeartRateSensor antSensor
         }
         QQC.Label {
             Layout.fillWidth: true
-            visible: !controls.running
+            visible: !controls.running && !controls.power
             text: qsTr("Wheel circumference (metres)")
         }
         QQC.SpinBox {
             objectName: "cyclingWheelCircumference"
-            visible: !controls.running
+            visible: !controls.running && !controls.power
             from: 100; to: 5000; stepSize: 1
             editable: true
             value: controls.sensor ? Math.round(controls.sensor.wheelCircumference * 1000) : 2086
@@ -261,14 +274,14 @@ property AntHeartRateSensor antSensor
         Flow {
             Layout.fillWidth: true
             QQC.Button {
-                objectName: controls.running ? "scanRunningSensors" : "scanCyclingSensors"
+                objectName: "scan" + controls.sensorType + "Sensors"
                 visible: controls.sensor && controls.sensor.state !== CyclingSensor.Connected
                 enabled: controls.sensor && controls.sensor.state !== CyclingSensor.Connecting
                 text: controls.sensor && controls.sensor.state === CyclingSensor.Scanning ? qsTr("Stop scan") : qsTr("Scan nearby")
                 onClicked: controls.sensor.state === CyclingSensor.Scanning ? controls.sensor.stopScan() : controls.sensor.scan()
             }
             QQC.Button {
-                objectName: controls.running ? "connectSavedRunningSensor" : "connectSavedCyclingSensor"
+                objectName: "connectSaved" + controls.sensorType + "Sensor"
                 visible: controls.sensor && (controls.sensor.savedAddress.length > 0 || controls.sensor.state === CyclingSensor.Connecting)
                 enabled: controls.sensor && controls.sensor.state !== CyclingSensor.Scanning
                 text: controls.sensor && controls.sensor.state === CyclingSensor.Connecting ? qsTr("Cancel connection")
@@ -276,14 +289,14 @@ property AntHeartRateSensor antSensor
                 onClicked: controls.sensor.state === CyclingSensor.Idle ? controls.sensor.reconnect() : controls.sensor.disconnectDevice()
             }
             QQC.Button {
-                objectName: controls.running ? "forgetRunningSensor" : "forgetCyclingSensor"
+                objectName: "forget" + controls.sensorType + "Sensor"
                 visible: controls.sensor && controls.sensor.savedAddress.length > 0
                 text: qsTr("Forget")
                 onClicked: controls.sensor.forgetDevice()
             }
         }
         Kirigami.InlineMessage {
-            objectName: controls.running ? "runningSensorError" : "cyclingSensorError"
+            objectName: controls.sensorName + "Error"
             Layout.fillWidth: true
             visible: controls.sensor && controls.sensor.error.length > 0
             text: controls.sensor ? controls.sensor.error : ""

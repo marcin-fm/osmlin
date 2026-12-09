@@ -405,6 +405,7 @@ private slots:
     void recoversHeartRateInRecordedGpx();
     void configuresHeartRateSensorWithTouch();
     void cyclingSensorMeasurements();
+    void cyclingPowerMeasurements();
     void runningSensorMeasurements();
     void receivesAntHeartRateFrames();
     void decodesObd2Readings();

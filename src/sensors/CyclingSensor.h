@@ -19,6 +19,9 @@ class CyclingSensor : public QObject
     QML_ELEMENT
     QML_UNCREATABLE("Provided by the application")
     Q_PROPERTY(bool runningService READ runningService CONSTANT FINAL)
+    Q_PROPERTY(bool powerService READ powerService CONSTANT FINAL)
+    Q_PROPERTY(int power READ power NOTIFY readingChanged FINAL)
+    Q_PROPERTY(bool hasPower READ hasPower NOTIFY readingChanged FINAL)
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged FINAL)
     Q_PROPERTY(State state READ state NOTIFY stateChanged FINAL)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged FINAL)
@@ -33,7 +36,7 @@ class CyclingSensor : public QObject
     Q_PROPERTY(bool running READ running NOTIFY readingChanged FINAL)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
 public:
-    enum Service { Cycling, Running };
+    enum Service { Cycling, Running, Power };
     enum State { Idle, Scanning, Connecting, Connected };
     Q_ENUM(State)
     struct RunningMeasurement {
@@ -46,6 +49,9 @@ public:
     explicit CyclingSensor(QSettings &settings, Service service = Cycling);
     static std::optional<RunningMeasurement> decodeRunningMeasurement(QByteArrayView bytes);
     bool runningService() const { return m_serviceType == Running; }
+    bool powerService() const { return m_serviceType == Power; }
+    int power() const { return m_power.value_or(0); }
+    bool hasPower() const { return m_power.has_value(); }
     bool enabled() const { return m_enabled; }
     void setEnabled(bool enabled);
     State state() const { return m_state; }
@@ -107,4 +113,5 @@ private:
     double m_stride = -1;
     bool m_enabled = false;
     bool m_running = false;
+    std::optional<int> m_power;
 };

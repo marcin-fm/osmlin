@@ -396,6 +396,10 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Decode measurements and include compatible fields in GPX recording.
       - [x] Decode running speed and cadence from Bluetooth Running Speed and Cadence measurements.
     - [ ] Verify discovery, connection, and reconnect with a physical Bluetooth Running Speed and Cadence device.
+  - [ ] Complete Bluetooth cycling power support.
+    - [x] Decode and display instantaneous cycling power with independent saved-device settings.
+    - [ ] Verify discovery, connection, and reconnect with a physical Bluetooth Cycling Power device.
+    - [ ] Add cycling power to supported widgets and GPX recording.
   - [ ] Extend supported ANT+ devices beyond existing heart-rate support where Linux hardware access permits.
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
     - [x] Decode known cycling speed and cadence fields when packets include reserved flags or trailing extension bytes; reject truncated known fields.
