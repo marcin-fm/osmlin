@@ -2926,9 +2926,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         : periodic ? RouteAnnouncements::Continue
         : m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profile, keep,
                                  arrivalDistanceFactors[arrivalDistance()]);
-    if (voiceMuted() || voiceProvider() == QStringLiteral("disabled")
-        || (!turnByTurnDirections() && prompt != RouteAnnouncements::Continue)
-        || prompt == RouteAnnouncements::None)
+    if (voiceMuted() || voiceProvider() == QStringLiteral("disabled") || prompt == RouteAnnouncements::None)
         return;
     const auto distance = formatDistance(progress.spokenDistance);
     const auto *following = progress.followingStep >= 0
@@ -2947,6 +2945,27 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
     const bool straightIntermediate = progress.guidanceIntermediate && step && step->turn == QLatin1String("C");
     const bool straightArrival = straightIntermediate
         && m_announcements.intermediateStraightArrival(progress.spokenStep, prompt, repeat);
+    if (!turnByTurnDirections() && prompt != RouteAnnouncements::Continue) {
+        // Android suppresses maneuvers, not arrival announcements. Straight
+        // intermediate arrivals also retain the independently spoken distance.
+        if (straightArrival) {
+            const auto text = tr("Continue for %1, then arrive at the intermediate destination.").arg(distance);
+            if (voiceProvider().startsWith(QLatin1String("recorded:"))) {
+                emit speakCommands(text, {
+                    QVariantMap{{QStringLiteral("name"), QStringLiteral("go_ahead")},
+                                {QStringLiteral("args"), QVariantList{progress.spokenDistance, QVariantMap{}}}},
+                    QVariantMap{{QStringLiteral("name"), QStringLiteral("and_arrive_intermediate")},
+                                {QStringLiteral("args"), QVariantList{QString()}}}
+                });
+            } else {
+                emit speak(text);
+            }
+        } else if (intermediateTurnArrival || followingIntermediate) {
+            announceCommand(tr("Arrive at the intermediate destination."),
+                            QStringLiteral("and_arrive_intermediate"), {QString()});
+        }
+        return;
+    }
     const bool straightApproach = straightIntermediate && prompt == RouteAnnouncements::Approach
         && following && following->turn != QLatin1String("C");
     if (straightIntermediate && (prompt == RouteAnnouncements::Prepare || prompt == RouteAnnouncements::Approach)

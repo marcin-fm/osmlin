@@ -1657,6 +1657,46 @@ void MapViewTest::speaksNamedRouteTurns()
         associatedPlanner.announce(associatedProgress, atStart);
         QVERIFY(associatedSpeech.isEmpty());
 
+        // Arrival prompts remain enabled when turn-by-turn directions are off.
+        associatedPlanner.setTurnByTurnDirections(false);
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(associatedProgress, atStart);
+        QCOMPARE(associatedSpeech.size(), 1);
+        QVERIFY(associatedSpeech.takeFirst().first().toString().contains(QStringLiteral("intermediate destination")));
+        associatedPlanner.announce(associatedProgress, atStart);
+        QVERIFY(associatedSpeech.isEmpty());
+        associatedPlanner.announce(associatedProgress, atStart, true);
+        QCOMPARE(associatedSpeech.size(), 1);
+        associatedSpeech.clear();
+        associatedPlanner.setVoiceProvider(provider);
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(associatedProgress, atStart);
+        QCOMPARE(associatedCommands.size(), 1);
+        QCOMPARE(commandNames(), (QStringList{QStringLiteral("go_ahead"), QStringLiteral("and_arrive_intermediate")}));
+        associatedPlanner.setVoiceMuted(true);
+        associatedPlanner.m_announcements.reset();
+        associatedPlanner.announce(associatedProgress, atStart);
+        QVERIFY(associatedCommands.isEmpty());
+        associatedPlanner.setVoiceMuted(false);
+        associatedPlanner.setTurnByTurnDirections(true);
+        associatedPlanner.setVoiceProvider(QStringLiteral("auto"));
+
+        RoutePlanner turnArrival;
+        turnArrival.m_route.steps = {{{0.002, 0}, QStringLiteral("Turn left"), 0, 1, QStringLiteral("TL")}};
+        RouteProgress::Update turnAtStop;
+        turnAtStop.spokenStep = 0;
+        turnAtStop.spokenDistance = 250;
+        turnAtStop.guidanceIntermediate = true;
+        turnArrival.setTurnByTurnDirections(false);
+        QSignalSpy turnSpeech(&turnArrival, &RoutePlanner::speak);
+        turnArrival.announce(turnAtStop, atStart);
+        QCOMPARE(turnSpeech.size(), 1);
+        const auto arrivalText = turnSpeech.takeFirst().first().toString();
+        QVERIFY(arrivalText.contains(QStringLiteral("intermediate destination")));
+        QVERIFY(!arrivalText.contains(QStringLiteral("Turn left")));
+        turnArrival.announce(turnAtStop, atStart);
+        QVERIFY(turnSpeech.isEmpty());
+
         // A reroute contains only unpassed stops, while the planner retains the
         // complete stop list. The old stop must not enter the association.
         associatedPlanner.m_stops = {{-0.01, 0}, {0.002, 0}};
