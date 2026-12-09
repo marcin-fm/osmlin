@@ -13,6 +13,7 @@ Kirigami.Dialog {
     title: qsTr("Weather")
     standardButtons: Kirigami.Dialog.Close
     preferredWidth: Kirigami.Units.gridUnit * 22
+    property bool compactLayout: false
     property WeatherForecast forecast
     property MapDownloads downloads
     property point mapCenter
@@ -29,6 +30,134 @@ Kirigami.Dialog {
         title: qsTr("Open offline forecast")
         nameFilters: [qsTr("OsmAnd weather forecast (*.tifsqlite)")]
         onAccepted: dialog.useForecast(selectedFile)
+    }
+
+    QQC.Dialog {
+        id: sourceSheet
+        objectName: "weatherSourceSheet"
+        parent: QQC.Overlay.overlay
+        y: parent.height - height
+        width: parent.width
+        height: Math.min(implicitHeight, parent.height)
+        margins: 0
+        padding: 0
+        modal: true
+        focus: true
+        title: qsTr("Data Source")
+        onAboutToShow: sourceScroll.contentY = 0
+
+        header: ColumnLayout {
+            spacing: 4
+            QQC.Label {
+                Layout.fillWidth: true
+                Layout.topMargin: 16
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                text: sourceSheet.title
+                font.bold: true
+                font.pixelSize: 16
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.Heading
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                Layout.rightMargin: 16
+                text: qsTr("OsmAnd provides weather data from two sources:")
+                opacity: 0.78
+                wrapMode: Text.Wrap
+            }
+        }
+
+        contentItem: Flickable {
+            id: sourceScroll
+            implicitHeight: choices.implicitHeight
+            contentWidth: width
+            contentHeight: choices.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            pressDelay: 120
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+            ColumnLayout {
+                id: choices
+                width: sourceScroll.width
+                spacing: 0
+
+                Repeater {
+                    model: [
+                        { name: "GFS", description: qsTr("Global Forecast System from National Centers for Environmental Prediction"), ecmwf: false },
+                        { name: "ECMWF", description: qsTr("European Centre for Medium-Range Weather Forecasts"), ecmwf: true }
+                    ]
+                    delegate: QQC.RadioDelegate {
+                        id: sourceRow
+                        required property var modelData
+                        objectName: "selectWeatherSource-" + modelData.name
+                        Layout.fillWidth: true
+                        Layout.minimumHeight: 64
+                        leftPadding: 16
+                        rightPadding: 16
+                        topPadding: 8
+                        bottomPadding: 8
+                        spacing: 16
+                        text: modelData.name
+                        checked: !!dialog.forecast && dialog.forecast.ecmwfSelected === modelData.ecmwf
+                        enabled: !!dialog.forecast && !dialog.forecast.busy
+                        Accessible.description: modelData.description
+                        indicator: Rectangle {
+                            x: sourceRow.mirrored ? sourceRow.width - width - sourceRow.rightPadding
+                                                  : sourceRow.leftPadding
+                            y: (sourceRow.height - height) / 2
+                            width: 20
+                            height: width
+                            radius: width / 2
+                            border.width: 2
+                            border.color: sourceRow.checked ? sourceRow.palette.highlight
+                                                           : sourceRow.palette.buttonText
+                            color: "transparent"
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 10
+                                height: width
+                                radius: width / 2
+                                color: sourceRow.palette.highlight
+                                visible: sourceRow.checked
+                            }
+                        }
+                        contentItem: ColumnLayout {
+                            spacing: 2
+                            LayoutMirroring.enabled: sourceRow.mirrored
+                            QQC.Label {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: sourceRow.indicator.width + sourceRow.spacing
+                                text: sourceRow.text
+                                font.pixelSize: 16
+                            }
+                            QQC.Label {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: sourceRow.indicator.width + sourceRow.spacing
+                                text: sourceRow.modelData.description
+                                opacity: 0.78
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        onClicked: {
+                            dialog.forecast.ecmwfSelected = modelData.ecmwf
+                            sourceSheet.close()
+                        }
+                    }
+                }
+            }
+        }
+
+        footer: QQC.Pane {
+            padding: 16
+            contentItem: QQC.Button {
+                objectName: "cancelWeatherSource"
+                text: qsTr("Cancel")
+                onClicked: sourceSheet.close()
+            }
+        }
     }
 
     QQC.Dialog {
@@ -69,10 +198,21 @@ Kirigami.Dialog {
             QQC.ComboBox {
                 id: modelPicker
                 objectName: "weatherModel"
+                visible: !dialog.compactLayout
                 Accessible.name: qsTr("Forecast model")
                 model: ["GFS", "ECMWF"]
                 currentIndex: dialog.forecast?.ecmwfSelected ? 1 : 0
                 onActivated: dialog.forecast.ecmwfSelected = currentIndex === 1
+            }
+
+            QQC.Button {
+                objectName: "openWeatherSource"
+                visible: dialog.compactLayout
+                enabled: !!dialog.forecast
+                icon.name: "configure"
+                text: dialog.forecast?.ecmwfSelected ? "ECMWF" : "GFS"
+                Accessible.name: qsTr("Data Source") + ": " + text
+                onClicked: sourceSheet.open()
             }
 
             QQC.Button {

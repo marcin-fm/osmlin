@@ -1773,6 +1773,7 @@ Kirigami.ApplicationWindow {
     WeatherForecastDialog {
         id: weatherDialog
         parent: QQC.Overlay.overlay
+        compactLayout: !root.globalDrawer.isMenu
         forecast: root.weather
         mapCenter: map.center
         downloads: root.downloads
