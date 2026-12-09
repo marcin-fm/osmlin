@@ -387,6 +387,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Apply current French, German and Arabic Android opening-hours tokens in plugin POI filters; retain English token compatibility.
     - [x] Apply unambiguous supported Android additional-attribute key tokens to plugin POI filters alongside names, categories and opening hours.
     - [ ] Support other Android POI filter tokens, including localized opening-hours and translated or unsupported additional-attribute predicates.
+      - [ ] Recognize Dutch and Brazilian Portuguese Android opening-hours tokens.
+      - [ ] Match translated Android additional-attribute tokens against the applicable POI attributes.
       - [x] Recognize Spanish Android opening-hours tokens when the system interface locale is Spanish.
       - [x] Recognize Italian Android opening-hours tokens when the system interface locale is Italian.
       - [x] Recognize Polish Android opening-hours tokens when the system interface locale is Polish.
