@@ -1056,7 +1056,11 @@ bool MeasureRoute::addBefore(int index, const QPointF &point)
     State next = m_state;
     const bool startsSegment = next.points.at(index).startsSegment;
     next.points[index].startsSegment = false;
-    const auto profile = startsSegment ? next.points.at(index).profile : next.points.at(index - 1).profile;
+    // Android ADD_BEFORE inherits the selected following point's profile,
+    // rather than the profile of the leg preceding that point.
+    const bool followingIsGap = index + 1 < next.points.size()
+        ? next.points.at(index + 1).startsSegment : next.trailingGap;
+    const auto profile = followingIsGap ? QString() : next.points.at(index).profile;
     next.points.insert(index, Point{point, startsSegment, {}, profile});
     next.selected = index;
     commit(std::move(next));
