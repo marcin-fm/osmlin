@@ -183,6 +183,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Fill any remaining Android storage and download safeguards.
     - [x] Confirm standard and roads-only counterparts before keeping both.
     - [ ] Replace an installed standard or roads-only counterpart safely after installing the new map.
+    - [ ] Remove the previous meters or feet contour file for the same region only after the new unit variant installs successfully.
     - [x] Account for both compressed download and expanded archive space.
     - [x] Warn before a first catalog GPX download when the existing destination filesystem would be left with less than 10 MiB free, while preserving hard-failure recovery.
     - [x] Preserve the installed map when an update archive is corrupt or storage is insufficient.
