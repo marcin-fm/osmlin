@@ -275,10 +275,11 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Match Android's whole-meter distance to the first active marker in live-monitoring reports without a route.
   - [ ] Complete Android track appearance options and batch operations not already available.
     - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
-    - [ ] Add Android gradient palette selection and route-info coloring to individual and batch track appearance.
-      - [x] Select an installed elevation gradient palette for an individual track, render it on the map, and retain it after reopening.
-      - [x] Select an installed elevation gradient palette for multiple tracks and retain their other appearance settings after reopening.
-      - [x] Warn about imported route-info coloring and retain it when changing other track appearance settings.
+    - [x] Select an installed elevation gradient palette for an individual track, render it on the map, and retain it after reopening.
+    - [x] Select an installed elevation gradient palette for multiple tracks and retain their other appearance settings after reopening.
+    - [x] Select route-info coloring for individual tracks and batches: surface, road type, smoothness, surface firmness, and winter and ice roads.
+    - [x] Preserve imported route-info coloring when changing other track appearance settings and warn when the coloring is unavailable.
+    - [ ] Add slope gradient line coloring and palette selection to individual and batch track appearance.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
   - [x] Complete smart-folder filter support.
