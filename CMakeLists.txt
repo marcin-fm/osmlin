@@ -241,6 +241,8 @@ set(osmlin_qml_files
     qml/routing/RouteLayersDialog.qml
     qml/routing/RoutePanel.qml
     qml/routing/RoutePlacesPage.qml
+    qml/routing/RouteSettingsSheet.qml
+    qml/routing/SimulationSettingsPage.qml
     qml/routing/TurnArrow.qml
     qml/search/CoordinateFormatsPage.qml
     qml/search/CoordinateSearchDialog.qml

@@ -4077,6 +4077,43 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         }
     }
 
+    RouteSettingsSheet {
+        id: routeSettingsSheet
+        mapView: map
+        routePlacesAvailable: root.routePlaces !== null
+        tracksAvailable: root.tracks !== null
+        simulationAvailable: root.location !== null
+        onNavigationSettingsRequested: section => {
+            close()
+            root.pageStack.layers.push(routeOptionsPage, { initialSection: section })
+        }
+        onSimulationSettingsRequested: {
+            close()
+            root.pageStack.layers.push(simulationSettingsPage)
+        }
+        onAvoidedRoadsRequested: {
+            close()
+            root.pageStack.layers.push(avoidedRoadsPage)
+        }
+        onRoutePlacesRequested: {
+            close()
+            root.pageStack.layers.push(routePlacesPage)
+        }
+        onTracksRequested: {
+            close()
+            tracksAction.trigger()
+        }
+    }
+
+    Component {
+        id: simulationSettingsPage
+        SimulationSettingsPage {
+            mapView: map
+            speedUnit: root.profiles?.speedUnit ?? UnitFormatter.KilometersPerHour
+            onCloseRequested: root.pageStack.layers.pop()
+        }
+    }
+
     Component {
         id: routeOptionsPage
 
@@ -4084,6 +4121,23 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             id: optionsPage
             objectName: "routeOptionsPage"
             title: qsTr("Route options")
+            property string initialSection: ""
+            onVisibleChanged: {
+                if (!visible || !initialSection)
+                    return
+                Qt.callLater(() => {
+                    if (!initialSection)
+                        return
+                    routeOptionsList.forceLayout()
+                    const header = routeOptionsList.headerItem
+                    if (!header)
+                        return
+                    const offset = header.voiceRow.mapToItem(routeOptionsList.contentItem, 0, 0).y
+                    routeOptionsList.contentY = offset
+                    routeOptionsList.returnToBounds()
+                    initialSection = ""
+                })
+            }
             actions: Kirigami.Action {
                 objectName: "closeRouteOptions"
                 text: qsTr("Back to map")
@@ -4092,8 +4146,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             }
 
             ListView {
+                id: routeOptionsList
                 model: map.routePlanner.routingOptions
                 header: ColumnLayout {
+                    property alias voiceRow: voiceSettings
                     width: optionsPage.availableWidth
                     spacing: 0
                     QQC.Label {
@@ -4286,8 +4342,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                             objectName: "navigationSimulationSpeed"
                             Layout.fillWidth: true
                             Accessible.name: qsTr("Speed (km/h)")
-                            from: 5
-                            to: 900
+                            from: map.minimumSimulationSpeed
+                            to: map.maximumSimulationSpeed
                             editable: true
                             value: map.simulationSpeed
                             onValueModified: map.simulationSpeed = value
@@ -4346,6 +4402,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         }
                     }
                     RowLayout {
+                        id: voiceSettings
                         Layout.fillWidth: true
                         visible: !map.routePlanner.publicTransport
                         QQC.Label {
@@ -4724,7 +4781,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             title: qsTr("Avoided roads")
             actions: Kirigami.Action {
                 objectName: "closeAvoidedRoads"
-                text: qsTr("Back to route options")
+                text: root.globalDrawer.isMenu ? qsTr("Back to route options") : qsTr("Back")
                 icon.name: "go-previous"
                 onTriggered: root.pageStack.layers.pop()
             }
@@ -5057,6 +5114,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             id: map
             anchors.fill: parent
             focus: true
+            enabled: !routeSettingsSheet.visible
             Accessible.role: root.navigationInfo?.enabled ? Accessible.Button : Accessible.Pane
             Accessible.name: qsTr("Map")
             Accessible.description: root.navigationInfo?.enabled
@@ -6079,7 +6137,12 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 root.pageStack.layers.push(directionsPage)
             }
             onStopsRequested: root.pageStack.layers.push(routeStopsPage)
-            onOptionsRequested: root.pageStack.layers.push(routeOptionsPage)
+            onOptionsRequested: {
+                if (page.compactMapChrome)
+                    routeSettingsSheet.open()
+                else
+                    root.pageStack.layers.push(routeOptionsPage)
+            }
             onShowTransitRequested: map.showTransitRoute()
             onFindParkingRequested: {
                 map.routePlanner.continueAfterArrival()

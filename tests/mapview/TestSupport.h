@@ -49,5 +49,7 @@ QQuickItem *sceneItem(QQuickItem *item, const QString &name);
 QPoint sceneCenter(const QQuickItem *item);
 void revealControl(QQuickItem *item);
 void waitForLayers(QQuickWindow *window);
+void continueToRouteOptions(QQuickWindow *window, QPointingDevice *touch,
+                            const QString &sheetAction = QStringLiteral("routeSheetNavigationSettings"));
 
 } // namespace MapViewTestSupport

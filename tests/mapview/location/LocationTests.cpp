@@ -342,6 +342,7 @@ void MapViewTest::autoZoomsWhileFollowing()
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     tap(item("routeOptions"));
+    continueToRouteOptions(window, touch);
     QTRY_VERIFY(item("autoZoomScale") && item("autoZoomScale")->isVisible());
     waitForLayers(window);
     QTRY_VERIFY(item("temporaryLimitationsOption") && item("temporaryLimitationsOption")->isVisible());

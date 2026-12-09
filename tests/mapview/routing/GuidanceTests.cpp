@@ -235,28 +235,53 @@ void MapViewTest::simulatesNavigationWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     tap(item("routeOptions"));
+    QTRY_VERIFY(item("routeOptionsPage") || (item("routeSheetSimulationSettings")
+                                              && item("routeSheetSimulationSettings")->isVisible()));
+    const bool compact = !item("routeOptionsPage");
+    if (compact) {
+        auto *settings = item("routeSheetSimulationSettings");
+        revealControl(settings);
+        window->grabWindow();
+        tap(settings);
+        QTRY_VERIFY(item("simulationSettingsPage"));
+    }
     QTRY_VERIFY(item("simulateNavigationOption") && item("simulateNavigationOption")->isVisible());
     waitForLayers(window);
     tap(item("simulateNavigationOption"));
     QTRY_VERIFY(map->simulateNavigation());
-    QTRY_VERIFY(item("navigationSimulationMode") && item("navigationSimulationMode")->isVisible());
-    auto *mode = item("navigationSimulationMode");
-    window->grabWindow();
-    tap(mode);
-    QTRY_VERIFY(item("navigationSimulationMode-1") && item("navigationSimulationMode-1")->isVisible());
-    window->grabWindow();
-    tap(item("navigationSimulationMode-1"));
+    if (compact) {
+        QTRY_VERIFY(item("simulationSpeedMode-1") && item("simulationSpeedMode-1")->isVisible());
+        tap(item("simulationSpeedMode-1"));
+        QTRY_VERIFY(item("simulationSpeedMode-1")->property("checked").toBool());
+    } else {
+        QTRY_VERIFY(item("navigationSimulationMode") && item("navigationSimulationMode")->isVisible());
+        auto *mode = item("navigationSimulationMode");
+        window->grabWindow();
+        tap(mode);
+        QTRY_VERIFY(item("navigationSimulationMode-1") && item("navigationSimulationMode-1")->isVisible());
+        window->grabWindow();
+        tap(item("navigationSimulationMode-1"));
+        QCOMPARE(mode->property("currentValue").toInt(), int(MapView::FixedSpeed));
+    }
     QTRY_COMPARE(map->simulationMode(), MapView::FixedSpeed);
     QTRY_VERIFY(item("navigationSimulationSpeed") && item("navigationSimulationSpeed")->isVisible());
-    QCOMPARE(mode->property("currentValue").toInt(), int(MapView::FixedSpeed));
+    if (compact) {
+        auto *speed = item("navigationSimulationSpeed");
+        const auto initialSpeed = map->simulationSpeed();
+        tap(speed);
+        QTRY_VERIFY(map->simulationSpeed() != initialSpeed);
+        QCOMPARE(qRound(speed->property("value").toReal()), map->simulationSpeed());
+        saveScreenshot(window, QStringLiteral("phone-simulation-fixed-speed.png"));
+    }
     map->setSimulationSpeed(1);
     QCOMPARE(map->simulationSpeed(), RouteSimulation::minimumSpeedKmh);
     map->setSimulationSpeed(901);
     QCOMPARE(map->simulationSpeed(), RouteSimulation::maximumSpeedKmh);
     map->setSimulationMode(MapView::FastPreview);
     QTRY_VERIFY(!item("navigationSimulationSpeed")->isVisible());
-    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeRouteOptions")), "trigger"));
-    QTRY_VERIFY(!item("routeOptionsPage"));
+    const auto closeAction = compact ? QStringLiteral("closeSimulationSettings") : QStringLiteral("closeRouteOptions");
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(closeAction), "trigger"));
+    QTRY_VERIFY(!item("routeOptionsPage") && !item("simulationSettingsPage"));
     waitForLayers(window);
 
     QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible());
@@ -439,6 +464,7 @@ void MapViewTest::warnsAboutSpeedLimitDuringGuidance()
     QTRY_VERIFY(!planner->guiding());
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     tap(item("routeOptions"));
+    continueToRouteOptions(window, touch);
     QTRY_VERIFY(item("alwaysShowSpeedLimitOption") && item("alwaysShowSpeedLimitOption")->isVisible());
     waitForLayers(window);
     tap(item("alwaysShowSpeedLimitOption"));
@@ -1268,6 +1294,7 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
     };
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     tap(item("routeOptions"));
+    continueToRouteOptions(window, touch, QStringLiteral("routeSheetVoiceSettings"));
     waitForLayers(window);
     QTRY_VERIFY(item("routeOptionsPage") && item("voiceProvider"));
     auto *options = item("routeOptionsPage")->property("flickable").value<QQuickItem *>();

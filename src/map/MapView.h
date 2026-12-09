@@ -79,6 +79,8 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(bool simulateNavigation READ simulateNavigation WRITE setSimulateNavigation NOTIFY simulateNavigationChanged FINAL)
     Q_PROPERTY(SimulationMode simulationMode READ simulationMode WRITE setSimulationMode NOTIFY simulationModeChanged FINAL)
     Q_PROPERTY(int simulationSpeed READ simulationSpeed WRITE setSimulationSpeed NOTIFY simulationSpeedChanged FINAL)
+    Q_PROPERTY(int minimumSimulationSpeed READ minimumSimulationSpeed CONSTANT FINAL)
+    Q_PROPERTY(int maximumSimulationSpeed READ maximumSimulationSpeed CONSTANT FINAL)
     Q_PROPERTY(bool gpxSimulationActive READ gpxSimulationActive NOTIFY gpxSimulationActiveChanged FINAL)
     Q_PROPERTY(MapMarkers *markers READ markers WRITE setMarkers NOTIFY markersChanged FINAL)
     Q_PROPERTY(OsmNotes *osmNotes READ osmNotes WRITE setOsmNotes NOTIFY osmNotesChanged FINAL)
@@ -242,6 +244,8 @@ public:
     SimulationMode simulationMode() const;
     void setSimulationMode(SimulationMode mode);
     int simulationSpeed() const;
+    int minimumSimulationSpeed() const { return RouteSimulation::minimumSpeedKmh; }
+    int maximumSimulationSpeed() const { return RouteSimulation::maximumSpeedKmh; }
     void setSimulationSpeed(int speedKmh);
     bool gpxSimulationActive() const { return m_gpxSimulationActive; }
     Q_INVOKABLE bool startGpxSimulation(const QUrl &file, double speedup, int cutoffMeters, bool currentRecording = false);

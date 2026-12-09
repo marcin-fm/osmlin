@@ -124,6 +124,7 @@ void MapViewTest::onlineRoutingProvider()
     auto *optionsButton = sceneItem(window->contentItem(), QStringLiteral("routeOptions"));
     QTRY_VERIFY(optionsButton && optionsButton->isVisible());
     tap(optionsButton);
+    continueToRouteOptions(window, touch);
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routeOptionsPage")));
     waitForLayers(window);
     auto *add = sceneItem(window->contentItem(), QStringLiteral("addOnlineRoutingInstance"));
@@ -699,6 +700,7 @@ void MapViewTest::changesRoutingProfileWithTouch()
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     QVERIFY(!window->grabWindow().isNull());
     touchAt(sceneCenter(item("routeOptions")));
+    continueToRouteOptions(window, touch);
     QTRY_VERIFY(item("routeOptionsPage"));
     waitForLayers(window);
     auto *optionsList = positionRoutingOption(window, planner, QStringLiteral("allow_private_for_truck"));
@@ -832,6 +834,7 @@ void MapViewTest::appliesRoutingOptions()
     auto *optionsButton = sceneItem(window->contentItem(), QStringLiteral("routeOptions"));
     QVERIFY(optionsButton);
     tap(optionsButton);
+    continueToRouteOptions(window, touch);
     const auto item = [window, optionId] {
         return sceneItem(window->contentItem(), QStringLiteral("routingSwitch-") + optionId);
     };
@@ -985,6 +988,7 @@ void MapViewTest::editsBicycleRoutingPreferencesWithTouch()
     auto *optionsButton = sceneItem(window->contentItem(), QStringLiteral("routeOptions"));
     QVERIFY(optionsButton);
     tap(optionsButton);
+    continueToRouteOptions(window, touch);
     const auto choice = [window] {
         return sceneItem(window->contentItem(), QStringLiteral("routingChoice-driving_style"));
     };
@@ -1121,6 +1125,7 @@ void MapViewTest::managesAvoidedRoadWithTouch()
 
     QVERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     tap(item("routeOptions"));
+    continueToRouteOptions(window, touch);
     QTRY_VERIFY(item("avoidedRoadsOption") && item("avoidedRoadsOption")->isVisible());
     waitForLayers(window);
     tap(item("avoidedRoadsOption"));

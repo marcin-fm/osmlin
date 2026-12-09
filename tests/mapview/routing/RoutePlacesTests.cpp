@@ -1265,6 +1265,7 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     QVERIFY(!window->grabWindow().isNull());
     QTRY_VERIFY(item("routeOptions") && item("routeOptions")->isVisible());
     tap(item("routeOptions"));
+    continueToRouteOptions(window, touch);
     QTRY_VERIFY(item("showAlongRoute") && item("showAlongRoute")->isVisible());
     waitForLayers(window);
     tap(item("showAlongRoute"));

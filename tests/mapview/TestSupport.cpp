@@ -128,4 +128,27 @@ void waitForLayers(QQuickWindow *window)
     QTRY_VERIFY(!layers->property("busy").toBool());
 }
 
+void continueToRouteOptions(QQuickWindow *window, QPointingDevice *touch, const QString &sheetAction)
+{
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    const auto visible = [&item](const QString &name) {
+        const auto *control = item(name);
+        return control && control->isVisible();
+    };
+    const auto pageName = QStringLiteral("routeOptionsPage");
+    QTRY_VERIFY(visible(pageName) || visible(sheetAction));
+    if (visible(sheetAction)) {
+        auto *action = item(sheetAction);
+        QVERIFY(!window->grabWindow().isNull());
+        revealControl(action);
+        QVERIFY(!window->grabWindow().isNull());
+        const auto point = sceneCenter(action);
+        QVERIFY(window->contentItem()->contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    }
+    QTRY_VERIFY(visible(pageName));
+    waitForLayers(window);
+}
+
 } // namespace MapViewTestSupport
