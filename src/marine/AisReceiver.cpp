@@ -34,6 +34,14 @@ AisReceiver::AisReceiver(QSettings &settings) : m_settings(settings),
             consumeTcp(bytes);
         }
     });
+    connect(&m_tcp, &QTcpSocket::stateChanged, this, [this] (QAbstractSocket::SocketState state) {
+        if (m_enabled && m_protocol == QLatin1String("TCP")
+            && (state == QAbstractSocket::HostLookupState || state == QAbstractSocket::ConnectingState)
+            && m_status != tr("Connecting")) {
+            m_status = tr("Connecting");
+            emit changed();
+        }
+    });
     connect(&m_tcp, &QTcpSocket::connected, this, [this] { m_status = tr("Connected"); emit changed(); });
     connect(&m_tcp, &QTcpSocket::disconnected, this, [this] {
         m_buffer.clear();

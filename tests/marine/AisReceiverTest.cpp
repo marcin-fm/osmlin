@@ -80,6 +80,37 @@ private slots:
         receiver.setEnabled(false);
         QVERIFY(receiver.targets().isEmpty());
     }
+
+    void tcpRetryReportsConnecting()
+    {
+        QTemporaryDir dir;
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const auto port = server.serverPort();
+        AisReceiver receiver(settings);
+        receiver.setProtocol(QStringLiteral("TCP"));
+        receiver.setHost(QStringLiteral("127.0.0.1"));
+        receiver.setPort(port);
+        receiver.setEnabled(true);
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *client = server.nextPendingConnection();
+        QTRY_COMPARE(receiver.status(), QStringLiteral("Connected"));
+        server.close();
+        client->disconnectFromHost();
+        QTRY_VERIFY(receiver.status() != QStringLiteral("Connected"));
+        int connectingNotifications = 0;
+        connect(&receiver, &AisReceiver::changed, &receiver, [&] {
+            if (receiver.status() == QStringLiteral("Connecting"))
+                ++connectingNotifications;
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(connectingNotifications > 0, 8000);
+        QVERIFY(server.listen(QHostAddress::LocalHost, port));
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 8000);
+        QTRY_COMPARE(receiver.status(), QStringLiteral("Connected"));
+        receiver.setEnabled(false);
+        QCOMPARE(receiver.status(), QStringLiteral("Disconnected"));
+    }
 };
 QTEST_GUILESS_MAIN(AisReceiverTest)
 #include "AisReceiverTest.moc"
