@@ -220,6 +220,27 @@ Kirigami.ScrollablePage {
             }
         }
 
+        QQC.ComboBox {
+            id: localSort
+            objectName: "offlineLocalSort"
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            visible: page.downloads.view === MapDownloads.LocalMaps
+            Accessible.name: qsTr("Sort local resources")
+            model: [qsTr("Name"), qsTr("Largest first within groups")]
+            currentIndex: page.downloads.localSort
+            onActivated: index => page.downloads.localSort = index
+            delegate: QQC.ItemDelegate {
+                required property int index
+                required property string modelData
+                objectName: "offlineLocalSort" + index
+                width: localSort.width
+                text: modelData
+                highlighted: localSort.highlightedIndex === index
+            }
+        }
+
         RowLayout {
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.smallSpacing
@@ -539,6 +560,7 @@ Kirigami.ScrollablePage {
             required property string archiveName
             required property url localUrl
             required property string sizeLabel
+            required property string localSizeLabel
             required property bool updateAvailable
             required property string fileName
             required property bool backedUp
@@ -596,6 +618,13 @@ Kirigami.ScrollablePage {
                         visible: !firstRunOpenMap.visible
                         text: row.text
                         elide: Text.ElideRight
+                    }
+                    QQC.Label {
+                        objectName: "offlineLocalSize"
+                        Layout.fillWidth: true
+                        visible: row.managing && row.localSizeLabel.length > 0
+                        text: row.localSizeLabel
+                        opacity: 0.75
                     }
                     QQC.Label {
                         objectName: "offlineMapSubName"

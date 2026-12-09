@@ -77,6 +77,7 @@ private slots:
     void managesLocalMapsAndRejectsConflicts();
     void managesLocalMapsInBatch();
     void groupsInstalledResources();
+    void sortsLocalResourcesBySize();
     void preservesInstalledPluginSource();
     void selectsLiveSeries();
     void installsLiveUpdateAndTracksBaseMap();
@@ -1110,6 +1111,51 @@ void MapDownloadsTest::managesLocalMapsInBatch()
     result = downloads.changeLocalMaps({item(QStringLiteral("One.obf"), false)}, MapDownloads::Delete);
     QCOMPARE(result.value(QStringLiteral("succeeded")).toList().size(), 1);
     QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("One.obf"))));
+}
+
+void MapDownloadsTest::sortsLocalResourcesBySize()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("maps/backup")));
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("tracks")));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/A.obf")), "a"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/B.obf")), "123456"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/C.obf")), "123456"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/D.road.obf")), "123456789"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("maps/backup/E.obf")), "1234567890"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("tracks/A.gpx")), "a"));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath(QStringLiteral("tracks/B.gpx")), "1234"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+    downloads.setSettings(settings);
+    QCOMPARE(downloads.localSort(), MapDownloads::Name);
+    downloads.setView(MapDownloads::LocalMaps);
+    const int role = downloads.roleNames().key("fileName");
+    QVERIFY(role >= 0);
+    const auto names = [&downloads, role] {
+        QStringList result;
+        for (int i = 0; i < downloads.rowCount(); ++i)
+            result.append(downloads.data(downloads.index(i), role).toString());
+        return result;
+    };
+    QCOMPARE(names(), (QStringList{"A.obf", "B.obf", "C.obf", "D.road.obf", "A.gpx", "B.gpx", "E.obf"}));
+    downloads.setLocalSort(MapDownloads::LargestFirst);
+    QCOMPARE(names(), (QStringList{"B.obf", "C.obf", "A.obf", "D.road.obf", "B.gpx", "A.gpx", "E.obf"}));
+    const int sizeRole = downloads.roleNames().key("localSizeLabel");
+    QCOMPARE(downloads.data(downloads.index(0), sizeRole).toString(), QLocale().formattedDataSize(6));
+    MapDownloads reopened(directory.filePath(QStringLiteral("maps")));
+    reopened.setSettings(settings);
+    QCOMPARE(reopened.localSort(), MapDownloads::LargestFirst);
+    reopened.setView(MapDownloads::LocalMaps);
+    QCOMPARE(reopened.data(reopened.index(0), role).toString(), QStringLiteral("B.obf"));
+    settings.setValue(QStringLiteral("downloads/localSort"), QStringLiteral("invalid"));
+    MapDownloads invalid(directory.filePath(QStringLiteral("maps")));
+    invalid.setSettings(settings);
+    QCOMPARE(invalid.localSort(), MapDownloads::Name);
+    settings.setValue(QStringLiteral("downloads/localSort"), 999);
+    invalid.setSettings(settings);
+    QCOMPARE(invalid.localSort(), MapDownloads::Name);
 }
 
 void MapDownloadsTest::groupsInstalledResources()

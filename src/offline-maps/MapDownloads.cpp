@@ -258,6 +258,8 @@ QVariant MapDownloads::data(const QModelIndex &index, int role) const
     }
     case Size:
         return entry.downloadSize > 0 ? QLocale().formattedDataSize(entry.downloadSize) : QString();
+    case LocalSize:
+        return row.localSize >= 0 ? QLocale().formattedDataSize(row.localSize) : QString();
     case UpdateAvailable: return !row.backedUp && m_updates.contains(entry.fileName);
     case FileName: return entry.fileName;
     case BackedUp: return row.backedUp;
@@ -303,7 +305,7 @@ QHash<int, QByteArray> MapDownloads::roleNames() const
     return {{Title, "mapTitle"}, {ArchiveName, "archiveName"}, {LocalUrl, "localUrl"},
             {Size, "sizeLabel"}, {UpdateAvailable, "updateAvailable"}, {FileName, "fileName"},
             {BackedUp, "backedUp"}, {TypeLabel, "typeLabel"}, {LiveAvailable, "liveAvailable"},
-            {IsRegion, "isRegion"}, {RegionId, "regionId"}, {SubName, "subName"},
+            {IsRegion, "isRegion"}, {RegionId, "regionId"}, {SubName, "subName"}, {LocalSize, "localSizeLabel"},
             {LocalGroup, "localGroup"}, {SourceName, "sourceName"}};
 }
 
@@ -723,6 +725,17 @@ void MapDownloads::setView(View view)
     m_view = view;
     updateRows();
     emit viewChanged();
+}
+
+void MapDownloads::setLocalSort(LocalSort sort)
+{
+    if ((sort != Name && sort != LargestFirst) || m_localSort == sort)
+        return;
+    m_localSort = sort;
+    if (m_settings)
+        m_settings->setValue(QStringLiteral("downloads/localSort"), int(sort));
+    updateRows();
+    emit localSortChanged();
 }
 
 void MapDownloads::setCatalogType(int type)
@@ -1171,11 +1184,21 @@ void MapDownloads::updateRows()
             }
             return 5;
         };
+        for (auto &row : m_rows) {
+            const auto path = row.backedUp ? QDir(m_directory).filePath(backupFolder + u'/' + row.entry.fileName)
+                                           : localPath(row.entry);
+            const QFileInfo file(path);
+            row.localSize = file.isFile() ? file.size() : -1;
+        }
         std::stable_sort(m_rows.begin(), m_rows.end(), [&](const Row &a, const Row &b) {
             if (a.backedUp != b.backedUp)
                 return !a.backedUp;
             const auto left = groupOrder(a.entry.type), right = groupOrder(b.entry.type);
-            return left != right ? left < right : a.entry.title.compare(b.entry.title, Qt::CaseInsensitive) < 0;
+            if (left != right)
+                return left < right;
+            if (m_localSort == LargestFirst && a.localSize != b.localSize)
+                return a.localSize > b.localSize;
+            return a.entry.title.compare(b.entry.title, Qt::CaseInsensitive) < 0;
         });
     }
     endResetModel();
@@ -1463,6 +1486,11 @@ void MapDownloads::refresh()
 void MapDownloads::setSettings(QSettings &settings)
 {
     m_settings = &settings;
+    bool validSort = false;
+    const auto savedSort = settings.value(QStringLiteral("downloads/localSort"), int(Name)).toInt(&validSort);
+    const auto localSort = validSort && savedSort == int(LargestFirst) ? LargestFirst : Name;
+    const bool localSortChangedOnLoad = m_localSort != localSort;
+    m_localSort = localSort;
     emit automaticLiveUpdatesChanged();
     for (const auto &entry : m_entries)
         if (entry.type != MapCatalog::Type::Gpx && !entry.sourceName.isEmpty()
@@ -1470,6 +1498,8 @@ void MapDownloads::setSettings(QSettings &settings)
                 || QFileInfo::exists(QDir(m_directory).filePath(backupFolder + u'/' + entry.fileName))))
             rememberInstalledSource(entry);
     updateRows();
+    if (localSortChangedOnLoad)
+        emit localSortChanged();
     m_liveTimer.start(0);
 }
 

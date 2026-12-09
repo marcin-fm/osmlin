@@ -191,6 +191,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Restore the previous catalog region after restart.
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
     - [x] Install and manage downloadable terrain, raster, font, and star resources.
+    - [x] Show installed resource sizes and retain largest-first ordering within Local resource groups.
     - [x] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
     - [x] Back up and restore downloaded GPX tracks together with their linked markers, including collision and interrupted-operation recovery.
     - [x] Install and manage regional forecast packages, including safe replacement of an open forecast.

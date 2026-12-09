@@ -1995,6 +1995,65 @@ void MapViewTest::activatesNewDownloadOnPhone_data()
     QTest::newRow("low-space-download") << true << false << true;
 }
 
+void MapViewTest::sortsLocalResourcesWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("backup")));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("A.obf")), "a"));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("B.obf")), "123456"));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("C.road.obf")), "123456789"));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("backup/D.obf")), "1234567890"));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.path());
+    downloads.setSettings(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 480}, {QStringLiteral("height"), 853}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *local = sceneItem(window->contentItem(), "localMapsTab");
+    QTRY_VERIFY(local && local->isVisible());
+    tap(local);
+    QTRY_COMPARE(downloads.view(), MapDownloads::LocalMaps);
+    auto *sort = sceneItem(window->contentItem(), "offlineLocalSort");
+    QTRY_VERIFY(sort && sort->isVisible());
+    revealControl(sort);
+    tap(sort);
+    auto *largest = sceneItem(window->contentItem(), "offlineLocalSort1");
+    QTRY_VERIFY(largest && largest->isVisible());
+    tap(largest);
+    QTRY_COMPARE(downloads.localSort(), MapDownloads::LargestFirst);
+    const int fileRole = downloads.roleNames().key("fileName");
+    const int groupRole = downloads.roleNames().key("localGroup");
+    QStringList names;
+    QStringList groups;
+    for (int i = 0; i < downloads.rowCount(); ++i) {
+        names.append(downloads.data(downloads.index(i), fileRole).toString());
+        groups.append(downloads.data(downloads.index(i), groupRole).toString());
+    }
+    QCOMPARE(names, (QStringList{"B.obf", "A.obf", "C.road.obf", "D.obf"}));
+    QCOMPARE(groups.at(0), groups.at(1));
+    QVERIFY(groups.at(1) != groups.at(2));
+    QVERIFY(groups.at(2) != groups.at(3));
+    auto *sizeLabel = sceneItem(window->contentItem(), "offlineLocalSize");
+    QTRY_VERIFY(sizeLabel && sizeLabel->isVisible());
+    QVERIFY(!sizeLabel->property("text").toString().isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-offline-local-size-sort.png"));
+}
+
 void MapViewTest::activatesNewDownloadOnPhone()
 {
     using namespace MapDownloadFixtures;

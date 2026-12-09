@@ -27,6 +27,7 @@ class MapDownloads : public QAbstractListModel
     Q_PROPERTY(qreal progress READ progress NOTIFY stateChanged FINAL)
     Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged FINAL)
     Q_PROPERTY(View view READ view WRITE setView NOTIFY viewChanged FINAL)
+    Q_PROPERTY(LocalSort localSort READ localSort WRITE setLocalSort NOTIFY localSortChanged FINAL)
     Q_PROPERTY(int catalogType READ catalogType WRITE setCatalogType NOTIFY catalogTypeChanged FINAL)
     Q_PROPERTY(QStringList catalogTypes READ catalogTypes CONSTANT FINAL)
     Q_PROPERTY(int updateCount READ updateCount NOTIFY updateCountChanged FINAL)
@@ -44,6 +45,8 @@ class MapDownloads : public QAbstractListModel
 public:
     enum View { AllMaps, LocalMaps, Updates };
     Q_ENUM(View)
+    enum LocalSort { Name, LargestFirst };
+    Q_ENUM(LocalSort)
     enum LocalOperation { Backup, Restore, Delete };
     Q_ENUM(LocalOperation)
 
@@ -86,6 +89,8 @@ public:
     bool canCancel() const;
     View view() const;
     void setView(View view);
+    LocalSort localSort() const { return m_localSort; }
+    void setLocalSort(LocalSort sort);
     int catalogType() const;
     void setCatalogType(int type);
     QStringList catalogTypes() const;
@@ -152,6 +157,7 @@ signals:
     void filterChanged();
     void stateChanged();
     void viewChanged();
+    void localSortChanged();
     void catalogTypeChanged();
     void updateCountChanged();
     void automaticLiveUpdatesChanged();
@@ -184,11 +190,12 @@ private:
     QByteArray m_regionDownloadData;
     void loadRegionBoundaries();
     enum Role { Title = Qt::UserRole + 1, ArchiveName, LocalUrl, Size, UpdateAvailable, FileName, BackedUp, TypeLabel,
-                 LiveAvailable, IsRegion, RegionId, SubName, LocalGroup, SourceName };
+                 LiveAvailable, IsRegion, RegionId, SubName, LocalGroup, SourceName, LocalSize };
     struct Row {
         MapCatalog::Entry entry;
         bool backedUp = false;
         QString regionId;
+        qint64 localSize = -1;
     };
 
     void updateRows();
@@ -275,5 +282,6 @@ private:
     bool m_recoverableActive = false;
     QString m_activeRecoveryId;
     View m_view = AllMaps;
+    LocalSort m_localSort = Name;
     MapCatalog::Type m_catalogType = MapCatalog::Type::Standard;
 };
