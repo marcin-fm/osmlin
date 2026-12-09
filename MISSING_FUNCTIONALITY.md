@@ -203,6 +203,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Toggle transport line types exposed by the active map style and retain the selections per profile.
     - [x] Save native route symbol class selections and retain raster layer composition across restarts.
     - [ ] Offer to switch to the Winter and ski map style from Ski routes settings, with a Later option that keeps the current style.
+    - [ ] Open the corresponding route details when a user taps a rendered ski slope or ski route.
     - [ ] Toggle the coordinates grid directly in Configure map while keeping its settings accessible separately.
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
