@@ -49,6 +49,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Use the first intermediate as the origin if there is neither an explicit start nor a location fix.
     - [x] Defer recalculation until a start is available; keep the final destination fixed.
   - [ ] Offer a separate action to swap the start and destination without reversing the order of intermediate stops.
+  - [ ] Clear all intermediate stops in one action while keeping the start and destination.
   - [x] Complete Android route-provider choices and alternatives beyond the existing offline routing implementation — [Android online routing](../OsmAnd/OsmAnd/src/net/osmand/plus/onlinerouting/), [RouteProvider](src/routing/RouteProvider.cpp).
     - [x] Configure and persist OSRM, GraphHopper, OpenRouteService, and GPX routing providers; select OSRM alternatives and fall back to offline routing.
     - [x] Verify online GPX road approximation against an offline map.
