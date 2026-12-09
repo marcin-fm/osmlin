@@ -2677,7 +2677,7 @@ void MapViewTest::stagesTrackVisibilityWithTouch()
     tap("stageAllTrackVisibility");
     QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
     tap("cancelTrackVisibility");
-    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
 
     tap("tracksOnMap");
@@ -2717,7 +2717,7 @@ void MapViewTest::stagesTrackVisibilityWithTouch()
     QVERIFY(QDir().rmdir(selection));
     QVERIFY(QFile::rename(parkedSelection, selection));
     tap("applyTrackVisibility");
-    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     QCOMPARE(tracks.shownFiles(), QStringList{"Hikes/River.gpx"});
 
     QVERIFY(tracks.setShownFiles({"Coast.gpx"}));
@@ -2731,6 +2731,46 @@ void MapViewTest::stagesTrackVisibilityWithTouch()
                 && item("stageTrackVisibility-Hikes/River.gpx")->property("checked").toBool());
     QCOMPARE(tracks.shownFiles(), QStringList{"Coast.gpx"});
     tap("applyTrackVisibility");
-    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
     QCOMPARE(tracks.shownFiles().size(), 2);
+
+    // Populate the scrollable list after checking the two-track interaction.
+    for (int i = 0; i < 20; ++i) {
+        const auto extra = directory.filePath(QStringLiteral("Track%1.gpx").arg(i, 2, 10, QLatin1Char('0')));
+        QVERIFY(writeFile(extra, waypointGroupGpx));
+        QVERIFY(tracks.importGpx(QUrl::fromLocalFile(extra), "Hikes"));
+    }
+    const QStringList shownBeforeScroll{"Coast.gpx", "Hikes/River.gpx"};
+    QVERIFY(tracks.setShownFiles(shownBeforeScroll));
+    const auto shownBeforeCancel = tracks.shownFiles();
+
+    tap("manageTrackFolders");
+    QTRY_VERIFY(item("showTrackFolderOnMap") && item("showTrackFolderOnMap")->isVisible());
+    tap("showTrackFolderOnMap");
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("visibilityTrackList"));
+    auto *visibilityList = item("visibilityTrackList");
+    QTRY_COMPARE(visibilityList->property("count").toInt(), 21);
+    QTRY_VERIFY(visibilityList->property("contentHeight").toReal() > visibilityList->height());
+    saveScreenshot(window, QStringLiteral("track-visibility-initial.png"));
+
+    const QPoint start = visibilityList->mapToScene(
+        QPointF(visibilityList->width() / 2, visibilityList->height() * 0.8)).toPoint();
+    const QPoint end = visibilityList->mapToScene(
+        QPointF(visibilityList->width() / 2, visibilityList->height() * 0.2)).toPoint();
+    const auto atEnd = [visibilityList] { return visibilityList->property("atYEnd").toBool(); };
+    for (int swipe = 0; swipe < 12 && !atEnd(); ++swipe) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(30);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(!visibilityList->property("moving").toBool());
+    }
+    QVERIFY(atEnd());
+    saveScreenshot(window, QStringLiteral("track-visibility-scrolled.png"));
+    tap("cancelTrackVisibility");
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(tracks.shownFiles(), shownBeforeCancel);
 }
