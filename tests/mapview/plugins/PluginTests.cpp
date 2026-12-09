@@ -638,6 +638,34 @@ void MapViewTest::activatesAndroidPluginProfiles()
         QVERIFY(other && !other->first().conditions.openNow && !other->first().conditions.openAlways);
         QCOMPARE(other->first().name, QStringLiteral("avoinna_nyt avoinna_24/7"));
     }
+    {
+        const QLocale previousLocale;
+        const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+        const auto parse = [](const QString &words) {
+            return MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+                QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("dutch")},
+                                       {QStringLiteral("name"), QStringLiteral("Dutch")},
+                                       {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                       {QStringLiteral("filterByName"), words}}});
+        };
+        QLocale::setDefault(QLocale(QStringLiteral("nl_NL")));
+        const auto now = parse(QStringLiteral("coffee NU_GEOPEND morgen_geopend"));
+        QVERIFY(now && now->size() == 1);
+        QCOMPARE(now->first().name, QStringLiteral("coffee morgen_geopend"));
+        QVERIFY(now->first().conditions.openNow);
+        QVERIFY(!now->first().conditions.openAlways);
+        const auto always = parse(QStringLiteral("24/7_GEOPEND"));
+        QVERIFY(always && always->size() == 1);
+        QVERIFY(always->first().name.isEmpty());
+        QVERIFY(!always->first().conditions.openNow);
+        QVERIFY(always->first().conditions.openAlways);
+        QLocale::setDefault(QLocale::c());
+        const auto other = parse(QStringLiteral("nu_geopend 24/7_geopend"));
+        QVERIFY(other && other->size() == 1);
+        QCOMPARE(other->first().name, QStringLiteral("nu_geopend 24/7_geopend"));
+        QVERIFY(!other->first().conditions.openNow);
+        QVERIFY(!other->first().conditions.openAlways);
+    }
     const auto attributes = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
         QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("access")},
                                {QStringLiteral("name"), QStringLiteral("Accessible")},

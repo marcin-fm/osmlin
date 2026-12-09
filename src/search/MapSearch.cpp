@@ -1559,6 +1559,7 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
         {QLocale::Czech, "otevřeno_nyní", "otevřeno_non-stop"},
         {QLocale::Swedish, "öppna", "öppet_24/7"},
         {QLocale::Finnish, "avoinna_nyt", "avoinna_24/7"},
+        {QLocale::Dutch, "nu_geopend", "24/7_geopend"},
     };
     auto openToken = QCoreApplication::translate("PluginPoiTokens", "Open now").toLower().replace(u' ', u'_');
     auto alwaysToken = QCoreApplication::translate("PluginPoiTokens", "Open 24/7").toLower().replace(u' ', u'_');
