@@ -21,6 +21,17 @@ Kirigami.ScrollablePage {
     property string metric: analysis.elevation?.length ? "elevation" : "speed"
     property bool combined: false
     property string axis: "distance"
+    readonly property bool compactLayout: width < Kirigami.Units.gridUnit * 36
+    readonly property var chartMetrics: [
+        { key: "elevation", label: qsTr("Altitude"), icon: "office-chart-area" },
+        { key: "slope", label: qsTr("Slope"), icon: "office-chart-line" },
+        { key: "speed", label: qsTr("Speed"), icon: "speedometer" }
+    ].filter(option => (analysis[option.key]?.length ?? 0) > 0)
+    readonly property var chartAxes: [
+        { key: "distance", label: qsTr("Distance"), icon: "add-placemark", available: true },
+        { key: "elapsed", label: qsTr("Time"), icon: "chronometer", available: (analysis.elapsed ?? 0) > 0 },
+        { key: "timestamp", label: qsTr("Time of day"), icon: "clock", available: (analysis.startTimestamp ?? 0) > 0 }
+    ].filter(option => option.available)
     property var selected: null
     property bool selectedSlope: false
     onAnalysisChanged: {
@@ -161,9 +172,9 @@ Kirigami.ScrollablePage {
         return null
     }
 
-    function selectMetric(next: string) {
+    function selectMetric(next: string, showSlope: bool) {
         const previous = selected
-        combined = false
+        combined = showSlope
         metric = next
         if (previous && previous[axis] !== undefined)
             plot.selectValue(previous[axis])
@@ -180,10 +191,229 @@ Kirigami.ScrollablePage {
             selected = null
     }
 
+    component AxisSelector: QQC.ItemDelegate {
+        id: selector
+        Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        implicitHeight: Kirigami.Units.gridUnit * 3
+        leftPadding: Kirigami.Units.largeSpacing
+        rightPadding: leftPadding
+        contentItem: RowLayout {
+            Kirigami.Icon {
+                source: selector.icon.name
+                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                Layout.preferredHeight: Layout.preferredWidth
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: selector.text
+                elide: Text.ElideRight
+            }
+            Kirigami.Icon {
+                visible: selector.enabled
+                source: "go-down"
+                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                Layout.preferredHeight: Layout.preferredWidth
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: axisSheet
+        objectName: "trackChartAxisSheet"
+        parent: QQC.Overlay.overlay
+        width: parent.width
+        height: Math.min(implicitHeight, parent.height - Kirigami.Units.gridUnit)
+        y: parent.height - height
+        margins: 0
+        padding: 0
+        modal: true
+        focus: true
+
+        property string draftAxis
+        property var draftMetrics: []
+
+        function openFor(tab: int) {
+            draftAxis = page.axis
+            draftMetrics = page.combined ? ["elevation", "slope"] : [page.metric]
+            tabs.currentIndex = tab
+            open()
+        }
+
+        function toggleMetric(key: string) {
+            draftMetrics = draftMetrics.includes(key)
+                ? draftMetrics.filter(metric => metric !== key)
+                : draftMetrics.concat(key)
+        }
+
+        header: ColumnLayout {
+            spacing: 0
+            Kirigami.Heading {
+                Layout.fillWidth: true
+                level: 2
+                padding: Kirigami.Units.largeSpacing * 2
+                text: qsTr("Graph axis")
+            }
+            QQC.TabBar {
+                id: tabs
+                Layout.fillWidth: true
+                QQC.TabButton {
+                    objectName: "trackChartYAxisTab"
+                    text: qsTr("Y axis")
+                }
+                QQC.TabButton {
+                    objectName: "trackChartXAxisTab"
+                    text: qsTr("X axis")
+                    enabled: page.chartAxes.length > 1
+                }
+            }
+        }
+
+        contentItem: Flickable {
+            id: options
+            implicitHeight: rows.implicitHeight
+            contentWidth: width
+            contentHeight: rows.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            interactive: contentHeight > height
+            clip: true
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+            Connections {
+                target: tabs
+                function onCurrentIndexChanged() { options.contentY = 0 }
+            }
+
+            ColumnLayout {
+                id: rows
+                width: options.width
+                spacing: 0
+
+                QQC.Label {
+                    visible: tabs.currentIndex === 0
+                    Layout.fillWidth: true
+                    padding: Kirigami.Units.largeSpacing * 2
+                    wrapMode: Text.Wrap
+                    text: qsTr("Select one or two data types to show on the chart.")
+                }
+
+                Repeater {
+                    model: tabs.currentIndex === 0 ? page.chartMetrics : []
+                    QQC.CheckDelegate {
+                        id: metricRow
+                        required property var modelData
+                        objectName: "trackChartMetric-" + modelData.key
+                        Layout.fillWidth: true
+                        implicitHeight: Kirigami.Units.gridUnit * 3
+                        leftPadding: Kirigami.Units.largeSpacing * 2
+                        rightPadding: leftPadding
+                        spacing: Kirigami.Units.gridUnit
+                        text: modelData.label
+                        icon.name: modelData.icon
+                        icon.color: checked ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                        checked: axisSheet.draftMetrics.includes(modelData.key)
+                        enabled: checked || axisSheet.draftMetrics.length === 0
+                                 || (axisSheet.draftMetrics.length === 1 && modelData.key !== "speed"
+                                     && axisSheet.draftMetrics[0] !== "speed")
+                        Rectangle {
+                            parent: metricRow.indicator
+                            anchors.fill: parent
+                            radius: 3
+                            color: "transparent"
+                            border.color: metricRow.palette.buttonText
+                            visible: metricRow.enabled && !metricRow.checked
+                            Accessible.ignored: true
+                        }
+                        onToggled: axisSheet.toggleMetric(modelData.key)
+                    }
+                }
+
+                Repeater {
+                    model: tabs.currentIndex === 1 ? page.chartAxes : []
+                    QQC.RadioDelegate {
+                        id: axisRow
+                        required property var modelData
+                        objectName: "trackChartAxis-" + modelData.key
+                        Layout.fillWidth: true
+                        implicitHeight: Kirigami.Units.gridUnit * 3
+                        leftPadding: Kirigami.Units.largeSpacing * 2
+                        rightPadding: leftPadding
+                        spacing: Kirigami.Units.gridUnit
+                        text: modelData.label
+                        icon.name: modelData.icon
+                        icon.color: checked ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                        checked: axisSheet.draftAxis === modelData.key
+                        Rectangle {
+                            parent: axisRow.indicator
+                            anchors.fill: parent
+                            radius: width / 2
+                            color: "transparent"
+                            border.color: axisRow.palette.buttonText
+                            visible: axisRow.enabled && !axisRow.checked
+                            Accessible.ignored: true
+                        }
+                        onClicked: axisSheet.draftAxis = modelData.key
+                    }
+                }
+            }
+        }
+
+        footer: QQC.DialogButtonBox {
+            padding: Kirigami.Units.largeSpacing * 2
+            QQC.Button {
+                objectName: "cancelTrackChartAxes"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+            QQC.Button {
+                objectName: "applyTrackChartAxes"
+                text: qsTr("Apply")
+                enabled: axisSheet.draftMetrics.length > 0
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+            }
+        }
+
+        onOpened: options.contentY = 0
+        onAccepted: {
+            const combined = draftMetrics.length === 2
+            const metric = combined ? "elevation" : draftMetrics[0]
+            if (page.metric !== metric || page.combined !== combined)
+                page.selectMetric(metric, combined)
+            if (page.axis !== draftAxis)
+                page.selectAxis(draftAxis)
+        }
+    }
+
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
 
         RowLayout {
+            visible: page.compactLayout
+            Layout.fillWidth: true
+            spacing: 0
+
+            AxisSelector {
+                objectName: "chooseTrackChartMetrics"
+                readonly property var option: page.chartMetrics.find(metric => metric.key === page.metric)
+                text: page.combined ? qsTr("Altitude/Slope") : option?.label ?? qsTr("Y axis")
+                icon.name: option?.icon ?? "office-chart-line"
+                enabled: page.chartMetrics.length > 0
+                onClicked: axisSheet.openFor(0)
+            }
+            Kirigami.Separator { Layout.fillHeight: true }
+            AxisSelector {
+                objectName: "chooseTrackChartAxis"
+                readonly property var option: page.chartAxes.find(axis => axis.key === page.axis)
+                text: option?.label ?? qsTr("Distance")
+                icon.name: option?.icon ?? "add-placemark"
+                enabled: page.chartAxes.length > 1
+                onClicked: axisSheet.openFor(1)
+            }
+        }
+
+        RowLayout {
+            visible: !page.compactLayout
             Layout.fillWidth: true
             QQC.ButtonGroup { id: metrics }
             QQC.Button {
@@ -194,7 +424,7 @@ Kirigami.ScrollablePage {
                 checkable: true
                 checked: page.metric === "elevation"
                 QQC.ButtonGroup.group: metrics
-                onClicked: page.selectMetric("elevation")
+                onClicked: page.selectMetric("elevation", false)
             }
             QQC.Button {
                 objectName: "trackChartSlope"
@@ -204,7 +434,7 @@ Kirigami.ScrollablePage {
                 checkable: true
                 checked: page.metric === "slope"
                 QQC.ButtonGroup.group: metrics
-                onClicked: page.selectMetric("slope")
+                onClicked: page.selectMetric("slope", false)
             }
             QQC.Button {
                 objectName: "trackChartSpeed"
@@ -214,26 +444,24 @@ Kirigami.ScrollablePage {
                 checkable: true
                 checked: page.metric === "speed"
                 QQC.ButtonGroup.group: metrics
-                onClicked: page.selectMetric("speed")
+                onClicked: page.selectMetric("speed", false)
             }
         }
 
         QQC.Button {
             objectName: "trackChartCombined"
             Layout.fillWidth: true
-            visible: (page.analysis.elevation?.length ?? 0) > 0 && (page.analysis.slope?.length ?? 0) > 0
+            visible: !page.compactLayout && (page.analysis.elevation?.length ?? 0) > 0
+                     && (page.analysis.slope?.length ?? 0) > 0
             text: qsTr("Elevation and slope")
             checkable: true
             checked: page.combined
-            onClicked: {
-                page.selectMetric("elevation")
-                page.combined = true
-            }
+            onClicked: page.selectMetric("elevation", true)
         }
 
         RowLayout {
             Layout.fillWidth: true
-            visible: (page.analysis.elapsed ?? 0) > 0 || (page.analysis.startTimestamp ?? 0) > 0
+            visible: !page.compactLayout && page.chartAxes.length > 1
             QQC.ButtonGroup { id: axes }
             QQC.Button {
                 objectName: "trackChartDistance"
