@@ -152,6 +152,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [ ] Open the associated travel article route or GPX track from a travel route point's place details.
+    - [ ] Show nearby Popular Places in POI and favorite details when Wikipedia data is available, and let users open a listed place.
     - [ ] Share OsmAnd web links that identify the POI by type and name, OSM ID, or Wikidata ID where available.
     - [x] Display and copy a supplied POI description as plain text.
     - [x] Fall back to an English POI description when the unqualified description is absent.
@@ -201,6 +202,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Hide transport layers without discarding the selected stops and transport settings.
     - [x] Toggle transport line types exposed by the active map style and retain the selections per profile.
     - [x] Save native route symbol class selections and retain raster layer composition across restarts.
+    - [ ] Offer to switch to the Winter and ski map style from Ski routes settings, with a Later option that keeps the current style.
     - [ ] Toggle the coordinates grid directly in Configure map while keeping its settings accessible separately.
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
