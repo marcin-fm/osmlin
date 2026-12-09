@@ -275,6 +275,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show moving time for the last uphill or downhill of the current recording.
     - [x] Show average and maximum speed for the last uphill or downhill of the current recording.
     - [ ] Let the trip-recording distance widget switch from total distance to distance covered on the last uphill or downhill.
+    - [ ] Let the trip-recording ascent and descent widgets switch between total elevation change and the gain or loss on the last uphill or downhill, respectively.
   - [ ] Complete configurable quick-action buttons.
     - [ ] Create, rename and remove separate map buttons with their own action lists and per-profile visibility.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
