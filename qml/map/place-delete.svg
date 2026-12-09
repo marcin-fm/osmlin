@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- OsmAnd: res/drawable/ic_action_delete_dark.xml -->
+  <path fill="white" fill-rule="evenodd" d="M9,3L8,4H5V6H19V4H16L14.5,3H9ZM18,7H6V19C6,20.1046 6.8954,21 8,21H16C17.1046,21 18,20.1046 18,19V7Z"/>
+</svg>

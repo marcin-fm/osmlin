@@ -1096,8 +1096,10 @@ void MapViewTest::managesAvoidedRoadWithTouch()
     };
     const auto point = sceneCenter(map);
     QTest::touchEvent(window, touch).press(0, point, window);
-    QTRY_VERIFY(item("avoidRoadAtPlace") && item("avoidRoadAtPlace")->isVisible());
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTest::touchEvent(window, touch).release(0, point, window);
+    openPlaceActions(window, touch);
+    QVERIFY(item("avoidRoadAtPlace") && item("avoidRoadAtPlace")->isVisible());
     QVERIFY(!window->grabWindow().isNull());
     tap(item("avoidRoadAtPlace"));
     QTRY_COMPARE(planner->avoidedRoads().size(), 1);

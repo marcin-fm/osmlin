@@ -5070,6 +5070,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             anchors.margins: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.largeSpacing
             visible: page.compactMapChrome && root.pageStack.layers.depth === 1
+                     && !placePanel.detailsExpanded
             z: 40
             MapHudButton {
                 objectName: "compactConfigureMap"
@@ -5717,7 +5718,8 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     z: page.compactMapChrome ? 40 : 0
                     width: page.compactMapChrome ? 48 : implicitWidth
                     height: page.compactMapChrome ? 48 : implicitHeight
-                    visible: !page.compactMapChrome || root.pageStack.layers.depth === 1
+                    visible: !page.compactMapChrome
+                             || (root.pageStack.layers.depth === 1 && !placePanel.detailsExpanded)
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
                     Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
                     focusPolicy: Qt.StrongFocus
@@ -6192,10 +6194,12 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         PlacePanel {
             id: placePanel
 
+            compactLayout: page.compactMapChrome
             mapZoom: Math.round(map.zoom)
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)
+            width: compactLayout ? parent.width : Math.min(parent.width, Kirigami.Units.gridUnit * 26)
+            z: detailsExpanded ? 50 : 0
             favoritesAvailable: root.favorites !== null
             markersAvailable: root.markers !== null
             parkingAvailable: root.parkingActive

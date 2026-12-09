@@ -1851,8 +1851,9 @@ void MapViewTest::addsRecordingWaypointWithTouch()
     window->grabWindow();
     const QPoint center(window->width() / 2, window->height() / 2);
     QTest::touchEvent(window, touch).press(0, center, window);
-    QTRY_VERIFY(item("saveWaypointAtPlace") && item("saveWaypointAtPlace")->isVisible());
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTest::touchEvent(window, touch).release(0, center, window);
+    openPlaceActions(window, touch);
     window->grabWindow();
     tap("saveWaypointAtPlace");
     QTRY_VERIFY(item("saveWaypointToCurrentRecording") && item("saveWaypointToCurrentRecording")->isVisible());

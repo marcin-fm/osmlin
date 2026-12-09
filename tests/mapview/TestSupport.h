@@ -8,6 +8,7 @@
 #include <QTimeZone>
 #include <QUrl>
 
+class QPointingDevice;
 class QQuickWindow;
 
 namespace MapViewTestSupport {
@@ -48,6 +49,8 @@ QUrl testMap();
 QQuickItem *sceneItem(QQuickItem *item, const QString &name);
 QPoint sceneCenter(const QQuickItem *item);
 void revealControl(QQuickItem *item);
+void openPlaceActions(QQuickWindow *window, QPointingDevice *touch);
+void tapPlaceAction(QQuickWindow *window, QPointingDevice *touch, const char *name);
 void waitForLayers(QQuickWindow *window);
 void continueToRouteOptions(QQuickWindow *window, QPointingDevice *touch,
                             const QString &sheetAction = QStringLiteral("routeSheetNavigationSettings"));

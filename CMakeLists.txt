@@ -282,6 +282,10 @@ set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-d
     qml/map/mode-day.svg qml/map/mode-day_filled.svg qml/map/mode-night.svg qml/map/mode-night_filled.svg
     qml/map/mode-sunset.svg qml/map/mode-sunset_filled.svg qml/map/mode-light_sensor.svg qml/map/mode-light_sensor_filled.svg
     qml/map/mode-mode_app_theme.svg qml/map/mode-mode_app_theme_filled.svg
+    qml/map/place-from.svg qml/map/place-waypoint.svg qml/map/place-measure.svg qml/map/place-avoid.svg
+    qml/map/place-stop.svg qml/map/place-parking.svg qml/map/place-audio.svg qml/map/place-photo.svg
+    qml/map/place-video.svg qml/map/place-note.svg qml/map/place-edit.svg qml/map/place-delete.svg
+    qml/map/place-menu.svg qml/map/place-favorite.svg qml/map/place-marker.svg qml/map/place-share.svg
     qml/map/back-light.svg qml/map/back-dark.svg
     qml/map/drawer-search-light.svg qml/map/drawer-search-dark.svg
     qml/map/drawer-places-light.svg qml/map/drawer-places-dark.svg

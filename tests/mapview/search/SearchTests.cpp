@@ -1040,7 +1040,7 @@ void MapViewTest::searchesFavoritesWithTouch()
     QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("River walk"));
     QVERIFY(item("placePanel")->property("saved").toBool());
     QCOMPARE(item("placePanel")->property("placeAddress").toString(), QStringLiteral("12 River Road"));
-    QVERIFY(item("favoritePlace") && !item("favoritePlace")->isVisible());
+    QVERIFY(item("favoritePlace") && !item("favoritePlace")->isEnabled());
     waitForLayers(window);
     revealControl(item("sharePlace"));
     QVERIFY(!window->grabWindow().isNull());

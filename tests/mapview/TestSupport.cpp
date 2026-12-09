@@ -119,6 +119,33 @@ void revealControl(QQuickItem *item)
     }
 }
 
+void openPlaceActions(QQuickWindow *window, QPointingDevice *touch)
+{
+    const auto *button = sceneItem(window->contentItem(), QStringLiteral("openPlaceActions"));
+    QVERIFY(button);
+    if (!button->isVisible())
+        return;
+    const auto center = sceneCenter(button);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTest::touchEvent(window, touch).release(0, center, window);
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
+    QVERIFY(sheet);
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QVERIFY(!window->grabWindow().isNull());
+}
+
+void tapPlaceAction(QQuickWindow *window, QPointingDevice *touch, const char *name)
+{
+    openPlaceActions(window, touch);
+    auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
+    QVERIFY2(item && item->isVisible() && item->isEnabled(), name);
+    revealControl(item);
+    const auto center = sceneCenter(item);
+    QVERIFY2(window->contentItem()->contains(center), name);
+    QTest::touchEvent(window, touch).press(0, center, window);
+    QTest::touchEvent(window, touch).release(0, center, window);
+}
+
 void waitForLayers(QQuickWindow *window)
 {
     auto *stack = window->property("pageStack").value<QObject *>();

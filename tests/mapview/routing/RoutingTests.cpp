@@ -869,10 +869,9 @@ void MapViewTest::plansRouteWithTouch()
         map->showPlace(original.at(index));
         const auto center = sceneCenter(map);
         QTest::touchEvent(window, touch).press(0, center, window);
-        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("addRouteStop")));
-        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("addRouteStop"))->isVisible());
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
         QTest::touchEvent(window, touch).release(0, center, window);
-        tap(sceneCenter(sceneItem(window->contentItem(), QStringLiteral("addRouteStop"))));
+        tapPlaceAction(window, touch, "addRouteStop");
         QQuickItem *insertLast = nullptr;
         QTRY_VERIFY((insertLast = sceneItem(window->contentItem(), QStringLiteral("insertLastStop")))
                     && insertLast->isVisible());

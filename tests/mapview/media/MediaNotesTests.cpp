@@ -600,6 +600,7 @@ static void exerciseAudioNoteWithTouch(const QAudioDevice &device)
     const auto selectedLocation = item("placePanel")->property("location").toPointF();
     const auto dialog = window->findChild<QObject *>(QStringLiteral("mediaCaptureDialog"));
     QVERIFY(dialog);
+    openPlaceActions(window, touch);
     QVERIFY(!item("recordAudioNoteAtPlace") || !item("recordAudioNoteAtPlace")->isVisible());
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
     QTRY_VERIFY(item("recordAudioNoteAtPlace") && item("recordAudioNoteAtPlace")->isVisible());
@@ -696,6 +697,7 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     BundledPlugins plugins(settings);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
     const auto libraryPath = directory.filePath(QStringLiteral("avnotes"));
     MediaNotes notes(libraryPath, settings, profiles);
     MediaCapture capture(notes, [] { return std::unique_ptr<QCamera>(); });
@@ -711,6 +713,7 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
                                  {QStringLiteral("mediaNotes"), QVariant::fromValue(&notes)},
                                  {QStringLiteral("mediaCapture"), QVariant::fromValue(&capture)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
@@ -739,9 +742,27 @@ static void opensCameraCaptureWithoutCamera(bool video)
     QTRY_VERIFY(item("placeCoordinates") && item("placeCoordinates")->isVisible());
     QTest::touchEvent(window, touch).release(0, center, window);
     const char *contextAction = video ? "recordVideoNoteAtPlace" : "takePhotoNoteAtPlace";
+    openPlaceActions(window, touch);
     QVERIFY(!item(contextAction) || !item(contextAction)->isVisible());
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.audionotes"), true));
     QTRY_VERIFY(item(contextAction) && item(contextAction)->isVisible());
+    if (video) {
+        window->resize(390, 360);
+        auto *scroll = item("placeActionsScroll");
+        QVERIFY(scroll);
+        QTRY_VERIFY(scroll->property("contentHeight").toReal() > scroll->height());
+        const auto start = scroll->mapToScene({scroll->width() / 2, scroll->height() - 12}).toPoint();
+        const auto end = scroll->mapToScene({scroll->width() / 2, 12}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(20);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(scroll->property("atYEnd").toBool());
+        saveScreenshot(window, QStringLiteral("phone-place-actions-scrolled.png"));
+        window->resize(390, 720);
+    }
     window->grabWindow();
     tap(contextAction);
     auto *dialog = window->findChild<QObject *>(QStringLiteral("mediaCaptureDialog"));

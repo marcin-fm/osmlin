@@ -217,7 +217,7 @@ void MapViewTest::managesParkingWithTouch()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTest::touchEvent(window, touch).release(0, position, window);
-    tap("parkingPlace");
+    tapPlaceAction(window, touch, "parkingPlace");
     QTRY_VERIFY(item("limitedParking") && item("limitedParking")->isVisible());
     tap("limitedParking");
     QTRY_VERIFY(item("parkingMinutes") && item("parkingMinutes")->isVisible());
@@ -258,7 +258,7 @@ void MapViewTest::managesParkingWithTouch()
     saveScreenshot(window, QStringLiteral("phone-parking-position.png"));
     auto *action = window->findChild<QObject *>(QStringLiteral("parkingAction"));
     QVERIFY(action && action->property("visible").toBool());
-    tap("parkingPlace");
+    tapPlaceAction(window, touch, "parkingPlace");
     QTRY_VERIFY(item("saveParking") && item("saveParking")->isVisible());
     tap("saveParking");
     QTRY_VERIFY(favorites.parking().isEmpty());
@@ -680,6 +680,10 @@ void MapViewTest::addsFavoriteWithTouch()
     QVERIFY(panel);
     QTRY_VERIFY(panel->isVisible());
     QTest::touchEvent(window, touch).release(0, position, window);
+    auto *primaryActions = sceneItem(panel, QStringLiteral("placePrimaryActions"));
+    QVERIFY(primaryActions && primaryActions->isVisible());
+    for (const auto *name : {"favoritePlace", "markPlace", "sharePlace", "openPlaceActions"})
+        QVERIFY(sceneItem(primaryActions, QString::fromLatin1(name)));
     const auto selected = panel->property("location").toPointF();
     const auto tap = [&](const QString &name) {
         auto *item = sceneItem(window->contentItem(), name);
@@ -688,6 +692,18 @@ void MapViewTest::addsFavoriteWithTouch()
         QTest::touchEvent(window, touch).press(0, center, window);
         QTest::touchEvent(window, touch).release(0, center, window);
     };
+    tap(QStringLiteral("togglePlaceDetails"));
+    QTRY_VERIFY(panel->property("detailsExpanded").toBool());
+    QTRY_COMPARE(panel->height(), panel->parentItem()->height());
+    auto *compass = sceneItem(window->contentItem(), QStringLiteral("mapCompass"));
+    QVERIFY(compass);
+    QTRY_VERIFY(!compass->isVisible());
+    tap(QStringLiteral("closePlace"));
+    QTRY_VERIFY(!panel->property("detailsExpanded").toBool());
+    QTRY_VERIFY(panel->height() < panel->parentItem()->height());
+    QVERIFY(panel->isVisible());
+    QCOMPARE(panel->property("location").toPointF(), selected);
+    QTRY_VERIFY(compass->isVisible());
     tap(QStringLiteral("copyPlace"));
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("%1, %2")
         .arg(selected.y(), 0, 'f', 6).arg(selected.x(), 0, 'f', 6));
@@ -864,11 +880,13 @@ void MapViewTest::addsFavoriteWithTouch()
     auto *shareDialog = panel->findChild<QObject *>(QStringLiteral("sharePlaceDialog"));
     QVERIFY(shareDialog);
     QTRY_VERIFY(shareDialog->property("opened").toBool());
+    QTRY_VERIFY(!window->grabWindow().isNull());
     tap(QStringLiteral("copyPlaceName"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("Riverside walk"));
     tap(QStringLiteral("sharePlace"));
     QTRY_VERIFY(shareDialog->property("opened").toBool());
+    QTRY_VERIFY(!window->grabWindow().isNull());
     tap(QStringLiteral("copyPlaceAddress"));
     QTRY_VERIFY(!shareDialog->property("opened").toBool());
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("River Road"));

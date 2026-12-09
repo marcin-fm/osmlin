@@ -543,9 +543,10 @@ void MapViewTest::addsTrackWaypointWithTouch()
     window->grabWindow();
     const QPoint center(window->width() / 2, window->height() / 2);
     QTest::touchEvent(window, touch).press(0, center, window);
-    QTRY_VERIFY(item("saveWaypointAtPlace") && item("saveWaypointAtPlace")->isVisible());
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTest::touchEvent(window, touch).release(0, center, window);
     const auto location = item("placePanel")->property("location").toPointF();
+    openPlaceActions(window, touch);
     window->grabWindow();
     tap("saveWaypointAtPlace");
     QTRY_VERIFY(item("trackWaypointName") && item("trackWaypointName")->isVisible());
@@ -622,11 +623,13 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     QCOMPARE(selected.first().at(0).toString(), trackName);
     QCOMPARE(selected.first().at(1).toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Bridge"));
 
-    auto *edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
-    QTRY_VERIFY(edit && edit->isVisible());
-    QCOMPARE(edit->property("text").toString(), QStringLiteral("Edit waypoint"));
     auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
-    QVERIFY(panel && QMetaObject::invokeMethod(panel, "dismiss"));
+    QTRY_VERIFY(panel && panel->isVisible());
+    openPlaceActions(window, touch);
+    auto *edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
+    QVERIFY(edit && edit->isVisible());
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("Edit waypoint"));
+    QVERIFY(QMetaObject::invokeMethod(panel, "dismiss"));
 
     QVERIFY(tracks.setShown(tracks.rowForFile(trackName), false));
     QVERIFY(tracks.visibleWaypointPins().isEmpty());
@@ -638,7 +641,10 @@ void MapViewTest::selectsTrackWaypointPinsWithTouch()
     QVERIFY(selected.last().at(0).toString().isEmpty());
     QCOMPARE(selected.last().at(1).toMap().value(QStringLiteral("name")).toString(),
              QStringLiteral("Draft bridge"));
-    QTRY_VERIFY(edit->isVisible());
+    QTRY_VERIFY(panel->isVisible());
+    openPlaceActions(window, touch);
+    edit = sceneItem(window->contentItem(), QStringLiteral("saveWaypointAtPlace"));
+    QVERIFY(edit && edit->isVisible());
     window->grabWindow();
     tap(sceneCenter(edit));
     auto *name = sceneItem(window->contentItem(), QStringLiteral("trackWaypointName"));
