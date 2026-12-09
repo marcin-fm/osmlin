@@ -50,6 +50,7 @@ private slots:
     void firstRunManualAfterNearbyFallback();
     void nearbyIgnoresRejectedDeviceFixes();
     void locationRequestsAvailableMethods();
+    void restoredCenterWaitsForLocationTouch();
     void rejectsStaleInitialDeviceFix();
     void rejectsFutureDatedDeviceFix();
     void locationSuspendDoesNotRestoreStaleFix();
