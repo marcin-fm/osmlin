@@ -444,7 +444,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Expose the remaining vehicle metrics as individual map widgets, including fuel range and consumption.
     - [ ] Let each profile select which vehicle metrics to record in GPX point extensions.
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
-  - [ ] Add missing nautical and ski map controls and associated data options.
+  - [x] Add nautical depth controls and downloads and expose the ski map style — Android [nautical plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/openseamaps/) and [ski plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/skimaps/); osmlin [ConfigureMapPage](qml/map/ConfigureMapPage.qml).
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
     - [x] Show the Configure map depth-contour row only when the renderer provides its switch.
     - [x] Expose the renderer's depth-contour width and color scheme in contour settings.
