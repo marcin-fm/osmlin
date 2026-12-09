@@ -2611,7 +2611,8 @@ void RoutePlanner::updatePosition(const QGeoPositionInfo &fix, bool estimated)
     if (!estimated && !m_simulatedNavigation && accurateForGpsStatus) {
         if (m_gpsLost) {
             m_gpsLost = false;
-            if (speakGpsStatus() && !voiceMuted() && voiceProvider() != QStringLiteral("disabled"))
+            if (m_latestMeasuredProgress.remaining > 0 && speakGpsStatus() && !voiceMuted()
+                && voiceProvider() != QStringLiteral("disabled"))
                 announceCommand(tr("GPS signal recovered."), QStringLiteral("location_recovered"));
         }
         m_gpsLostTimer.start();

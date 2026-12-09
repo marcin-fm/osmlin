@@ -2475,6 +2475,16 @@ void MapViewTest::speaksRouteWarnings()
     QCOMPARE(gpsSpeech.takeFirst().first().toString(), QStringLiteral("GPS signal lost."));
     gps.updatePosition(gpsFix);
     QCOMPARE(gpsSpeech.takeFirst().first().toString(), QStringLiteral("GPS signal recovered."));
+
+    // Clear the loss state without announcing recovery when no route remains.
+    QVERIFY(QMetaObject::invokeMethod(&gps.m_gpsLostTimer, "timeout", Qt::DirectConnection));
+    QCOMPARE(gpsSpeech.takeFirst().first().toString(), QStringLiteral("GPS signal lost."));
+    gps.m_latestMeasuredProgress.remaining = 0;
+    gps.updatePosition(gpsFix);
+    QVERIFY(!gps.m_gpsLost);
+    QVERIFY(gpsSpeech.isEmpty());
+    QVERIFY(gps.m_gpsLostTimer.isActive());
+
     gps.setVoiceMuted(true);
     gpsSpeech.clear();
     QVERIFY(QMetaObject::invokeMethod(&gps.m_gpsLostTimer, "timeout", Qt::DirectConnection));
