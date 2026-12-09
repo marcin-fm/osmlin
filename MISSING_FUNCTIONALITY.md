@@ -534,6 +534,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Complete accessibility support** — Android [accessibility plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/accessibility/); osmlin [NavigationInfo](src/routing/NavigationInfo.cpp), [Main.qml](qml/Main.qml).
   - [x] Change and persist speech rate through the accessibility settings.
   - [x] Add remaining accessible navigation controls.
+  - [ ] Offer Android's accessibility pinch magnification setting, magnifying the viewport during a pinch-out and applying the final map zoom on release.
   - [ ] Complete heading alignment feedback for next maneuver and destination.
     - [x] Follow the next maneuver during guidance and the destination otherwise; reset alignment when the target changes.
     - [x] Provide usable feedback when location, compass or speech is unavailable.
