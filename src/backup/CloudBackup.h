@@ -145,6 +145,7 @@ private:
     bool m_retryReviewedUpload = false;
     UploadReview m_uploadReview;
     bool m_resolvingConflict = false;
+    bool m_conflictUploadStarted = false;
     bool m_resolvingCloud = false;
     QVariantMap m_conflict;
     QUrl m_endpoint;

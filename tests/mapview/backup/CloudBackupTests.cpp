@@ -169,6 +169,101 @@ QByteArray uploadedData(const CloudServer::Request &request, const QByteArray &f
 }
 }
 
+void MapViewTest::revokesCloudConflictConsentOnDisable_data()
+{
+    QTest::addColumn<bool>("category");
+    QTest::newRow("category") << true;
+    QTest::newRow("automatic sync") << false;
+}
+
+void MapViewTest::revokesCloudConflictConsentOnDisable()
+{
+    QFETCH(bool, category);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings prefs(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})";
+    CloudBackup cloud(prefs, server.endpoint());
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", inventory},
+        {"200 OK", inventory},
+        {"200 OK", inventory, false, [&] {
+             if (category) {
+                 cloud.setSyncCategoryEnabled("FAVOURITES", false);
+                 cloud.setSyncCategoryEnabled("FAVOURITES", true);
+             } else {
+                 cloud.setAutoSync(false);
+                 cloud.setAutoSync(true);
+             }
+         }},
+        {"200 OK", inventory},
+        {"200 OK", R"({"status":"ok","updatetime":1237})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1237}]})"}
+    };
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.conflict().isEmpty());
+    cloud.resolveConflictWithLocal();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 4);
+    QVERIFY(!cloud.conflict().isEmpty());
+    QVERIFY(cloud.error().contains("conflict"));
+    cloud.resolveConflictWithLocal();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 7);
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QVERIFY(cloud.conflict().isEmpty());
+}
+
+void MapViewTest::retainsCloudConflictAfterUploadBegins()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings prefs(directory.filePath("sync.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Camp", "Trips", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1235}]})";
+    CloudBackup cloud(prefs, server.endpoint());
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
+        {"200 OK", inventory}, {"200 OK", inventory},
+        {"200 OK", R"({"status":"ok","updatetime":1237})", false, [&] {
+             cloud.setAutoSync(false);
+             cloud.setAutoSync(true);
+         }},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips.gpx","filesize":100,"updatetimems":1237}]})"}
+    };
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.conflict().isEmpty());
+    cloud.resolveConflictWithLocal();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 6);
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QVERIFY(cloud.conflict().isEmpty());
+}
+
 void MapViewTest::reportsCloudAccountServiceErrors()
 {
     const QTemporaryDir directory;

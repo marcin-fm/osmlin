@@ -195,6 +195,9 @@ private slots:
     void reviewsCloudConflictWithTouch();
     void reviewsCloudFavoriteChoiceWithTouch();
     void resolvesPersonalCloudConflict();
+    void revokesCloudConflictConsentOnDisable_data();
+    void revokesCloudConflictConsentOnDisable();
+    void retainsCloudConflictAfterUploadBegins();
     void persistsCloudConflictPauseBeforeRestore_data();
     void persistsCloudConflictPauseBeforeRestore();
     void cloudConflictPauseProcessRestart();

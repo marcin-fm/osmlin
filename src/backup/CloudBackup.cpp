@@ -202,6 +202,9 @@ void CloudBackup::setSyncCategoryEnabled(const QString &type, bool enabled)
     if (!enabled) {
         m_retryReviewedUpload = false;
         m_uploadReview = {};
+        // A request already sent must still be reconciled, not reclassified.
+        if (!m_conflictUploadStarted)
+            m_resolvingConflict = false;
     }
     scheduleSync();
     emit changed();
@@ -220,6 +223,8 @@ void CloudBackup::setAutoSync(bool enabled)
         m_resumeTimer.stop();
         m_retryReviewedUpload = false;
         m_uploadReview = {};
+        if (!m_conflictUploadStarted)
+            m_resolvingConflict = false;
     }
     emit changed();
 }
@@ -294,6 +299,7 @@ void CloudBackup::resolveConflictWithLocal()
         || m_conflict.value("remoteRow").toMap().value("deleted").toBool())
         return;
     m_resolvingConflict = true;
+    m_conflictUploadStarted = false;
     syncNow();
 }
 
@@ -324,6 +330,7 @@ void CloudBackup::stopSync(const QString &message)
 {
     m_syncing = false;
     m_resolvingConflict = false;
+    m_conflictUploadStarted = false;
     m_retryReviewedUpload = false;
     m_syncItems.clear();
     m_error = message;
@@ -335,6 +342,8 @@ void CloudBackup::nextSyncItem()
 {
     if (!m_syncing || !autoSync() || m_state != SignedIn || !m_backup) {
         m_syncing = false;
+        m_resolvingConflict = false;
+        m_conflictUploadStarted = false;
         m_retryReviewedUpload = false;
         m_uploadReview = {};
         return;
@@ -419,6 +428,7 @@ void CloudBackup::nextSyncItem()
             return;
         }
         m_uploading = {item.type, item.name, item.modified, info};
+        m_conflictUploadStarted = resolving;
         sendUpload(UploadFile, item.name, gzip);
         return;
     }
@@ -430,6 +440,7 @@ void CloudBackup::nextSyncItem()
     }
     m_syncing = false;
     m_resolvingConflict = false;
+    m_conflictUploadStarted = false;
     m_retryReviewedUpload = false;
     m_uploadReview = {};
     m_result = tr("Cloud backup is up to date.");
@@ -509,6 +520,7 @@ void CloudBackup::signOut()
     m_syncItems.clear();
     m_conflict.clear();
     m_resolvingConflict = false;
+    m_conflictUploadStarted = false;
     m_resolvingCloud = false;
     m_retryReviewedUpload = false;
     m_uploadReview = {};
@@ -975,6 +987,7 @@ void CloudBackup::complete(Operation operation, int status, const QJsonObject &b
             if (m_resolvingConflict) {
                 m_conflict.clear();
                 m_resolvingConflict = false;
+                m_conflictUploadStarted = false;
             }
         } else {
             if (m_resolvingConflict)
