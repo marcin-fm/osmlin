@@ -73,6 +73,13 @@ QQC.Pane {
             }
         }
 
+        QQC.Button {
+            objectName: "cancelMeasurementInput"
+            visible: panel.inputMode !== "append"
+            text: qsTr("Cancel")
+            onClicked: panel.inputMode = "append"
+        }
+
         Flow {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
@@ -442,6 +449,7 @@ QQC.Pane {
                 ]
                 QQC.ItemDelegate {
                     required property var modelData
+                    objectName: "measurementInput-" + modelData.mode
                     Layout.fillWidth: true
                     enabled: panel.editor.selectedIndex >= 0
                     text: modelData.label
