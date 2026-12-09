@@ -42,6 +42,7 @@ QQC.Pane {
     property bool historical: false
     property bool opened: false
     property bool detailsExpanded: false
+    property bool coordinatesExpanded: false
 
     signal closed
     signal copyRequested(string formatted)
@@ -76,7 +77,11 @@ QQC.Pane {
         detailsExpanded = false
     }
 
-    onDetailsExpandedChanged: placeDetails.contentY = 0
+    onDetailsExpandedChanged: {
+        placeDetails.contentY = 0
+        if (!detailsExpanded)
+            coordinatesExpanded = false
+    }
 
     Timer {
         interval: 1000
@@ -87,6 +92,8 @@ QQC.Pane {
 
     readonly property string primaryCoordinateId: profiles ? profiles.coordinateFormatIds[0] : ""
     readonly property string primaryCoordinates: profiles ? profiles.formatCoordinates(primaryCoordinateId, location) : ""
+    readonly property string coordinateSummary: profiles ? primaryCoordinates || "—"
+        : qsTr("%1, %2").arg(location.y.toFixed(6)).arg(location.x.toFixed(6))
     readonly property bool canCopyCoordinates: !profiles || primaryCoordinates.length > 0
     readonly property string shareLatitude: location.y.toFixed(5)
     readonly property string shareLongitude: location.x.toFixed(5)
@@ -110,6 +117,7 @@ QQC.Pane {
 
     function show(coordinates: point, name: string, description: string, favorite: bool) {
         detailsExpanded = false
+        coordinatesExpanded = false
         placeDetails.contentY = 0
         actionsSheet.close()
         shareDialog.close()
@@ -131,6 +139,7 @@ QQC.Pane {
     function dismiss() {
         if (opened) {
             detailsExpanded = false
+            coordinatesExpanded = false
             shareDialog.close()
             contactDialog.close()
             insertStopDialog.close()
@@ -538,6 +547,45 @@ QQC.Pane {
         }
     }
 
+    component CoordinateCopyRow: QQC.Button {
+        id: copyRow
+        required property string value
+        property string prefix
+
+        Layout.fillWidth: true
+        Layout.leftMargin: 56
+        Layout.rightMargin: Kirigami.Units.smallSpacing
+        Layout.minimumHeight: 40
+        padding: 8
+        text: value || "—"
+        enabled: value.length > 0
+        Accessible.name: prefix ? qsTr("Copy %1: %2").arg(prefix).arg(text) : qsTr("Copy %1").arg(text)
+        onClicked: panel.copyRequested(value)
+
+        background: Rectangle {
+            radius: 4
+            color: copyRow.down || copyRow.visualFocus ? copyRow.palette.midlight : copyRow.palette.button
+            border.color: copyRow.palette.mid
+        }
+
+        contentItem: RowLayout {
+            spacing: 4
+
+            QQC.Label {
+                visible: text.length > 0
+                Layout.maximumWidth: copyRow.availableWidth * 0.48
+                text: copyRow.prefix ? copyRow.prefix + ":" : ""
+                elide: Text.ElideRight
+            }
+            QQC.Label {
+                Layout.fillWidth: true
+                text: copyRow.text
+                color: copyRow.enabled ? copyRow.palette.link : copyRow.palette.disabled.buttonText
+                elide: Text.ElideRight
+            }
+        }
+    }
+
     contentItem: ColumnLayout {
         spacing: 0
 
@@ -846,11 +894,103 @@ QQC.Pane {
             }
         }
 
-        QQC.Label {
-            objectName: "placeCoordinates"
+        QQC.Button {
+            id: coordinateHeader
+            objectName: "togglePlaceCoordinates"
+            visible: panel.compactLayout
             Layout.fillWidth: true
-            text: panel.profiles ? panel.primaryCoordinates || "—"
-                : qsTr("%1, %2").arg(panel.location.y.toFixed(6)).arg(panel.location.x.toFixed(6))
+            Layout.minimumHeight: 56
+            leftPadding: 8
+            rightPadding: 12
+            topPadding: 6
+            bottomPadding: 6
+            flat: true
+            text: panel.primaryCoordinateId.startsWith("epsg:")
+                  ? panel.primaryCoordinateId.toUpperCase() : qsTr("Coordinates")
+            Accessible.name: text + ", " + panel.coordinateSummary
+            Accessible.description: panel.coordinatesExpanded ? qsTr("Expanded") : qsTr("Collapsed")
+            onClicked: panel.coordinatesExpanded = !panel.coordinatesExpanded
+            onPressAndHold: {
+                if (panel.canCopyCoordinates)
+                    panel.copyPrimaryCoordinates()
+            }
+
+            background: Rectangle {
+                color: panel.coordinatesExpanded || coordinateHeader.down || coordinateHeader.visualFocus
+                    ? coordinateHeader.palette.alternateBase : "transparent"
+            }
+
+            contentItem: RowLayout {
+                spacing: 12
+
+                Kirigami.Icon {
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    Layout.leftMargin: 4
+                    Layout.rightMargin: 8
+                    source: Qt.resolvedUrl("place-coordinates.svg")
+                    isMask: true
+                    color: coordinateHeader.palette.windowText
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    QQC.Label {
+                        Layout.fillWidth: true
+                        text: coordinateHeader.text
+                        elide: Text.ElideRight
+                    }
+                    QQC.Label {
+                        objectName: panel.compactLayout ? "placeCoordinates" : ""
+                        Layout.fillWidth: true
+                        text: panel.coordinateSummary
+                        font.pixelSize: 16
+                        elide: Text.ElideRight
+                    }
+                }
+                Kirigami.Icon {
+                    Layout.preferredWidth: 16
+                    Layout.preferredHeight: 16
+                    source: Qt.resolvedUrl("drawer-chevron.svg")
+                    isMask: true
+                    color: coordinateHeader.palette.windowText
+                    rotation: panel.coordinatesExpanded ? 180 : 0
+                }
+            }
+        }
+
+        ColumnLayout {
+            visible: panel.compactLayout && panel.coordinatesExpanded
+            Layout.fillWidth: true
+            spacing: 8
+
+            CoordinateCopyRow {
+                objectName: "copyShortPlaceCoordinates"
+                value: panel.shareLatitude + " " + panel.shareLongitude
+            }
+            Repeater {
+                model: panel.profiles?.coordinateFormatIds.slice(1) ?? []
+
+                delegate: CoordinateCopyRow {
+                    required property string modelData
+                    objectName: panel.compactLayout ? "copyFormat-" + modelData : ""
+                    value: panel.profiles?.formatCoordinates(modelData, panel.location) ?? ""
+                    prefix: modelData.startsWith("epsg:") ? modelData.toUpperCase()
+                        : panel.profiles?.coordinateFormatTitle(modelData) ?? ""
+                }
+            }
+            CoordinateCopyRow {
+                objectName: "copyPlaceCoordinatesMapLink"
+                value: panel.shareMapUrl
+            }
+        }
+
+        QQC.Label {
+            objectName: panel.compactLayout ? "" : "placeCoordinates"
+            visible: !panel.compactLayout
+            Layout.fillWidth: true
+            text: panel.coordinateSummary
             wrapMode: Text.Wrap
         }
 
@@ -898,6 +1038,7 @@ QQC.Pane {
             }
             QQC.Button {
                 objectName: "copyPlace"
+                visible: !panel.compactLayout
                 text: qsTr("Copy coordinates")
                 enabled: panel.canCopyCoordinates
                 onClicked: panel.copyPrimaryCoordinates()
@@ -905,7 +1046,7 @@ QQC.Pane {
             QQC.ToolButton {
                 id: otherFormats
                 objectName: "copyOtherCoordinateFormat"
-                visible: (panel.profiles?.coordinateFormatIds.length ?? 0) > 1
+                visible: !panel.compactLayout && (panel.profiles?.coordinateFormatIds.length ?? 0) > 1
                 text: "▾"
                 Accessible.name: qsTr("Copy in another format")
                 onClicked: formatsMenu.open()
@@ -920,7 +1061,7 @@ QQC.Pane {
                         delegate: QQC.MenuItem {
                             required property string modelData
                             readonly property string formatted: panel.profiles?.formatCoordinates(modelData, panel.location) ?? ""
-                            objectName: "copyFormat-" + modelData
+                            objectName: panel.compactLayout ? "" : "copyFormat-" + modelData
                             text: formatted || "—"
                             enabled: formatted.length > 0
                             onTriggered: panel.copyRequested(formatted)

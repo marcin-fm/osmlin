@@ -704,9 +704,13 @@ void MapViewTest::addsFavoriteWithTouch()
     QVERIFY(panel->isVisible());
     QCOMPARE(panel->property("location").toPointF(), selected);
     QTRY_VERIFY(compass->isVisible());
-    tap(QStringLiteral("copyPlace"));
+    auto *coordinateHeader = sceneItem(panel, QStringLiteral("togglePlaceCoordinates"));
+    QVERIFY(coordinateHeader && coordinateHeader->isVisible());
+    const auto coordinateCenter = sceneCenter(coordinateHeader);
+    QTest::touchEvent(window, touch).press(0, coordinateCenter, window);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("%1, %2")
         .arg(selected.y(), 0, 'f', 6).arg(selected.x(), 0, 'f', 6));
+    QTest::touchEvent(window, touch).release(0, coordinateCenter, window);
     saveScreenshot(window, QStringLiteral("phone-selected-place.png"));
     tap(QStringLiteral("favoritePlace"));
     QTRY_VERIFY(dialog->property("visible").toBool());

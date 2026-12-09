@@ -1680,13 +1680,35 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QTRY_VERIFY(item("placeCoordinates") && item("placeCoordinates")->isVisible());
     const auto degreesMinutesSeconds = CoordinateFormats::format(QStringLiteral("builtin:dms"), location);
     QCOMPARE(item("placeCoordinates")->property("text").toString(), degreesMinutesSeconds);
-    tap("copyPlace");
+    auto *coordinateHeader = item("togglePlaceCoordinates");
+    QVERIFY(coordinateHeader && coordinateHeader->isVisible());
+    revealControl(coordinateHeader);
+    const auto headerCenter = sceneCenter(coordinateHeader);
+    QTest::touchEvent(window, touch).press(0, headerCenter, window);
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), degreesMinutesSeconds);
+    QTest::touchEvent(window, touch).release(0, headerCenter, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), degreesMinutesSeconds);
+    QVERIFY(!item("copyShortPlaceCoordinates")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-place-dms.png"));
-    tap("copyOtherCoordinateFormat");
+    tap("togglePlaceDetails");
+    tap("togglePlaceCoordinates");
+    QTRY_VERIFY(item("copyShortPlaceCoordinates")->isVisible());
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-place-coordinate-rows.png"));
+    tap("copyShortPlaceCoordinates");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("46.95108 7.43863"));
     QTRY_VERIFY(item("copyFormat-builtin:ddd") && item("copyFormat-builtin:ddd")->isVisible());
     tap("copyFormat-builtin:ddd");
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), CoordinateFormats::format(QStringLiteral("builtin:ddd"), location));
+    const auto *placePanel = item("placePanel");
+    QVERIFY(placePanel);
+    const auto mapUrl = QStringLiteral("https://osmand.net/map?pin=46.95108,7.43863#%1/46.95108/7.43863")
+                            .arg(placePanel->property("mapZoom").toInt());
+    tap("copyPlaceCoordinatesMapLink");
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), mapUrl);
+    saveScreenshot(window, QStringLiteral("phone-place-coordinate-link.png"));
+    tap("closePlace");
+    QTRY_VERIFY(!item("copyShortPlaceCoordinates")->isVisible());
 }
 
 void MapViewTest::searchesProjectedCoordinateSystems()
