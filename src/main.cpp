@@ -632,8 +632,9 @@ int main(int argc, char **argv)
                         navigation.remainingDistance = qRound(progress->remaining);
                         navigation.nextStopDistance = progress->remainingToStop > 0
                             ? qRound(progress->remainingToStop) : navigation.remainingDistance;
-                    } else if (const auto marker = markers.firstActiveLocation(); marker.isValid()) {
-                        navigation.remainingDistance = qRound(fix.coordinate().distanceTo(marker));
+                    } else {
+                        navigation.remainingDistance = LiveMonitoring::distanceToMarker(fix.coordinate(),
+                                                                                        markers.firstActiveLocation());
                     }
                     liveMonitoring.reportFix(fix, recorder.minimumDistance(), navigation);
                 });

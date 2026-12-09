@@ -8,7 +8,9 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QVariantMap>
+#include <QtMath>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -122,6 +124,21 @@ QUrl LiveMonitoring::expand(const QString &urlTemplate, const QGeoPositionInfo &
     if (url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment())
         return {};
     return url;
+}
+
+int LiveMonitoring::distanceToMarker(const QGeoCoordinate &location, const QGeoCoordinate &marker)
+{
+    if (!location.isValid() || !marker.isValid())
+        return 0;
+
+    // Match the radius and whole-meter truncation used by OsmAnd live monitoring.
+    constexpr double earthRadiusMeters = 6372800.0;
+    const double sinHalfLatitude = std::sin(qDegreesToRadians(marker.latitude() - location.latitude()) / 2);
+    const double sinHalfLongitude = std::sin(qDegreesToRadians(marker.longitude() - location.longitude()) / 2);
+    const double haversine = sinHalfLatitude * sinHalfLatitude
+        + std::cos(qDegreesToRadians(location.latitude())) * std::cos(qDegreesToRadians(marker.latitude()))
+            * sinHalfLongitude * sinHalfLongitude;
+    return static_cast<int>(2 * earthRadiusMeters * std::asin(std::sqrt(std::clamp(haversine, 0.0, 1.0))));
 }
 
 void LiveMonitoring::setRecording(bool recording)

@@ -46,6 +46,7 @@ public:
     void setRecording(bool recording);
     bool acceptsFix(const QGeoPositionInfo &fix, const TrackRecorder &recorder);
     void reportFix(const QGeoPositionInfo &fix, int minimumDistance, const Navigation &navigation);
+    static int distanceToMarker(const QGeoCoordinate &location, const QGeoCoordinate &marker);
 
 signals:
     void optionsChanged();

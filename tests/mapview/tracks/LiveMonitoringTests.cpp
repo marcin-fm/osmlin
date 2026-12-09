@@ -127,6 +127,18 @@ void MapViewTest::sendsLiveMonitoringSamples()
     monitoring.reportFix(locationAt(1, 24.18), 50, {0, 0, 1, 1, 77, true});
     QTRY_COMPARE(server.requests.size(), 4);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("arrival")), QStringLiteral("37000"));
+    now = 43001;
+    QGeoPositionInfo equatorFix(QGeoCoordinate(0, 0), locationAt(32).timestamp());
+    LiveMonitoring::Navigation marker;
+    marker.remainingDistance = LiveMonitoring::distanceToMarker(equatorFix.coordinate(), QGeoCoordinate(0, 1));
+    monitoring.reportFix(equatorFix, 0, marker);
+    QTRY_COMPARE(server.requests.size(), 5);
+    const QUrlQuery markerQuery(server.requests.last());
+    QCOMPARE(markerQuery.queryItemValue(QStringLiteral("distance")), QStringLiteral("111226"));
+    QCOMPARE(markerQuery.queryItemValue(QStringLiteral("stop_distance")), QStringLiteral("0"));
+    QCOMPARE(LiveMonitoring::distanceToMarker(equatorFix.coordinate(), {}), 0);
+    QCOMPARE(LiveMonitoring::distanceToMarker(equatorFix.coordinate(), equatorFix.coordinate()), 0);
+
     const auto originalProfile = profiles.active();
     const auto anotherProfile = originalProfile == QStringLiteral("car")
         ? QStringLiteral("bicycle") : QStringLiteral("car");
@@ -144,16 +156,16 @@ void MapViewTest::sendsLiveMonitoringSamples()
     profiles.setActive(originalProfile);
     QCOMPARE(monitoring.interval(), 0);
     QVERIFY(monitoring.enabled());
-    now = 40000;
+    now = 46000;
     monitoring.reportFix(locationAt(100), 0, {});
-    QTRY_COMPARE(server.requests.size(), 5);
+    QTRY_COMPARE(server.requests.size(), 6);
     monitoring.reportFix(locationAt(101), 0, {});
     QTest::qWait(100);
-    QCOMPARE(server.requests.size(), 5);
-    now = 40001;
+    QCOMPARE(server.requests.size(), 6);
+    now = 46001;
     monitoring.reportFix(locationAt(101), 0, {});
-    QTRY_COMPARE(server.requests.size(), 6);
-    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("40001"));
+    QTRY_COMPARE(server.requests.size(), 7);
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("46001"));
 }
 
 void MapViewTest::retriesLiveMonitoringSamples()

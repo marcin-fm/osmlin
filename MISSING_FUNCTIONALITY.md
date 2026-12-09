@@ -264,6 +264,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Preserve linked marker identity when [backing up or restoring a downloaded GPX](#map-resources-and-widgets), including after an interruption.
 - [ ] **Fill remaining track workflows** — Android [tracks](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/tracks/); osmlin [Tracks](src/tracks/Tracks.cpp), [TrackWaypoints](src/tracks/TrackWaypoints.cpp).
   - [x] Allow a zero-second live-monitoring interval and use the time of processing for samples and navigation estimates.
+  - [x] Match Android's whole-meter distance to the first active marker in live-monitoring reports without a route.
   - [ ] Complete Android track appearance options and batch operations not already available.
     - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
     - [ ] Add Android gradient palette selection and route-info coloring to individual and batch track appearance.
