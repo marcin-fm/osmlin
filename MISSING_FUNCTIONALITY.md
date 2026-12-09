@@ -335,6 +335,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Select route-info coloring for individual tracks and batches: surface, road type, smoothness, surface firmness, and winter and ice roads.
     - [x] Preserve imported route-info coloring when changing other track appearance settings and warn when the coloring is unavailable.
     - [ ] Add slope gradient line coloring and palette selection to individual and batch track appearance.
+    - [ ] Default start/finish markers to off for GPX tracks with more than 10 nonempty segments, and suppress them above 100 even when explicitly enabled.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
   - [ ] Center the map on successive track waypoints without closing the waypoint list.
@@ -343,6 +344,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
     - [ ] Plot recorded external-sensor data, including heart rate, cadence, power, temperature, and sensor speed, in track analysis.
+    - [ ] Plot recorded vehicle metrics such as engine RPM, coolant temperature, and fuel consumption in Analyze on map.
     - [x] Confirm and delete an individual GPX segment from the track overview while keeping the remaining segments.
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
     - [x] Show recorded time of day on track charts and retain chart-to-map selection.
@@ -474,7 +476,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Extend supported ANT+ devices beyond existing heart-rate support where Linux hardware access permits.
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt); osmlin [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
     - [x] Decode known cycling speed and cadence fields when packets include reserved flags or trailing extension bytes; reject truncated known fields.
-    - [ ] Expose the remaining vehicle metrics as individual map widgets, including fuel range and consumption.
+    - [ ] Expose the remaining vehicle metrics as individual map widgets, including fuel range, fuel consumption, and adapter voltage separate from vehicle battery voltage.
     - [ ] Let each profile select which vehicle metrics to record in GPX point extensions.
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
   - [x] Add nautical depth controls and downloads and expose the ski map style — Android [nautical plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/openseamaps/) and [ski plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/skimaps/); osmlin [ConfigureMapPage](qml/map/ConfigureMapPage.qml).
