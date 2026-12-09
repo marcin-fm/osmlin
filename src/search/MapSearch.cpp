@@ -1525,6 +1525,31 @@ QVariantMap MapSearch::customFilter(const QString &id) const
 std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilters(const QString &owner,
                                                                                  const QJsonArray &items)
 {
+    // Android derives these tokens from the current locale's resource strings.
+    // Keep recognizing them for locales without an osmlin translation catalog.
+    const struct {
+        QLocale::Language language;
+        const char *openNow;
+        const char *openAlways;
+    } androidTokens[] = {
+        {QLocale::Spanish, "abierto_ahora", "abierto_24/7"},
+        {QLocale::Italian, "aperto_adesso", "aperto_24/7"},
+        {QLocale::Polish, "otwarte_teraz", "otwarte_24/7"},
+        {QLocale::Czech, "otevřeno_nyní", "otevřeno_non-stop"},
+        {QLocale::Swedish, "öppna", "öppet_24/7"},
+        {QLocale::Finnish, "avoinna_nyt", "avoinna_24/7"},
+    };
+    auto openToken = QCoreApplication::translate("PluginPoiTokens", "Open now").toLower().replace(u' ', u'_');
+    auto alwaysToken = QCoreApplication::translate("PluginPoiTokens", "Open 24/7").toLower().replace(u' ', u'_');
+    const auto language = QLocale().language();
+    for (const auto &tokens : androidTokens) {
+        if (tokens.language == language) {
+            openToken = QString::fromUtf8(tokens.openNow);
+            alwaysToken = QString::fromUtf8(tokens.openAlways);
+            break;
+        }
+    }
+
     QMap<QString, CustomFilter> filters;
     for (const auto &value : items) {
         const auto item = value.toObject();
@@ -1537,15 +1562,6 @@ std::optional<QMap<QString, MapSearch::CustomFilter>> MapSearch::readPluginFilte
         const auto categories = validatedCategories(accepted.object().toVariantMap());
         if (categories.isEmpty())
             continue;
-        // Android derives these tokens from the current locale's resource strings.
-        auto openToken = QCoreApplication::translate("PluginPoiTokens", "Open now").toLower().replace(u' ', u'_');
-        auto alwaysToken = QCoreApplication::translate("PluginPoiTokens", "Open 24/7").toLower().replace(u' ', u'_');
-        // Spanish Android imports use these strings even when osmlin has no
-        // Spanish UI translation catalog.
-        if (QLocale().language() == QLocale::Spanish) {
-            openToken = QStringLiteral("abierto_ahora");
-            alwaysToken = QStringLiteral("abierto_24/7");
-        }
         PoiConditions conditions;
         QStringList nameWords;
         const auto available = availableConditionGroups(categories);

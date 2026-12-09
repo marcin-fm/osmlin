@@ -484,6 +484,156 @@ void MapViewTest::activatesAndroidPluginProfiles()
         QVERIFY(spanish->first().conditions.openNow);
         QVERIFY(spanish->first().conditions.openAlways);
     }
+    {
+        const QLocale previousLocale;
+        const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+        const QJsonArray items{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("italian")},
+                                         {QStringLiteral("name"), QStringLiteral("Italian")},
+                                         {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                         {QStringLiteral("filterByName"), QStringLiteral("coffee APERTO_ADESSO aperto_24/7 aperto_domani open_now open_24/7")}}};
+        QLocale::setDefault(QLocale(QStringLiteral("it_IT")));
+        const auto italian = MapSearch::readPluginFilters(QStringLiteral("example.filters"), items);
+        QVERIFY(italian && italian->size() == 1);
+        QCOMPARE(italian->first().name, QStringLiteral("coffee aperto_domani"));
+        QVERIFY(italian->first().conditions.openNow);
+        QVERIFY(italian->first().conditions.openAlways);
+        auto onlyNowItems = items;
+        auto onlyNow = onlyNowItems.first().toObject();
+        onlyNow.insert(QStringLiteral("filterByName"), QStringLiteral("aperto_adesso"));
+        onlyNowItems[0] = onlyNow;
+        const auto nowFilter = MapSearch::readPluginFilters(QStringLiteral("example.filters"), onlyNowItems);
+        QVERIFY(nowFilter && nowFilter->size() == 1);
+        QVERIFY(nowFilter->first().conditions.openNow);
+        QVERIFY(!nowFilter->first().conditions.openAlways);
+        onlyNow.insert(QStringLiteral("filterByName"), QStringLiteral("aperto_24/7"));
+        onlyNowItems[0] = onlyNow;
+        const auto alwaysFilter = MapSearch::readPluginFilters(QStringLiteral("example.filters"), onlyNowItems);
+        QVERIFY(alwaysFilter && alwaysFilter->size() == 1);
+        QVERIFY(!alwaysFilter->first().conditions.openNow);
+        QVERIFY(alwaysFilter->first().conditions.openAlways);
+        QLocale::setDefault(QLocale::c());
+        const auto otherLocale = MapSearch::readPluginFilters(QStringLiteral("example.filters"), items);
+        QVERIFY(otherLocale && otherLocale->size() == 1);
+        QCOMPARE(otherLocale->first().name, QStringLiteral("coffee APERTO_ADESSO aperto_24/7 aperto_domani"));
+        QVERIFY(otherLocale->first().conditions.openNow);
+        QVERIFY(otherLocale->first().conditions.openAlways);
+    }
+    {
+        const QLocale previousLocale;
+        struct RestoreLocale {
+            QLocale locale;
+            ~RestoreLocale() { QLocale::setDefault(locale); }
+        } restoreLocale{previousLocale};
+        const auto parse = [](const QString &value) {
+            return MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+                QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("locale")},
+                                       {QStringLiteral("name"), QStringLiteral("Locale")},
+                                       {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                       {QStringLiteral("filterByName"), value}}});
+        };
+        QLocale::setDefault(QLocale(QStringLiteral("pl_PL")));
+        const auto polish = parse(QStringLiteral("coffee OTWARTE_TERAZ otwarte_24/7 otwarte_jutro"));
+        QVERIFY(polish && polish->size() == 1);
+        QCOMPARE(polish->first().name, QStringLiteral("coffee otwarte_jutro"));
+        QVERIFY(polish->first().conditions.openNow);
+        QVERIFY(polish->first().conditions.openAlways);
+        QLocale::setDefault(QLocale::c());
+        const auto other = parse(QStringLiteral("otwarte_teraz otwarte_24/7"));
+        QVERIFY(other && other->size() == 1);
+        QCOMPARE(other->first().name, QStringLiteral("otwarte_teraz otwarte_24/7"));
+        QVERIFY(!other->first().conditions.openNow);
+        QVERIFY(!other->first().conditions.openAlways);
+    }
+    {
+        const QLocale previousLocale;
+        const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+        const auto parse = [](const QString &value) {
+            return MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+                QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("czech")},
+                                       {QStringLiteral("name"), QStringLiteral("Czech")},
+                                       {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                       {QStringLiteral("filterByName"), value}}});
+        };
+        QLocale::setDefault(QLocale(QStringLiteral("cs_CZ")));
+        const auto both = parse(QStringLiteral("coffee OTEVŘENO_NYNÍ otevřeno_non-stop zítra open_now open_24/7"));
+        QVERIFY(both && both->size() == 1);
+        QCOMPARE(both->first().name, QStringLiteral("coffee zítra"));
+        QVERIFY(both->first().conditions.openNow);
+        QVERIFY(both->first().conditions.openAlways);
+        const auto now = parse(QStringLiteral("otevřeno_nyní"));
+        QVERIFY(now && now->size() == 1);
+        QVERIFY(now->first().conditions.openNow);
+        QVERIFY(!now->first().conditions.openAlways);
+        const auto always = parse(QStringLiteral("otevřeno_non-stop"));
+        QVERIFY(always && always->size() == 1);
+        QVERIFY(!always->first().conditions.openNow);
+        QVERIFY(always->first().conditions.openAlways);
+        QLocale::setDefault(QLocale::c());
+        const auto other = parse(QStringLiteral("otevřeno_nyní otevřeno_non-stop"));
+        QVERIFY(other && other->size() == 1);
+        QCOMPARE(other->first().name, QStringLiteral("otevřeno_nyní otevřeno_non-stop"));
+        QVERIFY(!other->first().conditions.openNow);
+        QVERIFY(!other->first().conditions.openAlways);
+    }
+    {
+        const QLocale previousLocale;
+        const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+        QLocale::setDefault(QLocale(QStringLiteral("sv_SE")));
+        const auto swedish = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+            QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("swedish")},
+                                   {QStringLiteral("name"), QStringLiteral("Swedish")},
+                                   {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                   {QStringLiteral("filterByName"), QStringLiteral("coffee ÖPPNA ÖPPET_24/7 öppnare")}},
+                       QJsonObject{{QStringLiteral("filterId"), QStringLiteral("english")},
+                                   {QStringLiteral("name"), QStringLiteral("English")},
+                                   {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                   {QStringLiteral("filterByName"), QStringLiteral("OPEN_NOW open_24/7")}},
+                       QJsonObject{{QStringLiteral("filterId"), QStringLiteral("now")},
+                                   {QStringLiteral("name"), QStringLiteral("Now")},
+                                   {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                   {QStringLiteral("filterByName"), QStringLiteral("öppna")}},
+                       QJsonObject{{QStringLiteral("filterId"), QStringLiteral("always")},
+                                   {QStringLiteral("name"), QStringLiteral("Always")},
+                                   {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                   {QStringLiteral("filterByName"), QStringLiteral("öppet_24/7")}}});
+        QVERIFY(swedish && swedish->size() == 4);
+        const auto local = swedish->value(QStringLiteral("plugin:example.filters/swedish"));
+        QCOMPARE(local.name, QStringLiteral("coffee öppnare"));
+        QVERIFY(local.conditions.openNow);
+        QVERIFY(local.conditions.openAlways);
+        const auto english = swedish->value(QStringLiteral("plugin:example.filters/english"));
+        QVERIFY(english.conditions.openNow);
+        QVERIFY(english.conditions.openAlways);
+        const auto now = swedish->value(QStringLiteral("plugin:example.filters/now"));
+        QVERIFY(now.conditions.openNow);
+        QVERIFY(!now.conditions.openAlways);
+        const auto always = swedish->value(QStringLiteral("plugin:example.filters/always"));
+        QVERIFY(!always.conditions.openNow);
+        QVERIFY(always.conditions.openAlways);
+    }
+    {
+        const QLocale previousLocale;
+        const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+        const auto parse = [](const QString &words) {
+            return MapSearch::readPluginFilters(QStringLiteral("example.filters"),
+                QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("finnish")},
+                                       {QStringLiteral("name"), QStringLiteral("Finnish")},
+                                       {QStringLiteral("acceptedTypes"), QStringLiteral("{\"shop\":null}")},
+                                       {QStringLiteral("filterByName"), words}}});
+        };
+        QLocale::setDefault(QLocale(QStringLiteral("fi_FI")));
+        const auto finnish = parse(QStringLiteral("coffee AVOINNA_NYT avoinna_24/7 avoinna_huomenna"));
+        QVERIFY(finnish && finnish->size() == 1);
+        QCOMPARE(finnish->first().name, QStringLiteral("coffee avoinna_huomenna"));
+        QVERIFY(finnish->first().conditions.openNow);
+        QVERIFY(finnish->first().conditions.openAlways);
+        const auto english = parse(QStringLiteral("open_now OPEN_24/7"));
+        QVERIFY(english && english->first().conditions.openNow && english->first().conditions.openAlways);
+        QLocale::setDefault(QLocale(QStringLiteral("es_ES")));
+        const auto other = parse(QStringLiteral("avoinna_nyt avoinna_24/7"));
+        QVERIFY(other && !other->first().conditions.openNow && !other->first().conditions.openAlways);
+        QCOMPARE(other->first().name, QStringLiteral("avoinna_nyt avoinna_24/7"));
+    }
     const auto attributes = MapSearch::readPluginFilters(QStringLiteral("example.filters"),
         QJsonArray{QJsonObject{{QStringLiteral("filterId"), QStringLiteral("access")},
                                {QStringLiteral("name"), QStringLiteral("Accessible")},
