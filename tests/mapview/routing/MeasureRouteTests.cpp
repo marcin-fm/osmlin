@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSemaphore>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -44,6 +45,62 @@ void MapViewTest::importsRouteOnlyProfiles()
     QCOMPARE(automaticRoute.hasRoutedLegs(), explicitRoute.hasRoutedLegs());
     QCOMPARE(automaticRoute.routingError(), explicitRoute.routingError());
     QVERIFY(!automaticRoute.toGpx());
+}
+
+void MapViewTest::discardsCancelledApproximation()
+{
+    struct Control {
+        QSemaphore started;
+        QSemaphore release;
+        std::atomic<int> calls{0};
+        std::atomic<bool> observedCancellation{false};
+    };
+    auto control = std::make_shared<Control>();
+    MeasureRoute route([control](const QList<QUrl> &, const QList<QPointF> &points,
+                                 const QString &, double distance, const RouteProvider::Options &,
+                                 const std::shared_ptr<RouteProvider::ApproximationProgress> &progress) {
+        const int call = ++control->calls;
+        if (call == 1) {
+            control->started.release();
+            control->release.acquire();
+            control->observedCancellation.store(progress->cancelled.load());
+        }
+        RouteProvider::Route result;
+        if (distance == 100)
+            result.error = QStringLiteral("synthetic failure");
+        else
+            result.points = points;
+        return result;
+    }, nullptr);
+    struct ReleaseOnExit {
+        std::shared_ptr<Control> control;
+        ~ReleaseOnExit() { control->release.release(); }
+    } release{control};
+    QVERIFY(route.append(QPointF(24, 57)));
+    QVERIFY(route.append(QPointF(24.01, 57.01)));
+    const auto original = route.points();
+    QVERIFY(route.previewApproximation(QStringLiteral("car"), 50));
+    QTRY_VERIFY(control->started.available() > 0);
+    QVERIFY(control->started.tryAcquire());
+    route.cancelApproximation();
+    QVERIFY(route.approximating());
+    QVERIFY(!route.previewApproximation(QStringLiteral("car"), 75));
+    control->release.release();
+    QTRY_VERIFY(!route.approximating());
+    QVERIFY(control->observedCancellation.load());
+    QVERIFY(!route.approximationPreview());
+    QCOMPARE(route.points(), original);
+    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
+    QTRY_VERIFY(!route.approximating());
+    QCOMPARE(route.approximationError(), QStringLiteral("synthetic failure"));
+    QVERIFY(!route.approximationPreview());
+    QCOMPARE(route.points(), original);
+    QVERIFY(route.previewApproximation(QStringLiteral("car"), 75));
+    QTRY_VERIFY(!route.approximating());
+    QVERIFY(route.approximationError().isEmpty());
+    QVERIFY(route.approximationPreview());
+    QCOMPARE(control->calls.load(), 3);
+    QCOMPARE(route.points(), original);
 }
 
 void MapViewTest::editsMeasuredRoute()

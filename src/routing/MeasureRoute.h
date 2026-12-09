@@ -10,6 +10,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <functional>
 #include <memory>
 
 namespace OsmAnd { class GpxDocument; }
@@ -51,7 +52,11 @@ class MeasureRoute : public QObject
     Q_PROPERTY(bool pointRoutingRestricted READ pointRoutingRestricted NOTIFY changed)
 
 public:
+    using ApproximationFunction = std::function<RouteProvider::Route(
+        const QList<QUrl> &, const QList<QPointF> &, const QString &, double,
+        const RouteProvider::Options &, const std::shared_ptr<RouteProvider::ApproximationProgress> &)>;
     explicit MeasureRoute(QObject *parent = nullptr);
+    MeasureRoute(ApproximationFunction approximation, QObject *parent);
     ~MeasureRoute() override;
 
     enum ProfileScope { NewPoints, EntireRoute, BeforePoint, AfterPoint, IncomingLeg, OutgoingLeg };
@@ -223,6 +228,7 @@ private:
         QString error;
     };
     QFutureWatcher<ApproximationResult> m_approximationWorker;
+    ApproximationFunction m_approximation;
     QTimer m_approximationTimer;
     std::shared_ptr<RouteProvider::ApproximationProgress> m_approximationProgress;
     QList<RouteProvider::Route> m_preview;

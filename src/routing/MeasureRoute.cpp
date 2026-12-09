@@ -68,7 +68,13 @@ struct MeasureRoute::SourceDocument {
 };
 
 MeasureRoute::MeasureRoute(QObject *parent)
-    : QObject(parent)
+    : MeasureRoute(RouteProvider::approximateTrack, parent)
+{
+}
+
+MeasureRoute::MeasureRoute(ApproximationFunction approximation, QObject *parent)
+    : QObject(parent),
+      m_approximation(approximation ? std::move(approximation) : ApproximationFunction(RouteProvider::approximateTrack))
 {
     m_approximationTimer.setInterval(150);
     connect(&m_approximationTimer, &QTimer::timeout, this, &MeasureRoute::changed);
@@ -1431,7 +1437,7 @@ bool MeasureRoute::previewApproximation(const QString &profile, double distance)
     m_approximationTimer.start();
     const int revision = ++m_approximationRevision;
     const auto options = m_map ? m_map->routePlanner()->optionsForProfile(profile) : RouteProvider::Options();
-    m_approximationWorker.setFuture(QtConcurrent::run([paths, maps = m_maps, router, distance, options, revision, progress = m_approximationProgress] {
+    m_approximationWorker.setFuture(QtConcurrent::run([paths, maps = m_maps, router, distance, options, revision, progress = m_approximationProgress, approximation = m_approximation] {
         ApproximationResult result;
         result.revision = revision;
         QString unmatchedError;
@@ -1447,7 +1453,7 @@ bool MeasureRoute::previewApproximation(const QString &profile, double distance)
                 result.segments.append(RouteProvider::Route{});
                 continue;
             }
-            auto route = RouteProvider::approximateTrack(maps, path, router, distance, options, progress);
+            auto route = approximation(maps, path, router, distance, options, progress);
             if (route.approximationUnmatched) {
                 unmatchedError = route.error;
                 result.segments.append(RouteProvider::Route{});
