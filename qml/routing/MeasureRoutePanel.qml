@@ -160,6 +160,20 @@ QQC.Pane {
             text: qsTr("Retry")
             onClicked: panel.editor.retryRouting()
         }
+        QQC.Label {
+            objectName: "measurementRecalculationStatus"
+            Layout.fillWidth: true
+            visible: !panel.editor.calculating && text.length > 0
+            wrapMode: Text.Wrap
+            text: panel.editor.recalculationError
+        }
+        QQC.Button {
+            objectName: "retryMeasurementRecalculation"
+            visible: !panel.editor.calculating && panel.editor.recalculationError.length > 0
+            enabled: panel.editor.canRecalculate
+            text: qsTr("Retry recalculation")
+            onClicked: panel.editor.recalculateAll()
+        }
     }
 
     readonly property bool ready: !editor.calculating && !editor.routingError.length
@@ -362,6 +376,16 @@ QQC.Pane {
                     if (panel.editor.hasLegAt(panel.editor.selectedIndex, false))
                         choices.push({ label: qsTr("Next leg only"), value: MeasureRoute.OutgoingLeg })
                     return choices
+                }
+            }
+            QQC.Button {
+                objectName: "recalculateMeasurementRoute"
+                Layout.fillWidth: true
+                text: qsTr("Recalculate route")
+                enabled: panel.editor.canRecalculate
+                onClicked: {
+                    panel.editor.recalculateAll()
+                    routingDialog.close()
                 }
             }
             QQC.Button {

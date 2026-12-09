@@ -32,8 +32,10 @@ class MeasureRoute : public QObject
     Q_PROPERTY(ApplicationProfiles *applicationProfiles READ applicationProfiles WRITE setApplicationProfiles NOTIFY routingProfilesChanged FINAL)
     Q_PROPERTY(PluginPackages *pluginPackages READ pluginPackages WRITE setPluginPackages NOTIFY routingProfilesChanged FINAL)
     Q_PROPERTY(bool calculating READ calculating NOTIFY changed)
+    Q_PROPERTY(bool canRecalculate READ canRecalculate NOTIFY changed)
     Q_PROPERTY(double routingProgress READ routingProgress NOTIFY changed)
     Q_PROPERTY(QString routingError READ routingError NOTIFY changed)
+    Q_PROPERTY(QString recalculationError READ recalculationError NOTIFY changed)
     Q_PROPERTY(double distanceMeters READ distanceMeters NOTIFY changed)
     Q_PROPERTY(int selectedIndex READ selectedIndex WRITE setSelectedIndex NOTIFY changed)
     Q_PROPERTY(bool startingSegment READ startingSegment NOTIFY changed)
@@ -68,10 +70,12 @@ public:
     void setApplicationProfiles(ApplicationProfiles *profiles);
     PluginPackages *pluginPackages() const;
     void setPluginPackages(PluginPackages *plugins);
-    bool calculating() const { return m_calculating; }
+    bool calculating() const { return m_calculating || m_recalculating; }
     double routingProgress() const;
     QString routingError() const { return m_routingError; }
+    QString recalculationError() const { return m_recalculationError; }
     bool hasRoutedLegs() const;
+    bool canRecalculate() const;
     bool load(const OsmAnd::GpxDocument &document, int segment = -1, int route = -1);
     std::shared_ptr<OsmAnd::GpxDocument> toGpx() const;
     double distanceMeters() const;
@@ -107,6 +111,7 @@ public:
     Q_INVOKABLE bool redo();
     Q_INVOKABLE void cancelRouting();
     Q_INVOKABLE void retryRouting();
+    Q_INVOKABLE bool recalculateAll();
     Q_INVOKABLE void reset();
     Q_INVOKABLE bool previewApproximation(const QString &profile, double distance);
     Q_INVOKABLE void cancelApproximation();
@@ -175,6 +180,7 @@ private:
     QList<QList<QPointF>> geometry() const;
     void invalidateRoutes();
     void scheduleRoutes();
+    void cancelRecalculation();
 
     State m_state;
     quint64 m_nextSerial = 0;
@@ -189,6 +195,18 @@ private:
     void profileSourcesChanged();
     QList<QUrl> m_maps;
     QHash<Leg, RouteProvider::Route> m_routes;
+    struct Recalculation {
+        int revision = 0;
+        quint64 routerGeneration = 0;
+        QHash<Leg, RouteProvider::Route> routes;
+        QList<qsizetype> rebuiltSegments;
+        QString error;
+    };
+    QFutureWatcher<Recalculation> m_recalculationWorker;
+    std::shared_ptr<RouteProvider::ApproximationProgress> m_recalculationControl;
+    int m_recalculationRevision = 0;
+    bool m_recalculating = false;
+    QString m_recalculationError;
     QFutureWatcher<Calculation> m_worker;
     std::shared_ptr<RouteProvider::ApproximationProgress> m_routingControl;
     bool m_routingCancelled = false;

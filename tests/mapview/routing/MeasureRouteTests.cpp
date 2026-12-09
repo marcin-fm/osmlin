@@ -871,6 +871,53 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(mixedSaved.paths().first(), embeddedPath);
     QVERIFY(mixedSaved.undo());
     QCOMPARE(mixedSaved.paths().first(), embeddedPath);
+    const auto mixedBeforeFailure = mixedSaved.paths();
+    const bool mixedExportableBeforeFailure = bool(mixedSaved.toGpx());
+    const auto committedError = mixedSaved.routingError();
+    QVERIFY(mixedSaved.recalculateAll());
+    QVERIFY(!mixedSaved.toGpx());
+    QTRY_VERIFY_WITH_TIMEOUT(!mixedSaved.calculating(), 30000);
+    QVERIFY(!mixedSaved.recalculationError().isEmpty());
+    QCOMPARE(mixedSaved.routingError(), committedError);
+    QCOMPARE(mixedSaved.paths(), mixedBeforeFailure);
+    QCOMPARE(bool(mixedSaved.toGpx()), mixedExportableBeforeFailure);
+    // Put an independently verified routable leg before the relocated failing
+    // segment, so failure cannot be mistaken for an early abort.
+    const QTemporaryDir laterFailureDirectory;
+    QVERIFY(laterFailureDirectory.isValid());
+    Tracks laterFailureTracks(laterFailureDirectory.path());
+    QVERIFY(laterFailureTracks.saveRoute(*approximated, QStringLiteral("Later failure"), true));
+    const auto laterFailureDocument = std::const_pointer_cast<OsmAnd::GpxDocument>(laterFailureTracks.document(0));
+    QVERIFY(laterFailureDocument);
+    laterFailureDocument->tracks.first()->segments.append(embedded);
+    laterFailureDocument->routes.append(embeddedControls);
+    const auto firstControls = laterFailureDocument->routes.first()->points;
+    QVERIFY(firstControls.size() >= 2);
+    const auto positionOf = [](const auto &point) {
+        return QPointF(point->position.longitude, point->position.latitude);
+    };
+    for (qsizetype i = 0; i + 1 < firstControls.size(); ++i) {
+        const auto profile = firstControls[i]->getValues().value(QStringLiteral("profile")).toString();
+        QVERIFY(!profile.isEmpty());
+        const auto firstLeg = RouteProvider::snapMeasurementLeg({fixture}, positionOf(firstControls[i]),
+                                                                 positionOf(firstControls[i + 1]), profile, {}, {});
+        QVERIFY2(firstLeg.error.isEmpty(), qPrintable(firstLeg.error));
+        QVERIFY(firstLeg.points.size() >= 2);
+    }
+    const auto failedLeg = RouteProvider::snapMeasurementLeg({fixture}, positionOf(embeddedControls->points[0]),
+                                                              positionOf(embeddedControls->points[1]),
+                                                              QStringLiteral("bicycle"), {}, {});
+    QVERIFY(!failedLeg.error.isEmpty() || failedLeg.points.size() < 2);
+    MeasureRoute laterFailure;
+    laterFailure.setRoutingMaps({fixture});
+    QVERIFY(laterFailure.load(*laterFailureDocument));
+    const auto beforeLaterFailure = laterFailure.paths();
+    QVERIFY(laterFailure.toGpx());
+    QVERIFY(laterFailure.recalculateAll());
+    QTRY_VERIFY_WITH_TIMEOUT(!laterFailure.calculating(), 30000);
+    QVERIFY(!laterFailure.recalculationError().isEmpty());
+    QCOMPARE(laterFailure.paths(), beforeLaterFailure);
+    QVERIFY(laterFailure.toGpx());
     QVERIFY(mixedSaved.previewApproximation(QStringLiteral("car"), 100));
     QTRY_VERIFY_WITH_TIMEOUT(!mixedSaved.approximating(), 30000);
     QVERIFY2(mixedSaved.approximationPreview(), qPrintable(mixedSaved.approximationError()));
@@ -1010,6 +1057,93 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(reopenedApproximation.undo());
     QVERIFY(reopenedApproximation.routingError().isEmpty());
     QCOMPARE(reopenedApproximation.paths(), reopenedPaths);
+    // Recalculation with no maps must not replace the usable embedded route.
+    MeasureRoute noMaps;
+    QVERIFY(noMaps.load(*savedApproximation));
+    const auto savedPaths = noMaps.paths();
+    const auto savedPoints = noMaps.points();
+    QVERIFY(!noMaps.recalculateAll());
+    QVERIFY(!noMaps.recalculationError().isEmpty());
+    QVERIFY(noMaps.routingError().isEmpty());
+    QVERIFY(noMaps.toGpx());
+    QCOMPARE(noMaps.paths(), savedPaths);
+    QCOMPARE(noMaps.points(), savedPoints);
+    // Cancellation must also leave the embedded route visible.
+    noMaps.setRoutingMaps({fixture});
+    QVERIFY(noMaps.recalculateAll());
+    noMaps.cancelRouting();
+    QTRY_VERIFY_WITH_TIMEOUT(!noMaps.calculating(), 30000);
+    QVERIFY(!noMaps.recalculationError().isEmpty());
+    QVERIFY(noMaps.toGpx());
+    QCOMPARE(noMaps.paths(), savedPaths);
+    QCOMPARE(noMaps.points(), savedPoints);
+    QVERIFY(noMaps.recalculateAll());
+    QVERIFY(noMaps.recalculationError().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(!noMaps.calculating(), 30000);
+    QVERIFY2(noMaps.routingError().isEmpty(), qPrintable(noMaps.routingError()));
+    QVERIFY2(noMaps.recalculationError().isEmpty(), qPrintable(noMaps.recalculationError()));
+    QCOMPARE(noMaps.points(), savedPoints);
+    QVERIFY(noMaps.toGpx());
+    QVERIFY(noMaps.undo());
+    QCOMPARE(noMaps.paths(), savedPaths);
+    QCOMPARE(noMaps.points(), savedPoints);
+    MeasureRoute invalidated;
+    QVERIFY(invalidated.load(*savedApproximation));
+    invalidated.setRoutingMaps({fixture});
+    const auto beforeMapChange = invalidated.paths();
+    QVERIFY(invalidated.recalculateAll());
+    invalidated.setRoutingMaps({});
+    QTRY_VERIFY_WITH_TIMEOUT(!invalidated.calculating(), 30000);
+    QCOMPARE(invalidated.paths(), beforeMapChange);
+    QVERIFY(invalidated.recalculationError().isEmpty());
+    QVERIFY(invalidated.toGpx());
+    invalidated.setRoutingMaps({fixture});
+    QVERIFY(invalidated.recalculateAll());
+    QVERIFY(invalidated.movePoint(1, {24.1641, 56.9251}));
+    const auto afterEdit = invalidated.points();
+    QTRY_VERIFY_WITH_TIMEOUT(!invalidated.calculating(), 30000);
+    QCOMPARE(invalidated.points(), afterEdit);
+    QVERIFY(invalidated.recalculationError().isEmpty());
+
+    // A saved loop with coincident controls must not be discarded when another
+    // segment has routable legs. Reject the operation before changing either.
+    const QTemporaryDir loopDirectory;
+    QVERIFY(loopDirectory.isValid());
+    Tracks loopTracks(loopDirectory.path());
+    QVERIFY(loopTracks.saveRoute(*approximated, QStringLiteral("Loop"), true));
+    const auto loopDocument = std::const_pointer_cast<OsmAnd::GpxDocument>(loopTracks.document(0));
+    QVERIFY(loopDocument);
+    auto loopControls = loopDocument->routes.first();
+    loopControls->points[1]->position = loopControls->points.first()->position;
+    QVERIFY(loopDocument->tracks.first()->segments.first()->points.size() > 2);
+    QVERIFY(loopDocument->tracks.first()->segments.first()->points[1]->position
+            != loopDocument->tracks.first()->segments.first()->points.first()->position);
+    loopDocument->tracks.first()->segments.append(approximated->tracks.first()->segments.first());
+    loopDocument->routes.append(approximated->routes.first());
+    MeasureRoute loop;
+    loop.setRoutingMaps({fixture});
+    QVERIFY(loop.load(*loopDocument));
+    QTRY_VERIFY_WITH_TIMEOUT(!loop.calculating(), 30000);
+    QVERIFY2(loop.routingError().isEmpty(), qPrintable(loop.routingError()));
+    const auto loopPaths = loop.paths();
+    const auto loopPoints = loop.points();
+    QCOMPARE(loopPaths.size(), 2);
+    QVERIFY(loopPaths.first().toList().size() > 2);
+    const auto loopExport = loop.toGpx();
+    QVERIFY(loopExport);
+    QCOMPARE(loopExport->tracks.first()->segments.first()->points.size(),
+             loopDocument->tracks.first()->segments.first()->points.size());
+    QCOMPARE(loopExport->tracks.first()->segments.first()->routeSegments.size(),
+             loopDocument->tracks.first()->segments.first()->routeSegments.size());
+    QVERIFY(!loopExport->tracks.first()->segments.first()->routeSegments.isEmpty());
+    QVERIFY(!loop.recalculateAll());
+    QVERIFY(!loop.recalculationError().isEmpty());
+    QCOMPARE(loop.paths(), loopPaths);
+    QCOMPARE(loop.points(), loopPoints);
+    const auto loopAfter = loop.toGpx();
+    QVERIFY(loopAfter);
+    QCOMPARE(loopAfter->tracks.first()->segments.first()->routeSegments.size(),
+             loopExport->tracks.first()->segments.first()->routeSegments.size());
 
     // Broken segment lengths must not be trusted as an embedded route either.
     auto mutableDocument = std::const_pointer_cast<OsmAnd::GpxDocument>(secondDocument);
@@ -1019,6 +1153,14 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     MeasureRoute damagedBundle;
     QVERIFY(damagedBundle.load(*mutableDocument));
     QVERIFY(!damagedBundle.routingError().isEmpty());
+    QVERIFY(!damagedBundle.toGpx());
+    QVERIFY(!damagedBundle.recalculateAll());
+    QVERIFY(!damagedBundle.routingError().isEmpty());
+    QVERIFY(!damagedBundle.toGpx());
+    damagedBundle.setRoutingMaps({fixture});
+    QTRY_VERIFY_WITH_TIMEOUT(!damagedBundle.calculating(), 30000);
+    QVERIFY2(damagedBundle.routingError().isEmpty(), qPrintable(damagedBundle.routingError()));
+    QVERIFY(damagedBundle.toGpx());
     damagedSegment->routeSegments.first()->length = originalLength;
 
     // Broken control indices fall back to routing the control points.
@@ -1072,6 +1214,18 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
     QCOMPARE(measurement->points().size(), 3);
     QVERIFY(measurement->paths().constFirst().toList().size() > 5);
+    const auto beforeRecalculate = measurement->points();
+    tap(item("measurementRouting"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("recalculateMeasurementRoute") && item("recalculateMeasurementRoute")->isVisible());
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-measurement-recalculate-action.png"));
+    tap(item("recalculateMeasurementRoute"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 30000);
+    QVERIFY2(measurement->recalculationError().isEmpty(), qPrintable(measurement->recalculationError()));
+    QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
+    QCOMPARE(measurement->points(), beforeRecalculate);
     QTRY_VERIFY(showsTrack(window->grabWindow(), qRgb(220, 101, 50)));
     saveScreenshot(window, QStringLiteral("phone-snapped-measurement.png"));
 

@@ -74,6 +74,34 @@ MeasureRoute::MeasureRoute(QObject *parent)
     connect(&m_approximationTimer, &QTimer::timeout, this, &MeasureRoute::changed);
     m_routingTimer.setInterval(150);
     connect(&m_routingTimer, &QTimer::timeout, this, &MeasureRoute::changed);
+    connect(&m_recalculationWorker, &QFutureWatcherBase::finished, this, [this] {
+        const auto result = m_recalculationWorker.result();
+        m_recalculating = false;
+        if (!m_calculating)
+            m_routingTimer.stop();
+        m_recalculationControl.reset();
+        if (result.revision == m_recalculationRevision) {
+            if (result.routerGeneration != RouteProvider::pluginRouterGeneration()) {
+                m_recalculationError = tr("Routing profiles changed. Retry recalculation.");
+            } else if (result.error.isEmpty()) {
+                m_undo.append(m_state);
+                m_state.serial = ++m_nextSerial;
+                m_redo.clear();
+                for (const auto segment : result.rebuiltSegments) {
+                    if (segment < m_state.savedSegments.size())
+                        m_state.savedSegments[segment].reset();
+                    if (segment < m_state.matchedSegments.size())
+                        m_state.matchedSegments[segment] = {};
+                }
+                m_routes = result.routes;
+                m_routingCancelled = false;
+                m_routingError.clear();
+            } else {
+                m_recalculationError = result.error;
+            }
+        }
+        emit changed();
+    });
     connect(&m_worker, &QFutureWatcherBase::finished, this, [this] {
         m_workerRunning = false;
         m_routingControl.reset();
@@ -162,8 +190,11 @@ MeasureRoute::~MeasureRoute()
         m_routingControl->cancelled.store(true);
     if (m_approximationProgress)
         m_approximationProgress->cancelled.store(true);
+    if (m_recalculationControl)
+        m_recalculationControl->cancelled.store(true);
     m_worker.waitForFinished();
     m_approximationWorker.waitForFinished();
+    m_recalculationWorker.waitForFinished();
 }
 
 double MeasureRoute::approximationProgress() const
@@ -201,6 +232,8 @@ bool MeasureRoute::connectTrackStraight()
 
 double MeasureRoute::routingProgress() const
 {
+    if (m_recalculating && m_recalculationControl)
+        return m_recalculationControl->fraction.load();
     return std::clamp(m_routingProgress + (m_calculating && m_routingControl
         ? m_routingProgressScale * m_routingControl->fraction.load() : 0.0), 0.0, 1.0);
 }
@@ -298,6 +331,18 @@ bool MeasureRoute::hasRoutedLegs() const
     return false;
 }
 
+bool MeasureRoute::canRecalculate() const
+{
+    if (calculating() || m_workerRunning || m_approximating || !m_preview.isEmpty())
+        return false;
+    for (qsizetype i = 0; i + 1 < m_state.points.size(); ++i) {
+        const auto leg = legAt(i);
+        if (!leg.profile.isEmpty() && leg.start != leg.end)
+            return true;
+    }
+    return false;
+}
+
 const RouteProvider::Route *MeasureRoute::matchedSegment(qsizetype index, bool includePreview) const
 {
     if (includePreview && index < m_preview.size() && m_preview.at(index).geometry)
@@ -348,6 +393,7 @@ QList<QList<QPointF>> MeasureRoute::geometry() const
 
 void MeasureRoute::invalidateRoutes()
 {
+    cancelRecalculation();
     if (m_routingControl)
         m_routingControl->cancelled.store(true);
     m_routingControl.reset();
@@ -427,6 +473,12 @@ void MeasureRoute::scheduleRoutes()
 
 void MeasureRoute::cancelRouting()
 {
+    if (m_recalculating) {
+        cancelRecalculation();
+        m_recalculationError = tr("Route recalculation cancelled. Retry or change the route.");
+        emit changed();
+        return;
+    }
     if (!m_calculating)
         return;
     if (m_routingControl)
@@ -435,6 +487,99 @@ void MeasureRoute::cancelRouting()
     m_routingCancelled = true;
     scheduleRoutes();
     emit changed();
+}
+
+void MeasureRoute::cancelRecalculation()
+{
+    m_recalculationError.clear();
+    if (!m_recalculating)
+        return;
+    ++m_recalculationRevision;
+    if (m_recalculationControl)
+        m_recalculationControl->cancelled.store(true);
+}
+
+bool MeasureRoute::recalculateAll()
+{
+    if (!canRecalculate())
+        return false;
+    m_recalculationError.clear();
+    // A saved segment can contain geometry without a routable profile for
+    // every leg. Never discard such geometry as part of a partial rebuild.
+    QList<Leg> legs;
+    QList<qsizetype> rebuiltSegments;
+    QHash<QString, QString> routers;
+    QHash<QString, RouteProvider::Options> options;
+    qsizetype segment = 0;
+    for (qsizetype i = 0; i + 1 < m_state.points.size(); ++i) {
+        if (i > 0 && m_state.points.at(i).startsSegment)
+            ++segment;
+        if (m_state.points.at(i + 1).startsSegment)
+            continue;
+        const auto leg = legAt(i);
+        if (leg.profile.isEmpty() || leg.start == leg.end) {
+            if (m_state.savedSegments.value(segment) || matchedSegment(segment, false)) {
+                m_recalculationError = leg.profile.isEmpty()
+                    ? tr("Cannot recalculate a saved segment without a routing profile.")
+                    : tr("Cannot recalculate a saved segment with coincident control points.");
+                emit changed();
+                return false;
+            }
+            continue;
+        }
+        if (!routers.contains(leg.profile)) {
+            const auto router = resolveProfile(leg.profile);
+            if (!RouteProvider::usesOfflineRouter(router)) {
+                m_recalculationError = tr("The selected routing profile is unavailable.");
+                emit changed();
+                return false;
+            }
+            routers.insert(leg.profile, router);
+            options.insert(leg.profile, m_map ? m_map->routePlanner()->optionsForProfile(leg.profile)
+                                               : RouteProvider::Options());
+        }
+        legs.append(leg);
+        if (rebuiltSegments.isEmpty() || rebuiltSegments.last() != segment)
+            rebuiltSegments.append(segment);
+    }
+    if (m_maps.isEmpty()) {
+        m_recalculationError = tr("Open an offline map to calculate the route.");
+        emit changed();
+        return false;
+    }
+    m_recalculating = true;
+    m_recalculationControl = std::make_shared<RouteProvider::ApproximationProgress>();
+    m_routingTimer.start();
+    const auto revision = ++m_recalculationRevision;
+    const auto routerGeneration = RouteProvider::pluginRouterGeneration();
+    m_recalculationWorker.setFuture(QtConcurrent::run([legs, options, routers, rebuiltSegments,
+                                                      maps = m_maps, revision, routerGeneration,
+                                                      control = m_recalculationControl] {
+        Recalculation result;
+        result.revision = revision;
+        result.routerGeneration = routerGeneration;
+        result.rebuiltSegments = rebuiltSegments;
+        for (qsizetype i = 0; i < legs.size(); ++i) {
+            if (control->cancelled.load())
+                return result;
+            control->segmentOffset.store(float(i) / float(legs.size()));
+            control->segmentScale.store(1.0f / float(legs.size()));
+            const auto &leg = legs.at(i);
+            auto route = RouteProvider::snapMeasurementLeg(maps, leg.start, leg.end, routers.value(leg.profile),
+                                                            options.value(leg.profile), control);
+            if (control->cancelled.load())
+                return result;
+            if (!route.error.isEmpty() || route.points.size() < 2) {
+                result.error = route.error.isEmpty() ? QObject::tr("Route calculation failed.") : route.error;
+                return result;
+            }
+            result.routes.insert(leg, std::move(route));
+        }
+        control->fraction.store(1);
+        return result;
+    }));
+    emit changed();
+    return true;
 }
 
 void MeasureRoute::retryRouting()
@@ -623,7 +768,7 @@ bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int ro
 
 std::shared_ptr<Gpx> MeasureRoute::toGpx() const
 {
-    if (m_state.points.isEmpty() || m_calculating || !m_routingError.isEmpty()
+    if (m_state.points.isEmpty() || calculating() || !m_routingError.isEmpty()
         || m_approximating || !m_preview.isEmpty())
         return {};
 
@@ -1131,6 +1276,7 @@ bool MeasureRoute::undo()
 {
     if (!canUndo())
         return false;
+    cancelRecalculation();
     cancelApproximation();
     m_routingCancelled = false;
     m_redo.append(std::move(m_state));
@@ -1144,6 +1290,7 @@ bool MeasureRoute::redo()
 {
     if (!canRedo())
         return false;
+    cancelRecalculation();
     cancelApproximation();
     m_routingCancelled = false;
     m_undo.append(std::move(m_state));
@@ -1175,6 +1322,7 @@ void MeasureRoute::markSaved()
 
 void MeasureRoute::commit(State next)
 {
+    cancelRecalculation();
     cancelApproximation();
     m_routingCancelled = false;
     next.matchedSegments.clear();
@@ -1227,7 +1375,7 @@ void MeasureRoute::commit(State next)
 bool MeasureRoute::previewApproximation(const QString &profile, double distance)
 {
     const auto router = resolveProfile(profile);
-    if (m_approximating || profile.isEmpty() || !RouteProvider::usesOfflineRouter(router)
+    if (m_approximating || m_recalculating || profile.isEmpty() || !RouteProvider::usesOfflineRouter(router)
         || m_state.points.size() < 2)
         return false;
     QList<QList<QPointF>> paths;
@@ -1310,6 +1458,7 @@ bool MeasureRoute::applyApproximation()
         || m_previewRouterGeneration != RouteProvider::pluginRouterGeneration()
         || !RouteProvider::usesOfflineRouter(resolveProfile(m_previewProfile)))
         return false;
+    cancelRecalculation();
     m_undo.append(m_state);
     m_state.serial = ++m_nextSerial;
     m_redo.clear();
