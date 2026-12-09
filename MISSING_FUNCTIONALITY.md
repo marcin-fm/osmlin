@@ -248,6 +248,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [x] Change map style, orientation, base map source, raster overlay and underlay.
     - [ ] Toggle POIs and transport lines from quick actions.
+    - [ ] Toggle ski slopes from a quick-action button when the current map style supports them.
     - [x] Add remaining navigation destination, pause/resume and voice actions.
     - [x] Add the interface action to open the navigation view.
     - [ ] Lock and unlock in-app touch input from a quick-action button.
