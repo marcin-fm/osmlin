@@ -4768,7 +4768,7 @@ bool MapView::startGpxSimulation(const QUrl &file, double speedup, int cutoffMet
     }
     m_gpxSimulationActive = true;
     emit gpxSimulationActiveChanged();
-    m_location->beginSimulation();
+    m_location->beginSimulation(MapLocation::SimulationSource::Gpx);
     advanceSimulation();
     return true;
 }

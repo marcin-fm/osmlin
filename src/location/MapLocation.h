@@ -37,7 +37,8 @@ public:
     Q_INVOKABLE void recenter();
     Q_INVOKABLE bool startUpdates();
     void unlink();
-    void beginSimulation();
+    enum class SimulationSource { Navigation, Gpx };
+    void beginSimulation(SimulationSource source = SimulationSource::Navigation);
     void setSimulatedFix(const QGeoPositionInfo &fix);
     void setEstimatedFix(const QGeoPositionInfo &fix);
     void clearEstimatedFix();
@@ -55,6 +56,7 @@ signals:
     void positionForNavigation(const QGeoPositionInfo &fix, bool estimated);
     void displaySpeedChanged();
     void deviceFixChanged(const QGeoPositionInfo &fix);
+    void recordingFix(const QGeoPositionInfo &fix);
     void deviceFixProcessed(const QGeoPositionInfo &fix, bool displayed);
     void devicePositionUpdated(const QGeoCoordinate &coordinate);
     void centerRequested(const QGeoCoordinate &coordinate, float minimumZoom);
@@ -79,6 +81,7 @@ private:
     bool m_waitingForFreshFix = false;
     bool m_returnPending = false;
     bool m_simulating = false;
+    bool m_recordGpxSimulation = false;
     bool m_estimated = false;
     QList<QPair<qint64, double>> m_speedSamples;
 };

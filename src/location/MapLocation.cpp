@@ -129,9 +129,10 @@ void MapLocation::unlink()
     emit followingChanged();
 }
 
-void MapLocation::beginSimulation()
+void MapLocation::beginSimulation(SimulationSource source)
 {
     m_simulating = true;
+    m_recordGpxSimulation = source == SimulationSource::Gpx;
     m_returnPending = true;
     displayFix({});
     recenter();
@@ -139,8 +140,12 @@ void MapLocation::beginSimulation()
 
 void MapLocation::setSimulatedFix(const QGeoPositionInfo &fix)
 {
-    if (m_simulating && fix.isValid())
+    if (m_simulating && fix.isValid()) {
+        // Android records GPX playback but excludes navigation and tunnel estimates.
+        if (m_recordGpxSimulation)
+            emit recordingFix(fix);
         displayFix(fix);
+    }
 }
 
 void MapLocation::setEstimatedFix(const QGeoPositionInfo &fix)
@@ -169,6 +174,7 @@ void MapLocation::endSimulation()
     if (!m_simulating)
         return;
     m_simulating = false;
+    m_recordGpxSimulation = false;
     unlink();
     displayFix(m_sleeping || m_waitingForFreshFix ? QGeoPositionInfo() : m_deviceFix);
 }
@@ -221,6 +227,8 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
     if (changed) {
         m_deviceFix = fix;
         emit deviceFixChanged(fix);
+        if (!m_simulating)
+            emit recordingFix(fix);
         emit deviceCoordinateChanged();
     }
     const bool displayed = !m_simulating;

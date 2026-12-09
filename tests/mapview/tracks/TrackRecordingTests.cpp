@@ -1065,7 +1065,7 @@ void MapViewTest::normalizesRecordedFixTimestamps()
             QGeoPositionInfo fix(QGeoCoordinate(56.92607, 24.159547), time);
             fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
             fix.setAttribute(QGeoPositionInfo::GroundSpeed, 2.5);
-            emit location.deviceFixChanged(fix);
+            emit location.recordingFix(fix);
         };
         // This bypasses MapLocation ordering to isolate the recorder.
         emitFix(now.addDays(-29));
@@ -1099,7 +1099,7 @@ void MapViewTest::normalizesRecordedFixTimestamps()
             QGeoPositionInfo fix(QGeoCoordinate(56.92607, 24.159547), now.addDays(-29));
             fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
             fix.setAttribute(QGeoPositionInfo::GroundSpeed, 2.5);
-            emit location.deviceFixChanged(fix);
+            emit location.recordingFix(fix);
             QCOMPARE(recorder.state(), TrackRecorder::Paused);
             QCOMPARE(recorder.pointCount(), 0);
             QVERIFY(!recorder.error().isEmpty());

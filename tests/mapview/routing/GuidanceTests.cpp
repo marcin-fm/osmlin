@@ -279,7 +279,7 @@ void MapViewTest::simulatesNavigationWithTouch()
     QTRY_VERIFY(planner->guiding() && location.fix() != realFix);
     const auto simulatedFix = location.fix();
     source->report({24.15, 56.92}, 8);
-    QCOMPARE(recorder.pointCount(), 2);
+    QCOMPARE(recorder.pointCount(), 1);
     QCOMPARE(location.fix(), simulatedFix);
     // Drive the same timeout slot without waiting 1.5 s for each route vertex.
     for (qsizetype i = 0; i <= 3 * planner->points().size() && planner->guiding(); ++i)
@@ -287,7 +287,7 @@ void MapViewTest::simulatesNavigationWithTouch()
     QVERIFY(!planner->guiding());
     QCOMPARE(planner->guidance(), QStringLiteral("You have arrived."));
     QCOMPARE(location.fix().timestamp(), source->epoch.addSecs(8));
-    QCOMPARE(recorder.pointCount(), 2);
+    QCOMPARE(recorder.pointCount(), 1);
 
     // A standalone GPX simulation uses the same location provider without
     // replacing its underlying real fix, and rejects invalid input atomically.
@@ -296,7 +296,7 @@ void MapViewTest::simulatesNavigationWithTouch()
     QVERIFY(gpx.open(QIODevice::WriteOnly));
     QVERIFY(gpx.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
         <trkpt lat="56.9000" lon="24.1500"><time>2020-01-01T00:00:00Z</time></trkpt>
-        <trkpt lat="56.9010" lon="24.1500"><time>2020-01-01T00:00:01Z</time></trkpt>
+        <trkpt lat="56.9010" lon="24.1500"><time>2020-01-01T00:00:01Z</time><hdop>7</hdop></trkpt>
         <trkpt lat="56.9020" lon="24.1500"><time>2020-01-01T00:00:02Z</time></trkpt>
         </trkseg></trk></gpx>)") > 0);
     gpx.close();
@@ -305,11 +305,20 @@ void MapViewTest::simulatesNavigationWithTouch()
     QVERIFY(map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 2, 50));
     QVERIFY(map->gpxSimulationActive());
     QVERIFY(qAbs(location.fix().coordinate().latitude() - 56.901) < 0.00001);
+    QCOMPARE(recorder.pointCount(), 2);
+    const auto recordedPlaybackFix = recorder.recordedPositions().constLast();
+    QCOMPARE(recordedPlaybackFix, location.fix());
+    source->epoch = recordedPlaybackFix.timestamp();
+    source->report({24.16, 56.92}, 6);
+    QCOMPARE(recorder.pointCount(), 2);
     QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(QStringLiteral("/missing.gpx")), 1, 0));
     QVERIFY(map->gpxSimulationActive());
     map->stopGpxSimulation();
     QVERIFY(!map->gpxSimulationActive());
-    QCOMPARE(location.fix().timestamp(), source->epoch.addSecs(8));
+    QCOMPARE(location.fix().timestamp(), source->epoch.addSecs(6));
+    source->report({24.17, 56.93}, 7);
+    QCOMPARE(recorder.pointCount(), 3);
+    QCOMPARE(recorder.recordedPositions().constLast().coordinate(), QGeoCoordinate(56.93, 24.17, 35));
     map->setRecorder(&recorder);
     QVERIFY(map->startGpxSimulation({}, 1, 0, true));
     QVERIFY(map->gpxSimulationActive());
