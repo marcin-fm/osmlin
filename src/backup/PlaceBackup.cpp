@@ -717,6 +717,13 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
     if (includeProfiles) {
         if (!m_profiles)
             return finish(tr("App profiles are not available."));
+        for (const auto &item : items) {
+            const auto entry = item.toObject();
+            const auto owner = entry.value(QStringLiteral("pluginId"));
+            if (entry.value(QStringLiteral("type")).toString() == QLatin1String("PROFILE")
+                && !owner.isUndefined() && !owner.isString())
+                return finish(tr("Could not read the backup's app profiles."));
+        }
         const bool hasProfiles = std::any_of(items.begin(), items.end(), [](const auto &item) {
             const auto entry = item.toObject();
             return entry.value("type").toString() == QLatin1String("PROFILE")

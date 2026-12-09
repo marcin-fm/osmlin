@@ -84,7 +84,7 @@ void MapViewTest::importsAndroidProfiles()
         QCOMPARE(profiles.active(), QStringLiteral("car_1"));
         QCOMPARE(profiles.routingProfile(), QStringLiteral("car"));
         QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
-        QCOMPARE(profiles.speedUnit(), UnitFormatter::MilesPerHour);
+        QCOMPARE(profiles.speedUnit(), UnitFormatter::MetersPerSecond); // Inline overrides the file.
         QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
         QCOMPARE(profiles.angleUnit(), UnitFormatter::CompassDegrees);
         QCOMPARE(map.orientation(), MapView::CompassDirection);
@@ -123,6 +123,7 @@ void MapViewTest::importsAndroidProfiles()
         QCOMPARE(car.parent, QStringLiteral("car"));
         QCOMPARE(car.routingProfile, QStringLiteral("car"));
         QCOMPARE(car.preferences.value("default_metric_system").toString(), QStringLiteral("MILES_AND_FEET"));
+        QCOMPARE(car.preferences.value("default_speed_system").toString(), QStringLiteral("METERS_PER_SECOND"));
         QCOMPARE(car.preferences.value("renderer").toString(), QStringLiteral("Topo"));
         QCOMPARE(car.preferences.value("rotate_map").toString(), QStringLiteral("2"));
         QCOMPARE(car.preferences.value("private_access_car").toString(), QStringLiteral("true"));
@@ -201,11 +202,12 @@ void MapViewTest::rejectsInvalidProfileArchives()
         {"type":"PROFILE","name":"profile_car","appMode":{"stringKey":"car"},
          "prefs":{"default_speed_system":"METERS_PER_SECOND"}}]})";
     QVERIFY(writeFile(path, archiveBytes({
-        {"items.json", namedManifest}, {"profile_car.json", R"({"default_speed_system":"MILES_PER_HOUR"})"}
+        {"items.json", namedManifest}, {"profile_car.json", R"({"default_speed_system":"MILES_PER_HOUR","default_metric_system":"MILES_AND_FEET"})"}
     })));
     const auto named = ProfileArchive::read(path);
     QVERIFY(named);
-    QCOMPARE(named->first().preferences.value("default_speed_system").toString(), QStringLiteral("MILES_PER_HOUR"));
+    QCOMPARE(named->first().preferences.value("default_speed_system").toString(), QStringLiteral("METERS_PER_SECOND"));
+    QCOMPARE(named->first().preferences.value("default_metric_system").toString(), QStringLiteral("MILES_AND_FEET"));
     QVERIFY(writeFile(path, archiveBytes({{"items.json", namedManifest}})));
     QVERIFY(!ProfileArchive::read(path));
     QVERIFY(writeFile(path, archiveBytes({

@@ -1237,6 +1237,43 @@ void MapViewTest::roundTripsProfilesInPlaceBackup()
     QVERIFY2(restore.importSelected(broken, true, false, false), qPrintable(restore.error()));
     QCOMPARE(restoredFavorites.rowCount(), 1);
 
+    const auto invalidOwner = QUrl::fromLocalFile(directory.filePath("invalid-owner.osf"));
+    QVERIFY(writeFile(invalidOwner.toLocalFile(), archiveBytes({
+        {"items.json", R"({"version":3,"items":[
+            {"type":"FAVOURITES","file":"favorites.gpx"},
+            {"type":"PROFILE","pluginId":{},"appMode":{"stringKey":"car"}}
+        ]})"},
+        {"favorites.gpx", androidFavoriteGpx}
+    })));
+    Favorites invalidFavorites(directory.filePath("invalid-owner/favorites.gpx"));
+    Tracks invalidTracks(directory.filePath("invalid-owner/tracks"));
+    PlaceBackup invalidRestore(invalidFavorites, invalidTracks, &restoredProfiles);
+    QVERIFY(!invalidRestore.importSelected(invalidOwner, true, false, false, true));
+    QCOMPARE(invalidFavorites.rowCount(), 0);
+    QVERIFY2(invalidRestore.importSelected(invalidOwner, true, false, false, false), qPrintable(invalidRestore.error()));
+    QCOMPARE(invalidFavorites.rowCount(), 1);
+
+    int malformedIndex = 0;
+    for (const QByteArray field : {QByteArray(R"("prefs":[])"), QByteArray(R"("prefs":null)"),
+                                   QByteArray(R"("file":17)"), QByteArray(R"("file":null)")}) {
+        const auto invalidMetadata = QUrl::fromLocalFile(directory.filePath("invalid-metadata.osf"));
+        const auto manifest = QByteArray(R"({"version":3,"items":[
+            {"type":"FAVOURITES","file":"favorites.gpx"},
+            {"type":"PROFILE","appMode":{"stringKey":"car"},)") + field + R"(}
+        ]})";
+        QVERIFY(writeFile(invalidMetadata.toLocalFile(), archiveBytes({
+            {"items.json", manifest}, {"favorites.gpx", androidFavoriteGpx}
+        })));
+        const auto subdir = QStringLiteral("invalid-metadata-%1").arg(malformedIndex++);
+        Favorites otherFavorites(directory.filePath(subdir + "/favorites.gpx"));
+        Tracks otherTracks(directory.filePath(subdir + "/tracks"));
+        PlaceBackup otherRestore(otherFavorites, otherTracks, &restoredProfiles);
+        QVERIFY(!otherRestore.importSelected(invalidMetadata, true, false, false, true));
+        QCOMPARE(otherFavorites.rowCount(), 0);
+        QVERIFY(otherRestore.importSelected(invalidMetadata, true, false, false, false));
+        QCOMPARE(otherFavorites.rowCount(), 1);
+    }
+
     QVERIFY2(restore.importSelected(destination, false, false, false, true), qPrintable(restore.error()));
     QCOMPARE(restoredFavorites.rowCount(), 1);
     QCOMPARE(restoredProfiles.active(), QStringLiteral("car"));

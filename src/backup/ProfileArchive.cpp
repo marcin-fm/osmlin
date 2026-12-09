@@ -41,9 +41,18 @@ std::optional<QList<ProfileArchive::Profile>> ProfileArchive::read(const QString
     QSet<QString> profileIds;
     for (const auto &item : items) {
         const auto entry = item.toObject();
-        if (entry.value("type").toString() != QLatin1String("PROFILE")
-            || entry.value("pluginId").toString() != pluginId)
+        if (entry.value("type").toString() != QLatin1String("PROFILE"))
             continue;
+        const auto owner = entry.value("pluginId");
+        if (!owner.isUndefined() && !owner.isString())
+            return std::nullopt;
+        if (owner.toString() != pluginId)
+            continue;
+        const auto prefs = entry.value("prefs");
+        const auto fileValue = entry.value("file");
+        if ((!prefs.isUndefined() && !prefs.isObject())
+            || (!fileValue.isUndefined() && !fileValue.isString()))
+            return std::nullopt;
         const auto mode = parseMode(entry.value("appMode"));
         Profile profile{mode.value("stringKey").toString(), mode.value("userProfileName").toString().trimmed(),
                         mode.value("parent").toString(), mode.value("routingProfile").toString(),
@@ -53,8 +62,7 @@ std::optional<QList<ProfileArchive::Profile>> ProfileArchive::read(const QString
             return std::nullopt;
         if (!pluginId.isEmpty())
             profileIds.insert(profile.id);
-        // Android archives may carry only inline preferences. If a separate
-        // file is supplied, use its values in preference to inline defaults.
+        // Android applies inline preferences after the separate profile file.
         auto rawFile = entry.value("file").toString();
         if (!entry.contains("file") && entry.value("name").isString())
             rawFile = entry.value("name").toString() + QStringLiteral(".json");
@@ -101,8 +109,10 @@ std::optional<QList<ProfileArchive::Profile>> ProfileArchive::read(const QString
         if (!document.isObject())
             return std::nullopt;
         auto &preferences = profiles[match.value()].preferences;
+        const auto inlinePreferences = preferences;
         const auto values = document.object();
-        for (auto it = values.constBegin(); it != values.constEnd(); ++it)
+        preferences = values;
+        for (auto it = inlinePreferences.constBegin(); it != inlinePreferences.constEnd(); ++it)
             preferences.insert(it.key(), it.value());
         extracted.insert(file);
         remaining -= size;

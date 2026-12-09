@@ -1,5 +1,10 @@
 #include "backup/ProfileArchive.h"
+#include "backup/OsfArchive.h"
+#include <QBuffer>
 #include <QCoreApplication>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
 
@@ -23,5 +28,49 @@ int main(int argc, char **argv)
         return 3;
     if (ProfileArchive::read(dir.filePath(QStringLiteral("missing.osf"))))
         return 4;
+    auto item = ProfileArchive::manifestItem(original);
+    item.insert("prefs", QJsonObject{{"overlap", "inline"}, {"inlineOnly", true}});
+    auto manifest = QJsonDocument(QJsonObject{{"version", OsfArchive::manifestVersion},
+                                             {"items", QJsonArray{item}}}).toJson();
+    QByteArray body(R"({"overlap":"body","bodyOnly":true})");
+    const auto mixedPath = dir.filePath(QStringLiteral("mixed.osf"));
+    QFile file(mixedPath);
+    if (!file.open(QIODevice::WriteOnly))
+        return 5;
+    auto writer = OsfArchive::openZipWriter(file);
+    QBuffer manifestInput(&manifest), bodyInput(&body);
+    if (!manifestInput.open(QIODevice::ReadOnly) || !bodyInput.open(QIODevice::ReadOnly)
+        || !writer || !OsfArchive::writeEntry(writer.get(), OsfArchive::manifestName, manifestInput)
+        || !OsfArchive::writeEntry(writer.get(), QStringLiteral("profile_car_1.json"), bodyInput)
+        || archive_write_close(writer.get()) != ARCHIVE_OK)
+        return 6;
+    writer.reset();
+    file.close();
+    const auto mixed = ProfileArchive::read(mixedPath);
+    if (!mixed || mixed->size() != 1
+        || mixed->first().preferences.value("overlap") != QJsonValue("inline")
+        || !mixed->first().preferences.value("inlineOnly").toBool()
+        || !mixed->first().preferences.value("bodyOnly").toBool())
+        return 7;
+    for (const QJsonValue &owner : {QJsonValue(7), QJsonValue(QJsonObject{}),
+                                    QJsonValue(QJsonArray{}), QJsonValue(QJsonValue::Null)}) {
+        auto item = ProfileArchive::manifestItem(original);
+        item.insert("pluginId", owner);
+        auto manifest = QJsonDocument(QJsonObject{{"version", OsfArchive::manifestVersion},
+                                                  {"items", QJsonArray{item}}}).toJson();
+        QFile file(dir.filePath(QStringLiteral("invalid.osf")));
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return 5;
+        auto writer = OsfArchive::openZipWriter(file);
+        QBuffer input(&manifest);
+        if (!input.open(QIODevice::ReadOnly) || !writer
+            || !OsfArchive::writeEntry(writer.get(), OsfArchive::manifestName, input)
+            || archive_write_close(writer.get()) != ARCHIVE_OK)
+            return 6;
+        writer.reset();
+        file.close();
+        if (ProfileArchive::read(file.fileName()) || ProfileArchive::read(file.fileName(), QStringLiteral("plugin")))
+            return 7;
+    }
     return 0;
 }
