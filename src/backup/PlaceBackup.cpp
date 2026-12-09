@@ -893,9 +893,11 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
         }
     }
     if (favorites.isEmpty() && tracks.isEmpty() && smart.isEmpty() && profiles.isEmpty() && history.isEmpty() && navigationHistory.isEmpty() && styles.isEmpty() && maps.isEmpty() && roads.isEmpty() && (m_metadataFile.isEmpty() || preservedGlobal.isEmpty())) {
-        // An explicitly selected, valid empty history is a successful no-op.
+        // An explicitly selected, valid empty history or avoided-roads item is a successful no-op.
         // Do not touch any store or silently accept another empty category.
-        if (entries.size() == 1 && entries.first().kind == BackupEntry::SearchHistory) {
+        if (entries.size() == 1 && (entries.first().kind == BackupEntry::SearchHistory
+                                   || entries.first().kind == BackupEntry::NavigationHistory
+                                   || entries.first().kind == BackupEntry::AvoidRoads)) {
             auto skipped = unsupported.values();
             skipped.sort();
             return finish({}, skipped.isEmpty() ? tr("Backup imported.") : tr("Backup imported. Unsupported items were not restored: %1.").arg(skipped.join(QStringLiteral(", "))));

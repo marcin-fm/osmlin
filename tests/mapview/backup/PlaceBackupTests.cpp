@@ -276,6 +276,30 @@ void MapViewTest::roundTripsAvoidedRoadsBackup()
     QVERIFY2(emptyBackup.importSelected(QUrl::fromLocalFile(emptyRoads), true, false, false, false, false, false, false, true), qPrintable(emptyBackup.error()));
     QCOMPARE(emptyFavorites.rowCount(), 1);
     QCOMPARE(planner.avoidedRoadsForBackup().size(), 2);
+    settings.sync();
+    const auto roadKeys = settings.allKeys();
+    QVariantMap roadSettings;
+    for (const auto &key : roadKeys)
+        roadSettings.insert(key, settings.value(key));
+    const auto roadSnapshot = planner.avoidedRoadsForBackup();
+    const auto emptyRoadOnly = directory.filePath("empty-road-only.osf");
+    const QByteArray roadManifest = R"({"version":3,"items":[{"type":"AVOID_ROADS","file":"avoid_roads.json"}]})";
+    for (const QByteArray &payload : {QByteArray("{}"), QByteArray(R"({"items":[]})")}) {
+        QVERIFY(writeFile(emptyRoadOnly, archiveBytes({{"items.json", roadManifest}, {"avoid_roads.json", payload}})));
+        QVERIFY2(emptyBackup.importSelected(QUrl::fromLocalFile(emptyRoadOnly), false, false, false, false, false, false, false, true), qPrintable(emptyBackup.error()));
+        QCOMPARE(planner.avoidedRoadsForBackup(), roadSnapshot);
+        settings.sync();
+        QCOMPARE(settings.allKeys(), roadKeys);
+        for (const auto &key : roadKeys)
+            QCOMPARE(settings.value(key), roadSettings.value(key));
+    }
+    QVERIFY(writeFile(emptyRoadOnly, archiveBytes({{"items.json", roadManifest}, {"avoid_roads.json", R"({"items":null})"}})));
+    QVERIFY(!emptyBackup.importSelected(QUrl::fromLocalFile(emptyRoadOnly), false, false, false, false, false, false, false, true));
+    QCOMPARE(planner.avoidedRoadsForBackup(), roadSnapshot);
+    settings.sync();
+    QCOMPARE(settings.allKeys(), roadKeys);
+    for (const auto &key : roadKeys)
+        QCOMPARE(settings.value(key), roadSettings.value(key));
     const auto invalidRoads = directory.filePath("invalid-roads.osf");
     QVERIFY(writeFile(invalidRoads, archiveBytes({{"items.json", manifest}, {"avoid_roads.json", R"({"items":null})"}, {"favorites.gpx", androidFavoriteGpx}})));
     QVERIFY(!emptyBackup.importSelected(QUrl::fromLocalFile(invalidRoads), true, false, false, false, false, false, false, true));
@@ -665,6 +689,27 @@ void MapViewTest::roundTripsBackupNavigationHistory()
     SearchHistory reloaded(directory.filePath("restored/navigation.json"), nullptr, nullptr,
                            SearchHistory::Source::Navigation);
     QCOMPARE(reloaded.count(), 1);
+    const auto navigationSnapshot = restoredNavigation.backupEntries();
+    QFile navigationFile(directory.filePath("restored/navigation.json"));
+    QVERIFY(navigationFile.open(QIODevice::ReadOnly));
+    const auto navigationBytes = navigationFile.readAll();
+    navigationFile.close();
+    const auto emptyNavOnly = directory.filePath("empty-navigation-only.osf");
+    const QByteArray navManifest = R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"}]})";
+    for (const QByteArray &payload : {QByteArray("{}"), QByteArray(R"({"items":[]})")}) {
+        QVERIFY(writeFile(emptyNavOnly, archiveBytes({{"items.json", navManifest}, {"navigation_history.json", payload}})));
+        QVERIFY2(restored.importSelected(QUrl::fromLocalFile(emptyNavOnly), false, false, false, false, false, false, false, false, true), qPrintable(restored.error()));
+        QCOMPARE(restoredNavigation.backupEntries(), navigationSnapshot);
+        QVERIFY(navigationFile.open(QIODevice::ReadOnly));
+        QCOMPARE(navigationFile.readAll(), navigationBytes);
+        navigationFile.close();
+    }
+    QVERIFY(writeFile(emptyNavOnly, archiveBytes({{"items.json", navManifest}, {"navigation_history.json", R"({"items":null})"}})));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(emptyNavOnly), false, false, false, false, false, false, false, false, true));
+    QCOMPARE(restoredNavigation.backupEntries(), navigationSnapshot);
+    QVERIFY(navigationFile.open(QIODevice::ReadOnly));
+    QCOMPARE(navigationFile.readAll(), navigationBytes);
+    navigationFile.close();
     const auto emptyMixed = directory.filePath("empty-navigation-mixed.osf");
     const QByteArray mixedManifest = R"({"version":3,"items":[{"type":"NAVIGATION_HISTORY","file":"navigation_history.json"},{"type":"FAVOURITES","file":"favorites.gpx"}]})";
     QVERIFY(writeFile(emptyMixed, archiveBytes({{"items.json", mixedManifest}, {"navigation_history.json", "{}"}, {"favorites.gpx", androidFavoriteGpx}})));
