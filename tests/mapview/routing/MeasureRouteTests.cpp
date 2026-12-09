@@ -646,6 +646,8 @@ void MapViewTest::splitsMeasurementWithTouch()
     waitForLayers(window);
     tap("measurementEditPoints");
     QTRY_VERIFY(item("measurementSegmentOptions") && item("measurementSegmentOptions")->isVisible());
+    auto *options = window->findChild<QObject *>(QStringLiteral("measurementOptions"));
+    QVERIFY(options);
     const auto original = measurement->points();
     tap("measurementMovePointUp");
     QTRY_COMPARE(measurement->points().at(1), original.at(2));
@@ -656,18 +658,23 @@ void MapViewTest::splitsMeasurementWithTouch()
         const auto controlName = QByteArray("measurementInput-") + mode;
         QTRY_VERIFY(item(controlName.constData()) && item(controlName.constData())->isVisible());
         tap(controlName.constData());
+        QTRY_VERIFY(!options->property("visible").toBool());
         QTRY_VERIFY(item("cancelMeasurementInput") && item("cancelMeasurementInput")->isVisible());
         QCOMPARE(measurement->points(), original);
         tap("cancelMeasurementInput");
         QTRY_VERIFY(!item("cancelMeasurementInput")->isVisible());
         QCOMPARE(measurement->points(), original);
+        QTRY_VERIFY(item("measurementEditPoints")->isVisible());
+        waitForLayers(window);
         tap("measurementEditPoints");
         QTRY_VERIFY(item("measurementSegmentOptions") && item("measurementSegmentOptions")->isVisible());
     }
     tap("measurementInput-move");
+    QTRY_VERIFY(!options->property("visible").toBool());
     QTRY_VERIFY(item("cancelMeasurementInput") && item("cancelMeasurementInput")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-measurement-input-cancel.png"));
     tap("cancelMeasurementInput");
+    waitForLayers(window);
     tap("undoMeasureRoute");
     QTRY_COMPARE(measurement->points().at(1), original.at(2));
     tap("redoMeasureRoute");
@@ -777,6 +784,61 @@ void MapViewTest::splitsMeasurementWithTouch()
     QTRY_COMPARE(measurement->points().size(), original.size() + 1);
     for (int i = 0; i < original.size(); ++i)
         QCOMPARE(measurement->points().at(i), original.at(i));
+
+    QSignalSpy picked(map, &MapView::measurementPointPicked);
+    const auto pickPoint = [window, touch, map](const QPointF &point) {
+        const auto position = map->mapToScene(point).toPoint();
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto expected = measurement->points();
+    for (const QByteArray mode : {QByteArray("before"), QByteArray("after")}) {
+        const auto previous = expected;
+        const bool before = mode == "before";
+        const int first = before ? 2 : 3;
+        const QPointF firstTap(100, before ? 210 : 295);
+        const QPointF secondTap(250, before ? 230 : 320);
+        measurement->setSelectedIndex(2);
+        waitForLayers(window);
+        tap("measurementEditPoints");
+        const auto controlName = QByteArray("measurementInput-") + mode;
+        QTRY_VERIFY(item(controlName.constData()) && item(controlName.constData())->isVisible());
+        tap(controlName.constData());
+        QTRY_VERIFY(!options->property("visible").toBool());
+        QTRY_VERIFY(item("finishMeasurementInsertion") && item("finishMeasurementInsertion")->isVisible());
+        QVERIFY(!item("undoMeasureRoute") || !item("undoMeasureRoute")->isVisible());
+        waitForLayers(window);
+
+        const auto pickCount = picked.size();
+        pickPoint(firstTap);
+        QTRY_COMPARE(picked.size(), pickCount + 1);
+        expected.insert(first, picked.last().first());
+        QTRY_COMPARE(measurement->points(), expected);
+        QCOMPARE(measurement->selectedIndex(), first);
+        pickPoint(firstTap);
+        QTRY_COMPARE(picked.size(), pickCount + 2);
+        QCOMPARE(measurement->points(), expected);
+        QCOMPARE(measurement->selectedIndex(), first);
+        pickPoint(secondTap);
+        QTRY_COMPARE(picked.size(), pickCount + 3);
+        expected.insert(first + 1, picked.last().first());
+        QTRY_COMPARE(measurement->points(), expected);
+        QCOMPARE(measurement->selectedIndex(), first + 1);
+        saveScreenshot(window, QStringLiteral("phone-measurement-insert-%1.png")
+                                   .arg(QString::fromLatin1(mode.constData())));
+
+        tap(before ? "cancelMeasurementInput" : "finishMeasurementInsertion");
+        QTRY_VERIFY(!item("finishMeasurementInsertion")->isVisible());
+        QCOMPARE(measurement->points(), expected);
+        QTRY_VERIFY(item("undoMeasureRoute")->isVisible());
+        waitForLayers(window);
+        tap("undoMeasureRoute");
+        expected.removeAt(first + 1);
+        QTRY_COMPARE(measurement->points(), expected);
+        tap("undoMeasureRoute");
+        expected = previous;
+        QTRY_COMPARE(measurement->points(), expected);
+    }
 }
 
 void MapViewTest::snapsMeasuredRouteWithTouch()
@@ -1887,6 +1949,9 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QCOMPARE(picked.last().first().toPointF(), pickedLocation);
     QTRY_COMPARE(measurement->points().size(), 3);
     saveScreenshot(window, QStringLiteral("phone-measure-map-duplicate.png"));
+    QTRY_VERIFY(item("finishMeasurementInsertion") && item("finishMeasurementInsertion")->isVisible());
+    tap(sceneCenter(item("finishMeasurementInsertion")));
+    QTRY_VERIFY(!item("finishMeasurementInsertion")->isVisible());
     QVERIFY(measurement->clear());
     tap(map->mapToScene({135, 250}).toPoint());
     QTRY_COMPARE(measurement->points().size(), 1);

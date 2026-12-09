@@ -16,6 +16,9 @@ QQC.Pane {
     required property bool canNavigate
     required property var suggestedName
     property string inputMode: "append"
+    readonly property bool inserting: inputMode === "before" || inputMode === "after"
+    property bool insertedInMode: false
+    onInputModeChanged: insertedInMode = false
 
     signal closeRequested
     signal navigateRequested
@@ -65,23 +68,33 @@ QQC.Pane {
             text: {
                 switch (panel.inputMode) {
                 case "move": return qsTr("Tap the new position.")
-                case "before": return qsTr("Tap to insert a point before the selected point.")
-                case "after": return qsTr("Tap to insert a point after the selected point.")
+                case "before": return qsTr("Tap the map to add points before the original selection.")
+                case "after": return qsTr("Tap the map to add points after the original selection.")
                 default: return panel.editor.startingSegment ? qsTr("Tap the map to start the new segment.")
                     : qsTr("Tap the map to add a point.")
                 }
             }
         }
 
-        QQC.Button {
-            objectName: "cancelMeasurementInput"
+        RowLayout {
             visible: panel.inputMode !== "append"
-            text: qsTr("Cancel")
-            onClicked: panel.inputMode = "append"
+
+            QQC.Button {
+                objectName: "cancelMeasurementInput"
+                text: qsTr("Cancel")
+                onClicked: panel.inputMode = "append"
+            }
+            QQC.Button {
+                objectName: "finishMeasurementInsertion"
+                visible: panel.inserting
+                text: qsTr("Done")
+                onClicked: panel.inputMode = "append"
+            }
         }
 
         Flow {
             Layout.fillWidth: true
+            visible: !panel.inserting
             spacing: Kirigami.Units.smallSpacing
 
             QQC.Button {

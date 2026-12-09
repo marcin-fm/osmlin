@@ -5214,10 +5214,19 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     return
                 const index = measurement.selectedIndex
                 switch (measurementPanel.inputMode) {
-                case "move": measurement.movePoint(index, coordinates); break
-                default: measurement.addMapPoint(coordinates, index, measurementPanel.inputMode)
+                case "move":
+                    measurement.movePoint(index, coordinates)
+                    measurementPanel.inputMode = "append"
+                    break
+                case "before":
+                case "after":
+                    if (measurement.addMapPoint(coordinates, index,
+                            measurementPanel.insertedInMode ? "after" : measurementPanel.inputMode))
+                        measurementPanel.insertedInMode = true
+                    break
+                default:
+                    measurement.addMapPoint(coordinates, index, "append")
                 }
-                measurementPanel.inputMode = "append"
             }
 
             Connections {
