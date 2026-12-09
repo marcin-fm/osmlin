@@ -1901,13 +1901,29 @@ void MapViewTest::speaksNamedRouteTurns()
     QCOMPARE(recorded.size(), 1);
     const auto roundabout = recorded.takeFirst().at(1).toList().first().toMap();
     QCOMPARE(roundabout.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+    QCOMPARE(roundabout.value(QStringLiteral("args")).toList().at(1).toDouble(), 0.0);
     QCOMPARE(roundabout.value(QStringLiteral("args")).toList().at(2).toInt(), 3);
+    // Explicit zero and an unavailable angle both use the upstream zero default.
+    planner.m_route.steps[0].turnAngle = 0.0;
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    QCOMPARE(recorded.takeFirst().at(1).toList().first().toMap()
+                 .value(QStringLiteral("args")).toList().at(1).toDouble(), 0.0);
+    planner.m_route.steps[0].turnAngle = -137.5;
+    planner.m_announcements.reset();
+    planner.announce(straight, fix);
+    QCOMPARE(recorded.size(), 1);
+    QCOMPARE(recorded.takeFirst().at(1).toList().first().toMap()
+                 .value(QStringLiteral("args")).toList().at(1).toDouble(), -137.5);
     planner.m_route.steps[0].turn = QStringLiteral("RNLB2");
+    planner.m_route.steps[0].turnAngle = 137.5;
     planner.m_announcements.reset();
     planner.announce(straight, fix);
     QCOMPARE(recorded.size(), 1);
     const auto leftRoundabout = recorded.takeFirst().at(1).toList().first().toMap();
     QCOMPARE(leftRoundabout.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+    QCOMPARE(leftRoundabout.value(QStringLiteral("args")).toList().at(1).toDouble(), 137.5);
     QCOMPARE(leftRoundabout.value(QStringLiteral("args")).toList().at(2).toInt(), 2);
     for (const auto &invalid : {QStringLiteral("RNLB"), QStringLiteral("RNLB0"), QStringLiteral("RNLBx")}) {
         planner.m_route.steps[0].turn = invalid;
@@ -2753,7 +2769,7 @@ void MapViewTest::announcesTrackTurns()
         xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
         <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.003"/>
         <trkpt lat="0.003" lon="0.003"/><extensions><osmand:route>
-        <osmand:segment startTrkptIdx="1" length="2" segmentTime="60" turnType="RNLB2"/>
+        <osmand:segment startTrkptIdx="1" length="2" segmentTime="60" turnType="RNLB2" turnAngle="-137.5"/>
         </osmand:route></extensions></trkseg></trk></gpx>)";
     QCOMPARE(leftSource.write(leftGpx), leftGpx.size());
     leftSource.close();
@@ -2765,6 +2781,7 @@ void MapViewTest::announcesTrackTurns()
     auto leftStep = std::find_if(leftPlanner.m_route.steps.cbegin(), leftPlanner.m_route.steps.cend(),
                                  [](const auto &step) { return step.turn == QStringLiteral("RNLB2"); });
     QVERIFY(leftStep != leftPlanner.m_route.steps.cend());
+    QCOMPARE(leftStep->turnAngle, -137.5);
     leftPlanner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
     leftPlanner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
     QSignalSpy leftCommands(&leftPlanner, &RoutePlanner::speakCommands);
@@ -2777,7 +2794,23 @@ void MapViewTest::announcesTrackTurns()
     QCOMPARE(leftCommands.size(), 1);
     const auto leftCommand = leftCommands.first().at(1).toList().first().toMap();
     QCOMPARE(leftCommand.value(QStringLiteral("name")).toString(), QStringLiteral("roundabout"));
+    QCOMPARE(leftCommand.value(QStringLiteral("args")).toList().at(1).toDouble(), -137.5);
     QCOMPARE(leftCommand.value(QStringLiteral("args")).toList().at(2).toInt(), 2);
+    QFile defaultSource(directory.filePath(QStringLiteral("default-angle.gpx")));
+    QVERIFY(defaultSource.open(QIODevice::WriteOnly));
+    auto defaultGpx = leftGpx;
+    defaultGpx.replace(" turnAngle=\"-137.5\"", "");
+    QCOMPARE(defaultSource.write(defaultGpx), defaultGpx.size());
+    defaultSource.close();
+    Tracks defaultTracks(directory.filePath(QStringLiteral("default-tracks")));
+    QVERIFY(defaultTracks.importGpx(QUrl::fromLocalFile(defaultSource.fileName())));
+    RoutePlanner defaultPlanner;
+    QVERIFY(defaultPlanner.followTrack(&defaultTracks, 0, -1, -1, {}));
+    QTRY_COMPARE(defaultPlanner.state(), RoutePlanner::Ready);
+    const auto defaultStep = std::find_if(defaultPlanner.m_route.steps.cbegin(), defaultPlanner.m_route.steps.cend(),
+                                          [](const auto &step) { return step.turn == QStringLiteral("RNLB2"); });
+    QVERIFY(defaultStep != defaultPlanner.m_route.steps.cend());
+    QCOMPARE(defaultStep->turnAngle, 0.0);
     QFile source(directory.filePath(QStringLiteral("corner.gpx")));
     QVERIFY(source.open(QIODevice::WriteOnly));
     const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">

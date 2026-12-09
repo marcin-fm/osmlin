@@ -106,6 +106,7 @@ struct Step {
     QString streetName;
     QString streetRef;
     QString exitRef;
+    double turnAngle = 0;
 };
 
 struct TransitLeg {

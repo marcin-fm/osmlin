@@ -1650,8 +1650,9 @@ static RouteProvider::Route calculateRoadRoute(const QList<QUrl> &maps, const QP
                                         laneDirections(segment->turnType->getLanes()),
                                         QString::fromStdString((*exitSegment)->object->getName()),
                                         QString::fromStdString((*exitSegment)->getRef("", false)),
-                                        segment->hasExitInfo() ? QString::fromStdString(segment->object->getExitRef())
-                                                               : QString()});
+                                         segment->hasExitInfo() ? QString::fromStdString(segment->object->getExitRef())
+                                                                : QString(),
+                                         segment->turnType->getTurnAngle()});
                 } else if (!route.steps.isEmpty()) {
                     route.steps.last().distance += segment->distance;
                 }
@@ -2298,7 +2299,7 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
                         part.steps.append({part.points.at(point), text, 0, point, bundle->turnType,
                                            bundle->skipTurn == QStringLiteral("true"),
                                            laneDirections(TurnType::lanesFromString(bundle->turnLanes.toStdString())),
-                                           street, ref, exitRef});
+                                           street, ref, exitRef, bundle->turnAngle.toFloat()});
                     }
                 }
                 const auto length = bundle->length.toLongLong();

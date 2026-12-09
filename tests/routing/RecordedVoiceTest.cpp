@@ -328,6 +328,18 @@ void RecordedVoiceTest::commandSequences()
         {"a.ogg", audio}})));
     QVERIFY(!call(arrivals));
     QCOMPARE(started.size(), beforeArrivals + 2);
+    const auto beforeRoundaboutCompletion = done.size();
+    QVERIFY(writeFile(path, archiveBytes({
+        {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                      "function roundabout(d,a,e,s){return d===-1 && a===137.5 && e===2?'a.ogg':'missing.ogg';}"},
+        {"a.ogg", audio}})));
+    const auto beforeRoundabout = started.size();
+    QVERIFY(call({cmd("roundabout", {-1, 137.5, 2, QVariantMap{}})}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), beforeRoundaboutCompletion + 1, 10000);
+    QCOMPARE(started.size(), beforeRoundabout + 1);
+    QCOMPARE(started.last().at(0).toString(), QStringLiteral("a.ogg"));
+    QVERIFY(!call({cmd("roundabout", {-1, 0, 2, QVariantMap{}})}));
+    QCOMPARE(started.size(), beforeRoundabout + 1);
     QVERIFY(writeFile(path, archiveBytes({
         {"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
                       "function turn(){return 'a'.repeat(4096);}"},

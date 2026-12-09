@@ -3050,7 +3050,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                 if (ok && exit > 0)
                     return command(prepare ? QStringLiteral("prepare_roundabout") : QStringLiteral("roundabout"),
                                    prepare ? QVariantList{metres, exit, QVariantMap{}}
-                                           : QVariantList{metres, 0, exit, QVariantMap{}});
+                                           : QVariantList{metres, target->turnAngle, exit, QVariantMap{}});
             }
             return {};
         };
