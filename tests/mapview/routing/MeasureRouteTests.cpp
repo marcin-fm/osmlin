@@ -279,6 +279,40 @@ void MapViewTest::editsMeasuredRoute()
     QVERIFY(!restored.hasRoutedLegs());
     QVERIFY(restored.undo());
     QVERIFY(restored.hasRoutedLegs());
+    // Add after inherits the final point's profile; ordinary append uses the
+    // editing mode, which can differ from the final point's profile.
+    MeasureRoute afterLast;
+    QVERIFY(afterLast.append(a));
+    QVERIFY(afterLast.append(middle));
+    QVERIFY(afterLast.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
+    QVERIFY(afterLast.addAfter(1, b));
+    QVERIFY(!afterLast.hasRoutedLegs());
+    QCOMPARE(afterLast.routingProfile(), QStringLiteral("car"));
+    QVERIFY(afterLast.undo());
+    QCOMPARE(afterLast.points().size(), 2);
+    QVERIFY(afterLast.redo());
+    QVERIFY(!afterLast.hasRoutedLegs());
+    QVERIFY(afterLast.undo());
+    QVERIFY(afterLast.append(b));
+    QVERIFY(afterLast.hasRoutedLegs());
+
+    // A terminal gap starts a separate segment in the editing mode.
+    MeasureRoute terminalGap;
+    QVERIFY(terminalGap.append(a));
+    QVERIFY(terminalGap.append(middle));
+    QVERIFY(terminalGap.editPoint(1, MeasureRoute::NewSegment));
+    QVERIFY(terminalGap.append(b));
+    QVERIFY(terminalGap.removePoint(2));
+    QVERIFY(terminalGap.setRoutingProfile(QStringLiteral("car"), MeasureRoute::NewPoints));
+    QVERIFY(terminalGap.addAfter(1, b));
+    QCOMPARE(terminalGap.paths().size(), 2);
+    QVERIFY(!terminalGap.hasRoutedLegs());
+    QVERIFY(terminalGap.undo());
+    QVERIFY(terminalGap.redo());
+    QVERIFY(terminalGap.setRoutingProfile({}, MeasureRoute::NewPoints));
+    QVERIFY(terminalGap.addAfter(2, {26, 57}));
+    QCOMPARE(terminalGap.paths().size(), 2);
+    QVERIFY(terminalGap.hasRoutedLegs());
 }
 
 void MapViewTest::editsMeasurementSegments()

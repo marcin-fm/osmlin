@@ -999,18 +999,21 @@ bool MeasureRoute::contains(int index) const
     return index >= 0 && index < m_state.points.size();
 }
 
-bool MeasureRoute::insert(int index, const QPointF &point)
+bool MeasureRoute::insert(int index, const QPointF &point, bool afterSelectedPoint)
 {
     if (!coordinate(point).isValid())
         return false;
     State next = m_state;
-    const bool followsGap = index > 0 && index < next.points.size() && next.points.at(index).startsSegment;
-    const auto profile = followsGap && index > 1 ? next.points.at(index - 2).profile
-        : index == 0 || index == next.points.size() ? next.profile : next.points.at(index - 1).profile;
-    if (followsGap && index > 1)
-        next.points[index - 1].profile = profile;
     const bool appending = index == next.points.size();
     const bool newSegment = appending && (next.startingSegment || next.trailingGap);
+    const bool followsGap = index > 0 && index < next.points.size() && next.points.at(index).startsSegment;
+    QString profile = next.profile;
+    if (followsGap && index > 1)
+        profile = next.points.at(index - 2).profile;
+    else if (index > 0 && (!appending || (afterSelectedPoint && !newSegment)))
+        profile = next.points.at(index - 1).profile;
+    if (followsGap && index > 1)
+        next.points[index - 1].profile = profile;
     if (index > 0 && appending && !newSegment)
         next.points.last().profile = profile;
     next.points.insert(index, Point{point, index == 0 || newSegment, {}, profile});
@@ -1073,7 +1076,7 @@ bool MeasureRoute::addBefore(int index, const QPointF &point)
 
 bool MeasureRoute::addAfter(int index, const QPointF &point)
 {
-    return contains(index) && insert(index + 1, point);
+    return contains(index) && insert(index + 1, point, true);
 }
 
 bool MeasureRoute::movePoint(int index, const QPointF &point)

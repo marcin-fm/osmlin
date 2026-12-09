@@ -176,7 +176,7 @@ private:
     bool contains(int index) const;
     bool startsSegment(int index) const;
     int adjacentBoundary(int index) const;
-    bool insert(int index, const QPointF &point);
+    bool insert(int index, const QPointF &point, bool afterSelectedPoint = false);
     void commit(State next);
     Leg legAt(qsizetype index) const;
     const RouteProvider::Route *matchedSegment(qsizetype index, bool includePreview) const;
