@@ -236,7 +236,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Place and independently order the trip-recording descent widget.
       - [x] Place and independently order the trip-recording average-slope widget.
     - [x] Show distance and arrival time or time remaining to the next intermediate destination.
-    - [ ] Add map-center altitude and relative and magnetic bearing widgets.
+    - [ ] Add a [map-center altitude widget](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/widgets/AltitudeWidget.java).
+    - [ ] Add a [relative bearing widget](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/widgets/BearingWidget.java) showing the signed angle to the target from compass heading or course.
+    - [x] Add a magnetic bearing widget for the next stop, destination or first marker — Android [BearingWidget](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/widgets/BearingWidget.java); osmlin [MapLocation](src/location/MapLocation.cpp) and [map widgets](qml/Main.qml).
     - [x] Add the per-profile maximum-speed widget.
     - [x] Show the maximum speed of the current trip recording.
     - [x] Show the trip-average speed of the current recording.
