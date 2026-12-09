@@ -1252,7 +1252,9 @@ bool MeasureRoute::setRoutingProfile(const QString &profile, ProfileScope scope)
         return false;
     if (pointRoutingRestricted() && scope != NewPoints && scope != EntireRoute)
         return false;
-    if ((scope == BeforePoint || scope == AfterPoint) && !contains(m_state.selected))
+    if (scope == BeforePoint && !hasLegAt(m_state.selected, true))
+        return false;
+    if (scope == AfterPoint && !hasLegAt(m_state.selected, false))
         return false;
     const bool singleLeg = scope == IncomingLeg || scope == OutgoingLeg;
     if (singleLeg && !hasLegAt(m_state.selected, scope == IncomingLeg))

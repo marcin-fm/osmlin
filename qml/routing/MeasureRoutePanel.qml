@@ -373,14 +373,15 @@ QQC.Pane {
                         choices.push({ label: qsTr("Entire route"), value: MeasureRoute.EntireRoute })
                     if (panel.editor.pointRoutingRestricted)
                         return choices
-                    if (panel.editor.selectedIndex > 0)
+                    const hasIncomingLeg = panel.editor.hasLegAt(panel.editor.selectedIndex, true)
+                    const hasOutgoingLeg = panel.editor.hasLegAt(panel.editor.selectedIndex, false)
+                    if (hasIncomingLeg)
                         choices.push({ label: qsTr("Before selected point"), value: MeasureRoute.BeforePoint })
-                    if (panel.editor.selectedIndex >= 0
-                        && panel.editor.selectedIndex < panel.editor.points.length - 1)
+                    if (hasOutgoingLeg)
                         choices.push({ label: qsTr("After selected point"), value: MeasureRoute.AfterPoint })
-                    if (panel.editor.hasLegAt(panel.editor.selectedIndex, true))
+                    if (hasIncomingLeg)
                         choices.push({ label: qsTr("Previous leg only"), value: MeasureRoute.IncomingLeg })
-                    if (panel.editor.hasLegAt(panel.editor.selectedIndex, false))
+                    if (hasOutgoingLeg)
                         choices.push({ label: qsTr("Next leg only"), value: MeasureRoute.OutgoingLeg })
                     return choices
                 }

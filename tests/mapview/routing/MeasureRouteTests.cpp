@@ -534,7 +534,13 @@ void MapViewTest::editsMeasurementSegments()
     QCOMPARE(terminalGap.paths().size(), 1);
     QVERIFY(route.distanceMeters() < fullDistance);
     QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 2);
+    const auto splitPaths = route.paths();
+    route.setSelectedIndex(2);
+    QVERIFY(!route.setRoutingProfile("car", MeasureRoute::AfterPoint));
     route.setSelectedIndex(3);
+    QVERIFY(!route.setRoutingProfile("car", MeasureRoute::BeforePoint));
+    QCOMPARE(route.paths(), splitPaths);
+    QCOMPARE(route.routingProfile(), QString());
     QVERIFY(!route.setRoutingProfile("car", MeasureRoute::IncomingLeg));
     QVERIFY(route.setRoutingProfile("car", MeasureRoute::OutgoingLeg));
     QVERIFY(route.hasRoutedLegs());
@@ -680,7 +686,35 @@ void MapViewTest::splitsMeasurementWithTouch()
     saveScreenshot(window, QStringLiteral("phone-measurement-segment-options.png"));
     tap("measurementSplitAfter");
     QTRY_COMPARE(measurement->paths().size(), 2);
-
+    auto *routingDialog = window->findChild<QObject *>(QStringLiteral("measurementRoutingDialog"));
+    QVERIFY(routingDialog);
+    const auto checkScope = [&](int selected, bool incoming, const QString &side,
+                                const QString &leg, const QString &screenshot) {
+        measurement->setSelectedIndex(selected);
+        QCOMPARE(measurement->selectedIndex(), selected);
+        QCOMPARE(measurement->hasLegAt(selected, true), incoming);
+        QCOMPARE(measurement->hasLegAt(selected, false), !incoming);
+        tap("measurementRouting");
+        QTRY_VERIFY(routingDialog->property("opened").toBool());
+        QTRY_VERIFY(item("measurementRouteScope") && item("measurementRouteScope")->isVisible());
+        auto *scope = item("measurementRouteScope");
+        QTRY_COMPARE(scope->property("count").toInt(), 4);
+        QVERIFY(scope->setProperty("currentIndex", 2));
+        QCOMPARE(scope->property("currentText").toString(), side);
+        QVERIFY(scope->setProperty("currentIndex", 3));
+        QCOMPARE(scope->property("currentText").toString(), leg);
+        saveScreenshot(window, screenshot);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!routingDialog->property("visible").toBool());
+    };
+    checkScope(2, true, QStringLiteral("Before selected point"), QStringLiteral("Previous leg only"),
+               QStringLiteral("phone-measurement-scope-before-gap.png"));
+    if (QTest::currentTestFailed())
+        return;
+    checkScope(3, false, QStringLiteral("After selected point"), QStringLiteral("Next leg only"),
+               QStringLiteral("phone-measurement-scope-after-gap.png"));
+    if (QTest::currentTestFailed())
+        return;
     measurement->setSelectedIndex(2);
     tap("measurementEditPoints");
     QTRY_VERIFY(visible("measurementSegmentOptions"));
