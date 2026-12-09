@@ -354,6 +354,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Remember the Analyze on map axis and displayed metrics across tracks and app restarts, falling back when the next track lacks the saved data.
     - [x] Confirm and delete an individual GPX segment from the track overview while keeping the remaining segments.
     - [x] Analyze and split an individual segment and select its interval or chart point on the map.
+    - [ ] Show each split interval's available elevation and speed statistics and average, minimum and maximum recorded heart rate.
     - [x] Show recorded time of day on track charts and retain chart-to-map selection.
     - [x] Accumulate nonnegative chart time from known intervals across clock corrections and segment gaps, without inventing time for unknown intervals.
       - [x] Accumulate nonnegative time deltas from the earliest timestamp for fully timed single-segment elevation and speed charts.
