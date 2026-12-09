@@ -181,6 +181,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete terrain appearance.
     - [x] Discover user-installed, mode-specific terrain palettes alongside bundled defaults.
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
+    - [ ] Add Android's Globe View toggle under Configure map → Topography, retain the projection per profile, and support globe rotation, zoom and map interaction.
+    - [ ] Add Android's 3D Buildings toggle and controls for building parts, coloring, opacity and viewing distance.
     - [ ] Apply manual sun altitude and azimuth to rendered 3D terrain lighting, with preview, Apply and Cancel.
     - [ ] Add Android's Live and Date lighting modes, updating the sun position as the map center changes.
   - [ ] Fill remaining route, POI, transport and map-detail layer controls.
