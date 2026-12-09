@@ -21,9 +21,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Preserve direct map opening and startup without a network connection.
     - [x] Open an already installed offline map directly from first-run setup.
 - [ ] **Port data-location controls** — Android [data storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/datastorage/), [media storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/mediastorage/).
-  - [ ] Choose a persistent location, including removable storage where supported.
-    - [x] Choose an existing folder on internal or mounted removable storage and persist the new location.
-    - [ ] Confirm mounted removable storage remains accessible after restart and remount on supported systems, including sandbox permissions where applicable.
+  - [x] Choose an existing folder on internal or mounted removable storage and persist the new location.
+    - [x] Keep the selected directory when it becomes temporarily inaccessible and reopen it when it returns.
+  - [ ] Verify restart and remount with physical removable storage, including persistent Flatpak directory access.
   - [x] Migrate existing data to the chosen location.
     - [x] Copy installed maps, retain the original files, and reopen the new location after restart.
     - [x] Cancel a copy without removing the original files.
@@ -117,6 +117,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show alternate names and related offline articles where supplied by the data.
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
+    - [ ] Offer an explicit online address search from Quick Search, with feedback when the network is unavailable.
     - [x] Find coordinates in OpenStreetMap map-fragment links, including paired marker coordinates.
     - [x] Find paired OpenStreetMap marker coordinates without a map fragment.
     - [x] Find coordinates in OpenStreetMap short links and links to `osm.org`.
@@ -193,6 +194,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Retry a failed manual download after restart.
     - [x] Restore the previous catalog region after restart.
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
+    - [ ] Rename installed downloadable resources from the Local list.
+    - [ ] Clear cached tiles for a local map source without deleting the source.
     - [x] Install and manage downloadable terrain, raster, font, and star resources.
     - [x] Show installed resource sizes and retain largest-first ordering within Local resource groups.
     - [x] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
