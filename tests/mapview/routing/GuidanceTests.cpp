@@ -1840,10 +1840,17 @@ void MapViewTest::speaksNamedRouteTurns()
         planner.announce(invalidDistance, fix);
         QCOMPARE(speech.count(), 0);
     }
+    const auto expiredReminder = planner.m_lastSpokenAt;
     planner.setVoiceMuted(true);
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 0);
+    QCOMPARE(planner.m_lastSpokenAt.value(), expiredReminder.value());
     planner.setVoiceMuted(false);
+    planner.setVoiceProvider(QStringLiteral("disabled"));
+    planner.announce(progress, fix);
+    QCOMPARE(speech.count(), 0);
+    QCOMPARE(planner.m_lastSpokenAt.value(), expiredReminder.value());
+    planner.setVoiceProvider(QStringLiteral("auto"));
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 1);
     const auto periodicStreet = speech.takeFirst().first().toString();
