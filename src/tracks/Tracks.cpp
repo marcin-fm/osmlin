@@ -2509,8 +2509,11 @@ bool Tracks::setSplitOptions(int row, const QString &type, double interval)
     auto &override = m_tracks[row].splitOverride;
     const auto previous = std::exchange(override, options);
     saveSettings();
-    if (m_error.isEmpty())
+    if (m_error.isEmpty()) {
+        if (previous != override)
+            emit backupSettingsChanged();
         return true;
+    }
     override = previous;
     return false;
 }
@@ -2721,6 +2724,13 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
     }
     if (visible)
         emit visibilityChanged();
+    for (const int row : rows) {
+        if (m_tracks.at(row).appearance != previous.value(row)
+            || m_tracks.at(row).splitOverride != previousSplits.value(row)) {
+            emit backupSettingsChanged();
+            break;
+        }
+    }
     return true;
 }
 
@@ -2753,6 +2763,8 @@ bool Tracks::setGradientAppearance(int row, const QString &color, const QString 
     }
     if (track.shown)
         emit visibilityChanged();
+    if (track.appearance != previous)
+        emit backupSettingsChanged();
     return true;
 }
 

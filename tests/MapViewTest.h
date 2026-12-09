@@ -220,6 +220,8 @@ private slots:
     void stopsCloudSidecarWhenCategoryDisabled();
     void reviewsUnconfirmedManualCloudVersion();
     void schedulesCloudSyncSoonAfterLocalChange();
+    void schedulesCloudSyncAfterTrackSettings();
+    void cloudTrackRestoreDoesNotRepeatSettingsNotification();
     void cloudSyncProcessRestart();
     void cloudSearchHistory();
     void cloudNavigationHistory();

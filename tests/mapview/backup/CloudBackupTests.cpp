@@ -3007,6 +3007,98 @@ void MapViewTest::cloudSyncProcessRestart()
     QCOMPARE(fixture.requests.size(), 10); // second process only signs in and lists
 }
 
+void MapViewTest::schedulesCloudSyncAfterTrackSettings()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    const auto source = directory.filePath("Trip.gpx");
+    QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QSignalSpy changed(&local, &PlaceBackup::cloudItemsChanged);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {{"200 OK", R"({"id":"1","accesstoken":"token"})"},
+                      {"200 OK", R"({"allFiles":[]})"}};
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+
+    QVERIFY(tracks.setSplitOptions(0, "distance", 1000));
+    QCOMPARE(changed.size(), 1);
+    QVERIFY(!cloud.m_syncTimer.isActive());
+    cloud.setAutoSync(true);
+    cloud.m_syncTimer.stop();
+    QVERIFY(tracks.setAppearance(0, "#0033aa", "thin"));
+    QCOMPARE(changed.size(), 2);
+    QVERIFY(cloud.m_syncTimer.isActive());
+    QCOMPARE(cloud.m_syncTimer.interval(), 60000);
+    cloud.m_syncTimer.stop();
+    QVERIFY(tracks.setAppearance(0, "#0033aa", "thin"));
+    QVERIFY(tracks.setSplitOptions(0, "distance", 1000));
+    QVERIFY(tracks.setBatchAppearance({tracks.fileName(0)}, {{"width", "thin"}}));
+    QCOMPARE(changed.size(), 2);
+    QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(tracks.setBatchAppearance({tracks.fileName(0)},
+                                      {{"split", QVariantMap{{"type", "time"}, {"interval", 60}}}}));
+    QCOMPARE(changed.size(), 3);
+    QVERIFY(cloud.m_syncTimer.isActive());
+    cloud.m_syncTimer.stop();
+    QVERIFY(!tracks.setSplitOptions(0, "time", 0));
+    QCOMPARE(changed.size(), 3);
+    const auto selection = directory.filePath("tracks/selection.ini");
+    QVERIFY(QFile::remove(selection));
+    QVERIFY(QDir().mkdir(selection));
+    const auto beforeSplit = tracks.splitOptions(0);
+    const auto beforeAppearance = tracks.appearance(0);
+    QVERIFY(!tracks.setSplitOptions(0, "time", 120));
+    QVERIFY(!tracks.setAppearance(0, "#112233", "bold"));
+    QVERIFY(!tracks.setBatchAppearance({tracks.fileName(0)}, {{"width", "bold"}}));
+    QCOMPARE(tracks.splitOptions(0), beforeSplit);
+    QCOMPARE(tracks.appearance(0), beforeAppearance);
+    QCOMPARE(changed.size(), 3);
+    QVERIFY(!cloud.m_syncTimer.isActive());
+}
+
+void MapViewTest::cloudTrackRestoreDoesNotRepeatSettingsNotification()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray inventory = R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":100,"updatetimems":1234},{"type":"GPX","name":"Trip.gpx.info","filesize":100,"updatetimems":1235}]})";
+    const QByteArray info = R"({"type":"GPX","file":"/tracks/Trip.gpx","color":"#ff0033aa","width":"thin","split_type":"time","split_interval":60})";
+    server.results = {{"200 OK", R"({"id":"1","accesstoken":"token"})"},
+                      {"200 OK", inventory},
+                      {"200 OK", CloudGpx::encodeGzip(waypointGroupGpx)},
+                      {"200 OK", CloudGpx::encodeGzip(info)}};
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setAutoSync(true);
+    cloud.m_syncTimer.stop();
+    QSignalSpy changed(&local, &PlaceBackup::cloudItemsChanged);
+    QSignalSpy settingsChanged(&tracks, &Tracks::backupSettingsChanged);
+    cloud.restore(cloud.files().first().toMap());
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(tracks.rowCount(), 1);
+    QCOMPARE(tracks.appearance(0).value("width").toString(), QStringLiteral("thin"));
+    QVERIFY(settingsChanged.size() > 0);
+    QCOMPARE(changed.size(), 1); // The new local copy, not its imported metadata.
+    QVERIFY(cloud.m_syncTimer.isActive());
+    QCOMPARE(cloud.m_syncTimer.interval(), 60000);
+}
+
 void MapViewTest::schedulesCloudSyncSoonAfterLocalChange()
 {
     const QTemporaryDir directory;

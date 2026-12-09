@@ -189,6 +189,7 @@ signals:
     void waypointsChanged();
     void tracksRelocated(const QMap<QString, QString> &paths);
     void trackRemoved(const QString &fileName);
+    void backupSettingsChanged();
 
 private:
     friend class TrackList;

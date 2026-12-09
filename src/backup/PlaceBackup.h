@@ -87,6 +87,7 @@ private:
 
     Favorites &m_favorites;
     Tracks &m_tracks;
+    bool m_importingCloudTrackSettings = false;
     ApplicationProfiles *const m_profiles;
     SearchHistory *m_searchHistory = nullptr;
     SearchHistory *m_navigationHistory = nullptr;

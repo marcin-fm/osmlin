@@ -25,6 +25,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QScopedValueRollback>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
@@ -181,6 +182,10 @@ PlaceBackup::PlaceBackup(Favorites &favorites, Tracks &tracks, ApplicationProfil
     connect(&m_tracks, &Tracks::rowsRemoved, this, &PlaceBackup::cloudItemsChanged);
     connect(&m_tracks, &Tracks::modelReset, this, &PlaceBackup::cloudItemsChanged);
     connect(&m_tracks, &Tracks::tracksRelocated, this, &PlaceBackup::cloudItemsChanged);
+    connect(&m_tracks, &Tracks::backupSettingsChanged, this, [this] {
+        if (!m_importingCloudTrackSettings)
+            emit cloudItemsChanged();
+    });
 }
 
 bool PlaceBackup::recoverResources(const QString &journal, const QString &mapDirectory, const QString &styleDirectory)
@@ -690,6 +695,7 @@ bool PlaceBackup::importCloudGpx(const QString &path, bool favorites, const QStr
                 m_tracks.removeEmptyFolder(*it);
             return finish(error);
         }
+        const QScopedValueRollback<bool> importing(m_importingCloudTrackSettings, true);
         const auto row = m_tracks.rowForFile(importedFile);
         appearanceSaved = applyTrackAppearance(row, appearance.color, appearance.width);
         if (appearance.split) {
