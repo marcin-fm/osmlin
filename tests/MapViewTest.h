@@ -159,6 +159,7 @@ private slots:
     void reportsCloudPreferenceWriteFailuresWithTouch();
     void preservesEarlierCloudTimerAndRecoversListFailure();
     void rejectsAmbiguousCloudVersionInventory();
+    void rejectsFractionalCloudInventoryNumbers();
     void reconcilesUncertainCloudDeletion();
     void reportsCloudAccountServiceErrors();
     void retriesCloudDeviceRegistrationAfterOutage();

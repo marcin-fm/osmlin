@@ -415,7 +415,7 @@ Kirigami.ScrollablePage {
                 objectName: "cloudLastBackupTime"
                 Layout.fillWidth: true
                 visible: page.backup.lastBackupTime > 0
-                text: qsTr("Last successful cloud backup: %1")
+                text: qsTr("Latest listed cloud file version: %1")
                     .arg(Qt.formatDateTime(new Date(page.backup.lastBackupTime), Locale.ShortFormat))
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap

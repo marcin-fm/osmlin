@@ -369,6 +369,43 @@ void MapViewTest::rejectsAmbiguousCloudVersionInventory()
     QVERIFY(cloud.canMoveToTrash(trip));
 }
 
+void MapViewTest::rejectsFractionalCloudInventoryNumbers()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray valid = R"({"allFiles":[
+        {"type":"GPX","name":"Trip.gpx","filesize":-1,"updatetimems":"1234"}]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", valid},
+        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":-0.5,"updatetimems":1235}]})"},
+        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":1,"updatetimems":1235.5}]})"},
+        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":"0","updatetimems":1235}]})"},
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    QCOMPARE(cloud.files().size(), 1);
+    const auto previous = cloud.files();
+    QVERIFY(previous.first().toMap().value("deleted").toBool());
+
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        cloud.refresh();
+        QTRY_VERIFY(!cloud.busy());
+        QVERIFY(!cloud.error().isEmpty());
+        QCOMPARE(cloud.files(), previous);
+    }
+
+    cloud.refresh();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(cloud.error().isEmpty());
+    QCOMPARE(cloud.files().size(), 1);
+    QVERIFY(!cloud.files().first().toMap().value("deleted").toBool());
+    QCOMPARE(cloud.lastBackupTime(), 1235LL);
+}
+
 void MapViewTest::retriesCloudSyncAfterInitialListFailure()
 {
     const QTemporaryDir directory;
@@ -932,6 +969,9 @@ void MapViewTest::opensCloudInventoryWithTouch()
              QStringLiteral("Source modified: %1").arg(QLocale().toString(sourceModified, QLocale::ShortFormat)));
     QTRY_VERIFY(item("cloudCompressedSize") && item("cloudCompressedSize")->isVisible());
     QVERIFY(item("cloudCompressedSize")->property("text").toString().startsWith(QStringLiteral("Compressed size:")));
+    auto *versionTime = item("cloudLastBackupTime");
+    QVERIFY(versionTime && versionTime->isVisible());
+    QVERIFY(versionTime->property("text").toString().startsWith(QStringLiteral("Latest listed cloud file version:")));
     QCOMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     auto *versionFilter = item("cloudVersionFilter");
     auto *retention = item("cloudTrashRetention");

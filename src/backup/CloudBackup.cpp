@@ -21,6 +21,7 @@
 #include <QXmlStreamReader>
 
 #include <algorithm>
+#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -96,14 +97,26 @@ QString stringField(const QJsonValue &value)
     return value.toString();
 }
 
+qint64 inventoryInteger(const QJsonValue &value, bool &valid)
+{
+    if (!value.isDouble())
+        return value.toString().toLongLong(&valid);
+
+    // Both endpoints are valid integers, so a single fallback cannot distinguish
+    // it from an invalid fractional or out-of-range value.
+    const auto number = value.toInteger(std::numeric_limits<qint64>::min());
+    valid = number == value.toInteger(std::numeric_limits<qint64>::max());
+    return number;
+}
+
 QVariantMap inventoryEntry(const QJsonObject &file)
 {
     const auto type = file.value(QStringLiteral("type")).toString();
     const auto name = file.value(QStringLiteral("name")).toString();
     bool validSize = false;
     bool validTime = false;
-    const auto size = stringField(file.value(QStringLiteral("filesize"))).toLongLong(&validSize);
-    const auto updated = stringField(file.value(QStringLiteral("updatetimems"))).toLongLong(&validTime);
+    const auto size = inventoryInteger(file.value(QStringLiteral("filesize")), validSize);
+    const auto updated = inventoryInteger(file.value(QStringLiteral("updatetimems")), validTime);
     if (type.isEmpty() || name.isEmpty() || !validSize || !validTime || updated <= 0)
         return {};
     QVariantMap entry = {{"type", type}, {"name", name}, {"size", size}, {"updated", updated}, {"deleted", size < 0},
