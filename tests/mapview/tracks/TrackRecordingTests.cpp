@@ -1316,6 +1316,73 @@ void MapViewTest::normalizesRecordedFixTimestamps()
     }
 }
 
+void MapViewTest::preservesRecordingBoundaryDuringSimulatedSleep()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QPointF first(24.159547, 56.92607);
+    // A queued GPX simulation update during sleep must not consume the
+    // persisted suspend boundary or add a point to the recording.
+    {
+        const auto sleepDb = directory.filePath(QStringLiteral("simulation-sleep.sqlite"));
+        Tracks tracks(directory.filePath(QStringLiteral("simulation-sleep-tracks")));
+        const auto epoch = QDateTime::currentDateTimeUtc().addSecs(-10);
+        const auto fix = [&](int seconds) {
+            return QGeoPositionInfo(QGeoCoordinate(first.y(), first.x()), epoch.addSecs(seconds));
+        };
+        {
+            MapLocation location(new TestPositionSource);
+            TrackRecorder recorder(tracks, location, sleepDb);
+            QVERIFY(recorder.setOptions(0, 0, 0, 0));
+            recorder.start();
+            location.beginSimulation(MapLocation::SimulationSource::Gpx);
+            location.setSimulatedFix(fix(1));
+            QCOMPARE(recorder.pointCount(), 1);
+            location.prepareForSleep(true);
+            QVERIFY(recorder.segmentPending());
+            location.setSimulatedFix(fix(2));
+            QCOMPARE(recorder.pointCount(), 1);
+            QVERIFY(recorder.segmentPending());
+        }
+        {
+            MapLocation location(new TestPositionSource);
+            TrackRecorder recorder(tracks, location, sleepDb);
+            QCOMPARE(recorder.pointCount(), 1);
+            QVERIFY(recorder.segmentPending());
+            QVERIFY(recorder.setOptions(0, 0, 0, 0));
+            recorder.start();
+            location.beginSimulation(MapLocation::SimulationSource::Gpx);
+            location.setSimulatedFix(fix(3));
+            QCOMPARE(recorder.pointCount(), 2);
+            QVERIFY(!recorder.segmentPending());
+            QCOMPARE(recorder.duration(), 0.0);
+        }
+        {
+            MapLocation location(new TestPositionSource);
+            TrackRecorder recorder(tracks, location, sleepDb);
+            QCOMPARE(recorder.pointCount(), 2);
+            QCOMPARE(recorder.duration(), 0.0);
+        }
+        {
+            MapLocation location(new TestPositionSource);
+            TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("simulation-wake.sqlite")));
+            QVERIFY(recorder.setOptions(0, 0, 0, 0));
+            recorder.start();
+            location.beginSimulation(MapLocation::SimulationSource::Gpx);
+            location.setSimulatedFix(fix(1));
+            location.prepareForSleep(true);
+            location.setSimulatedFix(fix(2));
+            QCOMPARE(recorder.pointCount(), 1);
+            QVERIFY(recorder.segmentPending());
+            location.prepareForSleep(false);
+            location.setSimulatedFix(fix(3));
+            QCOMPARE(recorder.pointCount(), 2);
+            QVERIFY(!recorder.segmentPending());
+            QCOMPARE(recorder.duration(), 0.0);
+        }
+    }
+}
+
 void MapViewTest::recoversUnfinishedTrack()
 {
     const QTemporaryDir directory;

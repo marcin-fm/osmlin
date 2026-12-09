@@ -351,6 +351,60 @@ void MapViewTest::simulatesNavigationWithTouch()
     QCOMPARE(location.fix().timestamp(), source->epoch.addSecs(8));
     QCOMPARE(recorder.pointCount(), 1);
 
+    // The quick action starts playback through this same entry point.
+    // Untimed playback seeds its interpolation from the first GPX vertex;
+    // Android labels that seed and its approach as synthetic, not recordable.
+    const auto untimedPath = directory.filePath(QStringLiteral("untimed-simulation.gpx"));
+    QFile untimed(untimedPath);
+    QVERIFY(untimed.open(QIODevice::WriteOnly));
+    QVERIFY(untimed.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
+        <trkpt lat="56.9000" lon="24.1500"/>
+        <trkpt lat="56.9010" lon="24.1500"/>
+        <trkpt lat="56.9020" lon="24.1500"/>
+        </trkseg></trk></gpx>)") > 0);
+    untimed.close();
+    recorder.pause();
+    QSignalSpy simulatedRecording(&location, &MapLocation::recordingFix);
+    const auto playbackDb = directory.filePath(QStringLiteral("playback.sqlite"));
+    QGeoCoordinate playbackFirst;
+    QGeoCoordinate playbackInterpolated;
+    {
+    TrackRecorder playbackRecorder(tracks, location, playbackDb);
+    QVERIFY(playbackRecorder.setOptions(0, 0, 50, 0));
+    playbackRecorder.start();
+    QCOMPARE(playbackRecorder.pointCount(), 0);
+    QVERIFY(map->startGpxSimulation(QUrl::fromLocalFile(untimedPath), 1, 0));
+    QCOMPARE(playbackRecorder.pointCount(), 0);
+    QCOMPARE(simulatedRecording.size(), 0);
+    QVERIFY(QMetaObject::invokeMethod(map, "advanceSimulation", Qt::DirectConnection));
+    QVERIFY(location.fix().coordinate().latitude() > 56.900);
+    QVERIFY(location.fix().coordinate().latitude() < 56.901);
+    QCOMPARE(playbackRecorder.pointCount(), 0);
+    QCOMPARE(simulatedRecording.size(), 0);
+    QVERIFY(QMetaObject::invokeMethod(map, "advanceSimulation", Qt::DirectConnection));
+    QCOMPARE(location.fix().coordinate(), QGeoCoordinate(56.901, 24.15));
+    QCOMPARE(playbackRecorder.pointCount(), 1);
+    playbackFirst = playbackRecorder.recordedPositions().first().coordinate();
+    QCOMPARE(playbackFirst, location.fix().coordinate());
+    QCOMPARE(simulatedRecording.size(), 1);
+    QTest::qWait(10); // Distinct real timestamps, without weakening recorder ordering.
+    QVERIFY(QMetaObject::invokeMethod(map, "advanceSimulation", Qt::DirectConnection));
+    QVERIFY(location.fix().coordinate().latitude() > 56.901);
+    QVERIFY(location.fix().coordinate().latitude() < 56.902);
+    QCOMPARE(playbackRecorder.pointCount(), 2);
+    playbackInterpolated = playbackRecorder.recordedPositions().last().coordinate();
+    QCOMPARE(playbackInterpolated, location.fix().coordinate());
+    QCOMPARE(simulatedRecording.size(), 2);
+    map->stopGpxSimulation();
+    }
+    MapLocation reopenedLocation(new TestPositionSource);
+    TrackRecorder reopenedPlayback(tracks, reopenedLocation, playbackDb);
+    QCOMPARE(reopenedPlayback.state(), TrackRecorder::Paused);
+    QCOMPARE(reopenedPlayback.pointCount(), 2);
+    QCOMPARE(reopenedPlayback.recordedPositions().first().coordinate(), playbackFirst);
+    QCOMPARE(reopenedPlayback.recordedPositions().last().coordinate(), playbackInterpolated);
+    recorder.start();
+
     // A standalone GPX simulation uses the same location provider without
     // replacing its underlying real fix, and rejects invalid input atomically.
     const auto gpxPath = directory.filePath(QStringLiteral("simulation.gpx"));

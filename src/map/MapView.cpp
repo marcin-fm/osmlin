@@ -4723,7 +4723,9 @@ void MapView::advanceSimulation()
             if (fix.hasAttribute(QGeoPositionInfo::GroundSpeed))
                 fix.setAttribute(QGeoPositionInfo::GroundSpeed,
                                  fix.attribute(QGeoPositionInfo::GroundSpeed) * m_gpxSimulationSpeedup);
-            m_location->setSimulatedFix(fix);
+            // The first GPX point seeds the synthetic approach. Later
+            // interpolation retains the provenance of the reached vertex.
+            m_location->setSimulatedFix(fix, m_simulation.reachedSecondPoint());
             m_simulationTimer.start(std::max(1, int(RouteSimulation::intervalMs / m_gpxSimulationSpeedup)));
             return;
         }

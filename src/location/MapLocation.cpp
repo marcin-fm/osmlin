@@ -142,11 +142,11 @@ void MapLocation::beginSimulation(SimulationSource source)
     recenter();
 }
 
-void MapLocation::setSimulatedFix(const QGeoPositionInfo &fix)
+void MapLocation::setSimulatedFix(const QGeoPositionInfo &fix, bool recordGpxFix)
 {
     if (m_simulating && fix.isValid()) {
         // Android records GPX playback but excludes navigation and tunnel estimates.
-        if (m_recordGpxSimulation)
+        if (m_recordGpxSimulation && recordGpxFix && !m_sleeping)
             emit recordingFix(fix);
         displayFix(fix);
     }

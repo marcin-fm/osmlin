@@ -17,6 +17,7 @@ public:
                int speedKmh = minimumSpeedKmh, const QList<double> &edgeSpeeds = {},
                const QList<qsizetype> &trafficLights = {});
     QGeoPositionInfo next(const QDateTime &time);
+    bool reachedSecondPoint() const { return m_reachedSecondPoint; }
 
 private:
     QList<QPointF> m_points;
@@ -26,6 +27,7 @@ private:
     double m_fixedStep = 0;
     qsizetype m_nextPoint = 0;
     QGeoCoordinate m_current;
+    bool m_reachedSecondPoint = false;
     double m_step = 0;
     int m_stopDelay = 0;
 };

@@ -40,7 +40,7 @@ public:
     void unlink();
     enum class SimulationSource { Navigation, Gpx };
     void beginSimulation(SimulationSource source = SimulationSource::Navigation);
-    void setSimulatedFix(const QGeoPositionInfo &fix);
+    void setSimulatedFix(const QGeoPositionInfo &fix, bool recordGpxFix = true);
     void setEstimatedFix(const QGeoPositionInfo &fix);
     void clearEstimatedFix();
     void clearLostFix();

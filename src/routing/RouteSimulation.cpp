@@ -20,6 +20,7 @@ void RouteSimulation::start(const QList<QPointF> &points, Mode mode,
     m_fixedStep = std::clamp(speedKmh, minimumSpeedKmh, maximumSpeedKmh) / 3.6 * (intervalMs / 1000.0);
     m_nextPoint = 0;
     m_current = {};
+    m_reachedSecondPoint = false;
     m_step = 0;
     m_stopDelay = 0;
 }
@@ -43,6 +44,7 @@ QGeoPositionInfo RouteSimulation::next(const QDateTime &time)
         m_current = previous.atDistanceAndAzimuth(m_step, previous.azimuthTo(target));
     } else {
         m_current = target;
+        m_reachedSecondPoint = previous.isValid();
         bool stopAtLight = previous.isValid() && m_mode == Realistic
             && m_trafficLights.contains(m_nextPoint);
         // Skip repeated vertices, otherwise a short edge could stall the preview.
