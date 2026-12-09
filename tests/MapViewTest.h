@@ -365,6 +365,8 @@ private slots:
     void managesPackagedSqliteRasterSources();
     void activatesAndroidPluginProfiles();
     void downloadsAndroidPluginMapWithTouch();
+    void parsesPluginFeedNumbers();
+    void rejectsDeepPluginFeedMapping();
     void downloadsPluginFeedGpx();
     void installsPluginFeedGpxInSubfolder();
     void rejectsSwappedGpxSubfolderDuringInstall();

@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "PluginPackages.h"
+#include "PluginFeedNumber.h"
 #include "search/MapSearch.h"
 
 #include "settings/ApplicationProfiles.h"
@@ -48,12 +49,7 @@ QString localized(const QJsonValue &value)
 
 qint64 androidLong(const QJsonValue &value)
 {
-    if (value.isString()) {
-        bool ok = false;
-        const auto result = value.toString().toLongLong(&ok);
-        return ok ? result : 0;
-    }
-    return value.toInteger();
+    return pluginFeedLong(value);
 }
 
 bool androidBoolean(const QJsonValue &value)
@@ -130,10 +126,25 @@ QUrl downloadFeedUrl(const QJsonObject &feed)
     return url;
 }
 
-QJsonValue mapFeedValue(const QJsonValue &mapping, const QJsonObject &item, int depth = 0)
+bool validFeedMapping(const QJsonValue &mapping, int depth = 0)
 {
     if (depth > 8)
-        return QJsonValue(QJsonValue::Undefined);
+        return false;
+    if (mapping.isObject()) {
+        const auto fields = mapping.toObject();
+        return std::all_of(fields.begin(), fields.end(),
+                           [depth](const auto &field) { return validFeedMapping(field, depth + 1); });
+    }
+    if (mapping.isArray()) {
+        const auto values = mapping.toArray();
+        return std::all_of(values.begin(), values.end(),
+                           [depth](const auto &value) { return validFeedMapping(value, depth + 1); });
+    }
+    return true;
+}
+
+QJsonValue mapFeedValue(const QJsonValue &mapping, const QJsonObject &item)
+{
     if (mapping.isString()) {
         const auto key = mapping.toString();
         return item.value(key.mid(key.indexOf(u'@') + 1));
@@ -142,13 +153,13 @@ QJsonValue mapFeedValue(const QJsonValue &mapping, const QJsonObject &item, int 
         const auto fields = mapping.toObject();
         QJsonObject result;
         for (auto it = fields.begin(); it != fields.end(); ++it)
-            result.insert(it.key(), mapFeedValue(it.value(), item, depth + 1));
+            result.insert(it.key(), mapFeedValue(it.value(), item));
         return result;
     }
     if (mapping.isArray()) {
         QJsonArray result;
         for (const auto &value : mapping.toArray())
-            result.append(mapFeedValue(value, item, depth + 1));
+            result.append(mapFeedValue(value, item));
         return result;
     }
     return mapping;
@@ -882,6 +893,10 @@ void PluginPackages::startDownloadFeeds(Plugin &plugin, bool retry)
             }
 
             const auto mapping = feed.value(QStringLiteral("mapping"));
+            if (!validFeedMapping(mapping)) {
+                failed();
+                return;
+            }
             QJsonArray mapped;
             for (const auto &item : items.toArray()) {
                 if (!item.isObject()) {

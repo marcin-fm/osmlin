@@ -17,6 +17,7 @@
 #include "map/LocalRasterSource.h"
 #include "map/OnlineRasterSources.h"
 #include "plugins/PluginPackages.h"
+#include "plugins/PluginFeedNumber.h"
 #include "routing/RouteProvider.h"
 #include "routing/MeasureRoute.h"
 #include <OsmAndCore/GpxDocument.h>
@@ -27,6 +28,7 @@
 #include <QBuffer>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
 #include <QQmlApplicationEngine>
@@ -2436,6 +2438,85 @@ void MapViewTest::marksPluginDeletedMapsDeprecated()
     QCOMPARE(downloads.rowCount(), 1);
     downloads.download(gone);
     QVERIFY(downloads.activity().isEmpty());
+}
+
+void MapViewTest::rejectsDeepPluginFeedMapping()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    int requests = 0;
+    QByteArray body = R"({"tracks":[{"file":"walk.gpx","url":"http://example.test/walk.gpx"}]})";
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->canReadLine())
+                return;
+            socket->readAll();
+            ++requests;
+            socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "
+                          + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const auto manifest = QStringLiteral(
+        R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.deep","name":{"":"Deep"},"regionsJson":[)"
+        R"({"path":"walks","name":{"":"Walks"},"type":"gpx","items":[{"filename":"static.gpx","downloadurl":"http://example.test/static.gpx"}],)"
+        R"("items-url":{"url":"http://127.0.0.1:%1/index.json","format":"json","items-path":"tracks",)"
+        R"("mapping":{"filename":"@file","downloadurl":"@url","extra":{"a":{"b":{"c":{"d":{"e":{"f":{"g":{"h":"@file"}}}}}}}}}}}]}]})")
+        .arg(server.serverPort()).toUtf8();
+    const auto package = directory.filePath(QStringLiteral("feed.osf"));
+    QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest}})));
+    const auto catalog = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
+    downloads.setSettings(settings);
+    MapView map;
+    PluginPackages plugins(directory.filePath(QStringLiteral("packages")));
+    plugins.restoreEnabledStyles(map, settings, nullptr, nullptr, &downloads);
+    QVERIFY(plugins.importPackage(QUrl::fromLocalFile(package)));
+    QVERIFY2(plugins.setStylePluginEnabled(QStringLiteral("example.deep"), true), qPrintable(plugins.error()));
+    downloads.setCatalogType(int(MapCatalog::Type::Gpx));
+    const auto item = [](const char *name) {
+        const auto digest = QCryptographicHash::hash(QByteArray("plugin:example.deep/walks/") + name,
+                                                     QCryptographicHash::Sha256).toHex().left(24);
+        return QStringLiteral("plugin-%1-%2").arg(QString::fromLatin1(digest), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(!plugins.feedError().isEmpty());
+    QVERIFY(!downloads.itemDetails(item("static.gpx")).isEmpty());
+    QVERIFY(downloads.itemDetails(item("walk.gpx")).isEmpty());
+
+    body = R"({"tracks":[]})";
+    const auto before = requests;
+    QSignalSpy retryFinished(&plugins, &PluginPackages::feedErrorChanged);
+    plugins.retryDownloadFeeds();
+    QTRY_VERIFY(requests > before);
+    QTRY_VERIFY(!retryFinished.isEmpty());
+    QVERIFY(!plugins.feedError().isEmpty());
+    QVERIFY(!downloads.itemDetails(item("static.gpx")).isEmpty());
+    QVERIFY(downloads.itemDetails(item("walk.gpx")).isEmpty());
+}
+
+void MapViewTest::parsesPluginFeedNumbers()
+{
+    constexpr auto minimum = std::numeric_limits<qint64>::min();
+    constexpr auto maximum = std::numeric_limits<qint64>::max();
+    const auto document = QJsonDocument::fromJson(
+        R"([123.75,-123.75,1.25e2,9007199254740993,9223372036854775807,-9223372036854775808,1e30,-1e30,)"
+        R"("123","bad",null,true,"  -123.75 ","1.25e2","1e30","-1e30","1e9999","12x","9007199254740993",)"
+        R"("NaN","-Infinity","+Infinity","0x1.8p2","17.9f","1e-9999","nan","0x1",)"
+        R"("9223372036854775807","-9223372036854775808"])");
+    QVERIFY(document.isArray());
+    const auto values = document.array();
+    const QList<qint64> expected{
+        123, -123, 125, Q_INT64_C(9007199254740993), maximum, minimum, maximum, minimum,
+        123, 0, 0, 0, -123, 125, maximum, minimum, maximum, 0, Q_INT64_C(9007199254740992),
+        0, minimum, maximum, 6, 17, 0, 0, 0, maximum, minimum};
+    QCOMPARE(values.size(), expected.size());
+    for (qsizetype i = 0; i < values.size(); ++i)
+        QCOMPARE(pluginFeedLong(values.at(i)), expected.at(i));
 }
 
 void MapViewTest::downloadsAndroidPluginMapWithTouch()
