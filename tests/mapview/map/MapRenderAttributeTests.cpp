@@ -12,6 +12,7 @@
 #include "map/MapView.h"
 #include "mapview/TestSupport.h"
 
+#include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSettings>
@@ -224,4 +225,36 @@ void MapViewTest::showsDepthContoursWithTouch()
     QTRY_VERIFY(dialog->property("opened").toBool());
     QTRY_VERIFY(item("mapAttribute-depthContourWidth") && item("mapAttribute-depthContourWidth")->isVisible());
     QCOMPARE(item("mapAttribute-depthContourWidth")->property("currentText").toString(), QStringLiteral("thick"));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+
+    // Keep the depth group populated while replacing its boolean switch.
+    // The built-in nautical add-on may supply other depth settings.
+    const auto customPath = directory.filePath(QStringLiteral("CustomDepth.render.xml"));
+    QFile custom(customPath);
+    QVERIFY(custom.open(QIODevice::WriteOnly));
+    QVERIFY(custom.write(R"(<renderingStyle name="CustomDepth" version="1">
+        <renderingProperty attr="depthContours" type="string" possibleValues="hidden,shown"/>
+        <renderingProperty attr="depthContourWidth" type="string" possibleValues="thin,thick"/>
+    </renderingStyle>)") > 0);
+    custom.close();
+    map->setMapStyleDirectory(directory.filePath(QStringLiteral("styles")));
+    QCOMPARE(map->importMapStyle(QUrl::fromLocalFile(customPath)), QStringLiteral("customdepth"));
+    QVERIFY(map->setMapAppearance(QStringLiteral("customdepth"), 100, 100));
+    const auto depthParameter = [map] {
+        const auto attributes = map->renderAttributeGroups().value(QStringLiteral("depth")).toList();
+        for (const auto &attribute : attributes) {
+            const auto parameter = attribute.toMap();
+            if (parameter.value(QStringLiteral("id")) == QStringLiteral("depthContours"))
+                return parameter;
+        }
+        return QVariantMap{};
+    };
+    QTRY_COMPARE(depthParameter().value(QStringLiteral("values")).toStringList(),
+                 QStringList({QStringLiteral("hidden"), QStringLiteral("shown")}));
+    QVERIFY(!depthParameter().value(QStringLiteral("boolean")).toBool());
+    QTRY_COMPARE(depthIndex(), -1);
+    QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
+    QTRY_VERIFY(depthIndex() >= 0);
+    QCOMPARE(map->renderAttributes().value(QStringLiteral("depthContourWidth")).toString(), QStringLiteral("thick"));
 }

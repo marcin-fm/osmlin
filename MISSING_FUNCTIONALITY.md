@@ -388,6 +388,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
   - [ ] Add missing nautical and ski map controls and associated data options.
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
+    - [x] Show the Configure map depth-contour row only when the renderer provides its switch.
     - [x] Show the ski map style in Configure map when the ski plugin is enabled, retaining an already-selected style when disabled.
   - [ ] Complete imagery sequence navigation, filtering and cache controls — [StreetImageryLayer](src/imagery/StreetImageryLayer.cpp).
     - [x] Retain Mapillary tile pictures with absent or empty sequence IDs and disable sequence navigation for them.

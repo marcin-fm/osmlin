@@ -1151,7 +1151,8 @@ Kirigami.ScrollablePage {
             && (entry.attributeGroup !== "depth"
                 || ((page.nauticalEnabled || page.mapView.hasDepthMaps)
                     && page.mapView.mapSource === MapView.OfflineVector
-                    && (page.mapView.renderAttributeGroups.depth || []).length > 0))
+                    && (page.mapView.renderAttributeGroups.depth || []).some(
+                        attribute => attribute.id === "depthContours" && attribute.boolean)))
                        )
         section.property: "section"
         section.delegate: Kirigami.Heading {
