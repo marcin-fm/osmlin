@@ -196,7 +196,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Cancel an in-progress update without changing the installed map.
     - [x] Reject a batch when aggregate archive and installation space is insufficient.
     - [x] Confirm manual map downloads on metered or cellular connections.
-  - [ ] Complete remaining live update scheduling and network-policy behavior — [LiveUpdateSchedule](src/offline-maps/LiveUpdateSchedule.cpp).
+  - [x] Complete remaining live update scheduling and network-policy behavior — [LiveUpdateSchedule](src/offline-maps/LiveUpdateSchedule.cpp).
     - [x] Retry each region when scheduled Wi-Fi-only updates are blocked, and allow manual checks.
     - [x] Stop a scheduled download if Wi-Fi is lost after retrieving the update index.
     - [x] Run due checks without starting a window, using the same installed maps, preferences and retry state.
