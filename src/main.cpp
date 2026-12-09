@@ -619,8 +619,7 @@ int main(int argc, char **argv)
                 navigationInfo.setRoutePlanner(planner);
                 QObject::connect(&location, &MapLocation::deviceFixProcessed, map,
                                  [&, planner](const QGeoPositionInfo &fix, bool displayed) {
-                    if (!liveMonitoring.enabled() || recorder.state() != TrackRecorder::Recording
-                        || !recorder.passesQualityFilters(fix))
+                    if (!liveMonitoring.acceptsFix(fix, recorder))
                         return;
                     LiveMonitoring::Navigation navigation;
                     battery.refresh();

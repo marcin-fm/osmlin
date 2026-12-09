@@ -9,6 +9,7 @@
 
 class ApplicationProfiles;
 class QSettings;
+class TrackRecorder;
 
 class LiveMonitoring final : public QObject
 {
@@ -40,6 +41,7 @@ public:
 
     Q_INVOKABLE bool setOptions(bool enabled, const QString &urlTemplate, int interval, int maximumAge);
     void setRecording(bool recording);
+    bool acceptsFix(const QGeoPositionInfo &fix, const TrackRecorder &recorder);
     void reportFix(const QGeoPositionInfo &fix, int minimumDistance, const Navigation &navigation);
 
 signals:

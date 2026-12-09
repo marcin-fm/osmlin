@@ -1,6 +1,7 @@
 #include "LiveMonitoring.h"
 
 #include "settings/ApplicationProfiles.h"
+#include "tracks/TrackRecorder.h"
 
 #include <QNetworkReply>
 #include <QRegularExpression>
@@ -138,6 +139,18 @@ void LiveMonitoring::clearPending()
         reply->abort();
         reply->deleteLater();
     }
+}
+
+bool LiveMonitoring::acceptsFix(const QGeoPositionInfo &fix, const TrackRecorder &recorder)
+{
+    if (!m_enabled || !m_recording || recorder.state() != TrackRecorder::Recording)
+        return false;
+    if (recorder.passesQualityFilters(fix))
+        return true;
+
+    // A rejected fix can retry an earlier sample without recording its own position.
+    sendNext();
+    return false;
 }
 
 void LiveMonitoring::reportFix(const QGeoPositionInfo &fix, int minimumDistance, const Navigation &navigation)

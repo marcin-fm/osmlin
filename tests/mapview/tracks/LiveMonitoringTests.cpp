@@ -123,18 +123,32 @@ void MapViewTest::retriesLiveMonitoringSamples()
     LiveMonitoring monitoring(settings, profiles);
     MonitoringServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    MapLocation location(new TestPositionSource);
+    TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("recording.sqlite")),
+                           &settings, &profiles);
+    recorder.start();
+    QCOMPARE(recorder.state(), TrackRecorder::Recording);
+    const auto reportFix = [&](const QGeoPositionInfo &fix) {
+        if (monitoring.acceptsFix(fix, recorder))
+            monitoring.reportFix(fix, recorder.minimumDistance(), {});
+    };
     server.response = "HTTP/1.1 302 Found\r\nLocation: /redirected\r\nConnection: close\r\n\r\n";
-    QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 1));
+    QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 900));
     monitoring.setRecording(true);
-    monitoring.reportFix(locationAt(10), 0, {});
+    reportFix(locationAt(10));
     QTRY_VERIFY(!monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 1);
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
-    monitoring.reportFix(locationAt(11), 0, {});
+    auto rejectedFix = locationAt(20, 24.16);
+    rejectedFix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 1000);
+    QVERIFY(!recorder.passesQualityFilters(rejectedFix));
+    reportFix(rejectedFix);
     QTRY_VERIFY(monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 2);
     QCOMPARE(server.requests.first(), server.requests.last());
 
+    QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 1));
     server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
     monitoring.reportFix(locationAt(15), 0, {});
     QTRY_VERIFY(!monitoring.error().isEmpty());
