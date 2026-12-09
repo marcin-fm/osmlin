@@ -21,6 +21,8 @@ private slots:
     void interruptedCopyCanRetryAfterReopen();
     void separateMediaSurvivesDataMove();
     void rejectsUnavailableAndReentrantChanges();
+    void rejectedSelectionPreservesPending_data();
+    void rejectedSelectionPreservesPending();
     void mediaFailureAndRetry();
     void settingsFailureDoesNotSchedule();
     void settingsFailureAtCommitPreservesOriginal();
@@ -479,6 +481,57 @@ void StorageLocationTest::rejectsUnavailableAndReentrantChanges()
     });
     QVERIFY(location.migrate());
     QVERIFY(checked);
+}
+
+void StorageLocationTest::rejectedSelectionPreservesPending_data()
+{
+    QTest::addColumn<bool>("media");
+    QTest::newRow("data") << false;
+    QTest::newRow("media") << true;
+}
+
+void StorageLocationTest::rejectedSelectionPreservesPending()
+{
+    QFETCH(bool, media);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir().mkpath(root.filePath("data/avnotes")));
+    QVERIFY(QDir().mkpath(root.filePath("destination")));
+    const auto source = root.filePath(media ? "data/avnotes/item" : "data/item");
+    put(source, "original");
+    const auto settingsPath = root.filePath("settings.ini");
+    const auto destination = root.filePath("destination");
+    QVariant oldParent, oldDevice, oldMedia;
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation location(settings, root.filePath("data"));
+        QVERIFY(location.schedule(QUrl::fromLocalFile(destination), media));
+        oldParent = settings.value("storage/pendingParent");
+        oldDevice = settings.value("storage/pendingDevice");
+        oldMedia = settings.value("storage/pendingMedia");
+        QVERIFY(oldParent.isValid());
+        QVERIFY(oldDevice.isValid());
+        QVERIFY(oldMedia.isValid());
+        QVERIFY(!location.schedule(QUrl::fromLocalFile(root.filePath("missing")), !media));
+        QVERIFY(location.pending());
+        QCOMPARE(settings.value("storage/pendingParent"), oldParent);
+        QCOMPARE(settings.value("storage/pendingDevice"), oldDevice);
+        QCOMPARE(settings.value("storage/pendingMedia"), oldMedia);
+    }
+    QSettings reopened(settingsPath, QSettings::IniFormat);
+    StorageLocation restored(reopened, root.filePath("data"));
+    QVERIFY(restored.pending());
+    QCOMPARE(reopened.value("storage/pendingParent"), oldParent);
+    QCOMPARE(reopened.value("storage/pendingDevice"), oldDevice);
+    QCOMPARE(reopened.value("storage/pendingMedia"), oldMedia);
+    QVERIFY2(restored.migrate(), qPrintable(restored.error()));
+    QVERIFY(!restored.pending());
+    const auto selected = media ? restored.mediaPath() : restored.dataPath();
+    QCOMPARE(QFileInfo(selected).absolutePath(), destination);
+    QFile copy(QDir(selected).filePath("item"));
+    QVERIFY(copy.open(QIODevice::ReadOnly));
+    QCOMPARE(copy.readAll(), QByteArray("original"));
+    QVERIFY(QFileInfo::exists(source));
 }
 
 void StorageLocationTest::mediaFailureAndRetry()
