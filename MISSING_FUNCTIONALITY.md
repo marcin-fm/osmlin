@@ -529,6 +529,10 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Filter Panoramax date-only pictures by their calendar date regardless of time zone.
     - [x] Filter Panoramax sequences by offset-bearing calendar dates or local timestamp dates.
   - [x] Complete astronomy object search and retain selected object as observation time changes — [Astronomy](src/astronomy/Astronomy.cpp).
+  - [ ] Complete the interactive star map — Android [StarMapFragment](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/astronomy/StarMapFragment.kt); osmlin [AstronomyPage](qml/astronomy/AstronomyPage.qml).
+    - [ ] Pan and zoom the sky view, select objects directly, and filter stars by magnitude.
+    - [ ] Align the sky view to device orientation and overlay it on the live camera when available.
+    - [ ] Explore solar and lunar eclipse phases on a timeline and show the solar path or lunar visibility on the Earth map.
   - [ ] Fill remaining photo, audio and video note library actions — Android [media notes](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/audionotes/); osmlin [MediaNotes](src/media/MediaNotes.cpp).
     - [ ] Share individual or selected media notes with a choice of compatible applications, in addition to email.
     - [x] Copy a media note's name by long-pressing its viewer heading.
