@@ -2985,6 +2985,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
         OfflineMapsPage {
             downloads: root.downloads
+            compactLayout: !root.globalDrawer.isMenu
             firstRun: root.firstRun
             nearbyOffer: root.firstRunNearby
             nearbyFallback: root.firstRunNearbyFallback

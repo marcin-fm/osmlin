@@ -10,6 +10,7 @@ Kirigami.ScrollablePage {
     id: page
 
     required property MapDownloads downloads
+    property bool compactLayout: false
     property bool firstRun: false
     property bool nearbyOffer: false
     property bool nearbyFallback: false
@@ -27,6 +28,13 @@ Kirigami.ScrollablePage {
     function setSelectionMode(enabled) {
         selectionMode = enabled
         selectedMaps = []
+    }
+    function selectView(view: int) {
+        if (view !== MapDownloads.AllMaps && firstRun && (nearbyOffer || nearbyFallback))
+            browseAllRequested()
+        if (view !== MapDownloads.LocalMaps)
+            setSelectionMode(false)
+        downloads.view = view
     }
     function selectedIndex(name, backedUp) {
         return selectedMaps.findIndex(item => item.name === name && item.backedUp === backedUp)
@@ -52,7 +60,9 @@ Kirigami.ScrollablePage {
             : qsTr("%n map(s) processed.", "", result.succeeded.length)
     }
 
-    title: qsTr("Offline maps")
+    readonly property bool compactCatalog: compactLayout && !firstRun
+
+    title: compactCatalog ? qsTr("Maps & Resources") : qsTr("Offline maps")
     actions: Kirigami.Action {
         objectName: "closeOfflineMapsAction"
         text: qsTr("Back to map")
@@ -63,6 +73,13 @@ Kirigami.ScrollablePage {
 
     header: ColumnLayout {
         spacing: Kirigami.Units.smallSpacing
+
+        Loader {
+            Layout.fillWidth: true
+            active: page.compactCatalog
+            visible: active
+            sourceComponent: compactTabs
+        }
 
         QQC.Button {
             objectName: "skipFirstRunDownload"
@@ -112,31 +129,22 @@ Kirigami.ScrollablePage {
 
         QQC.TabBar {
             Layout.fillWidth: true
+            visible: !page.compactCatalog
             currentIndex: page.downloads.view
 
             QQC.TabButton {
                 text: qsTr("All maps")
-                onClicked: { page.setSelectionMode(false); page.downloads.view = MapDownloads.AllMaps }
+                onClicked: page.selectView(MapDownloads.AllMaps)
             }
             QQC.TabButton {
-                objectName: "localMapsTab"
+                objectName: page.compactCatalog ? "" : "localMapsTab"
                 text: qsTr("Local")
-                onClicked: {
-                    if (page.firstRun && (page.nearbyOffer || page.nearbyFallback))
-                        page.browseAllRequested()
-                    page.downloads.view = MapDownloads.LocalMaps
-                }
+                onClicked: page.selectView(MapDownloads.LocalMaps)
             }
             QQC.TabButton {
-                objectName: "mapUpdatesTab"
-                text: page.downloads.updateCount > 0
-                    ? qsTr("Updates (%1)").arg(page.downloads.updateCount) : qsTr("Updates")
-                onClicked: {
-                    if (page.firstRun && (page.nearbyOffer || page.nearbyFallback))
-                        page.browseAllRequested()
-                    page.setSelectionMode(false)
-                    page.downloads.view = MapDownloads.Updates
-                }
+                objectName: page.compactCatalog ? "" : "mapUpdatesTab"
+                text: page.updatesTabLabel
+                onClicked: page.selectView(MapDownloads.Updates)
             }
         }
 
@@ -360,6 +368,65 @@ Kirigami.ScrollablePage {
                 text: qsTr("Cancel")
                 Accessible.name: qsTr("Cancel download")
                 onClicked: confirmCancelDownload.open()
+            }
+        }
+    }
+
+    readonly property string updatesTabLabel: downloads.updateCount > 0
+        ? qsTr("Updates (%1)").arg(downloads.updateCount) : qsTr("Updates")
+
+    Component {
+        id: compactTabs
+
+        QQC.TabBar {
+            currentIndex: page.downloads.view
+            spacing: 0
+            padding: 0
+            background: Rectangle { color: Kirigami.Theme.backgroundColor }
+
+            CatalogTab {
+                text: qsTr("Downloads")
+                onClicked: page.selectView(MapDownloads.AllMaps)
+            }
+            CatalogTab {
+                objectName: "localMapsTab"
+                text: qsTr("Local")
+                onClicked: page.selectView(MapDownloads.LocalMaps)
+            }
+            CatalogTab {
+                objectName: "mapUpdatesTab"
+                text: page.updatesTabLabel
+                onClicked: page.selectView(MapDownloads.Updates)
+            }
+        }
+    }
+
+    component CatalogTab: QQC.TabButton {
+        id: tab
+        width: implicitWidth
+        implicitWidth: Math.max(66, compactLabel.implicitWidth + 26)
+        implicitHeight: 50
+
+        contentItem: QQC.Label {
+            id: compactLabel
+            text: tab.text
+            font.capitalization: Font.AllUppercase
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            color: tab.checked ? Kirigami.Theme.textColor : Qt.alpha(Kirigami.Theme.textColor, 0.65)
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+
+        background: Rectangle {
+            color: tab.down || tab.visualFocus ? Qt.alpha(Kirigami.Theme.textColor, 0.1) : "transparent"
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 2
+                visible: tab.checked
+                color: Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? "#398dff" : "#1267cd"
             }
         }
     }
