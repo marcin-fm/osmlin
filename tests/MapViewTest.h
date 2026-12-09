@@ -314,6 +314,7 @@ private slots:
     void recoversRecordingWaypoints();
     void addsRecordingWaypointWithTouch();
     void recoversUnfinishedTrack();
+    void normalizesRecordedFixTimestamps();
     void switchesMapModeWithTouch();
     void showsCoordinateGridWithTouch();
     void measuresDistanceByTap();

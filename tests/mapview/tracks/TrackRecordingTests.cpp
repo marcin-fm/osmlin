@@ -839,6 +839,102 @@ QCOMPARE(explicitAndLegacy.first().segments.at(2), (QList<int>{2}));
     }
 }
 
+void MapViewTest::normalizesRecordedFixTimestamps()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    const auto databasePath = directory.filePath(QStringLiteral("recording.sqlite"));
+    const auto now = QDateTime::currentDateTimeUtc();
+    constexpr qint64 limit = 28LL * 24 * 60 * 60 * 1000;
+    for (const int sign : {-1, 1}) {
+        const auto inside = now.addMSecs(sign * (limit - 1));
+        QCOMPARE(TrackRecorder::recordingTimestamp(inside, now), inside);
+        QCOMPARE(TrackRecorder::recordingTimestamp(now.addMSecs(sign * limit), now), now);
+        QCOMPARE(TrackRecorder::recordingTimestamp(now.addMSecs(sign * (limit + 1)), now), now);
+    }
+    // A provider callback with an implausibly future time reaches the recorder.
+    {
+        auto *source = new TestPositionSource;
+        MapLocation location(source);
+        TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("source-path.sqlite")));
+        recorder.start();
+        const auto report = [source](const QDateTime &time, double longitude) {
+            QGeoPositionInfo fix(QGeoCoordinate(56.92607, longitude), time);
+            fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+            fix.setAttribute(QGeoPositionInfo::GroundSpeed, 2.5);
+            emit source->positionUpdated(fix);
+        };
+        report(now.addDays(29), 24.160547);
+        QCOMPARE(recorder.pointCount(), 1);
+        const auto timestamp = recorder.recordedPositions().first().timestamp();
+        QVERIFY(timestamp >= now && timestamp <= QDateTime::currentDateTimeUtc());
+    }
+    QDateTime normalized;
+    {
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, databasePath);
+        recorder.start();
+        QVERIFY(recorder.error().isEmpty());
+        const auto emitFix = [&location](const QDateTime &time) {
+            QGeoPositionInfo fix(QGeoCoordinate(56.92607, 24.159547), time);
+            fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+            fix.setAttribute(QGeoPositionInfo::GroundSpeed, 2.5);
+            emit location.deviceFixChanged(fix);
+        };
+        // This bypasses MapLocation ordering to isolate the recorder.
+        emitFix(now.addDays(-29));
+        QCOMPARE(recorder.pointCount(), 1);
+        normalized = recorder.recordedPositions().first().timestamp();
+        QVERIFY(normalized >= now && normalized <= QDateTime::currentDateTimeUtc());
+        emitFix(normalized.addSecs(10));
+        QCOMPARE(recorder.pointCount(), 2);
+        QCOMPARE(recorder.duration(), 10.0);
+    }
+    {
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, databasePath);
+        QCOMPARE(recorder.state(), TrackRecorder::Paused);
+        QCOMPARE(recorder.pointCount(), 2);
+        QCOMPARE(recorder.recordedPositions().first().timestamp(), normalized);
+        QCOMPARE(recorder.recordedPositions().last().timestamp(), normalized.addSecs(10));
+    }
+    const auto failingPath = directory.filePath(QStringLiteral("failing-recording.sqlite"));
+    {
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, failingPath);
+        recorder.start();
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("reject-normalized-fix"));
+            db.setDatabaseName(failingPath);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_fix BEFORE INSERT ON fixes "
+                                              "BEGIN SELECT RAISE(FAIL, 'blocked'); END")));
+            QGeoPositionInfo fix(QGeoCoordinate(56.92607, 24.159547), now.addDays(-29));
+            fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
+            fix.setAttribute(QGeoPositionInfo::GroundSpeed, 2.5);
+            emit location.deviceFixChanged(fix);
+            QCOMPARE(recorder.state(), TrackRecorder::Paused);
+            QCOMPARE(recorder.pointCount(), 0);
+            QVERIFY(!recorder.error().isEmpty());
+            QVERIFY(query.exec(QStringLiteral("SELECT COUNT(*) FROM fixes")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toInt(), 0);
+            query.finish();
+            QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_fix")));
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("reject-normalized-fix"));
+    }
+    {
+        MapLocation location(new TestPositionSource);
+        TrackRecorder recorder(tracks, location, failingPath);
+        QCOMPARE(recorder.pointCount(), 0);
+        QCOMPARE(recorder.state(), TrackRecorder::Idle);
+    }
+}
+
 void MapViewTest::recoversUnfinishedTrack()
 {
     const QTemporaryDir directory;

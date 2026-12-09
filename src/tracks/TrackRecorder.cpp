@@ -484,19 +484,29 @@ bool TrackRecorder::passesQualityFilters(const QGeoPositionInfo &fix) const
     return m_minimumSpeed == -1 ? speed > 0 : m_minimumSpeed == 0 || speed >= m_minimumSpeed / 3.6;
 }
 
+QDateTime TrackRecorder::recordingTimestamp(const QDateTime &fixTime, const QDateTime &now)
+{
+    constexpr qint64 locationTimeIntervalMs = 28LL * 24 * 60 * 60 * 1000;
+    const auto delta = fixTime.msecsTo(now);
+    return delta <= -locationTimeIntervalMs || delta >= locationTimeIntervalMs ? now : fixTime;
+}
+
 void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
 {
     if (m_state != Recording || !passesQualityFilters(fix))
         return;
 
+    auto recordedFix = fix;
+    recordedFix.setTimestamp(recordingTimestamp(fix.timestamp(), QDateTime::currentDateTimeUtc()));
+
     const auto accuracy = fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
     const auto speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
     const auto coordinate = fix.coordinate();
-    const auto time = fix.timestamp().toMSecsSinceEpoch();
+    const auto time = recordedFix.timestamp().toMSecsSinceEpoch();
     bool newSegment = m_segments.isEmpty() || m_segmentPending;
     if (!m_segments.isEmpty()) {
         const auto &last = m_segments.constLast().constLast().position;
-        const auto elapsed = last.timestamp().msecsTo(fix.timestamp());
+        const auto elapsed = last.timestamp().msecsTo(recordedFix.timestamp());
         if (elapsed <= 0)
             return;
         if (elapsed <= m_interval * 1000
@@ -505,7 +515,7 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
         newSegment = newSegment || elapsed > segmentGapMs;
     }
 
-    startDraft(fix.timestamp());
+    startDraft(recordedFix.timestamp());
 
     auto heartRate = m_heartRate ? m_heartRate() : std::nullopt;
     if (heartRate && (*heartRate <= 0 || *heartRate > 65535))
@@ -537,7 +547,7 @@ void TrackRecorder::recordFix(const QGeoPositionInfo &fix)
         setState(Paused);
         return;
     }
-    appendFix(fix, heartRate, cycling, newSegment);
+    appendFix(recordedFix, heartRate, cycling, newSegment);
     m_segmentPending = false;
     emit pointsChanged();
 }

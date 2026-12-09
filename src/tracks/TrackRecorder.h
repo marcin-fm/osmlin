@@ -99,6 +99,7 @@ public:
     QList<QGeoPositionInfo> recordedPositions() const;
     QVariantList waypoints() const;
     bool passesQualityFilters(const QGeoPositionInfo &fix) const;
+    static QDateTime recordingTimestamp(const QDateTime &fixTime, const QDateTime &now);
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void pause();
