@@ -387,11 +387,44 @@ void MapViewTest::showsWikipediaLayerWithTouch()
     QCOMPARE(map->poiCategories(), QStringList{QStringLiteral("tourism")});
     saveScreenshot(window, QStringLiteral("phone-wikipedia-layer.png"));
 
+    bool capturedLanguages = false;
+    const auto controlFits = [window, &item](const char *name) {
+        const auto *control = item(name);
+        return control && control->isVisible()
+               && QRectF(QPointF(), QSizeF(window->size())).contains(
+                   control->mapRectToScene(QRectF(0, 0, control->width(), control->height())));
+    };
     const auto chooseEnglish = [&] {
         QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 2)));
         window->grabWindow();
         tap("configureWikipediaLanguages");
         QVERIFY(!QTest::currentTestFailed());
+        if (!capturedLanguages) {
+            QTRY_VERIFY(item("wikipediaLanguageList") && item("wikipediaLanguageList")->isVisible());
+            auto *languageList = item("wikipediaLanguageList");
+            QTRY_VERIFY(controlFits("wikipediaLanguageSearch")
+                        && controlFits("cancelWikipediaLanguages")
+                        && controlFits("applyWikipediaLanguages"));
+            QTest::qWait(300);
+            saveScreenshot(window, QStringLiteral("phone-wikipedia-languages-initial.png"));
+            const QPoint start = languageList->mapToScene({languageList->width() * 0.5,
+                                                          languageList->height() * 0.8}).toPoint();
+            const int distance = qRound(languageList->height() * 0.65);
+            for (int attempt = 0; attempt < 30 && !languageList->property("atYEnd").toBool(); ++attempt) {
+                QTest::touchEvent(window, touch).press(0, start, window);
+                QTest::qWait(50);
+                QTest::touchEvent(window, touch).move(0, start - QPoint(0, distance / 2), window);
+                QTest::qWait(50);
+                const auto end = start - QPoint(0, distance);
+                QTest::touchEvent(window, touch).move(0, end, window);
+                QTest::qWait(50);
+                QTest::touchEvent(window, touch).release(0, end, window);
+                QTRY_VERIFY(!languageList->property("moving").toBool());
+            }
+            QVERIFY(languageList->property("atYEnd").toBool());
+            saveScreenshot(window, QStringLiteral("phone-wikipedia-languages-bottom.png"));
+            capturedLanguages = true;
+        }
         tap("wikipediaLanguageSearch");
         QTRY_VERIFY(item("wikipediaLanguageSearch")->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_E);
