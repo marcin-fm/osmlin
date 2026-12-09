@@ -22,6 +22,7 @@
 #include <OsmAndCore/GpxDocument.h>
 #include "weather/WeatherForecast.h"
 
+#include <QAccessible>
 #include <QCryptographicHash>
 #include <QBuffer>
 #include <QFile>
@@ -2389,6 +2390,12 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         waitForLayers(window);
         const auto retry = [window] { return sceneItem(window->contentItem(), QStringLiteral("retryPluginFeeds")); };
         QTRY_VERIFY(retry() && retry()->isVisible());
+        auto *feedError = sceneItem(window->contentItem(), QStringLiteral("pluginFeedError"));
+        QVERIFY(feedError && feedError->isVisible());
+        auto *accessibleFeedError = QAccessible::queryAccessibleInterface(feedError);
+        QVERIFY(accessibleFeedError);
+        QCOMPARE(accessibleFeedError->role(), QAccessible::AlertMessage);
+        QCOMPARE(accessibleFeedError->text(QAccessible::Name), packages.feedError());
         saveScreenshot(window, QStringLiteral("phone-plugin-feed-retry.png"));
         auto *touch = QTest::createTouchDevice();
         const auto point = sceneCenter(retry());
@@ -2396,6 +2403,7 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         QTest::touchEvent(window, touch).release(0, point, window);
         QTRY_VERIFY(requests.size() > beforeRetry);
         QTRY_VERIFY(packages.feedError().isEmpty());
+        QTRY_VERIFY(!feedError->isVisible());
         auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
         QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
         waitForLayers(window);

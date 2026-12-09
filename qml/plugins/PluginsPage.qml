@@ -137,10 +137,13 @@ Kirigami.ScrollablePage {
         }
 
         Kirigami.InlineMessage {
+            objectName: "pluginFeedError"
             Layout.fillWidth: true
             type: Kirigami.MessageType.Warning
             text: page.pluginPackages?.feedError ?? ""
             visible: text.length > 0
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
         QQC.Button {
             objectName: "retryPluginFeeds"

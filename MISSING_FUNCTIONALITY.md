@@ -521,6 +521,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Identify the metric and bounds of smart-track numeric filters for screen readers.
     - [x] Name live-monitoring interval and unsent-location age controls for screen readers.
     - [x] Expose cloud backup errors as screen-reader alerts.
+    - [x] Expose plugin download-feed errors as named screen-reader alerts.
     - [x] Expose Bluetooth heart-rate sensor errors as screen-reader alerts.
     - [x] Expose ANT+ and running and cycling sensor errors as screen-reader alerts.
     - [x] Expose OBD adapter connection errors as screen-reader alerts.
