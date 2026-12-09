@@ -279,6 +279,7 @@ Kirigami.ScrollablePage {
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
         modal: true
         title: qsTr("Edit favorites group")
+        focus: true
         standardButtons: QQC.Dialog.Cancel
         onOpened: {
             groupName.text = group
@@ -463,8 +464,11 @@ Kirigami.ScrollablePage {
             objectName: "favoriteGroupHeading"
             width: places.width
             highlighted: true
+            focusPolicy: Qt.StrongFocus
             text: group.length ? group : qsTr("Favorites")
             icon.name: "folder"
+            Accessible.role: Accessible.Button
+            Accessible.name: text
             Accessible.description: qsTr("Edit favorites group")
             onClicked: {
                 editGroup.group = group

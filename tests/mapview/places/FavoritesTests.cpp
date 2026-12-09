@@ -739,10 +739,26 @@ void MapViewTest::addsFavoriteWithTouch()
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteEntry")));
     waitForLayers(window);
-    tap(QStringLiteral("favoriteGroupHeading"));
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("favoriteGroupHeading"));
+    QVERIFY(heading && heading->isVisible() && heading->isEnabled());
+    const auto *accessibleHeading = QAccessible::queryAccessibleInterface(heading);
+    QVERIFY(accessibleHeading);
+    QCOMPARE(accessibleHeading->role(), QAccessible::Button);
+    QCOMPARE(accessibleHeading->text(QAccessible::Name), QStringLiteral("Favorites"));
+    QCOMPARE(accessibleHeading->text(QAccessible::Description), QStringLiteral("Edit favorites group"));
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    for (int presses = 0; presses < 80 && !heading->hasActiveFocus(); ++presses)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY2(heading->hasActiveFocus(), "Favorite group heading is not reachable with Tab");
+    QTest::keyClick(window, Qt::Key_Space);
     auto *edit = window->findChild<QObject *>(QStringLiteral("editFavoriteGroupDialog"));
     QVERIFY(edit);
-    QTRY_VERIFY(edit->property("visible").toBool());
+    QTRY_VERIFY(edit->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!edit->property("visible").toBool());
+    QTRY_VERIFY(heading->hasActiveFocus());
+    tap(QStringLiteral("favoriteGroupHeading"));
+    QTRY_VERIFY(edit->property("opened").toBool());
     auto *name = sceneItem(window->contentItem(), QStringLiteral("favoriteGroupName"));
     QVERIFY(name);
     QVERIFY(name->setProperty("text", QStringLiteral("Walks")));
