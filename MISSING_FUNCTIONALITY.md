@@ -278,6 +278,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Let the trip-recording ascent and descent widgets switch between total elevation change and the gain or loss on the last uphill or downhill, respectively.
   - [ ] Complete configurable quick-action buttons.
     - [ ] Create, rename and remove separate map buttons with their own action lists and per-profile visibility.
+    - [ ] Configure a quick action to switch among selected profiles, either by cycling through them or by opening a chooser.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
     - [x] Change map style, orientation, base map source, raster overlay and underlay.
     - [ ] Toggle POIs and transport lines from quick actions.
