@@ -208,6 +208,7 @@ public:
     const RouteProvider::TransitItinerary *transitItinerary() const;
     const QList<QPointF> &points() const;
     const QList<RouteProvider::Alarm> &alarms() const;
+    QSet<qsizetype> duplicateAlarmIndexes() const;
     qsizetype routeEdge() const { return m_routeEdge; }
     qsizetype measuredRouteNode() const { return m_latestMeasuredProgress.currentNode; }
     double distanceToRoutePoint(qsizetype point) const;

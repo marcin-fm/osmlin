@@ -609,10 +609,11 @@ void RoutePlaces::publish()
         append(favorite, Favorite, -1, favorite.routeIndex, 0);
     if (m_planner && showAlarms()) {
         const auto &alarms = m_planner->alarms();
+        const auto duplicates = m_planner->duplicateAlarmIndexes();
         const int enabledTypes = visibleAlarmTypes() | m_planner->spokenWarnings();
         for (qsizetype i = 0; i < alarms.size(); ++i) {
             const auto &alarm = alarms.at(i);
-            if (alarm.first < 0 || alarm.first >= m_route.size())
+            if (duplicates.contains(i) || alarm.first < 0 || alarm.first >= m_route.size())
                 continue;
             int category = Traffic;
             switch (alarm.type) {

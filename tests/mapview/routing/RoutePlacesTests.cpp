@@ -800,9 +800,40 @@ void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
         QCOMPARE(alarmIndex(), qsizetype(-1));
         observer.setShowAlarms(true);
         QVERIFY(alarmIndex() >= 0);
+        QVERIFY(observer.setVisibleAlarmType(RoutePlaces::Cameras, true));
+        using AlarmType = RouteProvider::AlarmType;
+        const auto originalPoints = transient->m_route.points;
+        const auto originalRoute = observer.m_route;
+        transient->m_route.points = {{0, 0}, {0.001, 0}, {0.0015, 0}, {0.0025, 0},
+                                     {0.003, 0}, {0.0032, 0}, {0.0035, 0}};
+        observer.m_route = transient->m_route.points;
+        transient->m_route.alarms = {
+            {AlarmType::SpeedCamera, 1, 1}, {AlarmType::RedLightCamera, 2, 2},
+            {AlarmType::RedLightCamera, 3, 3}, {AlarmType::RailwayCrossing, 4, 4},
+            {AlarmType::RailwayCrossing, 5, 5}, {AlarmType::RailwayCrossing, 6, 6},
+            {AlarmType::Stop, 5, 5}
+        };
+        observer.publish();
+        const auto alarmIndexes = [&observer] {
+            QList<qsizetype> indexes;
+            for (const auto &row : observer.places()) {
+                const auto data = row.toMap();
+                if (data.value(QStringLiteral("alarm")).toBool())
+                    indexes.append(data.value(QStringLiteral("alarmIndex")).toLongLong());
+            }
+            return indexes;
+        };
+        QCOMPARE(alarmIndexes(), (QList<qsizetype>{0, 2, 3, 6, 5}));
+        observer.dismiss(alarmIndex());
+        QCOMPARE(alarmIndexes(), (QList<qsizetype>{2, 3, 6, 5}));
+        observer.setShowAlarms(false);
+        observer.setShowAlarms(true);
+        QCOMPARE(alarmIndexes(), (QList<qsizetype>{0, 2, 3, 6, 5}));
+        transient->m_route.points = originalPoints;
+        observer.m_route = originalRoute;
+
         // Show and speak are independent profile preferences; railway is
         // included even when all other alarm categories are disabled.
-        using AlarmType = RouteProvider::AlarmType;
         transient->m_route.alarms = {{AlarmType::SpeedCamera, 1, 1},
                                     {AlarmType::PedestrianCrossing, 1, 1},
                                     {AlarmType::Tunnel, 1, 1},
