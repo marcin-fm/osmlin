@@ -177,6 +177,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Select POIs displayed by custom filters and toggle their rendered labels per profile.
     - [x] Hide transport layers without discarding the selected stops and transport settings.
     - [x] Save native route symbol class selections and retain raster layer composition across restarts.
+    - [ ] Toggle the coordinates grid directly in Configure map while keeping its settings accessible separately.
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
     - [x] Confirm standard and roads-only counterparts before keeping both.
