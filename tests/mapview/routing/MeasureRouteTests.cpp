@@ -447,6 +447,25 @@ void MapViewTest::editsMeasurementSegments()
     QCOMPARE(route.paths().first().toList(), original.sliced(0, 3));
     QVERIFY(route.redo());
     QCOMPARE(route.paths().first().toList(), original.sliced(0, 2));
+    const auto removedGapSaved = route.toGpx();
+    MeasureRoute removedGapReloaded;
+    QVERIFY(removedGapSaved && removedGapReloaded.load(*removedGapSaved));
+    QCOMPARE(removedGapReloaded.paths(), route.paths());
+    QVERIFY(route.undo());
+
+    // Removing the first point after a split moves the split to the next point.
+    QVERIFY(route.removePoint(3));
+    QCOMPARE(route.paths().size(), 2);
+    QCOMPARE(route.paths().first().toList(), original.sliced(0, 3));
+    QCOMPARE(route.paths().last().toList(), original.sliced(4));
+    QVERIFY(route.undo());
+    QCOMPARE(route.paths().last().toList(), original.sliced(3));
+    QVERIFY(route.redo());
+    const auto removedStartSaved = route.toGpx();
+    MeasureRoute removedStartReloaded;
+    QVERIFY(removedStartSaved && removedStartReloaded.load(*removedStartSaved));
+    QCOMPARE(removedStartReloaded.paths(), route.paths());
+
     QVERIFY(route.undo());
     QVERIFY(route.reorderPoint(2, 3));
     QCOMPARE(route.paths().first().toList(), (QVariantList{original.at(0), original.at(1), original.at(3), original.at(2)}));
