@@ -920,21 +920,64 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QVERIFY(profiles.active() != profileId);
     const auto key = restored.packages().first().toMap().value(QStringLiteral("key")).toString();
     QVERIFY(restored.setStylePluginEnabled(owner, false));
-    QVERIFY(restored.updatePackage(key, QUrl::fromLocalFile(file)));
+    const auto changedFilterId = QStringLiteral("plugin:example.winter/winter_gear");
+    const auto changedFile = directory.filePath(QStringLiteral("winter-changed.osf"));
+    auto changedManifest = manifest;
+    changedManifest.replace("winter_shops", "winter_gear");
+    changedManifest.replace("Winter shops", "Winter gear");
+    QVERIFY(writeBytes(changedFile, MapDownloadFixtures::archiveBytes({
+        {"winter.osf/items.json", changedManifest},
+        {"winter.osf/routing/winter.xml", router},
+        {"winter.osf/profile_winter.json", R"json({"default_metric_system":"MILES_AND_FEET"})json"}
+    })));
+    const auto brokenFile = directory.filePath(QStringLiteral("winter-broken.osf"));
+    QVERIFY(writeBytes(brokenFile, MapDownloadFixtures::archiveBytes({
+        {"winter.osf/items.json", changedManifest},
+        {"winter.osf/profile_winter.json", R"json({"default_metric_system":"MILES_AND_FEET"})json"}
+    })));
+    QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(brokenFile)));
     QVERIFY(restored.setStylePluginEnabled(owner, true));
-    QVERIFY(map.search()->poiQuery(filterId)->conditions.openNow);
+    QVERIFY(hasFilter(*map.search()));
+    QVERIFY(!map.search()->poiQuery(changedFilterId));
+    QVERIFY(restored.setStylePluginEnabled(owner, false));
+    QVERIFY(restored.updatePackage(key, QUrl::fromLocalFile(changedFile)));
+    QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QVERIFY(!hasFilter(*map.search()));
+    QVERIFY(!map.search()->poiQuery(filterId));
+    const auto changedFilter = map.search()->poiQuery(changedFilterId);
+    QVERIFY(changedFilter);
+    QVERIFY(changedFilter->conditions.openNow);
+    const auto changedFilters = map.search()->categories();
+    QVERIFY(std::any_of(changedFilters.cbegin(), changedFilters.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Personal shops");
+    }));
     QCOMPARE(entries(profiles, profileId), 1);
     QVERIFY(profiles.setAvailable(profileId, true));
     profiles.setActive(profileId);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    {
+        MapView restartedMap;
+        restartedMap.search()->setSettings(settings);
+        ApplicationProfiles restartedProfiles(settings);
+        PluginPackages restarted(storage);
+        restarted.restoreEnabledStyles(restartedMap, settings, nullptr, &restartedProfiles);
+        QVERIFY2(restarted.error().isEmpty(), qPrintable(restarted.error()));
+        QVERIFY(!restartedMap.search()->poiQuery(filterId));
+        QVERIFY(restartedMap.search()->poiQuery(changedFilterId));
+        QCOMPARE(entries(restartedProfiles, profileId), 1);
+        restartedProfiles.setActive(profileId);
+        QCOMPARE(restartedProfiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    }
     QVERIFY(restored.setStylePluginEnabled(owner, false));
     QVERIFY(restored.removePackage(key));
     QVERIFY(!RouteProvider::supportsProfile(routingId));
-    QVERIFY(!hasFilter(*map.search()));
+    QVERIFY(!map.search()->poiQuery(changedFilterId));
     QVERIFY(restored.quickActions().isEmpty());
-    // Reinstalling the same package reuses the disabled profile and its settings.
+    // Reinstalling the original package reuses the disabled profile and its settings.
     QVERIFY(restored.importPackage(QUrl::fromLocalFile(file)));
     QVERIFY(restored.setStylePluginEnabled(owner, true));
+    QVERIFY(hasFilter(*map.search()));
+    QVERIFY(!map.search()->poiQuery(changedFilterId));
     QCOMPARE(entries(profiles, profileId), 1);
     profiles.setActive(profileId);
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
