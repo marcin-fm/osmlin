@@ -274,6 +274,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show average slope for the last uphill or downhill of the current recording.
     - [x] Show moving time for the last uphill or downhill of the current recording.
     - [x] Show average and maximum speed for the last uphill or downhill of the current recording.
+    - [ ] Let the trip-recording distance widget switch from total distance to distance covered on the last uphill or downhill.
   - [ ] Complete configurable quick-action buttons.
     - [ ] Create, rename and remove separate map buttons with their own action lists and per-profile visibility.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
@@ -345,6 +346,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Default start/finish markers to off for GPX tracks with more than 10 nonempty segments, and suppress them above 100 even when explicitly enabled.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
+  - [ ] Copy a GPX waypoint group to an existing or new Favorites folder while retaining the original waypoints.
   - [ ] Center the map on successive track waypoints without closing the waypoint list.
   - [x] Complete smart-folder filter support.
     - [x] Preserve unsupported Android filters when importing and re-exporting a backup.
