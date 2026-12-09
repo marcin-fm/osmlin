@@ -1331,6 +1331,15 @@ void MapViewTest::selectsRecordedVoiceAndPlaysTurnWithTouch()
 
 void MapViewTest::speaksNamedRouteTurns()
 {
+    // Forced repeat bypasses Android's long-prepare end window, even for cars.
+    const double defaultSpeed = RouteProvider::profileSpeed(QStringLiteral("car"));
+    const int longPrepare = int(defaultSpeed * 300);
+    QCOMPARE(RouteAnnouncements::repeat(longPrepare, defaultSpeed, QStringLiteral("car")),
+             RouteAnnouncements::Prepare);
+    QCOMPARE(RouteAnnouncements::repeat(longPrepare + 1, defaultSpeed, QStringLiteral("car")),
+             RouteAnnouncements::Continue);
+    QCOMPARE(RouteAnnouncements::repeat(std::numeric_limits<double>::quiet_NaN(), defaultSpeed,
+                                         QStringLiteral("car")), RouteAnnouncements::None);
     {
         RoutePlanner emptyInstruction;
         emptyInstruction.m_route.steps = {{{0.001, 0}, QString(), 0, 1, QStringLiteral("TL")}};

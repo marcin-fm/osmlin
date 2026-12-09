@@ -222,8 +222,7 @@ RouteAnnouncements::Prompt RouteAnnouncements::repeat(double distance, double gr
         return Now;
     if (distance <= std::max(1.0, timing.speed / timing.defaultSpeed) * int(timing.defaultSpeed * 22))
         return Approach;
-    if (distance <= int(timing.defaultSpeed * 115)
-        || (timing.defaultSpeed >= 30 && distance <= int(timing.defaultSpeed * 300)))
+    if (distance <= int(timing.defaultSpeed * 300))
         return Prepare;
     return Continue;
 }
