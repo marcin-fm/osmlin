@@ -11,6 +11,7 @@
 #include <QHostAddress>
 #include <QInputMethodEvent>
 #include <QQmlApplicationEngine>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTcpServer>
@@ -37,6 +38,10 @@ public:
                     if (!header.contains("\r\n\r\n"))
                         return;
                     requests.append(QUrl::fromEncoded(header.split('\n').value(0).split(' ').value(1)));
+                    if (holdResponse) {
+                        heldSocket = socket;
+                        return;
+                    }
                     socket->write(response);
                     socket->disconnectFromHost();
                 });
@@ -53,6 +58,8 @@ public:
 
     QByteArray response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
     QList<QUrl> requests;
+    bool holdResponse = false;
+    QPointer<QTcpSocket> heldSocket;
 };
 
 QGeoPositionInfo locationAt(int seconds, double longitude = 24.15)
@@ -128,7 +135,7 @@ void MapViewTest::sendsLiveMonitoringSamples()
     QTRY_COMPARE(server.requests.size(), 4);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("arrival")), QStringLiteral("37000"));
     now = 43001;
-    QGeoPositionInfo equatorFix(QGeoCoordinate(0, 0), locationAt(32).timestamp());
+    const QGeoPositionInfo equatorFix(QGeoCoordinate(0, 0), locationAt(32).timestamp());
     LiveMonitoring::Navigation marker;
     marker.remainingDistance = LiveMonitoring::distanceToMarker(equatorFix.coordinate(), QGeoCoordinate(0, 1));
     monitoring.reportFix(equatorFix, 0, marker);
@@ -138,6 +145,21 @@ void MapViewTest::sendsLiveMonitoringSamples()
     QCOMPARE(markerQuery.queryItemValue(QStringLiteral("stop_distance")), QStringLiteral("0"));
     QCOMPARE(LiveMonitoring::distanceToMarker(equatorFix.coordinate(), {}), 0);
     QCOMPARE(LiveMonitoring::distanceToMarker(equatorFix.coordinate(), equatorFix.coordinate()), 0);
+    QGeoPositionInfo precise(QGeoCoordinate(-12.34567894, 0.00000014, 35),
+                             QDateTime::fromMSecsSinceEpoch(32000, QTimeZone::UTC));
+    now = 49002;
+    monitoring.reportFix(precise, 0, route);
+    QTRY_COMPARE(server.requests.size(), 6);
+    QCOMPARE(server.requests.last().path(), QStringLiteral("/-12.3456789"));
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("lon")), QStringLiteral("0.0000001"));
+
+    QGeoPositionInfo whole(QGeoCoordinate(1, -2, 35),
+                           QDateTime::fromMSecsSinceEpoch(40000, QTimeZone::UTC));
+    now = 55003;
+    monitoring.reportFix(whole, 0, route);
+    QTRY_COMPARE(server.requests.size(), 7);
+    QCOMPARE(server.requests.last().path(), QStringLiteral("/1.00"));
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("lon")), QStringLiteral("-2.00"));
 
     const auto originalProfile = profiles.active();
     const auto anotherProfile = originalProfile == QStringLiteral("car")
@@ -156,16 +178,16 @@ void MapViewTest::sendsLiveMonitoringSamples()
     profiles.setActive(originalProfile);
     QCOMPARE(monitoring.interval(), 0);
     QVERIFY(monitoring.enabled());
-    now = 46000;
+    now = 58000;
     monitoring.reportFix(locationAt(100), 0, {});
-    QTRY_COMPARE(server.requests.size(), 6);
+    QTRY_COMPARE(server.requests.size(), 8);
     monitoring.reportFix(locationAt(101), 0, {});
     QTest::qWait(100);
-    QCOMPARE(server.requests.size(), 6);
-    now = 46001;
+    QCOMPARE(server.requests.size(), 8);
+    now = 58001;
     monitoring.reportFix(locationAt(101), 0, {});
-    QTRY_COMPARE(server.requests.size(), 7);
-    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("46001"));
+    QTRY_COMPARE(server.requests.size(), 9);
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("58001"));
 }
 
 void MapViewTest::retriesLiveMonitoringSamples()
@@ -195,7 +217,7 @@ void MapViewTest::retriesLiveMonitoringSamples()
     QTRY_VERIFY(!monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 1);
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
-    now = 16000;
+    now = 20000;
     auto rejectedFix = locationAt(20, 24.16);
     rejectedFix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 1000);
     QVERIFY(!recorder.passesQualityFilters(rejectedFix));
@@ -206,33 +228,95 @@ void MapViewTest::retriesLiveMonitoringSamples()
 
     QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 1));
     server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
-    now = 15001;
-    monitoring.reportFix(locationAt(15), 0, {});
+    now = 25001;
+    reportFix(locationAt(25));
     QTRY_VERIFY(!monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 3);
     QTest::qWait(1100);
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
-    now = 20002;
-    monitoring.reportFix(locationAt(20), 0, {});
+    now = 30002;
+    reportFix(locationAt(30));
     QTRY_VERIFY(monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 4);
-    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("20002"));
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("30002"));
 
     server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
-    now = 25003;
-    monitoring.reportFix(locationAt(25), 0, {});
+    now = 35003;
+    reportFix(locationAt(35));
     QTRY_VERIFY(!monitoring.error().isEmpty());
     monitoring.setRecording(false);
-    now = 30000;
-    monitoring.reportFix(locationAt(30), 0, {});
+    now = 40000;
+    reportFix(locationAt(40));
     QCOMPARE(server.requests.size(), 5);
     monitoring.setRecording(true);
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
-    now = 35000;
-    monitoring.reportFix(locationAt(35), 0, {});
+    now = 45000;
+    reportFix(locationAt(45));
     QTRY_VERIFY(monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 6);
-    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("35000"));
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("45000"));
+}
+
+void MapViewTest::discardsLiveMonitoringSamplesOnTransition()
+{
+    // A transition must discard queued coordinates and abort the outstanding request,
+    // rather than sending old samples to a new endpoint or profile.
+    enum Transition { StopRecording, DisableMonitoring, ChangeEndpoint, ChangeProfile };
+    for (const auto transition : {StopRecording, DisableMonitoring, ChangeEndpoint, ChangeProfile}) {
+        QTemporaryDir isolated;
+        QVERIFY(isolated.isValid());
+        QSettings isolatedSettings(isolated.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        ApplicationProfiles isolatedProfiles(isolatedSettings);
+        LiveMonitoring live(isolatedSettings, isolatedProfiles);
+        MonitoringServer oldServer;
+        MonitoringServer newServer;
+        QVERIFY(oldServer.listen(QHostAddress::LocalHost));
+        QVERIFY(newServer.listen(QHostAddress::LocalHost));
+        const auto original = isolatedProfiles.active();
+        const auto other = original == QStringLiteral("car") ? QStringLiteral("bicycle") : QStringLiteral("car");
+        if (transition == ChangeProfile) {
+            QVERIFY(isolatedProfiles.setAvailable(other, true));
+            isolatedProfiles.setActive(other);
+            QVERIFY(live.setOptions(true, newServer.urlTemplate(), 5, 900));
+            isolatedProfiles.setActive(original);
+        }
+        oldServer.holdResponse = true;
+        QVERIFY(live.setOptions(true, oldServer.urlTemplate(), 5, 900));
+        live.setRecording(true);
+        live.reportFix(locationAt(100), 0, {});
+        QTRY_COMPARE(oldServer.requests.size(), 1);
+        QVERIFY(oldServer.heldSocket);
+        live.reportFix(locationAt(106, 24.16), 0, {});
+
+        switch (transition) {
+        case StopRecording:
+            live.setRecording(false);
+            live.setRecording(true);
+            break;
+        case DisableMonitoring:
+            QVERIFY(live.setOptions(false, oldServer.urlTemplate(), 5, 900));
+            QVERIFY(live.setOptions(true, oldServer.urlTemplate(), 5, 900));
+            break;
+        case ChangeEndpoint:
+            QVERIFY(live.setOptions(true, newServer.urlTemplate(), 5, 900));
+            break;
+        case ChangeProfile:
+            isolatedProfiles.setActive(other);
+            break;
+        }
+        QTRY_VERIFY(!oldServer.heldSocket || oldServer.heldSocket->state() == QAbstractSocket::UnconnectedState);
+        oldServer.holdResponse = false;
+        live.reportFix(locationAt(112, 24.17), 0, {});
+        const bool sameEndpoint = transition == StopRecording || transition == DisableMonitoring;
+        auto &destination = sameEndpoint ? oldServer : newServer;
+        QTRY_COMPARE(destination.requests.size(), sameEndpoint ? 2 : 1);
+        QCOMPARE(QUrlQuery(destination.requests.last()).queryItemValue(QStringLiteral("lon")), QStringLiteral("24.17"));
+        // Give any incorrectly retained queued request an opportunity to follow
+        // the successful fresh response before checking both destinations.
+        QTest::qWait(200);
+        QCOMPARE(oldServer.requests.size(), sameEndpoint ? 2 : 1);
+        QCOMPARE(newServer.requests.size(), sameEndpoint ? 0 : 1);
+    }
 }
 
 void MapViewTest::configuresLiveMonitoringWithTouch()

@@ -310,6 +310,7 @@ private slots:
     void opensRecordingFromDrawerWithTouch();
     void sendsLiveMonitoringSamples();
     void retriesLiveMonitoringSamples();
+    void discardsLiveMonitoringSamplesOnTransition();
     void configuresLiveMonitoringWithTouch();
     void filtersRecordingFixes();
     void filtersRecordingMotionThreshold();

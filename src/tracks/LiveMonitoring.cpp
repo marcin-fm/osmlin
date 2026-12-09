@@ -26,6 +26,14 @@ QString number(double value)
     return QString::number(std::isfinite(value) ? value : 0, 'g', 12);
 }
 
+QString coordinateNumber(double value)
+{
+    auto formatted = QString::number(std::isfinite(value) ? value : 0, 'f', 7);
+    while (formatted.endsWith(u'0') && formatted.size() - formatted.indexOf(u'.') - 1 > 2)
+        formatted.chop(1);
+    return formatted;
+}
+
 } // namespace
 
 LiveMonitoring::LiveMonitoring(QSettings &settings, const ApplicationProfiles &profiles,
@@ -96,7 +104,7 @@ QUrl LiveMonitoring::expand(const QString &urlTemplate, const QGeoPositionInfo &
 
     const auto point = fix.coordinate();
     const std::array<QString, 12> fields{
-        number(point.latitude()), number(point.longitude()),
+        coordinateNumber(point.latitude()), coordinateNumber(point.longitude()),
         QString::number(time),
         number(fix.attribute(QGeoPositionInfo::HorizontalAccuracy)), number(point.altitude()),
         number(fix.attribute(QGeoPositionInfo::GroundSpeed)), number(fix.attribute(QGeoPositionInfo::Direction)),
