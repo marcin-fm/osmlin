@@ -183,6 +183,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Store selected palettes and zoom limits independently by profile and terrain mode.
     - [ ] Add Android's Globe View toggle under Configure map → Topography, retain the projection per profile, and support globe rotation, zoom and map interaction.
     - [ ] Add Android's 3D Buildings toggle and controls for building parts, coloring, opacity and viewing distance.
+    - [ ] Create and edit altitude and slope palettes with color stops and a gradient preview, alongside the existing terrain palette text editor.
     - [ ] Apply manual sun altitude and azimuth to rendered 3D terrain lighting, with preview, Apply and Cancel.
     - [ ] Add Android's Live and Date lighting modes, updating the sun position as the map center changes.
   - [ ] Fill remaining route, POI, transport and map-detail layer controls.
@@ -319,6 +320,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Apply and retain 3D track appearance, render raised walls, and restore the flat line when disabled.
     - [x] Select an installed elevation gradient palette for an individual track, render it on the map, and retain it after reopening.
     - [x] Select an installed elevation gradient palette for multiple tracks and retain their other appearance settings after reopening.
+    - [ ] Create and edit relative or fixed-value palettes for track speed, altitude and slope, including a color for missing data.
     - [x] Select route-info coloring for individual tracks and batches: surface, road type, smoothness, surface firmness, and winter and ice roads.
     - [x] Preserve imported route-info coloring when changing other track appearance settings and warn when the coloring is unavailable.
     - [ ] Add slope gradient line coloring and palette selection to individual and batch track appearance.
