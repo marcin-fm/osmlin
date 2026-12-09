@@ -1,6 +1,7 @@
 #include <OsmAndCore/QtExtensions.h>
 
 #include "WeatherForecast.h"
+#include <OsmAndCore/Map/GeoTileObjectsProvider.h>
 #include "settings/ApplicationProfiles.h"
 #include "NetworkConnection.h"
 
@@ -790,8 +791,9 @@ bool WeatherForecast::startImport(const QUrl &file, bool ecmwf, int requestedTim
     m_requestedRegion = region;
     m_busy = true;
     const auto path = info.canonicalFilePath();
-    m_import.setFuture(QtConcurrent::run([path, ecmwf, requestedTimes] {
-        auto forecast = load(path, ecmwf);
+    const auto importWebClient = m_webClient;
+    m_import.setFuture(QtConcurrent::run([path, ecmwf, requestedTimes, importWebClient] {
+        auto forecast = load(path, ecmwf, importWebClient);
         forecast.requestedTimes = requestedTimes;
         return forecast;
     }));
@@ -969,7 +971,14 @@ WeatherForecast::Layer WeatherForecast::layer() const
             contours, contourOpacity(), effectiveUnit(contours)};
 }
 
-WeatherForecast::Forecast WeatherForecast::load(const QString &path, bool ecmwf)
+std::shared_ptr<OsmAnd::GeoTileObjectsProvider> WeatherForecast::Layer::createContourProvider() const
+{
+    return std::make_shared<OsmAnd::GeoTileObjectsProvider>(
+        resources, time, static_cast<OsmAnd::BandIndex>(contourBand), true);
+}
+
+WeatherForecast::Forecast WeatherForecast::load(
+    const QString &path, bool ecmwf, const std::shared_ptr<const OsmAnd::IWebClient> &importWebClient)
 {
     const auto source = weatherSource(ecmwf);
     // Android's regional package may contain both forecast models. Native
@@ -1013,7 +1022,8 @@ WeatherForecast::Forecast WeatherForecast::load(const QString &path, bool ecmwf)
     const auto times = forecastTimes(filteredPath, source);
     if (times.isEmpty())
         return {};
-    auto manager = createManager(std::make_shared<QTemporaryDir>(), std::make_shared<OsmAnd::WebClient>(), source);
+    auto manager = createManager(std::make_shared<QTemporaryDir>(),
+                                 importWebClient ? importWebClient : std::make_shared<OsmAnd::WebClient>(), source);
     if (!manager)
         return {};
     manager->networkAccessAllowed = false;

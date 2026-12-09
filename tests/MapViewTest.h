@@ -380,6 +380,7 @@ private slots:
     void managesOpenCatalogWeatherLifecycle();
     void opensCatalogWeatherAndRejectsBadUpdateWithTouch();
     void playsOfflineWeatherForecast();
+    void importedWeatherContourNetworkBoundary();
     void weatherOpacityIsProfileScoped();
     void downloadsWeatherForecast();
     void refreshesRegionalWeatherForecast();

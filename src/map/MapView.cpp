@@ -2358,8 +2358,7 @@ private:
             m_weather.resources->setBandSettings(bands);
         }
         const auto tileSize = m_weather.resources->getTileSize();
-        const auto objects = std::make_shared<OsmAnd::GeoTileObjectsProvider>(
-            m_weather.resources, m_weather.time, band, true);
+        const auto objects = m_weather.createContourProvider();
         const auto primitiviser = std::make_shared<OsmAnd::MapPrimitiviser>(environment);
         const auto primitives = std::make_shared<OsmAnd::MapPrimitivesProvider>(objects, primitiviser, tileSize);
         m_weatherContourSymbols = std::make_shared<OsmAnd::MapObjectsSymbolsProvider>(primitives, tileSize, nullptr, true);

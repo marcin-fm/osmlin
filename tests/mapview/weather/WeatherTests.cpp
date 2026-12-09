@@ -26,7 +26,9 @@
 #include <QtTest>
 
 #include <OsmAndCore/IQueryController.h>
+#include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Map/GeoBandSettings.h>
+#include <OsmAndCore/Map/GeoTileObjectsProvider.h>
 #include <OsmAndCore/Map/WeatherTileResourceProvider.h>
 #include <OsmAndCore/Map/WeatherTileResourcesManager.h>
 #include <OsmAndCore/Utilities.h>
@@ -82,6 +84,48 @@ public:
 private:
     const QByteArray m_payload;
 };
+
+class CountingImportClient final : public OsmAnd::IWebClient
+{
+public:
+    QByteArray downloadData(const QString &, DataRequest &, const QString &) const override
+    { ++calls; return {}; }
+    QString downloadString(const QString &, DataRequest &) const override
+    { ++calls; return {}; }
+    long long downloadFile(const QString &, const QString &, long long, DataRequest &) const override
+    { ++calls; return -1; }
+    mutable std::atomic_int calls{0};
+};
+}
+
+void MapViewTest::importedWeatherContourNetworkBoundary()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("weather.ini")), QSettings::IniFormat);
+    const auto client = std::make_shared<CountingImportClient>();
+    WeatherForecast weather(settings, {}, client);
+    QVERIFY(weather.openForecast(QUrl::fromLocalFile(QStringLiteral(OSMLIN_WEATHER_FIXTURE)), false));
+    QTRY_VERIFY(!weather.busy());
+    QVERIFY2(weather.error().isEmpty(), qPrintable(weather.error()));
+    weather.setContourBand(WeatherForecast::Temperature);
+    const auto layer = weather.layer();
+    QVERIFY(layer.resources);
+    // Match MapView's offline contour request, then change only localData.
+    // Fresh providers avoid retaining the first request's missing-tile result.
+    for (const bool localData : {true, false}) {
+        const auto contours = localData ? layer.createContourProvider()
+            : std::make_shared<OsmAnd::GeoTileObjectsProvider>(
+                  layer.resources, layer.time, WeatherForecast::Temperature, false);
+        OsmAnd::GeoTileObjectsProvider::Request tile;
+        tile.zoom = contours->getMinZoom();
+        tile.tileId = OsmAnd::TileId::fromXY(0, 0);
+        tile.queryController = std::make_shared<OsmAnd::SimpleQueryController>();
+        std::shared_ptr<OsmAnd::IMapDataProvider::Data> data;
+        QVERIFY(!contours->obtainData(tile, data));
+        QVERIFY(!data);
+        QCOMPARE(client->calls.load(), localData ? 0 : 1);
+    }
 }
 
 void MapViewTest::webClientReplyLifetimeLoopback()

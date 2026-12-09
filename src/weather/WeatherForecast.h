@@ -16,6 +16,7 @@ class QPointF;
 class ApplicationProfiles;
 namespace OsmAnd {
 class IWebClient;
+class GeoTileObjectsProvider;
 class WeatherTileResourcesManager;
 }
 
@@ -115,6 +116,7 @@ public:
         Band contourBand = Off;
         float contourOpacity = .5f;
         QString contourUnit;
+        std::shared_ptr<OsmAnd::GeoTileObjectsProvider> createContourProvider() const;
         bool operator==(const Layer &other) const
         {
             return resources == other.resources && band == other.band && time == other.time
@@ -144,7 +146,8 @@ private:
         int requestedTimes = 0;
     };
     std::shared_ptr<Forecast> m_catalogReplacement;
-    static Forecast load(const QString &path, bool ecmwf);
+    static Forecast load(const QString &path, bool ecmwf,
+                         const std::shared_ptr<const OsmAnd::IWebClient> &importWebClient = {});
     static Forecast fetch(const QList<QRectF> &bounds, bool ecmwf, const QString &directory,
                           const std::shared_ptr<const OsmAnd::IWebClient> &webClient,
                           const std::shared_ptr<Download> &download, qint64 startedAt);
