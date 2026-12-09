@@ -1123,8 +1123,16 @@ void MapViewTest::measuresDistanceToFollowingTurn()
 
     const auto first = progress.advance(fix(0.001, 0), route, 12);
     QCOMPARE(first.spokenStep, 0);
-    QCOMPARE(first.followingStep, 3);
-    QVERIFY(first.followingDistance > 330 && first.followingDistance < 340);
+    // The next speakable direction shares this point. Android does not
+    // skip it to announce a later turn: its zero distance suppresses it.
+    QCOMPARE(first.followingStep, -1);
+    QCOMPARE(first.followingDistance, 0);
+    route.steps[1].skipSpeech = true;
+    RouteProgress withoutDuplicate;
+    withoutDuplicate.reset(route);
+    const auto following = withoutDuplicate.advance(fix(0.001, 0), route, 12);
+    QCOMPARE(following.followingStep, 3);
+    QVERIFY(following.followingDistance > 330 && following.followingDistance < 340);
     const auto second = progress.advance(fix(0.003, 0.002), route, 12);
     QCOMPARE(second.spokenStep, 3);
     QCOMPARE(second.followingStep, -1);

@@ -196,9 +196,7 @@ RouteProgress::Update RouteProgress::advance(const QGeoPositionInfo &fix, const 
         : m_remaining.at(route.steps.at(spokenStep).pointIndex);
     const auto spokenDistance = std::max(0.0, remaining - distanceAfterTurn);
     auto followingStep = spokenStep + 1;
-    while (followingStep < route.steps.size()
-           && (route.steps.at(followingStep).skipSpeech
-               || route.steps.at(followingStep).pointIndex <= route.steps.at(spokenStep).pointIndex))
+    while (followingStep < route.steps.size() && route.steps.at(followingStep).skipSpeech)
         ++followingStep;
     const auto followingDistance = followingStep < route.steps.size()
         ? distanceAfterTurn - m_remaining.at(route.steps.at(followingStep).pointIndex) : 0;
