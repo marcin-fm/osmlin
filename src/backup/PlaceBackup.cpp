@@ -892,8 +892,16 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             tracks.append(entry);
         }
     }
-    if (favorites.isEmpty() && tracks.isEmpty() && smart.isEmpty() && profiles.isEmpty() && history.isEmpty() && navigationHistory.isEmpty() && styles.isEmpty() && maps.isEmpty() && roads.isEmpty() && (m_metadataFile.isEmpty() || preservedGlobal.isEmpty()))
+    if (favorites.isEmpty() && tracks.isEmpty() && smart.isEmpty() && profiles.isEmpty() && history.isEmpty() && navigationHistory.isEmpty() && styles.isEmpty() && maps.isEmpty() && roads.isEmpty() && (m_metadataFile.isEmpty() || preservedGlobal.isEmpty())) {
+        // An explicitly selected, valid empty history is a successful no-op.
+        // Do not touch any store or silently accept another empty category.
+        if (entries.size() == 1 && entries.first().kind == BackupEntry::SearchHistory) {
+            auto skipped = unsupported.values();
+            skipped.sort();
+            return finish({}, skipped.isEmpty() ? tr("Backup imported.") : tr("Backup imported. Unsupported items were not restored: %1.").arg(skipped.join(QStringLiteral(", "))));
+        }
         return finish(tr("This backup has no supported items in the selected categories."));
+    }
     if (!roads.isEmpty()) {
         if (!favorites.isEmpty() || !tracks.isEmpty() || !smart.isEmpty() || !profiles.isEmpty() || !history.isEmpty() || !navigationHistory.isEmpty() || !styles.isEmpty() || !maps.isEmpty() || !preservedGlobal.isEmpty())
             return finish(tr("Restore avoided roads separately from other categories to protect existing data."));

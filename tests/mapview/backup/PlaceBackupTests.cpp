@@ -502,6 +502,30 @@ void MapViewTest::roundTripsBackupSearchHistory()
     QVERIFY(restored.importSelected(archive, false, false, false, false, true));
     QVERIFY(restoredFile.open(QIODevice::ReadOnly));
     QCOMPARE(restoredFile.readAll(), once);
+    const auto emptyOnly = directory.filePath("empty-history-only.osf");
+    QVERIFY(writeFile(emptyOnly, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"}]})"},
+        {"search_history.json", R"({"items":[]})"}
+    })));
+    QVERIFY2(restored.importSelected(QUrl::fromLocalFile(emptyOnly), false, false, false, false, true), qPrintable(restored.error()));
+    QCOMPARE(restoredHistory.count(), 1);
+    QVERIFY(restoredFile.seek(0));
+    QCOMPARE(restoredFile.readAll(), once);
+    QVERIFY(writeFile(emptyOnly, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"UNSUPPORTED","file":"missing"}]})"},
+        {"search_history.json", "{}"}
+    })));
+    QVERIFY2(restored.importSelected(QUrl::fromLocalFile(emptyOnly), false, false, false, false, true), qPrintable(restored.error()));
+    QVERIFY(restored.result().contains(QStringLiteral("UNSUPPORTED")));
+    QCOMPARE(restoredHistory.count(), 1);
+    QVERIFY(restoredFile.seek(0));
+    QCOMPARE(restoredFile.readAll(), once);
+    QVERIFY(writeFile(emptyOnly, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"}]})"},
+        {"search_history.json", R"({"items":null})"}
+    })));
+    QVERIFY(!restored.importSelected(QUrl::fromLocalFile(emptyOnly), false, false, false, false, true));
+    QCOMPARE(restoredHistory.count(), 1);
     const auto bad = directory.filePath("bad.osf");
     QVERIFY(writeFile(bad, archiveBytes({
         {"items.json", R"({"version":3,"items":[{"type":"SEARCH_HISTORY","file":"search_history.json"},{"type":"UNSUPPORTED","file":"missing"}]})"},
