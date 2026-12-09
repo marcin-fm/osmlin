@@ -355,6 +355,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 - [ ] **Extend custom plugins** — Android [custom plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/custom/); osmlin [PluginPackages](src/plugins/PluginPackages.cpp).
   - [ ] Support additional package item types, including currently unsupported POI filter and online map source variants.
+    - [x] Read plugin tile expiry from numeric values and decimal strings, preserving exact milliseconds.
     - [x] Apply English Android open-now and open-24/7 tokens in plugin POI filters alongside their name and category restrictions.
     - [x] Apply current French, German and Arabic Android opening-hours tokens in plugin POI filters; retain English token compatibility.
     - [x] Apply unambiguous supported Android additional-attribute key tokens to plugin POI filters alongside names, categories and opening hours.

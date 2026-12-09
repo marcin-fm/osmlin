@@ -19,6 +19,7 @@
 #include <QXmlStreamWriter>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <utility>
@@ -76,6 +77,24 @@ bool androidBoolean(const QJsonValue &value)
 {
     return value.isBool() ? value.toBool()
         : value.isString() && value.toString().compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
+}
+
+qint64 androidExpiration(const QJsonValue &value)
+{
+    const auto integer = value.toInteger(-1);
+    if (integer != -1)
+        return integer;
+
+    // Android's optLong also accepts decimal strings and truncates fractions.
+    bool parsed = false;
+    const double number = value.isString() ? value.toString().toDouble(&parsed) : value.toDouble();
+    if ((!value.isDouble() && !parsed) || !std::isfinite(number))
+        return -1;
+    if (number >= 0x1p63)
+        return std::numeric_limits<qint64>::max();
+    if (number <= -0x1p63)
+        return std::numeric_limits<qint64>::min();
+    return static_cast<qint64>(number);
 }
 
 std::shared_ptr<const OsmAnd::OnlineTileSources::Source> readSource(const QXmlStreamAttributes &attributes,
@@ -307,8 +326,10 @@ QList<OnlineRasterSources::Source> OnlineRasterSources::readPluginSources(const 
             }
         }
         if (androidBoolean(definition.value(QStringLiteral("timesupported")))) {
-            const auto expiry = definition.value(QStringLiteral("expire")).toInteger(-1);
-            if (expiry >= 3600000 && expiry <= std::numeric_limits<long>::max())
+            const auto expiry = androidExpiration(definition.value(QStringLiteral("expire")));
+            if ((expiry < -1 || expiry >= 3600000)
+                && expiry >= std::numeric_limits<long>::min()
+                && expiry <= std::numeric_limits<long>::max())
                 exactExpiration = static_cast<long>(expiry);
             const auto minutes = expiry >= 3600000 ? expiry / 60000 : expiry;
             if (minutes >= 0)

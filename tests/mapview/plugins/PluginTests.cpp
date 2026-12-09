@@ -40,6 +40,7 @@
 #include <QTimeZone>
 #include <QTranslator>
 #include <QtTest>
+#include <limits>
 
 using namespace MapViewTestSupport;
 
@@ -1623,7 +1624,7 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     const auto raster = QByteArray(
         R"({"items":[{"name":"Unsupported database","sql":true},)"
         R"({"name":"Online database","sql":true,"url":"http://127.0.0.1:PORT/{0}/{1}/{2}.png","minZoom":2,"maxZoom":17,"inversiveZoom":true},)"
-        R"({"name":"Valley","url":"https://example.net/{0}/{1}/{2}.png","minZoom":3,"maxZoom":17,"tileSize":256,"timesupported":"TRUE","ellipsoid":"TrUe","inverted_y":"TRUE","expire":3600001},)"
+        R"({"name":"Valley","url":"https://example.net/{0}/{1}/{2}.png","minZoom":3,"maxZoom":17,"tileSize":256,"timesupported":"TRUE","ellipsoid":"TrUe","inverted_y":"TRUE","expire":"3600001"},)"
         R"({"name":"Invalid","url":"file:///bad"}]})").replace("PORT", QByteArray::number(server.serverPort()));
     QVERIFY(writeBytes(package, MapDownloadFixtures::archiveBytes({{"items.json", manifest},
         {"map_sources.json", raster}, {"rendering/valley.render.xml", valleyStyle}})));
@@ -1633,6 +1634,46 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     const auto pluginValley = QStringLiteral("plugin:example.layers/Valley");
     const auto pluginContours = QStringLiteral("plugin:example.layers/Contours");
     const auto pluginDatabase = QStringLiteral("plugin:example.layers/Online%20database");
+    {
+        OnlineRasterSources expirySources(sourcesFile, cache);
+        const auto definitions = QByteArrayLiteral(
+            R"({"items":[{"name":"Bad expiry","url":"https://example.net/{0}/{1}/{2}.png","timesupported":true,"expire":"invalid"},)"
+            R"({"name":"Minutes","url":"https://example.net/{0}/{1}/{2}.png","timesupported":true,"expire":"2.9"},)"
+            R"({"name":"Exponent","url":"https://example.net/{0}/{1}/{2}.png","timesupported":true,"expire":"3.600001e6"},)"
+            R"({"name":"Huge","url":"https://example.net/{0}/{1}/{2}.png","timesupported":true,"expire":"1e30"},)"
+            R"({"name":"Fraction","url":"https://example.net/{0}/{1}/{2}.png","timesupported":true,"expire":2.9},)"
+            R"({"name":"Negative","url":"https://example.net/{0}/{1}/{2}.png","timesupported":true,"expire":-2},)"
+            R"({"name":"Zero","url":"https://example.net/{0}/{1}/{2}.png","timesupported":true,"expire":0},)"
+            R"({"name":"Disabled","url":"https://example.net/{0}/{1}/{2}.png","timesupported":false,"expire":2}]})");
+        const auto expiryPackage = directory.filePath(QStringLiteral("expiry.osf"));
+        const auto expiryManifest = QByteArrayLiteral(
+            R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.layers","name":{"":"Expiry"}},)"
+            R"({"type":"MAP_SOURCES","pluginId":"example.layers","file":"expiry.json"}]})");
+        QVERIFY(writeBytes(expiryPackage, MapDownloadFixtures::archiveBytes(
+            {{"items.json", expiryManifest}, {"expiry.json", definitions}})));
+        QSettings expirySettings(directory.filePath(QStringLiteral("expiry-settings.ini")), QSettings::IniFormat);
+        MapView expiryMap;
+        PluginPackages expiryPackages(directory.filePath(QStringLiteral("expiry-packages")));
+        expiryPackages.restoreEnabledStyles(expiryMap, expirySettings, &expirySources);
+        QVERIFY2(expiryPackages.importPackage(QUrl::fromLocalFile(expiryPackage)), qPrintable(expiryPackages.error()));
+        QVERIFY2(expiryPackages.setStylePluginEnabled(plugin, true), qPrintable(expiryPackages.error()));
+        QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Bad%20expiry")));
+        QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Bad%20expiry"))->_tileSource->expirationTimeMillis, -1L);
+        QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Minutes")));
+        QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Minutes"))->_tileSource->expirationTimeMillis, 120000L);
+        QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Exponent")));
+        QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Exponent"))->_tileSource->expirationTimeMillis, 3600001L);
+        QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Huge")));
+        QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Huge"))->_tileSource->expirationTimeMillis, std::numeric_limits<long>::max());
+        QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Fraction")));
+        QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Fraction"))->_tileSource->expirationTimeMillis, 120000L);
+        QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Negative")));
+        QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Negative"))->_tileSource->expirationTimeMillis, -2L);
+        QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Zero")));
+        QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Zero"))->_tileSource->expirationTimeMillis, 0L);
+        QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Disabled")));
+        QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Disabled"))->_tileSource->expirationTimeMillis, -1L);
+    }
     {
         MapView map;
         map.setMapStyleDirectory(styles);
