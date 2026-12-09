@@ -234,11 +234,13 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show average slope for the last uphill or downhill of the current recording.
     - [x] Show moving time for the last uphill or downhill of the current recording.
     - [x] Show average and maximum speed for the last uphill or downhill of the current recording.
-  - [x] Complete configurable quick-action buttons.
+  - [ ] Complete configurable quick-action buttons.
     - [x] Toggle favorites and saved GPX overlays from quick actions.
-    - [x] Add remaining map style, orientation and layer actions.
+    - [x] Change map style, orientation, base map source, raster overlay and underlay.
+    - [ ] Toggle POIs and transport lines from quick actions.
     - [x] Add remaining navigation destination, pause/resume and voice actions.
     - [x] Add the interface action to open the navigation view.
+    - [ ] Lock and unlock in-app touch input from a quick-action button.
     - [x] Add remaining favorite, marker and track actions.
   - [x] Complete development-plugin FPS and zoom widgets where not yet integrated.
 
