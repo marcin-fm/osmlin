@@ -2331,15 +2331,19 @@ void MapViewTest::opensProfilesAndLauncherActions()
                                                                configScroll->height() * 0.8)).toPoint();
     const auto configEnd = configScroll->mapToScene(QPointF(configScroll->width() * 0.6,
                                                              configScroll->height() * 0.3)).toPoint();
-    QTest::touchEvent(window, compactTouch).press(0, configStart, window);
-    QTest::qWait(50);
-    QTest::touchEvent(window, compactTouch).move(0, (configStart + configEnd) / 2, window);
-    QTest::qWait(50);
-    QTest::touchEvent(window, compactTouch).move(0, configEnd, window);
-    QTest::qWait(50);
-    QTest::touchEvent(window, compactTouch).release(0, configEnd, window);
+    const auto scrollConfiguration = [&](QPoint end) {
+        QTest::touchEvent(window, compactTouch).press(0, configStart, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, compactTouch).move(0, (configStart + end) / 2, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, compactTouch).move(0, end, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, compactTouch).release(0, end, window);
+        QTRY_VERIFY(!configScroll->property("moving").toBool());
+    };
+    scrollConfiguration(configEnd);
+    QVERIFY(!QTest::currentTestFailed());
     QTRY_VERIFY(configScroll->property("contentY").toReal() > configStartY + 30);
-    QTest::qWait(500);
     saveScreenshot(window, QStringLiteral("phone-configure-map-touch-scrolled.png"));
     auto *poiLabels = sceneItem(window->contentItem(), QStringLiteral("showPoiLabels"));
     QTRY_VERIFY(poiLabels && poiLabels->isVisible());
@@ -2357,6 +2361,41 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, compactTouch).release(0, poiPoint, window);
     QTRY_COMPARE(map->showPoiLabels(), !labelsWereShown);
     map->setShowPoiLabels(labelsWereShown);
+    const auto transportOption = QStringLiteral("transportStops");
+    const auto transportIndicator = [&]() -> QQuickItem * {
+        auto *row = sceneItem(window->contentItem(), transportOption);
+        if (!row || !row->isVisible() || !row->isEnabled())
+            return nullptr;
+        auto *indicator = row->property("indicator").value<QQuickItem *>();
+        if (!indicator || !configScroll->contains(indicator->mapToItem(
+                              configScroll, indicator->boundingRect().center())))
+            return nullptr;
+        return indicator;
+    };
+    for (int attempt = 0; attempt < 4 && !transportIndicator(); ++attempt) {
+        scrollConfiguration((configStart + configEnd) / 2);
+        QVERIFY(!QTest::currentTestFailed());
+    }
+    QTRY_VERIFY(transportIndicator());
+    const bool stopsWereShown = map->renderOptions().contains(transportOption);
+    saveScreenshot(window, QStringLiteral("phone-configure-map-transport-stops-before.png"));
+    const auto tapStops = [&] {
+        const auto point = sceneCenter(transportIndicator());
+        QTest::touchEvent(window, compactTouch).press(0, point, window);
+        QTest::touchEvent(window, compactTouch).release(0, point, window);
+    };
+    tapStops();
+    QTRY_COMPARE(map->renderOptions().contains(transportOption), !stopsWereShown);
+    saveScreenshot(window, QStringLiteral("phone-configure-map-transport-stops-after.png"));
+    QTRY_VERIFY(transportIndicator());
+    tapStops();
+    QTRY_COMPARE(map->renderOptions().contains(transportOption), stopsWereShown);
+    for (int attempt = 0; attempt < 12 && !configScroll->property("atYEnd").toBool(); ++attempt) {
+        scrollConfiguration(configEnd);
+        QVERIFY(!QTest::currentTestFailed());
+    }
+    QVERIFY(configScroll->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-configure-map-bottom.png"));
     QVERIFY(QMetaObject::invokeMethod(compactConfigPage, "closeRequested"));
     waitForLayers(window);
     map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.16, 56.93}, 16);
