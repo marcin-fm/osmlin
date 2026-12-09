@@ -483,6 +483,7 @@ private slots:
     void importsRouteOnlyProfiles();
     void editsMeasurementSegments();
     void splitsMeasurementWithTouch();
+    void recalculatesMixedMeasurementSegments();
     void snapsMeasuredRouteWithTouch();
     void savesMeasuredRouteWithTouch();
     void selectsOfflineArticleLanguage();
