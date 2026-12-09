@@ -2017,6 +2017,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QCOMPARE(profiles.routingProfile(), QStringLiteral("boat"));
     profiles.setActive(QStringLiteral("pedestrian"));
     // Older versions have one feature-group order and no layout-specific order.
+    QVERIFY(profiles.setWidgetVisible(QStringLiteral("trip_recording_time"), true));
     settings.setValue(QStringLiteral("widgets/pedestrian/order"),
                       QStringList{QStringLiteral("battery"), QStringLiteral("future_widget"),
                                   QStringLiteral("plain_time")});
@@ -2459,6 +2460,30 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(profiles.setWidgetPlacement(QStringLiteral("battery"), QStringLiteral("right")));
     QVERIFY(widgetScroll->setProperty("contentY", origin));
     tap("editWidgetPanelOrder");
+    QTRY_VERIFY(item("showWidget-trip_recording_time"));
+    QTRY_VERIFY(item("showWidget-monitoring"));
+    QVERIFY(!item("showWidget-trip_recording_time")->isEnabled());
+    QVERIFY(item("showWidget-trip_recording_time")->property("checked").toBool());
+    QVERIFY(!item("showWidget-monitoring")->isEnabled());
+    QVERIFY(!item("showWidget-monitoring")->property("checked").toBool());
+    for (int swipe = 0; swipe < 15; ++swipe) {
+        saveScreenshot(window, QStringLiteral("phone-disabled-widget-%1.png").arg(swipe, 2, 10, QLatin1Char('0')));
+        const auto before = widgetScroll->property("contentY").toReal();
+        const auto start = widgetScroll->mapToScene(QPointF(widgetScroll->width() * 0.7, widgetScroll->height() * 0.8)).toPoint();
+        const auto end = widgetScroll->mapToScene(QPointF(widgetScroll->width() * 0.7, widgetScroll->height() * 0.25)).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, end, window);
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(500);
+        if (qAbs(widgetScroll->property("contentY").toReal() - before) < 1)
+            break;
+    }
+    saveScreenshot(window, QStringLiteral("phone-disabled-widget-bottom.png"));
+    QVERIFY(widgetScroll->property("atYEnd").toBool());
+    QVERIFY(widgetScroll->setProperty("contentY", origin));
     QTRY_VERIFY(item("showWidget-followingTurn") && item("showWidget-followingTurn")->isVisible());
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());

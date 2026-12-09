@@ -19,6 +19,44 @@ Kirigami.ScrollablePage {
     property bool recordingAvailable: false
     signal closeRequested
 
+    component WidgetCheckBox: QQC.CheckBox {
+        id: control
+        contentItem: QQC.Label {
+            objectName: "widgetCheckboxLabel"
+            text: control.text
+            font: control.font
+            color: control.enabled ? page.Kirigami.Theme.textColor
+                                   : Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
+                                             page.Kirigami.Theme.textColor.b, 0.72)
+            verticalAlignment: Text.AlignVCenter
+            leftPadding: control.mirrored ? 0 : control.indicator.width + control.spacing
+            rightPadding: control.mirrored ? control.indicator.width + control.spacing : 0
+        }
+        Rectangle {
+            objectName: "widgetCheckboxOutline"
+            parent: control.indicator
+            anchors.fill: parent
+            radius: 4
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(page.Kirigami.Theme.textColor.r, page.Kirigami.Theme.textColor.g,
+                                  page.Kirigami.Theme.textColor.b, control.enabled ? 0.65 : 0.55)
+            visible: control.checkState === Qt.Unchecked
+                     && (!control.enabled || page.Kirigami.Theme.backgroundColor.hslLightness < 0.5)
+        }
+        Text {
+            objectName: "disabledWidgetCheckmark"
+            parent: control.indicator
+            anchors.centerIn: parent
+            text: "✓"
+            font.pixelSize: parent.height * 0.75
+            font.bold: true
+            color: page.Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? "white" : "#18232b"
+            visible: !control.enabled && control.checkState === Qt.Checked
+            Accessible.ignored: true
+        }
+    }
+
     readonly property var panels: [
         {id: "left", title: qsTr("Left panel")},
         {id: "right", title: qsTr("Right panel")},
@@ -185,7 +223,7 @@ Kirigami.ScrollablePage {
                         required property int index
                         Layout.fillWidth: true
 
-                        QQC.CheckBox {
+                        WidgetCheckBox {
                             objectName: "showWidget-" + widgetRow.modelData.id
                             Layout.fillWidth: true
                             text: widgetRow.modelData.label
