@@ -45,7 +45,7 @@ class MapDownloads : public QAbstractListModel
 public:
     enum View { AllMaps, LocalMaps, Updates };
     Q_ENUM(View)
-    enum LocalSort { Name, LargestFirst };
+    enum LocalSort { Name, LargestFirst, NameDescending };
     Q_ENUM(LocalSort)
     enum LocalOperation { Backup, Restore, Delete };
     Q_ENUM(LocalOperation)

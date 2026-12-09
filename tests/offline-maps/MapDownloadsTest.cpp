@@ -1161,6 +1161,15 @@ void MapDownloadsTest::sortsLocalResourcesBySize()
     QCOMPARE(reopened.localSort(), MapDownloads::LargestFirst);
     reopened.setView(MapDownloads::LocalMaps);
     QCOMPARE(reopened.data(reopened.index(0), role).toString(), QStringLiteral("B.obf"));
+    downloads.setLocalSort(MapDownloads::NameDescending);
+    QCOMPARE(names(), (QStringList{"C.obf", "B.obf", "A.obf", "D.road.obf", "B.gpx", "A.gpx", "E.obf"}));
+    MapDownloads reverseReopened(directory.filePath(QStringLiteral("maps")));
+    reverseReopened.setSettings(settings);
+    QCOMPARE(reverseReopened.localSort(), MapDownloads::NameDescending);
+    reverseReopened.setView(MapDownloads::LocalMaps);
+    QCOMPARE(reverseReopened.data(reverseReopened.index(0), role).toString(), QStringLiteral("C.obf"));
+    downloads.setLocalSort(static_cast<MapDownloads::LocalSort>(999));
+    QCOMPARE(downloads.localSort(), MapDownloads::NameDescending);
     settings.setValue(QStringLiteral("downloads/localSort"), QStringLiteral("invalid"));
     MapDownloads invalid(directory.filePath(QStringLiteral("maps")));
     invalid.setSettings(settings);

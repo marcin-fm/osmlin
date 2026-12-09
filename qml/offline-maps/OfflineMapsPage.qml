@@ -280,7 +280,7 @@ Kirigami.ScrollablePage {
             Layout.rightMargin: Kirigami.Units.smallSpacing
             visible: page.downloads.view === MapDownloads.LocalMaps
             Accessible.name: qsTr("Sort local resources")
-            model: [qsTr("Name"), qsTr("Largest first within groups")]
+            model: [qsTr("Name"), qsTr("Largest first within groups"), qsTr("Name Z–A within groups")]
             currentIndex: page.downloads.localSort
             onActivated: index => page.downloads.localSort = index
             delegate: QQC.ItemDelegate {
@@ -655,6 +655,7 @@ Kirigami.ScrollablePage {
 
     ListView {
         id: list
+        objectName: "offlineMapsList"
 
         model: page.downloads
         reuseItems: true

@@ -248,7 +248,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Confirm and remove a map's downloaded live updates without deleting the base map, and reset its last-check and map-change dates.
     - [x] Install and manage downloadable terrain, raster, font, and star resources.
     - [x] Show installed resource sizes and retain largest-first ordering within Local resource groups.
-    - [ ] Store sort choices per Local resource type, with reverse name order, date order, smallest first, and country-name order for supported map types.
+    - [ ] Store sort choices per Local resource type, with date order, smallest first, and country-name order for supported map types. Name, reverse name and largest first are currently global choices within groups.
     - [x] Install and manage downloadable GPX tracks without overwriting local edits or losing linked markers.
     - [x] Back up and restore downloaded GPX tracks together with their linked markers, including collision and interrupted-operation recovery.
     - [x] Install and manage regional forecast packages, including safe replacement of an open forecast.

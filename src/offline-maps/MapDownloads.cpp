@@ -757,7 +757,7 @@ void MapDownloads::setView(View view)
 
 void MapDownloads::setLocalSort(LocalSort sort)
 {
-    if ((sort != Name && sort != LargestFirst) || m_localSort == sort)
+    if ((sort != Name && sort != LargestFirst && sort != NameDescending) || m_localSort == sort)
         return;
     m_localSort = sort;
     if (m_settings)
@@ -1228,7 +1228,8 @@ void MapDownloads::updateRows()
                 return left < right;
             if (m_localSort == LargestFirst && a.localSize != b.localSize)
                 return a.localSize > b.localSize;
-            return a.entry.title.compare(b.entry.title, Qt::CaseInsensitive) < 0;
+            const auto comparison = a.entry.title.compare(b.entry.title, Qt::CaseInsensitive);
+            return m_localSort == NameDescending ? comparison > 0 : comparison < 0;
         });
     }
     endResetModel();
@@ -1518,7 +1519,8 @@ void MapDownloads::setSettings(QSettings &settings)
     m_settings = &settings;
     bool validSort = false;
     const auto savedSort = settings.value(QStringLiteral("downloads/localSort"), int(Name)).toInt(&validSort);
-    const auto localSort = validSort && savedSort == int(LargestFirst) ? LargestFirst : Name;
+    const auto localSort = validSort && (savedSort == int(LargestFirst) || savedSort == int(NameDescending))
+        ? static_cast<LocalSort>(savedSort) : Name;
     const bool localSortChangedOnLoad = m_localSort != localSort;
     m_localSort = localSort;
     emit automaticLiveUpdatesChanged();

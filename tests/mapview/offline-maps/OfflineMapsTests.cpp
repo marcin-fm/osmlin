@@ -2146,6 +2146,8 @@ void MapViewTest::sortsLocalResourcesWithTouch()
     QVERIFY(writeFile(directory.filePath(QStringLiteral("B.obf")), "123456"));
     QVERIFY(writeFile(directory.filePath(QStringLiteral("C.road.obf")), "123456789"));
     QVERIFY(writeFile(directory.filePath(QStringLiteral("backup/D.obf")), "1234567890"));
+    for (int i = 0; i < 12; ++i)
+        QVERIFY(writeFile(directory.filePath(QStringLiteral("backup/extra%1.obf").arg(i, 2, 10, QLatin1Char('0'))), "x"));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     MapDownloads downloads(directory.path());
     downloads.setSettings(settings);
@@ -2185,14 +2187,45 @@ void MapViewTest::sortsLocalResourcesWithTouch()
         names.append(downloads.data(downloads.index(i), fileRole).toString());
         groups.append(downloads.data(downloads.index(i), groupRole).toString());
     }
-    QCOMPARE(names, (QStringList{"B.obf", "A.obf", "C.road.obf", "D.obf"}));
+    QCOMPARE(names.mid(0, 4), (QStringList{"B.obf", "A.obf", "C.road.obf", "D.obf"}));
     QCOMPARE(groups.at(0), groups.at(1));
     QVERIFY(groups.at(1) != groups.at(2));
     QVERIFY(groups.at(2) != groups.at(3));
+    tap(sort);
+    auto *reverse = sceneItem(window->contentItem(), "offlineLocalSort2");
+    QTRY_VERIFY(reverse && reverse->isVisible());
+    tap(reverse);
+    QTRY_COMPARE(downloads.localSort(), MapDownloads::NameDescending);
+    auto *sortPopup = sort->property("popup").value<QObject *>();
+    QVERIFY(sortPopup);
+    QTRY_VERIFY(!sortPopup->property("visible").toBool());
+    QCOMPARE(downloads.data(downloads.index(0), fileRole).toString(), QStringLiteral("B.obf"));
+    QCOMPARE(downloads.data(downloads.index(1), fileRole).toString(), QStringLiteral("A.obf"));
+    QCOMPARE(downloads.data(downloads.index(downloads.rowCount() - 1), fileRole).toString(), QStringLiteral("D.obf"));
     auto *sizeLabel = sceneItem(window->contentItem(), "offlineLocalSize");
     QTRY_VERIFY(sizeLabel && sizeLabel->isVisible());
     QVERIFY(!sizeLabel->property("text").toString().isEmpty());
     saveScreenshot(window, QStringLiteral("phone-offline-local-size-sort.png"));
+    auto *list = sceneItem(window->contentItem(), "offlineMapsList");
+    QVERIFY(list);
+    QTRY_VERIFY(list->property("contentHeight").toReal() > list->height());
+    QTRY_VERIFY(list->property("atYBeginning").toBool());
+    saveScreenshot(window, QStringLiteral("phone-offline-local-reverse-top.png"));
+    const auto swipe = [window, touch, list] {
+        const auto start = list->mapToScene({list->width() * 0.45, list->height() * 0.85}).toPoint();
+        const auto end = list->mapToScene({list->width() * 0.45, list->height() * 0.15}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(300);
+    };
+    for (int attempt = 0; attempt < 20 && !list->property("atYEnd").toBool(); ++attempt)
+        swipe();
+    QTRY_VERIFY(list->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-offline-local-reverse-bottom.png"));
 }
 
 void MapViewTest::activatesNewDownloadOnPhone()
