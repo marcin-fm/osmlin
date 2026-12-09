@@ -531,6 +531,9 @@ private slots:
     void advanceSimulation();
     void advanceTunnelEstimate();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     friend class MapViewRenderer;
     void startTunnelEstimate();

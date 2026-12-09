@@ -4,6 +4,8 @@
 #include <QSettings>
 #include "MapRenderAttributes.h"
 #include "desktop/GeoLink.h"
+#include "desktop/EffectiveColorScheme.h"
+#include <QDynamicPropertyChangeEvent>
 #include "editing/OsmPoiEdits.h"
 #include "search/CoordinateFormats.h"
 #include "search/ProjectedCoordinates.h"
@@ -3023,6 +3025,7 @@ MapView::MapView(QQuickItem *parent) : QQuickFramebufferObject(parent)
     m_tunnelTimer.setSingleShot(true);
     connect(&m_tunnelTimer, &QTimer::timeout, this, &MapView::advanceTunnelEstimate);
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, &MapView::refreshPalette);
+    qApp->installEventFilter(this);
     m_paletteTimer.setInterval(60000);
     connect(&m_paletteTimer, &QTimer::timeout, this, &MapView::refreshPalette);
     connect(&m_lightSensor, &QLightSensor::readingChanged, this, &MapView::readAmbientLight);
@@ -3616,12 +3619,20 @@ void MapView::updatePaletteMode()
     refreshPalette();
 }
 
+bool MapView::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == qApp && event->type() == QEvent::DynamicPropertyChange
+        && static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == EffectiveColorScheme::propertyName)
+        refreshPalette();
+    return QQuickFramebufferObject::eventFilter(watched, event);
+}
+
 void MapView::refreshPalette()
 {
     const auto palette = effectivePalette();
     bool night = palette == Night
         || (palette == LightSensor && m_ambientNight)
-        || (palette == AppTheme && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+        || (palette == AppTheme && EffectiveColorScheme::current() == Qt::ColorScheme::Dark);
     if (palette == Automatic) {
         auto coordinate = m_location ? m_location->deviceCoordinate() : QGeoCoordinate();
         if (!coordinate.isValid() && m_mapAvailable)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EffectiveColorScheme.h"
 #include <QColor>
 #include <QGuiApplication>
 #include <QPalette>
@@ -31,6 +32,7 @@ public:
             qCritical("The requested Breeze preview color scheme is not installed");
             return false;
         }
+        EffectiveColorScheme::publish(preview == "dark" ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
         QQuickStyle::setStyle(QStringLiteral("org.kde.breeze"));
         return true;
     }
@@ -90,6 +92,12 @@ public:
         });
     }
 
+    ~PhonePalette() override
+    {
+        if (m_ownsScheme)
+            EffectiveColorScheme::publish(Qt::ColorScheme::Unknown);
+    }
+
 public slots:
     void settingChanged(const QString &group, const QString &key, const QDBusVariant &value)
     {
@@ -112,6 +120,8 @@ public:
         if (preference == 0 && m_darkApplied && !m_breeze) {
             m_resetPlatform();
             m_darkApplied = false;
+            m_ownsScheme = false;
+            EffectiveColorScheme::publish(Qt::ColorScheme::Unknown);
             return;
         }
         apply(preference == 1 ? Qt::ColorScheme::Dark
@@ -124,7 +134,10 @@ public:
         if ((!m_supported && !m_breeze) || scheme == Qt::ColorScheme::Unknown)
             return;
         if (m_breeze) {
-            applyBreezePalette(scheme);
+            if (applyBreezePalette(scheme)) {
+                m_ownsScheme = true;
+                EffectiveColorScheme::publish(scheme);
+            }
             return;
         }
         if (scheme != Qt::ColorScheme::Dark) {
@@ -133,6 +146,8 @@ public:
                 // palette observed before the platform changed.
                 m_resetPlatform();
                 m_darkApplied = false;
+                m_ownsScheme = false;
+                EffectiveColorScheme::publish(Qt::ColorScheme::Unknown);
             }
             return;
         }
@@ -156,6 +171,8 @@ public:
         }
         QGuiApplication::setPalette(p);
         m_darkApplied = true;
+        m_ownsScheme = true;
+        EffectiveColorScheme::publish(Qt::ColorScheme::Dark);
     }
 
 private:
@@ -180,4 +197,5 @@ private:
     bool m_portalPreference = false;
     bool m_portalChanged = false;
     bool m_breeze = false;
+    bool m_ownsScheme = false;
 };

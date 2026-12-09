@@ -10,6 +10,7 @@
 #include "settings/UnitFormatter.h"
 #include "offline-maps/MapDownloads.h"
 #include "plugins/BundledPlugins.h"
+#include "desktop/PhonePalette.h"
 
 #include <QByteArray>
 #include <QElapsedTimer>
@@ -31,6 +32,168 @@
 #include <ogr_spatialref.h>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::previewAppTheme()
+{
+    const auto preview = qgetenv("OSMLIN_BREEZE_PREVIEW");
+    if (preview.isEmpty())
+        QSKIP("Requires a Breeze preview");
+    QVERIFY(preview == "dark" || preview == "light");
+    const auto scheme = preview == "dark" ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light;
+    qInfo() << "preview" << preview << "hint" << QGuiApplication::styleHints()->colorScheme()
+            << "owned" << EffectiveColorScheme::owned();
+    QCOMPARE(EffectiveColorScheme::owned(), scheme);
+    const auto path = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+        preview == "dark" ? QStringLiteral("color-schemes/BreezeDark.colors")
+                          : QStringLiteral("color-schemes/BreezeLight.colors"));
+    QVERIFY(!path.isEmpty());
+    QCOMPARE(QGuiApplication::palette(), KColorScheme::createApplicationPalette(KSharedConfig::openConfig(path)));
+    MapView map;
+    map.setPalette(MapView::AppTheme);
+    QCOMPARE(map.nightColors(), preview == "dark");
+    map.setPalette(MapView::Day);
+    QVERIFY(!map.nightColors());
+    map.setPalette(MapView::Night);
+    QVERIFY(map.nightColors());
+}
+
+void MapViewTest::effectiveAppTheme()
+{
+    if (!qgetenv("OSMLIN_BREEZE_PREVIEW").isEmpty())
+        QSKIP("Requires an unmanaged initial palette");
+    const auto lightPath = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+        QStringLiteral("color-schemes/BreezeLight.colors"));
+    const auto darkPath = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+        QStringLiteral("color-schemes/BreezeDark.colors"));
+    QVERIFY(!lightPath.isEmpty());
+    QVERIFY(!darkPath.isEmpty());
+    const auto palette = QGuiApplication::palette();
+    const auto schemePath = qApp->property("KDE_COLOR_SCHEME_PATH");
+    auto restore = qScopeGuard([&] {
+        qApp->setProperty("KDE_COLOR_SCHEME_PATH", schemePath);
+        QGuiApplication::setPalette(palette);
+    });
+    QCOMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Unknown);
+    const bool platformNight = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    MapView map;
+    map.setPalette(MapView::AppTheme);
+    QCOMPARE(map.nightColors(), platformNight);
+    QSignalSpy changes(&map, &MapView::nightColorsChanged);
+    {
+        PhonePalette controller(nullptr, {}, true);
+        controller.updatePortal(QVariant::fromValue(uint(1)));
+        QCOMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Dark);
+        QCOMPARE(QGuiApplication::palette(), KColorScheme::createApplicationPalette(KSharedConfig::openConfig(darkPath)));
+        QVERIFY(map.nightColors());
+        QCOMPARE(changes.size(), 1);
+        controller.updatePortal(QVariant::fromValue(uint(1)));
+        QCOMPARE(changes.size(), 1);
+        map.setPalette(MapView::Day);
+        QVERIFY(!map.nightColors());
+        controller.updatePortal(QVariant::fromValue(uint(2)));
+        QCOMPARE(QGuiApplication::palette(), KColorScheme::createApplicationPalette(KSharedConfig::openConfig(lightPath)));
+        QVERIFY(!map.nightColors());
+        map.setPalette(MapView::Night);
+        QVERIFY(map.nightColors());
+        controller.updatePortal(QVariant::fromValue(uint(1)));
+        QVERIFY(map.nightColors());
+        map.setPalette(MapView::AppTheme);
+        QVERIFY(map.nightColors());
+        controller.updatePortal(QVariant::fromValue(uint(2)));
+        QVERIFY(!map.nightColors());
+        controller.updatePortal(QVariant::fromValue(uint(1)));
+        QVERIFY(map.nightColors());
+    }
+    QCOMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Unknown);
+    QCOMPARE(map.nightColors(), platformNight);
+}
+
+void MapViewTest::portalAppTheme()
+{
+    if (!qEnvironmentVariableIsSet("OSMLIN_TEST_MOCK_SCHEME_PORTAL"))
+        QSKIP("Requires a private session bus");
+    const auto palette = QGuiApplication::palette();
+    const auto schemePath = qApp->property("KDE_COLOR_SCHEME_PATH");
+    auto restore = qScopeGuard([&] {
+        qApp->setProperty("KDE_COLOR_SCHEME_PATH", schemePath);
+        QGuiApplication::setPalette(palette);
+    });
+    auto bus = QDBusConnection::sessionBus();
+    QVERIFY(bus.registerService(QStringLiteral("org.freedesktop.portal.Desktop")));
+    MockAppearancePortal portal;
+    QVERIFY(bus.registerObject(QStringLiteral("/org/freedesktop/portal/desktop"), &portal,
+                               QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals));
+    auto cleanup = qScopeGuard([&] {
+        bus.unregisterObject(QStringLiteral("/org/freedesktop/portal/desktop"));
+        bus.unregisterService(QStringLiteral("org.freedesktop.portal.Desktop"));
+    });
+    const bool platformNight = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    MapView map;
+    map.setPalette(MapView::AppTheme);
+    {
+        PhonePalette controller(nullptr, {}, true);
+        QTRY_COMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Dark);
+        QVERIFY(map.nightColors());
+        emit portal.SettingChanged(QStringLiteral("org.freedesktop.appearance"),
+                                   QStringLiteral("color-scheme"), QDBusVariant(uint(2)));
+        QTRY_COMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Light);
+        QVERIFY(!map.nightColors());
+        emit portal.SettingChanged(QStringLiteral("org.freedesktop.appearance"),
+                                   QStringLiteral("color-scheme"), QDBusVariant(uint(0)));
+        if (QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Unknown)
+            QCOMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Light);
+    }
+    QCOMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Unknown);
+    QCOMPARE(map.nightColors(), platformNight);
+}
+
+void MapViewTest::missingBreezeScheme()
+{
+    if (!qgetenv("OSMLIN_BREEZE_PREVIEW").isEmpty())
+        QSKIP("Requires an unmanaged initial palette");
+    const auto oldDirs = qgetenv("XDG_DATA_DIRS");
+    const auto oldHome = qgetenv("XDG_DATA_HOME");
+    QTemporaryDir empty;
+    QVERIFY(empty.isValid());
+    qputenv("XDG_DATA_DIRS", empty.path().toUtf8());
+    qputenv("XDG_DATA_HOME", empty.path().toUtf8());
+    auto restore = qScopeGuard([&] {
+        if (oldDirs.isNull()) qunsetenv("XDG_DATA_DIRS"); else qputenv("XDG_DATA_DIRS", oldDirs);
+        if (oldHome.isNull()) qunsetenv("XDG_DATA_HOME"); else qputenv("XDG_DATA_HOME", oldHome);
+    });
+    QVERIFY(QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+        QStringLiteral("color-schemes/BreezeDark.colors")).isEmpty());
+    MapView map;
+    map.setPalette(MapView::AppTheme);
+    const auto before = map.nightColors();
+    QSignalSpy changes(&map, &MapView::nightColorsChanged);
+    PhonePalette controller(nullptr, {}, true);
+    controller.updatePortal(QVariant::fromValue(uint(1)));
+    QCOMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Unknown);
+    QCOMPARE(map.nightColors(), before);
+    QCOMPARE(changes.size(), 0);
+}
+
+void MapViewTest::nativePaletteFallback()
+{
+    if (!qgetenv("OSMLIN_BREEZE_PREVIEW").isEmpty())
+        QSKIP("Requires an unmanaged initial palette");
+    const auto original = QGuiApplication::palette();
+    auto restore = qScopeGuard([&] { QGuiApplication::setPalette(original); });
+    QPalette platform = original;
+    platform.setColor(QPalette::Window, QColor("#fafafa"));
+    QGuiApplication::setPalette(platform);
+    const bool platformNight = QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark;
+    MapView map;
+    map.setPalette(MapView::AppTheme);
+    PhonePalette controller(nullptr, [&platform] { QGuiApplication::setPalette(platform); });
+    controller.updatePortal(QVariant::fromValue(uint(1)));
+    QCOMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Dark);
+    QVERIFY(map.nightColors());
+    controller.updatePortal(QVariant::fromValue(uint(0)));
+    QCOMPARE(EffectiveColorScheme::owned(), Qt::ColorScheme::Unknown);
+    QCOMPARE(map.nightColors(), platformNight);
+}
 
 namespace {
 bool hasNightMapColors(const QImage &image)

@@ -1,12 +1,28 @@
 #pragma once
 
 #include <QObject>
+#include <QDBusVariant>
+
+class MockAppearancePortal : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.portal.Settings")
+public slots:
+    QDBusVariant Read(const QString &, const QString &) { return QDBusVariant(QVariant::fromValue(uint(1))); }
+signals:
+    void SettingChanged(const QString &group, const QString &key, const QDBusVariant &value);
+};
 
 class MapViewTest : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void effectiveAppTheme();
+    void previewAppTheme();
+    void portalAppTheme();
+    void missingBreezeScheme();
+    void nativePaletteFallback();
     void webClientReplyLifetimeLoopback();
     void managesPointCueStreams();
     void screenWakeProfilesAndRelease();

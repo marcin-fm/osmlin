@@ -561,6 +561,7 @@ if(BUILD_TESTING)
     target_link_libraries(osmlin-ais-receiver-test PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
     add_test(NAME ais-receiver COMMAND osmlin-ais-receiver-test)
     add_executable(osmlin-map-test
+        src/desktop/PhonePalette.h
         tests/MapViewTest.cpp
         tests/MapViewTest.h
         tests/mapview/TestSupport.cpp
