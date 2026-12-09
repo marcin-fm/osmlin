@@ -74,54 +74,105 @@ Kirigami.ScrollablePage {
         onTriggered: page.closeRequested()
     }
 
-    QQC.Dialog {
-        id: poiFiltersDialog
-        objectName: "poiFiltersDialog"
-        title: qsTr("POI filters")
+    component PoiOverlayDialog: QQC.Dialog {
+        id: overlayDialog
+        required property string listName
+        required property string choicePrefix
+        required property var choices
+        required property var selection
+        signal choiceToggled(string key, bool checked)
+
         modal: true
         anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
+        width: page.compactLayout ? Math.round(page.width * 0.85)
+            : Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
         height: Math.min(implicitHeight, page.height - 2 * Kirigami.Units.largeSpacing)
-        standardButtons: QQC.Dialog.Close
+        padding: page.compactLayout ? 0 : Kirigami.Units.smallSpacing
+
+        background: Rectangle {
+            radius: 4
+            color: Kirigami.Theme.backgroundColor
+            border.color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
+        }
+
+        header: QQC.Label {
+            text: overlayDialog.title
+            leftPadding: page.compactLayout ? 24 : Kirigami.Units.largeSpacing
+            rightPadding: leftPadding
+            topPadding: page.compactLayout ? 20 : Kirigami.Units.largeSpacing
+            bottomPadding: page.compactLayout ? 10 : Kirigami.Units.smallSpacing
+            font.pixelSize: page.compactLayout ? Math.round(Kirigami.Units.gridUnit * 1.12)
+                                                : Kirigami.Units.gridUnit
+            font.weight: Font.DemiBold
+            wrapMode: Text.Wrap
+            Accessible.role: Accessible.Heading
+        }
+
+        footer: QQC.DialogButtonBox {
+            alignment: Qt.AlignRight
+            background: Rectangle {
+                color: "transparent"
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
+                }
+            }
+            QQC.Button {
+                objectName: overlayDialog.objectName + "Close"
+                text: page.compactLayout ? qsTr("Dismiss") : qsTr("Close")
+                flat: page.compactLayout
+                onClicked: overlayDialog.close()
+            }
+        }
+
         contentItem: ListView {
-            objectName: "poiFiltersList"
+            objectName: overlayDialog.listName
             implicitHeight: contentHeight
             clip: true
-            model: page.mapView.search.categories
-            delegate: QQC.CheckDelegate {
+            model: overlayDialog.choices
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            delegate: ContrastCheckDelegate {
+                id: choice
                 required property var modelData
                 width: ListView.view.width
-                objectName: "poiFilter-" + modelData.key
+                height: page.compactLayout ? Math.max(46, implicitHeight) : implicitHeight
+                leftPadding: page.compactLayout ? 24 : rightPadding
+                rightPadding: page.compactLayout ? 18 : Kirigami.Units.smallSpacing
+                spacing: 12
+                font.pixelSize: page.compactLayout ? 16 : Kirigami.Units.gridUnit * 0.8
+                objectName: overlayDialog.choicePrefix + modelData.key
                 text: modelData.title
-                checked: page.mapView.poiFilters.includes(modelData.key)
-                onToggled: page.mapView.setPoiFilter(modelData.key, checked)
+                icon.source: page.compactLayout ? modelData.overlayIcon : ""
+                icon.width: 24
+                icon.height: 24
+                icon.color: "transparent"
+                checked: overlayDialog.selection.includes(modelData.key)
+                onToggled: overlayDialog.choiceToggled(modelData.key, checked)
             }
         }
     }
 
-    QQC.Dialog {
+    PoiOverlayDialog {
+        id: poiFiltersDialog
+        objectName: "poiFiltersDialog"
+        title: page.compactLayout ? qsTr("Show POI overlay") : qsTr("POI filters")
+        listName: "poiFiltersList"
+        choicePrefix: "poiFilter-"
+        choices: page.mapView.search.categories
+        selection: page.mapView.poiFilters
+        onChoiceToggled: (key, checked) => page.mapView.setPoiFilter(key, checked)
+    }
+
+    PoiOverlayDialog {
         id: poiCategoriesDialog
         objectName: "poiCategoriesDialog"
         title: qsTr("POI categories")
-        modal: true
-        anchors.centerIn: QQC.Overlay.overlay
-        width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 24)
-        height: Math.min(implicitHeight, page.height - 2 * Kirigami.Units.largeSpacing)
-        standardButtons: QQC.Dialog.Close
-        contentItem: ListView {
-            objectName: "poiCategoriesList"
-            implicitHeight: contentHeight
-            clip: true
-            model: poiCategoriesDialog.visible ? page.mapView.search.filterableCategories() : []
-            delegate: QQC.CheckDelegate {
-                required property var modelData
-                width: ListView.view.width
-                objectName: "poiCategoryChoice-" + modelData.key
-                text: modelData.title
-                checked: page.mapView.poiCategories.includes(modelData.key)
-                onToggled: page.mapView.setPoiCategory(modelData.key, checked)
-            }
-        }
+        listName: "poiCategoriesList"
+        choicePrefix: "poiCategoryChoice-"
+        choices: visible ? page.mapView.search.filterableCategories() : []
+        selection: page.mapView.poiCategories
+        onChoiceToggled: (key, checked) => page.mapView.setPoiCategory(key, checked)
     }
 
     QQC.Dialog {

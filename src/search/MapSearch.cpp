@@ -33,6 +33,7 @@
 
 #include <QLocale>
 #include <QCollator>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -171,6 +172,14 @@ QString searchLanguage()
 using PoiCategories = QHash<QString, QStringList>;
 
 QString poiTitle(QString key);
+
+QUrl poiOverlayIcon(const QString &key)
+{
+    const auto path = QStringLiteral("/poi-overlay-icons/mx_%1.png").arg(key);
+    if (QFile::exists(u':' + path))
+        return QUrl(QStringLiteral("qrc:") + path);
+    return QUrl(QStringLiteral("qrc:/poi-overlay-icons/mx_special_custom_category.png"));
+}
 
 bool matchesPoi(const OsmAnd::Amenity &poi, bool checkName,
                 const QString &name,
@@ -1376,13 +1385,16 @@ QVariantList MapSearch::categories() const
     QVariantList result;
     for (auto entry = m_customFilters.cbegin(); entry != m_customFilters.cend(); ++entry)
         result.append(QVariantMap{{QStringLiteral("key"), entry.key()}, {QStringLiteral("title"), entry->title},
-                                  {QStringLiteral("custom"), true}});
+                                  {QStringLiteral("custom"), true},
+                                  {QStringLiteral("overlayIcon"), poiOverlayIcon(entry.key())}});
     for (const auto &filters : m_pluginFilters) {
         for (auto entry = filters.cbegin(); entry != filters.cend(); ++entry)
-            result.append(QVariantMap{{QStringLiteral("key"), entry.key()}, {QStringLiteral("title"), entry->title}});
+            result.append(QVariantMap{{QStringLiteral("key"), entry.key()}, {QStringLiteral("title"), entry->title},
+                                      {QStringLiteral("overlayIcon"), poiOverlayIcon(entry.key())}});
     }
     for (const auto &entry : poiCatalog().filters)
-        result.append(QVariantMap{{QStringLiteral("key"), entry.key}, {QStringLiteral("title"), entry.title}});
+        result.append(QVariantMap{{QStringLiteral("key"), entry.key}, {QStringLiteral("title"), entry.title},
+                                  {QStringLiteral("overlayIcon"), poiOverlayIcon(entry.key)}});
     return result;
 }
 
@@ -1484,7 +1496,7 @@ QVariantList MapSearch::filterableCategories() const
         for (const auto &type : subtypes)
             types.append(QVariantMap{{QStringLiteral("key"), type}, {QStringLiteral("title"), poiTitle(type)}});
         result.append(QVariantMap{{QStringLiteral("key"), key}, {QStringLiteral("title"), poiTitle(key)},
-                                  {QStringLiteral("types"), types}});
+                                  {QStringLiteral("types"), types}, {QStringLiteral("overlayIcon"), poiOverlayIcon(key)}});
     }
     return result;
 }

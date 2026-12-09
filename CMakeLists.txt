@@ -382,6 +382,17 @@ qt_add_resources(osmlin direction_sounds PREFIX "/direction-sounds"
 file(GLOB profile_icons CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons/*.svg")
 qt_add_resources(osmlin profile_icons PREFIX "/profile-icons"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons" FILES ${profile_icons})
+set(poi_overlay_icons_dir
+    "${OSMAND_ROOT}/resources/rendering_styles/style-icons/poi-icons-png/drawable-xxhdpi")
+set(poi_overlay_icons
+    accomodation administrative cafe_and_restaurant charging_station education emergency
+    entertainment filling_station finance hazard healthcare man_made military natural office
+    osmwiki parking personal_transport public_transport routes seamark service shop shop_food
+    sightseeing special_custom_category sport sustenance tourism transportation user_defined_other xmas)
+list(TRANSFORM poi_overlay_icons PREPEND "${poi_overlay_icons_dir}/mx_")
+list(TRANSFORM poi_overlay_icons APPEND ".png")
+qt_add_resources(osmlin poi_overlay_icons PREFIX "/poi-overlay-icons"
+    BASE "${poi_overlay_icons_dir}" FILES ${poi_overlay_icons})
 set(activities_dir "${OSMAND_ROOT}/resources/poi")
 qt_add_resources(osmlin track_activities PREFIX "/tracks" BASE "${activities_dir}"
     FILES "${activities_dir}/activities.json")
@@ -604,6 +615,8 @@ if(BUILD_TESTING)
         BASE "${direction_sounds_dir}" FILES ${direction_sounds})
     qt_add_resources(osmlin-map-test profile_icons PREFIX "/profile-icons"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/profile-icons" FILES ${profile_icons})
+    qt_add_resources(osmlin-map-test poi_overlay_icons PREFIX "/poi-overlay-icons"
+        BASE "${poi_overlay_icons_dir}" FILES ${poi_overlay_icons})
     qt_add_resources(osmlin-map-test track_activities PREFIX "/tracks" BASE "${activities_dir}"
         FILES "${activities_dir}/activities.json")
     qt_add_resources(osmlin-map-test terrain_palettes PREFIX "/terrain"
