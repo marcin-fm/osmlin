@@ -31,6 +31,16 @@ constexpr int routeEventWarnings = RoutePlanner::RouteRecalculation | RoutePlann
 constexpr int defaultSpokenWarnings = RoutePlanner::TrafficWarnings | routeEventWarnings;
 constexpr double arrivalDistanceFactors[] = {1.5, 1.0, 0.5, 0.25};
 
+QString speakableExit(QString ref)
+{
+    ref.replace(u'-', u' ');
+    ref.replace(u':', u' ');
+    for (qsizetype i = ref.size() - 1; i > 0; --i)
+        if (ref.at(i).isLetter() && ref.at(i - 1).isDigit())
+            ref.insert(i, u' ');
+    return ref;
+}
+
 double stopDistance(const QGeoCoordinate &from, const QGeoCoordinate &to)
 {
     return std::nearbyint(OsmAnd::Utilities::distance(
@@ -2931,7 +2941,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
             : QString();
         auto instruction = turn->instruction;
         if (exitsEnabled && !turn->exitRef.isEmpty())
-            instruction = tr("%1 toward exit %2").arg(instruction, turn->exitRef);
+            instruction = tr("%1 toward exit %2").arg(instruction, speakableExit(turn->exitRef));
         return street.isEmpty() ? instruction : tr("%1 onto %2").arg(instruction, street);
     };
     QString message;
@@ -3010,12 +3020,7 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
                 return {};
             const auto code = target->turn;
             if (allowExit && turns.contains(code) && !prepare && speakExitNumbers() && !target->exitRef.isEmpty()) {
-                QString exitString = target->exitRef;
-                exitString.replace(u'-', u' ');
-                exitString.replace(u':', u' ');
-                for (qsizetype i = exitString.size() - 1; i > 0; --i)
-                    if (exitString.at(i).isLetter() && exitString.at(i - 1).isDigit())
-                        exitString.insert(i, u' ');
+                const QString exitString = speakableExit(target->exitRef);
                 qsizetype digits = 0;
                 while (digits < target->exitRef.size() && target->exitRef.at(digits).isDigit())
                     ++digits;

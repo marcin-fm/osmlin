@@ -1346,7 +1346,7 @@ void MapViewTest::speaksNamedRouteTurns()
         step.exitRef = QStringLiteral("24A");
         emptyInstruction.announce(progress, fix);
         QCOMPARE(speech.size(), 1);
-        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24A")));
+        QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24 A")));
         emptyInstruction.m_announcements.reset();
         emptyInstruction.setSpeakExitNumbers(false);
         emptyInstruction.announce(progress, fix);
@@ -1610,7 +1610,7 @@ void MapViewTest::speaksNamedRouteTurns()
     QVERIFY(spoken.contains(QStringLiteral("Turn left")));
     QVERIFY(spoken.contains(QStringLiteral("A12")));
     QVERIFY(spoken.contains(QStringLiteral("Main Street")));
-    QVERIFY(spoken.contains(QStringLiteral("24A")));
+    QVERIFY(spoken.contains(QStringLiteral("24 A")));
 
     planner.m_announcements.reset();
     planner.setSpeakStreetNames(false);
@@ -1621,7 +1621,7 @@ void MapViewTest::speaksNamedRouteTurns()
     QVERIFY(withoutStreet.contains(QStringLiteral("Turn left")));
     QVERIFY(!withoutStreet.contains(QStringLiteral("Main Street")));
     QVERIFY(!withoutStreet.contains(QStringLiteral("A12")));
- QVERIFY(!withoutStreet.contains(QStringLiteral("24A")));
+ QVERIFY(!withoutStreet.contains(QStringLiteral("24 A")));
  planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
  planner.setVoiceProvider(QStringLiteral("recorded:en_0.voice.zip"));
  QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
@@ -1686,12 +1686,24 @@ void MapViewTest::speaksNamedRouteTurns()
  QVERIFY(recorded.isEmpty());
  const auto fallback = speech.takeFirst().first().toString();
  QVERIFY(fallback.contains(QStringLiteral("Continue")));
- QVERIFY(fallback.contains(QStringLiteral("24A")));
+ QVERIFY(fallback.contains(QStringLiteral("24 A")));
  planner.m_announcements.reset();
  recorded.clear();
  planner.announce(progress, fix);
  QVERIFY(recorded.isEmpty());
- QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24A")));
+ QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24 A")));
+ planner.m_route.steps[0].exitRef = QStringLiteral("12A-3:B4C");
+ planner.m_announcements.reset();
+ planner.announce(progress, fix);
+ QVERIFY(recorded.isEmpty());
+ QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("12 A 3 B4 C")));
+ QCOMPARE(planner.m_route.steps[0].exitRef, QStringLiteral("12A-3:B4C"));
+ planner.setSpeakExitNumbers(false);
+ planner.m_announcements.reset();
+ planner.announce(progress, fix);
+ QCOMPARE(recorded.size(), 1);
+ QVERIFY(!recorded.takeFirst().at(0).toString().contains(QStringLiteral("exit")));
+ planner.setSpeakExitNumbers(true);
  planner.setVoiceProvider(QStringLiteral("auto"));
 
     planner.m_announcements.reset();
@@ -1781,7 +1793,7 @@ void MapViewTest::speaksNamedRouteTurns()
     planner.announce(progress, fix);
     QVERIFY(recorded.isEmpty());
     QCOMPARE(speech.size(), 1);
-    QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24A")));
+    QVERIFY(speech.takeFirst().first().toString().contains(QStringLiteral("24 A")));
     planner.setKeepInforming(0);
     planner.m_route.steps = {
         {{0.003, 0}, QStringLiteral("Continue straight"), 0, 1, QStringLiteral("C")},
