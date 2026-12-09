@@ -8,6 +8,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 ## Setup, storage and help
 
+- [ ] **Provide a Settings entry point** — Android [main settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/MainSettingsFragment.java) and [global settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/GlobalSettingsFragment.java).
+  - [ ] Open a Settings page from the desktop menu and phone drawer, with links to configure the active profile and manage app profiles.
+  - [ ] Expose global settings from that page, including the existing display-language and data-storage controls.
 - [x] **Port first-run setup** — Android [first-use wizard](../OsmAnd/OsmAnd/src/net/osmand/plus/firstusage/); osmlin [startup](src/main.cpp).
   - [x] Help the user get an initial offline map.
     - [x] Offer a regional map based on the user's location when permitted.
