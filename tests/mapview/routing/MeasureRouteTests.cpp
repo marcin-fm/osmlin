@@ -2078,6 +2078,45 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QCOMPARE(measurement->paths().size(), 1);
     QVERIFY(!measurement->canUndo());
     QCOMPARE(measurement->sourceName(), importedName);
+    QVERIFY(!measurement->modified());
+    waitForLayers(window);
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
+    QVERIFY(!discard->property("opened").toBool());
+
+    // Reopen the loaded track, edit it and undo back to the loaded state.
+    QVERIFY(QMetaObject::invokeMethod(tracksAction, "trigger"));
+    QTRY_VERIFY(item("trackEntry"));
+    waitForLayers(window);
+    tap(item("trackEntry")->mapToScene({40, item("trackEntry")->height() / 2}).toPoint());
+    QTRY_VERIFY(item("trackOverviewPage") && item("trackOverviewPage")->isVisible());
+    edit = window->findChild<QObject *>(QStringLiteral("editTrackGeometryAction"));
+    QVERIFY(edit && edit->property("enabled").toBool() && QMetaObject::invokeMethod(edit, "trigger"));
+    QTRY_VERIFY(item("measureRoutePanel")->isVisible());
+    QCOMPARE(measurement->sourceName(), importedName);
+    QVERIFY(!measurement->modified());
+    QVERIFY(measurement->movePoint(0, {24.15, 56.96}));
+    QVERIFY(measurement->modified());
+    waitForLayers(window);
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(discard->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(discard, "reject"));
+    QTRY_VERIFY(!discard->property("opened").toBool());
+    QVERIFY(measurement->undo());
+    QVERIFY(!measurement->modified());
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
+    QVERIFY(!discard->property("opened").toBool());
+
+    // Reopen for the remaining save and source-document checks.
+    QVERIFY(QMetaObject::invokeMethod(tracksAction, "trigger"));
+    QTRY_VERIFY(item("trackEntry"));
+    waitForLayers(window);
+    tap(item("trackEntry")->mapToScene({40, item("trackEntry")->height() / 2}).toPoint());
+    QTRY_VERIFY(item("trackOverviewPage") && item("trackOverviewPage")->isVisible());
+    edit = window->findChild<QObject *>(QStringLiteral("editTrackGeometryAction"));
+    QVERIFY(edit && edit->property("enabled").toBool() && QMetaObject::invokeMethod(edit, "trigger"));
+    QTRY_VERIFY(item("measureRoutePanel")->isVisible());
     QVERIFY(!map->loadMeasurement(importedRow, 3, -1, measurement));
     QCOMPARE(measurement->sourceName(), importedName);
     QTRY_VERIFY(!item("trackOverviewPage") || !item("trackOverviewPage")->isVisible());
