@@ -1555,6 +1555,26 @@ void MapViewTest::reportsUnsupportedBackupContents()
     QVERIFY(backup.result().contains("ACTIVE_MARKERS"));
     QVERIFY(backup.result().contains("splitType"));
     QVERIFY(backup.result().contains("future_setting"));
+
+    const auto pluginArchive = directory.filePath("plugin-profile.osf");
+    QVERIFY(writeFile(pluginArchive, archiveBytes({
+        {"items.json", R"({"version":3,"items":[{"type":"FAVOURITES","file":"favorites.gpx"},{"type":"PROFILE","pluginId":"ski","file":"missing-profile.json"}]})"},
+        {"favorites.gpx", androidFavoriteGpx}
+    })));
+    QSettings settings(directory.filePath("profiles.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    Favorites selectedFavorites(directory.filePath("selected.gpx"));
+    Tracks selectedTracks(directory.filePath("selected-tracks"));
+    PlaceBackup selected(selectedFavorites, selectedTracks, &profiles);
+    QVERIFY2(selected.importSelected(QUrl::fromLocalFile(pluginArchive), true, false, false, true), qPrintable(selected.error()));
+    QCOMPARE(selectedFavorites.rowCount(), 1);
+    QVERIFY2(selected.result().contains("plugin", Qt::CaseInsensitive), qPrintable(selected.result()));
+    Favorites unselectedFavorites(directory.filePath("unselected.gpx"));
+    Tracks unselectedTracks(directory.filePath("unselected-tracks"));
+    PlaceBackup unselected(unselectedFavorites, unselectedTracks, &profiles);
+    QVERIFY2(unselected.importSelected(QUrl::fromLocalFile(pluginArchive), true, false, false, false), qPrintable(unselected.error()));
+    QCOMPARE(unselectedFavorites.rowCount(), 1);
+    QVERIFY(!unselected.result().contains("plugin", Qt::CaseInsensitive));
 }
 
 void MapViewTest::rollsBackPlaceBackupWhenFavoritesCannotBeSaved()

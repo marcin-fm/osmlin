@@ -770,7 +770,9 @@ bool PlaceBackup::importSelected(const QUrl &source, bool includeFavorites, bool
             || subtype == u"wiki_map" || subtype == u"srtm_map" || subtype == u"nautical_depth" || subtype == u"travel");
         const bool track = gpx || (type == u"FILE" && subtype.isEmpty() && name.startsWith(tracksPrefix));
         if (!favorite && !track && !settings && !history && !navigationHistory && !style && !map && !roads) {
-            if (!type.isEmpty() && type != QStringLiteral("PROFILE"))
+            if (type == u"PROFILE" && includeProfiles && !data.value(QStringLiteral("pluginId")).toString().isEmpty())
+                unsupported.insert(tr("plugin profiles"));
+            else if (!type.isEmpty() && type != QStringLiteral("PROFILE"))
                 unsupported.insert(type);
             continue;
         }
