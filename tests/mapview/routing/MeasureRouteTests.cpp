@@ -170,6 +170,30 @@ void MapViewTest::editsMeasuredRoute()
     QVERIFY(!reversedGap.hasRoutedLegs());
     }
 
+    // Unknown imported route modes fall back after reversal, while undo
+    // restores the imported editing mode.
+    OsmAnd::GpxDocument unknownDocument;
+    auto unknownRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
+    for (const auto &location : {a, middle}) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {location.y(), location.x()};
+        auto profile = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+        profile->name = QStringLiteral("profile");
+        profile->value = QStringLiteral("missing_custom_profile");
+        point->addExtension(profile);
+        unknownRoute->points.append(point);
+    }
+    unknownDocument.routes.append(unknownRoute);
+    MeasureRoute reversedUnknown;
+    QVERIFY(reversedUnknown.load(unknownDocument, -1, 0));
+    QCOMPARE(reversedUnknown.routingProfile(), QStringLiteral("missing_custom_profile"));
+    QVERIFY(reversedUnknown.reverse());
+    QCOMPARE(reversedUnknown.routingProfile(), QString());
+    QVERIFY(reversedUnknown.undo());
+    QCOMPARE(reversedUnknown.routingProfile(), QStringLiteral("missing_custom_profile"));
+    QVERIFY(reversedUnknown.redo());
+    QCOMPARE(reversedUnknown.routingProfile(), QString());
+
     // ADD_BEFORE copies the following point's outgoing profile, not the
     // incoming leg's profile. Clearing the original incoming leg must not
     // remove the new outgoing leg.
