@@ -98,8 +98,13 @@ void MapViewTest::searchesPlusCodeLocalitiesInObf()
     const auto shortCode = QStringLiteral("QJRC+67");
     const auto fallback = CoordinateFormats::recoverShortPlusCode(shortCode, origin);
     QVERIFY(fallback);
+    QObject outerSearch;
+    const QPointF locationOrigin(77.18, 28.57);
+    search.beginOriginSession(&outerSearch, locationOrigin, false);
     search.setQuery(shortCode + QStringLiteral(" nonexistentlocality"));
     checkLocation(*fallback);
+    QCOMPARE(search.resultOrigin(), locationOrigin);
+    QVERIFY(!search.resultUsesMapCenter());
 
     const QPointF movedCenter(-9.39, 38.80);
     search.setCenter(movedCenter);
@@ -107,6 +112,18 @@ void MapViewTest::searchesPlusCodeLocalitiesInObf()
     QVERIFY(movedFallback);
     QVERIFY(*movedFallback != *fallback);
     checkLocation(*movedFallback);
+    QCOMPARE(search.resultOrigin(), locationOrigin);
+    {
+        QObject nestedSearch;
+        search.beginOriginSession(&nestedSearch, movedCenter, true);
+        search.searchAround(&outerSearch, origin, true);
+        checkLocation(*movedFallback);
+        QCOMPARE(search.resultOrigin(), movedCenter);
+        QVERIFY(search.resultUsesMapCenter());
+    }
+    checkLocation(*movedFallback);
+    QCOMPARE(search.resultOrigin(), locationOrigin);
+    QVERIFY(!search.resultUsesMapCenter());
 
     search.setCollection(nullptr);
     search.setQuery(QStringLiteral("9GWW+V2 Orlando, Florida, USA"));
@@ -156,15 +173,45 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QCOMPARE(row()->property("placeTitle").toString(), QStringLiteral("A-13"));
     QCOMPARE(row()->property("placeDetail").toString(), QStringLiteral("Ramakrishna Puram"));
     const auto location = row()->property("placeLocation").toPointF();
-    auto *distance = sceneItem(row(), QStringLiteral("searchResultDistance"));
-    QVERIFY(distance);
-    QVERIFY(!distance->isVisible());
-    source->report({77.18, 28.57}, 1, 10, 0);
-    QTRY_VERIFY(distance->isVisible());
-    const auto firstDistance = distance->property("text").toString();
-    QVERIFY(!firstDistance.isEmpty());
-    source->report({77.18, 28.58}, 2, 10, 0);
-    QTRY_VERIFY(distance->property("text").toString() != firstDistance);
+    const auto distance = [&row] {
+        auto *result = row();
+        return result ? sceneItem(result, QStringLiteral("searchResultDistance")) : nullptr;
+    };
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(distance() && distance()->isVisible());
+    const auto centerDistance = distance()->property("text").toString();
+    QVERIFY(!centerDistance.isEmpty());
+    QVERIFY(!item("searchAround")->isVisible());
+    source->report({77.18, 29.27}, 1, 10, 0);
+    QTRY_VERIFY(item("searchAround")->isVisible());
+    QCOMPARE(distance()->property("text").toString(), centerDistance);
+    source->report({77.18, 29.29}, 2, 10, 0);
+    QCOMPARE(distance()->property("text").toString(), centerDistance);
+    tap("searchAround");
+    QTRY_VERIFY(item("searchAroundMyLocation") && item("searchAroundMyLocation")->isVisible());
+    auto *originMenu = item("searchAround")->findChild<QObject *>(QStringLiteral("searchAroundMenu"));
+    QVERIFY(originMenu);
+    QTRY_VERIFY(originMenu->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-search-around.png"));
+    tap("searchAroundMyLocation");
+    QTRY_VERIFY(!map->search()->busy() && !map->search()->resultUsesMapCenter());
+    QCOMPARE(map->search()->resultOrigin(), QPointF(77.18, 29.29));
+    tap("searchAround");
+    QTRY_VERIFY(item("searchAroundMapCenter") && item("searchAroundMapCenter")->isVisible());
+    tap("searchAroundMapCenter");
+    QTRY_VERIFY(!map->search()->busy() && map->search()->resultUsesMapCenter());
+    QTRY_VERIFY(row() && row()->isVisible() && distance() && distance()->isVisible());
+    QCOMPARE(row()->property("placeTitle").toString(), QStringLiteral("A-13"));
+    QCOMPARE(distance()->property("text").toString(), centerDistance);
     saveScreenshot(window, QStringLiteral("phone-search.png"));
     const auto position = sceneCenter(row());
     QTest::touchEvent(window, touch).press(0, position, window);

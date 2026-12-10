@@ -24,6 +24,10 @@ Kirigami.ScrollablePage {
         && !search.favoriteScope.length && !search.category.length && !search.addressScope.length
         && search.addressMode === MapSearch.Everywhere
         ? search.incompleteLatitude(search.query) : ""
+    readonly property var deviceCoordinate: historyLocation?.deviceCoordinate
+    readonly property var mapCoordinate: QtPositioning.coordinate(historyMapCenter.y, historyMapCenter.x)
+    readonly property real deviceDistanceFromMapCenter: deviceCoordinate?.isValid
+        ? deviceCoordinate.distanceTo(mapCoordinate) : NaN
     readonly property bool choosingCategory: tabs.currentIndex === 1
         && !search.category.length && !search.favoriteScope.length && !search.query.trim().length
     readonly property bool showingHistory: history !== null && tabs.currentIndex === 2
@@ -131,6 +135,10 @@ Kirigami.ScrollablePage {
     }
 
     Component.onCompleted: {
+        const useMapCenter = !deviceCoordinate?.isValid
+            || (!historyLocation.following && !(deviceDistanceFromMapCenter < 50))
+        search.beginOriginSession(page, useMapCenter ? historyMapCenter
+            : Qt.point(deviceCoordinate.longitude, deviceCoordinate.latitude), useMapCenter)
         updateHistorySourceFromSettings()
         refreshCombinedHistory()
     }
@@ -734,6 +742,42 @@ title: qsTr("Search offline maps")
         }
 
         QQC.Button {
+            id: searchAround
+            objectName: "searchAround"
+            Layout.alignment: Qt.AlignLeading
+            visible: !page.showingHistory && !page.search.favoriteScope.length
+                && page.deviceDistanceFromMapCenter >= 70000
+            text: page.search.searchUsesMapCenter ? qsTr("Map center") : qsTr("My location")
+            icon.name: "arrow-down"
+            Accessible.name: qsTr("Search around: %1").arg(text)
+            onClicked: searchAroundMenu.open()
+
+            QQC.Menu {
+                id: searchAroundMenu
+                objectName: "searchAroundMenu"
+                y: searchAround.height
+                QQC.MenuItem {
+                    objectName: "searchAroundMapCenter"
+                    text: qsTr("Map center")
+                    checkable: true
+                    autoExclusive: true
+                    checked: page.search.searchUsesMapCenter
+                    onTriggered: page.search.searchAround(page, page.historyMapCenter, true)
+                }
+                QQC.MenuItem {
+                    objectName: "searchAroundMyLocation"
+                    text: qsTr("My location")
+                    checkable: true
+                    autoExclusive: true
+                    checked: !page.search.searchUsesMapCenter
+                    enabled: page.deviceCoordinate?.isValid ?? false
+                    onTriggered: page.search.searchAround(page,
+                        Qt.point(page.deviceCoordinate.longitude, page.deviceCoordinate.latitude), false)
+                }
+            }
+        }
+
+        QQC.Button {
             objectName: "backFavoriteScope"
             Layout.fillWidth: true
             Layout.leftMargin: Kirigami.Units.smallSpacing
@@ -1143,10 +1187,12 @@ title: qsTr("Search offline maps")
             required property var model
             readonly property string historyAlternateName: page.showingHistory ? (model.historyAlternateName ?? "") : ""
             readonly property string detailText: [placeDetail, historyAlternateName].filter(s => s.length).join(" • ")
-            readonly property string deviceDistance: {
+            readonly property string resultDistance: {
                 if (canEnterGroup || canEnterCategory || (model.historyRequiresSource ?? false))
                     return ""
-                const origin = page.historyLocation?.deviceCoordinate
+                const origin = !page.showingHistory && page.search.resultUsesMapCenter
+                    ? QtPositioning.coordinate(page.search.resultOrigin.y, page.search.resultOrigin.x)
+                    : page.deviceCoordinate
                 const destination = QtPositioning.coordinate(placeLocation.y, placeLocation.x)
                 if (!origin || !origin.isValid || !destination.isValid)
                     return ""
@@ -1160,7 +1206,7 @@ title: qsTr("Search offline maps")
             text: placeTitle
             Accessible.role: Accessible.Button
             Accessible.name: placeTitle
-            Accessible.description: [placeDetail, historyAlternateName, deviceDistance].filter(s => s.length).join(", ")
+            Accessible.description: [placeDetail, historyAlternateName, resultDistance].filter(s => s.length).join(", ")
             Accessible.onPressAction: row.clicked()
             onClicked: {
                 if (page.showingHistory && page.selectingHistory) {
@@ -1225,9 +1271,9 @@ title: qsTr("Search offline maps")
                 }
                 QQC.Label {
                     objectName: "searchResultDistance"
-                    visible: row.deviceDistance.length > 0
-                    text: row.deviceDistance
-                    color: Kirigami.Theme.disabledTextColor
+                    visible: row.resultDistance.length > 0
+                    text: row.resultDistance
+                    color: Kirigami.Theme.textColor
                 }
                 QQC.ToolButton {
                     objectName: "removeSearchHistoryEntry"

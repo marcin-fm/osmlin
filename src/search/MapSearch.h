@@ -45,6 +45,9 @@ class MapSearch : public QAbstractListModel
     Q_PROPERTY(QString addressScope READ addressScope NOTIFY addressScopeChanged FINAL)
     Q_PROPERTY(QString favoriteScope READ favoriteScope NOTIFY favoriteScopeChanged FINAL)
     Q_PROPERTY(QString lastCityName READ lastCityName NOTIFY lastCityChanged FINAL)
+    Q_PROPERTY(bool searchUsesMapCenter READ searchUsesMapCenter NOTIFY searchOriginChanged FINAL)
+    Q_PROPERTY(QPointF resultOrigin READ resultOrigin NOTIFY resultOriginChanged FINAL)
+    Q_PROPERTY(bool resultUsesMapCenter READ resultUsesMapCenter NOTIFY resultOriginChanged FINAL)
 
 public:
     static QString structuredHouseIdentity(const QString &street, const QString &number, const QString &settlement);
@@ -169,6 +172,11 @@ public:
     QString lastCityName() const;
     void setSettings(QSettings &settings);
     void setCenter(const QPointF &center);
+    Q_INVOKABLE void beginOriginSession(QObject *owner, const QPointF &origin, bool mapCenter);
+    Q_INVOKABLE void searchAround(QObject *owner, const QPointF &origin, bool mapCenter);
+    bool searchUsesMapCenter() const { return m_originSessions.isEmpty() || m_originSessions.last().origin.mapCenter; }
+    QPointF resultOrigin() const { return m_resultOrigin.point; }
+    bool resultUsesMapCenter() const { return m_resultOrigin.mapCenter; }
     void setFavorites(Favorites *favorites);
     void setCollection(std::shared_ptr<const OsmAnd::IObfsCollection> collection);
     std::optional<PoiQuery> poiQuery(const QString &category) const;
@@ -185,9 +193,20 @@ signals:
     void favoriteScopeChanged();
     void lastCityChanged();
     void collectionChanged();
+    void searchOriginChanged();
+    void resultOriginChanged();
 
 private:
     friend class MapViewTest;
+    struct Origin {
+        QPointF point;
+        bool mapCenter = true;
+        bool operator==(const Origin &other) const { return point == other.point && mapCenter == other.mapCenter; }
+    };
+    struct OriginSession {
+        QObject *owner;
+        Origin origin;
+    };
 
     enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion,
                 CoordinateResult, NavigationAddress };
@@ -202,7 +221,10 @@ private:
     void queueSearch(bool openingLastCity = false, bool preserveResults = false);
     void startSearch();
     void setBusy(bool busy);
-    void setResults(QList<Result> results);
+    Origin searchOrigin() const;
+    void endOriginSession(QObject *owner);
+    void refreshSearchOrigin(const Origin &previous);
+    void setResults(QList<Result> results, const Origin &origin);
     QList<Result> favoriteResults() const;
     QList<Result> localResults() const;
 
@@ -225,7 +247,10 @@ private:
     QSettings *m_settings = nullptr;
     std::optional<LastCity> m_lastCity;
     bool m_openingLastCity = false;
-    QPointF m_center;
+    QPointF m_mapCenter;
+    QList<OriginSession> m_originSessions;
+    Origin m_runningOrigin;
+    Origin m_resultOrigin;
     bool m_queued = false;
     quint64 m_queryGeneration = 0;
     bool m_busy = false;

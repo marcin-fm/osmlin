@@ -157,6 +157,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
     - [ ] Offer an explicit online address search from Quick Search, with feedback when the network is unavailable.
+    - [x] Switch Quick Search between the map center and the device location when they are far apart, and show distances from the selected origin.
     - [x] When Quick Search recognizes an incomplete coordinate, offer to complete it in the coordinate entry dialog with the typed value prefilled.
     - [x] Find coordinates in OpenStreetMap map-fragment links, including paired marker coordinates.
     - [x] Find paired OpenStreetMap marker coordinates without a map fragment.
@@ -174,6 +175,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Recover short Plus Codes relative to a named offline locality, with the map center as fallback.
     - [x] Resolve coordinate queries in geo links without treating textual searches as the zero-coordinate placeholder.
     - [x] Expand offline named address, city and postcode searches and reset the search radius when the query changes.
+    - [x] Keep a replacement search busy when it is queued during an earlier result publication.
     - [x] Restart search expansion at the default radius when the offline search source changes.
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).

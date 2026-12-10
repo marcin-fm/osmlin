@@ -1309,7 +1309,7 @@ MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
                 local.append(results);
                 results = std::move(local);
             }
-            setResults(std::move(results));
+            setResults(std::move(results), m_runningOrigin);
             if (generation != m_queryGeneration)
                 return;
             setBusy(false);
@@ -1417,13 +1417,13 @@ void MapSearch::setQuery(const QString &query)
 
 QVariant MapSearch::coordinateLocation(const QString &text) const
 {
-    const auto target = coordinateTarget(text, m_center);
+    const auto target = coordinateTarget(text, m_mapCenter);
     return target ? QVariant::fromValue(target->location) : QVariant();
 }
 
 QVariantMap MapSearch::coordinateMapTarget(const QString &text) const
 {
-    if (const auto target = coordinateTarget(text, m_center)) {
+    if (const auto target = coordinateTarget(text, m_mapCenter)) {
         return {{QStringLiteral("location"), target->location},
                 {QStringLiteral("zoom"), target->zoom}};
     }
@@ -1469,8 +1469,8 @@ bool MapSearch::canSearchMore() const
     const auto querySize = m_query.trimmed().size();
     const bool namedSearch = !m_favoriteGroup && m_addressPath.isEmpty()
         && (m_addressMode == Postcode ? querySize > 0 : querySize >= 2)
-        && !(coordinatesAllowed() && shortPlusCodeLocality(m_query, m_center))
-        && !CoordinateFormats::recoverShortPlusCode(m_query, m_center) && !parseLocation(m_query);
+        && !(coordinatesAllowed() && shortPlusCodeLocality(m_query, m_mapCenter))
+        && !CoordinateFormats::recoverShortPlusCode(m_query, m_mapCenter) && !parseLocation(m_query);
     return m_collection && (!m_category.isEmpty() || namedSearch) && !m_busy && m_radiusLevel < 7;
 }
 
@@ -2050,12 +2050,56 @@ void MapSearch::leaveAddress()
 
 void MapSearch::setCenter(const QPointF &center)
 {
-    if (m_center == center)
+    if (m_mapCenter == center)
         return;
-    m_center = center;
-    if (coordinatesAllowed() && (shortPlusCodeLocality(m_query, m_center)
-        || CoordinateFormats::recoverShortPlusCode(m_query, m_center)))
+    m_mapCenter = center;
+    if (coordinatesAllowed() && (shortPlusCodeLocality(m_query, m_mapCenter)
+        || CoordinateFormats::recoverShortPlusCode(m_query, m_mapCenter)))
         queueSearch();
+}
+
+MapSearch::Origin MapSearch::searchOrigin() const
+{
+    return m_originSessions.isEmpty() ? Origin{m_mapCenter, true} : m_originSessions.last().origin;
+}
+
+void MapSearch::beginOriginSession(QObject *owner, const QPointF &origin, bool mapCenter)
+{
+    if (!owner || std::any_of(m_originSessions.cbegin(), m_originSessions.cend(),
+            [owner](const auto &session) { return session.owner == owner; }))
+        return;
+    const auto previous = searchOrigin();
+    connect(owner, &QObject::destroyed, this, [this, owner] { endOriginSession(owner); });
+    m_originSessions.append({owner, {origin, mapCenter}});
+    refreshSearchOrigin(previous);
+}
+
+void MapSearch::endOriginSession(QObject *owner)
+{
+    const auto previous = searchOrigin();
+    const auto removed = m_originSessions.removeIf([owner](const auto &session) { return session.owner == owner; });
+    if (removed)
+        refreshSearchOrigin(previous);
+}
+
+void MapSearch::searchAround(QObject *owner, const QPointF &origin, bool mapCenter)
+{
+    if (m_originSessions.isEmpty() || m_originSessions.last().owner != owner)
+        return;
+    const auto previous = searchOrigin();
+    m_originSessions.last().origin = {origin, mapCenter};
+    refreshSearchOrigin(previous);
+}
+
+void MapSearch::refreshSearchOrigin(const Origin &previous)
+{
+    const auto current = searchOrigin();
+    if (current == previous)
+        return;
+    resetSearchRadius();
+    queueSearch(m_openingLastCity, true);
+    if (previous.mapCenter != current.mapCenter)
+        emit searchOriginChanged();
 }
 
 void MapSearch::setFavorites(Favorites *favorites)
@@ -2253,26 +2297,26 @@ void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
         m_controller->abort();
     // SearchLocationAndUrlAPI gives a complete coordinate priority over names.
     const bool allowCoordinates = coordinatesAllowed();
-    const auto locality = allowCoordinates ? shortPlusCodeLocality(m_query, m_center) : std::nullopt;
+    const auto locality = allowCoordinates ? shortPlusCodeLocality(m_query, m_mapCenter) : std::nullopt;
     const bool lookUpLocality = locality && !locality->name.isEmpty() && m_collection;
     std::optional<CoordinateTarget> target;
     if (locality && !lookUpLocality)
         target = CoordinateTarget{locality->fallback};
     else if (!locality && allowCoordinates)
-        target = coordinateTarget(m_query, m_center);
+        target = coordinateTarget(m_query, m_mapCenter);
     if (target) {
         m_queued = false;
         m_debounce.stop();
-        setResults({coordinateResult(target->location, target->zoom)});
+        setResults({coordinateResult(target->location, target->zoom)}, searchOrigin());
         setBusy(false);
         return;
     }
-    if (!preserveResults)
-        setResults(lookUpLocality ? QList<Result>{} : localResults());
     const auto querySize = m_query.trimmed().size();
     m_queued = !m_favoriteGroup && m_collection
         && (!m_category.isEmpty() || !m_addressPath.isEmpty() || m_addressMode == Address
         || m_addressMode == City || (m_addressMode == Postcode ? querySize > 0 : querySize >= 2));
+    if (!preserveResults || !m_queued)
+        setResults(lookUpLocality ? QList<Result>{} : localResults(), searchOrigin());
     setBusy(m_queued);
     if (m_queued)
         m_debounce.start();
@@ -2285,11 +2329,12 @@ void MapSearch::startSearch()
     if (m_controller || !m_queued)
         return;
     m_queued = false;
+    m_runningOrigin = searchOrigin();
     if (coordinatesAllowed()) {
-        if (const auto locality = shortPlusCodeLocality(m_query, m_center)) {
+        if (const auto locality = shortPlusCodeLocality(m_query, m_mapCenter)) {
             m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
             m_worker.setFuture(QtConcurrent::run(findPlusCodeLocation, m_collection, *locality,
-                                                 m_center, searchLanguage(), m_controller));
+                                                 m_mapCenter, searchLanguage(), m_controller));
             return;
         }
     }
@@ -2310,7 +2355,7 @@ void MapSearch::startSearch()
     const auto scope = m_addressPath.isEmpty() ? AddressSources{} : m_addressPath.constLast();
     const bool endsWithWordSeparator = !m_query.isEmpty()
         && (m_query.back().isSpace() || m_query.back() == QLatin1Char(',') || m_query.back() == QLatin1Char(';'));
-    m_worker.setFuture(QtConcurrent::run(findPlaces, m_collection, m_query.simplified(), m_center,
+    m_worker.setFuture(QtConcurrent::run(findPlaces, m_collection, m_query.simplified(), m_runningOrigin.point,
          searchLanguage(), categoryFilter, savedName, conditions, searchRadius(), m_addressMode, scope,
          m_openingLastCity ? m_lastCity : std::nullopt, endsWithWordSeparator, m_controller));
 }
@@ -2324,11 +2369,17 @@ void MapSearch::setBusy(bool busy)
     emit searchRadiusChanged();
 }
 
-void MapSearch::setResults(QList<Result> results)
+void MapSearch::setResults(QList<Result> results, const Origin &origin)
 {
-    if (m_results.isEmpty() && results.isEmpty())
-        return;
-    beginResetModel();
-    m_results = std::move(results);
-    endResetModel();
+    const bool originChanged = !(m_resultOrigin == origin);
+    if (!m_results.isEmpty() || !results.isEmpty()) {
+        beginResetModel();
+        m_results = std::move(results);
+        m_resultOrigin = origin;
+        endResetModel();
+    } else {
+        m_resultOrigin = origin;
+    }
+    if (originChanged)
+        emit resultOriginChanged();
 }
