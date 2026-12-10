@@ -109,6 +109,7 @@ private:
     QList<RouteProximity::Match> m_poiMatches;
     QList<DismissedPlace> m_dismissed;
     QList<QPointF> m_route;
+    QList<qint64> m_announcementMetres;
     QHash<QString, int> m_announcementStates;
     QVariantList m_places;
     QFutureWatcher<QList<RouteProximity::Match>> m_poiWorker;
