@@ -184,6 +184,8 @@ signals:
     void collectionChanged();
 
 private:
+    friend class MapViewTest;
+
     enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion,
                 CoordinateResult, NavigationAddress };
 
@@ -222,6 +224,7 @@ private:
     bool m_openingLastCity = false;
     QPointF m_center;
     bool m_queued = false;
+    quint64 m_queryGeneration = 0;
     bool m_busy = false;
     int m_radiusLevel = 1;
 };

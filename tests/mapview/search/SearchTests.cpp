@@ -195,6 +195,32 @@ void MapViewTest::searchesOfflineMapsOnPhone()
 
 void MapViewTest::searchesNamedPointsOfInterest()
 {
+    {
+        MapSearch search;
+        search.m_collection = std::make_shared<OsmAnd::ObfsCollection>();
+        search.setQuery(QStringLiteral("initial query"));
+        search.m_debounce.stop();
+        search.m_queued = false;
+        search.m_controller = std::make_shared<OsmAnd::SimpleQueryController>();
+        QPromise<QList<MapSearch::Result>> pending;
+        pending.start();
+        search.m_worker.setFuture(pending.future());
+        bool replaced = false;
+        connect(&search, &QAbstractItemModel::modelReset, &search, [&] {
+            if (!replaced) {
+                replaced = true;
+                search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+            }
+        });
+        QSignalSpy finished(&search.m_worker, &QFutureWatcherBase::finished);
+        pending.addResult({MapSearch::Result{QStringLiteral("old result"), {}, {0, 0}, 0, true}});
+        pending.finish();
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(replaced);
+        QVERIFY(search.busy());
+        QTRY_VERIFY(!search.busy());
+        QCOMPARE(search.rowCount(), 0);
+    }
     MapSearch::Result two{QStringLiteral("#2"), {}, {}, 100, true};
     MapSearch::Result ten{QStringLiteral("#10"), {}, {}, 100, true};
     QVERIFY(two.comesBefore(ten));

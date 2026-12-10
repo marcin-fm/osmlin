@@ -1246,6 +1246,7 @@ MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
                 }
                 return;
             }
+            const auto generation = m_queryGeneration;
             auto results = m_worker.result();
             if (results.isEmpty() || results.constFirst().source != Result::Source::Coordinate) {
                 auto local = localResults();
@@ -1253,6 +1254,8 @@ MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
                 results = std::move(local);
             }
             setResults(std::move(results));
+            if (generation != m_queryGeneration)
+                return;
             setBusy(false);
         }
         if (m_queued && !m_debounce.isActive())
@@ -2176,6 +2179,7 @@ bool MapSearch::coordinatesAllowed() const
 
 void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
 {
+    ++m_queryGeneration;
     m_openingLastCity = openingLastCity;
     if (m_controller)
         m_controller->abort();
