@@ -474,8 +474,12 @@ Kirigami.ApplicationWindow {
     function mapActionOptions(id) {
         if (id === "orientation")
             return root.orientationModes.map(option => ({ id: String(option.mode), name: option.name, available: true }))
-        if (id === "mapstyle.change")
-            return map.mapStyles.map(option => ({ id: option.id, name: option.name, available: true }))
+        if (id === "mapstyle.change") {
+            const nauticalEnabled = root.plugins?.activeIds.includes("nauticalPlugin.plugin") ?? false
+            return map.mapStyles.map(option => ({
+                id: option.id, name: option.name, available: option.id !== "nautical" || nauticalEnabled
+            }))
+        }
         if (id === "mapsource.change") {
             const choices = [
                 { id: String(MapView.OfflineVector), name: qsTr("Offline vector maps"), available: true },
@@ -601,7 +605,8 @@ Kirigami.ApplicationWindow {
         }
         if (chosenOption === undefined && root.profiles?.mapQuickActionShowsDialog(id)) {
             const choices = root.profiles.mapQuickActionChoices(id)
-            if (!choices.length) {
+            if (!choices.length || (id === "mapstyle.change" && !root.mapActionOptions(id).some(
+                    option => option.available && choices.includes(option.id)))) {
                 root.showPassiveNotification(qsTr("Add an available item to this action."))
                 return
             }
@@ -2501,10 +2506,14 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         Repeater {
                             model: {
                                 root.profiles.quickActions
-                                return root.mapActionOptions(mapActionSettings.modelData).filter(option =>
-                                    mapActionSettings.modelData !== "mapstyle.change" || option.id !== "skimap"
-                                    || (root.plugins && root.plugins.activeIds.includes("skimaps.plugin"))
-                                    || root.profiles.mapQuickActionChoices(mapActionSettings.modelData).includes(option.id))
+                                const id = mapActionSettings.modelData
+                                const options = root.mapActionOptions(id)
+                                if (id !== "mapstyle.change")
+                                    return options
+                                const skiEnabled = root.plugins?.activeIds.includes("skimaps.plugin") ?? false
+                                const saved = root.profiles.mapQuickActionChoices(id)
+                                return options.filter(option => saved.includes(option.id)
+                                    || (option.available && (option.id !== "skimap" || skiEnabled)))
                             }
                             delegate: QQC.CheckBox {
                                 required property var modelData

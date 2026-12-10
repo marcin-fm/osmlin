@@ -349,6 +349,55 @@ auto *map = window->findChild<MapView *>();
     tap(defaultChoice);
     QTRY_VERIFY(!chooser->property("visible").toBool());
     QTRY_VERIFY2_WITH_TIMEOUT(map->mapStyle() == QStringLiteral("default"), qPrintable(map->mapStyleError()), 5000);
+
+    const auto runStyleAction = [&] {
+        tap(item("quickActionsButton"));
+        QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
+        tap(item("quickActionRun-mapstyle.change"));
+    };
+    const QStringList unavailableStyles{"removed-custom-style", "nautical"};
+    profiles.setMapQuickActionChoices("mapstyle.change", unavailableStyles);
+    runStyleAction();
+    QTest::qWait(300);
+    QVERIFY(!chooser->property("visible").toBool());
+    QCOMPARE(map->mapStyle(), QStringLiteral("default"));
+    QCOMPARE(profiles.mapQuickActionChoices("mapstyle.change"), unavailableStyles);
+
+    const QStringList savedStyles{"removed-custom-style", "nautical", "topo"};
+    profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
+    runStyleAction();
+    QTRY_VERIFY(chooser->property("opened").toBool());
+    QVERIFY(!item("mapQuickActionChoose-removed-custom-style"));
+    QVERIFY(!item("mapQuickActionChoose-nautical"));
+    QTRY_VERIFY(item("mapQuickActionChoose-topo") && item("mapQuickActionChoose-topo")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-quick-style-nautical-disabled.png"));
+    tap(item("mapQuickActionChoose-topo"));
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
+
+    profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
+    QVERIFY(plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), true));
+    runStyleAction();
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("nautical"));
+    profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+    runStyleAction();
+    QTRY_VERIFY(chooser->property("opened").toBool());
+    QTRY_VERIFY(item("mapQuickActionChoose-nautical") && item("mapQuickActionChoose-nautical")->isVisible());
+    QTRY_VERIFY(item("mapQuickActionChoose-topo") && item("mapQuickActionChoose-topo")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-quick-style-nautical-enabled.png"));
+    tap(item("mapQuickActionChoose-nautical"));
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+
+    QVERIFY(plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), false));
+    profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
+    runStyleAction();
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
+    QCOMPARE(profiles.mapQuickActionChoices("mapstyle.change"), savedStyles);
+    ApplicationProfiles restoredStyles(settings);
+    QCOMPARE(restoredStyles.mapQuickActionChoices("mapstyle.change"), savedStyles);
+    profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
+    profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
+
     // A configured local file can disappear after configuration. Keep the
     // current layer intact instead of replacing it with an invalid source.
     profiles.setMapQuickActionChoices("mapoverlay.change", {"local:file:///does-not-exist/tiles.sqlitedb"});
@@ -364,6 +413,12 @@ auto *map = window->findChild<MapView *>();
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "configureQuickActionsRequested"));
     QTRY_VERIFY(item("quickActionsPage") && item("quickActionsPage")->isVisible());
     waitForLayers(window);
+    QVERIFY(!item("quickActionOption-mapstyle.change-nautical"));
+    profiles.setMapQuickActionChoices("mapstyle.change", savedStyles);
+    QTRY_VERIFY(item("quickActionOption-mapstyle.change-nautical"));
+    QVERIFY(item("quickActionOption-mapstyle.change-nautical")->property("checked").toBool());
+    profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
+    QTRY_VERIFY(!item("quickActionOption-mapstyle.change-nautical"));
     QVERIFY(!item("quickActionOption-mapstyle.change-skimap"));
     QVERIFY(plugins.setEnabled(QStringLiteral("skimaps.plugin"), true));
     QTRY_VERIFY(item("quickActionOption-mapstyle.change-skimap"));
