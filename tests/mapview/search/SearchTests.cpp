@@ -397,6 +397,21 @@ void MapViewTest::searchesNamedPointsOfInterest()
     search.searchMore();
     QCOMPARE(search.searchRadius(), 20000);
     QCOMPARE(search.rowCount(), namedCount);
+    // Refreshing the same search source keeps the expanded radius.
+    search.setCollection(collection);
+    QCOMPARE(search.searchRadius(), 20000);
+    // A replacement discards the old results before searching the new maps.
+    search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+    QCOMPARE(search.searchRadius(), 10000);
+    QCOMPARE(search.rowCount(), 0);
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.rowCount(), 0);
+    search.setCollection(collection);
+    QTRY_VERIFY(!search.busy());
+    QCOMPARE(search.rowCount(), namedCount);
+    search.searchMore();
+    QCOMPARE(search.searchRadius(), 20000);
+    QCOMPARE(search.rowCount(), namedCount);
     // Replacing an in-flight expansion must never restore the old results.
     search.setQuery(QStringLiteral("unsupported query"));
     QCOMPARE(search.searchRadius(), 10000);
