@@ -741,9 +741,19 @@ void MapViewTest::findsPoisAlongRoute()
     search.setCollection(collection);
     search.setQuery(QStringLiteral("Biergarten"));
     QTRY_VERIFY(!search.busy());
-    QVERIFY(search.rowCount() > 0);
     const auto locationRole = search.roleNames().key("placeLocation");
-    const auto location = search.data(search.index(0), locationRole).toPointF();
+    const auto suggestionRole = search.roleNames().key("categorySuggestion");
+    const auto placeRow = [&] {
+        for (int row = 0; row < search.rowCount(); ++row) {
+            const auto index = search.index(row);
+            if (!search.data(index, suggestionRole).toBool()
+                && !search.data(index, locationRole).toPointF().isNull())
+                return row;
+        }
+        return -1;
+    };
+    QTRY_VERIFY(placeRow() >= 0);
+    const auto location = search.data(search.index(placeRow()), locationRole).toPointF();
     const QList<QPointF> route{location - QPointF(0.001, 0), location + QPointF(0.001, 0)};
     const auto query = search.poiQuery(QStringLiteral("sustenance"));
     QVERIFY(query);
