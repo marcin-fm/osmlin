@@ -1579,6 +1579,8 @@ void MapDownloadsTest::duplicateApprovalClearedWhenEntryDisappears()
     downloads.download(archiveName);
     QCOMPARE(warning.size(), 2);
     downloads.confirmDuplicateMap(true);
+    QCOMPARE(metered.size(), 2);
+    downloads.confirmMeteredDownload(true);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QVERIFY(QFile::exists(directory.filePath(fileName)));
