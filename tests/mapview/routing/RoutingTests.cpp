@@ -237,6 +237,10 @@ void MapViewTest::routesOffline()
     QCOMPARE(changedRouteEnd.points, (QList<QPointF>{start, middle, end, middle}));
     QVERIFY(changedRouteEnd.stopIndices.isEmpty());
 
+    const auto invalidStops = RouteProvider::followTrackWithTargets(
+        {document, -1, 1}, {}, QStringLiteral("car"), explicitApproach, {}, end, {offRoute});
+    QVERIFY(!invalidStops.error.isEmpty());
+
     const auto noFixStop = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), {}, {}, end, {offRoute});
     QVERIFY2(noFixStop.error.isEmpty(), qPrintable(noFixStop.error));
