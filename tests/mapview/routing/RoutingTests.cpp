@@ -480,6 +480,12 @@ void MapViewTest::routesOffline()
     const auto missingOffline = RouteProvider::followTrack(
         reversedAttached, {}, QStringLiteral("car"), {}, onlineOptions);
     QVERIFY(!missingOffline.error.isEmpty());
+    // Reversing saved route points with an unavailable plug-in must stay offline.
+    const auto unavailableProfile = RouteProvider::followTrack(
+        reversedAttached, {fixture}, QStringLiteral("missing-plugin-router"), {}, onlineOptions);
+    QCOMPARE(unavailableProfile.error, QStringLiteral("The selected routing profile is unavailable."));
+    QVERIFY(unavailableProfile.points.isEmpty());
+    QVERIFY(unavailableProfile.stopIndices.isEmpty());
     const auto straightAircraft = RouteProvider::followTrack(
         reversedAttached, {}, QStringLiteral("aircraft"), {}, onlineOptions);
     QVERIFY2(straightAircraft.error.isEmpty(), qPrintable(straightAircraft.error));
