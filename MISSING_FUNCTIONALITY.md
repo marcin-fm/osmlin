@@ -336,7 +336,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
       - [x] Reach the approximation threshold slider by keyboard and adjust it with arrow, plus, equals and minus keys.
     - [x] Offer Android's approximation warning and straight-line alternative when snapping a timestamped track that needs approximation.
     - [x] Reconstruct timestamps along continuous approximated geometry from the recorded start time.
-    - [ ] Reconstruct timestamps after gaps between approximated road segments (for example, lost GPS in tunnels), using the next segment's speed for the gap.
+    - [x] Reconstruct timestamps after gaps between approximated road segments (for example, lost GPS in tunnels), using the next segment's speed for the gap.
     - [x] Withhold selected-point routing scopes for an imported track that still needs approximation, including tracks without timestamps.
     - [x] Offer before/after routing scopes only when the selected point has a connected leg on that side.
   - [x] Keep Add Before and Add After active for multiple points until the user finishes or dismisses the mode.

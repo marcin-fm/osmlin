@@ -1,6 +1,6 @@
 #include <OsmAndCore/QtExtensions.h>
 
-#include "RouteProvider.h"
+#include "RouteGeometry.h"
 #include "offline-maps/MapCatalog.h"
 #include "tracks/TrackStartPointFinder.h"
 
@@ -49,10 +49,6 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
-
-struct RouteProvider::RouteGeometry {
-    std::vector<std::shared_ptr<RouteSegmentResult>> segments;
-};
 
 bool RouteProvider::shouldSplitIntermediateDirection(qsizetype directionPoint, qsizetype stopPoint,
                                                        double targetDistance)
@@ -903,21 +899,27 @@ void addApproximationTimes(Gpx::TrkSegment &track, const NativeSegments &segment
     QList<float> speeds;
     speeds.reserve(track.points.size());
     const auto maximumElapsed = std::numeric_limits<qint64>::max() - start.toMSecsSinceEpoch();
+    std::shared_ptr<RouteSegmentResult> previous;
     for (const auto &road : segments) {
         const auto speed = road->segmentSpeed;
         const auto edges = std::abs(road->getEndPointIndex() - road->getStartPointIndex());
-        if (edges == 0 || !std::isfinite(speed) || edges > track.points.size() - elapsed.size())
+        const bool gap = previous && !road->continuesBeyondRouteSegment(previous);
+        const auto exportedEdges = edges + (gap ? 1 : 0);
+        if (edges == 0 || !std::isfinite(speed) || exportedEdges > track.points.size() - elapsed.size())
             return;
-        for (int edge = 0; edge < edges; ++edge) {
+        for (int edge = 0; edge < exportedEdges; ++edge) {
             const auto &a = track.points.at(elapsed.size() - 1)->position;
             const auto &b = track.points.at(elapsed.size())->position;
             const auto distance = OsmAnd::Utilities::distance(a.longitude, a.latitude, b.longitude, b.latitude);
+            // Android times the gap at the next road's speed. The connector's
+            // first point still belongs to the preceding road.
             const auto duration = speed > 0 ? distance / speed * 1000.0 : 0.0;
             if (!std::isfinite(duration) || duration >= double(maximumElapsed - elapsed.last()))
                 return;
-            speeds.append(speed);
+            speeds.append(gap && edge == 0 ? previous->segmentSpeed : speed);
             elapsed.append(elapsed.last() + static_cast<qint64>(duration));
         }
+        previous = road;
     }
     if (elapsed.size() != track.points.size() || speeds.isEmpty())
         return;
@@ -2032,10 +2034,8 @@ std::shared_ptr<Gpx> RouteProvider::exportMeasurement(const QList<QPointF> &poin
     const auto exported = exportSegment(segments, routePoints);
     if (approximationStart.isValid() && approximationStart.toMSecsSinceEpoch() > 0
         && !exported->points.isEmpty()) {
-        // Inserted straight connectors do not carry the original road's speed.
-        if (legs.size() == 1 && legs.first().geometry
-            && segments.size() == legs.first().geometry->segments.size())
-            addApproximationTimes(*exported, segments, approximationStart);
+        if (legs.size() == 1 && legs.first().geometry && !legs.first().geometry->segments.empty())
+            addApproximationTimes(*exported, legs.first().geometry->segments, approximationStart);
         else
             exported->points.first()->timestamp = approximationStart;
     }

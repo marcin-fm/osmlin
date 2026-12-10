@@ -3,7 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
-#include "routing/RouteProvider.h"
+#include "routing/RouteGeometry.h"
 #include "settings/ApplicationProfiles.h"
 
 #include <QAccessible>
@@ -21,6 +21,7 @@
 
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/Utilities.h>
+#include <routePlannerFrontEnd.h>
 
 using namespace MapViewTestSupport;
 
@@ -87,6 +88,41 @@ void MapViewTest::invalidatesApproximationOnMapReplacement()
     QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
     QVERIFY2(route.approximationPreview(), qPrintable(route.approximationError()));
     QCOMPARE(route.points(), original);
+}
+
+void MapViewTest::exportsMeasuredApproximationTimeAcrossGaps()
+{
+    const auto start = QDateTime::fromMSecsSinceEpoch(1700000000000, QTimeZone::UTC);
+    auto geometry = std::make_shared<RouteProvider::RouteGeometry>();
+    geometry->segments = {
+        RoutePlannerFrontEnd::generateStraightLineSegment(5, {{50, 20}, {50, 20.001}}),
+        RoutePlannerFrontEnd::generateStraightLineSegment(10, {{50, 20.004}, {50, 20.005}}),
+        RoutePlannerFrontEnd::generateStraightLineSegment(20, {{50, 20.005}, {50, 20.006}})
+    };
+    RouteProvider::Route leg;
+    leg.geometry = geometry;
+    const auto gpx = RouteProvider::exportMeasurement({{20, 50}, {20.006, 50}}, {{}, {}}, {leg}, start);
+    const auto segment = gpx->tracks.first()->segments.first();
+    QCOMPARE(segment->points.size(), 5);
+    QCOMPARE(segment->routeSegments.size(), 4);
+    const auto &endExtensions = gpx->routes.first()->points.last()->extensions;
+    QCOMPARE(endExtensions.size(), 1);
+    QCOMPARE(endExtensions.first()->name, QStringLiteral("trkpt_idx"));
+    QCOMPARE(endExtensions.first()->value, QStringLiteral("4"));
+
+    const QList<double> speeds = {5, 5, 10, 20, 20};
+    const QList<double> edgeSpeeds = {5, 10, 10, 20};
+    auto expected = start;
+    for (qsizetype i = 0; i < segment->points.size(); ++i) {
+        const auto &point = segment->points.at(i);
+        QCOMPARE(point->timestamp, expected);
+        QCOMPARE(point->speed, speeds.at(i));
+        if (i + 1 < segment->points.size()) {
+            const auto distance = OsmAnd::Utilities::distance(point->position, segment->points.at(i + 1)->position);
+            QVERIFY(distance > 0);
+            expected = expected.addMSecs(static_cast<qint64>(distance / edgeSpeeds.at(i) * 1000));
+        }
+    }
 }
 
 void MapViewTest::importsRouteOnlyProfiles()
