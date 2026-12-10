@@ -1486,7 +1486,20 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     tap(item("showAlarmsAlongRoute"));
     QTRY_VERIFY(places.showAlarms());
     QTRY_VERIFY(item("visibleRouteAlarm-cameras") && item("visibleRouteAlarm-cameras")->isVisible());
+    auto *page = item("routePlacesPage");
+    QVERIFY(page);
+    auto *flickable = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(flickable);
+    const auto positionOption = [flickable](QQuickItem *control) {
+        auto *content = flickable->property("contentItem").value<QQuickItem *>();
+        const qreal origin = flickable->property("originY").toReal();
+        const qreal overflow = qMax(0.0, flickable->property("contentHeight").toReal() - flickable->height());
+        const qreal target = control->mapToItem(content, QPointF()).y();
+        flickable->setProperty("contentY", qBound(origin, target - flickable->height() / 2, origin + overflow));
+        QTest::qWait(250);
+    };
     QVERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
+    positionOption(item("visibleRouteAlarm-cameras"));
     tap(item("visibleRouteAlarm-cameras"));
     QTRY_VERIFY(places.visibleAlarmTypes() & RoutePlaces::Cameras);
     settings.sync();
@@ -1494,10 +1507,13 @@ void MapViewTest::showsFavoritesAlongRouteWithTouch()
     ApplicationProfiles reloadedProfiles(reloadedSettings);
     RoutePlaces reloaded(reloadedSettings, reloadedProfiles, favorites);
     QVERIFY(reloaded.visibleAlarmTypes() & RoutePlaces::Cameras);
+    positionOption(item("visibleRouteAlarm-cameras"));
     tap(item("visibleRouteAlarm-cameras"));
     QTRY_VERIFY(!(places.visibleAlarmTypes() & RoutePlaces::Cameras));
+    positionOption(item("showAlarmsAlongRoute"));
     tap(item("showAlarmsAlongRoute"));
     QTRY_VERIFY(!places.showAlarms());
+    positionOption(item("showFavoritesAlongRoute"));
     tap(item("showFavoritesAlongRoute"));
     QTRY_VERIFY(places.showFavorites());
     QCOMPARE(places.places().size(), 1);
