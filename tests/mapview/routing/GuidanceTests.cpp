@@ -4288,6 +4288,17 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     const auto joinedWaypoints = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"), waypointApproach);
     QCOMPARE(joinedWaypoints.points.constFirst(), closeStart);
     QVERIFY(joinedWaypoints.stopIndices.isEmpty());
+
+    // Recalculation from the beginning keeps all saved route points.
+    waypointApproach.position = {{0, 0.0019}, QDateTime::currentDateTimeUtc()};
+    waypointApproach.previousDistanceToFinish = 0;
+    const auto wholeRecalculated = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"), waypointApproach);
+    QVERIFY2(wholeRecalculated.error.isEmpty(), qPrintable(wholeRecalculated.error));
+    QVERIFY(wholeRecalculated.points.contains(QPointF(0, 0)));
+    waypointApproach.fromBeginning = false;
+    const auto remainingWaypoints = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"), waypointApproach);
+    QVERIFY2(remainingWaypoints.error.isEmpty(), qPrintable(remainingWaypoints.error));
+    QVERIFY(!remainingWaypoints.points.contains(QPointF(0, 0)));
     waypointSelection.reverse = true;
     const auto reverse = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"));
     QCOMPARE(reverse.points, (QList<QPointF>{{0.002, 0}, {0.001, 0}, {0, 0}}));
