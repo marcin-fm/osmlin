@@ -554,6 +554,7 @@ title: qsTr("Search offline maps")
 
     QQC.Dialog {
         id: historySettings
+        objectName: "searchHistorySettingsDialog"
         title: qsTr("Search history")
         anchors.centerIn: QQC.Overlay.overlay
         width: filterEditor.width
@@ -580,6 +581,7 @@ title: qsTr("Search offline maps")
 
     QQC.Dialog {
         id: clearHistory
+        objectName: "clearSearchHistoryDialog"
         title: qsTr("Clear search history?")
         anchors.centerIn: QQC.Overlay.overlay
         width: filterEditor.width

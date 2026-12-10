@@ -3064,7 +3064,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QString &name) {
         auto *item = sceneItem(window->contentItem(), name);
-        QVERIFY(item && item->isVisible());
+        QVERIFY2(item && item->isVisible(), qPrintable(name));
         const auto position = sceneCenter(item);
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
@@ -3117,14 +3117,20 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QVERIFY(sourcePopup);
     const auto selectSource = [&](int index) {
         tap(QStringLiteral("searchHistorySourceFilter"));
-        QTRY_VERIFY(sourcePopup->property("visible").toBool());
+        // A visible popup can still be entering; Breeze does not accept
+        // touches on its delegates until the opening transition finishes.
+        QTRY_VERIFY(sourcePopup->property("opened").toBool());
         auto *choices = sourcePopup->property("contentItem").value<QQuickItem *>();
         QVERIFY(choices);
         auto *choice = sceneItem(choices, QStringLiteral("searchHistorySourceChoice-%1").arg(index));
         QTRY_VERIFY(choice && choice->isVisible());
+        QSignalSpy clicked(choice, SIGNAL(clicked()));
+        QVERIFY(clicked.isValid());
         const auto position = sceneCenter(choice);
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
+        QTRY_COMPARE(clicked.size(), 1);
+        QTRY_COMPARE(sourceFilter->property("currentIndex").toInt(), index);
         QTRY_VERIFY(!sourcePopup->property("visible").toBool());
     };
     saveScreenshot(window, QStringLiteral("phone-search-history-source-filter.png"));
@@ -3144,18 +3150,20 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     };
     QTRY_VERIFY(categoryChecked(firstCategory, false));
     QTRY_VERIFY(categoryChecked(secondCategory, false));
-    // The source filter recreates the repeater delegates; wait for Flow to lay
-    // them out before tapping, otherwise both buttons can still be at (0, 0).
+    // The source change recreates Flow delegates; wait for its layout before tapping.
     const auto categoriesLaidOut = [&] {
-        const auto *first = sceneItem(categoryFilter, firstCategory);
-        const auto *second = sceneItem(categoryFilter, secondCategory);
-        if (!first || !second)
+        auto *first = sceneItem(categoryFilter, firstCategory);
+        auto *second = sceneItem(categoryFilter, secondCategory);
+        if (!first || !second || !first->isVisible() || !second->isVisible()
+            || first->width() <= 0 || first->height() <= 0
+            || second->width() <= 0 || second->height() <= 0)
             return false;
-        const auto firstRect = first->mapRectToScene(first->boundingRect());
-        const auto secondRect = second->mapRectToScene(second->boundingRect());
-        return !firstRect.isEmpty() && !secondRect.isEmpty() && !firstRect.intersects(secondRect);
+        const auto firstBounds = first->mapRectToScene(first->boundingRect());
+        const auto secondBounds = second->mapRectToScene(second->boundingRect());
+        return !firstBounds.intersects(secondBounds);
     };
     QTRY_VERIFY(categoriesLaidOut());
+    waitForLayers(window);
     tap(firstCategory);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 1);
     QTRY_VERIFY(categoryChecked(firstCategory, true));
@@ -3177,7 +3185,7 @@ void MapViewTest::reopensSearchHistoryWithTouch()
  auto *sortPopup = sort->property("popup").value<QObject *>();
  QVERIFY(sortPopup);
  tap(QStringLiteral("searchHistorySort"));
- QTRY_VERIFY(sortPopup->property("visible").toBool());
+ QTRY_VERIFY(sortPopup->property("opened").toBool());
  auto *sortChoices = sortPopup->property("contentItem").value<QQuickItem *>();
  QVERIFY(sortChoices);
  auto *mapCenterChoice = sceneItem(sortChoices, QStringLiteral("searchHistorySortChoice-2"));
@@ -3324,6 +3332,14 @@ void MapViewTest::reopensSearchHistoryWithTouch()
 
     openSearch();
     selectHistory();
+    // Each search action pushes a new SearchPage. The page used above may
+    // already have been destroyed, so obtain dialogs from the current page.
+    auto *activeSearchPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
+    QVERIFY(activeSearchPage && activeSearchPage->isVisible());
+    auto *historySettingsDialog = activeSearchPage->findChild<QObject *>(QStringLiteral("searchHistorySettingsDialog"));
+    auto *clearHistoryDialog = activeSearchPage->findChild<QObject *>(QStringLiteral("clearSearchHistoryDialog"));
+    QVERIFY(historySettingsDialog);
+    QVERIFY(clearHistoryDialog);
     QVERIFY(history.record(QStringLiteral("A second place"), {}, {24.2, 56.9}));
     QCOMPARE(history.rowCount(), 2);
     QTRY_COMPARE(sceneItem(window->contentItem(), QStringLiteral("searchResults"))->property("count").toInt(), 2);
@@ -3357,26 +3373,36 @@ void MapViewTest::reopensSearchHistoryWithTouch()
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
     };
     tap(QStringLiteral("openSearchHistorySettings"));
+    QTRY_VERIFY(historySettingsDialog->property("opened").toBool());
     QTRY_VERIFY(item("searchHistoryEnabled") && item("searchHistoryEnabled")->isVisible());
+    // The dialog assigns this button's name onOpened, after its entry transition.
+    QTRY_VERIFY(item("closeSearchHistorySettings") && item("closeSearchHistorySettings")->isVisible());
     tap(QStringLiteral("searchHistoryEnabled"));
     QTRY_VERIFY(!history.enabled());
     tap(QStringLiteral("closeSearchHistorySettings"));
+    // The underlying page is already visible while the modal exit transition
+    // still consumes touches. Wait until the overlay is actually gone.
+    QTRY_VERIFY(!historySettingsDialog->property("visible").toBool());
     QTRY_VERIFY(item("searchPlaceholder") && item("searchPlaceholder")->isVisible());
     QTRY_COMPARE(item("searchResults")->property("count").toInt(), 0);
     QCOMPARE(item("searchPlaceholder")->property("text").toString(), QStringLiteral("No history"));
     QVERIFY(history.record(QStringLiteral("Ignored"), {}, {0, 0}));
     QCOMPARE(history.count(), 1);
     tap(QStringLiteral("openSearchHistorySettings"));
+    QTRY_VERIFY(historySettingsDialog->property("opened").toBool());
     QTRY_VERIFY(item("searchHistoryEnabled") && item("searchHistoryEnabled")->isVisible());
+    QTRY_VERIFY(item("closeSearchHistorySettings") && item("closeSearchHistorySettings")->isVisible());
     tap(QStringLiteral("searchHistoryEnabled"));
     QTRY_VERIFY(history.enabled());
     map->search()->selectCategory(QStringLiteral("sustenance"));
     QCOMPARE(map->search()->recentCategories().size(), 1);
     tap(QStringLiteral("clearSearchHistory"));
+    QTRY_VERIFY(clearHistoryDialog->property("opened").toBool());
     QTRY_VERIFY(item("cancelClearSearchHistory") && item("cancelClearSearchHistory")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-clear-search-history.png"));
     tap(QStringLiteral("cancelClearSearchHistory"));
-    QTRY_VERIFY(!item("cancelClearSearchHistory") || !item("cancelClearSearchHistory")->isVisible());
+    QTRY_VERIFY(!clearHistoryDialog->property("visible").toBool());
+    QTRY_VERIFY(historySettingsDialog->property("opened").toBool());
     QCOMPARE(history.count(), 1);
     QCOMPARE(map->search()->recentCategories().size(), 1);
     tap(QStringLiteral("clearSearchHistory"));
@@ -3384,15 +3410,21 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     tap(QStringLiteral("confirmClearSearchHistory"));
     QTRY_COMPARE(history.count(), 0);
     QVERIFY(map->search()->recentCategories().isEmpty());
+    QTRY_VERIFY(!clearHistoryDialog->property("visible").toBool());
+    QTRY_VERIFY(!historySettingsDialog->property("visible").toBool());
     QTRY_VERIFY(item("searchPlaceholder") && item("searchPlaceholder")->isVisible());
     map->search()->selectCategory(QStringLiteral("shop"));
     QCOMPARE(map->search()->recentCategories().size(), 1);
     tap(QStringLiteral("openSearchHistorySettings"));
+    QTRY_VERIFY(historySettingsDialog->property("opened").toBool());
+    QTRY_VERIFY(item("closeSearchHistorySettings") && item("closeSearchHistorySettings")->isVisible());
     QTRY_VERIFY(item("clearSearchHistory") && item("clearSearchHistory")->isEnabled());
     tap(QStringLiteral("clearSearchHistory"));
     QTRY_VERIFY(item("confirmClearSearchHistory") && item("confirmClearSearchHistory")->isVisible());
     tap(QStringLiteral("confirmClearSearchHistory"));
     QTRY_VERIFY(map->search()->recentCategories().isEmpty());
+    QTRY_VERIFY(!clearHistoryDialog->property("visible").toBool());
+    QTRY_VERIFY(!historySettingsDialog->property("visible").toBool());
     tap(QStringLiteral("searchCategories"));
     map->search()->selectCategory(QStringLiteral("sustenance"));
     QTRY_VERIFY(!map->search()->busy());
