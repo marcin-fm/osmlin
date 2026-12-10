@@ -4856,6 +4856,8 @@ bool MapView::startGpxSimulation(const QUrl &file, double speedup, int cutoffMet
     m_gpxSimulationSpeedup = speedup;
     m_gpxSimulationRecordedTime = m_gpxSimulationPoints.constFirst().timestamp().isValid()
         && m_gpxSimulationPoints.constFirst().timestamp().toMSecsSinceEpoch() != 0;
+    if (m_gpxSimulationRecordedTime)
+        m_gpxSimulationIndex = 1; // Use the first point as the previous fix for speed and bearing.
     if (!m_gpxSimulationRecordedTime) {
         QList<QPointF> path;
         path.reserve(m_gpxSimulationPoints.size());

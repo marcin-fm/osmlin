@@ -130,6 +130,7 @@ private slots:
     void findsNearbyRoadAndRejectsUncoveredPoint();
     void previewsRouteWithSimulatedFixes();
     void simulatesNavigationWithTouch();
+    void timedGpxSimulationUsesSeed();
     void findsSpeedAtMatchedRoadEdge();
     void warnsAboutSpeedLimitDuringGuidance();
     void resumesActiveNavigation();

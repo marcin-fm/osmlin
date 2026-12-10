@@ -422,7 +422,7 @@ void MapViewTest::simulatesNavigationWithTouch()
     QVERIFY(!map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 1, 100000));
     QVERIFY(map->startGpxSimulation(QUrl::fromLocalFile(gpxPath), 2, 50));
     QVERIFY(map->gpxSimulationActive());
-    QVERIFY(qAbs(location.fix().coordinate().latitude() - 56.901) < 0.00001);
+    QVERIFY(qAbs(location.fix().coordinate().latitude() - 56.902) < 0.00001);
     QCOMPARE(recorder.pointCount(), 2);
     const auto recordedPlaybackFix = recorder.recordedPositions().constLast();
     QCOMPARE(recordedPlaybackFix, location.fix());
@@ -441,6 +441,30 @@ void MapViewTest::simulatesNavigationWithTouch()
     QVERIFY(map->startGpxSimulation({}, 1, 0, true));
     QVERIFY(map->gpxSimulationActive());
     map->stopGpxSimulation();
+}
+
+void MapViewTest::timedGpxSimulationUsesSeed()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile gpx(directory.filePath(QStringLiteral("timed.gpx")));
+    QVERIFY(gpx.open(QIODevice::WriteOnly));
+    QVERIFY(gpx.write(R"(<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
+        <trkpt lat="56.9000" lon="24.1500"><time>2020-01-01T00:00:00Z</time></trkpt>
+        <trkpt lat="56.9010" lon="24.1500"><time>2020-01-01T00:00:01Z</time></trkpt>
+        <trkpt lat="56.9020" lon="24.1500"><time>2020-01-01T00:00:02Z</time></trkpt>
+        </trkseg></trk></gpx>)") > 0);
+    gpx.close();
+    MapLocation location(new TestPositionSource);
+    MapView map;
+    map.setLocation(&location);
+    QVERIFY(map.startGpxSimulation(QUrl::fromLocalFile(gpx.fileName()), 2, 50));
+    QVERIFY(qAbs(location.fix().coordinate().latitude() - 56.902) < 0.00001);
+    QVERIFY(location.fix().hasAttribute(QGeoPositionInfo::GroundSpeed));
+    QVERIFY(location.fix().attribute(QGeoPositionInfo::GroundSpeed) > 200);
+    QVERIFY(location.fix().hasAttribute(QGeoPositionInfo::Direction));
+    QVERIFY(qAbs(location.fix().attribute(QGeoPositionInfo::Direction)) < 0.1);
+    map.stopGpxSimulation();
 }
 
 void MapViewTest::findsSpeedAtMatchedRoadEdge()
