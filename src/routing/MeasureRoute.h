@@ -187,6 +187,7 @@ private:
     const RouteProvider::Route *matchedSegment(qsizetype index, bool includePreview) const;
     QList<QList<QPointF>> geometry() const;
     void invalidateRoutes();
+    void invalidateApproximation();
     void scheduleRoutes();
     void cancelRecalculation();
 

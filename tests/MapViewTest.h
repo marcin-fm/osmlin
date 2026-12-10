@@ -489,6 +489,7 @@ private slots:
     void managesOnlineRasterCatalog();
     void rendersOnlineRasterWithTouch();
     void editsMeasuredRoute();
+    void invalidatesApproximationOnMapReplacement();
     void importsRouteOnlyProfiles();
     void discardsCancelledApproximation();
     void editsMeasurementSegments();

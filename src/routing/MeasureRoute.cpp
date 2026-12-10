@@ -262,7 +262,15 @@ void MeasureRoute::setMapView(MapView *map)
     }
     m_map = map;
     m_maps = m_map ? m_map->openedMaps() : QList<QUrl>();
+    invalidateApproximation();
     if (m_map) {
+        connect(m_map, &QObject::destroyed, this, [this] {
+            m_maps.clear();
+            invalidateApproximation();
+            invalidateRoutes();
+            scheduleRoutes();
+            emit changed();
+        });
         connect(m_map, &MapView::mapsLoadingChanged, this, [this] {
             if (m_map->mapsLoading()) {
                 cancelApproximation();
@@ -1482,12 +1490,17 @@ bool MeasureRoute::previewApproximation(const QString &profile, double distance)
 
 void MeasureRoute::cancelApproximation()
 {
+    invalidateApproximation();
+    emit changed();
+}
+
+void MeasureRoute::invalidateApproximation()
+{
     if (m_approximationProgress)
         m_approximationProgress->cancelled.store(true);
     ++m_approximationRevision;
     m_preview.clear();
     m_approximationError.clear();
-    emit changed();
 }
 
 bool MeasureRoute::applyApproximation()

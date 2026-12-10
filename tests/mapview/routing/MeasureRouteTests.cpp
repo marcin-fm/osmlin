@@ -24,6 +24,71 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::invalidatesApproximationOnMapReplacement()
+{
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    const QList<QPointF> points{{24.159547, 56.92607}, {24.164, 56.925}, {24.169659, 56.923128}};
+    MapView first;
+    MapView second;
+    MeasureRoute route;
+    route.setMapView(&first);
+    route.setRoutingMaps({fixture});
+    for (const auto &point : points)
+        QVERIFY(route.append(point));
+    const auto original = route.points();
+    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
+    QVERIFY2(route.approximationPreview(), qPrintable(route.approximationError()));
+    QSignalSpy changed(&route, &MeasureRoute::changed);
+    route.setMapView(&second);
+    QCOMPARE(changed.size(), 1);
+    QVERIFY(!route.approximationPreview());
+    QVERIFY(!route.applyApproximation());
+    QCOMPARE(route.points(), original);
+
+    route.setRoutingMaps({fixture});
+    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
+    // The watcher completion is delivered on the UI thread, so replacing the
+    // owner before returning to the event loop deterministically precedes it.
+    route.setMapView(&first);
+    QVERIFY(route.approximating());
+    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
+    QVERIFY(!route.approximationPreview());
+    QVERIFY(route.approximationError().isEmpty());
+    QCOMPARE(route.points(), original);
+
+    auto owner = std::make_unique<MapView>();
+    route.setMapView(owner.get());
+    route.setRoutingMaps({fixture});
+    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
+    QVERIFY2(route.approximationPreview(), qPrintable(route.approximationError()));
+    changed.clear();
+    owner.reset();
+    QCOMPARE(route.mapView(), nullptr);
+    QCOMPARE(changed.size(), 1);
+    QVERIFY(!route.approximationPreview());
+    QVERIFY(!route.applyApproximation());
+    QCOMPARE(route.points(), original);
+
+    owner = std::make_unique<MapView>();
+    route.setMapView(owner.get());
+    route.setRoutingMaps({fixture});
+    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
+    owner.reset();
+    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
+    QVERIFY(!route.approximationPreview());
+    QVERIFY(route.approximationError().isEmpty());
+    QCOMPARE(route.points(), original);
+
+    route.setMapView(&first);
+    route.setRoutingMaps({fixture});
+    QVERIFY(route.previewApproximation(QStringLiteral("car"), 100));
+    QTRY_VERIFY_WITH_TIMEOUT(!route.approximating(), 30000);
+    QVERIFY2(route.approximationPreview(), qPrintable(route.approximationError()));
+    QCOMPARE(route.points(), original);
+}
+
 void MapViewTest::importsRouteOnlyProfiles()
 {
     QBuffer input;
