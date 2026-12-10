@@ -1693,8 +1693,17 @@ bool MapDownloads::hasDuplicateMap(const MapCatalog::Entry &entry) const
 void MapDownloads::confirmDuplicateMap(bool accepted)
 {
     const auto id = std::exchange(m_duplicatePendingId, {});
+    const auto revision = std::exchange(m_duplicatePendingRevision, 0);
     if (id.isEmpty())
         return;
+    if (accepted && revision != m_catalogRevision) {
+        m_duplicateApprovedId.clear();
+        m_error = tr("The catalog changed. Select the map again.");
+        emit stateChanged();
+        if (m_liveOneShot && m_activity.isEmpty())
+            m_liveTimer.start(0);
+        return;
+    }
     if (accepted && m_activity.isEmpty() && !downloadConfirmationPending() && !m_pendingMeteredDownload) {
         m_duplicateApprovedId = id;
         download(id);
@@ -1977,6 +1986,7 @@ void MapDownloads::download(const QString &archiveName)
     }
     if (m_duplicateApprovedId != archiveName && hasDuplicateMap(*entry)) {
         m_duplicatePendingId = archiveName;
+        m_duplicatePendingRevision = m_catalogRevision;
         emit duplicateMapConfirmationRequested();
         return;
     }

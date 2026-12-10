@@ -257,6 +257,7 @@ private:
     quint64 m_catalogRevision = 1;
     bool m_approvedLowSpaceBatch = false;
     QString m_duplicatePendingId;
+    quint64 m_duplicatePendingRevision = 0;
     QString m_duplicateApprovedId;
     QTimer m_liveTimer;
     QSettings *m_settings = nullptr;

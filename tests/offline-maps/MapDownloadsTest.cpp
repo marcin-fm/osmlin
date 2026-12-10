@@ -67,6 +67,7 @@ private slots:
     void duplicateMapFailureSurvivesRestart();
     void queuedUpdateStopsForNewCounterpart();
     void duplicateApprovalClearedWhenEntryDisappears();
+    void rejectsChangedCatalogDuringDuplicateConfirmation();
     void warnsBeforeDownloadLeavesLittleSpace();
     void meteredDeclineResumesOneShotCheck();
     void retainsMultipleFailedDownloadsAcrossRestart();
@@ -1514,6 +1515,34 @@ void MapDownloadsTest::duplicateMapFailureSurvivesRestart()
         QCOMPARE(warning.size(), 1);
         downloads.confirmDuplicateMap(false);
     }
+}
+
+void MapDownloadsTest::rejectsChangedCatalogDuringDuplicateConfirmation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+    const auto archivePath = directory.filePath(archiveName);
+    const auto zip = archiveBytes("Monaco_europe_2.obf", mapBytes, false);
+    QVERIFY(writeFile(indexPath, catalog(zip.size())));
+    QVERIFY(writeFile(archivePath, zip));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Monaco_europe.road.obf")), "counterpart"));
+    MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), QUrl::fromLocalFile(archivePath));
+    downloads.setMeteredConnectionProvider([] { return false; });
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QSignalSpy warning(&downloads, &MapDownloads::duplicateMapConfirmationRequested);
+    downloads.download(archiveName);
+    QCOMPARE(warning.size(), 1);
+    MapCatalog::Entry plugin;
+    plugin.fileName = QStringLiteral("unrelated.gpx");
+    plugin.regionId = QStringLiteral("plugin:other/region");
+    plugin.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("other.gpx")));
+    plugin.type = MapCatalog::Type::Gpx;
+    downloads.setPluginCatalog(QStringLiteral("other"), {{}, {plugin}});
+    downloads.confirmDuplicateMap(true);
+    QVERIFY(downloads.error().contains(QStringLiteral("catalog changed")));
+    QVERIFY(!QFile::exists(directory.filePath(fileName)));
 }
 
 void MapDownloadsTest::duplicateApprovalClearedWhenEntryDisappears()
