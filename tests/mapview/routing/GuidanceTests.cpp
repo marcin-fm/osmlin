@@ -2043,15 +2043,16 @@ void MapViewTest::speaksNamedRouteTurns()
         QCOMPARE(speech.count(), 0);
     }
     const auto expiredReminder = planner.m_lastSpokenAt;
+    QVERIFY(expiredReminder.has_value());
     planner.setVoiceMuted(true);
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 0);
-    QCOMPARE(planner.m_lastSpokenAt.value(), expiredReminder.value());
+    QCOMPARE(planner.m_lastSpokenAt, expiredReminder);
     planner.setVoiceMuted(false);
     planner.setVoiceProvider(QStringLiteral("disabled"));
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 0);
-    QCOMPARE(planner.m_lastSpokenAt.value(), expiredReminder.value());
+    QCOMPARE(planner.m_lastSpokenAt, expiredReminder);
     planner.setVoiceProvider(QStringLiteral("auto"));
     planner.announce(progress, fix);
     QCOMPARE(speech.count(), 1);
