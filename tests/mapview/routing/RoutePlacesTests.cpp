@@ -711,6 +711,46 @@ void MapViewTest::announcesWaypointUsingAndroidPointDistance()
     QVERIFY(announced());
 }
 
+void MapViewTest::roundsWaypointAnnouncementEdgesBeforeSumming()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.m_profile = QStringLiteral("pedestrian");
+    planner.setArrivalDistance(RoutePlanner::ArrivalNormal);
+    planner.m_guiding = true;
+    planner.m_latestMeasuredProgress.currentNode = 1;
+    places.setPlanner(&planner);
+
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    const auto report = [&](double latitudeStep) {
+        QList<QPointF> points;
+        for (int i = 0; i <= 6; ++i)
+            points.append({0.0, i * latitudeStep});
+        planner.m_route.points = points;
+        emit planner.routeChanged();
+        places.m_waypointMatches = {{{QStringLiteral("Rest"), {}, points.last()}, 6, 0, false}};
+        const QGeoPositionInfo fix({latitudeStep, 0.0}, QDateTime::fromSecsSinceEpoch(20, QTimeZone::UTC));
+        emit planner.measuredRouteProgress(fix);
+    };
+
+    // At the equator these WGS84 edges are 16.48 m. Android rounds each
+    // to 16 m: four edges enter the 66 m threshold. The Qt sphere would
+    // round each to 17 m and omit this announcement.
+    report(0.000149);
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.first().first().toString().contains(QStringLiteral("Rest")));
+    speech.clear();
+    // A replacement with the same number of points must rebuild the distances.
+    report(0.000153);
+    QVERIFY(speech.isEmpty());
+}
+
 void MapViewTest::dismissesEqualWaypointOccurrences()
 {
     using Document = OsmAnd::GpxDocument;

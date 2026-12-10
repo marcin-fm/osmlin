@@ -143,6 +143,7 @@ private slots:
     void findsFavoritesNearRoute();
     void announcesWaypointUsingAndroidPointDistance();
     void announcesWaypointAtWgs84Threshold();
+    void roundsWaypointAnnouncementEdgesBeforeSumming();
     void showsFollowedTrackWaypoints();
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();
