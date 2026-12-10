@@ -417,6 +417,29 @@ void MapViewTest::routesOffline()
     QVERIFY(fallbackConnector.error.isEmpty());
     QVERIFY(!fallbackConnector.warning.isEmpty());
     QCOMPARE(fallbackConnector.points.last(), end);
+
+    auto shortTrackDocument = std::make_shared<Document>();
+    auto shortTrack = std::make_shared<Document::Track>();
+    auto shortSegment = std::make_shared<Document::TrkSegment>();
+    shortSegment->points = {gpxRoute->points.at(0), gpxRoute->points.at(1)};
+    shortTrack->segments.append(shortSegment);
+    shortTrackDocument->tracks.append(shortTrack);
+    RouteProvider::TrackSelection shortTrackSelection{shortTrackDocument};
+    shortTrackSelection.connectRoutePointsStraight = true;
+    const auto offlineTrackConnector = RouteProvider::followTrackWithTargets(
+        shortTrackSelection, {fixture}, QStringLiteral("car"), roadApproach, onlineOptions, end, {});
+    QVERIFY2(offlineTrackConnector.error.isEmpty(), qPrintable(offlineTrackConnector.error));
+    QVERIFY2(offlineTrackConnector.warning.isEmpty(), qPrintable(offlineTrackConnector.warning));
+    const auto trackConnectorEnd = offlineTrackConnector.points.last();
+    const double trackEndpointError = QGeoCoordinate(trackConnectorEnd.y(), trackConnectorEnd.x())
+                                          .distanceTo(QGeoCoordinate(end.y(), end.x()));
+    QVERIFY(trackEndpointError < 1.0);
+    const auto fallbackTrackConnector = RouteProvider::followTrackWithTargets(
+        shortTrackSelection, {}, QStringLiteral("car"), roadApproach, onlineOptions, end, {});
+    QVERIFY(fallbackTrackConnector.error.isEmpty());
+    QVERIFY(!fallbackTrackConnector.warning.isEmpty());
+    QCOMPARE(fallbackTrackConnector.points.last(), end);
+
     const QPointF changedEnd(end.x() + 0.02, end.y());
     const auto changed = RouteProvider::followTrackWithTargets(selection, {}, QStringLiteral("car"),
         {}, {}, changedEnd, {middle});
