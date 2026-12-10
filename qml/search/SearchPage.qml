@@ -849,8 +849,8 @@ title: qsTr("Search offline maps")
             Layout.margins: Kirigami.Units.smallSpacing
             visible: page.search.category.length > 0
             text: {
-                const category = page.search.categories.find(entry => entry.key === page.search.category)
-                return category ? qsTr("%1  ×").arg(category.title) : ""
+                const title = page.search.categoryTitle(page.search.category)
+                return title.length ? qsTr("%1  ×").arg(title) : ""
             }
             Accessible.name: qsTr("Clear category filter")
             onClicked: {

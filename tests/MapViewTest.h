@@ -91,6 +91,7 @@ private slots:
     void opensNavigationLinkOnPhone();
     void searchesFavoritesWithTouch();
     void searchesPoiCategoriesWithTouch();
+    void searchesLocalizedPoiCategoriesWithTouch();
     void clearsCompactSearchQueryWithTouch();
     void storesCustomPoiFilters();
     void searchesLocalizedPoiFilters();

@@ -140,6 +140,7 @@ public:
     Q_INVOKABLE void clearRecentCategories();
     Q_INVOKABLE bool clearSearchHistory(SearchHistory *history);
     QString category() const;
+    Q_INVOKABLE QString categoryTitle(const QString &key) const;
     void setCategory(const QString &category);
     QString filterError() const { return m_filterError; }
     Q_INVOKABLE QVariantList filterableCategories() const;
@@ -198,6 +199,7 @@ signals:
 
 private:
     friend class MapViewTest;
+
     struct Origin {
         QPointF point;
         bool mapCenter = true;

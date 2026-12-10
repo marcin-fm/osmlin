@@ -203,8 +203,14 @@ struct PoiFilter {
     PoiCategories categories;
 };
 
+QString poiTypeId(const QString &category, const QString &type)
+{
+    return QStringLiteral("poi-type:") + category + QLatin1Char('/') + type;
+}
+
 struct PoiCatalog {
     QList<PoiFilter> filters;
+    QList<PoiFilter> searchableTypes;
     PoiCategories types;
     struct RegistryCategory {
         QString key;
@@ -317,6 +323,13 @@ const PoiCatalog &poiCatalog()
                 const bool hidden = xml.attributes().value(u"hidden") == u"true";
                 if (!hidden && !xml.attributes().hasAttribute(u"deprecated_of"))
                     result.types[category].append(name);
+                if (!hidden && !xml.attributes().hasAttribute(u"deprecated_of")
+                    && category != QStringLiteral("other")) {
+                    const auto id = poiTypeId(category, name);
+                    if (std::none_of(result.searchableTypes.cbegin(), result.searchableTypes.cend(),
+                                     [&](const auto &entry) { return entry.key == id; }))
+                        result.searchableTypes.append({id, poiTitle(name), {{category, {name}}}});
+                }
                 if (filter)
                     filters[*filter].categories[category].append(name);
                 // Android's destination-reached action opens the standard parking filter.
@@ -935,8 +948,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                           MapSearch::Result::Source source = MapSearch::Result::Source::Address,
                           int nameMatches = -1, bool buildingAddress = false,
                           QString poiCategoryKey = {}, QString poiSubtypeKey = {}, QString alternateName = {},
-                           qint64 poiRawId = -1, std::optional<quint64> poiObjectId = std::nullopt,
-                           QString navigationAddress = {}) {
+                          qint64 poiRawId = -1, std::optional<quint64> poiObjectId = std::nullopt,
+                          QString navigationAddress = {}) {
         if (title.isEmpty())
             return;
 
@@ -1139,8 +1152,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                                     bool buildingAddress, const QString &navigationAddress) {
             add(std::move(title), std::move(detail), position,
                 addressMode == MapSearch::Address ? street : nullptr, false, rank, {},
-                 MapSearch::Result::Source::Address, -1, buildingAddress, {}, {}, {}, -1, std::nullopt,
-                 navigationAddress);
+                MapSearch::Result::Source::Address, -1, buildingAddress, {}, {}, {}, -1, std::nullopt,
+                navigationAddress);
         });
     }
     if (addressScope && addressScope->addressType == OsmAnd::AddressType::Street
@@ -1525,14 +1538,41 @@ QVariantList MapSearch::recentCategories() const
     QVariantList result;
     const auto available = categories();
     for (const auto &key : m_recentCategories) {
+        bool found = false;
         for (const auto &value : available) {
             if (value.toMap().value(QStringLiteral("key")).toString() == key) {
                 result.append(value);
+                found = true;
                 break;
             }
         }
+        if (found)
+            continue;
+        const auto &types = poiCatalog().searchableTypes;
+        const auto type = std::find_if(types.cbegin(), types.cend(),
+                                       [&key](const auto &entry) { return entry.key == key; });
+        if (type != types.cend()) {
+            const auto &name = type->categories.cbegin().value().first();
+            result.append(QVariantMap{{QStringLiteral("key"), key},
+                                      {QStringLiteral("title"), poiTypePhrase(name)},
+                                      {QStringLiteral("overlayIcon"), poiOverlayIcon(name)}});
+        }
     }
     return result;
+}
+
+QString MapSearch::categoryTitle(const QString &key) const
+{
+    for (const auto &item : categories()) {
+        const auto entry = item.toMap();
+        if (entry.value(QStringLiteral("key")).toString() == key)
+            return entry.value(QStringLiteral("title")).toString();
+    }
+    for (const auto &entry : poiCatalog().searchableTypes) {
+        if (entry.key == key)
+            return poiTypePhrase(entry.categories.cbegin().value().first());
+    }
+    return {};
 }
 
 void MapSearch::selectCategory(const QString &category)
@@ -2004,7 +2044,23 @@ void MapSearch::setSettings(QSettings &settings)
     }
     m_recentCategories.clear();
     const auto savedRecent = settings.value(QStringLiteral("search/recentPoiFilters")).toStringList();
-    for (const auto &key : savedRecent) {
+    for (const auto &savedKey : savedRecent) {
+        auto key = savedKey;
+        if (!poiQuery(key) && !key.startsWith(QStringLiteral("plugin:"))) {
+            QString uniqueType;
+            bool ambiguous = false;
+            for (const auto &entry : poiCatalog().searchableTypes) {
+                if (entry.categories.cbegin().value().first() != key)
+                    continue;
+                if (!uniqueType.isEmpty()) {
+                    ambiguous = true;
+                    break;
+                }
+                uniqueType = entry.key;
+            }
+            if (!ambiguous && !uniqueType.isEmpty())
+                key = uniqueType;
+        }
         if (m_recentCategories.size() >= 10)
             break;
         if (m_recentCategories.contains(key))
@@ -2219,9 +2275,14 @@ std::optional<MapSearch::PoiQuery> MapSearch::poiQuery(const QString &category) 
     const auto &filters = poiCatalog().filters;
     const auto selected = std::find_if(filters.cbegin(), filters.cend(),
                                        [&category](const auto &entry) { return entry.key == category; });
-    if (selected == filters.cend())
-        return std::nullopt;
-    return PoiQuery{m_collection, selected->categories, {}, searchLanguage(), {}};
+    if (selected != filters.cend())
+        return PoiQuery{m_collection, selected->categories, {}, searchLanguage(), {}};
+    const auto &types = poiCatalog().searchableTypes;
+    const auto type = std::find_if(types.cbegin(), types.cend(),
+                                   [&category](const auto &entry) { return entry.key == category; });
+    if (type != types.cend())
+        return PoiQuery{m_collection, type->categories, {}, searchLanguage(), {}};
+    return std::nullopt;
 }
 
 QList<MapSearch::Result> MapSearch::favoriteResults() const
@@ -2290,6 +2351,20 @@ QList<MapSearch::Result> MapSearch::localResults() const
                 || matcher.matches(poiTypePhrase(entry.key, QLocale::c()))
                 || std::any_of(phrases.cbegin(), phrases.cend(), matchesPhrase))
                 appendSuggestion(entry.key, entry.title);
+        }
+        for (const auto &entry : poiCatalog().searchableTypes) {
+            const auto typeName = entry.categories.cbegin().value().first();
+            const auto &filters = poiCatalog().filters;
+            if (std::any_of(filters.cbegin(), filters.cend(), [&](const auto &filter) {
+                    return filter.key == typeName && filter.categories == entry.categories;
+                }))
+                continue;
+            const auto phrases = localizedPoiTypePhrases(typeName, locale).split(u';', Qt::SkipEmptyParts);
+            const auto matchesPhrase = [&](const QString &phrase) { return matcher.matches(phrase.trimmed()); };
+            if (matcher.matches(entry.title) || matcher.matches(typeName)
+                || matcher.matches(poiTypePhrase(typeName, QLocale::c()))
+                || std::any_of(phrases.cbegin(), phrases.cend(), matchesPhrase))
+                appendSuggestion(entry.key, poiTypePhrase(typeName, locale));
         }
     }
     results.append(favoriteResults());

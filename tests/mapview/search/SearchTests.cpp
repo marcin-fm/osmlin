@@ -1684,6 +1684,166 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QVERIFY(!copyHours->isVisible());
 }
 
+void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto poiMap = searchMap(QStringLiteral("poi_biergarten"), directory);
+    QVERIFY(poiMap.isLocalFile());
+    const auto previousLocale = QLocale();
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    QLocale::setDefault(QLocale(QLocale::German));
+    QCOMPARE(poiTypePhrase(QStringLiteral("parking")), QStringLiteral("Parkplatz"));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QList<QUrl> maps{testMap(), poiMap};
+    map->restoreMaps(maps, QPointF(13.73815, 51.04933), 16);
+    QTRY_COMPARE(map->openedMaps(), maps);
+    auto *search = map->search();
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+
+    const auto suggestionRole = search->roleNames().key("categorySuggestion");
+    const auto titleRole = search->roleNames().key("placeTitle");
+    const auto parkingSuggestion = [&] {
+        int result = -1;
+        for (int row = 0; row < search->rowCount(); ++row) {
+            const auto index = search->index(row);
+            if (search->data(index, suggestionRole).toBool()
+                && search->data(index, titleRole).toString() == u"Parking") {
+                if (result != -1)
+                    return -1;
+                result = row;
+            }
+        }
+        return result;
+    };
+    search->setQuery(QStringLiteral("Parkplatz"));
+    QTRY_VERIFY(parkingSuggestion() >= 0);
+    search->setQuery(QStringLiteral("Parkhaus"));
+    QTRY_VERIFY(parkingSuggestion() >= 0);
+    auto *results = sceneItem(window->contentItem(), QStringLiteral("searchResults"));
+    QVERIFY(results);
+    const int row = parkingSuggestion();
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, row), Q_ARG(int, 2)));
+    QQuickItem *suggestion = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, suggestion),
+                                          Q_ARG(int, row)) && suggestion && suggestion->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-search-localized-poi-category.png"));
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(suggestion);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    QTRY_COMPARE(search->category(), QStringLiteral("parking"));
+    QCOMPARE(search->query(), QString());
+    search->setCategory({});
+
+    QLocale::setDefault(QLocale(QLocale::French));
+    search->setQuery(QStringLiteral("stationnement"));
+    QTRY_VERIFY(parkingSuggestion() >= 0);
+    search->setQuery(QStringLiteral("parking"));
+    QTRY_VERIFY(parkingSuggestion() >= 0);
+
+    QLocale::setDefault(QLocale(QLocale::German));
+    const auto typeQuery = search->poiQuery(QStringLiteral("poi-type:shop/bakery"));
+    QVERIFY(typeQuery);
+    QCOMPARE(typeQuery->categories.value(QStringLiteral("shop")), QStringList{QStringLiteral("bakery")});
+    for (const auto &category : search->categories())
+        QVERIFY(category.toMap().value(QStringLiteral("key")).toString() != QStringLiteral("bakery"));
+    const auto bakerySuggestion = [&] {
+        for (int row = 0; row < search->rowCount(); ++row) {
+            const auto index = search->index(row);
+            if (search->data(index, suggestionRole).toBool()
+                && search->data(index, titleRole).toString() == QStringLiteral("Bäckerei"))
+                return row;
+        }
+        return -1;
+    };
+    search->setQuery(QStringLiteral("Backstube"));
+    QTRY_VERIFY(bakerySuggestion() >= 0);
+    const int bakeryRow = bakerySuggestion();
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, bakeryRow), Q_ARG(int, 2)));
+    suggestion = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, suggestion),
+                                          Q_ARG(int, bakeryRow)) && suggestion && suggestion->isVisible());
+    const auto bakeryPosition = sceneCenter(suggestion);
+    QTest::touchEvent(window, touch).press(0, bakeryPosition, window);
+    QTest::touchEvent(window, touch).release(0, bakeryPosition, window);
+    QTRY_COMPARE(search->category(), QStringLiteral("poi-type:shop/bakery"));
+    auto *clearCategory = sceneItem(window->contentItem(), QStringLiteral("clearPoiCategory"));
+    QVERIFY(clearCategory);
+    QTRY_VERIFY(clearCategory->property("text").toString().contains(QStringLiteral("Bäckerei")));
+    const auto recent = search->recentCategories();
+    QVERIFY(std::any_of(recent.cbegin(), recent.cend(),
+                         [](const auto &entry) { return entry.toMap().value(QStringLiteral("key")) == QStringLiteral("poi-type:shop/bakery"); }));
+    saveScreenshot(window, QStringLiteral("phone-search-localized-bakery.png"));
+    search->setCategory(QStringLiteral("poi-type:sustenance/biergarten"));
+    search->setQuery({});
+    QTRY_VERIFY_WITH_TIMEOUT(!search->busy(), 10000);
+    const auto hasBeerGarden = [&] {
+        for (int row = 0; row < search->rowCount(); ++row) {
+            if (search->data(search->index(row), titleRole).toString().contains(QStringLiteral("Biergarten")))
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(hasBeerGarden(), 10000);
+    search->setCategory({});
+    search->setQuery(QStringLiteral("supermarket"));
+    const auto countSuggestions = [&](const QString &title) {
+        int count = 0;
+        for (int row = 0; row < search->rowCount(); ++row) {
+            const auto index = search->index(row);
+            if (search->data(index, suggestionRole).toBool()
+                && search->data(index, titleRole).toString() == title)
+                ++count;
+        }
+        return count;
+    };
+    QTRY_COMPARE(countSuggestions(poiTypePhrase(QStringLiteral("supermarket"))), 1);
+    search->setQuery(QStringLiteral("mall"));
+    QTRY_COMPARE(countSuggestions(poiTypePhrase(QStringLiteral("mall"))), 1);
+    QSettings settings(directory.filePath(QStringLiteral("search.ini")), QSettings::IniFormat);
+    search->setSettings(settings);
+    const auto custom = search->saveCustomFilter({}, QStringLiteral("Defined other postcode"), {},
+        {{QStringLiteral("shop"), QVariant::fromValue(nullptr)}});
+    QCOMPARE(custom, QStringLiteral("user_defined_other_postcode"));
+    const auto customQuery = search->poiQuery(custom);
+    QVERIFY(customQuery);
+    QVERIFY(customQuery->categories.contains(QStringLiteral("shop")));
+    const QString registryId = QStringLiteral("poi-type:user_defined_other/user_defined_other_postcode");
+    const auto registryQuery = search->poiQuery(registryId);
+    QVERIFY(registryQuery);
+    QCOMPARE(registryQuery->categories.value(QStringLiteral("user_defined_other")),
+             QStringList{QStringLiteral("user_defined_other_postcode")});
+    search->setQuery(QStringLiteral("user_defined_other_postcode"));
+    QTRY_COMPARE(countSuggestions(poiTypePhrase(QStringLiteral("user_defined_other_postcode"))), 1);
+    search->selectCategory(registryId);
+    QCOMPARE(search->category(), registryId);
+    MapSearch reloaded;
+    reloaded.setSettings(settings);
+    const auto saved = reloaded.recentCategories();
+    QVERIFY(std::any_of(saved.cbegin(), saved.cend(), [&](const auto &entry) {
+        return entry.toMap().value(QStringLiteral("key")).toString() == registryId;
+    }));
+    settings.setValue(QStringLiteral("search/recentPoiFilters"), QStringList{QStringLiteral("bakery"), custom});
+    MapSearch legacy;
+    legacy.setSettings(settings);
+    const auto legacyRecent = legacy.recentCategories();
+    QCOMPARE(legacyRecent.size(), 2);
+    QCOMPARE(legacyRecent.at(0).toMap().value(QStringLiteral("key")).toString(), QStringLiteral("poi-type:shop/bakery"));
+    QCOMPARE(legacyRecent.at(1).toMap().value(QStringLiteral("key")).toString(), custom);
+}
+
 void MapViewTest::clearsCompactSearchQueryWithTouch()
 {
     const QTemporaryDir directory;
