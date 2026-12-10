@@ -661,6 +661,29 @@ void MapViewTest::savesFilteredTrackCopy()
     QCOMPARE(copy->points.constFirst()->name, QStringLiteral("Trailhead"));
     QVERIFY(original.open(QIODevice::ReadOnly));
     QCOMPARE(original.readAll(), originalBytes);
+    original.close();
+
+    // A dialog retaining the old path must not create a copy after a rename.
+    QCOMPARE(tracks.renameTrack(tracks.rowForFile(originalName), QStringLiteral("renamed")),
+             QStringLiteral("renamed"));
+    const auto renamed = QStringLiteral("renamed.gpx");
+    const auto retryName = QStringLiteral("Retry after rename");
+    QVERIFY(!tracks.saveFilteredTrack(originalName, retryName, options));
+    QVERIFY(!QFileInfo::exists(path + QLatin1Char('/') + retryName + QStringLiteral(".gpx")));
+    QVERIFY(tracks.saveFilteredTrack(renamed, retryName, options));
+    const auto retryPath = path + QLatin1Char('/') + retryName + QStringLiteral(".gpx");
+    QFile retry(retryPath);
+    QVERIFY(retry.open(QIODevice::ReadOnly));
+    const auto retryBytes = retry.readAll();
+    QVERIFY(!retryBytes.isEmpty());
+    retry.close();
+
+    QVERIFY(tracks.removeTrackFile(renamed));
+    const auto deletedRetry = QStringLiteral("Retry after delete");
+    QVERIFY(!tracks.saveFilteredTrack(renamed, deletedRetry, options));
+    QVERIFY(!QFileInfo::exists(path + QLatin1Char('/') + deletedRetry + QStringLiteral(".gpx")));
+    QVERIFY(retry.open(QIODevice::ReadOnly));
+    QCOMPARE(retry.readAll(), retryBytes);
 }
 
 void MapViewTest::filtersTrackWithTouch()
