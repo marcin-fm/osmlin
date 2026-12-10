@@ -2585,7 +2585,7 @@ void MapViewTest::retriesOnlyReviewedCloudUpload()
     const QByteArray empty = R"({"allFiles":[]})";
     server.results = {
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
-        {"200 OK", empty}, {"200 OK", empty}, {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", empty}, {"200 OK", empty}, {"200 OK", empty}, {"200 OK", empty},
         {"200 OK", R"({"status":"ok","updatetime":1234})"},
         {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Local.gpx","filesize":100,"updatetimems":1234}]})"}
     };
@@ -2629,10 +2629,22 @@ void MapViewTest::retriesOnlyReviewedCloudUpload()
     QCOMPARE(server.requests.size(), 5);
     QVERIFY(settings.value(localGroup).toBool());
 
+    // Change the newly reviewed snapshot while the retry inventory is in flight.
+    server.results[5].beforeSend = [&favorites] {
+        QVERIFY(favorites.add("In flight", "Local", {24.14, 56.97}));
+    };
     cloud.retryPendingUpload();
     QTRY_VERIFY(!cloud.busy());
-    QCOMPARE(server.requests.size(), 8);
-    QVERIFY(uploadedData(server.requests.at(6), "favorites-Local.gpx").contains("Changed"));
+    QVERIFY2(cloud.error().contains("favorites-Local.gpx"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 6);
+    QVERIFY(settings.value(localGroup).toBool());
+
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 9);
+    const auto uploaded = uploadedData(server.requests.at(7), "favorites-Local.gpx");
+    QVERIFY(uploaded.contains("Changed"));
+    QVERIFY(uploaded.contains("In flight"));
     QVERIFY(!settings.contains(localGroup));
     QVERIFY(settings.value(trips).toBool());
     QVERIFY2(cloud.error().contains("favorites-Trips.gpx"), qPrintable(cloud.error()));
