@@ -27,6 +27,7 @@ private:
     MapView &m_map;
     QSettings &m_settings;
     QTimer m_saveTimer;
+    QStringList m_unavailableMaps;
     QString m_orientationProfile;
     bool m_restoringTerrainZoom = false;
     bool m_restoringTerrainPalette = false;

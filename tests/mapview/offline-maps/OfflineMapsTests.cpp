@@ -1822,6 +1822,77 @@ void MapViewTest::includesManagedMapsOnRestore()
     QVERIFY(QLineF(map->center(), center).length() < 0.00001);
 }
 
+void MapViewTest::preservesUnavailableMapsOnRestore()
+{
+    const auto reopenRoot = qEnvironmentVariable("OSMLIN_MAP_REOPEN_FIXTURE");
+    if (!reopenRoot.isEmpty()) {
+        QSettings reopened(reopenRoot + "/settings.ini", QSettings::IniFormat);
+        QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *map = engine.rootObjects().constFirst()->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, reopened);
+        session.restore({QUrl::fromLocalFile(reopenRoot + "/Managed.obf")});
+        const auto missing = reopenRoot + "/External.obf";
+        const auto restored = QUrl::fromLocalFile(missing);
+        QTRY_VERIFY(map->openedMaps().contains(restored));
+        map->deactivateInstalledMap(restored);
+        QTRY_VERIFY(!map->openedMaps().contains(restored));
+        const auto relative = QDir::current().relativeFilePath(missing);
+        const auto dotted = reopenRoot + "/./External.obf";
+        QTRY_VERIFY(!reopened.value(QStringLiteral("map/files")).toStringList().contains(relative));
+        QVERIFY(!reopened.value(QStringLiteral("map/files")).toStringList().contains(dotted));
+        return;
+    }
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto managed = QUrl::fromLocalFile(directory.filePath(QStringLiteral("Managed.obf")));
+    QVERIFY(QFile::copy(testMap().toLocalFile(), managed.toLocalFile()));
+    const auto missing = directory.filePath(QStringLiteral("External.obf"));
+    const auto relative = QDir::current().relativeFilePath(missing);
+    const auto dotted = directory.path() + "/./External.obf";
+    settings.setValue(QStringLiteral("map/files"), QStringList{testMap().toLocalFile(), relative, dotted});
+    const QPointF center(24.1, 56.95);
+    settings.setValue(QStringLiteral("map/center"), center);
+    settings.setValue(QStringLiteral("map/zoom"), 12);
+
+    {
+        QQmlApplicationEngine engine(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+        QCOMPARE(engine.rootObjects().size(), 1);
+        auto *map = engine.rootObjects().constFirst()->findChild<MapView *>();
+        QVERIFY(map);
+        MapSession session(*map, settings);
+        session.restore({managed});
+        const QList<QUrl> expected{testMap(), managed};
+        QTRY_COMPARE(map->openedMaps(), expected);
+        QTest::qWait(700);
+        QVERIFY(settings.value(QStringLiteral("map/files")).toStringList().contains(relative));
+        QVERIFY(settings.value(QStringLiteral("map/files")).toStringList().contains(dotted));
+        QVERIFY(QFile::copy(testMap().toLocalFile(), missing));
+        const auto restored = QUrl::fromLocalFile(missing);
+        map->openMaps({testMap(), managed, restored});
+        QTRY_VERIFY(map->openedMaps().contains(restored));
+        map->deactivateInstalledMap(restored);
+        QTRY_VERIFY(!map->openedMaps().contains(restored));
+        QTRY_VERIFY(!settings.value(QStringLiteral("map/files")).toStringList().contains(relative));
+        QVERIFY(!settings.value(QStringLiteral("map/files")).toStringList().contains(dotted));
+        // Recreate the saved unavailable entries to exercise a separate restart below.
+        settings.setValue(QStringLiteral("map/files"), QStringList{testMap().toLocalFile(), relative, dotted});
+    }
+    settings.sync();
+    QProcess child;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("OSMLIN_MAP_REOPEN_FIXTURE"), directory.path());
+    child.setProcessEnvironment(environment);
+    child.start(QCoreApplication::applicationFilePath(), {QStringLiteral("preservesUnavailableMapsOnRestore")});
+    QVERIFY(child.waitForStarted());
+    QVERIFY2(child.waitForFinished(60000), qPrintable(child.errorString()));
+    QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+    QVERIFY2(child.exitCode() == 0, child.readAllStandardOutput().constData());
+}
+
+
 void MapViewTest::protectsLinkedDownloadedTrackWithTouch()
 {
     using namespace MapDownloadFixtures;

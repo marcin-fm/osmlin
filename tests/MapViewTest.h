@@ -32,6 +32,7 @@ private slots:
     void tiltsMapWithTouchAndRestoresProfile();
     void restoresMapAndCamera();
     void includesManagedMapsOnRestore();
+    void preservesUnavailableMapsOnRestore();
     void opensDownloadDetailsOnPhone();
     void navigatesDownloadRegionsOnPhone();
     void firstRunManualAndOfflineFailure();

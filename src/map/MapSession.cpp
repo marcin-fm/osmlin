@@ -17,7 +17,15 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(350);
     connect(&m_map, &MapView::viewportChanged, &m_saveTimer, qOverload<>(&QTimer::start));
-    connect(&m_map, &MapView::openedMapsChanged, &m_saveTimer, qOverload<>(&QTimer::start));
+    connect(&m_map, &MapView::openedMapsChanged, this, [this] {
+        for (const auto &url : m_map.openedMaps()) {
+            const auto openedPath = QFileInfo(url.toLocalFile()).absoluteFilePath();
+            m_unavailableMaps.removeIf([&openedPath](const QString &path) {
+                return QFileInfo(path).absoluteFilePath() == openedPath;
+            });
+        }
+        m_saveTimer.start();
+    });
     connect(&m_saveTimer, &QTimer::timeout, this, &MapSession::save);
     const auto appearanceKey = [profiles] {
         return QStringLiteral("map/appearance/") + (profiles ? profiles->active() : QStringLiteral("default")) + u'/';
@@ -438,10 +446,13 @@ void MapSession::restore(const QList<QUrl> &installed)
         return !MapCatalog::livePatchRegion(QFileInfo(path).fileName()).isEmpty();
     });
     QList<QUrl> maps;
+    m_unavailableMaps.clear();
     for (const auto &path : paths) {
         const QFileInfo file(path);
         if (file.isFile() && file.isReadable())
             maps.append(QUrl::fromLocalFile(path));
+        else if (!m_unavailableMaps.contains(path))
+            m_unavailableMaps.append(path);
     }
 
     const bool savedCoverageAvailable = maps.size() == paths.size();
@@ -473,6 +484,9 @@ void MapSession::save()
         if (MapCatalog::livePatchRegion(QFileInfo(path).fileName()).isEmpty())
             paths.append(path);
     }
+    for (const auto &path : m_unavailableMaps)
+        if (!paths.contains(path))
+            paths.append(path);
     m_settings.setValue(QStringLiteral("map/files"), paths);
     if (m_map.zoom() <= 0)
         return;
