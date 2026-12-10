@@ -718,6 +718,150 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(segmented.toGpx());
 }
 
+void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(map && measurement);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    for (int i = 0; i < 32; ++i)
+        QVERIFY(measurement->append({24.159 + i * .001, 56.926}));
+    measurement->setSelectedIndex(0);
+    const auto original = measurement->points();
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [window, touch, &item](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible() && control->isEnabled(), name);
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("measurementEditPoints") && item("measurementEditPoints")->isVisible());
+    waitForLayers(window);
+    tap("measurementEditPoints");
+    QTRY_VERIFY(item("measurementReorderPoints") && item("measurementReorderPoints")->isVisible());
+    tap("measurementReorderPoints");
+    QTRY_VERIFY(item("measurementReorderDrag") && item("measurementReorderDrag")->isVisible());
+    auto *drag = item("measurementReorderDrag");
+    auto *list = item("measurementReorderList");
+    QVERIFY(list);
+    QTRY_VERIFY(list->property("atYBeginning").toBool());
+    const auto top = drag->mapToScene({drag->width() / 2, 8}).toPoint();
+    const auto bottom = drag->mapToScene({drag->width() / 2, drag->height() - 8}).toPoint();
+    saveScreenshot(window, QStringLiteral("phone-measurement-drag-top.png"));
+
+    // A canceled drop must not leave the next press using the old outside position.
+    const auto outside = drag->mapToScene({drag->width() - list->width() - 5, drag->height() / 2}).toPoint();
+    QTest::touchEvent(window, touch).press(0, top, window);
+    QTRY_COMPARE(drag->property("sourceIndex").toInt(), 0);
+    QTest::touchEvent(window, touch).move(0, outside, window);
+    QTest::touchEvent(window, touch).release(0, outside, window);
+    QTRY_VERIFY(!drag->property("pressed").toBool());
+    QTRY_COMPARE(drag->property("sourceIndex").toInt(), -1);
+    QCOMPARE(measurement->points(), original);
+
+    QTest::touchEvent(window, touch).press(0, top, window);
+    QTRY_COMPARE(drag->property("sourceIndex").toInt(), 0);
+    QTest::touchEvent(window, touch).move(0, bottom, window);
+    QTRY_VERIFY_WITH_TIMEOUT(list->property("atYEnd").toBool(), 15000);
+    QCOMPARE(measurement->points(), original);
+    saveScreenshot(window, QStringLiteral("phone-measurement-drag-bottom.png"));
+    QTest::touchEvent(window, touch).release(0, bottom, window);
+    auto reordered = original;
+    reordered.move(0, reordered.size() - 1);
+    QTRY_COMPARE(measurement->points(), reordered);
+
+    // The drop stays visible after the points snapshot is replaced.
+    QTRY_VERIFY(list->property("atYEnd").toBool());
+    QTest::touchEvent(window, touch).press(0, bottom, window);
+    QTest::touchEvent(window, touch).move(0, top, window);
+    QTRY_VERIFY_WITH_TIMEOUT(list->property("atYBeginning").toBool(), 15000);
+    QCOMPARE(measurement->points(), reordered);
+    QTest::touchEvent(window, touch).release(0, top, window);
+    QTRY_COMPARE(measurement->points(), original);
+
+    tap("measurementCloseReorder");
+    QTRY_VERIFY(!drag->isVisible());
+    tap("undoMeasureRoute");
+    QTRY_COMPARE(measurement->points(), reordered);
+    tap("redoMeasureRoute");
+    QTRY_COMPARE(measurement->points(), original);
+}
+
+void MapViewTest::persistsReorderedMeasurementGaps()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    MeasureRoute route;
+    for (int i = 0; i < 5; ++i)
+        QVERIFY(route.append({24 + i * .01, 57}));
+    const auto original = route.points();
+    QVERIFY(route.editPoint(4, MeasureRoute::NewSegment));
+    QVERIFY(route.startingSegment());
+    QVERIFY(route.reorderPoint(4, 1));
+    QCOMPARE(route.paths().size(), 2);
+    QCOMPARE(route.paths().first().toList(), (QVariantList{original.at(0), original.at(4)}));
+    QVERIFY(route.undo());
+    QVERIFY(route.startingSegment());
+    QVERIFY(route.redo());
+    const auto savedPaths = route.paths();
+    const auto exported = route.toGpx();
+    QVERIFY(exported);
+    {
+        Tracks tracks(directory.path());
+        QVERIFY2(tracks.saveRoute(*exported, QStringLiteral("Reordered"), true), qPrintable(tracks.error()));
+    }
+    {
+        Tracks tracks(directory.path());
+        const auto document = tracks.document(0);
+        QVERIFY(document);
+        MeasureRoute reopened;
+        QVERIFY(reopened.load(*document));
+        QCOMPARE(reopened.paths(), savedPaths);
+        QVERIFY(reopened.append({25, 57}));
+        QCOMPARE(reopened.paths().size(), 2);
+    }
+    QVERIFY(route.reorderPoint(1, 4));
+    QCOMPARE(route.paths().size(), 1);
+    QVERIFY(route.append({25, 57}));
+    QCOMPARE(route.paths().size(), 2);
+    QVERIFY(route.undo());
+    const auto terminal = route.toGpx();
+    QVERIFY(terminal);
+    const QTemporaryDir terminalDirectory;
+    QVERIFY(terminalDirectory.isValid());
+    {
+        Tracks tracks(terminalDirectory.path());
+        QVERIFY2(tracks.saveRoute(*terminal, QStringLiteral("Terminal"), true), qPrintable(tracks.error()));
+    }
+    {
+        const auto files = QDir(terminalDirectory.path()).entryList({QStringLiteral("*.gpx")}, QDir::Files);
+        QCOMPARE(files.size(), 1);
+        QFile file(QDir(terminalDirectory.path()).filePath(files.first()));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QVERIFY(!file.readAll().contains(">gap<"));
+        Tracks tracks(terminalDirectory.path());
+        const auto document = tracks.document(0);
+        QVERIFY(document);
+        MeasureRoute reopened;
+        QVERIFY(reopened.load(*document));
+        QVERIFY(reopened.append({25, 57}));
+        QCOMPARE(reopened.paths().size(), 1);
+    }
+}
+
 void MapViewTest::splitsMeasurementWithTouch()
 {
     QQmlApplicationEngine engine;

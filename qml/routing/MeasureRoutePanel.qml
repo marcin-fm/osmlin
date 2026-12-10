@@ -455,6 +455,16 @@ QQC.Pane {
                     onClicked: panel.editor.reorderPoint(panel.editor.selectedIndex, panel.editor.selectedIndex + 1)
                 }
             }
+            QQC.ItemDelegate {
+                objectName: "measurementReorderPoints"
+                Layout.fillWidth: true
+                enabled: panel.editor.points.length > 1
+                text: qsTr("Reorder points")
+                onClicked: {
+                    optionsDialog.close()
+                    reorderDialog.open()
+                }
+            }
             Repeater {
                 model: [
                     { mode: "move", label: qsTr("Move") },
@@ -511,6 +521,127 @@ QQC.Pane {
                     panel.inputMode = "append"
                     panel.editor.clear()
                     optionsDialog.close()
+                }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: reorderDialog
+        objectName: "measurementReorderDialog"
+        anchors.centerIn: QQC.Overlay.overlay
+        width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
+        height: Math.min(QQC.Overlay.overlay.height - 16, Kirigami.Units.gridUnit * 24)
+        title: qsTr("Reorder points")
+        modal: true
+        onClosed: reorderDrag.reset()
+
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "measurementCloseReorder"
+                text: qsTr("Close")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+                onClicked: reorderDialog.close()
+            }
+        }
+
+        contentItem: Item {
+            ListView {
+                id: reorderList
+                objectName: "measurementReorderList"
+                anchors.fill: parent
+                clip: true
+                model: panel.editor.points
+                onModelChanged: reorderDrag.reset()
+                QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+                delegate: QQC.ItemDelegate {
+                    required property int index
+                    required property point modelData
+                    width: reorderList.width
+                    rightPadding: reorderDrag.width
+                    highlighted: reorderDrag.dropIndex >= 0
+                        ? reorderDrag.dropIndex === index
+                        : panel.editor.selectedIndex === index
+                    text: qsTr("%1. %2, %3").arg(index + 1)
+                        .arg(modelData.y.toFixed(5)).arg(modelData.x.toFixed(5))
+                    onClicked: panel.editor.selectedIndex = index
+
+                    QQC.Label {
+                        anchors.right: parent.right
+                        width: reorderDrag.width
+                        height: parent.height
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        text: "☰"
+                        Accessible.name: qsTr("Drag point %1").arg(index + 1)
+                    }
+                }
+            }
+
+            // Keep the grab on the viewport when the source row scrolls away.
+            MouseArea {
+                id: reorderDrag
+                objectName: "measurementReorderDrag"
+                anchors.right: parent.right
+                width: Kirigami.Units.gridUnit * 3
+                height: parent.height
+                preventStealing: true
+                property int sourceIndex: -1
+                property int dropIndex: -1
+                readonly property real edge: Math.min(Kirigami.Units.gridUnit * 2, height / 3)
+                readonly property bool insideList: containsPoint(mouseX, mouseY)
+
+                function containsPoint(x, y) {
+                    return y >= 0 && y < height && x >= width - reorderList.width && x < width
+                }
+
+                function indexAtPointer(x, y) {
+                    if (!containsPoint(x, y))
+                        return -1
+                    const point = mapToItem(reorderList.contentItem, x, y)
+                    return reorderList.indexAt(point.x, point.y)
+                }
+
+                function reset() {
+                    sourceIndex = -1
+                    dropIndex = -1
+                }
+
+                onPressed: function(mouse) {
+                    reorderList.cancelFlick()
+                    sourceIndex = indexAtPointer(mouse.x, mouse.y)
+                    dropIndex = sourceIndex
+                    mouse.accepted = sourceIndex >= 0
+                }
+                onPositionChanged: function(mouse) {
+                    if (sourceIndex >= 0) dropIndex = indexAtPointer(mouse.x, mouse.y)
+                }
+                onReleased: function(mouse) {
+                    const from = sourceIndex
+                    const to = indexAtPointer(mouse.x, mouse.y)
+                    reset()
+                    if (from >= 0 && to >= 0 && from !== to && panel.editor.reorderPoint(from, to)) {
+                        // The points snapshot was replaced. Keep the dropped row visible.
+                        reorderList.forceLayout()
+                        reorderList.positionViewAtIndex(to, ListView.Contain)
+                    }
+                }
+                onCanceled: reset()
+
+                Timer {
+                    interval: 16
+                    repeat: true
+                    running: reorderDrag.sourceIndex >= 0 && reorderDrag.insideList
+                        && (reorderDrag.mouseY < reorderDrag.edge || reorderDrag.mouseY >= reorderDrag.height - reorderDrag.edge)
+                    onTriggered: {
+                        const minimum = reorderList.originY
+                        const maximum = minimum + Math.max(0, reorderList.contentHeight - reorderList.height)
+                        const step = Kirigami.Units.gridUnit / 3
+                        const offset = reorderDrag.mouseY < reorderDrag.edge ? -step : step
+                        reorderList.contentY = Math.max(minimum, Math.min(maximum, reorderList.contentY + offset))
+                        reorderDrag.dropIndex = reorderDrag.indexAtPointer(reorderDrag.mouseX, reorderDrag.mouseY)
+                    }
                 }
             }
         }

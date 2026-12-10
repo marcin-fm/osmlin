@@ -1104,12 +1104,14 @@ bool MeasureRoute::reorderPoint(int from, int to)
     QList<bool> gapAfter;
     gapAfter.reserve(next.points.size());
     for (int i = 0; i < next.points.size(); ++i)
-        gapAfter.append(i + 1 < next.points.size() ? next.points.at(i + 1).startsSegment : next.trailingGap);
+        gapAfter.append(i + 1 < next.points.size() ? next.points.at(i + 1).startsSegment
+                                                   : next.trailingGap || next.startingSegment);
     next.points.move(from, to);
     gapAfter.move(from, to);
     for (int i = 0; i < next.points.size(); ++i)
         next.points[i].startsSegment = i == 0 || gapAfter.at(i - 1);
     next.trailingGap = gapAfter.last();
+    next.startingSegment = false;
     next.selected = to;
     commit(std::move(next));
     return true;

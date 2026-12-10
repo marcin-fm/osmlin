@@ -487,6 +487,8 @@ private slots:
     void importsRouteOnlyProfiles();
     void discardsCancelledApproximation();
     void editsMeasurementSegments();
+    void persistsReorderedMeasurementGaps();
+    void scrollsWhileReorderingMeasurementWithTouch();
     void splitsMeasurementWithTouch();
     void recalculatesMixedMeasurementSegments();
     void snapsMeasuredRouteWithTouch();
