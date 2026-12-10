@@ -549,6 +549,22 @@ auto *map = window->findChild<MapView *>();
     profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
     profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
 
+    // A removed custom style must not prevent choosing the remaining valid styles.
+    const QStringList mixedStyles{"removed-custom-style", "default", "topo"};
+    profiles.setMapQuickActionChoices("mapstyle.change", mixedStyles);
+    runStyleAction();
+    QTRY_VERIFY(chooser->property("opened").toBool());
+    QVERIFY(!item("mapQuickActionChoose-removed-custom-style"));
+    QTRY_VERIFY(item("mapQuickActionChoose-default") && item("mapQuickActionChoose-default")->isVisible());
+    QTRY_VERIFY(item("mapQuickActionChoose-topo") && item("mapQuickActionChoose-topo")->isVisible());
+    QTRY_VERIFY(popupItem->contains(popupItem->mapFromScene(sceneCenter(item("mapQuickActionChoose-default")))));
+    saveScreenshot(window, QStringLiteral("phone-quick-style-mixed.png"));
+    tap(item("mapQuickActionChoose-default"));
+    QTRY_VERIFY(!chooser->property("visible").toBool());
+    QTRY_VERIFY2_WITH_TIMEOUT(map->mapStyle() == QStringLiteral("default"), qPrintable(map->mapStyleError()), 5000);
+    QCOMPARE(profiles.mapQuickActionChoices("mapstyle.change"), mixedStyles);
+    profiles.setMapQuickActionChoices("mapstyle.change", {"default", "topo"});
+
     // A configured local file can disappear after configuration. Keep the
     // current layer intact instead of replacing it with an invalid source.
     profiles.setMapQuickActionChoices("mapoverlay.change", {"local:file:///does-not-exist/tiles.sqlitedb"});
