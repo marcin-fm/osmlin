@@ -28,6 +28,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QWheelEvent>
 #include <QtTest>
 
 #include <cmath>
@@ -1321,6 +1322,14 @@ void MapViewTest::changesUnitsOnDesktop()
     QTRY_VERIFY(item("profileDistanceUnit") && item("profileDistanceUnit")->isVisible());
     QVERIFY(!item("profileDistanceUnitMobile")->isVisible());
     waitForLayers(window);
+    auto *scroll = qobject_cast<QQuickItem *>(item("profilesPage")->property("flickable").value<QObject *>());
+    QVERIFY(scroll);
+    auto *remember = item("rememberApplicationProfile");
+    auto *startup = item("startupApplicationProfile");
+    QVERIFY(remember && startup);
+    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(remember))));
+    QCOMPARE(startup->isEnabled(), !profiles.rememberLast());
+    saveScreenshot(window, QStringLiteral("desktop-profile-settings-initial.png"));
     auto *combo = item("profileDistanceUnit");
     revealControl(combo);
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-scrolled.png"));
@@ -1368,6 +1377,20 @@ void MapViewTest::changesUnitsOnDesktop()
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(choice));
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     QTRY_VERIFY(!popup->property("visible").toBool());
+
+    const QPointF wheelPos = scroll->mapToScene(QPointF(scroll->width() * 0.7, scroll->height() * 0.7));
+    for (int step = 0; step < 30 && !scroll->property("atYEnd").toBool(); ++step) {
+        QWheelEvent wheel(wheelPos, window->mapToGlobal(wheelPos.toPoint()), QPoint(), QPoint(0, -120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &wheel);
+        QTest::qWait(100);
+        saveScreenshot(window, QStringLiteral("desktop-profile-scroll-%1.png").arg(step, 2, 10, QLatin1Char('0')));
+    }
+    QTRY_VERIFY(scroll->property("atYEnd").toBool());
+    auto *horse = item("enableProfile-horse");
+    QVERIFY(horse && horse->isVisible());
+    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(horse))));
+    saveScreenshot(window, QStringLiteral("desktop-profile-settings-bottom.png"));
 }
 
 void MapViewTest::adjustsScreenControlWithTouch()
