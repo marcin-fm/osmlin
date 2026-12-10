@@ -2230,7 +2230,8 @@ RouteProvider::Route RouteProvider::followTrack(const TrackSelection &selection,
         return joined;
     }
     if (extracted.routeMode) {
-        auto first = startIndex(routePoints, true);
+        // Android's findClosestIntermediate honors passWholeRoute on recalculation too.
+        auto first = approach.fromBeginning ? qsizetype(0) : startIndex(routePoints, true);
         if (first == routePoints.size() - 1) {
             if (start && *start != routePoints.constLast())
                 return selection.connectRoutePointsStraight

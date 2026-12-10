@@ -171,6 +171,22 @@ void MapViewTest::routesOffline()
         loopSelection, {}, QStringLiteral("car"), {}, {}, {0.004, 0}, {{0.00105, 0}, {0.003, 0}});
     QVERIFY2(loop.error.isEmpty(), qPrintable(loop.error));
     QCOMPARE(loop.stopIndices, (QList<qsizetype>{1, 3}));
+    RouteProvider::TrackApproach routeResume;
+    routeResume.position = {{0, 0.003}, QDateTime::currentDateTimeUtc()};
+    routeResume.previousDistanceToFinish = 100;
+    routeResume.fromBeginning = true;
+    const auto fullRoutePoints = RouteProvider::followTrack(loopSelection, {}, QStringLiteral("car"), routeResume);
+    QVERIFY2(fullRoutePoints.error.isEmpty(), qPrintable(fullRoutePoints.error));
+    QCOMPARE(fullRoutePoints.points, (QList<QPointF>{{0.003, 0}, {0, 0}, {0.001, 0}, {0.002, 0},
+                                                    {0.003, 0}, {0.00105, 0}, {0.004, 0}}));
+    QVERIFY(fullRoutePoints.stopIndices.isEmpty());
+
+    routeResume.fromBeginning = false;
+    const auto remainingRoutePoints = RouteProvider::followTrack(loopSelection, {}, QStringLiteral("car"), routeResume);
+    QVERIFY2(remainingRoutePoints.error.isEmpty(), qPrintable(remainingRoutePoints.error));
+    QVERIFY(!remainingRoutePoints.points.contains(QPointF(0, 0)));
+    QCOMPARE(remainingRoutePoints.points.last(), QPointF(0.004, 0));
+    QVERIFY(remainingRoutePoints.stopIndices.isEmpty());
     auto shortDocument = std::make_shared<OsmAnd::GpxDocument>();
     auto shortRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
     shortRoute->points = {gpxRoute->points.at(0), gpxRoute->points.at(1)};
