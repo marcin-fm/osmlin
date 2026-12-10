@@ -13,6 +13,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Reorder built-in and custom profiles, retain their order after restart, and use it in the profile switcher.
   - [x] Link to the existing local backup and restore and OsmAnd Cloud workflows from Settings.
   - [x] Group existing global preferences, including display language, data storage and default startup profile, under OsmAnd settings.
+  - [ ] Offer a map battery-saving mode that reduces the frame rate and disables map-symbol fading, using the Linux renderer.
+  - [ ] Let users configure and enable an app-wide network proxy from global settings, with validation for the host and port.
   - [ ] Add a [History settings page](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/HistorySettingsFragment.java) with separate recording controls for search, navigation and map markers, and a confirmed action to clear all three histories.
   - [ ] Suggest downloading a regional map when browsing an area without active offline coverage, or activating it when already downloaded but inactive; let users turn these suggestions off in global settings.
   - [ ] Fill gaps in [per-profile General settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/GeneralProfileSettingsFragment.java).
@@ -441,6 +443,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve unrecognized global settings and unchanged track metadata for re-export.
     - [x] Export and restore supported non-directional avoided roads as a standalone selected category, with unsupported profiles reported.
     - [x] Export and restore navigation history independently of search history.
+      - [x] Record a selected typed address as an address in navigation history and preserve its name and coordinates through local backup and restore.
     - [ ] Export and restore Android quick actions, custom POI filters, map sources, OSM note and edit drafts, and itinerary groups.
     - [ ] Export and restore active and historical map markers as separate Android categories.
     - [ ] Export and restore Android multimedia notes and attached media.
