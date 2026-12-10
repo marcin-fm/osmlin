@@ -604,7 +604,10 @@ QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
     const auto item = std::find_if(m_entries.cbegin(), m_entries.cend(), [&archiveName](const auto &entry) {
         return !archiveName.isEmpty() && entry.catalogId() == archiveName;
     });
-    if (item == m_entries.cend())
+    if (item == m_entries.cend()
+        || std::any_of(std::next(item), m_entries.cend(), [&archiveName](const auto &entry) {
+            return entry.catalogId() == archiveName;
+        }))
         return {};
     const auto path = localPath(*item);
     return {{QStringLiteral("title"), item->title},
@@ -1961,6 +1964,15 @@ void MapDownloads::download(const QString &archiveName)
     if (entry == m_entries.cend() || entry->deprecated) {
         if (m_duplicateApprovedId == archiveName)
             m_duplicateApprovedId.clear();
+        return;
+    }
+    if (std::any_of(std::next(entry), m_entries.cend(), [&archiveName](const auto &candidate) {
+            return candidate.catalogId() == archiveName;
+        })) {
+        if (m_duplicateApprovedId == archiveName)
+            m_duplicateApprovedId.clear();
+        m_error = tr("This download matches multiple catalog items. Refresh the catalog and select it again.");
+        emit stateChanged();
         return;
     }
     if (m_duplicateApprovedId != archiveName && hasDuplicateMap(*entry)) {

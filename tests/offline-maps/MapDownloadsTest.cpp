@@ -91,6 +91,7 @@ private slots:
     void groupsInstalledResources();
     void sortsLocalResourcesBySize();
     void preservesInstalledPluginSource();
+    void rejectsAmbiguousManualDownload();
     void selectsLiveSeries();
     void installsLiveUpdateAndTracksBaseMap();
     void stopsLiveSeriesIfAnyPatchFails();
@@ -1256,6 +1257,49 @@ void MapDownloadsTest::groupsInstalledResources()
                                   QStringLiteral("Installed · Wikipedia and travel maps"),
                                   QStringLiteral("Installed · Wikipedia and travel maps"),
                                   QStringLiteral("Backed up · Standard maps")}));
+}
+
+void MapDownloadsTest::rejectsAmbiguousManualDownload()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    const auto source = directory.filePath(QStringLiteral("source.gpx"));
+    QVERIFY(writeFile(source, gpx));
+    const auto id = QStringLiteral("shared.gpx");
+    MapCatalog::Entry entry;
+    entry.title = QStringLiteral("First");
+    entry.fileName = id;
+    entry.type = MapCatalog::Type::Gpx;
+    entry.regionId = QStringLiteral("plugin:first/region");
+    entry.sourceUrl = QUrl::fromLocalFile(source);
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const QStringList recovery{id, QStringLiteral("other.gpx")};
+    settings.setValue(QStringLiteral("downloads/recoverableCatalogIds"), recovery);
+    MapDownloads downloads(directory.filePath(QStringLiteral("maps")));
+    downloads.setSettings(settings);
+    downloads.setMeteredConnectionProvider([] { return false; });
+    downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry}});
+    QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
+    auto other = entry;
+    other.title = QStringLiteral("Second");
+    other.regionId = QStringLiteral("plugin:second/region");
+    downloads.setPluginCatalog(QStringLiteral("second"), {{}, {other}});
+    QVERIFY(downloads.itemDetails(id).isEmpty());
+    downloads.download(id);
+    QVERIFY(downloads.error().contains(QStringLiteral("multiple catalog items")));
+    QVERIFY(downloads.activity().isEmpty());
+    QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), recovery);
+    QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("tracks/") + id)));
+    downloads.setPluginCatalog(QStringLiteral("second"), {});
+    QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
+    downloads.download(id);
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QFile installed(directory.filePath(QStringLiteral("tracks/") + id));
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), gpx);
 }
 
 void MapDownloadsTest::preservesInstalledPluginSource()
