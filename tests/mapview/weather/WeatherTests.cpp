@@ -96,6 +96,25 @@ public:
     { ++calls; return -1; }
     mutable std::atomic_int calls{0};
 };
+
+// Ignores the supplied URL: a regression can only connect to this local sentinel.
+class LoopbackWeatherClient final : public OsmAnd::IWebClient
+{
+public:
+    explicit LoopbackWeatherClient(quint16 port) : port(port) {}
+    QByteArray downloadData(const QString &, DataRequest &, const QString &) const override { return {}; }
+    QString downloadString(const QString &, DataRequest &) const override { return {}; }
+    long long downloadFile(const QString &, const QString &, long long, DataRequest &) const override
+    {
+        QTcpSocket socket;
+        socket.connectToHost(QHostAddress::LocalHost, port);
+        if (socket.waitForConnected(2000))
+            ++connections;
+        return -1;
+    }
+    const quint16 port;
+    mutable int connections = 0;
+};
 }
 
 void MapViewTest::importedWeatherContourNetworkBoundary()
@@ -1281,6 +1300,57 @@ void MapViewTest::preservesWeatherTileRequestCachePolicy()
         QCOMPARE(succeeded, cacheOnly);
         QVERIFY(!data);
     }
+
+    QTcpServer sentinel;
+    QVERIFY(sentinel.listen(QHostAddress::LocalHost));
+    auto client = std::make_shared<LoopbackWeatherClient>(sentinel.serverPort());
+    auto manager = std::make_shared<Manager>(layer.resources->getBandSettings(),
+                                             directory.path(), QString{}, 256, 1.0f, client);
+    Manager::DownloadGeoTileRequest download;
+    download.dateTime = layer.time;
+    download.topLeft = {0, 0};
+    download.bottomRight = {0, 0};
+    download.forceDownload = true;
+    download.localData = false;
+    manager->networkAccessAllowed = false;
+    int calls = 0;
+    manager->downloadGeoTiles(download, [&](bool, uint64_t, uint64_t, const auto &) { ++calls; });
+    QCOMPARE(calls, 1);
+    QCOMPARE(client->connections, 0);
+    QVERIFY(!sentinel.hasPendingConnections());
+    manager->networkAccessAllowed = true;
+    manager->downloadGeoTiles(download, [&](bool, uint64_t, uint64_t, const auto &) { ++calls; });
+    QCOMPARE(calls, 2);
+    QCOMPARE(client->connections, 1);
+    QVERIFY(sentinel.waitForNewConnection(2000));
+
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("provider"))));
+    OsmAnd::WeatherTileResourceProvider provider(layer.resources->getBandSettings(),
+                                                directory.filePath(QStringLiteral("provider")),
+                                                QString{}, 256, 1.0f, client);
+    OsmAnd::WeatherTileResourceProvider::DownloadGeoTileRequest direct;
+    direct.dateTime = download.dateTime;
+    direct.topLeft = download.topLeft;
+    direct.bottomRight = download.bottomRight;
+    direct.forceDownload = true;
+    direct.localData = false;
+    provider.networkAccessAllowed = false;
+    provider.downloadGeoTiles(direct, [](bool, uint64_t, uint64_t, const auto &) {});
+    QCOMPARE(client->connections, 1);
+    provider.networkAccessAllowed = true;
+    provider.downloadGeoTiles(direct, [](bool, uint64_t, uint64_t, const auto &) {});
+    QCOMPARE(client->connections, 2);
+
+    QVERIFY(provider.importTileData(QStringLiteral(OSMLIN_WEATHER_FIXTURE)));
+    direct.topLeft = {66.0, 33.0};
+    direct.bottomRight = direct.topLeft;
+    provider.networkAccessAllowed = false;
+    bool cached = false;
+    provider.downloadGeoTiles(direct, [&](bool success, uint64_t, uint64_t, const auto &) {
+        cached = success;
+    });
+    QVERIFY(cached);
+    QCOMPARE(client->connections, 2);
 }
 
 void MapViewTest::playsOfflineWeatherForecast()

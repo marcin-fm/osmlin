@@ -1,0 +1,79 @@
+diff --git a/src/Map/WeatherTileResourceProvider_P.cpp b/src/Map/WeatherTileResourceProvider_P.cpp
+index d1f13de..62e7089 100644
+--- a/src/Map/WeatherTileResourceProvider_P.cpp
++++ b/src/Map/WeatherTileResourceProvider_P.cpp
+@@ -305,6 +305,12 @@ int64_t OsmAnd::WeatherTileResourceProvider_P::obtainGeoTile(
+         bool localData /*= false*/,
+         std::shared_ptr<const IQueryController> queryController /*= nullptr*/)
+ {
++    if (!owner->networkAccessAllowed)
++    {
++        forceDownload = false;
++        localData = true;
++    }
++
+     auto dateTimeStr = Utilities::getDateTimeString(dateTime);
+     auto geoTileUrl = getWeatherTilesUrlPrefix() + dateTimeStr + "/"
+         + QString::number(zoom) + QStringLiteral("_")
+diff --git a/src/Map/WeatherTileResourcesManager_P.cpp b/src/Map/WeatherTileResourcesManager_P.cpp
+index bf9e8cf..3a3695e 100644
+--- a/src/Map/WeatherTileResourcesManager_P.cpp
++++ b/src/Map/WeatherTileResourcesManager_P.cpp
+@@ -284,7 +284,7 @@ void OsmAnd::WeatherTileResourcesManager_P::obtainValue(
+         rr.point31 = request.point31;
+         rr.zoom = request.zoom;
+         rr.band = request.band;
+-        rr.localData = request.localData;
++        rr.localData = request.localData || !owner->networkAccessAllowed;
+         rr.queryController = request.queryController;
+         
+         const auto point31 = request.point31;
+@@ -321,7 +321,7 @@ void OsmAnd::WeatherTileResourcesManager_P::obtainValueAsync(
+         rr.point31 = request.point31;
+         rr.zoom = request.zoom;
+         rr.band = request.band;
+-        rr.localData = request.localData;
++        rr.localData = request.localData || !owner->networkAccessAllowed;
+         rr.abortIfNotRecent = request.abortIfNotRecent;
+         rr.queryController = request.queryController;
+      
+@@ -364,7 +364,7 @@ void OsmAnd::WeatherTileResourcesManager_P::obtainData(
+         rr.tileId = request.tileId;
+         rr.zoom = request.zoom;
+         rr.bands = request.bands;
+-        rr.localData = request.localData;
++        rr.localData = request.localData || !owner->networkAccessAllowed;
+         rr.cacheOnly = request.cacheOnly;
+         rr.queryController = request.queryController;
+         
+@@ -416,7 +416,7 @@ void OsmAnd::WeatherTileResourcesManager_P::obtainDataAsync(
+         rr.tileId = request.tileId;
+         rr.zoom = request.zoom;
+         rr.bands = request.bands;
+-        rr.localData = request.localData;
++        rr.localData = request.localData || !owner->networkAccessAllowed;
+         rr.cacheOnly = request.cacheOnly;
+         rr.queryController = request.queryController;
+         
+@@ -464,8 +464,8 @@ void OsmAnd::WeatherTileResourcesManager_P::downloadGeoTiles(
+         rr.dateTime = request.dateTime;
+         rr.topLeft = request.topLeft;
+         rr.bottomRight = request.bottomRight;
+-        rr.forceDownload = request.forceDownload;
+-        rr.localData = request.localData;
++        rr.forceDownload = request.forceDownload && owner->networkAccessAllowed;
++        rr.localData = request.localData || !owner->networkAccessAllowed;
+         rr.queryController = request.queryController;
+ 
+         const WeatherTileResourceProvider::DownloadGeoTilesAsyncCallback rc =
+@@ -498,8 +498,8 @@ void OsmAnd::WeatherTileResourcesManager_P::downloadGeoTilesAsync(
+         rr.dateTime = request.dateTime;
+         rr.topLeft = request.topLeft;
+         rr.bottomRight = request.bottomRight;
+-        rr.forceDownload = request.forceDownload;
+-        rr.localData = request.localData;
++        rr.forceDownload = request.forceDownload && owner->networkAccessAllowed;
++        rr.localData = request.localData || !owner->networkAccessAllowed;
+         rr.queryController = request.queryController;
+ 
+         const WeatherTileResourceProvider::DownloadGeoTilesAsyncCallback rc =

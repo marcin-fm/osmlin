@@ -75,6 +75,7 @@ prepare OsmAnd-core 8559d61432357d9c303dc7e28313fe5598008748 core \
     "$patches/core-route-attribute.patch" \
     "$patches/core-weather-provider-lifetime.patch" \
     "$patches/core-weather-request-flags.patch" \
+    "$patches/core-weather-network-optout.patch" \
     "$patches/core-webclient-reply-lifetime.patch"
 prepare OsmAnd-resources 8169ef810ad19580743dd5f614d3f85db61d69ba resources \
     "$patches/resources-cmake.patch" \
