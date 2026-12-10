@@ -60,9 +60,8 @@ double ElevationAnalysis::distance(const QPointF &a, const QPointF &b)
 #include <unistd.h>
 
 namespace {
-// Unlike QDir::rename on Unix, RENAME_NOREPLACE cannot replace an empty
-// directory created by another process between a check and the rename.
-bool renameFolderWithoutReplacement(const QString &source, const QString &destination)
+// A destination created after validation must survive the rename, including an empty directory.
+bool renameWithoutReplacement(const QString &source, const QString &destination)
 {
     const auto from = QFile::encodeName(source);
     const auto to = QFile::encodeName(destination);
@@ -1366,7 +1365,7 @@ bool Tracks::relocateFolder(const QString &folder, const QString &parent, const 
         return true;
     }
     const auto targetPath = QDir(parentPath).filePath(name);
-    if (!renameFolderWithoutReplacement(path, targetPath)) {
+    if (!renameWithoutReplacement(path, targetPath)) {
         setError(tr("Could not move the folder. The destination name may already be in use."));
         return false;
     }
@@ -1392,7 +1391,7 @@ bool Tracks::relocateFolder(const QString &folder, const QString &parent, const 
         }
     }
     saveSettings();
-    if (!m_error.isEmpty() && renameFolderWithoutReplacement(targetPath, path)) {
+    if (!m_error.isEmpty() && renameWithoutReplacement(targetPath, path)) {
         for (auto &entry : m_folders) {
             if (entry == replacement || entry.startsWith(newPrefix))
                 entry = folder + entry.mid(replacement.size());
@@ -2156,16 +2155,29 @@ bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, con
         setError(nameError);
         return false;
     }
-    if (!writeGpx(*result.document, path))
+    QTemporaryFile staging(QFileInfo(path).dir().filePath(QStringLiteral(".osmlin-filtered-XXXXXX")));
+    if (!staging.open() || !result.document->saveTo(staging, path, QStringLiteral("osmlin"))
+        || !staging.flush()) {
+        setError(tr("Could not save the GPX track."));
         return false;
+    }
 
-    auto track = load(path);
+    auto track = load(staging.fileName());
     if (!hasContent(track)) {
-        QFile::remove(path);
         setError(tr("Too few track points remain to save a GPX track."));
         return false;
     }
+    if (m_filteredCopyPublishTestHook)
+        m_filteredCopyPublishTestHook();
+    staging.setAutoRemove(false);
+    if (!renameWithoutReplacement(staging.fileName(), path)) {
+        QFile::remove(staging.fileName());
+        const auto error = filteredTrackNameError(fileName, name);
+        setError(error.isEmpty() ? tr("Could not save the GPX track.") : error);
+        return false;
+    }
     track.file = relative;
+    track.name = stem;
     track.shown = false;
     addTrack(std::move(track));
     saveSettings();
@@ -3797,7 +3809,7 @@ bool Tracks::saveRoute(const OsmAnd::GpxDocument &route, const QString &name, bo
         setError(tr("Could not save the GPX track."));
         return false;
     }
-    if (!renameFolderWithoutReplacement(staging.fileName(), path)) {
+    if (!renameWithoutReplacement(staging.fileName(), path)) {
         setError(tr("Could not save the GPX track; the destination may already exist."));
         return false;
     }

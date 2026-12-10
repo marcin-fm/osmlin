@@ -272,6 +272,7 @@ private:
     bool m_filterRunning = false;
     std::function<void()> m_filterTestHook;
     std::function<void()> m_filterLoadedTestHook;
+    std::function<void()> m_filteredCopyPublishTestHook;
     QHash<QString, QList<Segment>> m_filteredSegments;
     bool m_publishingFilter = false;
     struct TrackSlopes {

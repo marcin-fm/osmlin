@@ -602,7 +602,28 @@ void MapViewTest::savesFilteredTrackCopy()
     QVERIFY(tracks.previewGpsFilter(originalName, {{QStringLiteral("smoothing"), 101}}).isEmpty());
     QVERIFY(!tracks.saveFilteredTrack(originalName, QStringLiteral("morning"), options));
     QVERIFY(!tracks.saveFilteredTrack(originalName, copyName, {{QStringLiteral("hdop"), 0.1}}));
+    const auto copyFile = copyName + QStringLiteral(".gpx");
+    QFile competingCopy(QDir(path).filePath(copyFile));
+    const auto competingBytes = QByteArrayLiteral("another writer's file");
+    tracks.m_filteredCopyPublishTestHook = [&] {
+        QVERIFY(competingCopy.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(competingCopy.write(competingBytes), competingBytes.size());
+        competingCopy.close();
+    };
+    QVERIFY(!tracks.saveFilteredTrack(originalName, copyName, options));
+    tracks.m_filteredCopyPublishTestHook = {};
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(!tracks.error().isEmpty());
+    QVERIFY(competingCopy.open(QIODevice::ReadOnly));
+    QCOMPARE(competingCopy.readAll(), competingBytes);
+    competingCopy.close();
+    QVERIFY(competingCopy.remove());
+    QVERIFY(QDir(path).entryList({QStringLiteral(".osmlin-filtered-*")},
+                                QDir::Files | QDir::Hidden).isEmpty());
     QVERIFY(tracks.saveFilteredTrack(originalName, copyName, options));
+    const int copyRow = tracks.rowForFile(copyFile);
+    QVERIFY(copyRow >= 0);
+    QCOMPARE(tracks.data(tracks.index(copyRow, 0), Tracks::Name).toString(), copyName);
     QVERIFY(!tracks.saveFilteredTrack(originalName, copyName, options));
     QVERIFY(tracks.saveFilteredTrack(originalName, plainCopyName, {}));
     QCOMPARE(tracks.rowCount(), 3);
