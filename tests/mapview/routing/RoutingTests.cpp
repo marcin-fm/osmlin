@@ -174,6 +174,10 @@ void MapViewTest::routesOffline()
         roadSelection, {}, RouteProvider::aircraftProfile, explicitApproach, {}, end, {offRoute});
     QCOMPARE(aircraft.points, explicitStop.points);
     QCOMPARE(aircraft.stopIndices, explicitStop.stopIndices);
+    const auto roadDefault = RouteProvider::followTrackWithTargets(
+        roadSelection, {fixture}, QStringLiteral("car"), explicitApproach, {}, end, {});
+    QVERIFY2(roadDefault.error.isEmpty(), qPrintable(roadDefault.error));
+    QVERIFY(roadDefault.stopIndices.isEmpty());
 
     const auto defaultEnd = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), explicitApproach, {}, end, {});
