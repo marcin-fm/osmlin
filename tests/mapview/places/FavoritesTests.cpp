@@ -686,6 +686,46 @@ void MapViewTest::favoriteGroupDesktopKeyboard()
     QTRY_VERIFY(heading->hasActiveFocus());
 }
 
+void MapViewTest::favoriteGroupActionsKeyboard()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    QVERIFY(favorites.add(QStringLiteral("Bridge"), QStringLiteral("Walks"), {24.15, 56.93}));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("favorites"), QVariant::fromValue(&favorites)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteGroupHeading")));
+    auto *heading = sceneItem(window->contentItem(), QStringLiteral("favoriteGroupHeading"));
+    heading->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("favoriteGroupActions"));
+    QVERIFY(sheet);
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    auto *rename = sceneItem(window->contentItem(), QStringLiteral("renameFavoriteGroupAction"));
+    QVERIFY(rename && rename->isVisible());
+    for (int i = 0; i < 30 && !rename->hasActiveFocus(); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QVERIFY2(rename->hasActiveFocus(), "Compact group action Rename is not keyboard reachable");
+    QTest::keyClick(window, Qt::Key_Space);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("renameFavoriteGroupDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QTRY_VERIFY(heading->hasActiveFocus());
+}
+
 void MapViewTest::addsFavoriteWithTouch()
 {
     const QTemporaryDir directory;

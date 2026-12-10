@@ -291,6 +291,7 @@ Kirigami.ScrollablePage {
         padding: 0
         title: groupTitle
         modal: true
+        focus: true
         closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
         onOpened: {
             groupActionScroll.contentItem.contentY = 0
@@ -329,6 +330,7 @@ Kirigami.ScrollablePage {
 
         component FolderAction: QQC.ItemDelegate {
             Layout.fillWidth: true
+            focusPolicy: Qt.StrongFocus
             implicitHeight: Kirigami.Units.gridUnit * 3
             leftPadding: Kirigami.Units.largeSpacing * 2
             rightPadding: leftPadding
