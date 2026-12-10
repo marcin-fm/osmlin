@@ -913,6 +913,52 @@ void MapViewTest::orientsMapWithTouchAndBearing()
     QTRY_COMPARE(map.azimuth(), 64);
 }
 
+void MapViewTest::selectsMapOrientationOnDesktop()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("desktop-orientation.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("map/orientation"), MapView::NorthUp);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    MapSession session(*map, settings, &profiles);
+    const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
+    map->restoreMaps({fixture}, QPointF(24.159547, 56.92607), 16);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{fixture});
+    QCOMPARE(map->orientation(), MapView::NorthUp);
+
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    auto *content = window->contentItem();
+    const auto comboName = QStringLiteral("profileMapOrientation");
+    QTRY_VERIFY(sceneItem(content, comboName) && sceneItem(content, comboName)->isVisible());
+    auto *mobile = sceneItem(content, QStringLiteral("profileMapOrientationMobile"));
+    QVERIFY(mobile && !mobile->isVisible());
+    waitForLayers(window);
+    auto *combo = sceneItem(content, comboName);
+    revealControl(combo);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
+    auto *popup = combo->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto *choices = qvariant_cast<QQuickItem *>(popup->property("contentItem"));
+    QVERIFY(choices);
+    const auto manualName = QStringLiteral("profileMapOrientation-%1").arg(MapView::ManualRotation);
+    QTRY_VERIFY(sceneItem(choices, manualName) && sceneItem(choices, manualName)->isVisible());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(sceneItem(choices, manualName)));
+    QTRY_VERIFY(!popup->property("opened").toBool());
+    QTRY_COMPARE(map->orientation(), MapView::ManualRotation);
+    QTRY_COMPARE(map->azimuth(), 0);
+}
+
 void MapViewTest::showsLiveLocationWidgets()
 {
     const QByteArray type(QCompass::sensorType);

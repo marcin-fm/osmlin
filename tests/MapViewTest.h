@@ -536,5 +536,6 @@ private slots:
     void opensDashboardAndMyPlacesWithTouch();
     void opensDashboardFromDrawerWithTouch();
     void orientsMapWithTouchAndBearing();
+    void selectsMapOrientationOnDesktop();
     void showsWideDesktopCompass();
 };
