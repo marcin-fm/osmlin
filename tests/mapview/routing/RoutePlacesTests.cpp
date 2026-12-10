@@ -8,6 +8,7 @@
 #include "routing/PointCuePlayer.h"
 #include "routing/RoutePlaces.h"
 #include "routing/RoutePlanner.h"
+#include "routing/RouteProjection.h"
 #include "routing/RouteProximity.h"
 #include "search/MapSearch.h"
 #include "mapview/TestSupport.h"
@@ -1172,8 +1173,74 @@ void MapViewTest::recognizesRouteAlarms()
     QVERIFY(!RouteProvider::alarmName(AlarmType::Tunnel).isEmpty());
 }
 
+void MapViewTest::announcesWaypointAtWgs84Threshold()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double latitude : {0.0, 0.001, 0.011, 0.012}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {latitude, 0};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Threshold waypoint");
+    waypoint->position = {0.0115, 0};
+    document->points.append(waypoint);
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    // Choose a speed whose approach radius lies strictly between the two
+    // rounded edge distances, independently of profile arrival settings.
+    double low = 0, high = 100;
+    for (int i = 0; i < 50; ++i) {
+        const double middle = (low + high) / 2;
+        if (planner.pointAnnouncementRadius(middle, 60) < 1109)
+            low = middle;
+        else
+            high = middle;
+    }
+    QVERIFY(planner.pointAnnouncementRadius(high, 60) > 1106);
+    QVERIFY(planner.pointAnnouncementRadius(high, 60) < 1112);
+    QGeoPositionInfo fix({0.001, 0}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC));
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, high);
+    planner.updatePosition(fix);
+    const auto containsWaypoint = [&] {
+        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+            return row.first().toString().contains(QStringLiteral("Threshold waypoint"));
+        });
+    };
+    QVERIFY(containsWaypoint());
+}
+
 void MapViewTest::findsFavoritesNearRoute()
 {
+    // At the equator the two distance models round to different metres.
+    // The scan adds each rounded edge, so the difference accumulates across
+    // densely sampled GPX tracks and can cross an announcement threshold.
+    const QGeoCoordinate edgeStart(0, 0), edgeEnd(0, 0.001);
+    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, edgeEnd)), 111);
+    QCOMPARE(qRound(edgeStart.distanceTo(edgeEnd)), 111);
+    const QGeoCoordinate north(0.001, 0);
+    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, north)), 111);
+    QCOMPARE(qRound(edgeStart.distanceTo(north)), 111);
+    const QGeoCoordinate longNorth(0.01, 0);
+    QCOMPARE(qRound(RouteProjection::androidDistance(edgeStart, longNorth)), 1106);
+    QCOMPARE(qRound(edgeStart.distanceTo(longNorth)), 1112);
+    QCOMPARE(RouteProjection::androidDistance(edgeStart, edgeStart), 0.0f);
     const QList<QPointF> route{{0, 0}, {0.01, 0}, {0.02, 0}};
     const QList<RouteProximity::Place> places{
         {QStringLiteral("Second"), {}, {0.015, 0.0001}},

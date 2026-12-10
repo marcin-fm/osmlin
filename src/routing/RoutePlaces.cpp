@@ -468,7 +468,7 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
         const auto &a = m_route.at(i - 1);
         const auto &b = m_route.at(i);
         distances[i] = distances.at(i - 1)
-            + qRound(QGeoCoordinate(a.y(), a.x()).distanceTo({b.y(), b.x()}));
+            + qRound(RouteProjection::androidDistance({a.y(), a.x()}, {b.y(), b.x()}));
     }
     const bool audible = !m_planner->voiceMuted() && m_planner->voiceProvider() != QStringLiteral("disabled");
     const double speed = fix.attribute(QGeoPositionInfo::GroundSpeed);
