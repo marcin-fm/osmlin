@@ -26,7 +26,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete location marker controls in [profile appearance](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/profileappearance/ProfileAppearanceFragment.java).
     - [x] Choose location accuracy circle visibility per profile for resting, navigating, both or neither.
     - [ ] Choose separate resting and navigation position icons per profile and use them on the map.
+    - [ ] Rotate the navigation position icon to the direction of travel, using the last valid bearing during guidance when the current fix has no usable bearing.
     - [ ] Choose view-angle visibility per profile for resting, navigating, both or neither; hide it for stale fixes or while snapped to the route.
+    - [ ] Preserve the resting and navigation icons and view-angle choice when importing or exporting an Android profile.
 - [x] **Port first-run setup** — Android [first-use wizard](../OsmAnd/OsmAnd/src/net/osmand/plus/firstusage/); osmlin [startup](src/main.cpp).
   - [x] Help the user get an initial offline map.
     - [x] Offer a regional map based on the user's location when permitted.
@@ -165,6 +167,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
     - [ ] Offer an explicit online address search from Quick Search, with feedback when the network is unavailable.
+    - [ ] Let users switch Quick Search result ordering between relevance and nearest to the selected origin.
+    - [ ] Filter the current Quick Search results by one or more POI types found in those results, and restore the unfiltered results when cleared.
+    - [ ] Search for a POI category within a named locality's available bounds and allow switching back to the map center or device location.
     - [x] Switch Quick Search between the map center and the device location when they are far apart, and show distances from the selected origin.
     - [x] Match localized POI category synonyms in Quick Search.
     - [x] When Quick Search recognizes an incomplete coordinate, offer to complete it in the coordinate entry dialog with the typed value prefilled.
@@ -248,6 +253,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
     - [x] Show the count of installed files with updates from the primary online catalog in the Offline maps drawer action.
+    - [ ] Show the combined download size before starting Update all.
+    - [ ] Keep resources that are only backed up out of Update all.
     - [x] Confirm standard and roads-only counterparts before keeping both.
     - [ ] Replace an installed standard or roads-only counterpart safely after installing the new map.
     - [ ] Remove the previous meters or feet contour file for the same region only after the new unit variant installs successfully.
