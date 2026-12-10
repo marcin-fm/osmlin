@@ -6,6 +6,7 @@
 #include "settings/ApplicationProfiles.h"
 #include "desktop/GeoLink.h"
 #include "routing/RouteProvider.h"
+#include "routing/RouteProgress.h"
 #include "search/SearchHistory.h"
 
 #include <QDir>
@@ -166,6 +167,18 @@ void MapViewTest::routesOffline()
     QCOMPARE(explicitStop.points, (QList<QPointF>{start, offRoute, end}));
     QCOMPARE(explicitStop.stopIndices, (QList<qsizetype>{1}));
     QVERIFY(!explicitStop.gpx);
+
+    const auto duplicateStops = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), explicitApproach, {}, end, {start, start, offRoute, offRoute, end});
+    QVERIFY2(duplicateStops.error.isEmpty(), qPrintable(duplicateStops.error));
+    QCOMPARE(duplicateStops.points, (QList<QPointF>{start, offRoute, end}));
+    QCOMPARE(duplicateStops.stopIndices, (QList<qsizetype>{0, 0, 1, 1, 2}));
+    QVERIFY(!duplicateStops.gpx);
+    RouteProgress duplicateProgress;
+    duplicateProgress.reset(duplicateStops, {start, start, offRoute, offRoute, end});
+    QCOMPARE(duplicateProgress.advance(explicitApproach.position, duplicateStops, 25).passedStops, qsizetype(2));
+    const QGeoPositionInfo offRouteFix({offRoute.y(), offRoute.x()}, QDateTime::currentDateTimeUtc());
+    QCOMPARE(duplicateProgress.advance(offRouteFix, duplicateStops, 25).passedStops, qsizetype(4));
 
     auto reversedSelection = selection;
     reversedSelection.reverse = true;
