@@ -168,6 +168,12 @@ void MapViewTest::routesOffline()
     QCOMPARE(explicitStop.points, (QList<QPointF>{start, offRoute, end}));
     QCOMPARE(explicitStop.stopIndices, (QList<qsizetype>{1}));
     QVERIFY(!explicitStop.gpx);
+    auto roadSelection = selection;
+    roadSelection.connectRoutePointsStraight = false;
+    const auto aircraft = RouteProvider::followTrackWithTargets(
+        roadSelection, {}, RouteProvider::aircraftProfile, explicitApproach, {}, end, {offRoute});
+    QCOMPARE(aircraft.points, explicitStop.points);
+    QCOMPARE(aircraft.stopIndices, explicitStop.stopIndices);
 
     const auto defaultEnd = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), explicitApproach, {}, end, {});
