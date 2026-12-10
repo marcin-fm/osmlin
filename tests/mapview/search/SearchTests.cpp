@@ -3786,9 +3786,19 @@ void MapViewTest::selectsMapPoiWithTouch()
     QTRY_COMPARE(map->openedMaps(), maps);
     map->search()->setQuery(QStringLiteral("Biergarten"));
     QTRY_VERIFY(!map->search()->busy());
-    QVERIFY(map->search()->rowCount() > 0);
     const auto locationRole = map->search()->roleNames().key("placeLocation");
-    const auto location = map->search()->data(map->search()->index(0), locationRole).toPointF();
+    const auto suggestionRole = map->search()->roleNames().key("categorySuggestion");
+    const auto placeRow = [&] {
+        for (int row = 0; row < map->search()->rowCount(); ++row) {
+            const auto index = map->search()->index(row);
+            if (!map->search()->data(index, suggestionRole).toBool()
+                && !map->search()->data(index, locationRole).toPointF().isNull())
+                return row;
+        }
+        return -1;
+    };
+    QTRY_VERIFY(placeRow() >= 0);
+    const auto location = map->search()->data(map->search()->index(placeRow()), locationRole).toPointF();
     map->showPlace(location);
     map->clearSelectedPlace();
     QTRY_VERIFY(QLineF(map->center(), location).length() < 0.00001);
