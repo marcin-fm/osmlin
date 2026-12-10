@@ -136,6 +136,46 @@ void MapViewTest::defersNavigationHistoryAddress()
     QVERIFY(bool(afterDestruction));
     afterDestruction(QStringLiteral("Destroyed"));
     QVERIFY(history.matching(QStringLiteral("Destroyed")).isEmpty());
+
+    SearchHistory unnamed(directory.filePath("unnamed.json"), &settings, nullptr,
+                          SearchHistory::Source::Navigation);
+    RoutePlanner unnamedPlanner;
+    NavigationHistoryRecorder::Completion completeUnnamed;
+    NavigationHistoryRecorder unnamedRecorder(&unnamedPlanner, &unnamed,
+        [&completeUnnamed](const QPointF &, NavigationHistoryRecorder::Completion callback) {
+            completeUnnamed = std::move(callback);
+        });
+    unnamedPlanner.beginTo(first, {});
+    QVERIFY(bool(completeUnnamed));
+    completeUnnamed(QString());
+    QCOMPARE(unnamed.count(), 1);
+    QCOMPARE(unnamed.data(unnamed.index(0), Qt::UserRole + 1).toString(),
+             QStringLiteral("56.90000, 24.10000"));
+    QCOMPARE(unnamed.backupEntries().at(0).toObject().value("pointDescription").toString(),
+             QStringLiteral("location#"));
+    unnamedPlanner.beginTo(first, {});
+    completeUnnamed(QString());
+    QCOMPARE(unnamed.count(), 1);
+    SearchHistory reopenedUnnamed(directory.filePath("unnamed.json"), &settings, nullptr,
+                                  SearchHistory::Source::Navigation);
+    QCOMPARE(reopenedUnnamed.count(), 1);
+    QCOMPARE(reopenedUnnamed.backupEntries().at(0).toObject().value("pointDescription").toString(),
+             QStringLiteral("location#"));
+
+    SearchHistory importedUnnamed(directory.filePath("imported-unnamed.json"), &settings, nullptr,
+                                  SearchHistory::Source::Navigation);
+    auto importedEntry = reopenedUnnamed.backupEntries().at(0).toObject();
+    importedEntry.remove("displayName");
+    QVERIFY(importedUnnamed.importBackup(QJsonArray{importedEntry}));
+    RoutePlanner importedPlanner;
+    NavigationHistoryRecorder importedRecorder(&importedPlanner, &importedUnnamed,
+        [](const QPointF &, NavigationHistoryRecorder::Completion callback) { callback(QString()); });
+    importedPlanner.beginTo(first, {});
+    QCOMPARE(importedUnnamed.count(), 1);
+    QCOMPARE(importedUnnamed.data(importedUnnamed.index(0), Qt::UserRole + 1).toString(),
+             QStringLiteral("56.90000, 24.10000"));
+    QCOMPARE(importedUnnamed.backupEntries().at(0).toObject().value("pointDescription").toString(),
+             QStringLiteral("location#"));
 }
 
 namespace {

@@ -37,6 +37,7 @@ public:
     void setEnabled(bool enabled);
 
     Q_INVOKABLE bool record(const QString &title, const QString &detail, const QPointF &location);
+    bool recordUnnamedNavigationLocation(const QPointF &location);
     Q_INVOKABLE bool recordPoi(const QString &title, const QString &detail, const QPointF &location,
                                const QVariantMap &metadata);
     Q_INVOKABLE bool accessEntry(const QString &token);

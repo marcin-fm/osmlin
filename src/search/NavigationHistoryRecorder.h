@@ -45,10 +45,10 @@ public:
                 if (!planner->navigationTargets().contains(point))
                     return;
                 const auto title = address.trimmed();
-                history->record(title.isEmpty()
-                                    ? QStringLiteral("%1, %2").arg(point.y(), 0, 'f', 5).arg(point.x(), 0, 'f', 5)
-                                    : title,
-                                {}, point);
+                if (title.isEmpty())
+                    history->recordUnnamedNavigationLocation(point);
+                else
+                    history->record(title, {}, point);
             });
         });
         const auto prune = [this, planner] {
