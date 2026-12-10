@@ -297,6 +297,11 @@ void MapViewTest::routesOffline()
     QVERIFY(missingRoads.points.isEmpty());
     QVERIFY(missingRoads.stopIndices.isEmpty());
 
+    const auto offlineRouteMode = RouteProvider::followTrackWithTargets(
+        routedSelection, {fixture}, QStringLiteral("car"), explicitApproach, routeOnlineOptions, end, {middle});
+    QVERIFY2(offlineRouteMode.error.isEmpty(), qPrintable(offlineRouteMode.error));
+    QCOMPARE(offlineRouteMode.stopIndices.size(), 1);
+
     RoutePlanner targetPlanner;
     targetPlanner.setProfile(RouteProvider::aircraftProfile);
     QVERIFY(targetPlanner.followTrack(selection, explicitApproach.position));
