@@ -85,6 +85,10 @@ void MapViewTest::recordsStaleProviderCallbacks()
     recorder.start();
     QCOMPARE(recorder.pointCount(), 0); // Explicit last-known lookup is display only.
     QCOMPARE(location.fix(), source->cached);
+    const QSignalSpy processed(&location, &MapLocation::deviceFixProcessed);
+    const QGeoPositionInfo future(QGeoCoordinate(56.95, 24.18), now.addDays(1));
+    emit source->positionUpdated(future);
+    QCOMPARE(recorder.pointCount(), 0);
 
     QGeoPositionInfo fix(QGeoCoordinate(56.93, 24.16), now.addSecs(-3600));
     emit source->positionUpdated(fix);
@@ -105,6 +109,7 @@ void MapViewTest::recordsStaleProviderCallbacks()
     fix.setTimestamp(now.addSecs(-3598));
     emit source->positionUpdated(fix);
     QCOMPARE(recorder.pointCount(), 3);
+    QVERIFY(processed.isEmpty()); // Neither stale fixes nor outliers reach live monitoring.
 
     location.beginSimulation(MapLocation::SimulationSource::Navigation);
     fix.setTimestamp(now.addSecs(-3597));
@@ -120,6 +125,7 @@ void MapViewTest::recordsStaleProviderCallbacks()
     fix.setTimestamp(now.addSecs(1));
     emit source->positionUpdated(fix);
     QCOMPARE(recorder.pointCount(), 4);
+    QCOMPARE(processed.size(), 1);
 }
 
 void MapViewTest::filtersRecordingMotionThreshold()
