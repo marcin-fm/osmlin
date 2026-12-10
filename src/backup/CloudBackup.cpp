@@ -223,6 +223,8 @@ void CloudBackup::setAutoSync(bool enabled)
     else {
         m_syncTimer.stop();
         m_resumeTimer.stop();
+        if (m_syncing && !m_uploading.name.isEmpty() && !m_conflictUploadStarted)
+            m_uploadAutoSyncRevoked = true;
         m_retryReviewedUpload = false;
         m_uploadReview = {};
         if (!m_conflictUploadStarted)
@@ -431,6 +433,7 @@ void CloudBackup::nextSyncItem()
         }
         m_uploading = {item.type, item.name, item.modified, info};
         m_uploadCategoryRevoked = false;
+        m_uploadAutoSyncRevoked = false;
         m_conflictUploadStarted = resolving;
         sendUpload(UploadFile, item.name, gzip);
         return;
@@ -1137,7 +1140,7 @@ void CloudBackup::completeUpload(Operation operation, int code, int status, cons
         }
         return;
     }
-    if (m_syncing && !autoSync()) {
+    if (m_syncing && (m_uploadAutoSyncRevoked || !autoSync())) {
         stopSync(tr("Automatic backup was stopped. Review the cloud item before retrying."));
         return;
     }

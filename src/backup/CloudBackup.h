@@ -143,6 +143,7 @@ private:
     qint64 m_syncUploadedInfoVersion = 0;
     bool m_syncing = false;
     bool m_uploadCategoryRevoked = false;
+    bool m_uploadAutoSyncRevoked = false;
     bool m_retryReviewedUpload = false;
     UploadReview m_uploadReview;
     bool m_resolvingConflict = false;

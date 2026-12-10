@@ -247,6 +247,7 @@ private slots:
     void warnsManualCloudUploadMayHaveSucceeded();
     void stopsCloudSidecarWhenCategoryDisabled();
     void stopsCloudSidecarAfterCategoryReenabled();
+    void stopsCloudSidecarAfterAutoSyncReenabled();
     void cloudSidecarIgnoresOtherCategoryToggle();
     void reviewsUnconfirmedManualCloudVersion();
     void schedulesCloudSyncSoonAfterLocalChange();
