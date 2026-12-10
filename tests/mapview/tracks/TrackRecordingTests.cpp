@@ -1393,6 +1393,80 @@ void MapViewTest::recoversUnfinishedTrack()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    // Populate the old schema before any additive columns or marker tables exist.
+    const auto legacyDb = directory.filePath(QStringLiteral("legacy-populated.sqlite"));
+    {
+        auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-populated"));
+        legacy.setDatabaseName(legacyDb);
+        QVERIFY(legacy.open());
+        QSqlQuery query(legacy);
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE fixes (time INTEGER PRIMARY KEY, segment INTEGER NOT NULL,"
+            " latitude REAL NOT NULL, longitude REAL NOT NULL, elevation REAL, accuracy REAL, speed REAL,"
+            " name TEXT NOT NULL, stem TEXT NOT NULL)")));
+        QVERIFY(query.exec(QStringLiteral("INSERT INTO fixes VALUES"
+            " (1000,0,56.9,24.1,10,5,2,'Old trip','old-trip'),"
+            " (2000,1,57.0,24.2,NULL,NULL,NULL,'Old trip','old-trip')")));
+        QVERIFY(query.exec(QStringLiteral("CREATE TABLE waypoints (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " time INTEGER NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,"
+            " name TEXT, category TEXT, description TEXT, track_name TEXT NOT NULL, stem TEXT NOT NULL)")));
+        QVERIFY(query.exec(QStringLiteral("INSERT INTO waypoints VALUES"
+            " (7,1500,56.95,24.15,'Old point','Category','Description','Old trip','old-trip')")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("legacy-populated"));
+    for (int pass = 0; pass < 2; ++pass) {
+        Tracks legacyTracks(directory.filePath(QStringLiteral("legacy-populated-tracks")));
+        MapLocation legacyLocation(new TestPositionSource);
+        TrackRecorder legacy(legacyTracks, legacyLocation, legacyDb);
+        QVERIFY2(legacy.error().isEmpty(), qPrintable(legacy.error()));
+        QCOMPARE(legacy.state(), TrackRecorder::Paused);
+        QCOMPARE(legacy.pointCount(), 2);
+        QVERIFY(!legacy.segmentPending());
+        const auto positions = legacy.recordedPositions();
+        QCOMPARE(positions.size(), 2);
+        QCOMPARE(positions.at(0).timestamp().toMSecsSinceEpoch(), qint64(1000));
+        QCOMPARE(positions.at(0).coordinate().latitude(), 56.9);
+        QCOMPARE(positions.at(0).coordinate().altitude(), 10.0);
+        QCOMPARE(positions.at(0).attribute(QGeoPositionInfo::GroundSpeed), 2.0);
+        QCOMPARE(positions.at(1).timestamp().toMSecsSinceEpoch(), qint64(2000));
+        QVERIFY(!positions.at(1).hasAttribute(QGeoPositionInfo::GroundSpeed));
+        QCOMPARE(legacy.waypoints().size(), 1);
+        QCOMPARE(legacy.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Old point"));
+    }
+    {
+        auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-populated-check"));
+        legacy.setDatabaseName(legacyDb);
+        QVERIFY(legacy.open());
+        QSqlQuery query(legacy);
+        QVERIFY(query.exec(QStringLiteral("SELECT time,segment,name,stem,heart_rate,boundary_known,"
+            "sensor_speed,sensor_cadence,sensor_distance FROM fixes ORDER BY time")));
+        for (int row = 0; row < 2; ++row) {
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toLongLong(), qint64((row + 1) * 1000));
+            QCOMPARE(query.value(1).toInt(), row);
+            QCOMPARE(query.value(2).toString(), QStringLiteral("Old trip"));
+            QCOMPARE(query.value(3).toString(), QStringLiteral("old-trip"));
+            QVERIFY(query.isNull(4));
+            QCOMPARE(query.value(5).toInt(), 0);
+            QVERIFY(query.isNull(6));
+            QVERIFY(query.isNull(7));
+            QVERIFY(query.isNull(8));
+        }
+        QVERIFY(!query.next());
+        QVERIFY(query.exec(QStringLiteral("SELECT id,name,category,description,track_name,stem,"
+            "color,icon,background,address FROM waypoints")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), 7);
+        QCOMPARE(query.value(1).toString(), QStringLiteral("Old point"));
+        QCOMPARE(query.value(2).toString(), QStringLiteral("Category"));
+        QCOMPARE(query.value(3).toString(), QStringLiteral("Description"));
+        QCOMPARE(query.value(4).toString(), QStringLiteral("Old trip"));
+        QCOMPARE(query.value(5).toString(), QStringLiteral("old-trip"));
+        for (int column = 6; column < 10; ++column)
+            QVERIFY(query.isNull(column));
+        QVERIFY(!query.next());
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("legacy-populated-check"));
     const auto path = directory.filePath(QStringLiteral("tracks"));
     const auto db = directory.filePath(QStringLiteral("recording.sqlite"));
     const QPointF first(24.159547, 56.92607);
