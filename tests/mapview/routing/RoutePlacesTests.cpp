@@ -1442,6 +1442,61 @@ void MapViewTest::announcesWaypointAtWgs84Threshold()
     QVERIFY(containsWaypoint());
 }
 
+void MapViewTest::delaysWaypointOutsideScanRange()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.001, 0.021, 0.04}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Beyond scan");
+    waypoint->position = {0, 0.002};
+    document->points.append(waypoint);
+
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    const auto report = [&](double longitude, int seconds) {
+        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+        planner.updatePosition(fix);
+    };
+    const auto containsWaypoint = [&] {
+        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+            return row.first().toString().contains(QStringLiteral("Beyond scan"));
+        });
+    };
+
+    // On the preceding edge the matched endpoint lies beyond the scan range,
+    // even though the next route node is close enough for an approach cue.
+    report(0.0005, 1);
+    QVERIFY(!containsWaypoint());
+    // The scan admits the waypoint on its matched edge, but the distance to
+    // the end node still controls when the cue plays.
+    report(0.0012, 2);
+    QVERIFY(!containsWaypoint());
+    report(0.019, 3);
+    QVERIFY(containsWaypoint());
+}
+
 void MapViewTest::findsFavoritesNearRoute()
 {
     // At the equator the two distance models round to different metres.

@@ -147,6 +147,7 @@ private slots:
     void announcesWaypointAtWgs84Threshold();
     void roundsWaypointAnnouncementEdgesBeforeSumming();
     void showsFollowedTrackWaypoints();
+    void delaysWaypointOutsideScanRange();
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();
     void dismissesEqualWaypointOccurrences();
