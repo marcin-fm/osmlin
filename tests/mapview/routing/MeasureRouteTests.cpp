@@ -524,6 +524,28 @@ void MapViewTest::editsMeasuredRoute()
 
 void MapViewTest::editsMeasurementSegments()
 {
+    // A pending new segment is a terminal gap even before its first point.
+    MeasureRoute pendingMode;
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(pendingMode.append({24 + i * .01, 57}));
+    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
+    QVERIFY(pendingMode.editPoint(3, MeasureRoute::NewSegment));
+    pendingMode.setSelectedIndex(1);
+    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::BeforePoint));
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(pendingMode.undo());
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("car"));
+    QVERIFY(pendingMode.redo());
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("pedestrian"), MeasureRoute::EntireRoute));
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("pedestrian"));
+    QVERIFY(pendingMode.undo());
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
+    QVERIFY(pendingMode.append({24.05, 57}));
+    QVERIFY(pendingMode.append({24.06, 57}));
+    QCOMPARE(pendingMode.paths().size(), 2);
+    QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
+
     MeasureRoute finalMode;
     for (int i = 0; i < 4; ++i)
         QVERIFY(finalMode.append({24 + i * .01, 57}));

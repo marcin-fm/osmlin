@@ -1288,7 +1288,7 @@ bool MeasureRoute::setRoutingProfile(const QString &profile, ProfileScope scope)
     bool changed = false;
     for (qsizetype i = first; i < end; ++i) {
         const bool gap = i + 1 < next.points.size()
-            ? next.points.at(i + 1).startsSegment : next.trailingGap;
+            ? next.points.at(i + 1).startsSegment : next.trailingGap || next.startingSegment;
         if (gap)
             continue;
         changed |= next.points.at(i).profile != profile;
@@ -1296,7 +1296,8 @@ bool MeasureRoute::setRoutingProfile(const QString &profile, ProfileScope scope)
     }
 
     next.profile = profile;
-    if (scope != NewPoints && !next.points.isEmpty() && !next.trailingGap) {
+    if (scope != NewPoints && !next.points.isEmpty()
+        && !next.trailingGap && !next.startingSegment) {
         const auto &lastProfile = next.points.constLast().profile;
         next.profile = RouteProvider::usesOfflineRouter(resolveProfile(lastProfile))
             ? lastProfile : QString();
