@@ -23,6 +23,10 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Offer an illustrated map rotation chooser in compact profile settings, with the current mode selected and a hint for changing it from the compass.
     - [ ] Choose precise or rounded distances in navigation displays independently for each profile.
     - [ ] Let each profile opt into tapping an empty area of the map to hide and restore map controls.
+  - [ ] Complete location marker controls in [profile appearance](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/profileappearance/ProfileAppearanceFragment.java).
+    - [x] Choose location accuracy circle visibility per profile for resting, navigating, both or neither.
+    - [ ] Choose separate resting and navigation position icons per profile and use them on the map.
+    - [ ] Choose view-angle visibility per profile for resting, navigating, both or neither; hide it for stale fixes or while snapped to the route.
 - [x] **Port first-run setup** — Android [first-use wizard](../OsmAnd/OsmAnd/src/net/osmand/plus/firstusage/); osmlin [startup](src/main.cpp).
   - [x] Help the user get an initial offline map.
     - [x] Offer a regional map based on the user's location when permitted.
@@ -85,7 +89,6 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
   - [x] Set off-route and wrong-direction recalculation independently and retain the recalculation distance by routing profile.
   - [x] Hide the location accuracy circle while the position marker is snapped to the route and restore it for a valid unsnapped fix.
-  - [x] Choose location accuracy circle visibility per profile for resting, navigating, both or neither.
   - [x] Complete arrival and continuation actions for intermediate and final destinations.
   - [x] Preview maneuvers from the directions list.
     - [x] Show the maneuver's expected time.
