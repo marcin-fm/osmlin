@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- OsmAnd: res/drawable/ic_action_change_navigation_points.xml -->
+  <path fill="#fff" d="M8 5H6v8H2l5 6 5-6H8z"/>
+  <path fill="#fff" opacity=".65" d="M18 19h-2v-8h-4l5-6 5 6h-4z"/>
+</svg>

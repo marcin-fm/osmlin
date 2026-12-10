@@ -4977,13 +4977,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                             objectName: "replaceRouteStart"
                             Layout.fillWidth: true
                             text: qsTr("Change start")
-                            onClicked: root.pageStack.layers.push(stopSearchPage, { selectingStop: false, selectingStart: true })
+                            onClicked: root.openRoutePointSearch("start", false)
                         }
                         QQC.Button {
                             objectName: "replaceRouteDestination"
                             Layout.fillWidth: true
                             text: qsTr("Change destination")
-                            onClicked: root.pageStack.layers.push(stopSearchPage, { selectingStop: false })
+                            onClicked: root.openRoutePointSearch("destination", false)
                         }
                     }
                     QQC.Button {
@@ -4991,7 +4991,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         Layout.fillWidth: true
                         Layout.margins: Kirigami.Units.smallSpacing
                         text: qsTr("Add stop")
-                        onClicked: root.pageStack.layers.push(stopSearchPage)
+                        onClicked: root.openRoutePointSearch("stop", false)
                     }
                     QQC.Button {
                         objectName: "sortRouteStops"
@@ -5079,6 +5079,17 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     : fallback
             }
         }
+    }
+
+    function openRoutePointSearch(point: string, fromPlanner: bool) {
+        const properties = {
+            selectingStop: point === "stop",
+            selectingStart: point === "start"
+        }
+        const layers = root.pageStack.layers
+        if (fromPlanner)
+            layers.push(routeStopsPage, QQC.StackView.Immediate)
+        layers.push(stopSearchPage, properties)
     }
 
     Component {
@@ -6276,6 +6287,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 root.pageStack.layers.push(directionsPage)
             }
             onStopsRequested: root.pageStack.layers.push(routeStopsPage)
+            onEditRoutePointRequested: point => root.openRoutePointSearch(point, true)
             onOptionsRequested: {
                 if (page.compactMapChrome)
                     routeSettingsSheet.open()

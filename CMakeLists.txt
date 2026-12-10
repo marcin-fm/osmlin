@@ -280,6 +280,7 @@ set(osmlin_qml_files
 )
 set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-dark.svg qml/settings/units-length.svg qml/settings/units-altitude.svg qml/settings/units-speed.svg qml/settings/units-angle.svg
     qml/settings/screen-control.svg
+    qml/routing/route-start-flag.svg qml/routing/route-destination-flag.svg qml/routing/route-reverse.svg
     qml/weather/contour-temperature.svg qml/weather/contour-precipitation.svg qml/weather/contour-wind.svg
     qml/weather/contour-clouds.svg qml/weather/contour-pressure.svg
     qml/map/drawer-close-light.svg qml/map/drawer-close-dark.svg

@@ -962,16 +962,20 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
         };
         QQuickItem *button = nullptr;
         QTRY_VERIFY2((button = find()) && button->isVisible(), qPrintable(name));
+        revealControl(button);
         QVERIFY(!window->grabWindow().isNull());
         const auto point = sceneCenter(button);
+        QVERIFY2(window->contentItem()->contains(point), qPrintable(name));
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    const auto chooseEndpoint = [window, &item, &tap](const QString &button, const QString &coordinates) {
+    const auto choosePoint = [window, &item, &tap](const QString &button, const QString &coordinates) {
         tap(button);
         waitForLayers(window);
         tap(QStringLiteral("placeQuery"));
         const auto *query = item(QStringLiteral("placeQuery"));
+        if (!query || !query->hasActiveFocus())
+            saveScreenshot(window, QStringLiteral("phone-route-endpoint-search-focus.png"));
         QTRY_VERIFY(query && query->hasActiveFocus());
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         for (const auto character : coordinates) {
@@ -988,9 +992,11 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
         waitForLayers(window);
     };
 
-    tap(QStringLiteral("routeStops"));
-    waitForLayers(window);
-    chooseEndpoint(QStringLiteral("replaceRouteStart"), QStringLiteral("56.91,24.14"));
+    const auto from = QStringLiteral("planRouteFrom");
+    const auto to = QStringLiteral("planRouteTo");
+    QTRY_VERIFY(item(from) && item(from)->property("text").toString().contains(QStringLiteral("56.92000")));
+    QTRY_VERIFY(item(to) && item(to)->property("text").toString().contains(QStringLiteral("56.93000")));
+    choosePoint(from, QStringLiteral("56.91,24.14"));
     QCOMPARE(planner->draftStart(), QGeoCoordinate(56.91, 24.14));
     QCOMPARE(planner->points(), originalRoute);
     tap(QStringLiteral("cancelRouteStops"));
@@ -998,10 +1004,8 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QCOMPARE(planner->points(), originalRoute);
     QCOMPARE(planner->stops(), intermediateStops);
 
-    tap(QStringLiteral("routeStops"));
-    waitForLayers(window);
-    chooseEndpoint(QStringLiteral("replaceRouteStart"), QStringLiteral("56.91,24.14"));
-    chooseEndpoint(QStringLiteral("replaceRouteDestination"), QStringLiteral("56.94,24.19"));
+    choosePoint(to, QStringLiteral("56.94,24.19"));
+    choosePoint(QStringLiteral("replaceRouteStart"), QStringLiteral("56.91,24.14"));
     const QPointF namedStop(24.175, 56.925);
     QVERIFY(history.record(QStringLiteral("Riverside stop"), {}, namedStop));
     tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage"));
@@ -1032,6 +1036,19 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QCOMPARE(selectedTargets.size(), 2);
     QCOMPARE(selectedTargets.at(0), (QList<QVariant>{QPointF(24.19, 56.94), QString{}, false}));
     QCOMPARE(selectedTargets.at(1), (QList<QVariant>{namedStop, QStringLiteral("Riverside stop"), false}));
+    QTRY_VERIFY(item(from) && item(from)->property("text").toString().contains(QStringLiteral("56.91000")));
+    QTRY_VERIFY(item(to) && item(to)->property("text").toString().contains(QStringLiteral("56.94000")));
+    tap(QStringLiteral("reverseRoute"));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QTRY_VERIFY(item(from) && item(from)->property("text").toString().contains(QStringLiteral("56.94000")));
+    QTRY_VERIFY(item(to) && item(to)->property("text").toString().contains(QStringLiteral("56.91000")));
+
+    choosePoint(QStringLiteral("planRouteAddStop"), QStringLiteral("56.93,24.18"));
+    QCOMPARE(planner->stops().size(), 3);
+    QCOMPARE(planner->draftStops().size(), 4);
+    tap(QStringLiteral("cancelRouteStops"));
+    QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
+    QCOMPARE(planner->stops().size(), 3);
 }
 
 void MapViewTest::plansRouteWithTouch()

@@ -17,11 +17,15 @@ QQC.Pane {
     required property MapLocation location
     readonly property bool planningFooter: compactLayout && planner.hasDestination
         && !planner.resumePending && !planner.arrivalPending && !planner.guiding && !planner.guidancePaused
+    readonly property bool editableEndpoints: planningFooter && !planner.followingTrack && !planner.publicTransport
+        && (planner.state === RoutePlanner.PickStart || planner.state === RoutePlanner.Ready
+            || planner.state === RoutePlanner.Failed)
     readonly property color planningAccent: Kirigami.Theme.backgroundColor.hslLightness < 0.5
         ? "#ffae25" : "#915000"
     readonly property bool routeOptionsAvailable: planner.usesOfflineRouter || planner.publicTransport
     signal directionsRequested
     signal stopsRequested
+    signal editRoutePointRequested(string point)
     signal optionsRequested
     signal showTransitRequested
     signal findParkingRequested
@@ -35,6 +39,78 @@ QQC.Pane {
     function widgetPosition(id: string, defaultPosition: int): int {
         const index = widgets.findIndex(widget => widget.id === id)
         return index >= 0 ? index : defaultPosition
+    }
+
+    function coordinateLabel(coordinate): string {
+        return qsTr("%1, %2").arg(coordinate.latitude.toFixed(5)).arg(coordinate.longitude.toFixed(5))
+    }
+
+    component EndpointButton: QQC.ItemDelegate {
+        id: endpoint
+        required property string heading
+        required property url glyph
+        Layout.fillWidth: true
+        Layout.minimumHeight: 48
+        Accessible.name: qsTr("%1 %2").arg(heading).arg(text)
+
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Image {
+                source: endpoint.glyph
+                sourceSize.width: 24
+                sourceSize.height: 24
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 24
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                QQC.Label {
+                    text: endpoint.heading
+                    font: Kirigami.Theme.smallFont
+                    color: Qt.alpha(endpoint.palette.text, 0.75)
+                }
+                QQC.Label {
+                    text: endpoint.text
+                    color: endpoint.palette.text
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                }
+            }
+        }
+    }
+
+    component EndpointAction: QQC.ToolButton {
+        id: action
+        required property string glyph
+        Layout.preferredWidth: 44
+        Layout.minimumHeight: 44
+        Accessible.name: text
+        QQC.ToolTip.visible: hovered
+        QQC.ToolTip.text: text
+
+        contentItem: Item {
+            Kirigami.Icon {
+                anchors.centerIn: parent
+                width: 24
+                height: 24
+                source: action.glyph
+                isMask: true
+                // Kirigami dims disabled icons itself. Start from the enabled foreground.
+                color: panel.Kirigami.Theme.textColor
+            }
+        }
+
+        background: Rectangle {
+            anchors.centerIn: parent
+            width: 36
+            height: width
+            radius: width / 2
+            border.color: action.visualFocus ? action.palette.highlight
+                : Qt.alpha(action.palette.buttonText, 0.24)
+            border.width: action.visualFocus ? 2 : 1
+            color: action.down || action.hovered ? Qt.alpha(action.palette.highlight, 0.20) : "transparent"
+        }
     }
 
     contentItem: ColumnLayout {
@@ -166,9 +242,10 @@ QQC.Pane {
                 onClicked: panel.planner.voiceMuted = !panel.planner.voiceMuted
             }
             QQC.ToolButton {
-                objectName: "reverseRoute"
+                objectName: panel.editableEndpoints ? "" : "reverseRoute"
                 Accessible.name: qsTr("Reverse route")
-                visible: panel.planner.state === RoutePlanner.Ready && !panel.planner.guiding && !panel.planner.guidancePaused
+                visible: !panel.editableEndpoints && panel.planner.state === RoutePlanner.Ready
+                    && !panel.planner.guiding && !panel.planner.guidancePaused
                 text: qsTr("Reverse")
                 onClicked: panel.planner.reverse()
             }
@@ -178,6 +255,56 @@ QQC.Pane {
                 Accessible.name: qsTr("Clear route")
                 text: qsTr("Clear")
                 onClicked: panel.planner.clear()
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: panel.editableEndpoints
+            spacing: 0
+
+            RowLayout {
+                Layout.fillWidth: true
+                EndpointButton {
+                    objectName: "planRouteFrom"
+                    heading: qsTr("From:")
+                    glyph: "route-start-flag.svg"
+                    text: panel.planner.routeStart.isValid
+                        ? panel.coordinateLabel(panel.planner.routeStart) : qsTr("Select start")
+                    onClicked: panel.editRoutePointRequested("start")
+                }
+                EndpointAction {
+                    objectName: panel.editableEndpoints ? "reverseRoute" : ""
+                    text: qsTr("Reverse route")
+                    glyph: Qt.resolvedUrl("route-reverse.svg").toString()
+                    enabled: panel.planner.state === RoutePlanner.Ready
+                    onClicked: panel.planner.reverse()
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: 44
+                Layout.rightMargin: 44
+                implicitHeight: 1
+                color: Qt.alpha(Kirigami.Theme.textColor, 0.16)
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                EndpointButton {
+                    objectName: "planRouteTo"
+                    heading: qsTr("To:")
+                    glyph: "route-destination-flag.svg"
+                    text: panel.planner.routeDestination.isValid ? panel.coordinateLabel(panel.planner.routeDestination) : ""
+                    onClicked: panel.editRoutePointRequested("destination")
+                }
+                EndpointAction {
+                    objectName: "planRouteAddStop"
+                    text: qsTr("Add stop")
+                    glyph: "list-add"
+                    onClicked: panel.editRoutePointRequested("stop")
+                }
             }
         }
 

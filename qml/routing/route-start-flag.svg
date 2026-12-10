@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <!-- OsmAnd: res/drawable/list_startpoint.xml -->
+  <path fill="#1d4d08" d="M4 2h16v13H6v7H4z"/>
+  <path fill="#7cb342" d="M6 4h12v9H6z"/>
+</svg>

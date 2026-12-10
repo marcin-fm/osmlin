@@ -62,6 +62,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Set route-line width and turn-arrow visibility per profile.
   - [ ] Preview changes on the map, persist them on Apply, and restore the previous appearance on Cancel.
 - [ ] **Complete route editing** — Android [route preparation](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/); osmlin [RoutePlanner](src/routing/RoutePlanner.cpp), [route controls](qml/Main.qml).
+  - [x] Show editable From and To rows, with reverse and add-stop actions, in compact route planning.
+  - [ ] Open the Android-style start, destination or stop chooser with Search, Address, Select on map, Favorites and Markers, plus My Location for the start.
   - [x] Stage waypoint changes separately from the active route.
     - [x] Apply reordered, added and removed stops together.
     - [x] Cancel edits without changing the existing destination or route.

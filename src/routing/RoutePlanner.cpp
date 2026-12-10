@@ -2094,6 +2094,13 @@ QGeoCoordinate RoutePlanner::bearingTarget() const
     return m_destinationSet ? QGeoCoordinate(m_end.y(), m_end.x()) : QGeoCoordinate();
 }
 
+QGeoCoordinate RoutePlanner::routeStart() const
+{
+    if (!m_destinationSet || m_state == Idle || m_state == PickStart || followingTrack())
+        return {};
+    return {m_start.y(), m_start.x()};
+}
+
 QGeoCoordinate RoutePlanner::accessibilityDestination() const
 {
     if (m_destinationSet)
