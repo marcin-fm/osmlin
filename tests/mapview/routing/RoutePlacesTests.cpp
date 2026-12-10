@@ -795,6 +795,36 @@ void MapViewTest::announcesPoiAtMatchedEdgeStart()
     QVERIFY(speech.isEmpty());
 }
 
+void MapViewTest::ordersRoutePlacesAcrossCategories()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    const auto match = [](const QString &title, qsizetype position, float deviation) {
+        return RouteProximity::Match{{title, {}, {0, 0}}, position, deviation, false};
+    };
+    places.m_waypointMatches = {match(QStringLiteral("Waypoint ahead"), 3, 0),
+                                match(QStringLiteral("Waypoint tied"), 2, 20)};
+    places.m_poiMatches = {match(QStringLiteral("POI behind"), 1, 100),
+                           match(QStringLiteral("POI tied"), 2, 20),
+                           match(QStringLiteral("POI farther"), 2, 80)};
+    places.m_matches = {match(QStringLiteral("Favorite nearer"), 2, 5),
+                        match(QStringLiteral("Favorite tied"), 2, 20)};
+
+    places.publish();
+
+    QStringList titles;
+    for (const auto &row : places.places())
+        titles.append(row.toMap().value(QStringLiteral("title")).toString());
+    QCOMPARE(titles, (QStringList{QStringLiteral("POI behind"), QStringLiteral("Favorite nearer"),
+                                  QStringLiteral("Waypoint tied"), QStringLiteral("POI tied"),
+                                  QStringLiteral("Favorite tied"), QStringLiteral("POI farther"),
+                                  QStringLiteral("Waypoint ahead")}));
+}
+
 void MapViewTest::dismissesEqualWaypointOccurrences()
 {
     using Document = OsmAnd::GpxDocument;

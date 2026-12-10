@@ -151,6 +151,7 @@ private slots:
     void restoresDismissedWaypointOnIdenticalReroute();
     void dismissesEqualWaypointOccurrences();
     void announcesPoiAtMatchedEdgeStart();
+    void ordersRoutePlacesAcrossCategories();
     void handlesDegenerateRouteLegs();
     void showsFavoritesAlongRouteWithTouch();
     void findsPoisAlongRoute();
