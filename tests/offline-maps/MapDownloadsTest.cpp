@@ -77,6 +77,7 @@ private slots:
     void identifiesAvailableUpdates_data();
     void identifiesAvailableUpdates();
     void matchingBackupSuppressesUpdate();
+    void countsActiveNetworkCatalogUpdates();
     void replacesMapAndClearsUpdate();
     void identifiesWikipediaArticleUpdate();
     void updatesAllRegionsDespiteOneFailedDownload();
@@ -3316,6 +3317,73 @@ void MapDownloadsTest::matchingBackupSuppressesUpdate()
     QVERIFY(QFile::rename(active, backup));
     downloads.refresh();
     QTRY_VERIFY(downloads.activity().isEmpty());
+    QCOMPARE(downloads.updateCount(), 1);
+}
+
+void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto active = directory.filePath(fileName);
+    const auto backup = directory.filePath(QStringLiteral("backup/") + fileName);
+    QVERIFY(QDir(directory.path()).mkpath(QStringLiteral("backup")));
+    const auto body = catalog();
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    bool fail = false;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            socket->readAll();
+            if (fail)
+                socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            else
+                socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                              + "\r\nConnection: close\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    const QUrl url(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
+    MapDownloads downloads(directory.path(), url, {});
+    QCOMPARE(downloads.drawerUpdateCount(), 0);
+    QVERIFY(writeFile(active, mapWithDate(mapTimestamp - 60000)));
+    QVERIFY(writeFile(backup, mapBytes));
+    QFile backupFile(backup);
+    QVERIFY(backupFile.open(QIODevice::ReadOnly));
+    QVERIFY(backupFile.setFileTime(QDateTime::fromMSecsSinceEpoch(mapTimestamp, QTimeZone::UTC),
+                                   QFileDevice::FileModificationTime));
+    backupFile.close();
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.drawerUpdateCount(), 0);
+
+    QVERIFY(QFile::remove(backup));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QCOMPARE(downloads.drawerUpdateCount(), 1);
+    QCOMPARE(downloads.updateCount(), 1);
+    fail = true;
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY(!downloads.error().isEmpty());
+    QCOMPARE(downloads.drawerUpdateCount(), 0);
+    QCOMPARE(downloads.updateCount(), 1);
+
+    const auto localIndex = directory.filePath(QStringLiteral("index.gz"));
+    QVERIFY(writeFile(localIndex, body));
+    MapDownloads local(directory.path(), QUrl::fromLocalFile(localIndex), {});
+    local.refresh();
+    QTRY_VERIFY(local.activity().isEmpty());
+    QCOMPARE(local.updateCount(), 1);
+    QCOMPARE(local.drawerUpdateCount(), 0);
+
+    QVERIFY(QFile::rename(active, backup));
+    fail = false;
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.drawerUpdateCount(), 0);
     QCOMPARE(downloads.updateCount(), 1);
 }
 

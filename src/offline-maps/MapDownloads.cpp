@@ -359,6 +359,7 @@ bool MapDownloads::canCancel() const { return (m_reply || m_installControl) && !
 MapDownloads::View MapDownloads::view() const { return m_view; }
 int MapDownloads::catalogType() const { return int(m_catalogType); }
 int MapDownloads::updateCount() const { return m_updates.size(); }
+int MapDownloads::drawerUpdateCount() const { return m_drawerUpdateCount; }
 QString MapDownloads::regionTitle() const
 {
     if (m_regionPath.isEmpty() || m_catalogType == MapCatalog::Type::StarMap || m_catalogType == MapCatalog::Type::Font
@@ -1497,6 +1498,7 @@ QVariantMap MapDownloads::changeLocalMaps(const QVariantList &items, LocalOperat
 void MapDownloads::checkInstalledMaps()
 {
     const auto previousCount = m_updates.size();
+    QSet<QString> activeUpdates;
     m_updates.clear();
     for (const auto &entry : m_entries) {
         if (entry.deprecated || entry.timestamp <= 0)
@@ -1514,14 +1516,28 @@ void MapDownloads::checkInstalledMaps()
         // Android compares both active and backup index dates at UTC-minute
         // precision. A matching backup already has this catalog version.
         if ((installed > 0 || backup > 0) && installed / 60000 != entry.timestamp / 60000
-            && (backup <= 0 || backup / 60000 != entry.timestamp / 60000))
+            && (backup <= 0 || backup / 60000 != entry.timestamp / 60000)) {
             m_updates.insert(entry.fileName);
+            // Plugin catalog entries carry a direct download URL. The drawer
+            // counts active updates only from the primary network catalog.
+            if (m_catalogFromNetwork && installed > 0 && entry.sourceUrl.isEmpty())
+                activeUpdates.insert(entry.fileName);
+        }
     }
     updateRows();
     if (m_updates.size() != previousCount)
         emit updateCountChanged();
+    setDrawerUpdateCount(activeUpdates.size());
     if (!m_regionBoundaries.isEmpty())
         emit downloadedRegionsChanged();
+}
+
+void MapDownloads::setDrawerUpdateCount(int count)
+{
+    if (m_drawerUpdateCount == count)
+        return;
+    m_drawerUpdateCount = count;
+    emit drawerUpdateCountChanged();
 }
 
 void MapDownloads::refresh()
@@ -1863,23 +1879,32 @@ void MapDownloads::fetchIndex(const QUrl &url, const QString &activity, const QS
             finish();
             return;
         }
+        const bool live = !region.isEmpty();
+        const auto failIndex = [this, live](const QString &error) {
+            if (!live) {
+                m_catalogFromNetwork = false;
+                setDrawerUpdateCount(0);
+            }
+            finish(error);
+        };
         if (m_reply->error() != QNetworkReply::NoError) {
-            finish(m_downloadError.isEmpty() ? m_reply->errorString() : m_downloadError);
+            failIndex(m_downloadError.isEmpty() ? m_reply->errorString() : m_downloadError);
             return;
         }
         m_indexBytes += m_reply->readAll();
         if (m_indexBytes.size() > 8 * 1024 * 1024) {
-            finish(tr("The map catalog is too large."));
+            failIndex(tr("The map catalog is too large."));
             return;
         }
-        const bool live = !region.isEmpty();
         auto index = live ? MapCatalog::readLiveIndex(m_indexBytes, region, since) : MapCatalog::readIndex(m_indexBytes);
         m_indexBytes.clear();
         if (!index.error.isEmpty()) {
-            finish(index.error);
+            failIndex(index.error);
             return;
         }
         if (!live) {
+            const auto scheme = m_reply->url().scheme();
+            m_catalogFromNetwork = scheme == QLatin1String("http") || scheme == QLatin1String("https");
             m_officialEntries = std::move(index.entries);
             m_catalogLoaded = true;
             rebuildCatalog();

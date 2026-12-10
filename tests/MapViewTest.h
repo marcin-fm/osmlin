@@ -35,6 +35,7 @@ private slots:
     void preservesUnavailableMapsOnRestore();
     void opensDownloadDetailsOnPhone();
     void navigatesDownloadRegionsOnPhone();
+    void opensDrawerUpdateCountWithTouch();
     void firstRunManualAndOfflineFailure();
     void firstRunSkip();
     void firstRunOpensInstalledMap();

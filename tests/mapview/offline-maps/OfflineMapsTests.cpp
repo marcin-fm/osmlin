@@ -1356,6 +1356,70 @@ void MapViewTest::togglesDownloadedMapBoundariesWithTouch()
     QTRY_VERIFY(map->showDownloadedRegions());
 }
 
+void MapViewTest::opensDrawerUpdateCountWithTouch()
+{
+    using namespace MapDownloadFixtures;
+    constexpr qint64 mapTimestamp = 1704067200000;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Monaco_europe.wiki.obf")),
+                      QByteArray::fromHex("0802") + obfDateField(mapTimestamp - 60000)
+                          + QByteArray::fromHex("800202")));
+    const auto body = archiveBytes("index.xml",
+        "<osmand_regions><wiki type=\"wikimap\" name=\"Monaco_europe_2.wiki.obf.zip\" timestamp=\""
+        + QByteArray::number(mapTimestamp) + "\"/></osmand_regions>", true);
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [socket, body] {
+            socket->readAll();
+            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                          + "\r\nConnection: close\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    MapDownloads downloads(directory.path(), QUrl(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort())));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("downloads"), QVariant::fromValue(&downloads)},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *item) {
+        const auto position = sceneCenter(item);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
+    QVERIFY(menu && menu->isVisible());
+    tap(menu);
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *row = sceneItem(window->contentItem(), QStringLiteral("compactDrawerAction-offlineMapsAction"));
+    QVERIFY(row && row->isVisible());
+    QCOMPARE(row->property("text").toString(), QStringLiteral("Offline maps"));
+    saveScreenshot(window, QStringLiteral("phone-drawer-before-catalog.png"));
+
+    tap(row);
+    waitForLayers(window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType")));
+    QTRY_COMPARE(downloads.drawerUpdateCount(), 1);
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeOfflineMapsAction"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    waitForLayers(window);
+    QTRY_VERIFY(menu->isVisible() && !drawer->property("opened").toBool());
+    tap(menu);
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    row = sceneItem(window->contentItem(), QStringLiteral("compactDrawerAction-offlineMapsAction"));
+    QVERIFY(row && row->isVisible());
+    QCOMPARE(row->property("text").toString(), QStringLiteral("Offline maps (1)"));
+    saveScreenshot(window, QStringLiteral("phone-drawer-offline-count.png"));
+}
+
 void MapViewTest::navigatesDownloadRegionsOnPhone()
 {
     using namespace MapDownloadFixtures;

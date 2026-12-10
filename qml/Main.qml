@@ -2873,7 +2873,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         id: downloadsAction
         objectName: "offlineMapsAction"
 
-        text: qsTr("Offline maps")
+        text: root.downloads?.drawerUpdateCount > 0
+              ? qsTr("%1 (%L2)", "Drawer action with the number of available updates")
+                    .arg(qsTr("Offline maps")).arg(root.downloads.drawerUpdateCount)
+              : qsTr("Offline maps")
         icon.name: root.globalDrawer.isMenu ? "folder-download" : ""
         icon.source: root.globalDrawer.isMenu ? "" : root.globalDrawer.header.darkTheme
             ? Qt.resolvedUrl("drawer-download-dark.svg") : Qt.resolvedUrl("drawer-download-light.svg")

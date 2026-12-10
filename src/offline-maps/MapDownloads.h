@@ -31,6 +31,7 @@ class MapDownloads : public QAbstractListModel
     Q_PROPERTY(int catalogType READ catalogType WRITE setCatalogType NOTIFY catalogTypeChanged FINAL)
     Q_PROPERTY(QStringList catalogTypes READ catalogTypes CONSTANT FINAL)
     Q_PROPERTY(int updateCount READ updateCount NOTIFY updateCountChanged FINAL)
+    Q_PROPERTY(int drawerUpdateCount READ drawerUpdateCount NOTIFY drawerUpdateCountChanged FINAL)
     Q_PROPERTY(bool automaticLiveUpdates READ automaticLiveUpdates WRITE setAutomaticLiveUpdates NOTIFY automaticLiveUpdatesChanged FINAL)
     Q_PROPERTY(QString regionTitle READ regionTitle NOTIFY regionChanged FINAL)
     Q_PROPERTY(QString regionDescription READ regionDescription NOTIFY regionChanged FINAL)
@@ -95,6 +96,7 @@ public:
     void setCatalogType(int type);
     QStringList catalogTypes() const;
     int updateCount() const;
+    int drawerUpdateCount() const;
     bool automaticLiveUpdates() const;
     void setAutomaticLiveUpdates(bool enabled);
     QString regionTitle() const;
@@ -162,6 +164,7 @@ signals:
     void localSortChanged();
     void catalogTypeChanged();
     void updateCountChanged();
+    void drawerUpdateCountChanged();
     void automaticLiveUpdatesChanged();
     void liveUpdateScheduleChanged();
     void regionChanged();
@@ -202,6 +205,7 @@ private:
     };
 
     void updateRows();
+    void setDrawerUpdateCount(int count);
     bool isStandardBrowse() const;
     void saveBrowsePath();
     void restoreSavedBrowsePath();
@@ -266,6 +270,8 @@ private:
     QStringList m_regionPath;
     bool m_rememberBrowsePath = false;
     bool m_catalogLoaded = false;
+    bool m_catalogFromNetwork = false;
+    int m_drawerUpdateCount = 0;
     QList<MapCatalog::Entry> m_updateQueue;
     QHash<QUrl, qint64> m_liveMaps;
     QSet<QString> m_updates;
