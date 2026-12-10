@@ -105,10 +105,20 @@ Kirigami.ScrollablePage {
         QQC.MenuItem {
             objectName: "mediaLibraryShowOnMap"
             text: qsTr("Show on map")
+            visible: (page.mediaNotes.notes.find(item => item.id === libraryItemMenu.targetId)?.hasLocation ?? false)
             onTriggered: {
                 const current = page.mediaNotes.notes.find(item => item.id === libraryItemMenu.targetId)
                 if (!page.selecting && current && current.hasLocation)
                     page.mapRequested(current.location)
+            }
+        }
+        QQC.MenuItem {
+            objectName: "mediaLibraryRename"
+            text: qsTr("Rename")
+            onTriggered: {
+                const current = page.mediaNotes.notes.find(item => item.id === libraryItemMenu.targetId)
+                if (!page.selecting && current)
+                    renameDialog.openFor(current.id, false)
             }
         }
     }
@@ -280,22 +290,36 @@ Kirigami.ScrollablePage {
 
     QQC.Dialog {
         id: renameDialog
+        objectName: "mediaRenameDialog"
+        property string targetId: ""
+        property bool fromViewer: false
         parent: QQC.Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 22)
         modal: true
         focus: true
         title: qsTr("Rename media note")
+        function openFor(id, viewer) {
+            targetId = id
+            fromViewer = viewer
+            open()
+        }
         onOpened: {
-            description.text = page.note?.description ?? ""
+            const target = page.mediaNotes.notes.find(item => item.id === targetId)
+            description.text = target?.description ?? ""
             description.forceActiveFocus()
             description.selectAll()
         }
 
         function rename() {
-            const id = page.mediaNotes.renameNote(page.noteId, description.text)
+            if (!page.mediaNotes.notes.some(item => item.id === targetId)) {
+                close()
+                return
+            }
+            const id = page.mediaNotes.renameNote(targetId, description.text)
             if (id.length) {
-                page.noteId = id
+                if (fromViewer && page.noteId === targetId)
+                    page.noteId = id
                 close()
             }
         }
@@ -317,8 +341,12 @@ Kirigami.ScrollablePage {
             }
         }
         footer: QQC.DialogButtonBox {
-            standardButtons: QQC.DialogButtonBox.Cancel
             onRejected: renameDialog.reject()
+            QQC.Button {
+                objectName: "cancelMediaNoteRename"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
             QQC.Button {
                 objectName: "confirmMediaNoteRename"
                 text: qsTr("Rename")
@@ -752,7 +780,7 @@ Kirigami.ScrollablePage {
                 visible: page.note !== undefined
                 text: qsTr("Rename")
                 icon.name: "edit-rename"
-                onClicked: renameDialog.open()
+                onClicked: renameDialog.openFor(page.noteId, true)
             }
             QQC.Button {
                 objectName: "deleteMediaNote"
@@ -957,7 +985,7 @@ Kirigami.ScrollablePage {
                                     objectName: "mediaNoteMenu-" + noteRow.modelData.id
                                     x: noteRow.mirrored ? 0 : noteRow.width - width
                                     anchors.verticalCenter: parent.verticalCenter
-                                    visible: !page.selecting && noteRow.modelData.hasLocation
+                                    visible: !page.selecting
                                     text: "⋮"
                                     Accessible.name: qsTr("Actions for %1").arg(noteRow.modelData.title)
                                     onClicked: {

@@ -578,6 +578,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Align the sky view to device orientation and overlay it on the live camera when available.
     - [ ] Explore solar and lunar eclipse phases on a timeline and show the solar path or lunar visibility on the Earth map.
   - [ ] Fill remaining photo, audio and video note library actions — Android [media notes](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/audionotes/); osmlin [MediaNotes](src/media/MediaNotes.cpp).
+    - [x] Rename a media note from its library-row menu.
     - [ ] Share individual or selected media notes with a choice of compatible applications, in addition to email.
     - [x] Copy a media note's name by long-pressing its viewer heading.
     - [x] Copy a media note's creation date by long-pressing its details.
