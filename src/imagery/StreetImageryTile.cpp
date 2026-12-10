@@ -58,7 +58,7 @@ QHash<QString, QVariant> properties(const Tile_Layer &layer, const Tile_Feature 
         if (name == "id" || name == "ts" || name == "date" || name == "heading"
             || name == "first_sequence" || name == "account_id" || name == "type"
             || name == "captured_at" || name == "compass_angle" || name == "sequence_id"
-            || name == "organization_id" || name == "is_pano") {
+            || name == "creator_id" || name == "is_pano") {
             result.insert(QString::fromLatin1(name.data(), qsizetype(name.size())),
                           propertyValue(layer.values(int(value))));
         }
@@ -201,6 +201,18 @@ QDate captureDate(const QVariant &timestamp, const QVariant &date)
     return match.hasMatch() ? QDate::fromString(match.captured(1), Qt::ISODate) : QDate{};
 }
 
+QString mapillaryCreatorId(const QVariant &value)
+{
+    switch (value.metaType().id()) {
+    case QMetaType::QString:
+    case QMetaType::LongLong:
+    case QMetaType::ULongLong:
+        return value.toString();
+    default:
+        return {};
+    }
+}
+
 }
 
 std::optional<Panoramax::Tile> Panoramax::decodeTile(const QByteArray &bytes, int zoom, int x, int y)
@@ -302,7 +314,7 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 picture.id = tags.value(QStringLiteral("id")).toString();
                 const auto sequenceId = tags.value(QStringLiteral("sequence_id"));
                 picture.sequenceId = sequenceId.toString();
-                picture.accountId = tags.value(QStringLiteral("organization_id")).toString();
+                picture.accountId = mapillaryCreatorId(tags.value(QStringLiteral("creator_id")));
                 const auto headingValue = tags.value(QStringLiteral("compass_angle"));
                 const auto headingType = headingValue.metaType().id();
                 const bool hasHeading = headingType == QMetaType::Double || headingType == QMetaType::LongLong
@@ -331,9 +343,10 @@ std::optional<StreetImagery::Tile> Mapillary::decodeTile(const QByteArray &bytes
                 const auto rawPanorama = tags.value(QStringLiteral("is_pano"));
                 const std::optional<bool> panorama = rawPanorama.metaType().id() == QMetaType::Bool
                     ? std::optional<bool>(rawPanorama.toBool()) : std::nullopt;
+                const auto account = mapillaryCreatorId(tags.value(QStringLiteral("creator_id")));
                 auto paths = geometry(feature, false, x, y, count, layer.extent());
                 for (auto &path : paths)
-                    result.sequences.append({std::move(path), {}, {}, capturedAt, panorama});
+                    result.sequences.append({std::move(path), {}, account, capturedAt, panorama});
             }
         }
     }

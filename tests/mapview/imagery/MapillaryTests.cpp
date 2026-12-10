@@ -485,6 +485,40 @@ void MapViewTest::decodesMapillaryTiles()
     QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageDisplayZoom, 8192, 8192));
     QVERIFY(!Mapillary::decodeTile(bytes, Mapillary::ImageZoom, -1, 8192));
     QVERIFY(!Mapillary::decodeTile(bytes.chopped(1), Mapillary::ImageZoom, 8192, 8192));
+
+    OsmAnd::VectorTile::Tile creators;
+    QVERIFY(creators.ParseFromArray(bytes.constData(), int(bytes.size())));
+    auto addOrganization = [](OsmAnd::VectorTile::Tile_Layer *layer) {
+        auto *feature = layer->mutable_features(0);
+        feature->add_tags(layer->keys_size());
+        feature->add_tags(layer->values_size());
+        layer->add_keys("organization_id");
+        layer->add_values()->set_uint_value(777);
+    };
+    auto addCreator = [](OsmAnd::VectorTile::Tile_Layer *layer) {
+        auto *feature = layer->add_features();
+        feature->CopyFrom(layer->features(0));
+        feature->add_tags(layer->keys_size());
+        feature->add_tags(layer->values_size());
+        layer->add_keys("creator_id");
+        return layer->add_values();
+    };
+    auto *creatorImages = creators.mutable_layers(0);
+    auto *creatorSequences = creators.mutable_layers(1);
+    addOrganization(creatorImages);
+    addOrganization(creatorSequences);
+    addCreator(creatorImages)->set_uint_value(9007199254740993ULL);
+    addCreator(creatorSequences)->set_string_value("42");
+    const auto attributed = Mapillary::decodeTile(
+        QByteArray::fromStdString(creators.SerializeAsString()), Mapillary::ImageZoom, 8192, 8192);
+    QVERIFY(attributed);
+    QCOMPARE(attributed->pictures.size(), 2);
+    QCOMPARE(attributed->sequences.size(), 2);
+    QVERIFY(attributed->pictures.at(0).accountId.isEmpty());
+    QVERIFY(attributed->sequences.at(0).accountId.isEmpty());
+    QCOMPARE(attributed->pictures.at(1).accountId, QStringLiteral("9007199254740993"));
+    QCOMPARE(attributed->sequences.at(1).accountId, QStringLiteral("42"));
+
     const auto panoramax = Panoramax::decodeTile(bytes, Panoramax::PictureZoom, 8192, 8192);
     QVERIFY(panoramax && panoramax->pictures.isEmpty() && panoramax->sequences.isEmpty());
 }
