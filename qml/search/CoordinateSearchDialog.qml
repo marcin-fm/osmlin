@@ -16,7 +16,7 @@ QQC.Dialog {
     property string initialLatitude: ""
     readonly property bool projected: formatId.startsWith("epsg:")
     property string message
-    signal chosen(point location)
+    signal chosen(point location, int zoom)
 
     title: qsTr("Search coordinates")
     anchors.centerIn: QQC.Overlay.overlay
@@ -117,12 +117,12 @@ QQC.Dialog {
                 const text = dialog.projected
                     ? dialog.formatId + " " + first.text.trim() + "; " + second.text.trim()
                     : first.text
-                const location = dialog.search.coordinateLocation(text)
-                if (location === undefined || location === null) {
+                const target = dialog.search.coordinateMapTarget(text)
+                if (target.location === undefined) {
                     dialog.message = qsTr("Enter valid coordinates for this format.")
                 } else {
                     dialog.close()
-                    dialog.chosen(location)
+                    dialog.chosen(target.location, target.zoom)
                 }
             }
         }

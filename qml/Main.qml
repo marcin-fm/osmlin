@@ -3192,7 +3192,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 trackRow: row,
                 title: name
             })
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress) => {
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress, zoom) => {
                 root.pageStack.layers.pop()
                 placePanel.show(location, title, detail, favorite)
                 placePanel.placeAddress = address
@@ -3200,7 +3200,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 placePanel.wikipedia = wikipedia
                 placePanel.osmPoi = osmPoi
                 placePanel.historical = historical
-                map.showPlace(location)
+                map.showLinkedPlace(location, zoom)
                 if (!historical) {
                     if (historyPoi && Object.keys(historyPoi).length)
                         root.searchHistory?.recordPoi(title, detail, location, historyPoi)

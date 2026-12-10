@@ -75,12 +75,18 @@ std::optional<PlusCodeLocality> shortPlusCodeLocality(const QString &query, cons
     return PlusCodeLocality{code, words.value(0), *fallback};
 }
 
-MapSearch::Result coordinateResult(const QPointF &point)
+struct CoordinateTarget {
+    QPointF location;
+    int zoom = 0;
+};
+
+MapSearch::Result coordinateResult(const QPointF &point, int zoom = 0)
 {
     MapSearch::Result result{QStringLiteral("%1, %2").arg(point.y(), 0, 'f', 6)
                                 .arg(point.x(), 0, 'f', 6),
                             MapSearch::tr("Coordinates"), point, 0, true};
     result.source = MapSearch::Result::Source::Coordinate;
+    result.preferredZoom = zoom;
     return result;
 }
 
@@ -490,9 +496,33 @@ QVariantMap exportConditions(const PoiConditions &conditions)
             {QStringLiteral("attributes"), attributes}};
 }
 
-// LocationParser normalizes decimal commas and rejects out-of-range points.
-// GeographicLib supplies the DMS, UTM and MGRS decoding used by the native core.
-std::optional<QPointF> parseOpenStreetMapLink(const QString &text)
+std::optional<int> parseLinkZoom(const QString &text)
+{
+    bool ok = false;
+    const double zoom = text.toDouble(&ok);
+    if (!ok || !std::isfinite(zoom) || zoom < 0 || zoom > 31)
+        return {};
+    // Zero denotes an unspecified zoom in the map handoff.
+    return std::max(1, int(zoom));
+}
+
+bool hasRouteParameters(const QUrlQuery &query)
+{
+    return query.hasQueryItem(QStringLiteral("route")) || query.hasQueryItem(QStringLiteral("from"))
+        || query.hasQueryItem(QStringLiteral("to")) || query.hasQueryItem(QStringLiteral("end"));
+}
+
+bool validMapFragmentPosition(const QStringList &parts)
+{
+    if (parts.size() != 3)
+        return false;
+    bool latitudeOk = false, longitudeOk = false;
+    const double latitude = parts[1].toDouble(&latitudeOk);
+    const double longitude = parts[2].toDouble(&longitudeOk);
+    return latitudeOk && longitudeOk && std::abs(latitude) <= 90 && std::abs(longitude) <= 180;
+}
+
+std::optional<CoordinateTarget> parseOpenStreetMapLink(const QString &text)
 {
     const QUrl url(text, QUrl::StrictMode);
     const auto host = url.host().toLower();
@@ -500,10 +530,11 @@ std::optional<QPointF> parseOpenStreetMapLink(const QString &text)
         || (host != u"osm.org" && host != u"openstreetmap.org" && host != u"www.openstreetmap.org")
         || !url.userInfo().isEmpty())
         return {};
+    const QUrlQuery query(url);
+    const bool routeLink = hasRouteParameters(query);
     if (url.path().startsWith(QStringLiteral("/go/"))) {
         // MapUtils.decodeShortLinkString interleaves longitude and latitude bits.
-        // The dash suffix adjusts zoom only; it does not change the coordinates.
-        static const QRegularExpression codePattern(QStringLiteral(R"(\A/go/([A-Za-z0-9_@~]{1,10})-{0,2}/?\z)"));
+        static const QRegularExpression codePattern(QStringLiteral(R"(\A/go/([A-Za-z0-9_@~]{1,10})(-{0,2})/?\z)"));
         const auto match = codePattern.match(url.path());
         if (!match.hasMatch())
             return {};
@@ -521,29 +552,29 @@ std::optional<QPointF> parseOpenStreetMapLink(const QString &text)
             }
         }
         const auto scale = std::ldexp(1.0, -3 * int(code.size()));
-        return QPointF(double(longitude) * 360.0 * scale - 180.0,
-                       double(latitude) * 180.0 * scale - 90.0);
+        const int dashes = int(match.capturedLength(2));
+        const int zoom = 3 * int(code.size()) - 8 - (dashes == 0 ? 0 : 3 - dashes);
+        return CoordinateTarget{QPointF(double(longitude) * 360.0 * scale - 180.0,
+                                        double(latitude) * 180.0 * scale - 90.0),
+                                routeLink ? 0 : std::max(1, zoom)};
     }
-    const QUrlQuery query(url);
     const auto markerLatitudes = query.allQueryItemValues(QStringLiteral("mlat"), QUrl::FullyDecoded);
     const auto markerLongitudes = query.allQueryItemValues(QStringLiteral("mlon"), QUrl::FullyDecoded);
     bool latitudeOk = false, longitudeOk = false;
     double latitude = 0, longitude = 0;
+    const auto fragment = url.fragment();
+    const auto parts = fragment.startsWith(QStringLiteral("map="))
+        ? fragment.sliced(4).section(u'&', 0, 0).split(u'/') : QStringList{};
+    auto zoom = parts.size() == 3 ? parseLinkZoom(parts[0]) : std::nullopt;
     if (!markerLatitudes.isEmpty() || !markerLongitudes.isEmpty()) {
         if (markerLatitudes.size() != 1 || markerLongitudes.size() != 1)
             return {};
         latitude = markerLatitudes.first().toDouble(&latitudeOk);
         longitude = markerLongitudes.first().toDouble(&longitudeOk);
+        if (zoom && !validMapFragmentPosition(parts))
+            zoom.reset();
     } else {
-        const auto fragment = url.fragment();
-        if (!fragment.startsWith(QStringLiteral("map=")))
-            return {};
-        const auto parts = fragment.sliced(4).section(u'&', 0, 0).split(u'/');
-        if (parts.size() != 3)
-            return {};
-        bool zoomOk = false;
-        const double zoom = parts[0].toDouble(&zoomOk);
-        if (!zoomOk || !std::isfinite(zoom) || zoom < 0 || zoom > 31)
+        if (!zoom)
             return {};
         latitude = parts[1].toDouble(&latitudeOk);
         longitude = parts[2].toDouble(&longitudeOk);
@@ -551,10 +582,10 @@ std::optional<QPointF> parseOpenStreetMapLink(const QString &text)
     if (!latitudeOk || !longitudeOk || !std::isfinite(latitude) || !std::isfinite(longitude)
         || std::abs(latitude) > 90 || std::abs(longitude) > 180)
         return {};
-    return QPointF(longitude, latitude);
+    return CoordinateTarget{QPointF(longitude, latitude), routeLink ? 0 : zoom.value_or(0)};
 }
 
-std::optional<QPointF> parseOsmAndMapLink(const QString &text)
+std::optional<CoordinateTarget> parseOsmAndMapLink(const QString &text)
 {
     const QUrl url(text, QUrl::StrictMode);
     const auto host = url.host().toLower();
@@ -575,7 +606,11 @@ std::optional<QPointF> parseOsmAndMapLink(const QString &text)
         if (!latitudeOk || !longitudeOk || !std::isfinite(latitude) || !std::isfinite(longitude)
             || std::abs(latitude) > 90 || std::abs(longitude) > 180)
             return {};
-        return QPointF(longitude, latitude);
+        auto zooms = query.allQueryItemValues(QStringLiteral("z"), QUrl::FullyDecoded);
+        zooms.append(query.allQueryItemValues(QStringLiteral("zoom"), QUrl::FullyDecoded));
+        const int zoom = zooms.size() == 1 && !hasRouteParameters(query)
+            ? parseLinkZoom(zooms.first()).value_or(0) : 0;
+        return CoordinateTarget{QPointF(longitude, latitude), zoom};
     }
     const auto pins = query.allQueryItemValues(QStringLiteral("pin"), QUrl::FullyDecoded);
     if (pins.size() != 1)
@@ -589,10 +624,25 @@ std::optional<QPointF> parseOsmAndMapLink(const QString &text)
     if (!latitudeOk || !longitudeOk || !std::isfinite(latitude) || !std::isfinite(longitude)
         || std::abs(latitude) > 90 || std::abs(longitude) > 180)
         return {};
-    return QPointF(longitude, latitude);
+    const auto parts = url.fragment().split(u'/');
+    const int zoom = !hasRouteParameters(query) && (parts.size() == 1 || validMapFragmentPosition(parts))
+        ? parseLinkZoom(parts.first()).value_or(0) : 0;
+    return CoordinateTarget{QPointF(longitude, latitude), zoom};
 }
 
-std::optional<QPointF> parseLocation(QString query)
+std::optional<CoordinateTarget> parseGeoLocation(const QString &text)
+{
+    const auto link = GeoLink::parse(text);
+    if (!link || !link->query.isEmpty())
+        return {};
+    const QUrlQuery query{QUrl(text)};
+    const int zoom = query.allQueryItemValues(QStringLiteral("z")).size() == 1 ? link->zoom : 0;
+    return CoordinateTarget{QPointF(link->position.longitude(), link->position.latitude()), zoom};
+}
+
+// LocationParser normalizes decimal commas and rejects out-of-range points.
+// GeographicLib supplies the DMS, UTM and MGRS decoding used by the native core.
+std::optional<CoordinateTarget> parseLocation(QString query)
 {
     static const QRegularExpression directionMarks(QStringLiteral("[\u200e\u200f\u202c\u061c]"));
     static const QRegularExpression labelledDecimals(QStringLiteral(
@@ -615,9 +665,8 @@ std::optional<QPointF> parseLocation(QString query)
                 return point;
             if (!candidate.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive))
                 continue;
-            const auto link = GeoLink::parse(candidate);
-            if (link && link->query.isEmpty())
-                return QPointF(link->position.longitude(), link->position.latitude());
+            if (const auto target = parseGeoLocation(candidate))
+                return target;
         }
         return std::nullopt;
     }
@@ -627,16 +676,16 @@ std::optional<QPointF> parseLocation(QString query)
         return point;
     if (query.startsWith(QLatin1Char('(')) && query.endsWith(QLatin1Char(')')))
         query = query.sliced(1, query.size() - 2).trimmed();
-    if (query.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive)) {
-        const auto link = GeoLink::parse(query);
-        if (!link || !link->query.isEmpty())
-            return std::nullopt;
-        return QPointF(link->position.longitude(), link->position.latitude());
+    if (query.startsWith(QStringLiteral("geo:"), Qt::CaseInsensitive))
+        return parseGeoLocation(query);
+    if (query.startsWith(QStringLiteral("epsg:"), Qt::CaseInsensitive)) {
+        const auto location = ProjectedCoordinates::parse(query);
+        if (location)
+            return CoordinateTarget{*location};
+        return {};
     }
-    if (query.startsWith(QStringLiteral("epsg:"), Qt::CaseInsensitive))
-        return ProjectedCoordinates::parse(query);
     if (const auto grid = CoordinateFormats::parseGrid(query))
-        return grid;
+        return CoordinateTarget{*grid};
     // A pasted labelled pair gives latitude first, as in Android's LocationParser fallback.
     const auto labelled = labelledDecimals.match(query);
     if (labelled.hasMatch())
@@ -684,7 +733,14 @@ std::optional<QPointF> parseLocation(QString query)
     if (!std::isfinite(latitude) || !std::isfinite(longitude)
         || std::abs(latitude) > 90 || std::abs(longitude) > 180)
         return std::nullopt;
-    return QPointF(longitude, latitude);
+    return CoordinateTarget{QPointF(longitude, latitude)};
+}
+
+std::optional<CoordinateTarget> coordinateTarget(const QString &text, const QPointF &center)
+{
+    if (const auto location = CoordinateFormats::recoverShortPlusCode(text, center))
+        return CoordinateTarget{*location};
+    return parseLocation(text);
 }
 
 qint64 firstIntegerNumber(const QString &name)
@@ -1343,6 +1399,11 @@ bool MapSearch::resultFavorite(int row) const
     return row >= 0 && row < m_results.size() && m_results.at(row).favorite;
 }
 
+int MapSearch::resultPreferredZoom(int row) const
+{
+    return row >= 0 && row < m_results.size() ? m_results.at(row).preferredZoom : 0;
+}
+
 void MapSearch::setQuery(const QString &query)
 {
     if (m_query == query)
@@ -1356,10 +1417,17 @@ void MapSearch::setQuery(const QString &query)
 
 QVariant MapSearch::coordinateLocation(const QString &text) const
 {
-    auto location = CoordinateFormats::recoverShortPlusCode(text, m_center);
-    if (!location)
-        location = parseLocation(text);
-    return location ? QVariant::fromValue(*location) : QVariant();
+    const auto target = coordinateTarget(text, m_center);
+    return target ? QVariant::fromValue(target->location) : QVariant();
+}
+
+QVariantMap MapSearch::coordinateMapTarget(const QString &text) const
+{
+    if (const auto target = coordinateTarget(text, m_center)) {
+        return {{QStringLiteral("location"), target->location},
+                {QStringLiteral("zoom"), target->zoom}};
+    }
+    return {};
 }
 
 QString MapSearch::incompleteLatitude(const QString &text) const
@@ -2187,18 +2255,15 @@ void MapSearch::queueSearch(bool openingLastCity, bool preserveResults)
     const bool allowCoordinates = coordinatesAllowed();
     const auto locality = allowCoordinates ? shortPlusCodeLocality(m_query, m_center) : std::nullopt;
     const bool lookUpLocality = locality && !locality->name.isEmpty() && m_collection;
-    std::optional<QPointF> location;
+    std::optional<CoordinateTarget> target;
     if (locality && !lookUpLocality)
-        location = locality->fallback;
-    else if (!locality && allowCoordinates) {
-        location = CoordinateFormats::recoverShortPlusCode(m_query, m_center);
-        if (!location)
-            location = parseLocation(m_query);
-    }
-    if (location) {
+        target = CoordinateTarget{locality->fallback};
+    else if (!locality && allowCoordinates)
+        target = coordinateTarget(m_query, m_center);
+    if (target) {
         m_queued = false;
         m_debounce.stop();
-        setResults({coordinateResult(*location)});
+        setResults({coordinateResult(target->location, target->zoom)});
         setBusy(false);
         return;
     }

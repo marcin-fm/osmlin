@@ -2732,8 +2732,9 @@ private:
             m_anchor.reset();
             m_renderer->resetMapTarget();
             if (input.type == MapView::Input::ShowPlace)
-                m_renderer->setZoom(input.zoomDelta > 0 ? float(input.zoomDelta)
-                                                       : std::max(16.0f, m_renderer->getZoom()));
+                m_renderer->setZoom(input.zoomDelta > 0
+                    ? std::clamp(float(input.zoomDelta), m_renderer->getMinZoomLevel(), m_renderer->getMaxZoomLevel())
+                    : std::max(16.0f, m_renderer->getZoom()));
             m_renderer->setTarget(location);
             showPlaceMarker(location, input.caption);
             break;

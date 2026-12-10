@@ -155,7 +155,7 @@ Kirigami.ScrollablePage {
         if (navigationRows.length && navigationHistory)
             navigationHistory.removeSelected(navigationRows)
     }
-    signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite, var historyPoi, bool coordinateResult, string navigationAddress)
+    signal placeChosen(point location, string title, string detail, bool wikipedia, var osmPoi, bool historical, string address, bool favorite, var historyPoi, bool coordinateResult, string navigationAddress, int zoom)
     signal closeRequested
     signal historyTrackChosen(int row, string name)
 
@@ -233,7 +233,7 @@ title: qsTr("Search offline maps")
         sourceComponent: CoordinateSearchDialog {
             profiles: page.profiles
             search: page.search
-        onChosen: location => page.placeChosen(location, qsTr("Coordinates"), "", false, ({}), false, "", false, ({}), true, "")
+            onChosen: (location, zoom) => page.placeChosen(location, qsTr("Coordinates"), "", false, ({}), false, "", false, ({}), true, "", zoom)
         }
     }
 
@@ -1038,7 +1038,7 @@ title: qsTr("Search offline maps")
                             page.accessHistoryEntry(entry.historyNavigation, entry.historyEntryToken)
                             page.placeChosen(entry.location, entry.title,
                                              entry.detail, false, entry.historyPoiDetails ?? ({}), true, "", false, ({}), false,
-                                             entry.historyPointType === "address" ? (entry.historyAddressName ?? "") : "")
+                                             entry.historyPointType === "address" ? (entry.historyAddressName ?? "") : "", 0)
                         }
                     }
                 }
@@ -1188,12 +1188,12 @@ title: qsTr("Search offline maps")
                         const poiDetails = model.historyPoiDetails ?? ({})
                         page.accessHistoryEntry(model.historyNavigation, model.historyEntryToken)
                         page.placeChosen(location, title, detail, false, poiDetails, true, "", false, ({}), false,
-                                         model.historyPointType === "address" ? (model.historyAddressName ?? "") : "")
+                                         model.historyPointType === "address" ? (model.historyAddressName ?? "") : "", 0)
                     } else {
                         page.placeChosen(placeLocation, placeTitle, placeDetail,
                                          page.search.hasWikipedia(index), page.search.osmPoi(index), false,
                                          page.search.resultAddress(index), page.search.resultFavorite(index),
-                                         page.search.historyPoiMetadata(index), model.coordinateResult, model.navigationAddress ?? "")
+                                         page.search.historyPoiMetadata(index), model.coordinateResult, model.navigationAddress ?? "", page.search.resultPreferredZoom(index))
                     }
                 }
             }

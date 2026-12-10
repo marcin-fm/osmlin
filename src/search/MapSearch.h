@@ -94,6 +94,7 @@ public:
         QString alternateName;
         qint64 poiRawId = -1;
         std::optional<quint64> poiObjectId;
+        int preferredZoom = 0;
 
         bool comesBefore(const Result &other) const;
         bool sameSourcePlace(Source otherSource, const QPointF &point, const QString &name,
@@ -157,7 +158,9 @@ public:
     Q_INVOKABLE QVariantMap historyPoiMetadata(int row) const;
     Q_INVOKABLE QString resultAddress(int row) const;
     Q_INVOKABLE bool resultFavorite(int row) const;
+    Q_INVOKABLE int resultPreferredZoom(int row) const;
     Q_INVOKABLE QVariant coordinateLocation(const QString &text) const;
+    Q_INVOKABLE QVariantMap coordinateMapTarget(const QString &text) const;
     Q_INVOKABLE void lookupQuickActionAddress(const QPointF &location, int requestId);
     void lookupAddress(const QPointF &location, std::function<void(const QString &)> completion);
     Q_INVOKABLE void enterLastCity();

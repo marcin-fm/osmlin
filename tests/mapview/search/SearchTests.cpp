@@ -810,8 +810,13 @@ void MapViewTest::opensNavigationLinkOnPhone()
 
 void MapViewTest::opensCoordinateResultWithTouch()
 {
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
                                  {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -867,6 +872,31 @@ void MapViewTest::opensCoordinateResultWithTouch()
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://evil-openstreetmap.org/#map=16/56.95/24.1")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/#map=16/91/24")).isValid());
     QVERIFY(!map->search()->coordinateLocation(QStringLiteral("https://openstreetmap.org/#map=bad/56/24")).isValid());
+    const auto zoomFor = [map](const QString &text) {
+        return map->search()->coordinateMapTarget(text).value(QStringLiteral("zoom"), -1).toInt();
+    };
+    QCOMPARE(zoomFor(QStringLiteral("geo:56.95,24.1?z=12.8")), 12);
+    QCOMPARE(zoomFor(QStringLiteral("geo:56.95,24.1?z=0")), 1);
+    QCOMPARE(zoomFor(QStringLiteral("geo:56.95,24.1?z=0.9")), 1);
+    QCOMPARE(zoomFor(QStringLiteral("geo:56.95,24.1?z=12&z=13")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&z=12&zoom=13")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&z=12&z=13")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&from=1,2&z=14")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?lat=56.95&lon=24.1&zoom=13")), 13);
+    QCOMPARE(zoomFor(QStringLiteral("Place\nhttps://osmand.net/map?pin=56.95,24.1#14/56.95/24.1")), 14);
+    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?pin=56.95,24.1#14")), 14);
+    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?pin=56.95,24.1#32")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://osmand.net/map?pin=56.95,24.1#14/91/23")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=15/56.95/24.1")), 15);
+    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=bad/56.95/24.1")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2#map=15/91/24.1")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/?mlat=56.96&mlon=24.2&route=1,2;3,4#map=15/56.95/24.1")), 0);
+    QCOMPARE(zoomFor(QStringLiteral("https://openstreetmap.org/#map=bad/56.95/24.1")), -1);
+    QCOMPARE(zoomFor(QStringLiteral("https://osm.org/go/0EEQjE")), 10);
+    QCOMPARE(zoomFor(QStringLiteral("https://osm.org/go/0EEQjE-")), 8);
+    QCOMPARE(zoomFor(QStringLiteral("https://osm.org/go/0EEQjE--")), 9);
+    QCOMPARE(zoomFor(QStringLiteral("https://osm.org/go/A")), 1);
+    QCOMPARE(zoomFor(QStringLiteral("56.95,24.1")), 0);
     const auto coarse = map->search()->coordinateLocation(QStringLiteral("849V0000+"));
     QVERIFY(coarse.isValid());
     QCOMPARE(coarse.toPointF(), QPointF(-122.5, 37.5));
@@ -994,16 +1024,43 @@ QVERIFY(tilt && !tilt->isVisible());
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
     waitForLayers(window);
-    map->search()->setQuery(QStringLiteral("56.97,24.1"));
+    map->search()->setQuery(QStringLiteral("https://www.openstreetmap.org/#map=12/56.97/24.1"));
     QTRY_VERIFY(row() && row()->isVisible()
                 && row()->property("placeLocation").toPointF() == QPointF(24.1, 56.97));
     const auto touchPosition = sceneCenter(row());
     QTest::touchEvent(window, touch).press(0, touchPosition, window);
     QTest::touchEvent(window, touch).release(0, touchPosition, window);
     QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.97)).length() < 0.00001);
+    QTRY_COMPARE(map->zoom(), 12.0f);
     QTRY_VERIFY(panel->isVisible());
     QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
              QStringLiteral("56.970000, 24.100000"));
+    saveScreenshot(window, QStringLiteral("phone-coordinate-link-result.png"));
+
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto tap = [window, touch, item](const char *name) {
+        auto *control = item(name);
+        QVERIFY(control && control->isVisible());
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    QTRY_VERIFY(item("placeQuery"));
+    map->search()->setQuery({});
+    QTRY_VERIFY(item("searchEverywhere") && item("searchEverywhere")->isVisible());
+    waitForLayers(window);
+    tap("searchEverywhere");
+    QTRY_VERIFY(item("advancedCoordinateSearch") && item("advancedCoordinateSearch")->isVisible());
+    tap("advancedCoordinateSearch");
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
+    QVERIFY(item("coordinateSearchFirst")->setProperty("text", QStringLiteral("geo:56.98,24.1?z=13")));
+    tap("showCoordinateSearch");
+    QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.98)).length() < 0.00001);
+    QTRY_COMPARE(map->zoom(), 13.0f);
+    saveScreenshot(window, QStringLiteral("phone-coordinate-dialog-link-result.png"));
 }
 
 void MapViewTest::completesPartialCoordinateWithTouch()
