@@ -836,6 +836,10 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QCOMPARE(poiRemainingName(QStringLiteral("Cafe CONTACT:PHONE telephone"), {decoded}),
              QStringLiteral("Cafe telephone"));
     QCOMPARE(poiRemainingName(QStringLiteral("Cafe CONTACT:PHONE"), {}), QStringLiteral("Cafe CONTACT:PHONE"));
+    decoded.value = QString();
+    QCOMPARE(poiRemainingName(QStringLiteral("Cafe CONTACT:PHONE"), {decoded}),
+             QStringLiteral("Cafe CONTACT:PHONE"));
+    decoded.value = QStringLiteral("");
     decoded.declaration.reset();
     QCOMPARE(poiRemainingName(QStringLiteral("CONTACT:PHONE"), {decoded}), QStringLiteral("CONTACT:PHONE"));
     OsmAnd::Amenity place(nullptr);

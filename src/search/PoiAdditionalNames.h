@@ -11,7 +11,7 @@ inline QString poiRemainingName(const QString &name, const QList<OsmAnd::Amenity
 {
     QSet<QString> keys;
     for (const auto &entry : values) {
-        if (entry.declaration)
+        if (entry.declaration && !entry.value.isNull())
             keys.insert(entry.declaration->name);
     }
     QStringList remaining;
