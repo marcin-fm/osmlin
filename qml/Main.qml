@@ -4977,13 +4977,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                             objectName: "replaceRouteStart"
                             Layout.fillWidth: true
                             text: qsTr("Change start")
-                            onClicked: root.openRoutePointSearch("start", false)
+                            onClicked: root.openRoutePointChooser("start", false)
                         }
                         QQC.Button {
                             objectName: "replaceRouteDestination"
                             Layout.fillWidth: true
                             text: qsTr("Change destination")
-                            onClicked: root.openRoutePointSearch("destination", false)
+                            onClicked: root.openRoutePointChooser("destination", false)
                         }
                     }
                     QQC.Button {
@@ -4991,7 +4991,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                         Layout.fillWidth: true
                         Layout.margins: Kirigami.Units.smallSpacing
                         text: qsTr("Add stop")
-                        onClicked: root.openRoutePointSearch("stop", false)
+                        onClicked: root.openRoutePointChooser("stop", false)
                     }
                     QQC.Button {
                         objectName: "sortRouteStops"
@@ -5081,11 +5081,25 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         }
     }
 
-    function openRoutePointSearch(point: string, fromPlanner: bool) {
+    function openRoutePointChooser(point: string, fromPlanner: bool) {
+        routePointChooser.pointType = point
+        routePointChooser.fromPlanner = fromPlanner
+        routePointChooser.open()
+    }
+
+    RoutePointChooser {
+        id: routePointChooser
+        onSearchRequested: address => root.openRoutePointSearch(routePointChooser.pointType,
+                                                               routePointChooser.fromPlanner, address)
+    }
+
+    function openRoutePointSearch(point: string, fromPlanner: bool, address: bool) {
         const properties = {
             selectingStop: point === "stop",
             selectingStart: point === "start"
         }
+        map.search.query = ""
+        map.search.browseAddresses(address ? MapSearch.Address : MapSearch.Everywhere)
         const layers = root.pageStack.layers
         if (fromPlanner)
             layers.push(routeStopsPage, QQC.StackView.Immediate)
@@ -5097,6 +5111,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
         SearchPage {
             id: stopSearch
+            objectName: "routePointSearchPage"
             property bool selectingStop: true
             property bool selectingStart: false
             title: selectingStop ? qsTr("Add stop")
@@ -6287,7 +6302,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 root.pageStack.layers.push(directionsPage)
             }
             onStopsRequested: root.pageStack.layers.push(routeStopsPage)
-            onEditRoutePointRequested: point => root.openRoutePointSearch(point, true)
+            onEditRoutePointRequested: point => root.openRoutePointChooser(point, true)
             onOptionsRequested: {
                 if (page.compactMapChrome)
                     routeSettingsSheet.open()

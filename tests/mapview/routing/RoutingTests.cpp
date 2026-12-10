@@ -8,6 +8,7 @@
 #include "routing/RouteProvider.h"
 #include "routing/RouteProgress.h"
 #include "search/SearchHistory.h"
+#include "search/MapSearch.h"
 
 #include <QDir>
 #include <QFile>
@@ -971,6 +972,7 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     };
     const auto choosePoint = [window, &item, &tap](const QString &button, const QString &coordinates) {
         tap(button);
+        tap(QStringLiteral("routePointSearch"));
         waitForLayers(window);
         tap(QStringLiteral("placeQuery"));
         const auto *query = item(QStringLiteral("placeQuery"));
@@ -1004,11 +1006,22 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QCOMPARE(planner->points(), originalRoute);
     QCOMPARE(planner->stops(), intermediateStops);
 
+    tap(to);
+    tap(QStringLiteral("routePointAddress"));
+    QTRY_COMPARE(map->search()->addressMode(), MapSearch::Address);
+    QTRY_VERIFY(item(QStringLiteral("routePointSearchPage")));
+    QVERIFY(QMetaObject::invokeMethod(item(QStringLiteral("routePointSearchPage")), "closeRequested"));
+    QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
+    tap(QStringLiteral("cancelRouteStops"));
+    QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
+    QCOMPARE(planner->points(), originalRoute);
+
     choosePoint(to, QStringLiteral("56.94,24.19"));
     choosePoint(QStringLiteral("replaceRouteStart"), QStringLiteral("56.91,24.14"));
     const QPointF namedStop(24.175, 56.925);
     QVERIFY(history.record(QStringLiteral("Riverside stop"), {}, namedStop));
     tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage"));
+    tap(QStringLiteral("routePointSearch"));
     QTRY_VERIFY(item(QStringLiteral("placeQuery")));
     waitForLayers(window);
     map->search()->setQuery(QString());
@@ -1160,6 +1173,10 @@ void MapViewTest::plansRouteWithTouch()
     auto *addStop = sceneItem(stopsPage, QStringLiteral("addRouteStop"));
     QVERIFY(addStop && addStop->isVisible());
     tap(sceneCenter(addStop));
+    QQuickItem *searchPoint = nullptr;
+    QTRY_VERIFY((searchPoint = sceneItem(window->contentItem(), QStringLiteral("routePointSearch")))
+                && searchPoint->isVisible());
+    tap(sceneCenter(searchPoint));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
     waitForLayers(window);
     auto *query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
