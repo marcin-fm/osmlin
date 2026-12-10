@@ -3124,6 +3124,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             onCloseRequested: {
                 root.pageStack.layers.pop()
                 if (root.firstRun) {
+                    root.firstRunNearby = false
+                    root.firstRunNearbyFallback = false
+                    firstRunSettings.setValue("nearby", false)
+                    firstRunSettings.setValue("nearbyPending", false)
                     firstRunSettings.setValue("stage", "welcome")
                     firstRunSettings.sync()
                     firstRunDialog.open()
