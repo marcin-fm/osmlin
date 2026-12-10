@@ -52,6 +52,8 @@
 <message><source>Movement direction</source><translation>Bewegungsrichtung</translation></message>
 <message><source>Compass direction</source><translation>Kompassrichtung</translation></message>
 <message><source>North is up</source><translation>Norden ist oben</translation></message>
+<message><source>User profile</source><translation>Benutzerprofil</translation></message>
+<message><source>OsmAnd profile</source><translation>OsmAnd-Profil</translation></message>
 <message><source>Straight line</source><translation>Direkte Verbindungslinie</translation></message>
 <message><source>Ski</source><translation>Ski</translation></message>
 <message><source>On foot</source><translation>Zu Fuß</translation></message>

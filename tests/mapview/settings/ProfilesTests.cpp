@@ -2413,8 +2413,32 @@ void MapViewTest::opensProfilesAndLauncherActions()
     };
     QVERIFY(importProfile(QStringLiteral("import_known"), QStringLiteral("car"), {{"derived_profile", "default"}}));
     QVERIFY(importProfile(QStringLiteral("import_derived"), QStringLiteral("car"), {{"derived_profile", "truck"}}));
+    QVERIFY(importProfile(QStringLiteral("import_motorcycle"), QStringLiteral("car"), {{"derived_profile", "motorcycle"}}));
+    QVERIFY(importProfile(QStringLiteral("import_wrong_derived"), QStringLiteral("bicycle"), {{"derived_profile", "truck"}}));
+    QVERIFY(importProfile(QStringLiteral("import_future_derived"), QStringLiteral("car"), {{"derived_profile", "future"}}));
+    QVERIFY(importProfile(QStringLiteral("import_case_derived"), QStringLiteral("CAR"), {{"derived_profile", "truck"}}));
     QVERIFY(importProfile(QStringLiteral("import_missing"), QStringLiteral("car"), {}));
     QVERIFY(importProfile(QStringLiteral("import_unknown"), QStringLiteral("future_router"), {{"derived_profile", "default"}}));
+    profiles.setPluginProfiles(QStringLiteral("example.plugin"),
+        {{QStringLiteral("plugin_derived"), QStringLiteral("Plugin derived"), QStringLiteral("car"),
+          QStringLiteral("car"), {{"derived_profile", "truck"}}, {{"routingProfile", "car"}}, {}}});
+    const auto subtitleIdentity = [](const ApplicationProfiles &model, const QString &id) {
+        for (const auto &entry : model.profiles()) {
+            const auto row = entry.toMap();
+            if (row.value(QStringLiteral("id")).toString() == id)
+                return row.value(QStringLiteral("subtitleRoutingProfile")).toString();
+        }
+        return QString();
+    };
+    QCOMPARE(subtitleIdentity(profiles, QStringLiteral("import_derived")), QStringLiteral("truck"));
+    QCOMPARE(subtitleIdentity(profiles, QStringLiteral("plugin_derived")), QString());
+    QCOMPARE(profiles.routingProfileFor(QStringLiteral("import_derived")), QStringLiteral("car"));
+    {
+        ApplicationProfiles restored(settings);
+        QCOMPARE(subtitleIdentity(restored, QStringLiteral("import_derived")), QStringLiteral("truck"));
+        QCOMPARE(restored.routingProfileFor(QStringLiteral("import_derived")), QStringLiteral("car"));
+        QCOMPARE(subtitleIdentity(restored, QStringLiteral("plugin_derived")), QString());
+    }
     const auto customCar = profiles.createProfile(QStringLiteral("car"), QStringLiteral("Custom car"));
     QVERIFY(!customCar.isEmpty());
     const auto customTruck = profiles.createProfile(QStringLiteral("truck"), QStringLiteral("Custom truck"));
@@ -2523,9 +2547,13 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
     QTRY_VERIFY(drawer->property("choosingProfile").toBool());
     for (const auto &fixture : {qMakePair(QStringLiteral("import_known"), QStringLiteral("Type: Car")),
-                                qMakePair(QStringLiteral("import_derived"), QString()),
-                                qMakePair(QStringLiteral("import_missing"), QString()),
-                                qMakePair(QStringLiteral("import_unknown"), QString())}) {
+                                qMakePair(QStringLiteral("import_derived"), QStringLiteral("Type: Truck")),
+                                qMakePair(QStringLiteral("import_motorcycle"), QStringLiteral("Type: Motorcycle")),
+                                qMakePair(QStringLiteral("import_wrong_derived"), QStringLiteral("User profile")),
+                                qMakePair(QStringLiteral("import_future_derived"), QStringLiteral("User profile")),
+                                qMakePair(QStringLiteral("import_case_derived"), QStringLiteral("User profile")),
+                                qMakePair(QStringLiteral("import_missing"), QStringLiteral("User profile")),
+                                qMakePair(QStringLiteral("import_unknown"), QStringLiteral("User profile"))}) {
         auto *entry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + fixture.first);
         QVERIFY(entry);
         QCOMPARE(entry->property("profileSubtitle").toString(), fixture.second);
@@ -2590,7 +2618,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     customTruckEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-") + customTruck);
     QVERIFY(customCarEntry && customTruckEntry);
     QCOMPARE(customCarEntry->property("profileSubtitle").toString(), QStringLiteral("Type: Car"));
-    QVERIFY(customTruckEntry->property("profileSubtitle").toString().isEmpty());
+    QCOMPARE(customTruckEntry->property("profileSubtitle").toString(), QStringLiteral("User profile"));
     auto *carEntry = sceneItem(drawerContent, QStringLiteral("drawerProfile-car"));
     QTRY_VERIFY(carEntry && carEntry->isVisible());
     QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(carEntry))));
@@ -2632,9 +2660,18 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(drawer->property("opened").toBool());
     QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Car"));
+    profiles.setActive(QStringLiteral("import_derived"));
+    QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Truck"));
+    QCOMPARE(profiles.routingProfile(), QStringLiteral("car"));
+    saveScreenshot(window, QStringLiteral("phone-drawer-profile-derived-header.png"));
     profiles.setActive(QStringLiteral("import_missing"));
-    QTRY_VERIFY(drawerSubtitle->property("text").toString().isEmpty());
-    QVERIFY(!drawerSubtitle->isVisible());
+    QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("User profile"));
+    QVERIFY(drawerSubtitle->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-drawer-profile-fallback-header.png"));
+    // Theme captures exercise only the drawer; the ordinary case continues
+    // through the independent desktop and Configure map interactions below.
+    if (qEnvironmentVariableIsSet("OSMLIN_TEST_DRAWER_ONLY"))
+        return;
     profiles.setActive(QStringLiteral("pedestrian"));
     auto *stack = window->property("pageStack").value<QObject *>();
     QVERIFY(stack);

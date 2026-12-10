@@ -52,6 +52,8 @@
 <message><source>Movement direction</source><translation>اتجاه الحركة</translation></message>
 <message><source>Compass direction</source><translation>اتجاه البوصلة</translation></message>
 <message><source>North is up</source><translation>الشمال لأعلى</translation></message>
+<message><source>User profile</source><translation>ملف تعريف المستخدم</translation></message>
+<message><source>OsmAnd profile</source><translation>وضع الاستعراض</translation></message>
 <message><source>Straight line</source><translation>خط مستقيم</translation></message>
 <message><source>Ski</source><translation>تزلج</translation></message>
 <message><source>On foot</source><translation>سيرا على الأقدام</translation></message>

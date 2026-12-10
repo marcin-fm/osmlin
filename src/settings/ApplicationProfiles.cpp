@@ -534,9 +534,19 @@ QVariantList ApplicationProfiles::profiles() const
         const auto derived = preferences.value(QStringLiteral("derived_profile"));
         const bool matchingImportedRoute = derived.isString() && derived.toString() == QLatin1String("default")
             && !originalRouting.isEmpty() && originalRouting == routing;
+        // Android's bundled car router declares precisely these derived profiles.
+        // This is a display identity, not a change to the effective offline router.
+        const bool matchingDerivedRoute = metadata.value(QStringLiteral("routingProfile")).toString() == QLatin1String("car")
+            && routing == QLatin1String("car") && derived.isString()
+            && (derived.toString() == QLatin1String("truck")
+                || derived.toString() == QLatin1String("motorcycle"));
         const bool supported = profile.value(QStringLiteral("pluginId")).toString().isEmpty()
             && (localRoute || matchingImportedRoute);
-        profile.insert(QStringLiteral("subtitleRoutingProfile"), supported ? routing : QString());
+        const bool derivedSupported = profile.value(QStringLiteral("pluginId")).toString().isEmpty()
+            && matchingDerivedRoute;
+        profile.insert(QStringLiteral("subtitleRoutingProfile"),
+                       derivedSupported ? derived.toString() : supported ? routing : QString());
+        profile.insert(QStringLiteral("subtitleDerivedProfile"), derivedSupported);
         result.append(profile);
     }
     return result;

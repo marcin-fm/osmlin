@@ -64,7 +64,7 @@ int main(int argc, char **argv)
                                     "External sensors", "Navigation information", "Parking position",
                                     "Sky map", "Backup and restore", "Audio/video notes",
                                     "OpenStreetMap notes", "OpenStreetMap edits", "App profiles",
-                                    "Map markers", "Display language", "System default",
+                                    "Map markers", "Display language", "System default", "User profile", "OsmAnd profile",
                                     "Manually rotated", "Movement direction", "Compass direction", "North is up",
                                     "Translations are incomplete. Untranslated text appears in English.",
                                     "Restart osmlin to apply the display language."}) {

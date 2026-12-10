@@ -1141,21 +1141,23 @@ Kirigami.ApplicationWindow {
             function subtitleForProfile(profile) {
                 if (!profile)
                     return ""
+                const fallback = profile.custom ? qsTr("User profile") : qsTr("OsmAnd profile")
                 const profileId = profile.custom ? (profile.subtitleRoutingProfile ?? "") : profile.id
                 if (profileId === "default" && !profile.custom)
-                    return qsTr("OsmAnd profile")
+                    return fallback
                 if (profileId === "pedestrian")
                     return qsTr("Type: %1").arg(qsTr("On foot"))
                 if (profileId === "ski")
                     return qsTr("Type: %1").arg(qsTr("Ski"))
                 if (profileId === "aircraft")
                     return qsTr("Type: %1").arg(qsTr("Straight line"))
-                if (profile.custom && ["truck", "motorcycle"].includes(profileId))
-                    return ""
+                if (profile.custom && ["truck", "motorcycle"].includes(profileId)
+                        && !profile.subtitleDerivedProfile)
+                    return fallback
                 if (!["car", "bicycle", "public_transport", "boat", "moped", "train", "horse", "truck", "motorcycle"].includes(profileId))
-                    return ""
+                    return fallback
                 const routing = map.routePlanner.profiles.find(entry => entry.id === profileId)
-                return routing ? qsTr("Type: %1").arg(routing.name) : ""
+                return routing ? qsTr("Type: %1").arg(routing.name) : fallback
             }
             ColumnLayout {
             id: drawerHeaderLayout
