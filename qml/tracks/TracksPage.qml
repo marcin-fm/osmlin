@@ -845,6 +845,7 @@ Kirigami.ScrollablePage {
                     { name: qsTr("Solid color"), value: "" },
                     { name: qsTr("Speed"), value: "speed" },
                     { name: qsTr("Elevation"), value: "elevation" },
+                    { name: qsTr("Slope"), value: "slope" },
                     { name: qsTr("Surface"), value: "routeInfo_surface" },
                     { name: qsTr("Road type"), value: "routeInfo_roadClass" },
                     { name: qsTr("Smoothness"), value: "routeInfo_smoothness" },
@@ -852,7 +853,7 @@ Kirigami.ScrollablePage {
                     { name: qsTr("Winter and ice roads"), value: "routeInfo_winter_ice_road" }
                 ]
                 onActivated: {
-                    if (currentValue === "speed" || currentValue === "elevation" || currentValue.startsWith("routeInfo_"))
+                    if (currentValue === "speed" || currentValue === "elevation" || currentValue === "slope" || currentValue.startsWith("routeInfo_"))
                         batchLineStyle.currentIndex = 1
                 }
             }

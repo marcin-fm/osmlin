@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 
 #include "SmartTrackFolders.h"
 #include "RouteInfoRange.h"
@@ -249,6 +250,8 @@ private:
     void resolveNearestCities();
     void refreshFilteredDisplay();
     void startFilteredDisplay();
+    void refreshSlopeDisplay();
+    void startSlopeDisplay();
 
     Q_SIGNAL void nearestCitiesChanged();
 
@@ -270,4 +273,12 @@ private:
     std::function<void()> m_filterLoadedTestHook;
     QHash<QString, QList<Segment>> m_filteredSegments;
     bool m_publishingFilter = false;
+    using SlopeSeries = QHash<QString, QList<QList<double>>>;
+    QFutureWatcher<SlopeSeries> m_slopeWorker;
+    std::shared_ptr<std::atomic_bool> m_slopeCancel;
+    SlopeSeries m_slopeSeries;
+    quint64 m_slopeGeneration = 0;
+    quint64 m_slopeWorkerGeneration = 0;
+    bool m_slopeRunning = false;
+    std::function<void()> m_slopeTestHook;
 };

@@ -5,6 +5,7 @@
 #include "TrackWaypoints.h"
 #include "TrackSegments.h"
 #include "TrackFilter.h"
+#include "TrackSlope.h"
 #include "TrackActivity.h"
 #include "TrackOrganization.h"
 #include "RouteInfoSegments.h"
@@ -997,6 +998,18 @@ Tracks::Tracks(const QString &directory, QObject *parent)
         if (!m_publishingFilter)
             refreshFilteredDisplay();
     });
+    connect(&m_slopeWorker, &QFutureWatcherBase::finished, this, [this] {
+        m_slopeRunning = false;
+        if (m_slopeWorkerGeneration == m_slopeGeneration && m_slopeCancel
+            && !m_slopeCancel->load(std::memory_order_relaxed)) {
+            m_slopeSeries = m_slopeWorker.result();
+            m_publishingFilter = true;
+            emit visibilityChanged();
+            m_publishingFilter = false;
+        } else {
+            startSlopeDisplay();
+        }
+    });
     refreshFilteredDisplay();
 }
 
@@ -1021,6 +1034,8 @@ QVariantMap Tracks::routeChart(const OsmAnd::GpxDocument *document)
 
 Tracks::~Tracks()
 {
+    if (m_slopeCancel)
+        m_slopeCancel->store(true, std::memory_order_relaxed);
     if (m_cityQuery)
         m_cityQuery->abort();
     m_cityWorker.waitForFinished();
@@ -1517,6 +1532,7 @@ void Tracks::refreshFilteredDisplay()
     ++m_filterGeneration;
     const bool hadFilteredSegments = !m_filteredSegments.isEmpty();
     m_filteredSegments.clear();
+    refreshSlopeDisplay();
     if (hadFilteredSegments) {
         m_publishingFilter = true;
         emit visibilityChanged();
@@ -1563,6 +1579,7 @@ void Tracks::startFilteredDisplay()
                 result.first.remove(it.key());
         }
         m_filteredSegments = result.first;
+        refreshSlopeDisplay();
         m_publishingFilter = true;
         emit visibilityChanged();
         m_publishingFilter = false;
@@ -1701,6 +1718,68 @@ void Tracks::startFilteredDisplay()
     }));
 }
 
+void Tracks::refreshSlopeDisplay()
+{
+    ++m_slopeGeneration;
+    if (m_slopeCancel)
+        m_slopeCancel->store(true, std::memory_order_relaxed);
+    m_slopeSeries.clear();
+    if (!m_slopeRunning)
+        startSlopeDisplay();
+}
+
+void Tracks::startSlopeDisplay()
+{
+    using Input = QPair<QList<QPointF>, QList<double>>;
+    QHash<QString, QList<Input>> requests;
+    for (const auto &track : m_tracks) {
+        if (!track.shown || track.appearance.value(QStringLiteral("coloring")).toString() != u"slope")
+            continue;
+        const auto &segments = track.gpsFilter.isEmpty() || !m_filteredSegments.contains(track.file)
+            ? track.segments : m_filteredSegments[track.file];
+        auto &inputs = requests[track.file];
+        for (const auto &segment : segments)
+            inputs.append({segment.points, segment.elevations});
+    }
+    if (requests.isEmpty())
+        return;
+    m_slopeCancel = std::make_shared<std::atomic_bool>(false);
+    const auto cancel = m_slopeCancel;
+    const auto testHook = m_slopeTestHook;
+    m_slopeWorkerGeneration = m_slopeGeneration;
+    m_slopeRunning = true;
+    static auto *pool = [] { auto *p = new QThreadPool; p->setMaxThreadCount(2); return p; }();
+    m_slopeWorker.setFuture(QtConcurrent::run(pool, [requests, cancel, testHook] {
+        if (testHook)
+            testHook();
+        SlopeSeries result;
+        for (auto it = requests.cbegin(); it != requests.cend(); ++it) {
+            QList<QPointF> points;
+            QList<double> elevations;
+            for (const auto &input : it.value()) {
+                if (cancel->load(std::memory_order_relaxed) || input.first.size() != input.second.size())
+                    return SlopeSeries{};
+                points.append(input.first);
+                elevations.append(input.second);
+            }
+            const auto slopes = TrackSlope::calculate(points, elevations, *cancel);
+            if (!slopes) {
+                if (cancel->load(std::memory_order_relaxed))
+                    return SlopeSeries{};
+                continue; // An over-budget track falls back to its solid color.
+            }
+            QList<QList<double>> series;
+            qsizetype offset = 0;
+            for (const auto &input : it.value()) {
+                series.append(slopes->mid(offset, input.first.size()));
+                offset += input.first.size();
+            }
+            result.insert(it.key(), series);
+        }
+        return result;
+    }));
+}
+
 QList<Tracks::Segment> Tracks::visibleSegments() const
 {
     QList<Segment> segments;
@@ -1713,6 +1792,7 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
         const auto width = track.appearance.value(QStringLiteral("width")).toString();
         const bool speedColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("speed");
         const bool elevationColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("elevation");
+        const bool slopeColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("slope");
         const auto paletteName = track.appearance.value(QStringLiteral("gradientPalette")).toString();
         const auto palettePrefix = speedColoring ? QStringLiteral("route_speed_") : QStringLiteral("route_elevation_");
         const auto palette = (speedColoring || elevationColoring) && validPathName(paletteName)
@@ -1738,6 +1818,35 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
         }
         int segmentIndex = 0;
         for (auto segment : displaySegments) {
+            if (slopeColoring && m_slopeSeries.contains(track.file)) {
+                const auto &series = m_slopeSeries[track.file];
+                if (segmentIndex < series.size() && series[segmentIndex].size() == segment.points.size()) {
+                    const QList<QPair<double, QColor>> colors{
+                        {-1, QColor(0, 0, 255)}, {-0.15, QColor(0, 255, 255)}, {-0.05, QColor(46, 185, 0)},
+                        {0, QColor(200, 200, 200)}, {0.05, QColor(255, 222, 2)},
+                        {0.15, QColor(255, 1, 1)}, {1, QColor(130, 1, 255)}};
+                    for (const double value : series[segmentIndex]) {
+                        if (!std::isfinite(value)) {
+                            segment.colors.append(0xffc8c8c8);
+                            continue;
+                        }
+                        const auto upper = std::lower_bound(colors.cbegin(), colors.cend(), value,
+                            [](const auto &entry, double x) { return entry.first < x; });
+                        if (upper == colors.cbegin())
+                            segment.colors.append(upper->second.rgba());
+                        else if (upper == colors.cend())
+                            segment.colors.append(colors.last().second.rgba());
+                        else {
+                            const auto lower = upper - 1;
+                            const auto a = lower->second, b = upper->second;
+                            const double t = (value - lower->first) / (upper->first - lower->first);
+                            segment.colors.append(QColor(int(a.red() + t * (b.red() - a.red())),
+                                                         int(a.green() + t * (b.green() - a.green())),
+                                                         int(a.blue() + t * (b.blue() - a.blue()))).rgba());
+                        }
+                    }
+                }
+            }
             const auto importedRouteInfo = track.appearance.value(QStringLiteral("coloring"),
                 track.appearance.value(QStringLiteral("unsupportedColoring"))).toString();
             if (importedRouteInfo.startsWith(QStringLiteral("route_info_")))
@@ -2633,7 +2742,7 @@ bool Tracks::setBatchAppearance(const QStringList &files, const QVariantMap &cha
     const auto coloring = changes.value(QStringLiteral("coloring")).toString();
     if ((!color.isEmpty() && !QColor::isValidColorName(color))
         || !isValidWidth(width) || (!coloring.isEmpty() && coloring != QStringLiteral("speed")
-                                     && coloring != QStringLiteral("elevation")
+                                     && coloring != QStringLiteral("elevation") && coloring != QStringLiteral("slope")
                                      && coloring != QStringLiteral("routeInfo_surface")
                                      && coloring != QStringLiteral("routeInfo_roadClass")
                                      && coloring != QStringLiteral("routeInfo_smoothness")
@@ -2746,7 +2855,8 @@ bool Tracks::setGradientAppearance(int row, const QString &color, const QString 
         setError(tr("Choose a supported track width."));
         return false;
     }
-    if (!coloring.isEmpty() && coloring != QStringLiteral("speed") && coloring != QStringLiteral("elevation")) {
+    if (!coloring.isEmpty() && coloring != QStringLiteral("speed") && coloring != QStringLiteral("elevation")
+        && coloring != QStringLiteral("slope")) {
         setError(tr("Choose a supported track coloring."));
         return false;
     }
@@ -2814,6 +2924,7 @@ Tracks::Track Tracks::load(const QString &file, QVariantMap *chart,
     else if (importedColoring == QStringLiteral("route_info_winter_ice_road"))
         importedColoring = QStringLiteral("routeInfo_winter_ice_road");
     if (importedColoring == QStringLiteral("speed") || importedColoring == QStringLiteral("altitude")
+        || importedColoring == QStringLiteral("slope")
         || importedColoring == QStringLiteral("routeInfo_surface")
         || importedColoring == QStringLiteral("routeInfo_roadClass")
         || importedColoring == QStringLiteral("routeInfo_smoothness")

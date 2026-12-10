@@ -284,6 +284,9 @@ private slots:
     void speedGradientPersistence();
     void colorsTracksBySpeedWithTouch();
     void elevationGradientPersistence();
+    void rendersSlopeGradient();
+    void selectsSlopeWithTouch();
+    void slopeBatchAndFilter();
     void rendersRaisedTrackAndRestoresFlatLine();
     void colorsTracksByElevationWithTouch();
     void rendersImportedRouteInfo();

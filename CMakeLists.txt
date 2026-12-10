@@ -173,6 +173,7 @@ set(osmlin_shared_sources
     src/tracks/RouteInfoClassifier.cpp src/tracks/RouteInfoClassifier.h
     src/tracks/RouteInfoSegments.cpp src/tracks/RouteInfoSegments.h
     src/tracks/Tracks.cpp
+    src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h
     src/tracks/Tracks.h
     src/tracks/KmlImport.cpp
     src/tracks/TrackActivity.cpp
@@ -513,6 +514,12 @@ if(BUILD_TESTING)
         OSMLIN_RESOURCES_BUNDLE="/resources/$<TARGET_FILE_NAME:OsmAndCore_ResourcesBundle_shared>")
     add_dependencies(osmlin-route-info-test OsmAndCore_ResourcesBundle_shared)
     add_test(NAME route-info-classifier COMMAND osmlin-route-info-test)
+
+    add_executable(osmlin-track-slope-test tests/tracks/AndroidSlopeReferenceTest.cpp
+        src/tracks/TrackSlope.cpp src/tracks/TrackSlope.h)
+    target_include_directories(osmlin-track-slope-test PRIVATE src)
+    target_link_libraries(osmlin-track-slope-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME track-slope COMMAND osmlin-track-slope-test)
 
     add_executable(osmlin-storage-copy-test tests/storage/StorageCopyTest.cpp src/storage/StorageCopy.cpp)
     target_include_directories(osmlin-storage-copy-test PRIVATE src)
