@@ -1621,7 +1621,17 @@ bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &upd
     return true;
 }
 
-bool MapDownloads::deferMeteredDownload(std::function<void()> resume)
+bool MapDownloads::rejectChangedManualCatalog(quint64 revision)
+{
+    if (!revision || revision == m_catalogRevision)
+        return false;
+    m_duplicateApprovedId.clear();
+    m_error = tr("The catalog changed. Select the map again.");
+    emit stateChanged();
+    return true;
+}
+
+bool MapDownloads::deferMeteredDownload(std::function<void()> resume, quint64 catalogRevision)
 {
     if (m_pendingMeteredDownload)
         return true;
@@ -1630,9 +1640,12 @@ bool MapDownloads::deferMeteredDownload(std::function<void()> resume)
     const bool metered = m_meteredConnection ? m_meteredConnection()
         : (!m_endpoint.isLocalFile() && m_endpoint.host() != QLatin1String("127.0.0.1")
            && NetworkConnection::meteredOrCellular());
+    if (rejectChangedManualCatalog(catalogRevision))
+        return true;
     if (!metered)
         return false;
     m_pendingMeteredDownload = std::move(resume);
+    m_pendingMeteredRevision = catalogRevision;
     emit meteredDownloadConfirmationRequested();
     return true;
 }
@@ -1640,7 +1653,8 @@ bool MapDownloads::deferMeteredDownload(std::function<void()> resume)
 void MapDownloads::confirmMeteredDownload(bool accepted)
 {
     auto resume = std::exchange(m_pendingMeteredDownload, {});
-    if (accepted && resume) {
+    const auto revision = std::exchange(m_pendingMeteredRevision, 0);
+    if (accepted && resume && !rejectChangedManualCatalog(revision)) {
         m_meteredDownloadConfirmed = true;
         resume();
     } else if (resume) {
@@ -1658,10 +1672,11 @@ bool MapDownloads::downloadConfirmationPending() const
 void MapDownloads::confirmLowSpaceDownload(bool accepted)
 {
     const auto id = std::exchange(m_pendingLowSpaceDownload, {});
+    const auto revision = std::exchange(m_pendingLowSpaceRevision, 0);
     const bool batch = std::exchange(m_pendingLowSpaceBatch, false);
     const auto batchRevision = std::exchange(m_pendingBatchCatalogRevision, 0);
     const auto batchUpdates = std::exchange(m_pendingBatchUpdates, {});
-    if (accepted && !id.isEmpty()) {
+    if (accepted && !id.isEmpty() && !rejectChangedManualCatalog(revision)) {
         m_approvedLowSpaceDownload = id;
         download(id);
         m_approvedLowSpaceDownload.clear();
@@ -1990,19 +2005,24 @@ void MapDownloads::download(const QString &archiveName)
         emit duplicateMapConfirmationRequested();
         return;
     }
-    if (deferMeteredDownload([this, archiveName] { download(archiveName); }))
+    const auto selectedEntry = *entry;
+    const auto revision = m_catalogRevision;
+    if (deferMeteredDownload([this, archiveName] { download(archiveName); }, revision))
         return;
-    const auto compressed = std::max<qint64>(0, entry->downloadSize);
-    const auto expanded = std::max<qint64>(0, entry->installedSize);
+    const auto compressed = std::max<qint64>(0, selectedEntry.downloadSize);
+    const auto expanded = std::max<qint64>(0, selectedEntry.installedSize);
     const auto max = std::numeric_limits<qint64>::max();
     const auto required = compressed > max - expanded ? max : compressed + expanded;
-    const auto directory = QFileInfo(localPath(*entry)).absolutePath();
+    const auto directory = QFileInfo(localPath(selectedEntry)).absolutePath();
     const auto spacePath = existingStoragePath(directory);
     const auto available = m_availableSpace ? m_availableSpace(spacePath) : QStorageInfo(spacePath).bytesAvailable();
+    if (rejectChangedManualCatalog(revision))
+        return;
     constexpr qint64 reserve = 10 * 1024 * 1024;
     if (available >= required && available - required < reserve && (compressed || expanded)
         && m_approvedLowSpaceDownload != archiveName) {
         m_pendingLowSpaceDownload = archiveName;
+        m_pendingLowSpaceRevision = revision;
         emit lowSpaceDownloadConfirmationRequested();
         return;
     }
@@ -2021,7 +2041,7 @@ void MapDownloads::download(const QString &archiveName)
         m_activeRecoveryId = archiveName;
     }
     const bool keepBoth = std::exchange(m_duplicateApprovedId, {}) == archiveName;
-    startDownload(*entry, keepBoth);
+    startDownload(selectedEntry, keepBoth, revision);
 }
 
 void MapDownloads::updateAll()

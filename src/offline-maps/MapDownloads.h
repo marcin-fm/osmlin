@@ -222,7 +222,8 @@ private:
     void writeLiveSchedule(const QString &key, const LiveUpdateSchedule::Check &schedule);
     void syncLiveSchedule();
     void checkDueLiveUpdates();
-    bool deferMeteredDownload(std::function<void()> resume);
+    bool deferMeteredDownload(std::function<void()> resume, quint64 catalogRevision = 0);
+    bool rejectChangedManualCatalog(quint64 revision);
     bool rejectChangedBatch(quint64 revision, const QSet<QString> &updates);
     bool downloadConfirmationPending() const;
     bool hasDuplicateMap(const MapCatalog::Entry &entry) const;
@@ -248,8 +249,10 @@ private:
     std::function<bool()> m_wifiConnected;
     std::function<bool()> m_meteredConnection;
     std::function<void()> m_pendingMeteredDownload;
+    quint64 m_pendingMeteredRevision = 0;
     bool m_meteredDownloadConfirmed = false;
     QString m_pendingLowSpaceDownload;
+    quint64 m_pendingLowSpaceRevision = 0;
     QString m_approvedLowSpaceDownload;
     bool m_pendingLowSpaceBatch = false;
     quint64 m_pendingBatchCatalogRevision = 0;
