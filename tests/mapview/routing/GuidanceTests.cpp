@@ -33,6 +33,7 @@
 #include <OsmAndCore/GpxDocument.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 using namespace MapViewTestSupport;
 
@@ -2877,6 +2878,55 @@ void MapViewTest::speaksRouteChanges()
     speech.clear();
     report(0.01, 73);
     QCOMPARE(speech.count(), 1);
+    speech.clear();
+
+    // Repeated deviations keep growing beyond an hour, with a strict boundary.
+    RouteProgress::Update deviation;
+    deviation.matchedEdge = 0;
+    deviation.distanceFromRoute = 10000;
+    planner.m_deviationRepeatAfter = 3'000'000;
+    planner.m_deviationAnnouncedAt = 1000;
+    planner.announceDeviation(deviation, 3'001'001);
+    QCOMPARE(speech.count(), 1);
+    QCOMPARE(planner.m_deviationRepeatAfter, qint64(7'500'000));
+    speech.clear();
+    planner.announceDeviation(deviation, 10'501'001);
+    QVERIFY(speech.isEmpty());
+    planner.announceDeviation(deviation, 10'501'002);
+    QCOMPARE(speech.count(), 1);
+    speech.clear();
+    deviation.distanceFromRoute = 0;
+    planner.announceDeviation(deviation, 10'501'003);
+    QCOMPARE(speech.count(), 1);
+    QCOMPARE(planner.m_deviationRepeatAfter, qint64(0));
+    speech.clear();
+    deviation.distanceFromRoute = 10000;
+    planner.announceDeviation(deviation, 10'501'004);
+    QCOMPARE(speech.count(), 1);
+    QCOMPARE(planner.m_deviationRepeatAfter, qint64(60'000));
+    speech.clear();
+    planner.m_deviationRepeatAfter = std::numeric_limits<qint64>::max() / 2;
+    planner.m_deviationAnnouncedAt = 0;
+    planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
+    QCOMPARE(speech.count(), 1);
+    QCOMPARE(planner.m_deviationRepeatAfter, std::numeric_limits<qint64>::max());
+    speech.clear();
+    planner.announceDeviation(deviation, 1); // Clock rollback rebases without announcing.
+    QVERIFY(speech.isEmpty());
+    QCOMPARE(planner.m_deviationAnnouncedAt, qint64(1));
+    planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
+    QVERIFY(speech.isEmpty());
+    planner.m_deviationAnnouncedAt = -1;
+    planner.announceDeviation(deviation, std::numeric_limits<qint64>::max());
+    QCOMPARE(speech.count(), 1); // Unsigned elapsed comparison avoids signed overflow.
+    QCOMPARE(planner.m_deviationRepeatAfter, std::numeric_limits<qint64>::max());
+    speech.clear();
+    // Java rounds to double before multiplying and narrowing back to long.
+    planner.m_deviationRepeatAfter = 9'007'199'254'740'993LL;
+    planner.m_deviationAnnouncedAt = 0;
+    planner.announceDeviation(deviation, 9'007'199'254'740'994LL);
+    QCOMPARE(speech.count(), 1);
+    QCOMPARE(planner.m_deviationRepeatAfter, qint64(22'517'998'136'852'480LL));
     speech.clear();
 
     auto route = planner.m_route;

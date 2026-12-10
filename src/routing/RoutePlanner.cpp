@@ -3365,10 +3365,17 @@ void RoutePlanner::announceDeviation(const RouteProgress::Update &progress, qint
             m_deviationAnnouncedAt = timestamp;
             return;
         }
-        if (m_deviationRepeatAfter && timestamp - m_deviationAnnouncedAt <= m_deviationRepeatAfter)
+        if (m_deviationRepeatAfter
+            && quint64(timestamp) - quint64(m_deviationAnnouncedAt) <= quint64(m_deviationRepeatAfter))
             return;
-        m_deviationRepeatAfter = m_deviationRepeatAfter
-            ? std::min<qint64>(3'600'000, m_deviationRepeatAfter * 5 / 2) : 60'000;
+        if (!m_deviationRepeatAfter) {
+            m_deviationRepeatAfter = 60'000;
+        } else {
+            // Java's long *= 2.5 converts through double, then saturates on overflow.
+            const double next = double(m_deviationRepeatAfter) * 2.5;
+            const auto max = std::numeric_limits<qint64>::max();
+            m_deviationRepeatAfter = next >= double(max) ? max : qint64(next);
+        }
         m_deviationAnnouncedAt = timestamp;
         announceCommand(tr("You are %1 off route.").arg(formatDistance(progress.distanceFromRoute)),
                         QStringLiteral("off_route"), {progress.distanceFromRoute});
