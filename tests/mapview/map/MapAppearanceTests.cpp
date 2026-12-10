@@ -1470,6 +1470,44 @@ void MapViewTest::rendersTerrainOverlayWithTouch()
     const auto altitudeImage = mapImage(window);
     QVERIFY(altitudeImage != plain);
     saveScreenshot(window, QStringLiteral("phone-terrain-altitude.png"));
+    // Alternate two covered sources repeatedly: each replacement must render
+    // its own data rather than retaining tiles from the previous provider.
+    const auto secondPath = directory.filePath(QStringLiteral("elevation-second.tif"));
+    QVERIFY(QFile::copy(path, secondPath));
+    {
+        std::unique_ptr<GDALDataset, decltype(&GDALClose)> second(
+            static_cast<GDALDataset *>(GDALOpen(QFile::encodeName(secondPath).constData(), GA_Update)), GDALClose);
+        QVERIFY(second);
+        QVector<float> height(width * width, 900.0f);
+        QCOMPARE(second->GetRasterBand(1)->RasterIO(GF_Write, 0, 0, width, width, height.data(),
+            width, width, GDT_Float32, 0, 0, nullptr), CE_None);
+    }
+    QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt"),
+                         QByteArray("0 230 20 20\n1000 20 230 20\nnv 0 0 0 0\n")));
+    map->refreshTerrainPalettes();
+    QTRY_VERIFY(mapImage(window) != altitudeImage && mapImage(window) != plain);
+    QTest::qWait(400);
+    const auto firstSourceImage = mapImage(window);
+    const QUrl secondElevation = QUrl::fromLocalFile(secondPath);
+    QImage expectedSecondImage;
+    for (int i = 0; i < 3; ++i) {
+        QVERIFY(map->setTerrainFiles({secondElevation}));
+        QTRY_VERIFY(mapImage(window) != firstSourceImage && mapImage(window) != plain);
+        QTest::qWait(400);
+        const auto secondSourceImage = mapImage(window);
+        QVERIFY(secondSourceImage != firstSourceImage);
+        if (i == 0) {
+            expectedSecondImage = secondSourceImage;
+            saveScreenshot(window, QStringLiteral("phone-terrain-second-source.png"));
+        } else {
+            QTRY_COMPARE(mapImage(window), expectedSecondImage);
+        }
+        QVERIFY(map->setTerrainFiles({elevation}));
+        QTRY_COMPARE(mapImage(window), firstSourceImage);
+    }
+    QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt")));
+    map->refreshTerrainPalettes();
+    QTRY_COMPARE(mapImage(window), altitudeImage);
     // Editing an installed file in place must replace the native cached provider.
     QVERIFY(writePalette(QStringLiteral("height_test_magenta.txt"),
                          QByteArray("0 20 230 30\n1000 20 230 30\nnv 0 0 0 0\n")));
