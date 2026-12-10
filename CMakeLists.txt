@@ -298,6 +298,14 @@ set(osmlin_qml_resources qml/help/HelpCatalog.js qml/map/menu.svg qml/map/menu-d
     qml/map/drawer-weather-light.svg qml/map/drawer-weather-dark.svg
     qml/map/drawer-help-light.svg qml/map/drawer-help-dark.svg
     qml/map/drawer-plugins-light.svg qml/map/drawer-plugins-dark.svg
+    qml/plugins/plugin-ic_action_gps_info.svg qml/plugins/plugin-ic_action_parking_dark.svg
+    qml/plugins/plugin-ic_action_umbrella.svg qml/plugins/plugin-ic_action_openstreetmap_logo.svg
+    qml/plugins/plugin-ic_world_globe_dark.svg qml/plugins/plugin-ic_plugin_srtm.svg qml/plugins/plugin-ic_plugin_wikipedia.svg
+    qml/plugins/plugin-ic_plugin_nautical_map.svg qml/plugins/plugin-ic_ais_sailing.svg qml/plugins/plugin-ic_action_skiing.svg
+    qml/plugins/plugin-ic_action_plugin_media.svg qml/plugins/plugin-ic_action_panoramax.svg
+    qml/plugins/plugin-ic_action_mapillary.svg qml/plugins/plugin-ic_plugin_accessibility.svg
+    qml/plugins/plugin-ic_action_external_sensor.svg qml/plugins/plugin-ic_action_car_info.svg
+    qml/plugins/plugin-ic_action_laptop.svg qml/plugins/plugin-ic_action_telescope.svg
     qml/map/drawer-dashboard-light.svg qml/map/drawer-dashboard-dark.svg
     qml/map/drawer-backup-light.svg qml/map/drawer-backup-dark.svg
     qml/map/drawer-record-light.svg qml/map/drawer-record-dark.svg

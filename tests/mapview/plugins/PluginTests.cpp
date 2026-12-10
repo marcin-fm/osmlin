@@ -204,10 +204,12 @@ void MapViewTest::togglesBundledPluginsWithTouch()
     QVERIFY(directory.isValid());
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     BundledPlugins plugins(settings);
+    PluginPackages packages(directory.filePath(QStringLiteral("packages")));
     WeatherForecast weather(settings, directory.filePath(QStringLiteral("weather")));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("pluginPackages"), QVariant::fromValue(&packages)},
                                  {QStringLiteral("weather"), QVariant::fromValue(&weather)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -266,6 +268,36 @@ void MapViewTest::togglesBundledPluginsWithTouch()
     QTRY_VERIFY(weatherSwitch()->property("checked").toBool());
     QVERIFY(weatherAction->property("visible").toBool());
     QCOMPARE(map->weather(), &weather);
+
+    for (const auto &entry : plugins.catalog()) {
+        const auto id = entry.toMap().value(QStringLiteral("id")).toString();
+        auto *icon = sceneItem(window->contentItem(), QStringLiteral("plugin-icon-") + id);
+        QVERIFY2(icon, qPrintable(id));
+        QVERIFY2(icon->property("isMask").toBool(), qPrintable(id));
+        QTRY_VERIFY(icon->property("valid").toBool());
+    }
+
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+    QVERIFY(page);
+    auto *scroll = page->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll && scroll->property("atYEnd").isValid());
+    saveScreenshot(window, QStringLiteral("phone-plugins-initial.png"));
+    const QPoint bottom = scroll->mapToScene(QPointF(scroll->width() * 0.3, scroll->height() * 0.8)).toPoint();
+    const QPoint top = scroll->mapToScene(QPointF(scroll->width() * 0.3, scroll->height() * 0.25)).toPoint();
+    for (int gesture = 0; gesture < 12 && !scroll->property("atYEnd").toBool(); ++gesture) {
+        QTest::touchEvent(window, touch).press(0, bottom, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, (bottom + top) / 2, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).move(0, top, window);
+        QTest::qWait(50);
+        QTest::touchEvent(window, touch).release(0, top, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+        saveScreenshot(window, QStringLiteral("phone-plugins-scroll-%1.png").arg(gesture + 1));
+    }
+    QVERIFY(scroll->property("atYEnd").toBool());
+    auto *importPackage = sceneItem(window->contentItem(), QStringLiteral("importPluginPackage"));
+    QVERIFY(importPackage && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(importPackage)));
 }
 
 void MapViewTest::storesAndroidPluginPackages()

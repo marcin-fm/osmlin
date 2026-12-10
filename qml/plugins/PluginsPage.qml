@@ -79,7 +79,10 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
 
                 Kirigami.Icon {
-                    source: row.modelData.icon
+                    objectName: "plugin-icon-" + row.modelData.id
+                    source: row.modelData.listIcon ? Qt.resolvedUrl(row.modelData.listIcon) : row.modelData.icon
+                    isMask: !!row.modelData.listIcon
+                    color: Kirigami.Theme.textColor
                     Layout.preferredWidth: Kirigami.Units.iconSizes.medium
                     Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                 }
