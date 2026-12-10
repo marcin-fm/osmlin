@@ -130,6 +130,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Route a changed destination's final GPX connector offline when road connections are enabled, with straight-line fallback.
     - [x] Reject invalid or unusable track selections without discarding the active route or guidance.
     - [x] Choose the original track or a recalculated route when reversing an attached route.
+      - [x] Recalculate through reversed saved route points when the offline router is selected.
     - [x] Show and dismiss followed-track waypoints along the route independently of favorites and POIs.
 
 ## Search and place details
@@ -336,6 +337,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Withhold selected-point routing scopes for an imported track that still needs approximation, including tracks without timestamps.
     - [x] Offer before/after routing scopes only when the selected point has a connected leg on that side.
   - [x] Keep Add Before and Add After active for multiple points until the user finishes or dismisses the mode.
+  - [x] Reorder measurement points by dragging in the point list, including while scrolling, and preserve segment breaks through undo, redo, and GPX save and reopen.
 
 ## Favorites, markers, tracks and profiles
 
@@ -497,6 +499,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Refresh queued regions with the forecast screen closed.
     - [x] Resume scheduled regional forecasts at startup when the selected forecast file is missing.
   - [x] Preserve independently downloaded regions and their prior forecasts through failed updates.
+  - [x] Render imported weather contours from cached tiles without fetching missing tiles when network access is disabled.
 - [ ] **Extend external sensors** — Android [external sensors](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/externalsensors/); osmlin [CyclingSensor](src/sensors/CyclingSensor.cpp), [HeartRateSensor](src/sensors/HeartRateSensor.cpp).
   - [ ] Add Bluetooth running speed and cadence.
     - [x] Handle discovery results and retain running-device settings independently of cycling devices.
@@ -633,6 +636,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Request direction haptics through the feedback service, with a themed-event fallback.
     - [ ] Verify and, if necessary, adapt physical direction vibration on Phosh with a supported feedback service and hardware.
   - [ ] Fill missing screen-reader names, roles, dynamic announcements and keyboard focus behavior across primary flows.
+    - [x] Move keyboard focus from projected coordinate search to its results, navigate the list, and choose a format with Enter.
     - [ ] Let keyboard and screen-reader users select a point on the track analysis chart and read its distance or time and metric values.
     - [x] Expose weather forecast errors as named screen-reader alerts.
     - [x] Identify the batch track split selector and its distance or time interval for screen readers.
