@@ -427,7 +427,7 @@ public:
     Q_INVOKABLE bool followTrack(int row, int segment, int route);
     Q_INVOKABLE void clearSelectedPlace();
     Q_INVOKABLE void copyCoordinates(const QPointF &location, const QString &formatted = {});
-    Q_INVOKABLE void routeToPlace(const QPointF &location, const QString &name = {});
+    Q_INVOKABLE void routeToPlace(const QPointF &location, const QString &name = {}, bool address = false);
     Q_INVOKABLE bool openNavigationLink(const QUrl &url);
     Q_INVOKABLE void sortRouteStopsByDistance();
     Q_INVOKABLE QString routeThroughMarkers(const QList<int> &rows, bool fromLocation, bool roundTrip);

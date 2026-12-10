@@ -3103,10 +3103,11 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 trackRow: row,
                 title: name
             })
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi) => {
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress) => {
                 root.pageStack.layers.pop()
                 placePanel.show(location, title, detail, favorite)
                 placePanel.placeAddress = address
+                placePanel.navigationAddress = navigationAddress
                 placePanel.wikipedia = wikipedia
                 placePanel.osmPoi = osmPoi
                 placePanel.historical = historical
@@ -5008,10 +5009,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             historyMapCenter: map.center
             historyLocation: map.location
             onCloseRequested: root.pageStack.layers.pop()
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult) => {
-                const name = coordinateResult ? "" : title
-                const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1, name)
-                    : map.routePlanner.replaceDraftEndpoint(location, stopSearch.selectingStart, name)
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult, navigationAddress) => {
+                const name = coordinateResult ? "" : (navigationAddress || title)
+                const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1, name, !!navigationAddress)
+                    : map.routePlanner.replaceDraftEndpoint(location, stopSearch.selectingStart, name, !!navigationAddress)
                 if (accepted) {
                     if (!historical)
                         root.searchHistory?.record(title, detail, location)
@@ -6323,11 +6324,11 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 dismiss()
             }
             onDirectionsToRequested: {
-                map.routeToPlace(location, placeName)
+                map.routeToPlace(location, navigationAddress || placeName, !!navigationAddress)
                 dismiss()
             }
             onRouteStopPositionRequested: (location, position) => {
-                if (map.routePlanner.insertStop(location, position))
+                if (map.routePlanner.insertStop(location, position, navigationAddress || "", !!navigationAddress))
                     dismiss()
             }
             onAvoidRoadRequested: {

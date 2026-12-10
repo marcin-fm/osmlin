@@ -96,6 +96,7 @@ private slots:
     void reopensSearchHistoryWithTouch();
     void browsesOfflineAddressesWithTouch();
     void searchesFullOfflineAddressWithTouch();
+    void recordsTypedRouteAddressWithTouch();
     void searchesOfflinePostcodes();
     void selectsMapPoiWithTouch();
     void routesOffline();

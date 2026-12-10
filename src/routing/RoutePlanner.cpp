@@ -3477,14 +3477,14 @@ void RoutePlanner::beginFrom(const QPointF &point)
     choosePoint(point);
 }
 
-void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix, const QString &name)
+void RoutePlanner::beginTo(const QPointF &point, const QGeoPositionInfo &fix, const QString &name, bool address)
 {
     if (!QGeoCoordinate(point.y(), point.x()).isValid())
         return;
     begin();
     m_end = point;
     m_destinationSet = true;
-    emit navigationTargetSelected(point, name);
+    emit navigationTargetSelected(point, name, address);
     emit nextTargetChanged();
     if (fix.isValid()) {
         const auto coordinate = fix.coordinate();
@@ -3750,7 +3750,7 @@ void RoutePlanner::addStop(const QPointF &point)
     insertStop(point, 1);
 }
 
-bool RoutePlanner::insertStop(const QPointF &point, int position, const QString &name)
+bool RoutePlanner::insertStop(const QPointF &point, int position, const QString &name, bool address)
 {
     auto &stops = m_editingStops ? m_draftStops : m_stops;
     auto &end = m_editingStops ? m_draftEnd : m_end;
@@ -3770,7 +3770,10 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
         if (m_editingStops) {
             if (!m_draftEndName.isEmpty() && !stops.contains(end))
                 m_draftStopNames.append({end, m_draftEndName});
+            if (m_draftEndAddress && !m_draftAddressStops.contains(end))
+                m_draftAddressStops.append(end);
             m_draftEndName = name;
+            m_draftEndAddress = address;
         }
         stops.append(end);
         end = point;
@@ -3778,10 +3781,12 @@ bool RoutePlanner::insertStop(const QPointF &point, int position, const QString 
     if (m_editingStops) {
         if (position != 2 && !name.isEmpty())
             m_draftStopNames.append({point, name});
+        if (position != 2 && address)
+            m_draftAddressStops.append(point);
         emit draftStopsChanged();
         return true;
     }
-    emit navigationTargetSelected(point, name);
+    emit navigationTargetSelected(point, name, address);
     emit stopsChanged();
     emit nextTargetChanged();
     calculate();
@@ -3812,7 +3817,9 @@ void RoutePlanner::cancelStopEdit()
     m_draftStart.reset();
     m_draftStops.clear();
     m_draftStopNames.clear();
+    m_draftAddressStops.clear();
     m_draftEndName.clear();
+    m_draftEndAddress = false;
     m_stopEditOriginal.clear();
     emit draftStopsChanged();
     emit draftEndpointsChanged();
@@ -3831,15 +3838,20 @@ bool RoutePlanner::applyStopEdit()
     const bool endChanged = m_end != m_draftEnd;
     const bool changed = stopsDiffer || startChanged || endChanged;
     QList<QPair<QPointF, QString>> selectedTargets;
+    QList<QPointF> selectedAddresses;
     if (changed) {
         if (endChanged)
             selectedTargets.append({m_draftEnd, m_draftEndName});
+        if (endChanged && m_draftEndAddress)
+            selectedAddresses.append(m_draftEnd);
         for (const auto &stop : std::as_const(m_draftStops)) {
             if (m_stops.contains(stop) || stop == m_end)
                 continue;
             const auto named = std::find_if(m_draftStopNames.cbegin(), m_draftStopNames.cend(),
                 [&stop](const auto &entry) { return entry.first == stop; });
             selectedTargets.append({stop, named == m_draftStopNames.cend() ? QString{} : named->second});
+            if (m_draftAddressStops.contains(stop))
+                selectedAddresses.append(stop);
         }
         m_stops = m_draftStops;
         m_end = m_draftEnd;
@@ -3848,7 +3860,7 @@ bool RoutePlanner::applyStopEdit()
     }
     cancelStopEdit();
     for (const auto &[point, name] : std::as_const(selectedTargets))
-        emit navigationTargetSelected(point, name);
+        emit navigationTargetSelected(point, name, selectedAddresses.contains(point));
     if (changed) {
         if (stopsDiffer)
             emit stopsChanged();
@@ -3860,7 +3872,7 @@ bool RoutePlanner::applyStopEdit()
     return true;
 }
 
-bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const QString &name)
+bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const QString &name, bool address)
 {
     if (!m_editingStops || !m_stopEditDestinationSet || m_guiding || m_guidancePaused
         || followingTrack() || publicTransport() || !QGeoCoordinate(point.y(), point.x()).isValid())
@@ -3870,6 +3882,7 @@ bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const 
     else {
         m_draftEnd = point;
         m_draftEndName = name;
+        m_draftEndAddress = address;
     }
     emit draftEndpointsChanged();
     return true;
@@ -4036,8 +4049,10 @@ void RoutePlanner::removeStop(int index)
         return;
     const auto removed = stops.takeAt(index);
     if (m_editingStops) {
-        if (!stops.contains(removed))
+        if (!stops.contains(removed)) {
             m_draftStopNames.removeIf([&removed](const auto &entry) { return entry.first == removed; });
+            m_draftAddressStops.removeAll(removed);
+        }
         emit draftStopsChanged();
         return;
     }

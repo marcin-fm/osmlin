@@ -35,6 +35,7 @@ QQC.Pane {
     property point location
     property string placeName
     property string placeAddress
+    property string navigationAddress
     property string detail
     property int mapZoom: 15
     property bool saved: false
@@ -126,6 +127,7 @@ QQC.Pane {
         location = coordinates
         placeName = name
         placeAddress = ""
+        navigationAddress = ""
         detail = description
         saved = favorite
         wikipedia = false

@@ -20,7 +20,7 @@ public:
     {
         connect(planner, &RoutePlanner::navigationTargetSelected, this,
                 [this, planner, history = QPointer(history), lookup = std::move(lookup)]
-                (const QPointF &point, const QString &name) {
+                (const QPointF &point, const QString &name, bool address) {
             for (auto it = m_pending.begin(); it != m_pending.end();) {
                 if (it.value() == point)
                     it = m_pending.erase(it);
@@ -31,7 +31,10 @@ public:
                 return;
             const auto title = name.trimmed();
             if (!title.isEmpty()) {
-                history->record(title, {}, point);
+                if (address)
+                    history->recordNavigationAddress(title, point);
+                else
+                    history->record(title, {}, point);
                 return;
             }
             // A late result must not rename a replacement target at the same coordinates.

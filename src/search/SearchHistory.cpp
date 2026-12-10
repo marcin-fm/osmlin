@@ -283,6 +283,38 @@ bool SearchHistory::record(const QString &title, const QString &detail, const QP
     return save(std::move(entries));
 }
 
+bool SearchHistory::recordNavigationAddress(const QString &title, const QPointF &location)
+{
+    if (m_source != Source::Navigation || QThread::currentThread() != thread())
+        return false;
+    if (!m_enabled)
+        return true;
+    if (title.isEmpty() || !QGeoCoordinate(location.y(), location.x()).isValid())
+        return false;
+    const auto description = QStringLiteral("address#") + title;
+    const auto identity = historyDescription(description, location);
+    auto entries = m_entries;
+    const auto found = std::find_if(entries.begin(), entries.end(), [&](const Entry &entry) {
+        const auto serialized = entry.backupMetadata.contains("pointDescription")
+            ? entry.backupMetadata.value("pointDescription").toString()
+            : QStringLiteral("location#") + entry.title;
+        return historyDescription(serialized, entry.location) == identity;
+    });
+    Entry entry{title, {}, location};
+    if (found != entries.end()) {
+        entry = *found;
+        entries.erase(found);
+    }
+    entry.backupMetadata.insert(QStringLiteral("pointDescription"), description);
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    entry.markAccessed(now);
+    entries.prepend(std::move(entry));
+    sort(entries, now);
+    if (entries.size() > historyLimit)
+        entries.resize(historyLimit);
+    return save(std::move(entries));
+}
+
 bool SearchHistory::recordUnnamedNavigationLocation(const QPointF &location)
 {
     if (m_source != Source::Navigation || QThread::currentThread() != thread())
@@ -455,8 +487,9 @@ QVariantList SearchHistory::filteredHistory(SearchHistory *navigation, const QSt
                                   {QStringLiteral("historyPoiDetails"), historyPoiDetails(entry.backupMetadata)},
                                   {QStringLiteral("historyResolvedAddress"), resolvesAddress(entry.backupMetadata, entry.title, entry.location)},
                                   {QStringLiteral("historyPointType"), entry.backupMetadata.contains(QStringLiteral("pointDescription"))
-                                       ? historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).type
-                                       : QStringLiteral("location")},
+                                        ? historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).type
+                                        : QStringLiteral("location")},
+                                  {QStringLiteral("historyAddressName"), historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).name},
                                   {QStringLiteral("historyNavigation"), row.navigation},
                                   {QStringLiteral("historyEntryToken"), entry.token},
                                   {QStringLiteral("historySection"), section},
@@ -531,6 +564,11 @@ QVariantList SearchHistory::matchingWithNavigation(const QString &query, SearchH
                                        {QStringLiteral("historyNavigation"), match.navigation},
                                        {QStringLiteral("historyEntryToken"), entry.token},
                                        {QStringLiteral("historyPoiDetails"), historyPoiDetails(entry.backupMetadata)},
+                                       {QStringLiteral("historyResolvedAddress"), resolvesAddress(entry.backupMetadata, entry.title, entry.location)},
+                                       {QStringLiteral("historyPointType"), entry.backupMetadata.contains(QStringLiteral("pointDescription"))
+                                            ? historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).type
+                                            : QStringLiteral("location")},
+                                       {QStringLiteral("historyAddressName"), historyDescription(entry.backupMetadata.value(QStringLiteral("pointDescription")).toString(), entry.location).name},
                                        {QStringLiteral("requiresSource"), requiresSource(entry.backupMetadata)},
                                        {QStringLiteral("trackFile"), trackFile(entry.backupMetadata)}});
         }

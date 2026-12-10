@@ -743,8 +743,8 @@ void MapViewTest::sortsRouteStopsByDistance()
     QCOMPARE(draft.points(), originalRoute);
     QVERIFY(draft.applyStopEdit());
     QCOMPARE(selectedTargets.size(), 2);
-    QCOMPARE(selectedTargets.at(0), (QList<QVariant>{final, QString{}}));
-    QCOMPARE(selectedTargets.at(1), (QList<QVariant>{last, QString{}}));
+    QCOMPARE(selectedTargets.at(0), (QList<QVariant>{final, QString{}, false}));
+    QCOMPARE(selectedTargets.at(1), (QList<QVariant>{last, QString{}, false}));
     QCOMPARE(draft.stops(), (QList<QPointF>{last, late, destination}));
     QTRY_COMPARE(draft.state(), RoutePlanner::Ready);
     QCOMPARE(draft.points().first(), start);
@@ -887,8 +887,8 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QCOMPARE(planner->points().last(), QPointF(24.19, 56.94));
     QCOMPARE(planner->stops(), expectedStops);
     QCOMPARE(selectedTargets.size(), 2);
-    QCOMPARE(selectedTargets.at(0), (QList<QVariant>{QPointF(24.19, 56.94), QString{}}));
-    QCOMPARE(selectedTargets.at(1), (QList<QVariant>{namedStop, QStringLiteral("Riverside stop")}));
+    QCOMPARE(selectedTargets.at(0), (QList<QVariant>{QPointF(24.19, 56.94), QString{}, false}));
+    QCOMPARE(selectedTargets.at(1), (QList<QVariant>{namedStop, QStringLiteral("Riverside stop"), false}));
 }
 
 void MapViewTest::plansRouteWithTouch()

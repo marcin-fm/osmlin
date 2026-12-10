@@ -808,7 +808,7 @@ void findStructuredAddresses(OsmAnd::ObfDataInterface &data, const QString &quer
 
         const auto title = street->getName(language, false);
         const auto settlement = street->streetGroup->getName(language, false);
-        add(title, settlement, street->position31, street, matchesSettlement ? 1 : 0, false);
+        add(title, settlement, street->position31, street, matchesSettlement ? 1 : 0, false, QString{});
         if (!number.isEmpty())
             streets.append(std::move(street));
         return false;
@@ -843,8 +843,9 @@ void findStructuredAddresses(OsmAnd::ObfDataInterface &data, const QString &quer
             continue;
         const auto streetName = street->getName(language, false);
         const auto settlement = street->streetGroup->getName(language, false);
+        const auto identity = MapSearch::structuredHouseIdentity(streetName, houseMatch->title, settlement);
         add(houseMatch->title, MapSearch::tr("%1, %2").arg(streetName, settlement),
-            houseMatch->position, nullptr, 1 + int(houseMatch->match), true);
+            houseMatch->position, nullptr, 1 + int(houseMatch->match), true, identity);
     }
 }
 
@@ -878,14 +879,17 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                           MapSearch::Result::Source source = MapSearch::Result::Source::Address,
                           int nameMatches = -1, bool buildingAddress = false,
                           QString poiCategoryKey = {}, QString poiSubtypeKey = {}, QString alternateName = {},
-                          qint64 poiRawId = -1, std::optional<quint64> poiObjectId = std::nullopt) {
+                           qint64 poiRawId = -1, std::optional<quint64> poiObjectId = std::nullopt,
+                           QString navigationAddress = {}) {
         if (title.isEmpty())
             return;
 
         const auto location = OsmAnd::Utilities::convert31ToLatLon(coordinate);
         const QPointF point(location.longitude, location.latitude);
         const auto duplicate = std::find_if(results.begin(), results.end(), [&](const auto &result) {
-            return result.sameSourcePlace(source, point, title, poiCategoryKey, poiSubtypeKey, poiObjectId);
+            return result.sameSourcePlace(source, point, title, poiCategoryKey, poiSubtypeKey, poiObjectId)
+                && (source != MapSearch::Result::Source::Address || navigationAddress.isEmpty()
+                    || result.navigationAddress.isEmpty() || result.navigationAddress == navigationAddress);
         });
         if (duplicate != results.end()) {
             // Copies of a city in an OBF may contain different streets (or no streets).
@@ -900,6 +904,8 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                 duplicate->poiRawId = poiRawId;
             if (buildingAddress && duplicate->shareAddress.isEmpty())
                 duplicate->shareAddress = MapSearch::tr("%1 %2").arg(title, detail).trimmed();
+            if (duplicate->navigationAddress.isEmpty())
+                duplicate->navigationAddress = navigationAddress;
             return;
         }
 
@@ -908,6 +914,7 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
                                  OsmAnd::Utilities::distance31(origin, coordinate), prefix, {}, wikipedia, addressMatch,
                                  std::move(osmPoi)};
         result.source = source;
+        result.navigationAddress = std::move(navigationAddress);
         result.poiCategoryKey = std::move(poiCategoryKey);
         result.poiSubtypeKey = std::move(poiSubtypeKey);
         result.alternateName = std::move(alternateName);
@@ -1073,10 +1080,11 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
         findStructuredAddresses(*data, query, language, box, origin, controller,
                                 [&](QString title, QString detail, const auto &position,
                                     const std::shared_ptr<const OsmAnd::Address> &street, int rank,
-                                    bool buildingAddress) {
+                                    bool buildingAddress, const QString &navigationAddress) {
             add(std::move(title), std::move(detail), position,
                 addressMode == MapSearch::Address ? street : nullptr, false, rank, {},
-                MapSearch::Result::Source::Address, -1, buildingAddress);
+                 MapSearch::Result::Source::Address, -1, buildingAddress, {}, {}, {}, -1, std::nullopt,
+                 navigationAddress);
         });
     }
     if (addressScope && addressScope->addressType == OsmAnd::AddressType::Street
@@ -1090,10 +1098,13 @@ QList<MapSearch::Result> findPlaces(const std::shared_ptr<const OsmAnd::IObfsCol
         const auto streetName = addressScope->getName(language, false);
         data->loadBuildingsFromStreets(streets, nullptr, nullptr, [&](const auto &building) {
             const auto match = matchHouse(*building, query, language);
-            if (match.match != HouseMatch::None)
+            if (match.match != HouseMatch::None) {
+                const auto settlement = building->street && building->street->streetGroup
+                    ? building->street->streetGroup->getName(language, false) : QString{};
+                const auto identity = MapSearch::structuredHouseIdentity(streetName, match.title, settlement);
                 add(match.title, streetName, match.position, nullptr, false, 0, {},
-                    MapSearch::Result::Source::Address, -1, true);
-            else if (matchesAddressWord(*building, nameMatcher))
+                    MapSearch::Result::Source::Address, -1, true, {}, {}, {}, -1, std::nullopt, identity);
+            } else if (matchesAddressWord(*building, nameMatcher))
                 addAddress(building);
             return false;
         }, controller);
@@ -1209,6 +1220,13 @@ QString MapSearch::historyPoiCategoryTitle(const QString &category) const
     return ::historyPoiCategoryTitle(category);
 }
 
+QString MapSearch::structuredHouseIdentity(const QString &street, const QString &number, const QString &settlement)
+{
+    if (street.isEmpty() || number.isEmpty() || settlement.isEmpty())
+        return {};
+    return tr("%1 %2, %3").arg(street, number, settlement);
+}
+
 MapSearch::MapSearch(QObject *parent) : QAbstractListModel(parent)
 {
     m_debounce.setSingleShot(true);
@@ -1267,6 +1285,7 @@ QVariant MapSearch::data(const QModelIndex &index, int role) const
     case FavoriteGroupResult: return result.favoriteGroup.has_value();
     case CategorySuggestion: return !result.categorySuggestion.isEmpty();
     case CoordinateResult: return result.source == Result::Source::Coordinate;
+    case NavigationAddress: return result.navigationAddress;
     default: return {};
     }
 }
@@ -1275,7 +1294,8 @@ QHash<int, QByteArray> MapSearch::roleNames() const
 {
     return {{Title, "placeTitle"}, {Detail, "placeDetail"}, {Location, "placeLocation"},
             {CanEnterAddress, "canEnterAddress"}, {FavoriteGroupResult, "favoriteGroupResult"},
-            {CategorySuggestion, "categorySuggestion"}, {CoordinateResult, "coordinateResult"}};
+            {CategorySuggestion, "categorySuggestion"}, {CoordinateResult, "coordinateResult"},
+            {NavigationAddress, "navigationAddress"}};
 }
 
 QString MapSearch::query() const

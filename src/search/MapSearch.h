@@ -47,6 +47,7 @@ class MapSearch : public QAbstractListModel
     Q_PROPERTY(QString lastCityName READ lastCityName NOTIFY lastCityChanged FINAL)
 
 public:
+    static QString structuredHouseIdentity(const QString &street, const QString &number, const QString &settlement);
     struct CustomFilter {
         QString title;
         QString name;
@@ -86,6 +87,7 @@ public:
         int matchedWords = 0;
         Source source = Source::Local;
         QString shareAddress;
+        QString navigationAddress;
         bool favorite = false;
         QString poiCategoryKey;
         QString poiSubtypeKey;
@@ -183,7 +185,7 @@ signals:
 
 private:
     enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion,
-                CoordinateResult };
+                CoordinateResult, NavigationAddress };
 
     void setFilterError(const QString &error);
     void resetSearchRadius();

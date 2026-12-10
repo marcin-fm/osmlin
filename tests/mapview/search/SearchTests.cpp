@@ -8,6 +8,7 @@
 #include "search/CoordinateFormats.h"
 #include "desktop/GeoLink.h"
 #include "search/SearchHistory.h"
+#include "search/NavigationHistoryRecorder.h"
 #include "map/MapSession.h"
 #include "routing/RoutePoiCorridor.h"
 #include "routing/RoutePlaces.h"
@@ -3075,6 +3076,106 @@ void MapViewTest::browsesOfflineAddressesWithTouch()
     saveScreenshot(window, QStringLiteral("phone-search-house.png"));
     tap(QStringLiteral("searchResult"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+}
+
+void MapViewTest::recordsTypedRouteAddressWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto file = searchMap(QStringLiteral("100_bridge_street"), directory);
+    QVERIFY(file.isLocalFile());
+    SearchHistory searchHistory(directory.filePath("search.json"));
+    SearchHistory navigation(directory.filePath("navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&searchHistory)},
+                                 {QStringLiteral("navigationHistory"), QVariant::fromValue(&navigation)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    const QList<QUrl> maps{testMap(), file};
+    map->restoreMaps(maps, QPointF(-70.46783, 43.75258), 16);
+    QTRY_COMPARE(map->openedMaps(), maps);
+    auto *planner = map->routePlanner();
+    NavigationHistoryRecorder recorder(planner, &navigation, [](const QPointF &, auto done) { done({}); });
+    planner->setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(planner->beginThrough({{-70.49, 43.74}, {-70.45, 43.76}}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QVERIFY(navigation.clear());
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    const auto tap = [window, touch, &item](const QString &name) {
+        QQuickItem *control = nullptr;
+        QTRY_VERIFY((control = item(name)) && control->isVisible());
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    tap(QStringLiteral("routeStops"));
+    waitForLayers(window);
+    tap(QStringLiteral("replaceRouteDestination"));
+    waitForLayers(window);
+    tap(QStringLiteral("placeQuery"));
+    auto *query = item(QStringLiteral("placeQuery"));
+    QTRY_VERIFY(query && query->hasActiveFocus());
+    for (const auto character : QStringLiteral("100 BRIDGE STREET WESTBROOK"))
+        QTest::keyClick(window, character.toLatin1());
+    auto *search = map->search();
+    QTRY_VERIFY(!search->busy());
+    QTRY_VERIFY(item(QStringLiteral("searchResult"))
+                && item(QStringLiteral("searchResult"))->property("placeTitle").toString() == QStringLiteral("100"));
+    const auto location = item(QStringLiteral("searchResult"))->property("placeLocation").toPointF();
+    QCOMPARE(search->data(search->index(0), search->roleNames().key("navigationAddress")).toString(),
+             QStringLiteral("Bridge Street 100, Westbrook"));
+    tap(QStringLiteral("searchResult"));
+    QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    QCOMPARE(navigation.count(), 0);
+    tap(QStringLiteral("applyRouteStops"));
+    QTRY_COMPARE(navigation.count(), 1);
+    const auto address = navigation.backupEntries().first().toObject();
+    QCOMPARE(address.value("pointDescription").toString(), QStringLiteral("address#Bridge Street 100, Westbrook"));
+    QCOMPARE(address.value("longitude").toDouble(), location.x());
+    QCOMPARE(address.value("latitude").toDouble(), location.y());
+    const auto firstIdentity = MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), QStringLiteral("100"), QStringLiteral("Westbrook"));
+    const auto otherIdentity = MapSearch::structuredHouseIdentity(QStringLiteral("Other Street"), QStringLiteral("100"), QStringLiteral("Westbrook"));
+    QCOMPARE(firstIdentity, QStringLiteral("Bridge Street 100, Westbrook"));
+    QCOMPARE(otherIdentity, QStringLiteral("Other Street 100, Westbrook"));
+    QVERIFY(MapSearch::structuredHouseIdentity({}, QStringLiteral("100"), QStringLiteral("Westbrook")).isEmpty());
+    QVERIFY(MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), {}, QStringLiteral("Westbrook")).isEmpty());
+    QVERIFY(MapSearch::structuredHouseIdentity(QStringLiteral("Bridge Street"), QStringLiteral("100"), {}).isEmpty());
+    planner->beginTo({location.x() + 0.001, location.y()}, {}, firstIdentity, true);
+    QCOMPARE(navigation.count(), 1);
+    const auto again = navigation.backupEntries().first().toObject();
+    QCOMPARE(again.value("longitude").toDouble(), location.x());
+    QCOMPARE(again.value("latitude").toDouble(), location.y());
+    QVERIFY(again.value("intervalValues").toString() != address.value("intervalValues").toString());
+    planner->beginTo({location.x() + 0.003, location.y()}, {}, otherIdentity, true);
+    QVERIFY(navigation.record(QStringLiteral("Bridge Street 100, Westbrook"), {}, location));
+    QVERIFY(navigation.recordPoi(QStringLiteral("Bridge Street 100, Westbrook"), {}, location, {}));
+    QCOMPARE(navigation.count(), 4);
+    SearchHistory reloaded(directory.filePath("navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
+    QCOMPARE(reloaded.count(), 4);
+    QVERIFY(reloaded.recordNavigationAddress(QStringLiteral("Bridge Street 100, Westbrook"), {location.x() + 0.002, location.y()}));
+    QCOMPARE(reloaded.count(), 4);
+    for (const auto &value : reloaded.backupEntries()) {
+        const auto entry = value.toObject();
+        if (entry.value("pointDescription").toString() == QStringLiteral("address#Bridge Street 100, Westbrook"))
+            QCOMPARE(entry.value("longitude").toDouble(), location.x());
+    }
+    SearchHistory imported(directory.filePath("imported-navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
+    QVERIFY(imported.importBackup(reloaded.backupEntries()));
+    SearchHistory importedRestart(directory.filePath("imported-navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
+    QCOMPARE(importedRestart.count(), 4);
+    for (const auto &value : importedRestart.backupEntries()) {
+        const auto entry = value.toObject();
+        if (entry.value("pointDescription").toString() == QStringLiteral("address#Bridge Street 100, Westbrook"))
+            QCOMPARE(entry.value("longitude").toDouble(), location.x());
+    }
 }
 
 void MapViewTest::searchesFullOfflineAddressWithTouch()
