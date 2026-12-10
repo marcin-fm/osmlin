@@ -183,6 +183,14 @@ void MapViewTest::routesOffline()
     QVERIFY2(routedStop.error.isEmpty(), qPrintable(routedStop.error));
     QCOMPARE(routedStop.stopIndices.size(), 1);
     QVERIFY(QLineF(routedStop.points.at(routedStop.stopIndices.first()), middle).length() < 0.001);
+    const auto roadDuplicates = RouteProvider::followTrackWithTargets(
+        roadSelection, {fixture}, QStringLiteral("car"), explicitApproach, {}, end, {start, start, middle, middle, end});
+    QVERIFY2(roadDuplicates.error.isEmpty(), qPrintable(roadDuplicates.error));
+    QCOMPARE(roadDuplicates.stopIndices.size(), 5);
+    QCOMPARE(roadDuplicates.stopIndices.at(0), qsizetype(0));
+    QCOMPARE(roadDuplicates.stopIndices.at(1), qsizetype(0));
+    QCOMPARE(roadDuplicates.stopIndices.at(2), roadDuplicates.stopIndices.at(3));
+    QCOMPARE(roadDuplicates.stopIndices.at(4), roadDuplicates.points.size() - 1);
 
     const auto defaultEnd = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), explicitApproach, {}, end, {});
