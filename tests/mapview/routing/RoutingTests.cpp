@@ -198,6 +198,21 @@ void MapViewTest::routesOffline()
     QCOMPARE(reversedRouteEnd.points, (QList<QPointF>{end, middle, start, middle}));
     QVERIFY(reversedRouteEnd.stopIndices.isEmpty());
 
+    auto progressApproach = reversedApproach;
+    progressApproach.previousDistanceToFinish = 0;
+    const auto wholeProgress = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), progressApproach, {}, middle, {});
+    QCOMPARE(wholeProgress.points, (QList<QPointF>{end, start, middle, end, middle}));
+    progressApproach.fromBeginning = false;
+    const auto remainingProgress = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), progressApproach, {}, middle, {});
+    QVERIFY2(remainingProgress.error.isEmpty(), qPrintable(remainingProgress.error));
+    QVERIFY(!remainingProgress.points.contains(start));
+    const auto overrideProgress = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), progressApproach, {}, middle, {offRoute});
+    QCOMPARE(overrideProgress.points, (QList<QPointF>{end, offRoute, middle}));
+    QCOMPARE(overrideProgress.stopIndices, (QList<qsizetype>{1}));
+
     const auto changedRouteEnd = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), explicitApproach, {}, middle, {});
     QVERIFY2(changedRouteEnd.error.isEmpty(), qPrintable(changedRouteEnd.error));
