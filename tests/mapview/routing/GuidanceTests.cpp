@@ -31,6 +31,7 @@
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
+#include <OsmAndCore/Utilities.h>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -4094,6 +4095,133 @@ void MapViewTest::rejoinsTrackWithoutRestartingLoop()
     QCoreApplication::processEvents();
     QVERIFY(!replacement.arrivalPending());
     QVERIFY(replacement.guiding());
+}
+
+void MapViewTest::reversesOrdinaryTrackDestination_data()
+{
+    QTest::addColumn<double>("offset");
+    QTest::addColumn<bool>("moves");
+    QTest::newRow("near") << 0.00005 << true;
+    QTest::newRow("far") << 0.00015 << false;
+    QTest::newRow("just-under-10m") << 0.000089906 << true;
+    QTest::newRow("just-over-10m") << 0.000089908 << false;
+    QTest::newRow("exactly-10m") << (10.0 / (6372800.0 * std::acos(-1.0) / 180.0)) << false;
+}
+
+void MapViewTest::reversesOrdinaryTrackDestination()
+{
+    QFETCH(double, offset);
+    QFETCH(bool, moves);
+    using Document = OsmAnd::GpxDocument;
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    const QPointF first(0, 0), last(0.01, 0);
+    for (const auto &point : {first, QPointF(0.005, 0), last}) {
+        auto entry = std::make_shared<Document::WptPt>();
+        entry->position = {point.y(), point.x()};
+        segment->points.append(entry);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    const QPointF destination(last.x(), offset);
+    const double distance = OsmAnd::Utilities::distance(last.x(), last.y(), destination.x(), destination.y());
+    if (QByteArray(QTest::currentDataTag()) == "exactly-10m")
+        QCOMPARE(distance, 10.0);
+    else
+        QVERIFY(moves ? distance < 10 : distance > 10);
+
+    RoutePlanner planner;
+    planner.setProfile(RouteProvider::aircraftProfile);
+    const QGeoPositionInfo fix({0, 0.001}, QDateTime::currentDateTimeUtc());
+    QVERIFY(planner.followTrack({document}, fix));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QTRY_VERIFY(!planner.m_calculationInFlight);
+    QVERIFY(planner.quickActionPoint(destination, 1));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QTRY_VERIFY(!planner.m_calculationInFlight);
+    QCOMPARE(planner.m_end, destination);
+    const auto originalStart = planner.m_trackStart;
+    planner.reverse();
+    QCOMPARE(planner.m_end, moves ? first : destination);
+    QCOMPARE(planner.m_trackStart, originalStart);
+    QTRY_VERIFY(!planner.m_calculationInFlight);
+}
+
+void MapViewTest::reversesOrdinaryTrackDestinationVariants()
+{
+    using Document = OsmAnd::GpxDocument;
+    const QPointF a(0, 0), b(0.01, 0), c(0.02, 0), d(0.03, 0);
+    auto makePoint = [](const QPointF &point) {
+        auto entry = std::make_shared<Document::WptPt>();
+        entry->position = {point.y(), point.x()};
+        return entry;
+    };
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto first = std::make_shared<Document::TrkSegment>();
+    auto second = std::make_shared<Document::TrkSegment>();
+    first->points = {makePoint(a), makePoint(b)};
+    second->points = {makePoint(c), makePoint(d)};
+    track->segments = {first, second};
+    document->tracks.append(track);
+    auto run = [&](RouteProvider::TrackSelection selection, QPointF end, bool destination,
+                   QPointF expected, QList<QPointF> stops = {}) {
+        RoutePlanner planner;
+        planner.setProfile(RouteProvider::aircraftProfile);
+        planner.m_track = selection;
+        planner.m_trackStart = QGeoPositionInfo(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
+        const auto start = planner.m_trackStart;
+        planner.m_destinationSet = destination;
+        planner.m_end = end;
+        planner.m_stops = stops;
+        planner.m_state = RoutePlanner::Ready;
+        planner.reverse();
+        QCOMPARE(planner.m_end, expected);
+        QCOMPARE(planner.m_destinationSet, destination);
+        QCOMPARE(planner.m_trackStart, start);
+        QCOMPARE(planner.m_stops, stops);
+        QTRY_VERIFY(!planner.m_calculationInFlight);
+    };
+    run({document}, d, true, a, {b, c}); // whole track; explicit intermediates
+    run({document, 1}, d, true, c);       // selected non-empty segment
+    run({document, -1, -1, true}, a, true, d); // reverse back
+    run({document}, d, false, d);         // default route destination remains implicit
+    track->segments.prepend(std::make_shared<Document::TrkSegment>());
+    run({document, 1}, b, true, b);       // Android and osmlin indexes disagree
+    track->segments.removeFirst();
+    auto rte = std::make_shared<Document::Route>();
+    rte->points = {makePoint(a), makePoint(d)};
+    document->routes.append(rte);
+    run({document, -1, 0}, d, true, d);  // route point preparation excluded
+    second->routeSegments.append(std::make_shared<Document::RouteSegment>());
+    second->routeTypes.append(std::make_shared<Document::RouteType>());
+    run({document, 0}, b, true, b);      // attached route anywhere in file
+    second->routeSegments.clear();
+    second->routeTypes.clear();
+    document->creator = QStringLiteral("OsmAndRouterV2");
+    run({document}, d, true, d);         // saved-route preparation excluded
+    document->creator = QStringLiteral("cloudmade");
+    run({document}, d, true, d);         // Android uses waypoint geometry
+    document->creator.clear();
+
+    RoutePlanner explicitStart;
+    explicitStart.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(explicitStart.followTrack({document}, QGeoPositionInfo(
+        QGeoCoordinate(0, 0.001), QDateTime::currentDateTimeUtc())));
+    QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
+    QTRY_VERIFY(!explicitStart.m_calculationInFlight);
+    QVERIFY(explicitStart.quickActionPoint(QPointF(0.004, 0.004), 0));
+    QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
+    QTRY_VERIFY(!explicitStart.m_calculationInFlight);
+    QVERIFY(explicitStart.quickActionPoint(d, 1));
+    QTRY_COMPARE(explicitStart.state(), RoutePlanner::Ready);
+    QTRY_VERIFY(!explicitStart.m_calculationInFlight);
+    const auto explicitPosition = explicitStart.m_trackStart;
+    explicitStart.reverse();
+    QCOMPARE(explicitStart.m_end, a);
+    QCOMPARE(explicitStart.m_trackStart, explicitPosition); // outside 10m of old start
+    QTRY_VERIFY(!explicitStart.m_calculationInFlight);
 }
 
 void MapViewTest::joinsSavedGpxRouteAhead()

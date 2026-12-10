@@ -31,6 +31,48 @@ constexpr int routeEventWarnings = RoutePlanner::RouteRecalculation | RoutePlann
 constexpr int defaultSpokenWarnings = RoutePlanner::TrafficWarnings | routeEventWarnings;
 constexpr double arrivalDistanceFactors[] = {1.5, 1.0, 0.5, 0.25};
 
+// Android prepares ordinary track endpoints from non-empty segments, before
+// joining or trimming the calculated route. Do not guess for special GPX
+// formats, route-point selections, or selections whose raw indexes differ.
+std::optional<std::pair<QPointF, QPointF>> ordinaryTrackEndpoints(
+    const RouteProvider::TrackSelection &selection)
+{
+    const auto &document = *selection.document;
+    if (selection.route >= 0 || document.creator == QStringLiteral("OsmAndRouterV2")
+        || document.creator == QStringLiteral("OsmAndRouter")
+        || document.creator.compare(QLatin1String("cloudmade"), Qt::CaseInsensitive) == 0)
+        return {};
+    QList<OsmAnd::Ref<OsmAnd::GpxDocument::TrkSegment>> segments;
+    bool emptyBeforeSelection = false;
+    int rawIndex = 0;
+    for (const auto &track : document.tracks) {
+        if (!track)
+            return {};
+        for (const auto &segment : track->segments) {
+            if (!segment)
+                return {};
+            if (!segment->points.isEmpty() && !segment->routeSegments.isEmpty()
+                && !segment->routeTypes.isEmpty())
+                return {}; // Android's hasRoute() checks the whole file.
+            if (segment->points.isEmpty() && rawIndex < selection.segment)
+                emptyBeforeSelection = true;
+            if ((selection.segment < 0 || rawIndex == selection.segment) && !segment->points.isEmpty())
+                segments.append(segment);
+            ++rawIndex;
+        }
+    }
+    if (segments.isEmpty() || emptyBeforeSelection)
+        return {};
+    const auto &first = segments.first()->points.first();
+    const auto &last = segments.last()->points.last();
+    if (!first || !last
+        || !QGeoCoordinate(first->position.latitude, first->position.longitude).isValid()
+        || !QGeoCoordinate(last->position.latitude, last->position.longitude).isValid())
+        return {};
+    return std::pair(QPointF(first->position.longitude, first->position.latitude),
+                     QPointF(last->position.longitude, last->position.latitude));
+}
+
 QString speakableExit(QString ref)
 {
     ref.replace(u'-', u' ');
@@ -4144,6 +4186,17 @@ void RoutePlanner::reverse()
     if (m_state != Ready || m_guiding || m_guidancePaused)
         return;
     if (followingTrack()) {
+        if (m_destinationSet) {
+            const auto endpoints = ordinaryTrackEndpoints(m_track);
+            if (endpoints) {
+                const auto &oldEnd = m_track.reverse ? endpoints->first : endpoints->second;
+                const auto &newEnd = m_track.reverse ? endpoints->second : endpoints->first;
+                if (OsmAnd::Utilities::distance(m_end.x(), m_end.y(), oldEnd.x(), oldEnd.y()) < 10.0) {
+                    m_end = newEnd;
+                    emit nextTargetChanged();
+                }
+            }
+        }
         m_track.reverse = !m_track.reverse;
         emit trackChanged();
         calculate();

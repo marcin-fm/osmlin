@@ -163,6 +163,9 @@ private slots:
     void speaksRouteChanges();
     void selectsTrackPass();
     void rejoinsTrackWithoutRestartingLoop();
+    void reversesOrdinaryTrackDestination_data();
+    void reversesOrdinaryTrackDestination();
+    void reversesOrdinaryTrackDestinationVariants();
     void joinsSavedGpxRouteAhead();
     void announcesConsecutiveTrackTurns_data();
     void announcesConsecutiveTrackTurns();
