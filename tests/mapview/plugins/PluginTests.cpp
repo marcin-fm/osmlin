@@ -196,6 +196,88 @@ void MapViewTest::nauticalPluginProfileLifecycle()
     MapSession reopenedSession(reopened, settings, &profiles);
     QCOMPARE(reopened.mapStyle(), QStringLiteral("nautical"));
     QCOMPARE(reopened.renderAttributes().value(QStringLiteral("depthContourWidth")).toString(), QStringLiteral("thick"));
+
+    const auto ais = QStringLiteral("osmand.aistracker");
+    const auto available = [&profiles, &boat] {
+        for (const auto &entry : profiles.profiles()) {
+            const auto profile = entry.toMap();
+            if (profile.value(QStringLiteral("id")).toString() == boat)
+                return profile.value(QStringLiteral("available")).toBool();
+        }
+        return false;
+    };
+    // Both enable orders must retain the shared profile until the final owner leaves.
+    for (const auto &first : {id, ais}) {
+        const auto second = first == id ? ais : id;
+        QVERIFY(profiles.setAvailable(boat, false));
+        QVERIFY(plugins.setEnabled(first, true));
+        QVERIFY(plugins.setEnabled(second, true));
+        QVERIFY(plugins.setEnabled(first, false));
+        QVERIFY(available());
+        QVERIFY(plugins.setEnabled(second, false));
+        QVERIFY(!available());
+        QVERIFY(plugins.setEnabled(first, true));
+        QVERIFY(plugins.setEnabled(second, true));
+        QVERIFY(plugins.setEnabled(second, false));
+        QVERIFY(available());
+        QVERIFY(plugins.setEnabled(first, false));
+        QVERIFY(!available());
+    }
+
+    // Transfer ownership across a restart, retaining an active profile.
+    {
+        const QTemporaryDir restartDirectory;
+        QVERIFY(restartDirectory.isValid());
+        QSettings restartSettings(restartDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        {
+            ApplicationProfiles initialProfiles(restartSettings);
+            BundledPlugins initialPlugins(restartSettings, &initialProfiles);
+            QVERIFY(initialPlugins.setEnabled(ais, true));
+            QVERIFY(initialPlugins.setEnabled(id, true));
+            QVERIFY(initialPlugins.setEnabled(ais, false));
+            initialProfiles.setRememberLast(true);
+            initialProfiles.setActive(boat);
+            QCOMPARE(initialProfiles.active(), boat);
+        }
+        ApplicationProfiles restartedProfiles(restartSettings);
+        BundledPlugins restartedPlugins(restartSettings, &restartedProfiles);
+        QCOMPARE(restartedProfiles.active(), boat);
+        QVERIFY(restartedPlugins.setEnabled(id, false));
+        QVERIFY(restartedProfiles.active() != boat);
+    }
+    // Existing installations can have either manual or plugin-owned availability.
+    for (const bool owned : {false, true}) {
+        const QTemporaryDir migrationDirectory;
+        QVERIFY(migrationDirectory.isValid());
+        QSettings migrationSettings(migrationDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        migrationSettings.setValue(QStringLiteral("plugins/nauticalPlugin.plugin/enabled"), true);
+        migrationSettings.setValue(QStringLiteral("plugins/nauticalPlugin.plugin/activatedProfile"), owned);
+        migrationSettings.setValue(QStringLiteral("plugins/osmand.aistracker/enabled"), true);
+        migrationSettings.setValue(QStringLiteral("profiles/available"), QStringList{QStringLiteral("default"), boat});
+        ApplicationProfiles migratedProfiles(migrationSettings);
+        BundledPlugins migratedPlugins(migrationSettings, &migratedProfiles);
+        QVERIFY(migratedPlugins.setEnabled(id, false));
+        migratedProfiles.setActive(boat);
+        QCOMPARE(migratedProfiles.active(), boat);
+        QVERIFY(migratedPlugins.setEnabled(ais, false));
+        migratedProfiles.setActive(QStringLiteral("default"));
+        migratedProfiles.setActive(boat);
+        QCOMPARE(migratedProfiles.active() == boat, !owned);
+    }
+
+    // A profile already available, or explicitly toggled by the user, is not owned.
+    QVERIFY(profiles.setAvailable(boat, true));
+    QVERIFY(plugins.setEnabled(ais, true));
+    QVERIFY(plugins.setEnabled(id, true));
+    QVERIFY(plugins.setEnabled(ais, false));
+    QVERIFY(plugins.setEnabled(id, false));
+    QVERIFY(available());
+    QVERIFY(profiles.setAvailable(boat, false));
+    QVERIFY(plugins.setEnabled(ais, true));
+    QVERIFY(profiles.setAvailable(boat, false));
+    QVERIFY(profiles.setAvailable(boat, true));
+    QVERIFY(plugins.setEnabled(ais, false));
+    QVERIFY(available());
 }
 
 void MapViewTest::togglesBundledPluginsWithTouch()

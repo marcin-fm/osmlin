@@ -44,7 +44,7 @@ constexpr Plugin plugins[] = {
      "map-globe", "plugin-ic_plugin_nautical_map.svg", false, "boat"},
     {"osmand.aistracker", QT_TRANSLATE_NOOP("BundledPlugins", "AIS tracker"),
      QT_TRANSLATE_NOOP("BundledPlugins", "Receive vessel reports from an AIS receiver and show them on the map."),
-     "network-connect", "plugin-ic_ais_sailing.svg", false},
+     "network-connect", "plugin-ic_ais_sailing.svg", false, "boat"},
     {"skimaps.plugin", QT_TRANSLATE_NOOP("BundledPlugins", "Ski maps"),
      QT_TRANSLATE_NOOP("BundledPlugins", "Show ski slopes and use the skiing navigation profile."),
      "view-landscape", "plugin-ic_action_skiing.svg", false, "ski"},
@@ -158,8 +158,18 @@ bool BundledPlugins::setEnabled(const QString &id, bool enabled)
             m_profiles->setAvailable(QString(profile), true);
         } else {
             const auto owned = m_settings.value(ownedKey, false).toBool();
-            if (owned)
-                m_profiles->setAvailable(QString(profile), false);
+            if (owned) {
+                const auto other = std::find_if(std::begin(plugins), std::end(plugins),
+                    [this, &id, profile](const Plugin &candidate) {
+                        return candidate.profile && QLatin1StringView(candidate.profile) == profile
+                            && QLatin1StringView(candidate.id) != id
+                            && m_activeIds.contains(QString::fromLatin1(candidate.id));
+                    });
+                if (other != std::end(plugins))
+                    m_settings.setValue(activatedProfileKey(QString::fromLatin1(other->id)), true);
+                else
+                    m_profiles->setAvailable(QString(profile), false);
+            }
             m_settings.remove(ownedKey);
         }
     }
