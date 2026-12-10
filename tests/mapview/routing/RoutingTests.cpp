@@ -1140,12 +1140,14 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     QTRY_VERIFY(item(from) && item(from)->property("text").toString().contains(QStringLiteral("56.94000")));
     QTRY_VERIFY(item(to) && item(to)->property("text").toString().contains(QStringLiteral("56.91000")));
 
+    const auto committedStops = planner->stops();
     choosePoint(QStringLiteral("planRouteAddStop"), QStringLiteral("56.93,24.18"));
-    QCOMPARE(planner->stops().size(), 3);
-    QCOMPARE(planner->draftStops().size(), 4);
+    QCOMPARE(planner->stops(), committedStops);
+    QCOMPARE(planner->draftStops().size(), committedStops.size() + 1);
+    QCOMPARE(planner->draftStops().last(), QPointF(24.18, 56.93));
     tap(QStringLiteral("cancelRouteStops"));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
-    QCOMPARE(planner->stops().size(), 3);
+    QCOMPARE(planner->stops(), committedStops);
 }
 
 void MapViewTest::plansRouteWithTouch()
