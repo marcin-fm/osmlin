@@ -72,6 +72,57 @@ QQC.Dialog {
         onTriggered: dialog.refresh()
     }
 
+    QQC.Dialog {
+        id: newFolderDialog
+        objectName: "gpsFilterNewFolderDialog"
+        property string error
+        title: qsTr("New folder")
+        anchors.centerIn: dialog.overlay
+        width: Math.min(dialog.width, Kirigami.Units.gridUnit * 22)
+        modal: true
+        standardButtons: QQC.Dialog.Cancel
+        onOpened: folderName.forceActiveFocus()
+
+        function createFolder() {
+            const name = folderName.text.trim()
+            if (!dialog.tracks.createFolder("", name)) {
+                error = dialog.tracks.error
+                return
+            }
+            destination.currentIndex = destination.indexOfValue(name)
+            dialog.saveError = ""
+            close()
+        }
+
+        contentItem: ColumnLayout {
+            QQC.TextField {
+                id: folderName
+                objectName: "gpsFilterNewFolderName"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Folder name")
+                Accessible.name: placeholderText
+                onTextChanged: newFolderDialog.error = ""
+                onAccepted: newFolderDialog.createFolder()
+            }
+            QQC.Label {
+                objectName: "gpsFilterFolderError"
+                Layout.fillWidth: true
+                visible: text !== ""
+                wrapMode: Text.Wrap
+                text: newFolderDialog.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+                color: Kirigami.Theme.negativeTextColor
+            }
+            QQC.Button {
+                objectName: "gpsFilterCreateFolder"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Create")
+                onClicked: newFolderDialog.createFolder()
+            }
+        }
+    }
+
     contentItem: QQC.ScrollView {
         id: scroll
         objectName: "gpsFilterScroll"
@@ -230,6 +281,16 @@ QQC.Dialog {
                     highlighted: destination.highlightedIndex === index
                 }
                 onActivated: dialog.saveError = ""
+            }
+            QQC.Button {
+                objectName: "gpsFilterOpenNewFolder"
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("New folder")
+                onClicked: {
+                    folderName.clear()
+                    newFolderDialog.error = ""
+                    newFolderDialog.open()
+                }
             }
             QQC.Label {
                 objectName: "gpsFilterError"

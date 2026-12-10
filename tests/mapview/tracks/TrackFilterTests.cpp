@@ -921,10 +921,46 @@ void MapViewTest::filtersTrackWithTouch()
     QTRY_VERIFY(save->isEnabled() && !copyError->isVisible());
     scrollToBottom();
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter-copy-destination.png"));
+
+    auto *newFolder = item("gpsFilterOpenNewFolder");
+    QVERIFY(newFolder && newFolder->isVisible());
+    tap(sceneCenter(newFolder));
+    auto *newFolderDialog = window->findChild<QObject *>(QStringLiteral("gpsFilterNewFolderDialog"));
+    QVERIFY(newFolderDialog);
+    QTRY_VERIFY(newFolderDialog->property("opened").toBool());
+    auto *folderName = item("gpsFilterNewFolderName");
+    auto *createFolder = item("gpsFilterCreateFolder");
+    auto *folderError = item("gpsFilterFolderError");
+    QVERIFY(folderName && createFolder && folderError);
+    auto *accessibleFolderError = QAccessible::queryAccessibleInterface(folderError);
+    QVERIFY(accessibleFolderError);
+    QCOMPARE(accessibleFolderError->role(), QAccessible::AlertMessage);
+    QVERIFY(folderName->setProperty("text", QStringLiteral("../escape")));
+    tap(sceneCenter(createFolder));
+    QTRY_VERIFY(folderError->isVisible());
+    QCOMPARE(accessibleFolderError->text(QAccessible::Name),
+             QStringLiteral("Enter a valid track folder name."));
+    QCOMPARE(destination->property("currentValue").toString(), QStringLiteral("Trips"));
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter-new-folder-error.png"));
+    QVERIFY(folderName->setProperty("text", QStringLiteral("Trips")));
+    QTRY_VERIFY(!folderError->isVisible());
+    tap(sceneCenter(createFolder));
+    QTRY_VERIFY(folderError->isVisible());
+    QCOMPARE(accessibleFolderError->text(QAccessible::Name),
+             QStringLiteral("Could not create the folder. The name may already be in use."));
+    QCOMPARE(destination->property("currentValue").toString(), QStringLiteral("Trips"));
+    QVERIFY(folderName->setProperty("text", QStringLiteral("  New trip  ")));
+    QTRY_VERIFY(!folderError->isVisible());
+    tap(sceneCenter(createFolder));
+    QTRY_VERIFY(!newFolderDialog->property("visible").toBool());
+    QTRY_COMPARE(destination->property("currentValue").toString(), QStringLiteral("New trip"));
+    QVERIFY(tracks.folders().contains(QStringLiteral("New trip")));
+    scrollToBottom();
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter-new-folder-selected.png"));
     tap(sceneCenter(save));
     QTRY_COMPARE(tracks.rowCount(), 2);
     QTRY_VERIFY(!dialog->property("visible").toBool());
-    QVERIFY(tracks.rowForFile(QStringLiteral("Trips/morning.gpx")) >= 0);
+    QVERIFY(tracks.rowForFile(QStringLiteral("New trip/morning.gpx")) >= 0);
 
     const auto importAndOpen = [&](const QString &name, const QByteArray &points) {
         QFile source(directory.filePath(name + QStringLiteral(".gpx")));

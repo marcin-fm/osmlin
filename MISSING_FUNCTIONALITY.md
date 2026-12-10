@@ -418,7 +418,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Implement the remaining Android filter types.
   - [ ] Extend editing and analysis for remaining Android segment, split and chart options.
     - [x] Save a filtered track copy in an existing track folder, checking names against the selected destination.
-    - [ ] Create and select a new folder when saving a filtered track copy.
+    - [x] Create and select a new folder when saving a filtered track copy.
     - [x] Fill elevation chart sections to the baseline without bridging missing data.
     - [ ] Fill slope and speed chart sections as Android does.
     - [ ] Plot recorded external-sensor data, including heart rate, cadence, power, temperature, and sensor speed, in track analysis.
