@@ -13,6 +13,7 @@
 #include "mapview/TestSupport.h"
 
 #include <QGeoCoordinate>
+#include <OsmAndCore/Utilities.h>
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <QPromise>
@@ -581,7 +582,9 @@ void MapViewTest::showsFollowedTrackWaypoints()
         const QGeoCoordinate projectedPosition(0, 0.005), waypoint(0.0001, 0.005);
         const double deviation = RouteProximity::find(planner.points(),
             {{QStringLiteral("Rest"), {}, {0.005, 0.0001}}}, 100).first().deviation;
-        QVERIFY(qAbs(actual - (projectedPosition.distanceTo(waypoint) + deviation)) < 0.1);
+        const auto androidDistance = OsmAnd::Utilities::distance(
+            projectedPosition.longitude(), projectedPosition.latitude(), waypoint.longitude(), waypoint.latitude());
+        QVERIFY(qAbs(actual - (androidDistance + deviation)) < 0.001);
         QVERIFY(qAbs(actual - (offCenterFix.distanceTo(waypoint) + deviation)) > 1.0);
         checkedApproachDistance = true;
     }
@@ -648,6 +651,63 @@ void MapViewTest::showsFollowedTrackWaypoints()
         // threshold but Android measures to the current node (about 1 km).
         QCOMPARE(announced, scenario == 0);
     }
+}
+
+void MapViewTest::announcesWaypointUsingAndroidPointDistance()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double latitude : {0.0, 0.01, 0.02}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {latitude, 0};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Distance threshold");
+    waypoint->position = {0.01, 0};
+    document->points.append(waypoint);
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    planner.startGuidance();
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    double low = 0, high = 100;
+    for (int i = 0; i < 50; ++i) {
+        const double middle = (low + high) / 2;
+        if (planner.pointAnnouncementRadius(middle, 60) < 1000.5)
+            low = middle;
+        else
+            high = middle;
+    }
+    const QGeoCoordinate start(0.001, 0), end(0.01, 0);
+    QCOMPARE(int(start.distanceTo(end)), 1000);
+    QCOMPARE(int(OsmAnd::Utilities::distance(0, 0.001, 0, 0.01)), 1001);
+    const auto report = [&](double latitude, int seconds) {
+        QGeoPositionInfo fix({latitude, 0}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, high);
+        planner.updatePosition(fix);
+    };
+    const auto announced = [&] {
+        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+            return row.first().toString().contains(QStringLiteral("Distance threshold"));
+        });
+    };
+    report(0.001, 1);
+    QVERIFY(!announced());
+    report(0.00102, 2);
+    QVERIFY(announced());
 }
 
 void MapViewTest::dismissesEqualWaypointOccurrences()

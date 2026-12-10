@@ -139,6 +139,7 @@ private slots:
     void estimatesTunnelPositionDuringGpsLoss();
     void spacesRecalculationAnnouncements();
     void findsFavoritesNearRoute();
+    void announcesWaypointUsingAndroidPointDistance();
     void showsFollowedTrackWaypoints();
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();

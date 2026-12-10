@@ -11,6 +11,7 @@
 #include <OsmAndCore/IFavoriteLocation.h>
 #include <OsmAndCore/IFavoriteLocationsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
+#include <OsmAndCore/Utilities.h>
 #include <QSettings>
 #include <QSet>
 #include <QtConcurrentRun>
@@ -23,6 +24,11 @@ bool validRadius(int metres)
 {
     constexpr int choices[] = {50, 100, 200, 500, 1000, 2000, 5000};
     return std::find(std::begin(choices), std::end(choices), metres) != std::end(choices);
+}
+
+double pointDistance(const QGeoCoordinate &a, const QGeoCoordinate &b)
+{
+    return OsmAnd::Utilities::distance(a.longitude(), a.latitude(), b.longitude(), b.latitude());
 }
 }
 
@@ -502,7 +508,7 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                     + QLatin1Char('/') + QString::number(place.location.y(), 'g', 17);
             const auto &next = m_route.at(node);
             const auto distance = std::max(0.0, double(distances.at(match.routeIndex - 1))
-                + int(location.distanceTo({next.y(), next.x()})) - match.deviation);
+                + int(pointDistance(location, {next.y(), next.x()})) - match.deviation);
             int &state = m_announcementStates[key];
             if (state == 1 && distance <= m_planner->pointAnnouncementRadius(speed, 15)) {
                 state = 2;
@@ -514,7 +520,7 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                     approach.append(place.title);
                     const QGeoCoordinate pointLocation(place.location.y(), place.location.x());
                     approachDistance = pointLocation.isValid()
-                        ? location.distanceTo(pointLocation) + match.deviation : distance + match.deviation;
+                        ? pointDistance(location, pointLocation) + match.deviation : distance + match.deviation;
                 }
             }
         }
