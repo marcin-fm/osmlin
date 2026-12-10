@@ -1772,7 +1772,7 @@ void MapViewTest::managesLocalMapOnPhone()
     auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QString &name) {
         const auto item = [&] { return sceneItem(window->contentItem(), name); };
-        QTRY_VERIFY(item() && item()->isVisible());
+        QTRY_VERIFY2(item() && item()->isVisible(), qPrintable(name));
         const auto position = sceneCenter(item());
         QTest::touchEvent(window, touch).press(0, position, window);
         QTest::touchEvent(window, touch).release(0, position, window);
