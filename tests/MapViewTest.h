@@ -529,6 +529,7 @@ private slots:
     void scrollsWhileReorderingMeasurementWithTouch();
     void splitsMeasurementWithTouch();
     void recalculatesMixedMeasurementSegments();
+    void reversesMixedMeasurementGeometry();
     void snapsMeasuredRouteWithTouch();
     void exportsMeasuredApproximationTimeAcrossGaps();
     void savesMeasuredRouteWithTouch();

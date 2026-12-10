@@ -1494,6 +1494,77 @@ void MapViewTest::recalculatesMixedMeasurementSegments()
     QCOMPARE(route.paths(), after);
 }
 
+void MapViewTest::reversesMixedMeasurementGeometry()
+{
+    const auto fixture = testMap();
+    QVERIFY2(QFile::exists(fixture.toLocalFile()), qPrintable(fixture.toLocalFile()));
+    const QPointF a(24.159547, 56.92607);
+    const QPointF b(24.164, 56.925);
+    const QPointF c(24.169659, 56.923128);
+    MeasureRoute route;
+    for (const auto &point : {a, b, c})
+        QVERIFY(route.append(point));
+    route.setSelectedIndex(0);
+    QVERIFY(route.setRoutingProfile(QStringLiteral("car"), MeasureRoute::OutgoingLeg));
+    route.setSelectedIndex(1);
+    QVERIFY(route.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::OutgoingLeg));
+    route.setRoutingMaps({fixture});
+    QTRY_VERIFY_WITH_TIMEOUT(!route.calculating(), 30000);
+    QVERIFY2(route.routingError().isEmpty(), qPrintable(route.routingError()));
+    const auto forward = route.paths();
+
+    QVERIFY(route.reverse());
+    QTRY_VERIFY_WITH_TIMEOUT(!route.calculating(), 30000);
+    QVERIFY2(route.routingError().isEmpty(), qPrintable(route.routingError()));
+    const auto bicycle = RouteProvider::snapMeasurementLeg({fixture}, c, b, QStringLiteral("bicycle"), {}, {});
+    const auto car = RouteProvider::snapMeasurementLeg({fixture}, b, a, QStringLiteral("car"), {}, {});
+    for (const auto *leg : {&bicycle, &car}) {
+        QVERIFY2(leg->error.isEmpty(), qPrintable(leg->error));
+        QVERIFY(leg->points.size() > 2);
+    }
+    QList<QPointF> expected = bicycle.points;
+    for (const auto &point : car.points)
+        if (expected.last() != point)
+            expected.append(point);
+    QVariantList expectedPath;
+    for (const auto &point : expected)
+        expectedPath.append(point);
+    const auto reversed = route.paths();
+    QCOMPARE(reversed.size(), 1);
+    QCOMPARE(reversed.first().toList(), expectedPath);
+
+    const auto exported = route.toGpx();
+    QVERIFY(exported);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("reversed-measurement.gpx"));
+    QVERIFY(exported->saveTo(path, QStringLiteral("OsmAndRouterV2")));
+    const auto reloaded = OsmAnd::GpxDocument::loadFrom(path);
+    QVERIFY(reloaded);
+    QCOMPARE(reloaded->routes.size(), 1);
+    const auto &controls = reloaded->routes.first()->points;
+    QCOMPARE(controls.size(), 3);
+    QCOMPARE(controls.at(0)->getValues().value(QStringLiteral("profile")).toString(), QStringLiteral("bicycle"));
+    QCOMPARE(controls.at(1)->getValues().value(QStringLiteral("profile")).toString(), QStringLiteral("car"));
+    MeasureRoute reopened;
+    QVERIFY(reopened.load(*reloaded));
+    const auto reopenedPaths = reopened.paths();
+    QCOMPARE(reopenedPaths.size(), 1);
+    const auto reopenedPath = reopenedPaths.first().toList();
+    QCOMPARE(reopenedPath.size(), expectedPath.size());
+    for (qsizetype i = 0; i < reopenedPath.size(); ++i)
+        QVERIFY(QLineF(reopenedPath.at(i).toPointF(), expected.at(i)).length() < 1e-7);
+
+    QVERIFY(route.undo());
+    QTRY_VERIFY_WITH_TIMEOUT(!route.calculating(), 30000);
+    QVERIFY2(route.routingError().isEmpty(), qPrintable(route.routingError()));
+    QCOMPARE(route.paths(), forward);
+    QVERIFY(route.redo());
+    QTRY_VERIFY_WITH_TIMEOUT(!route.calculating(), 30000);
+    QVERIFY2(route.routingError().isEmpty(), qPrintable(route.routingError()));
+    QCOMPARE(route.paths(), reversed);
+}
+
 void MapViewTest::snapsMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
