@@ -1145,7 +1145,13 @@ void MapViewTest::splitsMeasurementWithTouch()
         QCOMPARE(measurement->points(), original);
         QTRY_VERIFY(item("measurementEditPoints")->isVisible());
         waitForLayers(window);
+        // Leaving insertion mode changes the Flow layout. Render it before
+        // locating Options and verify that the touch activates that button.
+        QVERIFY(!window->grabWindow().isNull());
+        QSignalSpy optionsClicked(item("measurementEditPoints"), SIGNAL(clicked()));
+        QVERIFY(optionsClicked.isValid());
         tap("measurementEditPoints");
+        QTRY_COMPARE(optionsClicked.size(), 1);
         QTRY_VERIFY(item("measurementSegmentOptions") && item("measurementSegmentOptions")->isVisible());
     }
     tap("measurementInput-move");
@@ -1213,6 +1219,7 @@ void MapViewTest::splitsMeasurementWithTouch()
     tap("measurementJoinSegments");
     QTRY_COMPARE(measurement->paths().size(), 1);
 
+    QVERIFY(measurement->setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
     measurement->setSelectedIndex(original.size() - 1);
     tap("measurementEditPoints");
     QTRY_VERIFY(visible("measurementSegmentOptions"));
@@ -1224,8 +1231,27 @@ void MapViewTest::splitsMeasurementWithTouch()
     saveScreenshot(window, QStringLiteral("phone-measurement-new-segment-options.png"));
     tap("measurementNewSegment");
     QTRY_VERIFY(measurement->startingSegment());
+    measurement->setSelectedIndex(1);
+    tap("measurementRouting");
+    QTRY_VERIFY(routingDialog->property("opened").toBool());
+    auto *modeProfile = item("measurementRouteProfile");
+    auto *modeScope = item("measurementRouteScope");
+    QVERIFY(modeProfile && modeScope);
+    QVERIFY(modeProfile->setProperty("currentIndex", 0));
+    QVERIFY(modeScope->setProperty("currentIndex", 2));
+    QCOMPARE(modeScope->property("currentText").toString(), QStringLiteral("Before selected point"));
+    waitForLayers(window);
+    tap("applyMeasurementRouting");
+    QTRY_VERIFY(!routingDialog->property("visible").toBool());
+    QVERIFY(measurement->routingProfile().isEmpty());
+    QVERIFY(measurement->startingSegment());
+    saveScreenshot(window, QStringLiteral("phone-measurement-pending-segment-mode.png"));
+    tap("undoMeasureRoute");
+    QTRY_COMPARE(measurement->routingProfile(), QStringLiteral("car"));
     tap("undoMeasureRoute");
     QTRY_VERIFY(!measurement->startingSegment());
+    tap("undoMeasureRoute");
+    QTRY_VERIFY(measurement->routingProfile().isEmpty());
 
     measurement->setSelectedIndex(0);
     tap("measurementEditPoints");
@@ -1279,7 +1305,13 @@ void MapViewTest::splitsMeasurementWithTouch()
         const QPointF secondTap(250, before ? 230 : 320);
         measurement->setSelectedIndex(2);
         waitForLayers(window);
+        // Undo changes the panel's Flow layout. Render the restored controls
+        // before taking their coordinates for the next real touch.
+        QVERIFY(!window->grabWindow().isNull());
+        QSignalSpy optionsClicked(item("measurementEditPoints"), SIGNAL(clicked()));
+        QVERIFY(optionsClicked.isValid());
         tap("measurementEditPoints");
+        QTRY_COMPARE(optionsClicked.size(), 1);
         const auto controlName = QByteArray("measurementInput-") + mode;
         QTRY_VERIFY(item(controlName.constData()) && item(controlName.constData())->isVisible());
         tap(controlName.constData());
