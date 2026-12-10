@@ -107,6 +107,7 @@ private slots:
     void searchesOfflinePostcodes();
     void selectsMapPoiWithTouch();
     void routesOffline();
+    void preservesGpxRouteExport();
     void associatesIntermediateDirections();
     void respectsTemporaryRoutingLimitations();
     void selectsOfflineRoutingMethod();

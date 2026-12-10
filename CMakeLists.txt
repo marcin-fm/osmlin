@@ -594,6 +594,7 @@ if(BUILD_TESTING)
         tests/mapview/backup/CloudBackupTests.cpp
         tests/mapview/places/FavoritesTests.cpp
         tests/mapview/routing/GuidanceTests.cpp
+        tests/mapview/routing/GpxExportTests.cpp
         tests/mapview/help/HelpTests.cpp
         tests/mapview/routing/RoutePlacesTests.cpp
         tests/mapview/location/LocationTests.cpp

@@ -2399,6 +2399,8 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
 {
     const auto extracted = extractTrack(selection);
     if (extracted.valid && extracted.routeMode && approach.position.isValid() && profile != transitProfile) {
+        if (stops.isEmpty() && destination == extracted.routePoints.constLast())
+            return followTrack(selection, maps, profile, approach, options);
         // Android routes to the requested endpoint, substituting explicit user
         // stops for the GPX route points when at least one stop is supplied.
         const auto coordinate = approach.position.coordinate();
