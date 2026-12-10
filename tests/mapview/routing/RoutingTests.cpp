@@ -417,6 +417,25 @@ void MapViewTest::routesOffline()
         {}, {}, middle, {});
     QCOMPARE(truncated.points.last(), middle);
     QVERIFY(truncated.distance < direct.distance);
+    auto ordinaryDocument = std::make_shared<OsmAnd::GpxDocument>();
+    auto ordinaryTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto ordinarySegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    ordinarySegment->points = gpxRoute->points;
+    ordinaryTrack->segments.append(ordinarySegment);
+    ordinaryDocument->tracks.append(ordinaryTrack);
+    RouteProvider::TrackSelection ordinarySelection{ordinaryDocument};
+    const auto changedTrack = RouteProvider::followTrackWithTargets(
+        ordinarySelection, {}, QStringLiteral("car"), {}, {}, changedEnd, {middle});
+    QVERIFY2(changedTrack.error.isEmpty(), qPrintable(changedTrack.error));
+    QCOMPARE(changedTrack.points.last(), changedEnd);
+    QCOMPARE(changedTrack.stopIndices.size(), 1);
+    QCOMPARE(changedTrack.points.at(changedTrack.stopIndices.first()), middle);
+    QCOMPARE(changedTrack.edgeTimes.size(), changedTrack.points.size() - 1);
+    QVERIFY(changedTrack.distance > direct.distance);
+    const auto truncatedTrack = RouteProvider::followTrackWithTargets(
+        ordinarySelection, {}, QStringLiteral("car"), {}, {}, middle, {});
+    QCOMPARE(truncatedTrack.points.last(), middle);
+    QVERIFY(truncatedTrack.distance < direct.distance);
     selection.reverse = true;
     const auto reversed = RouteProvider::followTrack(selection, {}, QStringLiteral("car"));
     QCOMPARE(reversed.points, (QList<QPointF>{end, middle, start}));
