@@ -26,6 +26,7 @@
 #include "map/OnlineRasterSources.h"
 #include "editing/OsmNotes.h"
 #include "editing/OsmPoiEdits.h"
+#include "editing/OsmBulkUpload.h"
 #include "editing/OsmGpxUpload.h"
 #include "backup/CloudBackup.h"
 #include "offline-maps/MapDownloads.h"
@@ -472,6 +473,7 @@ int main(int argc, char **argv)
         StreetImageryLayer mapillary(StreetImageryLayer::MapillaryProvider, settings, &profiles,
                                      qEnvironmentVariable("OSMLIN_MAPILLARY_ACCESS_TOKEN"));
         OsmPoiEdits osmPoiEdits(dataDir.filePath(QStringLiteral("osm/poi-edits.sqlite")), &osmAccount);
+        OsmBulkUpload osmBulkUpload(osmNotes, osmPoiEdits);
         CloudBackup cloudBackup(settings);
         cloudBackup.setLocalBackup(placeBackup);
         osmNotes.setProfile(profiles.active());
@@ -570,6 +572,7 @@ int main(int argc, char **argv)
             {QStringLiteral("panoramax"), QVariant::fromValue(&panoramax)},
             {QStringLiteral("mapillary"), QVariant::fromValue(&mapillary)},
             {QStringLiteral("osmPoiEdits"), QVariant::fromValue(&osmPoiEdits)},
+            {QStringLiteral("osmBulkUpload"), QVariant::fromValue(&osmBulkUpload)},
             {QStringLiteral("osmGpxUpload"), QVariant::fromValue(&osmGpxUpload)},
             {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloudBackup)},
             {QStringLiteral("favorites"), QVariant::fromValue(&favorites)},

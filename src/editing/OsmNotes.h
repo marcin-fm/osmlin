@@ -3,6 +3,7 @@
 #include "OsmAccount.h"
 
 #include <QGeoRectangle>
+#include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QSet>
@@ -54,6 +55,7 @@ public:
     QString publicationError() const;
     OsmAccount *account() const { return m_account; }
     QVariantList drafts() const;
+    QVariantMap draft(const QString &id) const;
     QList<Pin> pins() const;
     void setProfile(const QString &profile);
     void setViewport(const QGeoRectangle &bounds, int zoom);
@@ -63,6 +65,7 @@ public:
     Q_INVOKABLE bool removeDraft(const QString &id);
     Q_INVOKABLE bool publishNewDraft(const QString &id, bool retryUncertain);
     Q_INVOKABLE bool publishSignedInDraft(const QString &id, bool retryUncertain);
+    bool publishIfUnchanged(const QString &id, const QVariantMap &expected, bool authenticated);
     Q_INVOKABLE void refresh();
 
 signals:
@@ -73,6 +76,8 @@ signals:
     void publishingChanged();
     void publicationErrorChanged();
     void notePublished(const QString &draftId, const QString &noteId);
+    // Emitted once for every started network publication, after existing notifications.
+    void publicationFinished(const QString &draftId, bool remoteConfirmed, bool localRemoved, const QString &error);
 
 private:
     struct Note {
@@ -83,16 +88,24 @@ private:
         QString action;
         QString text;
         bool publicationUncertain = false;
+        bool operator==(const Note &other) const
+        {
+            return id == other.id && location == other.location && closed == other.closed
+                && comments == other.comments && action == other.action && text == other.text
+                && publicationUncertain == other.publicationUncertain;
+        }
     };
 
     static bool validDraft(const Note &note);
     static bool parseNotes(const QByteArray &xml, QList<Note> &notes);
     static QVariantMap describe(const Note &note);
     QString preferenceKey(const QString &name) const;
+    bool loadDrafts();
+    bool lockDrafts();
     bool writeDrafts(QList<Note> drafts);
     void setError(const QString &error);
     void setPublicationError(const QString &error);
-    bool publishDraft(const QString &id, bool retryUncertain, bool authenticated);
+    bool publishDraft(const QString &id, bool retryUncertain, bool authenticated, const QVariantMap *expected = nullptr);
     void finishPublication(const Note &attempt, QNetworkReply *reply, const QByteArray &response);
     void clearNearby();
     void requestNearby();
@@ -100,6 +113,7 @@ private:
     void finishRequest(const QString &error);
 
     const QString m_path;
+    QLockFile m_draftLock;
     QSettings &m_settings;
     const QUrl m_endpoint;
     OsmAccount *const m_account;

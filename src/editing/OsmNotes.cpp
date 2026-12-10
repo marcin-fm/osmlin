@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStringList>
 #include <QUrlQuery>
@@ -37,37 +38,67 @@ bool OsmNotes::Pin::operator==(const Pin &other) const
 }
 
 OsmNotes::OsmNotes(QString path, QSettings &settings, QUrl endpoint, OsmAccount *account)
-    : m_path(std::move(path)), m_settings(settings), m_endpoint(std::move(endpoint)), m_account(account)
+    : m_path(std::move(path)), m_draftLock(m_path + QStringLiteral(".lock")), m_settings(settings),
+      m_endpoint(std::move(endpoint)), m_account(account)
 {
+    m_draftLock.setStaleLockTime(0);
+    loadDrafts();
+}
+
+bool OsmNotes::loadDrafts()
+{
+    QList<Note> drafts;
+    m_draftsReadable = true;
     QFile file(m_path);
-    if (!file.exists())
-        return;
-    const auto json = file.open(QIODevice::ReadOnly) && file.size() <= maxBytes
-        ? QJsonDocument::fromJson(file.readAll()) : QJsonDocument();
-    const auto items = json.object().value(QStringLiteral("items"));
-    m_draftsReadable = items.isArray() && items.toArray().size() <= maxDrafts;
-    if (m_draftsReadable) {
-        for (const auto &item : items.toArray()) {
-            const auto object = item.toObject();
-            Note note;
-            note.id = object.value(QStringLiteral("id")).toString();
-            note.location = {object.value(QStringLiteral("lon")).toDouble(qQNaN()),
-                             object.value(QStringLiteral("lat")).toDouble(qQNaN())};
-            note.action = object.value(QStringLiteral("action")).toString();
-            note.text = object.value(QStringLiteral("text")).toString();
-            note.publicationUncertain = object.value(QStringLiteral("publicationUncertain")).toBool();
-            if (!validDraft(note) || std::any_of(m_drafts.cbegin(), m_drafts.cend(), [&note](const Note &row) {
-                    return row.id == note.id;
-                })) {
-                m_draftsReadable = false;
-                m_drafts.clear();
-                break;
+    if (file.exists()) {
+        const auto json = file.open(QIODevice::ReadOnly) && file.size() <= maxBytes
+            ? QJsonDocument::fromJson(file.readAll()) : QJsonDocument();
+        const auto value = json.object().value(QStringLiteral("items"));
+        const auto items = value.toArray();
+        m_draftsReadable = value.isArray() && items.size() <= maxDrafts;
+        if (m_draftsReadable) {
+            for (const auto &item : items) {
+                const auto object = item.toObject();
+                Note note;
+                note.id = object.value(QStringLiteral("id")).toString();
+                note.location = {object.value(QStringLiteral("lon")).toDouble(qQNaN()),
+                                 object.value(QStringLiteral("lat")).toDouble(qQNaN())};
+                note.action = object.value(QStringLiteral("action")).toString();
+                note.text = object.value(QStringLiteral("text")).toString();
+                note.publicationUncertain = object.value(QStringLiteral("publicationUncertain")).toBool();
+                if (!validDraft(note) || std::any_of(drafts.cbegin(), drafts.cend(), [&note](const Note &row) {
+                        return row.id == note.id;
+                    })) {
+                    m_draftsReadable = false;
+                    drafts.clear();
+                    break;
+                }
+                drafts.append(std::move(note));
             }
-            m_drafts.append(std::move(note));
         }
     }
+    if (drafts != m_drafts) {
+        m_drafts = std::move(drafts);
+        // A refresh may happen under the draft lock; notify after the caller
+        // gets a chance to finish its checks and update the drafts.
+        QMetaObject::invokeMethod(this, &OsmNotes::notesChanged, Qt::QueuedConnection);
+    }
     if (!m_draftsReadable)
-        m_error = tr("Could not read the saved OpenStreetMap note drafts.");
+        setError(tr("Could not read the saved OpenStreetMap note drafts."));
+    return m_draftsReadable;
+}
+
+bool OsmNotes::lockDrafts()
+{
+    if (!QDir().mkpath(QFileInfo(m_path).absolutePath()) || !m_draftLock.tryLock(0)) {
+        setError(tr("Another OpenStreetMap note operation is in progress."));
+        return false;
+    }
+    if (!loadDrafts()) {
+        m_draftLock.unlock();
+        return false;
+    }
+    return true;
 }
 
 OsmNotes::~OsmNotes()
@@ -148,15 +179,22 @@ QVariantList OsmNotes::drafts() const
     return result;
 }
 
+QVariantMap OsmNotes::draft(const QString &id) const
+{
+    const auto match = std::find_if(m_drafts.cbegin(), m_drafts.cend(), [&id](const Note &note) {
+        return note.id == id;
+    });
+    return match == m_drafts.cend() ? QVariantMap{} : describe(*match);
+}
+
 QVariantMap OsmNotes::details(const QString &id) const
 {
     const auto matches = [&id](const Note &note) { return note.id == id; };
     const auto nearby = std::find_if(m_nearby.cbegin(), m_nearby.cend(), matches);
     const Note *remote = nearby != m_nearby.cend() ? &*nearby
         : m_lastPublished && matches(*m_lastPublished) ? &*m_lastPublished : nullptr;
-    const auto draft = std::find_if(m_drafts.cbegin(), m_drafts.cend(), matches);
-    if (draft != m_drafts.cend()) {
-        auto result = describe(*draft);
+    auto result = draft(id);
+    if (!result.isEmpty()) {
         if (remote) {
             result.insert(QStringLiteral("comments"), remote->comments);
             result.insert(QStringLiteral("closed"), remote->closed);
@@ -195,6 +233,9 @@ bool OsmNotes::saveDraft(const QString &id, const QPointF &location, const QStri
 {
     if ((!id.isEmpty() && id == m_publishingDraftId) || m_confirmedDrafts.contains(id))
         return false;
+    if (!lockDrafts())
+        return false;
+    const auto unlock = qScopeGuard([this] { m_draftLock.unlock(); });
     auto drafts = m_drafts;
     auto existing = std::find_if(drafts.begin(), drafts.end(), [&id](const Note &note) { return note.id == id; });
     if (existing != drafts.end() && existing->publicationUncertain) {
@@ -227,6 +268,9 @@ bool OsmNotes::removeDraft(const QString &id)
 {
     if (id == m_publishingDraftId)
         return false;
+    if (!lockDrafts())
+        return false;
+    const auto unlock = qScopeGuard([this] { m_draftLock.unlock(); });
     auto drafts = m_drafts;
     if (!drafts.removeIf([&id](const Note &note) { return note.id == id; }))
         return false;
@@ -290,15 +334,33 @@ bool OsmNotes::publishSignedInDraft(const QString &id, bool retryUncertain)
     return publishDraft(id, retryUncertain, true);
 }
 
-bool OsmNotes::publishDraft(const QString &id, bool retryUncertain, bool authenticated)
+bool OsmNotes::publishIfUnchanged(const QString &id, const QVariantMap &expected, bool authenticated)
+{
+    return publishDraft(id, false, authenticated, &expected);
+}
+
+bool OsmNotes::publishDraft(const QString &id, bool retryUncertain, bool authenticated, const QVariantMap *expected)
 {
     if (!m_publishingDraftId.isEmpty() || m_confirmedDrafts.contains(id))
         return false;
-    auto drafts = m_drafts;
-    auto draft = std::find_if(drafts.begin(), drafts.end(), [&id](const Note &note) { return note.id == id; });
-    if (draft == drafts.end() || (draft->publicationUncertain && !retryUncertain))
+    if (!lockDrafts()) {
+        setPublicationError(error());
         return false;
-    const Note attempt = *draft;
+    }
+    bool started = false;
+    const auto unlock = qScopeGuard([this, &started] {
+        if (!started)
+            m_draftLock.unlock();
+    });
+    if (expected && draft(id) != *expected) {
+        setPublicationError(tr("Draft changed after selection. Review it before publishing."));
+        return false;
+    }
+    auto drafts = m_drafts;
+    auto pending = std::find_if(drafts.begin(), drafts.end(), [&id](const Note &note) { return note.id == id; });
+    if (pending == drafts.end() || (pending->publicationUncertain && !retryUncertain))
+        return false;
+    const Note attempt = *pending;
     const bool create = attempt.action == QStringLiteral("CREATE");
     if (!create && !authenticated)
         return false;
@@ -332,7 +394,7 @@ bool OsmNotes::publishDraft(const QString &id, bool retryUncertain, bool authent
     m_publishingDraftId = id;
     emit publishingChanged();
     setPublicationError({});
-    draft->publicationUncertain = true;
+    pending->publicationUncertain = true;
     if (!writeDrafts(std::move(drafts))) {
         m_publishingDraftId.clear();
         emit publishingChanged();
@@ -354,6 +416,7 @@ bool OsmNotes::publishDraft(const QString &id, bool retryUncertain, bool authent
         finishPublication(attempt, reply, m_publishResponse);
         reply->deleteLater();
     });
+    started = true;
     return true;
 }
 
@@ -399,12 +462,15 @@ void OsmNotes::finishPublication(const Note &attempt, QNetworkReply *reply, cons
     } else {
         setPublicationError(tr("Could not confirm publication. Check OpenStreetMap for the note before retrying."));
     }
+    const auto publicationError = m_publicationError;
     m_publishingDraftId.clear();
+    m_draftLock.unlock();
     emit publishingChanged();
     if (!publishedId.isEmpty())
         emit notePublished(id, publishedId);
     if (confirmed && m_nearbyEnabled)
         refresh();
+    emit publicationFinished(id, confirmed, !publishedId.isEmpty(), publicationError);
 }
 
 void OsmNotes::setViewport(const QGeoRectangle &bounds, int zoom)

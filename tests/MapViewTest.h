@@ -249,6 +249,9 @@ private slots:
     void cloudNavigationHistory();
     void uploadsCloudProfile();
     void publishesOsmNoteDrafts();
+    void publishesOsmBulkDrafts();
+    void publishesOsmBulkPoiDrafts();
+    void publishesOsmBulkWithTouch();
     void signsInToOsmAndPublishesEdits();
     void publishesOsmNotesWithTouch_data();
     void publishesOsmNotesWithTouch();

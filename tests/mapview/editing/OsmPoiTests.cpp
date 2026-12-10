@@ -4,6 +4,8 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "editing/OsmGpxUpload.h"
+#include "editing/OsmBulkUpload.h"
+#include "editing/OsmNotes.h"
 #include "editing/OsmPoiEdits.h"
 #include "tracks/Tracks.h"
 
@@ -352,6 +354,7 @@ void MapViewTest::publishesOsmPoiDrafts()
     const auto api = server.url(QStringLiteral("/api/0.6/"));
     const auto database = directory.filePath(QStringLiteral("poi.sqlite"));
     OsmPoiEdits edits(database, &account, api);
+    QSignalSpy finished(&edits, &OsmPoiEdits::publicationFinished);
     const QPointF location(24.159547, 56.92607);
     const QVariantMap cafe{{"amenity", QStringLiteral("cafe")}};
     const auto id = QStringLiteral("-2");
@@ -366,6 +369,11 @@ void MapViewTest::publishesOsmPoiDrafts()
     server.uploadStatus = "409 Conflict";
     QVERIFY(edits.publish(id, comment, false));
     QTRY_VERIFY(edits.publishingId().isEmpty());
+    QCOMPARE(finished.size(), 1);
+    QCOMPARE(finished.last().at(0).toString(), id);
+    QCOMPARE(finished.last().at(1).toBool(), false);
+    QCOMPARE(finished.last().at(2).toBool(), false);
+    QVERIFY(finished.last().at(3).toString().contains(QStringLiteral("409")));
     QCOMPARE(server.requests.size(), 3);
     QCOMPARE(server.requests.at(0).line, "PUT /api/0.6/changeset/create HTTP/1.1");
     QVERIFY(server.requests.at(0).body.contains("v=\"Surveyed caf\xc3\xa9 &amp; entrance\""));
@@ -393,6 +401,11 @@ void MapViewTest::publishesOsmPoiDrafts()
     server.closeStatus = "503 Service Unavailable";
     QVERIFY(edits.publish(id, comment, true));
     QTRY_VERIFY(edits.publishingId().isEmpty());
+    QCOMPARE(finished.size(), 3);
+    QCOMPARE(finished.last().at(0).toString(), id);
+    QCOMPARE(finished.last().at(1).toBool(), true);
+    QCOMPARE(finished.last().at(2).toBool(), true);
+    QVERIFY(finished.last().at(3).toString().contains(QStringLiteral("789")));
     QVERIFY(edits.drafts().isEmpty());
     QCOMPARE(edits.publicationStatus(), QStringLiteral("Published to OpenStreetMap."));
     QVERIFY(edits.error().contains(QStringLiteral("789")));
@@ -448,6 +461,71 @@ void MapViewTest::publishesOsmPoiDrafts()
     QCOMPARE(server.requests.size(), 1);
     QCOMPARE(edits.drafts().size(), 1);
     QVERIFY(!edits.draft(existingId).value("publicationUncertain").toBool());
+#endif
+}
+
+void MapViewTest::publishesOsmBulkPoiDrafts()
+{
+#ifndef OSMLIN_OSM_OAUTH
+    QSKIP("Qt NetworkAuth 6.9 or later is unavailable.");
+#else
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    PoiServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    OsmAccount account(QStringLiteral("test-client"), server.url(QStringLiteral("/oauth2/authorize")),
+                       server.url(QStringLiteral("/oauth2/token")));
+    server.signIn(account);
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings);
+    OsmPoiEdits pois(directory.filePath(QStringLiteral("poi.sqlite")), &account,
+                     server.url(QStringLiteral("/api/0.6/")));
+    OsmBulkUpload bulk(notes, pois);
+    QVERIFY(pois.save({{"location", QPointF(0, 0)}},
+                      {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("River Café")}}));
+    const auto id = pois.drafts().constFirst().toMap().value(QStringLiteral("id")).toString();
+    const QVariantMap selection{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), id}};
+    QVERIFY(!bulk.start({selection}, QStringLiteral("  ")));
+    QVERIFY(server.requests.isEmpty());
+    QVERIFY(bulk.start({selection}, QStringLiteral("Survey")));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.requests.size(), 3);
+    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("localRemoved")).toBool());
+    QVERIFY(pois.draft(id).isEmpty());
+
+    QVERIFY(pois.save({{"location", QPointF(0, 0)}},
+                      {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Another café")}}));
+    const auto secondId = pois.drafts().constFirst().toMap().value(QStringLiteral("id")).toString();
+    const QVariantMap second{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), secondId}};
+    server.uploadStatus = "408 Request Timeout";
+    QVERIFY(bulk.start({second}, QStringLiteral("Survey")));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.requests.size(), 6);
+    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(pois.draft(secondId).value(QStringLiteral("publicationUncertain")).toBool());
+    server.uploadStatus = "200 OK";
+    QVERIFY(bulk.start({second}, QStringLiteral("Survey")));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.requests.size(), 6);
+    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("error")).toString().isEmpty());
+
+    // Another process may edit the database without updating this object's cached draft.
+    QVERIFY(pois.save({{"location", QPointF(0, 0)}},
+                      {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Original")}}));
+    const auto stale = pois.drafts().constLast().toMap();
+    const auto staleId = stale.value(QStringLiteral("id")).toString();
+    OsmPoiEdits other(directory.filePath(QStringLiteral("poi.sqlite")), &account,
+                      server.url(QStringLiteral("/api/0.6/")));
+    QVERIFY(other.save(stale, {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Changed elsewhere")}}));
+    const QVariantMap staleItem{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), staleId}};
+    QVERIFY(bulk.start({staleItem}, QStringLiteral("Survey")));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.requests.size(), 6);
+    QCOMPARE(bulk.results().size(), 1);
+    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("error")).toString().contains(QStringLiteral("changed")));
+    QCOMPARE(pois.draft(staleId).value(QStringLiteral("tags")).toMap().value(QStringLiteral("name")).toString(),
+             QStringLiteral("Changed elsewhere"));
 #endif
 }
 

@@ -66,6 +66,8 @@ set(osmlin_shared_sources
     src/map/OnlineRasterSources.h
     src/editing/OsmAccount.cpp
     src/editing/OsmAccount.h
+    src/editing/OsmBulkUpload.cpp
+    src/editing/OsmBulkUpload.h
     src/editing/OsmGpxUpload.cpp
     src/editing/OsmGpxUpload.h
     src/editing/OsmNotes.cpp
@@ -214,6 +216,7 @@ set(osmlin_qml_files
     qml/astronomy/SolarWidgetPanel.qml
     qml/backup/CloudBackupPage.qml
     qml/backup/PlaceBackupDialog.qml
+    qml/editing/OsmBulkUploadPage.qml
     qml/editing/OsmGpxUploadDialog.qml
     qml/editing/OsmNotesPage.qml
     qml/editing/OsmPoiEditor.qml

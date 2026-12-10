@@ -57,14 +57,19 @@ public:
     Q_INVOKABLE bool exportChanges(const QUrl &destination);
     Q_INVOKABLE bool exportBackup(const QUrl &destination);
     Q_INVOKABLE bool publish(const QString &id, const QString &comment, bool checkedPreviousAttempt);
+    bool publishIfUnchanged(const QString &id, const QString &comment, const QVariantMap &expected);
     Q_INVOKABLE bool resolveConflict(bool keepLocal);
 
 signals:
     void draftsChanged();
     void errorChanged();
     void publicationChanged();
+    // A confirmed remote publication can still leave a local draft if removal fails.
+    void publicationFinished(const QString &draftId, bool remoteConfirmed, bool localRemoved, const QString &error);
 
 private:
+    bool publishChecked(const QString &id, const QString &comment, bool checkedPreviousAttempt,
+                        const QVariantMap *expected);
     bool store(const QVariantMap &source, const QVariantMap &tags, bool deleting);
     bool load();
     bool fail(const QString &message);

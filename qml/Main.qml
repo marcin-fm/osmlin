@@ -45,6 +45,7 @@ Kirigami.ApplicationWindow {
     property OnlineRasterSources onlineRasterSources
     property OsmNotes osmNotes
     property OsmPoiEdits osmPoiEdits
+    property OsmBulkUpload osmBulkUpload
     property OsmGpxUpload osmGpxUpload
     property CloudBackup cloudBackup
     property MapMarkers markers
@@ -1442,7 +1443,7 @@ Kirigami.ApplicationWindow {
         readonly property var compactActions: [markersAction, myPlacesAction, searchAction, routeAction, configureMapAction,
                       downloadsAction, travelAction, measureRouteAction, weatherAction,
                       dashboardAction, parkingAction, recordAction, openMapsAction]
-                  .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
+                  .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction, osmBulkUploadAction,
                   placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
                   obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
                   pluginsAction, storageAction, languageAction, helpAction])
@@ -1450,7 +1451,7 @@ Kirigami.ApplicationWindow {
                   [desktopProfileAction, dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
                       measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
                       openMapsAction, weatherAction, travelAction]
-                  .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
+                  .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction, osmBulkUploadAction,
                   placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
                   obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
                   pluginsAction, storageAction, languageAction, helpAction])
@@ -1918,6 +1919,25 @@ Kirigami.ApplicationWindow {
     MediaCaptureDialog {
         id: mediaCaptureDialog
         capture: root.mediaCapture
+    }
+
+    Kirigami.Action {
+        id: osmBulkUploadAction
+        objectName: "osmBulkUploadAction"
+        text: qsTr("Upload OpenStreetMap drafts")
+        icon.name: "cloud-upload"
+        visible: root.editingActive && root.osmBulkUpload !== null
+        onTriggered: root.pageStack.layers.push(osmBulkUploadPage)
+    }
+
+    Component {
+        id: osmBulkUploadPage
+        OsmBulkUploadPage {
+            upload: root.osmBulkUpload
+            notes: root.osmNotes
+            edits: root.osmPoiEdits
+            onCloseRequested: root.pageStack.layers.pop()
+        }
     }
 
     Kirigami.Action {

@@ -648,6 +648,17 @@ bool OsmPoiEdits::exportChanges(const QUrl &destination)
 
 bool OsmPoiEdits::publish(const QString &id, const QString &comment, bool checkedPreviousAttempt)
 {
+    return publishChecked(id, comment, checkedPreviousAttempt, nullptr);
+}
+
+bool OsmPoiEdits::publishIfUnchanged(const QString &id, const QString &comment, const QVariantMap &expected)
+{
+    return publishChecked(id, comment, false, &expected);
+}
+
+bool OsmPoiEdits::publishChecked(const QString &id, const QString &comment, bool checkedPreviousAttempt,
+                                 const QVariantMap *expected)
+{
     const auto description = comment.trimmed();
     if (!m_ready || !publishingId().isEmpty())
         return fail(tr("Another OpenStreetMap edit is in progress or the drafts are unavailable."));
@@ -665,6 +676,10 @@ bool OsmPoiEdits::publish(const QString &id, const QString &comment, bool checke
     }
 
     const auto entry = draft(id);
+    if (expected && entry != *expected) {
+        m_publishLock.unlock();
+        return fail(tr("Draft changed after selection. Review it before publishing."));
+    }
     if (entry.isEmpty() || (entry.value(QStringLiteral("publicationUncertain")).toBool() && !checkedPreviousAttempt)) {
         m_publishLock.unlock();
         return fail(entry.isEmpty() ? tr("This OpenStreetMap draft no longer exists.")
@@ -854,12 +869,15 @@ void OsmPoiEdits::closeChangeset(QString message, bool published)
 
 void OsmPoiEdits::finishPublish(const QString &message, bool published)
 {
+    const auto id = publishingId();
     auto error = message;
+    bool removed = false;
     if (published) {
         QSqlQuery query(m_database);
         query.prepare(QStringLiteral("DELETE FROM poi_edits WHERE id = ? AND publication_uncertain = 1"));
-        query.addBindValue(publishingId().toLongLong());
-        if (!query.exec() || query.numRowsAffected() != 1) {
+        query.addBindValue(id.toLongLong());
+        removed = query.exec() && query.numRowsAffected() == 1;
+        if (!removed) {
             const auto localError = tr("The node was published, but its local draft could not be removed.");
             error = error.isEmpty() ? localError : localError + u' ' + error;
         }
@@ -869,7 +887,9 @@ void OsmPoiEdits::finishPublish(const QString &message, bool published)
     m_publicationStatus = published ? tr("Published to OpenStreetMap.") : QString{};
     if (load())
         setError(error);
+    const auto publicationError = m_error;
     emit publicationChanged();
+    emit publicationFinished(id, published, removed, publicationError);
 }
 
 void OsmPoiEdits::request(const QByteArray &method, const QString &path, const QByteArray &body,

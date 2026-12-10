@@ -4,6 +4,8 @@
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
 #include "editing/OsmNotes.h"
+#include "editing/OsmBulkUpload.h"
+#include "editing/OsmPoiEdits.h"
 #include "fixtures/MapDownloadFixtures.h"
 
 #include <QByteArray>
@@ -314,6 +316,7 @@ void MapViewTest::publishesOsmNoteDrafts()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     const auto path = directory.filePath(QStringLiteral("notes.json"));
     OsmNotes notes(path, settings, server.endpoint());
+    QSignalSpy finished(&notes, &OsmNotes::publicationFinished);
     const auto draftId = QStringLiteral("-2");
     const auto noteId = QStringLiteral("51");
     const auto commentId = QStringLiteral("41");
@@ -331,7 +334,18 @@ void MapViewTest::publishesOsmNoteDrafts()
     QVERIFY(!notes.saveDraft(draftId, location, QStringLiteral("CREATE"), QStringLiteral("Changed")));
     QVERIFY(!notes.removeDraft(draftId));
     QVERIFY(OsmNotes(path, settings).details(draftId).value(uncertain).toBool());
+    {
+        OsmNotes other(path, settings, server.endpoint());
+        QVERIFY(!other.saveDraft(draftId, location, QStringLiteral("CREATE"), QStringLiteral("Concurrent edit")));
+        QVERIFY(!other.removeDraft(draftId));
+        QVERIFY(!other.publishNewDraft(draftId, true));
+    }
     QTRY_VERIFY(notes.publishingDraftId().isEmpty());
+    QCOMPARE(finished.size(), 1);
+    QCOMPARE(finished.at(0).at(0).toString(), draftId);
+    QCOMPARE(finished.at(0).at(1).toBool(), false);
+    QCOMPARE(finished.at(0).at(2).toBool(), false);
+    QVERIFY(finished.at(0).at(3).toString().contains(QStringLiteral("403")));
     QCOMPARE(server.posts.size(), 1);
     QVERIFY(server.posts.first().startsWith("/api/0.6/notes?lat=56.9260700&lon=24.1595470&text="));
     QVERIFY(server.posts.first().contains("%2B"));
@@ -372,6 +386,11 @@ void MapViewTest::publishesOsmNoteDrafts()
     });
     QVERIFY(notes.publishNewDraft(draftId, true));
     QTRY_COMPARE(published, noteId);
+    QCOMPARE(finished.size(), 4);
+    QCOMPARE(finished.last().at(0).toString(), draftId);
+    QCOMPARE(finished.last().at(1).toBool(), true);
+    QCOMPARE(finished.last().at(2).toBool(), true);
+    QVERIFY(finished.last().at(3).toString().isEmpty());
     QVERIFY(notes.publicationError().isEmpty());
     QCOMPARE(notes.pins().size(), 1);
     QVERIFY(notes.details(draftId).isEmpty());
@@ -392,6 +411,239 @@ void MapViewTest::publishesOsmNoteDrafts()
     QVERIFY(restarted.publishNewDraft(draftId, true));
     QTRY_VERIFY(restarted.publishingDraftId().isEmpty());
     QVERIFY(restarted.details(draftId).isEmpty());
+}
+
+void MapViewTest::publishesOsmBulkDrafts()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    NotesServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.postBody = "<osm version=\"0.6\"><note lat=\"0\" lon=\"0\"><id>51</id>"
+                      "<status>open</status><comments><comment><text>New entrance</text>"
+                      "</comment></comments></note></osm>";
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
+    OsmPoiEdits pois(directory.filePath(QStringLiteral("poi.sqlite")));
+    OsmBulkUpload bulk(notes, pois);
+    const QPointF location(0, 0);
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("New entrance")));
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Second entrance")));
+    const QVariantMap first{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), QStringLiteral("-2")}};
+    const QVariantMap second{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), QStringLiteral("-3")}};
+    QVERIFY(!bulk.start({first, first}, {}));
+    QVERIFY(!bulk.start({QVariantMap{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), QStringLiteral("-2")}}}, {}));
+    QVERIFY(bulk.start({first, second}, {}));
+    QVERIFY(!bulk.start({first}, {}));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.posts.size(), 2);
+    QCOMPARE(bulk.results().size(), 2);
+    QVERIFY(bulk.results().at(0).toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(bulk.results().at(0).toMap().value(QStringLiteral("localRemoved")).toBool());
+    QVERIFY(notes.drafts().isEmpty());
+
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Cancel me")));
+    {
+        // A second instance must reload before writing and may not silently publish
+        // a draft changed after the first instance selected it.
+        OsmNotes other(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
+        const auto id = QStringLiteral("-2");
+        const auto snapshot = notes.details(id);
+        QVERIFY(other.saveDraft(id, location, QStringLiteral("CREATE"), QStringLiteral("Edited elsewhere")));
+        QVERIFY(!notes.publishIfUnchanged(id, snapshot, false));
+        QCOMPARE(server.posts.size(), 2);
+        QCOMPARE(OsmNotes(directory.filePath(QStringLiteral("notes.json")), settings).details(id)
+                     .value(QStringLiteral("text")).toString(), QStringLiteral("Edited elsewhere"));
+        QVERIFY(notes.saveDraft(id, location, QStringLiteral("CREATE"), QStringLiteral("Cancel me")));
+        QVERIFY(other.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Independent addition")));
+        QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Another addition")));
+        const OsmNotes fresh(directory.filePath(QStringLiteral("notes.json")), settings);
+        QCOMPARE(fresh.drafts().size(), 3);
+    }
+    QVERIFY(bulk.start({first}, {}));
+    bulk.cancel();
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.posts.size(), 2);
+    QVERIFY(!notes.drafts().isEmpty());
+    QVERIFY(bulk.results().isEmpty());
+
+    // A timeout is ambiguous: preserve the draft and refuse automatic retry.
+    server.postStatus = "408 Request Timeout";
+    QVERIFY(bulk.start({first}, {}));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.posts.size(), 3);
+    QCOMPARE(bulk.results().size(), 1);
+    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(notes.details(QStringLiteral("-2")).value(QStringLiteral("publicationUncertain")).toBool());
+    server.postStatus = "200 OK";
+    QVERIFY(bulk.start({first}, {}));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.posts.size(), 3);
+    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("error")).toString().isEmpty());
+
+    // A queued draft edited during another upload must not publish the new content silently.
+    server.postStatus = "200 OK";
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("First queued")));
+    const auto queued = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Second queued")));
+    const auto changed = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+    const QVariantMap queuedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), queued}};
+    const QVariantMap changedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), changed}};
+    bool edited = false;
+    const auto connection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
+        if (!edited && bulk.results().size() == 1) {
+            edited = true;
+            QVERIFY(notes.saveDraft(changed, location, QStringLiteral("CREATE"), QStringLiteral("Edited after selection")));
+        }
+    });
+    QVERIFY(bulk.start({queuedItem, changedItem}, {}));
+    QTRY_VERIFY(!bulk.running());
+    disconnect(connection);
+    QVERIFY(edited);
+    QCOMPARE(server.posts.size(), 4);
+    QCOMPARE(bulk.results().size(), 2);
+    QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("error")).toString().isEmpty());
+    QCOMPARE(notes.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Edited after selection"));
+
+    // Stopping after a completed upload leaves the remaining draft untouched.
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Upload before stopping")));
+    const auto beforeStop = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+    const QVariantMap beforeStopItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), beforeStop}};
+    bool stopped = false;
+    const auto stopConnection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
+        if (!stopped && bulk.results().size() == 1) {
+            stopped = true;
+            bulk.cancel();
+        }
+    });
+    QVERIFY(bulk.start({beforeStopItem, changedItem}, {}));
+    QTRY_VERIFY(!bulk.running());
+    disconnect(stopConnection);
+    QVERIFY(stopped);
+    QCOMPARE(server.posts.size(), 5);
+    QCOMPARE(bulk.results().size(), 1);
+    QCOMPARE(notes.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Edited after selection"));
+
+    // A definite rejection of one item does not prevent the next item from uploading.
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Rejected note")));
+    const auto rejected = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Successful note")));
+    const auto successful = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+    const QVariantMap rejectedItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), rejected}};
+    const QVariantMap successfulItem{{QStringLiteral("kind"), QStringLiteral("note")}, {QStringLiteral("id"), successful}};
+    server.postStatus = "403 Forbidden";
+    const auto failureConnection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
+        if (bulk.results().size() == 1)
+            server.postStatus = "200 OK";
+    });
+    QVERIFY(bulk.start({rejectedItem, successfulItem}, {}));
+    QTRY_VERIFY(!bulk.running());
+    disconnect(failureConnection);
+    QCOMPARE(server.posts.size(), 7);
+    QCOMPARE(bulk.results().size(), 2);
+    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(!notes.details(rejected).isEmpty());
+    QVERIFY(!notes.details(rejected).value(QStringLiteral("publicationUncertain")).toBool());
+    QVERIFY(notes.details(successful).isEmpty());
+}
+
+void MapViewTest::publishesOsmBulkWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    NotesServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.postBody = "<osm version=\"0.6\"><note lat=\"0\" lon=\"0\"><id>51</id>"
+                      "<status>open</status><comments><comment><text>New entrance</text>"
+                      "</comment></comments></note></osm>";
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    OsmNotes notes(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
+    OsmPoiEdits pois(directory.filePath(QStringLiteral("poi.sqlite")));
+    OsmBulkUpload bulk(notes, pois);
+    const auto description = QStringLiteral("New entrance. ").repeated(9).trimmed();
+    QVERIFY(notes.saveDraft({}, {0, 0}, QStringLiteral("CREATE"), description));
+    for (int index = 0; index < 8; ++index) {
+        const auto text = QStringLiteral("Other draft %1. ").arg(index + 1).repeated(12).trimmed();
+        QVERIFY(notes.saveDraft({}, {0, 0}, QStringLiteral("CREATE"), text));
+    }
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("osmNotes"), QVariant::fromValue(&notes)},
+                                 {QStringLiteral("osmPoiEdits"), QVariant::fromValue(&pois)},
+                                 {QStringLiteral("osmBulkUpload"), QVariant::fromValue(&bulk)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) { return sceneItem(window->contentItem(), QString::fromLatin1(name)); };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](const char *name) {
+        auto *control = item(name);
+        QVERIFY2(control && control->isVisible(), name);
+        const auto position = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    tap("compactMapMenu");
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QTRY_VERIFY(item("compactDrawerAction-osmBulkUploadAction"));
+    auto *drawerEntry = item("compactDrawerAction-osmBulkUploadAction");
+    revealControl(drawerEntry);
+    tap("compactDrawerAction-osmBulkUploadAction");
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    waitForLayers(window);
+    QTRY_VERIFY(item("osmBulkUploadPage"));
+    auto *scroll = item("osmBulkUploadPage")->property("flickable").value<QQuickItem *>();
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->property("contentHeight").toReal() > scroll->height());
+    saveScreenshot(window, QStringLiteral("phone-osm-bulk-selection.png"));
+    const auto scrollToEnd = [&] {
+        const auto start = scroll->mapToScene({scroll->width() * 0.75, scroll->height() - 12}).toPoint();
+        const auto end = scroll->mapToScene({scroll->width() * 0.75, 12}).toPoint();
+        for (int gesture = 0; gesture < 6 && !scroll->property("atYEnd").toBool(); ++gesture) {
+            QTest::touchEvent(window, touch).press(0, start, window);
+            for (int step = 1; step <= 8; ++step) {
+                QTest::qWait(20);
+                QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 8, window);
+            }
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QTRY_VERIFY(!scroll->property("moving").toBool());
+        }
+        QTRY_VERIFY(scroll->property("atYEnd").toBool());
+    };
+    scrollToEnd();
+    saveScreenshot(window, QStringLiteral("phone-osm-bulk-selection-scrolled.png"));
+    tap("osmBulkNote-2");
+    tap("osmBulkUploadStart");
+    QTRY_VERIFY(item("acceptOsmBulkUpload") && item("acceptOsmBulkUpload")->isVisible());
+    waitForLayers(window);
+    QVERIFY(server.posts.isEmpty());
+    saveScreenshot(window, QStringLiteral("phone-osm-bulk-confirmation.png"));
+    QVERIFY(notes.saveDraft(QStringLiteral("-2"), {0, 0}, QStringLiteral("CREATE"), QStringLiteral("Revised entrance")));
+    tap("acceptOsmBulkUpload");
+    QTRY_COMPARE(bulk.results().size(), 1);
+    QTRY_VERIFY(!bulk.running());
+    QVERIFY(server.posts.isEmpty());
+    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("error")).toString()
+                .contains(QStringLiteral("changed after selection")));
+
+    waitForLayers(window);
+    scrollToEnd();
+    tap("osmBulkNote-2");
+    tap("osmBulkUploadStart");
+    QTRY_VERIFY(item("acceptOsmBulkUpload") && item("acceptOsmBulkUpload")->isVisible());
+    waitForLayers(window);
+    tap("acceptOsmBulkUpload");
+    QTRY_COMPARE(server.posts.size(), 1);
+    QTRY_VERIFY(!bulk.running());
+    QVERIFY(notes.draft(QStringLiteral("-2")).isEmpty());
+    QCOMPARE(notes.drafts().size(), 8);
+    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    scrollToEnd();
+    saveScreenshot(window, QStringLiteral("phone-osm-bulk-result.png"));
 }
 
 void MapViewTest::signsInToOsmAndPublishesEdits()

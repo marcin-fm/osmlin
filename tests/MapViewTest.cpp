@@ -23,6 +23,7 @@
 #include "sensors/Obd2Adapter.h"
 #include "map/OnlineRasterSources.h"
 #include "editing/OsmPoiEdits.h"
+#include "editing/OsmBulkUpload.h"
 #include "editing/OsmGpxUpload.h"
 #include "backup/PlaceBackup.h"
 #include "widgets/ProcessMemory.h"
@@ -88,6 +89,7 @@ int main(int argc, char **argv)
     qmlRegisterUncreatableType<PlaceBackup>("Osmlin", 1, 0, "PlaceBackup", "Provided by the application");
     qmlRegisterUncreatableType<OnlineRasterSources>("Osmlin", 1, 0, "OnlineRasterSources", "Provided by the application");
     qmlRegisterUncreatableType<OsmAccount>("Osmlin", 1, 0, "OsmAccount", "Provided by the application");
+    qmlRegisterUncreatableType<OsmBulkUpload>("Osmlin", 1, 0, "OsmBulkUpload", "Provided by the application");
     qmlRegisterUncreatableType<OsmGpxUpload>("Osmlin", 1, 0, "OsmGpxUpload", "Provided by the application");
     qmlRegisterUncreatableType<OsmNotes>("Osmlin", 1, 0, "OsmNotes", "Provided by the application");
     qmlRegisterUncreatableType<OsmPoiEdits>("Osmlin", 1, 0, "OsmPoiEdits", "Provided by the application");
