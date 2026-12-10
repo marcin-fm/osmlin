@@ -1398,6 +1398,72 @@ void MapViewTest::recoversUnfinishedTrack()
     const QPointF first(24.159547, 56.92607);
     const QPointF second(24.1612, 56.92632);
     {
+        // Resume must not leave the first boundary write behind if the second fails.
+        const auto boundaryDb = directory.filePath(QStringLiteral("boundary-retry.sqlite"));
+        Tracks boundaryTracks(directory.filePath(QStringLiteral("boundary-retry-tracks")));
+        QDateTime epoch;
+        {
+            auto *source = new TestPositionSource;
+            epoch = source->epoch;
+            MapLocation boundaryLocation(source);
+            TrackRecorder boundary(boundaryTracks, boundaryLocation, boundaryDb);
+            QVERIFY(boundary.setOptions(0, 0, 0, 0));
+            boundary.start();
+            source->report(first, 1);
+            source->report(second, 2);
+            QCOMPARE(boundary.pointCount(), 2);
+            boundary.pause();
+            {
+                auto connection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("boundary-inject"));
+                connection.setDatabaseName(boundaryDb);
+                QVERIFY(connection.open());
+                QSqlQuery query(connection);
+                QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_boundary BEFORE INSERT ON segment_break "
+                                                 "BEGIN SELECT RAISE(FAIL, 'blocked'); END")));
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("boundary-inject"));
+            boundary.start();
+            QCOMPARE(boundary.state(), TrackRecorder::Paused);
+            QVERIFY(!boundary.segmentPending());
+            QVERIFY(!boundary.error().isEmpty());
+            QCOMPARE(boundary.pointCount(), 2);
+            {
+                auto connection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("boundary-check"));
+                connection.setDatabaseName(boundaryDb);
+                QVERIFY(connection.open());
+                QSqlQuery query(connection);
+                QVERIFY(query.exec(QStringLiteral("SELECT COUNT(*) FROM explicit_breaks")));
+                QVERIFY(query.next());
+                QCOMPARE(query.value(0).toInt(), 0);
+                QVERIFY(query.exec(QStringLiteral("SELECT COUNT(*) FROM segment_break")));
+                QVERIFY(query.next());
+                QCOMPARE(query.value(0).toInt(), 0);
+                QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_boundary")));
+            }
+            QSqlDatabase::removeDatabase(QStringLiteral("boundary-check"));
+            boundary.start();
+            QCOMPARE(boundary.state(), TrackRecorder::Recording);
+            QVERIFY(boundary.segmentPending());
+            QVERIFY(boundary.error().isEmpty());
+        }
+        {
+            auto *source = new TestPositionSource;
+            source->epoch = epoch;
+            MapLocation boundaryLocation(source);
+            TrackRecorder boundary(boundaryTracks, boundaryLocation, boundaryDb);
+            QCOMPARE(boundary.state(), TrackRecorder::Paused);
+            QCOMPARE(boundary.pointCount(), 2);
+            QVERIFY(boundary.segmentPending());
+            QVERIFY(boundary.setOptions(0, 0, 0, 0));
+            boundary.start();
+            source->report(first, 3);
+            source->report(second, 4);
+            QVERIFY(!boundary.segmentPending());
+            QCOMPARE(boundary.pointCount(), 4);
+            QCOMPARE(boundary.visibleSegments().size(), 2);
+        }
+    }
+    {
         const auto interruptedDb = directory.filePath(QStringLiteral("interrupted.sqlite"));
         Tracks tracks(directory.filePath(QStringLiteral("interrupted-tracks")));
         {
