@@ -502,6 +502,7 @@ private slots:
     void invalidatesApproximationOnMapReplacement();
     void importsRouteOnlyProfiles();
     void discardsCancelledApproximation();
+    void coalescesApproximationDialogRequests();
     void editsMeasurementSegments();
     void persistsReorderedMeasurementGaps();
     void scrollsWhileReorderingMeasurementWithTouch();
