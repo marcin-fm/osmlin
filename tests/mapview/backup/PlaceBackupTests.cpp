@@ -7,6 +7,7 @@
 #include "tracks/Tracks.h"
 #include "backup/PlaceBackup.h"
 #include "search/SearchHistory.h"
+#include "search/NavigationHistoryRecorder.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "backup/OsfArchive.h"
 #include "routing/RoutePlanner.h"
@@ -34,6 +35,108 @@
 #include <thread>
 
 using namespace MapViewTestSupport;
+
+void MapViewTest::defersNavigationHistoryAddress()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    SearchHistory history(directory.filePath("navigation.json"), &settings, nullptr,
+                          SearchHistory::Source::Navigation);
+    RoutePlanner planner;
+    QList<NavigationHistoryRecorder::Completion> callbacks;
+    NavigationHistoryRecorder recorder(&planner, &history,
+        [&callbacks](const QPointF &, NavigationHistoryRecorder::Completion callback) {
+            callbacks.append(std::move(callback));
+        });
+    const QPointF first(24.1, 56.9), second(24.2, 57.0);
+    planner.beginTo(first, {});
+    QCOMPARE(callbacks.size(), 1);
+    QCOMPARE(history.count(), 0);
+    planner.beginTo(second, {});
+    QCOMPARE(callbacks.size(), 2);
+    callbacks[0](QStringLiteral("Obsolete"));
+    QCOMPARE(history.count(), 0);
+    callbacks[1](QStringLiteral("Second"));
+    QCOMPARE(history.count(), 1);
+    QCOMPARE(history.data(history.index(0), Qt::UserRole + 1).toString(), QStringLiteral("Second"));
+
+    planner.beginTo(first, {});
+    planner.clear();
+    planner.beginTo(first, {});
+    QCOMPARE(callbacks.size(), 4);
+    callbacks[2](QStringLiteral("Removed"));
+    QCOMPARE(history.count(), 1);
+    callbacks[3](QStringLiteral("First"));
+    QCOMPARE(history.count(), 2);
+
+    planner.beginTo(second, {});
+    history.setEnabled(false);
+    history.setEnabled(true);
+    callbacks[4](QStringLiteral("Disabled"));
+    QCOMPARE(history.count(), 2);
+    planner.beginTo(second, {}, QStringLiteral("  Selected name  "));
+    QCOMPARE(callbacks.size(), 5);
+    QCOMPARE(history.matching(QStringLiteral("Selected name")).size(), 1);
+    planner.beginTo(second, {});
+    callbacks[5](QString());
+    QCOMPARE(history.matching(QStringLiteral("57.00000, 24.20000")).size(), 1);
+    planner.beginTo(first, {});
+    QVERIFY(planner.quickActionPoint(second, 3));
+    QCOMPARE(callbacks.size(), 8);
+    planner.removeStop(0);
+    callbacks[7](QStringLiteral("Removed stop"));
+    QCOMPARE(history.count(), 4);
+    callbacks[6](QStringLiteral("Retained destination"));
+    QCOMPARE(history.count(), 5);
+    SearchHistory reopened(directory.filePath("navigation.json"), &settings, nullptr,
+                           SearchHistory::Source::Navigation);
+    QCOMPARE(reopened.count(), 5);
+
+    planner.beginTo(first, {});
+    planner.beginTo(first, {}, QStringLiteral("Replacement name"));
+    callbacks[8](QStringLiteral("Superseded lookup"));
+    QCOMPARE(history.matching(QStringLiteral("Replacement name")).size(), 1);
+    QVERIFY(history.matching(QStringLiteral("Superseded lookup")).isEmpty());
+
+    RoutePlanner draftPlanner;
+    NavigationHistoryRecorder draftRecorder(&draftPlanner, &history,
+        [](const QPointF &, NavigationHistoryRecorder::Completion complete) {
+            complete(QStringLiteral("Resolved immediately"));
+        });
+    draftPlanner.beginTo(first, {}, QStringLiteral("Original destination"));
+    draftPlanner.beginStopEdit();
+    QVERIFY(draftPlanner.replaceDraftEndpoint(second, false));
+    QVERIFY(draftPlanner.applyStopEdit());
+    QCOMPARE(history.matching(QStringLiteral("Resolved immediately")).size(), 1);
+
+    SearchHistory blocked(directory.filePath("blocked.json"), &settings, nullptr, SearchHistory::Source::Navigation);
+    QVERIFY(QDir().mkdir(directory.filePath("blocked.json")));
+    RoutePlanner otherPlanner;
+    NavigationHistoryRecorder::Completion failedSave;
+    NavigationHistoryRecorder otherRecorder(&otherPlanner, &blocked,
+        [&failedSave](const QPointF &, NavigationHistoryRecorder::Completion callback) {
+            failedSave = std::move(callback);
+        });
+    otherPlanner.beginTo(first, {});
+    QVERIFY(bool(failedSave));
+    failedSave(QStringLiteral("Cannot save"));
+    QCOMPARE(blocked.count(), 0);
+    QVERIFY(!blocked.error().isEmpty());
+
+    NavigationHistoryRecorder::Completion afterDestruction;
+    {
+        RoutePlanner temporaryPlanner;
+        NavigationHistoryRecorder temporaryRecorder(&temporaryPlanner, &history,
+            [&afterDestruction](const QPointF &, NavigationHistoryRecorder::Completion callback) {
+                afterDestruction = std::move(callback);
+            });
+        temporaryPlanner.beginTo(first, {});
+    }
+    QVERIFY(bool(afterDestruction));
+    afterDestruction(QStringLiteral("Destroyed"));
+    QVERIFY(history.matching(QStringLiteral("Destroyed")).isEmpty());
+}
 
 namespace {
 class ArchiveInput : public QIODevice

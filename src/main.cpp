@@ -33,6 +33,7 @@
 #include "imagery/StreetImageryLayer.h"
 #include "backup/PlaceBackup.h"
 #include "plugins/PluginPackages.h"
+#include "search/NavigationHistoryRecorder.h"
 #include "search/SearchHistory.h"
 #include "tracks/TrackRecorder.h"
 #include "tracks/Tracks.h"
@@ -601,13 +602,11 @@ int main(int argc, char **argv)
                 pluginPackages.restoreEnabledStyles(*map, settings, &onlineRasterSources, &profiles, &downloads);
                 map->search()->setSettings(settings);
                 auto *planner = map->routePlanner();
-                QObject::connect(planner, &RoutePlanner::navigationTargetSelected, &navigationHistory,
-                                 [&navigationHistory](const QPointF &point, const QString &name) {
-                    const auto title = name.trimmed().isEmpty()
-                        ? QStringLiteral("%1, %2").arg(point.y(), 0, 'f', 5).arg(point.x(), 0, 'f', 5)
-                        : name.trimmed();
-                    navigationHistory.record(title, {}, point);
-                });
+                auto *search = map->search();
+                new NavigationHistoryRecorder(planner, &navigationHistory,
+                    [search](const QPointF &point, NavigationHistoryRecorder::Completion complete) {
+                        search->lookupAddress(point, std::move(complete));
+                    }, map);
                 const auto refreshVoiceProviders = [&, planner] {
                     auto providers = QTextToSpeech::availableEngines();
                     for (const auto &name : recordedVoice.providers())

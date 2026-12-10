@@ -12,6 +12,7 @@
 #include <QVariant>
 #include <QtQmlIntegration>
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -156,6 +157,7 @@ public:
     Q_INVOKABLE bool resultFavorite(int row) const;
     Q_INVOKABLE QVariant coordinateLocation(const QString &text) const;
     Q_INVOKABLE void lookupQuickActionAddress(const QPointF &location, int requestId);
+    void lookupAddress(const QPointF &location, std::function<void(const QString &)> completion);
     Q_INVOKABLE void enterLastCity();
     Q_INVOKABLE void leaveAddress();
     QString lastCityName() const;

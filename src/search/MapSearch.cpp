@@ -1980,13 +1980,20 @@ void MapSearch::setCollection(std::shared_ptr<const OsmAnd::IObfsCollection> col
 
 void MapSearch::lookupQuickActionAddress(const QPointF &location, int requestId)
 {
+    lookupAddress(location, [this, requestId](const QString &address) {
+        emit quickActionAddressReady(requestId, address);
+    });
+}
+
+void MapSearch::lookupAddress(const QPointF &location, std::function<void(const QString &)> completion)
+{
     const auto collection = m_collection;
     const auto language = searchLanguage();
     auto *watcher = new QFutureWatcher<QString>(this);
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, requestId] {
+    connect(watcher, &QFutureWatcherBase::finished, this, [watcher, completion = std::move(completion)] {
         const auto address = watcher->result();
         watcher->deleteLater();
-        emit quickActionAddressReady(requestId, address);
+        completion(address);
     });
     watcher->setFuture(QtConcurrent::run([collection, location, language] {
         if (!collection || !std::isfinite(location.x()) || !std::isfinite(location.y())

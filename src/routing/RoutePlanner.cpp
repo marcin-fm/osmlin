@@ -2008,6 +2008,14 @@ QList<QPointF> RoutePlanner::stops() const
     return (m_guiding || m_guidancePaused) ? m_stops.sliced(std::min(m_passedStops, m_stops.size())) : m_stops;
 }
 
+QList<QPointF> RoutePlanner::navigationTargets() const
+{
+    auto targets = stops();
+    if (m_destinationSet)
+        targets.append(m_end);
+    return targets;
+}
+
 const RouteProgress::Update *RoutePlanner::progressForFix(const QGeoPositionInfo &fix) const
 {
     return m_guiding && m_progressFix == fix && m_latestProgress.matchedEdge >= 0
@@ -3807,16 +3815,19 @@ bool RoutePlanner::applyStopEdit()
     const bool endChanged = m_end != m_draftEnd;
     const bool changed = stopsDiffer || startChanged || endChanged;
     if (changed) {
+        QList<QPointF> addedTargets;
         if (endChanged)
-            emit navigationTargetSelected(m_draftEnd);
+            addedTargets.append(m_draftEnd);
         for (const auto &stop : std::as_const(m_draftStops)) {
             if (!m_stops.contains(stop) && stop != m_end)
-                emit navigationTargetSelected(stop);
+                addedTargets.append(stop);
         }
         m_stops = m_draftStops;
         m_end = m_draftEnd;
         if (startChanged)
             m_start = *m_draftStart;
+        for (const auto &target : std::as_const(addedTargets))
+            emit navigationTargetSelected(target);
     }
     cancelStopEdit();
     if (changed) {
@@ -4105,6 +4116,7 @@ void RoutePlanner::reverse()
         std::reverse(m_stops.begin(), m_stops.end());
         emit stopsChanged();
     }
+    emit nextTargetChanged();
     calculate();
 }
 

@@ -269,6 +269,7 @@ public:
     QJsonArray avoidedRoadsForBackup() const;
     bool restoreAvoidedRoads(const QJsonArray &items, QStringList &unsupported, QString &error);
     QList<QPointF> stops() const;
+    QList<QPointF> navigationTargets() const;
     bool hasDestination() const { return m_destinationSet || (followingTrack() && !m_route.points.isEmpty()); }
     QList<QPointF> draftStops() const { return m_draftStops; }
     QGeoCoordinate draftStart() const;
