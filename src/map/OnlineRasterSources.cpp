@@ -57,14 +57,33 @@ bool safeRandoms(const QString &randoms)
 {
     if (randoms.isEmpty())
         return true;
-    static const QRegularExpression token(QStringLiteral("^[a-zA-Z0-9]{1,16}$"));
-    static const QRegularExpression range(QStringLiteral("^(?:[0-9]{1,2}-[0-9]{1,2}|[a-zA-Z]-[a-zA-Z])$"));
+    static const QRegularExpression token(QStringLiteral("\\A[a-zA-Z0-9]{1,16}\\z"));
+    static const QRegularExpression numericRange(QStringLiteral("\\A([0-9]{1,3})-([0-9]{1,3})\\z"));
+    static const QRegularExpression letterRange(QStringLiteral("\\A(?:[a-z]-[a-z]|[A-Z]-[A-Z]|[a-z]-[A-Z])\\z"));
+    constexpr qsizetype maxExpandedHosts = 4096;
     if (randoms.size() > 128)
         return false;
     const auto parts = randoms.split(u',');
-    return std::all_of(parts.cbegin(), parts.cend(), [](const QString &part) {
-        return token.match(part).hasMatch() || range.match(part).hasMatch();
-    });
+    qsizetype expanded = 0;
+    for (const auto &part : parts) {
+        if (token.match(part).hasMatch()) {
+            ++expanded;
+        } else if (const auto range = numericRange.match(part); range.hasMatch()) {
+            const int first = range.capturedView(1).toInt();
+            const int last = range.capturedView(2).toInt();
+            expanded += last > first ? last - first + 1 : 2;
+        } else if (letterRange.match(part).hasMatch()) {
+            // Ascending mixed-case ranges would expand through ASCII punctuation.
+            const int first = part.at(0).unicode();
+            const int last = part.at(2).unicode();
+            expanded += last > first ? last - first + 1 : 2;
+        } else {
+            return false;
+        }
+        if (expanded > maxExpandedHosts)
+            return false;
+    }
+    return true;
 }
 
 bool httpUrl(const QUrl &url)

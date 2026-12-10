@@ -513,10 +513,44 @@ void MapViewTest::managesOnlineRasterCatalog()
     auto writeCatalog = [&](const QByteArray &body) {
         return MapDownloadFixtures::writeFile(xml, "<tile_sources>" + body + "</tile_sources>");
     };
+    QCOMPARE(OsmAnd::OnlineTileSources::parseRandoms(QStringLiteral("003-005")),
+             (QList<QString>{QStringLiteral("3"), QStringLiteral("4"), QStringLiteral("5")}));
+    QCOMPARE(OsmAnd::OnlineTileSources::parseRandoms(QStringLiteral("005-003")),
+             (QList<QString>{QStringLiteral("005"), QStringLiteral("003")}));
+    {
+        QVERIFY(writeCatalog(
+            "<tile_source name=\"Random range\" randoms=\"100-102\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
+            "<tile_source name=\"Random list\" randoms=\"a,b-d\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"));
+        OnlineRasterSources randomSources(directory.filePath(QStringLiteral("random.xml")), cache, QUrl::fromLocalFile(xml));
+        randomSources.refresh();
+        QTRY_VERIFY(!randomSources.loading());
+        QVERIFY2(randomSources.error().isEmpty(), qPrintable(randomSources.error()));
+        QCOMPARE(randomSources.rowCount(), 2);
+        for (const auto &name : {QStringLiteral("Random range"), QStringLiteral("Random list")}) {
+            QVERIFY(randomSources.install(name));
+            const auto randomProvider = randomSources.provider(name);
+            QVERIFY(randomProvider);
+            const auto tileSource = randomProvider->_tileSource;
+            const auto hosts = name == QStringLiteral("Random range")
+                ? QList<QString>{QStringLiteral("100"), QStringLiteral("101"), QStringLiteral("102")}
+                : QList<QString>{QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c"), QStringLiteral("d")};
+            QCOMPARE(tileSource->randomsArray, hosts);
+            for (int x = 0; x < 3; ++x) {
+                for (int y = 0; y < 3; ++y) {
+                    const auto url = OsmAnd::OnlineRasterMapLayerProvider::buildUrlToLoad(
+                        tileSource->urlToLoad, tileSource->randomsArray, x, y, OsmAnd::ZoomLevel(3));
+                    QCOMPARE(QUrl(url).host(), hosts.at((x + y) % hosts.size()) + QStringLiteral(".example"));
+                }
+            }
+        }
+    }
     QVERIFY(writeCatalog(valid + valid +
         "<tile_source name=\"Invalid rule\" rule=\"unsupported\" url_template=\"https://tiles.example/\"/>"
         "<tile_source name=\"Invalid min zoom\" min_zoom=\"99\" url_template=\"https://tiles.example/\"/>"
         "<tile_source name=\"Invalid URL\" url_template=\"file:///home/tiles/{x}.png\"/>"
+        "<tile_source name=\"Excessive random expansion\" randoms=\"0-999,0-999,0-999,0-999,0-999\" "
+        "url_template=\"https://{rnd}.example/{z}\"/>"
+        "<tile_source name=\"Invalid letter range\" randoms=\"Z-a\" url_template=\"https://{rnd}.example/{z}\"/>"
         "<tile_source name=\"Invalid randoms\" randoms=\"0000000000-9999999999\" "
         "url_template=\"https://{rnd}.example/{z}\"/>"));
     OnlineRasterSources sources(installed, cache, QUrl::fromLocalFile(xml));
