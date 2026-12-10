@@ -73,6 +73,17 @@ void GeoLinkTest::rejectsMalformedOrInvalidCoordinates()
     QCOMPARE(badZoom->position.latitude(), 1.0);
     QCOMPARE(badZoom->position.longitude(), 2.0);
     QCOMPARE(badZoom->zoom, 0);
+
+    for (const auto &value : {QStringLiteral("0"), QStringLiteral("0.5"), QStringLiteral("1")}) {
+        const auto link = GeoLink::parse(QStringLiteral("geo:1,2?z=") + value);
+        QVERIFY(link);
+        QCOMPARE(link->zoom, 1);
+    }
+    for (const auto &value : {QStringLiteral("-1"), QStringLiteral("32"), QStringLiteral("nan")}) {
+        const auto link = GeoLink::parse(QStringLiteral("geo:1,2?z=") + value);
+        QVERIFY(link);
+        QCOMPARE(link->zoom, 0);
+    }
 }
 
 QTEST_APPLESS_MAIN(GeoLinkTest)

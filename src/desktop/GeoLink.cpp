@@ -4,6 +4,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -102,8 +103,8 @@ std::optional<GeoLink> GeoLink::parse(const QString &uri)
         } else if (name == "z") {
             bool parsed = false;
             const double zoom = value.toDouble(&parsed);
-            if (parsed && std::isfinite(zoom) && zoom >= 1 && zoom <= 31)
-                result.zoom = int(zoom);
+            if (parsed && std::isfinite(zoom) && zoom >= 0 && zoom <= 31)
+                result.zoom = std::max(1, int(zoom));
         }
     }
 
