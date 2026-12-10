@@ -708,6 +708,11 @@ void MapViewTest::showsLinkedRoadSpeedOnPhone()
     source->report({24.1, 56.9}, 4, 5);
     QTRY_VERIFY(!widget()->isVisible());
     QTRY_COMPARE(map->maximumSpeedWidget(), QString());
+
+    source->report(position, 5, 5);
+    QTRY_COMPARE(map->maximumSpeedWidget(), expected);
+    QTRY_VERIFY(widget()->isVisible());
+    QCOMPARE(widget()->property("text").toString(), expected);
 }
 
 void MapViewTest::showsSilentTurnLanesDuringGuidance()
