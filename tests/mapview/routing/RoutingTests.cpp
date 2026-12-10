@@ -167,6 +167,24 @@ void MapViewTest::routesOffline()
     QCOMPARE(explicitStop.stopIndices, (QList<qsizetype>{1}));
     QVERIFY(!explicitStop.gpx);
 
+    auto reversedSelection = selection;
+    reversedSelection.reverse = true;
+    RouteProvider::TrackApproach reversedApproach;
+    reversedApproach.position = {{end.y(), end.x()}, QDateTime::currentDateTimeUtc()};
+    reversedApproach.fromBeginning = true;
+    const auto reversedStop = RouteProvider::followTrackWithTargets(
+        reversedSelection, {}, QStringLiteral("car"), reversedApproach, {}, start, {offRoute});
+    QVERIFY2(reversedStop.error.isEmpty(), qPrintable(reversedStop.error));
+    QCOMPARE(reversedStop.points, (QList<QPointF>{end, offRoute, start}));
+    QCOMPARE(reversedStop.stopIndices, (QList<qsizetype>{1}));
+    QVERIFY(!reversedStop.gpx);
+
+    const auto reversedRouteEnd = RouteProvider::followTrackWithTargets(
+        reversedSelection, {}, QStringLiteral("car"), reversedApproach, {}, middle, {});
+    QVERIFY2(reversedRouteEnd.error.isEmpty(), qPrintable(reversedRouteEnd.error));
+    QCOMPARE(reversedRouteEnd.points, (QList<QPointF>{end, middle, start, middle}));
+    QVERIFY(reversedRouteEnd.stopIndices.isEmpty());
+
     const auto changedRouteEnd = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), explicitApproach, {}, middle, {});
     QVERIFY2(changedRouteEnd.error.isEmpty(), qPrintable(changedRouteEnd.error));
