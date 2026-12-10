@@ -27,9 +27,15 @@
 #include <QtTest>
 
 #include <OsmAndCore/Map/MapRendererTypes.h>
+#include <OsmAndCore/GeoTiffCollection.h>
+#include <OsmAndCore/Map/SqliteHeightmapTileProvider.h>
 #include <OsmAndCore/Utilities.h>
 #include <gdal_priv.h>
 #include <ogr_spatialref.h>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 using namespace MapViewTestSupport;
 
@@ -1188,6 +1194,69 @@ void MapViewTest::rendersOfflineContourLines()
 
     map->setContourZoom(0);
     QTRY_COMPARE(mapImage(window), withoutContours);
+}
+
+void MapViewTest::readsGeoTiffElevation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("elevation.tif"));
+    GDALAllRegister();
+    const auto driver = GetGDALDriverManager()->GetDriverByName("GTiff");
+    QVERIFY(driver);
+    constexpr int width = 512;
+    constexpr int margin = 16;
+    constexpr double earthHalf = 20037508.342789244;
+    constexpr double tileSpan = 2 * earthHalf / 512;
+    constexpr double spacing = tileSpan / (width - 2 * margin);
+    {
+        std::unique_ptr<GDALDataset, decltype(&GDALClose)> file(
+            driver->Create(QFile::encodeName(path).constData(), width, width, 1, GDT_Float32, nullptr), GDALClose);
+        QVERIFY(file);
+        OGRSpatialReference mercator;
+        QCOMPARE(mercator.importFromEPSG(3857), OGRERR_NONE);
+        char *projection = nullptr;
+        QCOMPARE(mercator.exportToWkt(&projection), OGRERR_NONE);
+        const auto freeProjection = qScopeGuard([&] { CPLFree(projection); });
+        QCOMPARE(file->SetProjection(projection), CE_None);
+        // Tile (256, 256) at zoom 9 starts at the Web Mercator origin.
+        double transform[] = {-margin * spacing, spacing, 0, margin * spacing, 0, -spacing};
+        QCOMPARE(file->SetGeoTransform(transform), CE_None);
+        QVector<float> height(width * width);
+        for (int y = 0; y < width; ++y)
+            for (int x = 0; x < width; ++x)
+                height[y * width + x] = 100.0f + x + y * 0.5f;
+        QCOMPARE(file->GetRasterBand(1)->RasterIO(GF_Write, 0, 0, width, width, height.data(),
+            width, width, GDT_Float32, 0, 0, nullptr), CE_None);
+    }
+
+    auto collection = std::make_shared<OsmAnd::GeoTiffCollection>(false);
+    collection->addFile(path);
+    constexpr uint32_t tileSize = 67;
+    OsmAnd::SqliteHeightmapTileProvider provider(collection, tileSize);
+    OsmAnd::IMapElevationDataProvider::Request request;
+    request.tileId.x = 256;
+    request.tileId.y = 256;
+    request.zoom = OsmAnd::ZoomLevel9;
+    std::shared_ptr<OsmAnd::IMapElevationDataProvider::Data> data;
+    QVERIFY(provider.obtainElevationData(request, data, nullptr));
+    QVERIFY(data);
+    QCOMPARE(data->size, tileSize);
+    QVERIFY(data->pRawData);
+    float minimum = std::numeric_limits<float>::max();
+    float maximum = std::numeric_limits<float>::lowest();
+    for (uint32_t y = 0; y < data->size; ++y) {
+        const auto row = reinterpret_cast<const float *>(
+            reinterpret_cast<const char *>(data->pRawData) + y * data->rowLength);
+        for (uint32_t x = 0; x < data->size; ++x) {
+            QVERIFY(std::isfinite(row[x]));
+            minimum = std::min(minimum, row[x]);
+            maximum = std::max(maximum, row[x]);
+        }
+    }
+    QVERIFY(minimum >= 100.0f);
+    QVERIFY(maximum <= 867.0f);
+    QVERIFY(maximum - minimum > 100.0f);
 }
 
 void MapViewTest::rendersTerrainOverlayWithTouch()
