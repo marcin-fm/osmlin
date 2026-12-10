@@ -316,6 +316,18 @@ void MapViewTest::routesOffline()
         loopSelection, {}, QStringLiteral("car"), {}, {}, {0.004, 0}, {{0.00105, 0}, {0.003, 0}});
     QVERIFY2(loop.error.isEmpty(), qPrintable(loop.error));
     QCOMPARE(loop.stopIndices, (QList<qsizetype>{1, 3}));
+    auto loopTrackDocument = std::make_shared<OsmAnd::GpxDocument>();
+    auto loopTrack = std::make_shared<OsmAnd::GpxDocument::Track>();
+    auto loopSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    loopSegment->points = loopRoute->points;
+    loopTrack->segments.append(loopSegment);
+    loopTrackDocument->tracks.append(loopTrack);
+    RouteProvider::TrackSelection loopTrackSelection{loopTrackDocument};
+    loopTrackSelection.connectRoutePointsStraight = true;
+    const auto trackLoop = RouteProvider::followTrackWithTargets(
+        loopTrackSelection, {}, QStringLiteral("car"), {}, {}, {0.004, 0}, {{0.00105, 0}, {0.003, 0}});
+    QVERIFY2(trackLoop.error.isEmpty(), qPrintable(trackLoop.error));
+    QCOMPARE(trackLoop.stopIndices, (QList<qsizetype>{1, 3}));
     RouteProvider::TrackApproach routeResume;
     routeResume.position = {{0, 0.003}, QDateTime::currentDateTimeUtc()};
     routeResume.previousDistanceToFinish = 100;
