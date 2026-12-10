@@ -22,21 +22,27 @@ Kirigami.ScrollablePage {
         QQC.Label { Layout.fillWidth: true; text: qsTr("Receive vessel reports from an NMEA AIS receiver. No data is transmitted."); wrapMode: Text.Wrap }
         QQC.ComboBox {
             objectName: "aisProtocol"
+            Accessible.name: qsTr("AIS protocol")
             model: ["UDP", "TCP"]
             currentIndex: page.receiver.protocol === "TCP" ? 1 : 0
             onActivated: page.receiver.protocol = currentText
         }
-        QQC.Label { text: page.receiver.protocol === "UDP" ? qsTr("Local bind address") : qsTr("Server address") }
+        QQC.Label {
+            id: hostLabel
+            text: page.receiver.protocol === "UDP" ? qsTr("Local bind address") : qsTr("Server address")
+        }
         QQC.TextField {
             objectName: "aisHost"
+            Accessible.name: hostLabel.text
             Layout.fillWidth: true
             text: page.receiver.host
             enabled: !page.receiver.enabled
             onEditingFinished: page.receiver.host = text
         }
-        QQC.Label { text: qsTr("Port") }
+        QQC.Label { id: portLabel; text: qsTr("Port") }
         QQC.SpinBox {
             objectName: "aisPort"
+            Accessible.name: portLabel.text
             from: 1; to: 65535
             value: page.receiver.port
             enabled: !page.receiver.enabled

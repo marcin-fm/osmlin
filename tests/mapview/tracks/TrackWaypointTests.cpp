@@ -59,6 +59,27 @@ void MapViewTest::selectsAisTargetWithTouch()
         return sceneItem(window->contentItem(), QStringLiteral("aisConnection"));
     };
     QTRY_VERIFY(control() && control()->isVisible() && control()->isEnabled());
+    const auto accessibleName = [window](const char *name) {
+        auto *item = sceneItem(window->contentItem(), QString::fromLatin1(name));
+        auto *accessible = item ? QAccessible::queryAccessibleInterface(item) : nullptr;
+        return accessible ? accessible->text(QAccessible::Name) : QString();
+    };
+    QCOMPARE(accessibleName("aisProtocol"), QStringLiteral("AIS protocol"));
+    QCOMPARE(accessibleName("aisHost"), QStringLiteral("Local bind address"));
+    QCOMPARE(accessibleName("aisPort"), QStringLiteral("Port"));
+    for (const auto &entry : {qMakePair("aisProtocol", QAccessible::ComboBox),
+                              qMakePair("aisHost", QAccessible::EditableText),
+                              qMakePair("aisPort", QAccessible::SpinBox)}) {
+        auto *item = sceneItem(window->contentItem(), QString::fromLatin1(entry.first));
+        auto *accessible = item ? QAccessible::queryAccessibleInterface(item) : nullptr;
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), entry.second);
+    }
+    receiver.setProtocol(QStringLiteral("TCP"));
+    QTRY_COMPARE(accessibleName("aisHost"), QStringLiteral("Server address"));
+    receiver.setProtocol(QStringLiteral("UDP"));
+    QTRY_COMPARE(accessibleName("aisHost"), QStringLiteral("Local bind address"));
+    saveScreenshot(window, QStringLiteral("phone-ais-receiver-settings.png"));
     window->grabWindow();
     auto *touch = QTest::createTouchDevice();
     const auto switchCenter = sceneCenter(control());
