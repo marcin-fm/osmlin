@@ -426,6 +426,20 @@ void MapViewTest::routesOffline()
     const auto original = RouteProvider::followTrack(reversedAttached, {}, QStringLiteral("car"));
     QVERIFY2(original.error.isEmpty(), qPrintable(original.error));
     QCOMPARE(original.points, (QList<QPointF>{end, middle, start}));
+    RouteProvider::TrackApproach reverseApproach;
+    reverseApproach.position = {{end.y(), end.x()}, QDateTime::currentDateTimeUtc()};
+    reverseApproach.fromBeginning = true;
+    const auto savedWithStop = RouteProvider::followTrackWithTargets(
+        reversedAttached, {}, QStringLiteral("car"), reverseApproach, {}, start, {middle});
+    QVERIFY2(savedWithStop.error.isEmpty(), qPrintable(savedWithStop.error));
+    QCOMPARE(savedWithStop.points, original.points);
+    QCOMPARE(savedWithStop.stopIndices, (QList<qsizetype>{1}));
+    reversedAttached.recalculateReverseRoute = true;
+    const auto savedRecalculated = RouteProvider::followTrackWithTargets(
+        reversedAttached, {fixture}, QStringLiteral("car"), reverseApproach, {}, start, {middle});
+    QVERIFY2(savedRecalculated.error.isEmpty(), qPrintable(savedRecalculated.error));
+    QCOMPARE(savedRecalculated.stopIndices.size(), 1);
+    QVERIFY(QLineF(savedRecalculated.points.at(savedRecalculated.stopIndices.first()), middle).length() < 0.001);
 }
 
 void MapViewTest::respectsTemporaryRoutingLimitations()
