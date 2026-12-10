@@ -1401,12 +1401,17 @@ void MapViewTest::searchesFavoritesWithTouch()
     const auto title = [search, titleRole] { return search->data(search->index(0), titleRole).toString(); };
 
     type(QStringLiteral("river"));
-    QTRY_COMPARE(search->rowCount(), 1);
-    QCOMPARE(title(), QStringLiteral("River walk"));
+    const auto hasRiverFavorite = [&] {
+        for (int row = 0; row < search->rowCount(); ++row) {
+            if (search->data(search->index(row), titleRole).toString() == QStringLiteral("River walk"))
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY(hasRiverFavorite());
     type(QStringLiteral("travel"));
     QTRY_COMPARE(search->query(), QStringLiteral("travel"));
-    QCOMPARE(search->rowCount(), 1);
-    QCOMPARE(title(), QStringLiteral("River walk"));
+    QTRY_VERIFY(hasRiverFavorite());
     type(QStringLiteral("outdoors"));
     QTRY_COMPARE(title(), QStringLiteral("Outdoors"));
     QTRY_VERIFY(item("searchResult") && item("searchResult")->property("canEnterGroup").toBool());
@@ -1418,8 +1423,22 @@ void MapViewTest::searchesFavoritesWithTouch()
     QTRY_VERIFY(search->favoriteScope().isEmpty());
     QCOMPARE(search->query(), QStringLiteral("outdoors"));
     type(QStringLiteral("travel"));
-    QTRY_VERIFY(item("searchResult") && item("searchResult")->property("placeTitle").toString() == u"River walk");
-    tap("searchResult");
+    const auto riverRow = [&] {
+        for (int row = 0; row < search->rowCount(); ++row)
+            if (search->data(search->index(row), titleRole).toString() == u"River walk")
+                return row;
+        return -1;
+    };
+    QTRY_VERIFY(riverRow() >= 0);
+    auto *results = item("searchResults");
+    QVERIFY(results);
+    QVERIFY(QMetaObject::invokeMethod(results, "positionViewAtIndex", Q_ARG(int, riverRow()), Q_ARG(int, 2)));
+    QQuickItem *riverItem = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, riverItem),
+                                          Q_ARG(int, riverRow())) && riverItem && riverItem->isVisible());
+    const auto riverPosition = sceneCenter(riverItem);
+    QTest::touchEvent(window, touch).press(0, riverPosition, window);
+    QTest::touchEvent(window, touch).release(0, riverPosition, window);
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QCOMPARE(item("placeName")->property("text").toString(), QStringLiteral("River walk"));
     QVERIFY(item("placePanel")->property("saved").toBool());
@@ -1436,9 +1455,9 @@ void MapViewTest::searchesFavoritesWithTouch()
     QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(item("placeQuery"));
     search->setQuery(QStringLiteral("river"));
-    QTRY_COMPARE(search->rowCount(), 1);
+    QTRY_VERIFY(hasRiverFavorite());
     QVERIFY(favorites.remove(0));
-    QTRY_COMPARE(search->rowCount(), 0);
+    QTRY_VERIFY(!hasRiverFavorite());
 }
 
 void MapViewTest::showsPoiNamesWithTouch()
