@@ -1338,6 +1338,27 @@ QVariant MapSearch::coordinateLocation(const QString &text) const
     return location ? QVariant::fromValue(*location) : QVariant();
 }
 
+QString MapSearch::incompleteLatitude(const QString &text) const
+{
+    // A single leading latitude is a cue to complete the pair, not a map result.
+    static const QRegularExpression latitudePattern(QStringLiteral(
+        "\\A(?:([NS])\\s*)?(-?[0-9]+(?:\\.[0-9]*)?)[\\s,;]*\\z"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = latitudePattern.match(text.trimmed());
+    if (!match.hasMatch())
+        return {};
+
+    auto latitude = match.captured(2);
+    const auto hemisphere = match.captured(1);
+    bool ok = false;
+    const double value = latitude.toDouble(&ok);
+    if (!ok || std::abs(value) > 90 || (!hemisphere.isEmpty() && latitude.startsWith(u'-')))
+        return {};
+    if (hemisphere.compare(QLatin1String("S"), Qt::CaseInsensitive) == 0)
+        latitude.prepend(u'-');
+    return latitude;
+}
+
 bool MapSearch::busy() const
 {
     return m_busy;

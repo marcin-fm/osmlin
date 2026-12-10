@@ -78,6 +78,7 @@ private slots:
     void searchesNamedPointsOfInterest();
     void showsPoiNamesWithTouch();
     void opensCoordinateResultWithTouch();
+    void completesPartialCoordinateWithTouch();
     void parsesGeoLinks();
     void opensGeoLinksOnPhone();
     void parsesNavigationLinks();

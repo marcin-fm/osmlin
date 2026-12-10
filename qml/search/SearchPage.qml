@@ -20,6 +20,10 @@ Kirigami.ScrollablePage {
     property MapLocation historyLocation
     property point historyMapCenter
     property Tracks tracks
+    readonly property string incompleteLatitude: tabs.currentIndex === 0
+        && !search.favoriteScope.length && !search.category.length && !search.addressScope.length
+        && search.addressMode === MapSearch.Everywhere
+        ? search.incompleteLatitude(search.query) : ""
     readonly property bool choosingCategory: tabs.currentIndex === 1
         && !search.category.length && !search.favoriteScope.length && !search.query.trim().length
     readonly property bool showingHistory: history !== null && tabs.currentIndex === 2
@@ -664,7 +668,21 @@ title: qsTr("Search offline maps")
                 visible: coordinateSearch.active && tabs.currentIndex === 0 && !page.search.favoriteScope.length
                 text: qsTr("Coordinates")
                 Layout.rightMargin: Kirigami.Units.smallSpacing
-                onClicked: coordinateSearch.item.open()
+                onClicked: {
+                    coordinateSearch.item.initialLatitude = page.incompleteLatitude
+                    coordinateSearch.item.open()
+                }
+            }
+        }
+
+        QQC.Button {
+            objectName: "completeCoordinateSearch"
+            Layout.fillWidth: true
+            visible: coordinateSearch.active && page.incompleteLatitude.length > 0
+            text: qsTr("Complete coordinates: %1").arg(page.incompleteLatitude)
+            onClicked: {
+                coordinateSearch.item.initialLatitude = page.incompleteLatitude
+                coordinateSearch.item.open()
             }
         }
 
@@ -683,6 +701,7 @@ title: qsTr("Search offline maps")
             }
             Layout.fillWidth: true
             QQC.TabButton {
+                objectName: "searchEverywhere"
                 text: qsTr("Search")
                 onClicked: page.search.browseAddresses(MapSearch.Everywhere)
             }

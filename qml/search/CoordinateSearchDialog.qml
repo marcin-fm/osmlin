@@ -13,6 +13,7 @@ QQC.Dialog {
     required property ApplicationProfiles profiles
     required property MapSearch search
     property string formatId: ""
+    property string initialLatitude: ""
     readonly property bool projected: formatId.startsWith("epsg:")
     property string message
     signal chosen(point location)
@@ -23,8 +24,10 @@ QQC.Dialog {
     modal: true
 
     onOpened: {
-        formatId = profiles.coordinateFormatIds[0]
-        first.clear()
+        formatId = initialLatitude.length ? "builtin:ddd" : profiles.coordinateFormatIds[0]
+        first.text = initialLatitude.length ? initialLatitude + ", " : ""
+        first.cursorPosition = first.length
+        initialLatitude = ""
         second.clear()
         first.forceActiveFocus()
     }
@@ -54,9 +57,12 @@ QQC.Dialog {
                 Accessible.name: qsTr("Preferred coordinate formats")
                 textRole: "title"
                 valueRole: "id"
-                model: Array.from(dialog.profiles.coordinateFormatIds, id => ({
-                    id: id, title: dialog.profiles.coordinateFormatTitle(id)
-                }))
+                model: {
+                    const ids = Array.from(dialog.profiles.coordinateFormatIds)
+                    if (!ids.includes(dialog.formatId) && dialog.formatId === "builtin:ddd")
+                        ids.unshift(dialog.formatId)
+                    return ids.map(id => ({id: id, title: dialog.profiles.coordinateFormatTitle(id)}))
+                }
                 currentIndex: model.findIndex(option => option.id === dialog.formatId)
                 onActivated: dialog.formatId = currentValue
             }
@@ -72,6 +78,7 @@ QQC.Dialog {
             objectName: "coordinateSearchFirst"
             Layout.fillWidth: true
             placeholderText: dialog.projected ? qsTr("Easting") : qsTr("Coordinates")
+            Accessible.name: placeholderText
             onTextChanged: dialog.message = ""
         }
 
@@ -81,6 +88,7 @@ QQC.Dialog {
             Layout.fillWidth: true
             visible: dialog.projected
             placeholderText: qsTr("Northing")
+            Accessible.name: placeholderText
             onTextChanged: dialog.message = ""
         }
 

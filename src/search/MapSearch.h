@@ -160,6 +160,7 @@ public:
     void lookupAddress(const QPointF &location, std::function<void(const QString &)> completion);
     Q_INVOKABLE void enterLastCity();
     Q_INVOKABLE void leaveAddress();
+    Q_INVOKABLE QString incompleteLatitude(const QString &text) const;
     QString lastCityName() const;
     void setSettings(QSettings &settings);
     void setCenter(const QPointF &center);

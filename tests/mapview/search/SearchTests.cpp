@@ -979,6 +979,94 @@ QVERIFY(tilt && !tilt->isVisible());
              QStringLiteral("56.970000, 24.100000"));
 }
 
+void MapViewTest::completesPartialCoordinateWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setCoordinateFormatIds({QStringLiteral("epsg:3857")});
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto *const completionName = "completeCoordinateSearch";
+    const auto offersCompletion = [&] { return item(completionName) && item(completionName)->isVisible(); };
+
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(item("placeQuery"));
+    waitForLayers(window);
+    for (const auto *text : {"Riga", "56 Riga", "90.1", "56.95,24.1", "S -12"}) {
+        map->search()->setQuery(QString::fromLatin1(text));
+        QVERIFY2(!offersCompletion(), text);
+    }
+
+    map->search()->setQuery(QStringLiteral("56.95"));
+    QTRY_VERIFY(offersCompletion());
+    map->search()->setQuery(QString());
+    QTRY_VERIFY(item("searchAddress") && item("searchAddress")->isVisible());
+    tap(item("searchAddress"));
+    map->search()->setQuery(QStringLiteral("56.95"));
+    QTRY_VERIFY(!offersCompletion());
+    map->search()->setQuery(QString());
+    QTRY_VERIFY(item("searchEverywhere") && item("searchEverywhere")->isVisible());
+    tap(item("searchEverywhere"));
+    auto *query = item("placeQuery");
+    QVERIFY(query);
+    tap(query);
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    for (const auto key : {Qt::Key_S, Qt::Key_Space, Qt::Key_1, Qt::Key_2, Qt::Key_Period, Qt::Key_5})
+        QTest::keyClick(window, key);
+    QTRY_VERIFY(offersCompletion());
+    QVERIFY(item(completionName)->property("text").toString().contains(QStringLiteral("-12.5")));
+    saveScreenshot(window, QStringLiteral("phone-partial-coordinate-offer.png"));
+
+    tap(item(completionName));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("coordinateSearchDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QCOMPARE(dialog->property("formatId").toString(), QStringLiteral("builtin:ddd"));
+    auto *input = item("coordinateSearchFirst");
+    QVERIFY(input);
+    QTRY_VERIFY(input->hasActiveFocus());
+    QCOMPARE(input->property("text").toString(), QStringLiteral("-12.5, "));
+    saveScreenshot(window, QStringLiteral("phone-partial-coordinate-prefill.png"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+
+    map->search()->setQuery(QStringLiteral("56.95,"));
+    QTRY_VERIFY(offersCompletion());
+    tap(item(completionName));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("coordinateSearchFirst")->hasActiveFocus());
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("56.95, "));
+    for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1})
+        QTest::keyClick(window, key);
+    tap(item("showCoordinateSearch"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, 56.95)).length() < 0.00001);
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
+}
+
 void MapViewTest::searchesFavoritesWithTouch()
 {
     const QTemporaryDir directory;
