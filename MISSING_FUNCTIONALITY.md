@@ -166,6 +166,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show alternate names and related offline articles where supplied by the data.
     - [x] Preserve context when opening linked Wikipedia or travel articles.
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
+    - [ ] Search the remaining eligible Android POI types and additional values without adding them to the top categories list.
     - [ ] Offer an explicit online address search from Quick Search, with feedback when the network is unavailable.
     - [ ] Let users switch Quick Search result ordering between relevance and nearest to the selected origin.
     - [ ] Filter the current Quick Search results by one or more POI types found in those results, and restore the unfiltered results when cleared.
@@ -824,6 +825,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Show the active profile name and icon in the drawer header.
     - [x] Match the order of primary actions in the portrait drawer.
     - [x] Open the active profile settings from a portrait drawer shortcut and return to the map.
+    - [x] Show the count of active resources offered for update after a successful network catalog refresh; omit backup-only updates.
+    - [ ] Check for map updates in the background on startup at the Android cadence.
     - [ ] Finish matching the Android profile header layout.
       - [x] Group the active profile name and icon above an indented configure-profile shortcut in the portrait drawer.
       - [x] Show the active profile icon on a circular backing in the portrait drawer.
@@ -840,7 +843,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
         - [x] Show the built-in Aircraft profile's localized straight-line routing subtitle.
         - [x] Show supported routing subtitles for locally created custom profiles with known routing types.
         - [x] Show supported routing subtitles for non-plugin imports with an explicit default derived profile and matching original and effective routing IDs.
-        - [ ] Resolve routing subtitles for recognized derived and plugin routing profiles, and show the localized “User profile” fallback when a custom profile has no matching routing type.
+        - [x] Show the localized profile-origin fallback when no supported routing type is resolved.
+        - [ ] Resolve routing subtitles for recognized derived and plugin routing profiles.
         - [x] Scroll the expanded profile list by touch without moving the map and open Manage.
     - [ ] Match the remaining action icons and light/dark presentation.
   - [x] Support configurable keyboard or external-controller actions for map movement, search, recentering and navigation.
