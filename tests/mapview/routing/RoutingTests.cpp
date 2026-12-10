@@ -168,6 +168,11 @@ void MapViewTest::routesOffline()
     QCOMPARE(explicitStop.stopIndices, (QList<qsizetype>{1}));
     QVERIFY(!explicitStop.gpx);
 
+    const auto defaultEnd = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), explicitApproach, {}, end, {});
+    QCOMPARE(defaultEnd.points, direct.points);
+    QVERIFY(defaultEnd.stopIndices.isEmpty());
+
     const auto duplicateStops = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), explicitApproach, {}, end, {start, start, offRoute, offRoute, end});
     QVERIFY2(duplicateStops.error.isEmpty(), qPrintable(duplicateStops.error));
@@ -179,6 +184,12 @@ void MapViewTest::routesOffline()
     QCOMPARE(duplicateProgress.advance(explicitApproach.position, duplicateStops, 25).passedStops, qsizetype(2));
     const QGeoPositionInfo offRouteFix({offRoute.y(), offRoute.x()}, QDateTime::currentDateTimeUtc());
     QCOMPARE(duplicateProgress.advance(offRouteFix, duplicateStops, 25).passedStops, qsizetype(4));
+
+    const auto transitFallback = RouteProvider::followTrackWithTargets(
+        selection, {}, RouteProvider::transitProfile, explicitApproach, {}, end, {offRoute});
+    QVERIFY2(transitFallback.error.isEmpty(), qPrintable(transitFallback.error));
+    QCOMPARE(transitFallback.points, direct.points);
+    QVERIFY(!transitFallback.points.contains(offRoute));
 
     auto reversedSelection = selection;
     reversedSelection.reverse = true;
