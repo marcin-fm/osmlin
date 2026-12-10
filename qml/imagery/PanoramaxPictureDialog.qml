@@ -98,8 +98,9 @@ QQC.Dialog {
             wrapMode: Text.Wrap
         }
         QQC.Label {
+            objectName: "imageryCaptureDate"
             Layout.fillWidth: true
-            visible: (dialog.picture.capturedAt?.getTime() ?? 0) > 0
+            visible: dialog.picture.hasCaptureDate === true
             text: visible ? Qt.formatDateTime(dialog.picture.capturedAt, Locale.ShortFormat) : ""
             wrapMode: Text.Wrap
         }

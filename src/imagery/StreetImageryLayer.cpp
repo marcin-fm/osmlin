@@ -401,6 +401,7 @@ QVariantMap StreetImageryLayer::pictureDetails(const QString &pictureId) const
         return {
             {QStringLiteral("id"), picture.id},
             {QStringLiteral("capturedAt"), picture.capturedAt},
+            {QStringLiteral("hasCaptureDate"), picture.capturedAt.isValid()},
             {QStringLiteral("heading"), picture.heading ? QVariant(*picture.heading) : QVariant()},
             {QStringLiteral("panorama"), picture.panorama},
             {QStringLiteral("sequenceId"), picture.sequenceId},

@@ -563,6 +563,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Prevent imagery date-picker selection outside supported calendar years.
     - [x] Apply Panoramax picture date filters in the local time zone while retaining calendar dates for sequences.
     - [x] Apply Mapillary picture date filters in the local time zone.
+    - [x] Show valid imagery capture dates at and before the Unix epoch.
     - [x] Apply Mapillary sequence date and panoramic filters to overview lines.
     - [x] Decode numeric Panoramax picture capture times in milliseconds.
     - [x] Truncate fractional Panoramax capture milliseconds toward zero.

@@ -413,6 +413,75 @@ void MapViewTest::opensPanoramaxPictureWithTouch()
     saveScreenshot(window, QStringLiteral("phone-panoramax-picture.png"));
 }
 
+void MapViewTest::showsPanoramaxCaptureDate_data()
+{
+    QTest::addColumn<QByteArray>("timestamp");
+    QTest::addColumn<QDateTime>("expectedDate");
+    QTest::newRow("epoch") << QByteArray("1970-01-01 00:00:00+00")
+                           << QDateTime::fromMSecsSinceEpoch(0, QTimeZone::utc());
+    QTest::newRow("beforeEpoch") << QByteArray("1969-12-31 00:00:00+00")
+                                 << QDateTime::fromMSecsSinceEpoch(-86400000, QTimeZone::utc());
+    QTest::newRow("invalid") << QByteArray("not-a-date") << QDateTime();
+}
+
+void MapViewTest::showsPanoramaxCaptureDate()
+{
+    QFETCH(QByteArray, timestamp);
+    QFETCH(QDateTime, expectedDate);
+    const QByteArray tile = sampleTile(timestamp.constData());
+    StreetImageryTileServer server(tile);
+    server.selectedPath = "/api/map/2/17/74332/40204.mvt";
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto decoded = Panoramax::decodeTile(tile, 17, 74332, 40204);
+    QVERIFY(decoded && decoded->pictures.size() == 1);
+    const auto coordinate = decoded->pictures.first().coordinate;
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    BundledPlugins plugins(settings);
+    StreetImageryLayer layer(settings, &profiles, server.endpoint());
+    layer.setSequenceEndpoint(server.endpoint().resolved(QUrl(QStringLiteral("/api/"))));
+    QVERIFY(plugins.setEnabled(QStringLiteral("osmand.panoramax"), true));
+    layer.setShowOnMap(true);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({
+        {QStringLiteral("width"), 390},
+        {QStringLiteral("height"), 720},
+        {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+        {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+        {QStringLiteral("panoramax"), QVariant::fromValue(&layer)},
+    });
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))},
+                     {coordinate.longitude(), coordinate.latitude()}, 17);
+    QTRY_VERIFY(map->mapAvailable());
+    QTRY_COMPARE(layer.features().pictures.size(), 1);
+    QCOMPARE(layer.pictureDetails(QStringLiteral("sample-image")).value(QStringLiteral("capturedAt")).toDateTime(),
+             expectedDate);
+    window->grabWindow();
+    auto *touch = QTest::createTouchDevice();
+    const QPoint pin = sceneCenter(map);
+    QTest::touchEvent(window, touch).press(0, pin, window);
+    QTest::touchEvent(window, touch).release(0, pin, window);
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("panoramaxPictureDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *content = qvariant_cast<QQuickItem *>(dialog->property("contentItem"));
+    QVERIFY(content);
+    auto *date = sceneItem(content, QStringLiteral("imageryCaptureDate"));
+    QVERIFY(date);
+    QCOMPARE(date->isVisible(), expectedDate.isValid());
+    QCOMPARE(date->property("text").toString().isEmpty(), !expectedDate.isValid());
+    saveScreenshot(window, QStringLiteral("phone-panoramax-capture-%1.png")
+                               .arg(QString::fromLatin1(QTest::currentDataTag())));
+}
+
 void MapViewTest::decodesPanoramaxTiles()
 {
     const QByteArray bytes = sampleTile();
