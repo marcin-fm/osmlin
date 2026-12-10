@@ -399,10 +399,14 @@ void MapViewTest::routesOffline()
     QVERIFY(recalculated.stopIndices.isEmpty());
     QVERIFY(QLineF(recalculated.points.first(), end).length() < 0.001);
     QVERIFY(QLineF(recalculated.points.last(), start).length() < 0.001);
+    const auto normalOnline = RouteProvider::calculate(
+        {fixture}, end, start, QStringLiteral("car"), {middle}, onlineOptions);
+    QVERIFY(!normalOnline.error.isEmpty());
     const auto recalculatedOffline = RouteProvider::followTrack(
         reversedAttached, {fixture}, QStringLiteral("car"), {}, onlineOptions);
     QVERIFY2(recalculatedOffline.error.isEmpty(), qPrintable(recalculatedOffline.error));
     QCOMPARE(recalculatedOffline.points, recalculated.points);
+    QVERIFY(recalculatedOffline.stopIndices.isEmpty());
     const auto missingOffline = RouteProvider::followTrack(
         reversedAttached, {}, QStringLiteral("car"), {}, onlineOptions);
     QVERIFY(!missingOffline.error.isEmpty());
