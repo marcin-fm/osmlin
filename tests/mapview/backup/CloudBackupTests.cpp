@@ -273,7 +273,9 @@ void MapViewTest::reportsCloudAccountServiceErrors()
     QVERIFY(server.listen(QHostAddress::LocalHost));
     server.results = {
         {"400 Bad Request", R"({"error":{"errorCode":4,"message":"No order id"}})"},
-        {"503 Unavailable", R"({"error":{"errorCode":6,"message":"Temporarily unavailable"}})"}
+        {"503 Unavailable", R"({"error":{"errorCode":6,"message":"Temporarily unavailable"}})"},
+        {"400 Bad Request", R"({"error":{"errorCode":999,"message":"Account requires administrator review"}})"},
+        {"400 Bad Request", R"({"error":{"errorCode":999,"message":"<a href='https://example.org'>click</a>"}})"}
     };
     CloudBackup cloud(settings, server.endpoint());
     cloud.begin("test@example.org", true);
@@ -284,7 +286,13 @@ void MapViewTest::reportsCloudAccountServiceErrors()
     QTRY_VERIFY(!cloud.busy());
     QVERIFY(cloud.error().contains("temporarily unavailable"));
     QVERIFY(cloud.state() != CloudBackup::SignedIn);
-    QCOMPARE(server.requests.size(), 2);
+    for (int i = 0; i < 2; ++i) {
+        cloud.begin("test@example.org", true);
+        QTRY_VERIFY(!cloud.busy());
+        QCOMPARE(cloud.error(), QStringLiteral("OsmAnd Cloud did not return the expected response."));
+        QVERIFY(cloud.state() != CloudBackup::SignedIn);
+    }
+    QCOMPARE(server.requests.size(), 4);
 }
 
 void MapViewTest::reportsCloudSubscriptionAccountWithTouch()
