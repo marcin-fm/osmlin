@@ -534,9 +534,55 @@ QQC.Pane {
         height: Math.min(QQC.Overlay.overlay.height - 16, Kirigami.Units.gridUnit * 24)
         title: qsTr("Reorder points")
         modal: true
+        onOpened: {
+            if (panel.editor.selectedIndex < 0)
+                panel.editor.selectedIndex = 0
+            reorderList.positionViewAtIndex(panel.editor.selectedIndex, ListView.Contain)
+            reorderList.forceActiveFocus()
+        }
         onClosed: reorderDrag.reset()
 
+        function movePoint(from, to) {
+            if (!panel.editor.reorderPoint(from, to))
+                return false
+            // The points snapshot was replaced. Keep the moved point visible.
+            reorderList.forceLayout()
+            reorderList.positionViewAtIndex(to, ListView.Contain)
+            return true
+        }
+
         footer: QQC.DialogButtonBox {
+            QQC.Button {
+                id: reorderEarlier
+                objectName: "measurementReorderEarlier"
+                text: qsTr("Move earlier")
+                Accessible.name: text
+                focusPolicy: Qt.StrongFocus
+                enabled: panel.editor.selectedIndex > 0
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
+                onClicked: {
+                    const hadFocus = activeFocus
+                    const from = panel.editor.selectedIndex
+                    if (reorderDialog.movePoint(from, from - 1) && hadFocus && !enabled)
+                        reorderLater.forceActiveFocus()
+                }
+            }
+            QQC.Button {
+                id: reorderLater
+                objectName: "measurementReorderLater"
+                text: qsTr("Move later")
+                Accessible.name: text
+                focusPolicy: Qt.StrongFocus
+                enabled: panel.editor.selectedIndex >= 0
+                         && panel.editor.selectedIndex < panel.editor.points.length - 1
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.ActionRole
+                onClicked: {
+                    const hadFocus = activeFocus
+                    const from = panel.editor.selectedIndex
+                    if (reorderDialog.movePoint(from, from + 1) && hadFocus && !enabled)
+                        reorderEarlier.forceActiveFocus()
+                }
+            }
             QQC.Button {
                 objectName: "measurementCloseReorder"
                 text: qsTr("Close")
@@ -552,20 +598,44 @@ QQC.Pane {
                 anchors.fill: parent
                 clip: true
                 model: panel.editor.points
+                activeFocusOnTab: true
+                keyNavigationEnabled: false
                 onModelChanged: reorderDrag.reset()
                 QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+                function selectPoint(index) {
+                    if (index >= 0 && index < count) {
+                        panel.editor.selectedIndex = index
+                        positionViewAtIndex(index, ListView.Contain)
+                    }
+                }
+
+                Keys.onUpPressed: selectPoint(panel.editor.selectedIndex - 1)
+                Keys.onDownPressed: selectPoint(panel.editor.selectedIndex + 1)
+                Keys.onPressed: function(event) {
+                    if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                        selectPoint(event.key === Qt.Key_Home ? 0 : count - 1)
+                        event.accepted = true
+                    }
+                }
 
                 delegate: QQC.ItemDelegate {
                     required property int index
                     required property point modelData
+                    objectName: "measurementReorderPoint-" + index
                     width: reorderList.width
                     rightPadding: reorderDrag.width
+                    activeFocusOnTab: false
                     highlighted: reorderDrag.dropIndex >= 0
                         ? reorderDrag.dropIndex === index
                         : panel.editor.selectedIndex === index
                     text: qsTr("%1. %2, %3").arg(index + 1)
                         .arg(modelData.y.toFixed(5)).arg(modelData.x.toFixed(5))
-                    onClicked: panel.editor.selectedIndex = index
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: text
+                    Accessible.selected: panel.editor.selectedIndex === index
+                    Accessible.onPressAction: clicked()
+                    onClicked: reorderList.selectPoint(index)
 
                     QQC.Label {
                         anchors.right: parent.right
@@ -574,7 +644,7 @@ QQC.Pane {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         text: "☰"
-                        Accessible.name: qsTr("Drag point %1").arg(index + 1)
+                        Accessible.ignored: true
                     }
                 }
             }
@@ -621,11 +691,7 @@ QQC.Pane {
                     const from = sourceIndex
                     const to = indexAtPointer(mouse.x, mouse.y)
                     reset()
-                    if (from >= 0 && to >= 0 && from !== to && panel.editor.reorderPoint(from, to)) {
-                        // The points snapshot was replaced. Keep the dropped row visible.
-                        reorderList.forceLayout()
-                        reorderList.positionViewAtIndex(to, ListView.Contain)
-                    }
+                    reorderDialog.movePoint(from, to)
                 }
                 onCanceled: reset()
 

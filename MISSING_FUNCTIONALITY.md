@@ -371,7 +371,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Offer before/after routing scopes only when the selected point has a connected leg on that side.
   - [x] Keep Add Before and Add After active for multiple points until the user finishes or dismisses the mode.
   - [x] Reorder measurement points by dragging in the point list, including while scrolling, and preserve segment breaks through undo, redo, and GPX save and reopen.
-  - [ ] Reorder points from within the reorder list without dragging, using keyboard- and screen-reader-accessible move actions.
+  - [x] Reorder points from within the reorder list without dragging, using keyboard- and screen-reader-accessible move actions.
   - [ ] While planning a route, open a map object's context menu and add its exact location as a measurement point.
   - [ ] Complete GPX saving from Plan a route.
     - [x] Save the measurement as a new named GPX without overwriting an existing file.

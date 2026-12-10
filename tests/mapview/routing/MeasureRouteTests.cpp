@@ -1000,6 +1000,56 @@ void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
     auto *list = item("measurementReorderList");
     QVERIFY(list);
     QTRY_VERIFY(list->property("atYBeginning").toBool());
+    QTRY_VERIFY(list->hasActiveFocus());
+    auto *earlier = item("measurementReorderEarlier");
+    auto *later = item("measurementReorderLater");
+    QVERIFY(earlier && later);
+    QVERIFY(!earlier->isEnabled() && later->isEnabled());
+    const auto *earlierAccessible = QAccessible::queryAccessibleInterface(earlier);
+    const auto *laterAccessible = QAccessible::queryAccessibleInterface(later);
+    QVERIFY(earlierAccessible && laterAccessible);
+    QCOMPARE(earlierAccessible->role(), QAccessible::Button);
+    QCOMPARE(laterAccessible->role(), QAccessible::Button);
+    QCOMPARE(earlierAccessible->text(QAccessible::Name), QStringLiteral("Move earlier"));
+    QCOMPARE(laterAccessible->text(QAccessible::Name), QStringLiteral("Move later"));
+
+    QTest::keyClick(window, Qt::Key_End);
+    QTRY_COMPARE(measurement->selectedIndex(), original.size() - 1);
+    QTRY_VERIFY(list->property("atYEnd").toBool());
+    QVERIFY(earlier->isEnabled() && !later->isEnabled());
+    QTest::keyClick(window, Qt::Key_Home);
+    QTRY_COMPARE(measurement->selectedIndex(), 0);
+    QTRY_VERIFY(list->property("atYBeginning").toBool());
+    QTRY_VERIFY(item("measurementReorderPoint-1"));
+    auto *rowAccessible = QAccessible::queryAccessibleInterface(item("measurementReorderPoint-1"));
+    QVERIFY(rowAccessible && rowAccessible->actionInterface());
+    QCOMPARE(rowAccessible->role(), QAccessible::ListItem);
+    QVERIFY(!rowAccessible->state().selected);
+    rowAccessible->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+    QTRY_COMPARE(measurement->selectedIndex(), 1);
+    QTRY_VERIFY(item("measurementReorderPoint-1"));
+    rowAccessible = QAccessible::queryAccessibleInterface(item("measurementReorderPoint-1"));
+    QVERIFY(rowAccessible);
+    QVERIFY(rowAccessible->state().selected);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTRY_COMPARE(measurement->selectedIndex(), 0);
+
+    for (int i = 0; i < 4 && !later->hasActiveFocus(); ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QTRY_VERIFY(later->hasActiveFocus());
+    auto swapped = original;
+    swapped.move(0, 1);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(measurement->points(), swapped);
+    QTRY_COMPARE(measurement->selectedIndex(), 1);
+    for (int i = 0; i < 4 && !earlier->hasActiveFocus(); ++i)
+        QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+    QTRY_VERIFY(earlier->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_COMPARE(measurement->points(), original);
+    QTRY_COMPARE(measurement->selectedIndex(), 0);
+    QTRY_VERIFY(later->hasActiveFocus());
+
     const auto top = drag->mapToScene({drag->width() / 2, 8}).toPoint();
     const auto bottom = drag->mapToScene({drag->width() / 2, drag->height() - 8}).toPoint();
     saveScreenshot(window, QStringLiteral("phone-measurement-drag-top.png"));
@@ -1013,6 +1063,17 @@ void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
     QTRY_VERIFY(!drag->property("pressed").toBool());
     QTRY_COMPARE(drag->property("sourceIndex").toInt(), -1);
     QCOMPARE(measurement->points(), original);
+
+    // Accessible actions remain usable after an outside-list cancellation.
+    list->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(measurement->selectedIndex(), 1);
+    QVERIFY(QMetaObject::invokeMethod(earlier, "click"));
+    auto afterCancel = original;
+    afterCancel.move(1, 0);
+    QTRY_COMPARE(measurement->points(), afterCancel);
+    QVERIFY(QMetaObject::invokeMethod(later, "click"));
+    QTRY_COMPARE(measurement->points(), original);
 
     QTest::touchEvent(window, touch).press(0, top, window);
     QTRY_COMPARE(drag->property("sourceIndex").toInt(), 0);
