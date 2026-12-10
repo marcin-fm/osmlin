@@ -339,6 +339,12 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [x] Reorder measurement points by dragging in the point list, including while scrolling, and preserve segment breaks through undo, redo, and GPX save and reopen.
   - [ ] Reorder points from within the reorder list without dragging, using keyboard- and screen-reader-accessible move actions.
   - [ ] While planning a route, open a map object's context menu and add its exact location as a measurement point.
+  - [ ] Complete GPX saving from Plan a route.
+    - [x] Save the measurement as a new named GPX without overwriting an existing file.
+    - [ ] Save edits back to the source GPX when editing an existing track.
+    - [ ] Add the planned route to a selected GPX without discarding its existing tracks, routes, or waypoints.
+    - [ ] Choose the destination folder and whether to show the newly saved track on the map.
+    - [ ] Save a simplified GPX containing track segments and waypoints without the routing extensions.
 
 ## Favorites, markers, tracks and profiles
 
