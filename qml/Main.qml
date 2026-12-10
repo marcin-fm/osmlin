@@ -840,16 +840,8 @@ Kirigami.ApplicationWindow {
                                                pending.options.color ? { color: pending.options.color } : {}))
                     root.showPassiveNotification(root.favorites.error)
             } else {
-                addFavorite.location = pending.location
-                favoriteName.text = name
-                favoriteGroup.text = pending.options.category ?? ""
-                favoriteDescription.clear()
-                favoriteAddress.clear()
-                favoriteColor.text = pending.options.color ?? ""
-                favoriteIcon.clear()
-                favoriteShape.currentIndex = 0
-                favoriteError.visible = false
-                addFavorite.open()
+                addFavorite.showFor(pending.location, name, pending.options.category ?? "",
+                                    pending.options.color ?? "")
             }
         } else {
             const options = pending.options
@@ -953,16 +945,7 @@ Kirigami.ApplicationWindow {
                     root.showPassiveNotification(root.favorites.error)
                 return
             }
-            addFavorite.location = map.center
-            favoriteName.text = options.name ?? ""
-            favoriteGroup.text = options.category ?? ""
-            favoriteDescription.clear()
-            favoriteAddress.clear()
-            favoriteColor.text = options.color ?? ""
-            favoriteIcon.clear()
-            favoriteShape.currentIndex = 0
-            favoriteError.visible = false
-            addFavorite.open()
+            addFavorite.showFor(map.center, options.name ?? "", options.category ?? "", options.color ?? "")
             return
         }
         if (action === "add.marker") {
@@ -3551,113 +3534,11 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         }
     }
 
-    QQC.Dialog {
+    AddFavoriteDialog {
         id: addFavorite
-        objectName: "addFavoriteDialog"
-        property point location
-
-        anchors.centerIn: parent
-        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2,
-                        Kirigami.Units.gridUnit * 22)
-        modal: true
-        title: qsTr("Add favorite")
-        standardButtons: QQC.Dialog.Cancel
-        onOpened: favoriteName.forceActiveFocus()
-
-        contentItem: QQC.ScrollView {
-          objectName: "addFavoriteScroll"
-          implicitHeight: Math.min(favoriteCreateFields.implicitHeight, (addFavorite.parent?.height ?? 720) * 0.65)
-          clip: true
-          ColumnLayout {
-            id: favoriteCreateFields
-            width: addFavorite.availableWidth
-            QQC.TextField {
-                id: favoriteName
-                objectName: "favoriteName"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Name")
-                Accessible.name: placeholderText
-                onAccepted: saveFavorite.clicked()
-            }
-            QQC.TextField {
-                id: favoriteGroup
-                objectName: "favoriteGroup"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Group (optional)")
-                Accessible.name: placeholderText
-                onAccepted: saveFavorite.clicked()
-            }
-            QQC.TextField {
-                id: favoriteDescription
-                objectName: "favoriteDescription"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Description")
-                Accessible.name: placeholderText
-            }
-            QQC.TextField {
-                id: favoriteAddress
-                objectName: "favoriteAddress"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Address")
-                Accessible.name: placeholderText
-            }
-            QQC.TextField {
-                id: favoriteColor
-                objectName: "favoriteColor"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Color (group default)")
-                Accessible.name: placeholderText
-            }
-            QQC.TextField {
-                id: favoriteIcon
-                objectName: "favoriteIcon"
-                Layout.fillWidth: true
-                placeholderText: qsTr("Icon (group default)")
-                Accessible.name: placeholderText
-            }
-            QQC.ComboBox {
-                id: favoriteShape
-                objectName: "favoriteShape"
-                Layout.fillWidth: true
-                model: [qsTr("Group default"), "circle", "square", "octagon", "comment"]
-                Accessible.name: qsTr("Marker shape")
-                delegate: QQC.ItemDelegate {
-                    required property int index
-                    required property string modelData
-                    objectName: "favoriteCreateShape-" + index
-                    width: favoriteShape.width
-                    text: modelData
-                    highlighted: favoriteShape.highlightedIndex === index
-                }
-            }
-            Kirigami.InlineMessage {
-                id: favoriteError
-                Layout.fillWidth: true
-                type: Kirigami.MessageType.Error
-                text: root.favorites ? root.favorites.error : ""
-            }
-            QQC.Button {
-                id: saveFavorite
-                objectName: "saveFavorite"
-                Layout.alignment: Qt.AlignRight
-                text: qsTr("Save")
-                enabled: favoriteName.text.trim().length > 0
-                onClicked: {
-                    let appearance = {}
-                    if (favoriteColor.text.trim()) appearance.color = favoriteColor.text
-                    if (favoriteIcon.text.trim()) appearance.icon = favoriteIcon.text
-                    if (favoriteShape.currentIndex > 0) appearance.background = favoriteShape.currentText
-                    if (enabled && root.favorites.addFavorite(favoriteName.text, favoriteGroup.text, addFavorite.location,
-                                                              favoriteDescription.text, favoriteAddress.text, appearance)) {
-                        placePanel.saved = true
-                        addFavorite.close()
-                    } else {
-                        favoriteError.visible = true
-                    }
-                }
-            }
-          }
-        }
+        favorites: root.favorites
+        compactLayout: !root.globalDrawer.isMenu
+        onSaved: placePanel.saved = true
     }
 
     FileDialog {
@@ -6395,18 +6276,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 root.pageStack.layers.push(searchPage, { nearbyOrigin: coordinates })
             }
             onCopyRequested: formatted => map.copyCoordinates(location, formatted)
-            onFavoriteRequested: {
-                addFavorite.location = location
-                favoriteName.text = placeName
-                favoriteGroup.clear()
-                favoriteDescription.clear()
-                favoriteAddress.clear()
-                favoriteColor.clear()
-                favoriteIcon.clear()
-                favoriteShape.currentIndex = 0
-                favoriteError.visible = false
-                addFavorite.open()
-            }
+            onFavoriteRequested: addFavorite.showFor(location, placeName, "", "")
             onParkingRequested: parkingDialog.showFor(location, parkedHere)
             onParkingReminderRequested: parkingReminderExport.openForParking()
             onTrackWaypointRequested: waypointDialog.showFor(location, placeName, detail, waypointFile, trackWaypoint)

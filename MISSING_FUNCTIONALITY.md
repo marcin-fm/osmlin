@@ -382,6 +382,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 ## Favorites, markers, tracks and profiles
 
+- [x] Confirm exiting the compact Add Favorite editor with Exit, Save and Cancel; keep the draft open and explain when Save needs a name.
+
 - [x] **Complete linked favorites and markers** — Android [favorites](../OsmAnd/OsmAnd/src/net/osmand/plus/myplaces/favorites/), [map markers](../OsmAnd/OsmAnd/src/net/osmand/plus/mapmarkers/); osmlin [Favorites](src/places/Favorites.cpp), [MapMarkers](src/places/MapMarkers.cpp).
   - [x] Keep linked markers synchronized when favorites or groups are moved, renamed or deleted.
     - [x] Preserve the enabled-group link after a successful rename followed by a failed marker-store write and restart.

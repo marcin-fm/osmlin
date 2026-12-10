@@ -793,6 +793,30 @@ void MapViewTest::addsFavoriteWithTouch()
     auto *field = sceneItem(window->contentItem(), QStringLiteral("favoriteName"));
     QVERIFY(field);
     QTRY_VERIFY(field->hasActiveFocus());
+    auto *exitConfirmation = dialog->findChild<QObject *>(QStringLiteral("favoriteExitConfirmation"));
+    QVERIFY(exitConfirmation);
+    auto *missingName = sceneItem(window->contentItem(), QStringLiteral("favoriteMissingName"));
+    QVERIFY(missingName);
+    QVERIFY(field->setProperty("text", QString()));
+
+    tap(QStringLiteral("backFromFavorite"));
+    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    tap(QStringLiteral("saveFavoriteFromExit"));
+    QTRY_VERIFY(!exitConfirmation->property("visible").toBool());
+    QTRY_VERIFY(missingName->isVisible());
+    QCOMPARE(favorites.rowCount(), 0);
+    QVERIFY(dialog->property("visible").toBool());
+
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    tap(QStringLiteral("discardFavorite"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(favorites.rowCount(), 0);
+
+    tap(QStringLiteral("favoritePlace"));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(field->hasActiveFocus());
+    QVERIFY(!missingName->isVisible());
     QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
     for (const char key : QByteArray("River walk"))
         QTest::keyClick(window, key);
@@ -814,21 +838,39 @@ void MapViewTest::addsFavoriteWithTouch()
     QVERIFY(iconCreate->setProperty("text", QStringLiteral("special_walking")));
     auto *createFlickable = createScroll->property("contentItem").value<QQuickItem *>();
     QVERIFY(createFlickable);
-    QVERIFY(createFlickable->setProperty("contentY", qMax(0.0, createFlickable->property("contentHeight").toDouble()
-                                                                - createFlickable->height())));
+    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveFavorite"));
+    QVERIFY(save);
+    window->setHeight(520);
+    QTRY_VERIFY(createFlickable->property("contentHeight").toDouble() > createFlickable->height());
     waitForLayers(window);
+    const auto fixedSavePosition = sceneCenter(save);
+    QVERIFY(fixedSavePosition.y() > sceneCenter(createFlickable).y());
+    QVERIFY(window->geometry().translated(-window->position()).contains(fixedSavePosition));
+    QVERIFY(createFlickable->setProperty("contentY", createFlickable->property("contentHeight").toDouble()
+                                                    - createFlickable->height()));
+    waitForLayers(window);
+    QCOMPARE(sceneCenter(save), fixedSavePosition);
     tap(QStringLiteral("favoriteShape"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("favoriteCreateShape-2")));
     waitForLayers(window);
     tap(QStringLiteral("favoriteCreateShape-2"));
     QTRY_COMPARE(shapeCreate->property("currentIndex").toInt(), 2);
-    auto *save = sceneItem(window->contentItem(), QStringLiteral("saveFavorite"));
-    QVERIFY(save);
-    tap(QStringLiteral("saveFavorite"));
+    tap(QStringLiteral("cancelFavorite"));
+    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-favorite-exit-confirmation.png"));
+    tap(QStringLiteral("keepEditingFavorite"));
+    QTRY_VERIFY(!exitConfirmation->property("visible").toBool());
+    QVERIFY(dialog->property("visible").toBool());
+    QCOMPARE(field->property("text").toString(), QStringLiteral("River walk"));
+    QCOMPARE(favorites.rowCount(), 0);
+    tap(QStringLiteral("cancelFavorite"));
+    QTRY_VERIFY(exitConfirmation->property("opened").toBool());
+    tap(QStringLiteral("saveFavoriteFromExit"));
     QTRY_COMPARE(favorites.rowCount(), 1);
     QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("address")).toString(), QStringLiteral("River Road"));
     QCOMPARE(favorites.favoriteDetails(0).value(QStringLiteral("background")).toString(), QStringLiteral("square"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    window->setHeight(720);
 
     auto *action = window->findChild<QObject *>(QStringLiteral("favoritesAction"));
     QVERIFY(action);
