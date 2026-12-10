@@ -37,6 +37,24 @@ QQC.Dialog {
                                                             || language.id.includes(query))
     }
 
+    readonly property bool darkSurface: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+    readonly property color uncheckedOutline: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                                                       Kirigami.Theme.textColor.b, 0.65)
+
+    component LanguageOption: QQC.CheckBox {
+        id: option
+        Rectangle {
+            parent: option.indicator
+            anchors.fill: parent
+            radius: 4
+            color: "transparent"
+            border.width: 1
+            border.color: dialog.uncheckedOutline
+            visible: option.enabled && !option.checked && dialog.darkSurface
+            Accessible.ignored: true
+        }
+    }
+
     contentItem: ColumnLayout {
         QQC.TextField {
             id: search
@@ -71,10 +89,8 @@ QQC.Dialog {
                             radius: width / 2
                             color: "transparent"
                             border.width: 1
-                            border.color: Qt.rgba(dialog.Kirigami.Theme.textColor.r, dialog.Kirigami.Theme.textColor.g,
-                                                  dialog.Kirigami.Theme.textColor.b, 0.65)
-                            visible: languageChoice.enabled && !languageChoice.checked
-                                     && dialog.Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                            border.color: dialog.uncheckedOutline
+                            visible: languageChoice.enabled && !languageChoice.checked && dialog.darkSurface
                             Accessible.ignored: true
                         }
                         onClicked: {
@@ -87,7 +103,7 @@ QQC.Dialog {
             }
         }
 
-        QQC.CheckBox {
+        LanguageOption {
             id: transliterate
             Layout.fillWidth: true
             objectName: "transliterateMapLanguage"
@@ -102,7 +118,7 @@ QQC.Dialog {
             }
         }
 
-        QQC.CheckBox {
+        LanguageOption {
             Layout.fillWidth: true
             objectName: "showLocalMapLanguage"
             visible: dialog.pendingLanguage !== ""
