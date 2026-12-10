@@ -336,7 +336,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Reopen recently read articles in their last-used languages.
     - [ ] Clear article history from travel-guide options without removing saved articles.
 - [ ] **Extend route measurement** — Android [measurement tool](../OsmAnd/OsmAnd/src/net/osmand/plus/measurementtool/); osmlin [MeasureRoute](src/routing/MeasureRoute.cpp).
-  - [ ] Port remaining Android GPX approximation and snap-to-road controls.
+  - [x] Port GPX approximation and snap-to-road controls for route measurement.
     - [x] Allow progress and cancellation without damaging the original track.
     - [x] Preserve control points and route information when saving the result.
     - [x] Cancel and retry routing without changing the measurement's control points.
