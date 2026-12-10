@@ -2152,6 +2152,16 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     QTRY_VERIFY(item("coordinateFormatsAction"));
     waitForLayers(window);
+    QCOMPARE(item("coordinateFormatsAction")->property("text").toString(),
+             profiles.coordinateFormatTitle(profiles.coordinateFormatIds().first()));
+    profiles.setAvailable(QStringLiteral("car"), true);
+    profiles.setActive(QStringLiteral("car"));
+    profiles.setCoordinateFormatIds({QStringLiteral("builtin:dms"), QStringLiteral("builtin:ddd")});
+    QTRY_COMPARE(item("coordinateFormatsAction")->property("text").toString(),
+                 profiles.coordinateFormatTitle(QStringLiteral("builtin:dms")));
+    profiles.setActive(QStringLiteral("default"));
+    QTRY_COMPARE(item("coordinateFormatsAction")->property("text").toString(),
+                 profiles.coordinateFormatTitle(CoordinateFormats::defaults().first()));
     tap("coordinateFormatsAction");
     QTRY_VERIFY(item("coordinateFormatsPage") && item("coordinateFormatsPage")->isVisible());
     waitForLayers(window);
@@ -2174,6 +2184,8 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QTRY_COMPARE(profiles.coordinateFormatIds().last(), QStringLiteral("builtin:utm"));
     QCOMPARE(profiles.coordinateFormatIds().first(), QStringLiteral("builtin:dms"));
     waitForLayers(window);
+    QTRY_COMPARE(item("coordinateFormatsAction")->property("text").toString(),
+                 profiles.coordinateFormatTitle(QStringLiteral("builtin:dms")));
     tap("coordinateFormatsAction");
     QTRY_VERIFY(item("coordinateFormatsPage") && item("coordinateFormatsPage")->isVisible());
     waitForLayers(window);
@@ -2189,6 +2201,8 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QTRY_VERIFY(!item("coordinateFormatsPage") || !item("coordinateFormatsPage")->isVisible());
     QCOMPARE(profiles.coordinateFormatIds().first(), QStringLiteral("builtin:dms"));
     waitForLayers(window);
+    QTRY_COMPARE(item("coordinateFormatsAction")->property("text").toString(),
+                 profiles.coordinateFormatTitle(QStringLiteral("builtin:dms")));
     QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
     waitForLayers(window);
     const QPointF location(7.43863, 46.95108);

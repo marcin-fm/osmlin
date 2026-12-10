@@ -737,7 +737,8 @@ Kirigami.ScrollablePage {
         QQC.Button {
             objectName: "coordinateFormatsAction"
             Kirigami.FormData.label: qsTr("Coordinates:")
-            text: qsTr("Coordinate formats")
+            text: page.profiles.coordinateFormatTitle(page.profiles.coordinateFormatIds[0])
+            Accessible.name: qsTr("%1: %2").arg(qsTr("Coordinate formats")).arg(text)
             onClicked: page.coordinateFormatsRequested()
         }
         QQC.Button {
