@@ -331,8 +331,8 @@ public:
     Q_INVOKABLE void toggleQuickActionAutoZoom();
     Q_INVOKABLE void addStop(const QPointF &point);
     // Positions: 0 = first intermediate, 1 = last intermediate, 2 = new destination.
-    Q_INVOKABLE bool insertStop(const QPointF &point, int position);
-    Q_INVOKABLE bool replaceDraftEndpoint(const QPointF &point, bool start);
+    Q_INVOKABLE bool insertStop(const QPointF &point, int position, const QString &name = {});
+    Q_INVOKABLE bool replaceDraftEndpoint(const QPointF &point, bool start, const QString &name = {});
     Q_INVOKABLE void moveStop(int from, int to);
     Q_INVOKABLE void beginStopEdit();
     Q_INVOKABLE void cancelStopEdit();
@@ -464,11 +464,13 @@ private:
     QPointF m_end;
     QList<QPointF> m_stops;
     QList<QPointF> m_draftStops;
+    QList<QPair<QPointF, QString>> m_draftStopNames;
     QList<QPointF> m_stopEditOriginal;
     QPointF m_stopEditStart;
     QPointF m_stopEditEnd;
     std::optional<QPointF> m_draftStart;
     QPointF m_draftEnd;
+    QString m_draftEndName;
     QString m_stopEditProfile;
     bool m_stopEditDestinationSet = false;
     bool m_stopEditHasStart = false;

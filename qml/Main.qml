@@ -5008,9 +5008,10 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             historyMapCenter: map.center
             historyLocation: map.location
             onCloseRequested: root.pageStack.layers.pop()
-            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical) => {
-                const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1)
-                    : map.routePlanner.replaceDraftEndpoint(location, stopSearch.selectingStart)
+            onPlaceChosen: (location, title, detail, wikipedia, osmPoi, historical, address, favorite, historyPoi, coordinateResult) => {
+                const name = coordinateResult ? "" : title
+                const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1, name)
+                    : map.routePlanner.replaceDraftEndpoint(location, stopSearch.selectingStart, name)
                 if (accepted) {
                     if (!historical)
                         root.searchHistory?.record(title, detail, location)

@@ -6,6 +6,7 @@
 #include "settings/ApplicationProfiles.h"
 #include "desktop/GeoLink.h"
 #include "routing/RouteProvider.h"
+#include "search/SearchHistory.h"
 
 #include <QDir>
 #include <QFile>
@@ -720,15 +721,17 @@ void MapViewTest::sortsRouteStopsByDistance()
     draft.setProfile(RouteProvider::aircraftProfile);
     QVERIFY(draft.beginThrough({start, early, late, destination}));
     QTRY_COMPARE(draft.state(), RoutePlanner::Ready);
+    QSignalSpy selectedTargets(&draft, &RoutePlanner::navigationTargetSelected);
     const auto originalRoute = draft.points();
     draft.beginStopEdit();
-    QVERIFY(draft.insertStop(last, 1));
+    QVERIFY(draft.insertStop(last, 1, QStringLiteral("Discarded stop")));
     draft.moveStop(2, 0);
     draft.removeStop(1);
     QCOMPARE(draft.draftStops(), (QList<QPointF>{last, late}));
     QCOMPARE(draft.stops(), (QList<QPointF>{early, late}));
     QCOMPARE(draft.points(), originalRoute);
     draft.cancelStopEdit();
+    QVERIFY(selectedTargets.isEmpty());
     QCOMPARE(draft.stops(), (QList<QPointF>{early, late}));
     QCOMPARE(draft.points(), originalRoute);
 
@@ -739,6 +742,9 @@ void MapViewTest::sortsRouteStopsByDistance()
     QVERIFY(draft.insertStop(final, 2));
     QCOMPARE(draft.points(), originalRoute);
     QVERIFY(draft.applyStopEdit());
+    QCOMPARE(selectedTargets.size(), 2);
+    QCOMPARE(selectedTargets.at(0), (QList<QVariant>{final, QString{}}));
+    QCOMPARE(selectedTargets.at(1), (QList<QVariant>{last, QString{}}));
     QCOMPARE(draft.stops(), (QList<QPointF>{last, late, destination}));
     QTRY_COMPARE(draft.state(), RoutePlanner::Ready);
     QCOMPARE(draft.points().first(), start);
@@ -779,8 +785,12 @@ void MapViewTest::sortsRouteStopsByDistance()
 
 void MapViewTest::replacesRouteEndpointsWithTouch()
 {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("search-history.json")));
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
@@ -795,13 +805,20 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     const QList<QPointF> intermediateStops{{24.16, 56.92}, {24.17, 56.92}};
     QVERIFY(planner->beginThrough({oldStart, intermediateStops.first(), intermediateStops.last(), oldDestination}));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    QSignalSpy selectedTargets(planner, &RoutePlanner::navigationTargetSelected);
     const auto originalRoute = planner->points();
 
     auto *touch = QTest::createTouchDevice();
     const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
-    const auto tap = [window, touch, &item](const QString &name) {
+    const auto tap = [window, touch, &item](const QString &name, const QString &within = {}) {
+        const auto find = [&] {
+            if (within.isEmpty())
+                return item(name);
+            auto *page = item(within);
+            return page ? sceneItem(page, name) : nullptr;
+        };
         QQuickItem *button = nullptr;
-        QTRY_VERIFY((button = item(name)) && button->isVisible());
+        QTRY_VERIFY2((button = find()) && button->isVisible(), qPrintable(name));
         QVERIFY(!window->grabWindow().isNull());
         const auto point = sceneCenter(button);
         QTest::touchEvent(window, touch).press(0, point, window);
@@ -842,17 +859,36 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     waitForLayers(window);
     chooseEndpoint(QStringLiteral("replaceRouteStart"), QStringLiteral("56.91,24.14"));
     chooseEndpoint(QStringLiteral("replaceRouteDestination"), QStringLiteral("56.94,24.19"));
+    const QPointF namedStop(24.175, 56.925);
+    QVERIFY(history.record(QStringLiteral("Riverside stop"), {}, namedStop));
+    tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage"));
+    QTRY_VERIFY(item(QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    map->search()->setQuery(QString());
+    QTRY_VERIFY(item(QStringLiteral("searchHistoryTab")) && item(QStringLiteral("searchHistoryTab"))->isVisible());
+    tap(QStringLiteral("searchHistoryTab"));
+    QTRY_VERIFY(item(QStringLiteral("searchHistoryEntry"))
+        && item(QStringLiteral("searchHistoryEntry"))->property("text").toString() == QStringLiteral("Riverside stop"));
+    tap(QStringLiteral("searchHistoryEntry"));
+    QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    auto expectedStops = intermediateStops;
+    expectedStops.append(namedStop);
     QCOMPARE(planner->draftStart(), QGeoCoordinate(56.91, 24.14));
     QCOMPARE(planner->draftDestination(), QGeoCoordinate(56.94, 24.19));
-    QCOMPARE(planner->draftStops(), intermediateStops);
+    QCOMPARE(planner->draftStops(), expectedStops);
     QCOMPARE(planner->points(), originalRoute);
+    QVERIFY(selectedTargets.isEmpty());
     saveScreenshot(window, QStringLiteral("phone-route-endpoint-draft.png"));
     tap(QStringLiteral("applyRouteStops"));
     QTRY_VERIFY(!item(QStringLiteral("routeStopsPage")));
     QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
     QCOMPARE(planner->points().first(), QPointF(24.14, 56.91));
     QCOMPARE(planner->points().last(), QPointF(24.19, 56.94));
-    QCOMPARE(planner->stops(), intermediateStops);
+    QCOMPARE(planner->stops(), expectedStops);
+    QCOMPARE(selectedTargets.size(), 2);
+    QCOMPARE(selectedTargets.at(0), (QList<QVariant>{QPointF(24.19, 56.94), QString{}}));
+    QCOMPARE(selectedTargets.at(1), (QList<QVariant>{namedStop, QStringLiteral("Riverside stop")}));
 }
 
 void MapViewTest::plansRouteWithTouch()

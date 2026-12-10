@@ -182,7 +182,8 @@ signals:
     void collectionChanged();
 
 private:
-    enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion };
+    enum Role { Title = Qt::UserRole + 1, Detail, Location, CanEnterAddress, FavoriteGroupResult, CategorySuggestion,
+                CoordinateResult };
 
     void setFilterError(const QString &error);
     void resetSearchRadius();

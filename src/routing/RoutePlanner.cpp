@@ -3750,7 +3750,7 @@ void RoutePlanner::addStop(const QPointF &point)
     insertStop(point, 1);
 }
 
-bool RoutePlanner::insertStop(const QPointF &point, int position)
+bool RoutePlanner::insertStop(const QPointF &point, int position, const QString &name)
 {
     auto &stops = m_editingStops ? m_draftStops : m_stops;
     auto &end = m_editingStops ? m_draftEnd : m_end;
@@ -3767,14 +3767,21 @@ bool RoutePlanner::insertStop(const QPointF &point, int position)
     else if (position == 1)
         stops.append(point);
     else {
+        if (m_editingStops) {
+            if (!m_draftEndName.isEmpty() && !stops.contains(end))
+                m_draftStopNames.append({end, m_draftEndName});
+            m_draftEndName = name;
+        }
         stops.append(end);
         end = point;
     }
     if (m_editingStops) {
+        if (position != 2 && !name.isEmpty())
+            m_draftStopNames.append({point, name});
         emit draftStopsChanged();
         return true;
     }
-    emit navigationTargetSelected(point);
+    emit navigationTargetSelected(point, name);
     emit stopsChanged();
     emit nextTargetChanged();
     calculate();
@@ -3804,6 +3811,8 @@ void RoutePlanner::cancelStopEdit()
     m_editingStops = false;
     m_draftStart.reset();
     m_draftStops.clear();
+    m_draftStopNames.clear();
+    m_draftEndName.clear();
     m_stopEditOriginal.clear();
     emit draftStopsChanged();
     emit draftEndpointsChanged();
@@ -3821,22 +3830,25 @@ bool RoutePlanner::applyStopEdit()
     const bool startChanged = m_draftStart && (!m_stopEditHasStart || *m_draftStart != m_start);
     const bool endChanged = m_end != m_draftEnd;
     const bool changed = stopsDiffer || startChanged || endChanged;
+    QList<QPair<QPointF, QString>> selectedTargets;
     if (changed) {
-        QList<QPointF> addedTargets;
         if (endChanged)
-            addedTargets.append(m_draftEnd);
+            selectedTargets.append({m_draftEnd, m_draftEndName});
         for (const auto &stop : std::as_const(m_draftStops)) {
-            if (!m_stops.contains(stop) && stop != m_end)
-                addedTargets.append(stop);
+            if (m_stops.contains(stop) || stop == m_end)
+                continue;
+            const auto named = std::find_if(m_draftStopNames.cbegin(), m_draftStopNames.cend(),
+                [&stop](const auto &entry) { return entry.first == stop; });
+            selectedTargets.append({stop, named == m_draftStopNames.cend() ? QString{} : named->second});
         }
         m_stops = m_draftStops;
         m_end = m_draftEnd;
         if (startChanged)
             m_start = *m_draftStart;
-        for (const auto &target : std::as_const(addedTargets))
-            emit navigationTargetSelected(target);
     }
     cancelStopEdit();
+    for (const auto &[point, name] : std::as_const(selectedTargets))
+        emit navigationTargetSelected(point, name);
     if (changed) {
         if (stopsDiffer)
             emit stopsChanged();
@@ -3848,15 +3860,17 @@ bool RoutePlanner::applyStopEdit()
     return true;
 }
 
-bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start)
+bool RoutePlanner::replaceDraftEndpoint(const QPointF &point, bool start, const QString &name)
 {
     if (!m_editingStops || !m_stopEditDestinationSet || m_guiding || m_guidancePaused
         || followingTrack() || publicTransport() || !QGeoCoordinate(point.y(), point.x()).isValid())
         return false;
     if (start)
         m_draftStart = point;
-    else
+    else {
         m_draftEnd = point;
+        m_draftEndName = name;
+    }
     emit draftEndpointsChanged();
     return true;
 }
@@ -4020,8 +4034,10 @@ void RoutePlanner::removeStop(int index)
     auto &stops = m_editingStops ? m_draftStops : m_stops;
     if (m_guiding || m_guidancePaused || index < 0 || index >= stops.size())
         return;
-    stops.removeAt(index);
+    const auto removed = stops.takeAt(index);
     if (m_editingStops) {
+        if (!stops.contains(removed))
+            m_draftStopNames.removeIf([&removed](const auto &entry) { return entry.first == removed; });
         emit draftStopsChanged();
         return;
     }

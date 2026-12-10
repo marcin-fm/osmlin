@@ -1266,6 +1266,7 @@ QVariant MapSearch::data(const QModelIndex &index, int role) const
     case CanEnterAddress: return !result.addressSources.isEmpty();
     case FavoriteGroupResult: return result.favoriteGroup.has_value();
     case CategorySuggestion: return !result.categorySuggestion.isEmpty();
+    case CoordinateResult: return result.source == Result::Source::Coordinate;
     default: return {};
     }
 }
@@ -1274,7 +1275,7 @@ QHash<int, QByteArray> MapSearch::roleNames() const
 {
     return {{Title, "placeTitle"}, {Detail, "placeDetail"}, {Location, "placeLocation"},
             {CanEnterAddress, "canEnterAddress"}, {FavoriteGroupResult, "favoriteGroupResult"},
-            {CategorySuggestion, "categorySuggestion"}};
+            {CategorySuggestion, "categorySuggestion"}, {CoordinateResult, "coordinateResult"}};
 }
 
 QString MapSearch::query() const
