@@ -11,9 +11,15 @@ QQC.Pane {
     objectName: "routePanel"
 
     required property RoutePlanner planner
+    property bool compactLayout: false
     property bool simulating: false
     property var widgets: []
     required property MapLocation location
+    readonly property bool planningFooter: compactLayout && planner.hasDestination
+        && !planner.resumePending && !planner.arrivalPending && !planner.guiding && !planner.guidancePaused
+    readonly property color planningAccent: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+        ? "#ffae25" : "#915000"
+    readonly property bool routeOptionsAvailable: planner.usesOfflineRouter || planner.publicTransport
     signal directionsRequested
     signal stopsRequested
     signal optionsRequested
@@ -143,9 +149,8 @@ QQC.Pane {
             Item { Layout.fillWidth: true }
 
             QQC.ToolButton {
-                objectName: "routeOptions"
-                visible: !panel.planner.guiding
-                         && (panel.planner.usesOfflineRouter || panel.planner.profile === "public_transport")
+                objectName: panel.planningFooter ? "" : "routeOptions"
+                visible: !panel.planningFooter && !panel.planner.guiding && panel.routeOptionsAvailable
                 icon.name: "configure"
                 text: qsTr("Route options")
                 display: QQC.AbstractButton.IconOnly
@@ -168,7 +173,8 @@ QQC.Pane {
                 onClicked: panel.planner.reverse()
             }
             QQC.ToolButton {
-                objectName: "clearRoute"
+                objectName: panel.planningFooter ? "" : "clearRoute"
+                visible: !panel.planningFooter
                 Accessible.name: qsTr("Clear route")
                 text: qsTr("Clear")
                 onClicked: panel.planner.clear()
@@ -528,8 +534,8 @@ QQC.Pane {
                 onClicked: panel.showTransitRequested()
             }
             QQC.Button {
-                objectName: "startGuidance"
-                visible: !panel.planner.publicTransport && panel.location !== null
+                objectName: panel.planningFooter ? "" : "startGuidance"
+                visible: !panel.planningFooter && !panel.planner.publicTransport && panel.location !== null
                     && panel.planner.state === RoutePlanner.Ready
                 text: panel.simulating ? qsTr("Stop simulation")
                     : panel.planner.guiding ? qsTr("Stop navigation")
@@ -540,6 +546,92 @@ QQC.Pane {
                 text: qsTr("Stop navigation")
                 visible: panel.planner.guidancePaused
                 onClicked: panel.planner.clear()
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            visible: panel.planningFooter
+            color: Qt.alpha(Kirigami.Theme.textColor, 0.16)
+        }
+
+        RowLayout {
+            visible: panel.planningFooter && (!panel.planner.publicTransport || panel.routeOptionsAvailable)
+            Layout.fillWidth: true
+
+            QQC.ToolButton {
+                objectName: "routePlanningVoice"
+                visible: !panel.planner.publicTransport
+                icon.name: panel.planner.voiceMuted ? "audio-volume-muted" : "audio-volume-high"
+                text: panel.planner.voiceMuted ? qsTr("Off") : qsTr("On")
+                Accessible.name: panel.planner.voiceMuted ? qsTr("Unmute voice guidance") : qsTr("Mute voice guidance")
+                Layout.minimumHeight: 44
+                onClicked: panel.planner.voiceMuted = !panel.planner.voiceMuted
+            }
+            Item { Layout.fillWidth: true }
+            QQC.ToolButton {
+                objectName: panel.planningFooter ? "routeOptions" : ""
+                visible: panel.routeOptionsAvailable
+                icon.name: "configure"
+                text: qsTr("Settings")
+                Layout.minimumHeight: 44
+                onClicked: panel.optionsRequested()
+            }
+        }
+
+        RowLayout {
+            visible: panel.planningFooter
+            Layout.fillWidth: true
+            Layout.leftMargin: -panel.leftPadding
+            Layout.rightMargin: -panel.rightPadding
+            Layout.bottomMargin: -panel.bottomPadding
+            spacing: 0
+
+            QQC.Button {
+                id: cancelButton
+                objectName: panel.planningFooter ? "clearRoute" : ""
+                text: qsTr("Cancel")
+                Accessible.name: qsTr("Clear route")
+                flat: true
+                Layout.fillWidth: true
+                Layout.preferredWidth: 0
+                Layout.minimumHeight: 48
+                onClicked: panel.planner.clear()
+
+                contentItem: QQC.Label {
+                    text: cancelButton.text
+                    font: cancelButton.font
+                    color: panel.planningAccent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            QQC.Button {
+                id: startButton
+                objectName: panel.planningFooter ? "startGuidance" : ""
+                visible: !panel.planner.publicTransport
+                enabled: panel.location !== null && panel.planner.state === RoutePlanner.Ready
+                text: qsTr("Start")
+                Accessible.name: qsTr("Start navigation")
+                Layout.fillWidth: true
+                Layout.preferredWidth: 0
+                Layout.minimumHeight: 48
+                onClicked: panel.planner.startGuidance()
+
+                background: Rectangle {
+                    color: !startButton.enabled ? Qt.alpha(panel.planningAccent, 0.22)
+                         : startButton.down ? Qt.darker("#a65b00", 1.2) : "#a65b00"
+                    border.width: startButton.visualFocus ? 2 : 0
+                    border.color: "white"
+                }
+                contentItem: QQC.Label {
+                    text: startButton.text
+                    font: startButton.font
+                    color: startButton.enabled ? "white" : Kirigami.Theme.disabledTextColor
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
         }
     }

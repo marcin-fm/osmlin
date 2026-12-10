@@ -6259,11 +6259,12 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
         RoutePanel {
             id: routePanel
+            compactLayout: page.compactMapChrome
             widgets: root.profiles?.widgets ?? []
 
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)
+            width: compactLayout ? parent.width : Math.min(parent.width, Kirigami.Units.gridUnit * 26)
             planner: map.routePlanner
             location: root.location
             simulating: map.simulateNavigation && map.routePlanner.guiding

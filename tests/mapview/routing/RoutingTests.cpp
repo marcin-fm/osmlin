@@ -1253,6 +1253,8 @@ void MapViewTest::plansRouteWithTouch()
     QCOMPARE(voice->property("text").toString(), QStringLiteral("Unmute"));
     tap(sceneCenter(voice));
     QTRY_VERIFY(!planner->voiceMuted());
+    guidance = sceneItem(window->contentItem(), QStringLiteral("startGuidance"));
+    QVERIFY(guidance && guidance->isVisible());
     tap(sceneCenter(guidance));
     QTRY_VERIFY(!planner->guiding());
     QTRY_VERIFY(!streetName->isVisible());
