@@ -533,7 +533,13 @@ auto *map = window->findChild<MapView *>();
     tap(item("mapQuickActionChoose-nautical"));
     QTRY_VERIFY(!chooser->property("visible").toBool());
 
+    // The chosen value can outlive the menu snapshot when a plugin is disabled.
     QVERIFY(plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), false));
+    QVERIFY(map->setMapAppearance(QStringLiteral("topo"), map->mapMagnifier(), map->mapTextScale()));
+    QVERIFY(QMetaObject::invokeMethod(window, "runQuickAction",
+        Q_ARG(QVariant, QStringLiteral("mapstyle.change")), Q_ARG(QVariant, false),
+        Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QStringLiteral("nautical"))));
+    QCOMPARE(map->mapStyle(), QStringLiteral("topo"));
     profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
     runStyleAction();
     QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));

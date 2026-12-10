@@ -627,9 +627,10 @@ Kirigami.ApplicationWindow {
         }
         case "mapstyle.change": {
             const next = chosenOption ?? root.nextMapActionOption(id, map.mapStyle)
-            if (next !== "" && !map.setMapAppearance(next, map.mapMagnifier, map.mapTextScale))
+            if (!root.mapActionOptions(id).some(option => option.id === next && option.available))
+                root.showPassiveNotification(qsTr("Add an available map style to this action."))
+            else if (!map.setMapAppearance(next, map.mapMagnifier, map.mapTextScale))
                 root.showPassiveNotification(map.mapStyleError)
-            else if (next === "") root.showPassiveNotification(qsTr("Add an available map style to this action."))
             break
         }
         case "mapsource.change": {
