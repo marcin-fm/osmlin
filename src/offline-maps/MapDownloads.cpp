@@ -18,6 +18,7 @@
 #include <QSet>
 #include <QSettings>
 #include <QStorageInfo>
+#include <QTextDocument>
 #include <QTimeZone>
 #include <QtConcurrentRun>
 
@@ -34,6 +35,20 @@ const auto mapFilter = QStringList{QStringLiteral("*.obf")};
 const auto backupFolder = QStringLiteral("backup");
 const auto liveFolder = QStringLiteral("live");
 const auto monthlySuffix = QStringLiteral("_00.live.obf");
+
+QString displayDescription(const QString &regionId, const QString &description)
+{
+    if (description.isEmpty() || !regionId.startsWith(QLatin1String("plugin:")))
+        return description;
+
+    // Android plugin descriptions contain HTML. The Linux labels show plain
+    // text, and reading a description must not load its embedded resources.
+    class DescriptionDocument final : public QTextDocument {
+        QVariant loadResource(int, const QUrl &) override { return {}; }
+    } document;
+    document.setHtml(description);
+    return document.toPlainText().remove(QChar::ObjectReplacementCharacter).trimmed();
+}
 
 QString existingStoragePath(const QString &path)
 {
@@ -361,7 +376,7 @@ QString MapDownloads::regionDescription() const
         return {};
     for (const auto &region : m_regions)
         if (region.id == m_regionPath.constLast())
-            return region.description;
+            return displayDescription(region.id, region.description);
     return {};
 }
 bool MapDownloads::canGoBack() const { return m_catalogType != MapCatalog::Type::StarMap && m_catalogType != MapCatalog::Type::Font && m_catalogType != MapCatalog::Type::Gpx && !m_regionPath.isEmpty(); }
@@ -593,7 +608,7 @@ QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
             {QStringLiteral("archiveName"), item->catalogId()},
             {QStringLiteral("fileName"), item->fileName},
             {QStringLiteral("type"), MapCatalog::typeLabel(item->type)},
-            {QStringLiteral("description"), item->description},
+            {QStringLiteral("description"), displayDescription(item->regionId, item->description)},
             {QStringLiteral("downloadActionLabel"), item->downloadActionLabel},
             {QStringLiteral("sourceName"), item->sourceName},
             {QStringLiteral("deprecated"), item->deprecated},

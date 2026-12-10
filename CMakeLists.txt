@@ -661,7 +661,7 @@ if(BUILD_TESTING)
     add_dependencies(osmlin-download-test osmlin-proj-data)
     target_include_directories(osmlin-download-test PRIVATE src tests)
     target_link_libraries(osmlin-download-test PRIVATE
-        Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Sql LibArchive::LibArchive OsmAndCore_shared
+        Qt6::Gui Qt6::Qml Qt6::Test Qt6::Concurrent Qt6::Network Qt6::Sql LibArchive::LibArchive OsmAndCore_shared
     )
     add_test(NAME map-downloads COMMAND osmlin-download-test)
     add_executable(osmlin-recorded-voice-test tests/routing/RecordedVoiceTest.cpp
