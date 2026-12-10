@@ -646,6 +646,27 @@ void MapViewTest::recoversInterruptedBackupResources()
     QVERIFY(backup.error().contains("recovery"));
 }
 
+void MapViewTest::rejectsCollidingCloudFavoriteNames()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup backup(favorites, tracks);
+    QVERIFY(favorites.add("A", "Trips/North", {24.11, 56.94}));
+    QVERIFY(favorites.add("B", "Trips_%_North", {24.12, 56.95}));
+    QVERIFY(favorites.add("C", "Unrelated", {24.13, 56.96}));
+    QVERIFY(backup.prepareCloudItem("FAVOURITES", "Trips/North").data.isEmpty());
+    QVERIFY(backup.error().contains("same cloud filename"));
+    QVERIFY(backup.prepareCloudItem("FAVOURITES", "Trips_%_North").data.isEmpty());
+    QVERIFY(backup.error().contains("same cloud filename"));
+    QVERIFY(!backup.prepareCloudItem("FAVOURITES", "Unrelated").data.isEmpty());
+    QVERIFY(favorites.removeGroup("Trips_%_North"));
+    const auto recovered = backup.prepareCloudItem("FAVOURITES", "Trips/North");
+    QCOMPARE(recovered.name, QStringLiteral("favorites-Trips_%_North.gpx"));
+    QVERIFY(!recovered.data.isEmpty());
+}
+
 void MapViewTest::rejectsMixedRoadsAndHistoryRestore()
 {
     using namespace MapDownloadFixtures;

@@ -362,6 +362,13 @@ PlaceBackup::CloudItem PlaceBackup::prepareCloudItem(const QString &type, const 
     QString exportError;
     if (type == favoritesType) {
         item.name = favoriteGroupFilename(key);
+        for (const auto &other : m_favorites.groups()) {
+            if (other != key && favoriteGroupFilename(other) == item.name) {
+                finish(tr("Favorites groups %1 and %2 map to the same cloud filename. Rename one group before backing up.")
+                           .arg(key, other));
+                return {};
+            }
+        }
         item.modified = m_favorites.modifiedTime();
         if (CloudGpx::validPath(item.name) && !m_favorites.exportGroupGpx(key, path))
             exportError = m_favorites.error();
