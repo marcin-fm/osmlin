@@ -178,6 +178,11 @@ void MapViewTest::routesOffline()
         roadSelection, {fixture}, QStringLiteral("car"), explicitApproach, {}, end, {});
     QVERIFY2(roadDefault.error.isEmpty(), qPrintable(roadDefault.error));
     QVERIFY(roadDefault.stopIndices.isEmpty());
+    const auto routedStop = RouteProvider::followTrackWithTargets(
+        roadSelection, {fixture}, QStringLiteral("car"), explicitApproach, {}, end, {middle});
+    QVERIFY2(routedStop.error.isEmpty(), qPrintable(routedStop.error));
+    QCOMPARE(routedStop.stopIndices.size(), 1);
+    QVERIFY(QLineF(routedStop.points.at(routedStop.stopIndices.first()), middle).length() < 0.001);
 
     const auto defaultEnd = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), explicitApproach, {}, end, {});
