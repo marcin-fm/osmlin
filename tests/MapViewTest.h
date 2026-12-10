@@ -79,6 +79,7 @@ private slots:
     void searchesOfflineMapsOnPhone();
     void searchesNearbyPlaceWithTouch();
     void searchesPlusCodeLocalitiesInObf();
+    void discardsSearchResultsFromReplacedCollection();
     void searchesNamedPointsOfInterest();
     void showsPoiNamesWithTouch();
     void opensCoordinateResultWithTouch();

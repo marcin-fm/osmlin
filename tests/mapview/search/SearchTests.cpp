@@ -328,6 +328,39 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     waitForLayers(window);
 }
 
+void MapViewTest::discardsSearchResultsFromReplacedCollection()
+{
+    MapSearch search;
+    search.setQuery(QStringLiteral("unmatched collection fixture"));
+    bool publishedStaleResult = false;
+    const auto staleTitle = QStringLiteral("Stale worker result");
+    const int titleRole = search.roleNames().key("placeTitle");
+    connect(&search, &QAbstractItemModel::modelReset, &search, [&] {
+        for (int row = 0; row < search.rowCount(); ++row) {
+            if (search.data(search.index(row), titleRole).toString() == staleTitle)
+                publishedStaleResult = true;
+        }
+    });
+
+    // Let the old worker finish only after replacing the collection, so
+    // its completion runs while the replacement query is queued.
+    search.m_collection = std::make_shared<OsmAnd::ObfsCollection>();
+    const auto oldController = std::make_shared<OsmAnd::SimpleQueryController>();
+    QPromise<QList<MapSearch::Result>> oldWorker;
+    oldWorker.start();
+    search.m_controller = oldController;
+    search.m_worker.setFuture(oldWorker.future());
+    search.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+    oldWorker.addResult(QList<MapSearch::Result>{{staleTitle, {}, {0, 0}, 0, true}});
+    oldWorker.finish();
+
+    QVERIFY(oldController->isAborted());
+    QVERIFY(search.busy());
+    QTRY_VERIFY(!search.busy());
+    QVERIFY(!publishedStaleResult);
+    QCOMPARE(search.rowCount(), 0);
+}
+
 void MapViewTest::searchesNamedPointsOfInterest()
 {
     {
