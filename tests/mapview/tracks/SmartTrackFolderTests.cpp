@@ -390,7 +390,7 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QVERIFY(folders->save({}, "Outdoors", {}));
 
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    engine.setInitialProperties({{QStringLiteral("width"), 1200}, {QStringLiteral("height"), 900},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
@@ -434,12 +434,36 @@ void MapViewTest::organizesSmartFolderWithTouch()
     QTRY_VERIFY(item("organizedTrackGroup-2024-01-01"));
     QTRY_VERIFY(item("organizedTrackGroup-2023-01-01"));
     auto *sort = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
-    QVERIFY(sort && QMetaObject::invokeMethod(sort, "trigger"));
+    QVERIFY(sort);
+    QQuickItem *sortButton = nullptr;
+    for (auto *control : window->findChildren<QQuickItem *>()) {
+        if (control->isVisible() && control->property("action").value<QObject *>() == sort) {
+            sortButton = control;
+            break;
+        }
+    }
+    QVERIFY(sortButton);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(sortButton));
     auto *sortDialog = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
     QVERIFY(sortDialog);
     QTRY_VERIFY(sortDialog->property("opened").toBool());
     QVERIFY(!item("trackSortOption3"));
     QTRY_VERIFY(item("trackSortOption11"));
+    auto *keyboardOption = item("trackSortOption11");
+    QVERIFY(keyboardOption);
+    for (int i = 0; i < 24 && window->activeFocusItem() != keyboardOption; ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QCOMPARE(window->activeFocusItem(), keyboardOption);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(!sortDialog->property("visible").toBool());
+    QTRY_COMPARE(window->activeFocusItem(), sortButton);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(sortDialog->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!sortDialog->property("visible").toBool());
+    QTRY_COMPARE(window->activeFocusItem(), sortButton);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(sortButton));
+    QTRY_VERIFY(sortDialog->property("opened").toBool());
     auto *view = item("trackSortOptions");
     QVERIFY(view);
     auto *viewport = view->property("contentItem").value<QQuickItem *>();

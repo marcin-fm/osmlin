@@ -1271,6 +1271,7 @@ Kirigami.ScrollablePage {
                             id: option
                             required property var modelData
                             objectName: "trackSortOption" + modelData.mode
+                            focusPolicy: Qt.StrongFocus
                             Layout.fillWidth: true
                             text: modelData.label
                             checked: !sortDialog.subfolders && trackList.sortMode === modelData.mode
