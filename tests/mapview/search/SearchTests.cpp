@@ -3612,6 +3612,8 @@ void MapViewTest::recordsTypedRouteAddressWithTouch()
     waitForLayers(window);
     tap(QStringLiteral("replaceRouteDestination"));
     waitForLayers(window);
+    tap(QStringLiteral("routePointSearch"));
+    waitForLayers(window);
     tap(QStringLiteral("placeQuery"));
     auto *query = item(QStringLiteral("placeQuery"));
     QTRY_VERIFY(query && query->hasActiveFocus());
