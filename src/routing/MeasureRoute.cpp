@@ -1254,6 +1254,7 @@ bool MeasureRoute::reverse()
             ? m_state.points.at(originalIndex - 1).profile : m_state.points.first().profile;
     }
     next.trailingGap = reversedGaps.last();
+    next.startingSegment = false;
     // Android takes the editing mode from the final reversed point.
     // A gap or a profile without an offline router falls back to straight lines.
     const auto &lastProfile = next.points.constLast().profile;

@@ -867,6 +867,18 @@ void MapViewTest::editsMeasurementSegments()
     QCOMPARE(terminalReloaded.paths().size(), 1);
     QVERIFY(terminalGap.append({25, 57}));
     QCOMPARE(terminalGap.paths().size(), 1);
+    MeasureRoute pendingReverse;
+    for (int i = 0; i < 4; ++i)
+        QVERIFY(pendingReverse.append({24 + i * .01, 57}));
+    QVERIFY(pendingReverse.editPoint(3, MeasureRoute::NewSegment));
+    QVERIFY(pendingReverse.reverse());
+    QVERIFY(!pendingReverse.startingSegment());
+    QVERIFY(pendingReverse.undo());
+    QVERIFY(pendingReverse.startingSegment());
+    QVERIFY(pendingReverse.redo());
+    QVERIFY(!pendingReverse.startingSegment());
+    QVERIFY(pendingReverse.append({25, 57}));
+    QCOMPARE(pendingReverse.paths().size(), 1);
     QVERIFY(route.distanceMeters() < fullDistance);
     QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 2);
     const auto splitPaths = route.paths();
