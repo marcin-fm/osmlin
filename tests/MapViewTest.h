@@ -150,6 +150,7 @@ private slots:
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();
     void dismissesEqualWaypointOccurrences();
+    void announcesEqualWaypointOccurrences();
     void clearsWaypointStateWhenPlannerDestroyed();
     void announcesPoiAtMatchedEdgeStart();
     void ordersRoutePlacesAcrossCategories();
