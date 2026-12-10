@@ -26,9 +26,9 @@
 #include <QtTest>
 
 #include <OsmAndCore/IQueryController.h>
+#include <OsmAndCore/Map/GeoTileObjectsProvider.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <OsmAndCore/Map/GeoBandSettings.h>
-#include <OsmAndCore/Map/GeoTileObjectsProvider.h>
 #include <OsmAndCore/Map/WeatherTileResourceProvider.h>
 #include <OsmAndCore/Map/WeatherTileResourcesManager.h>
 #include <OsmAndCore/Utilities.h>
@@ -85,7 +85,7 @@ private:
     const QByteArray m_payload;
 };
 
-class CountingImportClient final : public OsmAnd::IWebClient
+class CountingWeatherClient final : public OsmAnd::IWebClient
 {
 public:
     QByteArray downloadData(const QString &, DataRequest &, const QString &) const override
@@ -114,6 +114,17 @@ public:
     }
     const quint16 port;
     mutable int connections = 0;
+};
+class CountingImportClient final : public OsmAnd::IWebClient
+{
+public:
+    QByteArray downloadData(const QString &, DataRequest &, const QString &) const override
+    { ++calls; return {}; }
+    QString downloadString(const QString &, DataRequest &) const override
+    { ++calls; return {}; }
+    long long downloadFile(const QString &, const QString &, long long, DataRequest &) const override
+    { ++calls; return -1; }
+    mutable std::atomic_int calls{0};
 };
 }
 
@@ -1301,11 +1312,36 @@ void MapViewTest::preservesWeatherTileRequestCachePolicy()
         QVERIFY(!data);
     }
 
+    // Exercise the cache policy independently of the imported manager's
+    // networkAccessAllowed guard. The non-cache request is a positive control.
+    const auto client = std::make_shared<CountingWeatherClient>();
+    auto online = std::make_shared<Manager>(layer.resources->getBandSettings(),
+                                            directory.path(), QString{}, 256, 1.0f, client);
+    online->networkAccessAllowed = true;
+    request.localData = false;
+    for (const bool cacheOnly : {true, false}) {
+        request.cacheOnly = cacheOnly;
+        int callbacks = 0;
+        bool succeeded = false;
+        std::shared_ptr<Manager::Data> data;
+        online->obtainData(request, [&](bool success, const auto &tile, const auto &) {
+            ++callbacks;
+            succeeded = success;
+            data = tile;
+        });
+        QCOMPARE(callbacks, 1);
+        QCOMPARE(succeeded, cacheOnly);
+        QVERIFY(!data);
+        QCOMPARE(client->calls.load(), cacheOnly ? 0 : 1);
+    }
+
+    QTemporaryDir downloadDirectory;
+    QVERIFY(downloadDirectory.isValid());
     QTcpServer sentinel;
     QVERIFY(sentinel.listen(QHostAddress::LocalHost));
-    auto client = std::make_shared<LoopbackWeatherClient>(sentinel.serverPort());
+    auto loopbackClient = std::make_shared<LoopbackWeatherClient>(sentinel.serverPort());
     auto manager = std::make_shared<Manager>(layer.resources->getBandSettings(),
-                                             directory.path(), QString{}, 256, 1.0f, client);
+                                             downloadDirectory.path(), QString{}, 256, 1.0f, loopbackClient);
     Manager::DownloadGeoTileRequest download;
     download.dateTime = layer.time;
     download.topLeft = {0, 0};
@@ -1316,18 +1352,18 @@ void MapViewTest::preservesWeatherTileRequestCachePolicy()
     int calls = 0;
     manager->downloadGeoTiles(download, [&](bool, uint64_t, uint64_t, const auto &) { ++calls; });
     QCOMPARE(calls, 1);
-    QCOMPARE(client->connections, 0);
+    QCOMPARE(loopbackClient->connections, 0);
     QVERIFY(!sentinel.hasPendingConnections());
     manager->networkAccessAllowed = true;
     manager->downloadGeoTiles(download, [&](bool, uint64_t, uint64_t, const auto &) { ++calls; });
     QCOMPARE(calls, 2);
-    QCOMPARE(client->connections, 1);
+    QCOMPARE(loopbackClient->connections, 1);
     QVERIFY(sentinel.waitForNewConnection(2000));
 
-    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("provider"))));
+    QVERIFY(QDir().mkpath(downloadDirectory.filePath(QStringLiteral("provider"))));
     OsmAnd::WeatherTileResourceProvider provider(layer.resources->getBandSettings(),
-                                                directory.filePath(QStringLiteral("provider")),
-                                                QString{}, 256, 1.0f, client);
+                                                downloadDirectory.filePath(QStringLiteral("provider")),
+                                                QString{}, 256, 1.0f, loopbackClient);
     OsmAnd::WeatherTileResourceProvider::DownloadGeoTileRequest direct;
     direct.dateTime = download.dateTime;
     direct.topLeft = download.topLeft;
@@ -1336,10 +1372,10 @@ void MapViewTest::preservesWeatherTileRequestCachePolicy()
     direct.localData = false;
     provider.networkAccessAllowed = false;
     provider.downloadGeoTiles(direct, [](bool, uint64_t, uint64_t, const auto &) {});
-    QCOMPARE(client->connections, 1);
+    QCOMPARE(loopbackClient->connections, 1);
     provider.networkAccessAllowed = true;
     provider.downloadGeoTiles(direct, [](bool, uint64_t, uint64_t, const auto &) {});
-    QCOMPARE(client->connections, 2);
+    QCOMPARE(loopbackClient->connections, 2);
 
     QVERIFY(provider.importTileData(QStringLiteral(OSMLIN_WEATHER_FIXTURE)));
     direct.topLeft = {66.0, 33.0};
@@ -1350,7 +1386,7 @@ void MapViewTest::preservesWeatherTileRequestCachePolicy()
         cached = success;
     });
     QVERIFY(cached);
-    QCOMPARE(client->connections, 2);
+    QCOMPARE(loopbackClient->connections, 2);
 }
 
 void MapViewTest::playsOfflineWeatherForecast()
