@@ -92,6 +92,7 @@ private slots:
     void searchesPoiCategoriesWithTouch();
     void clearsCompactSearchQueryWithTouch();
     void storesCustomPoiFilters();
+    void searchesLocalizedPoiFilters();
     void matchesCustomPoiConditions();
     void editsCustomPoiFiltersWithTouch();
     void storesSearchHistory();

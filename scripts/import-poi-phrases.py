@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import Android's primary POI phrases; pass OsmAnd/OsmAnd/res as the argument."""
+"""Import Android's POI phrases; pass OsmAnd/OsmAnd/res as the argument."""
 import json
 import pathlib
 import sys
@@ -15,7 +15,7 @@ for language, directory in (("en", "values"), ("fr", "values-fr"), ("de", "value
         key = entry.get("name", "")
         if not key.startswith("poi_"):
             continue
-        text = "".join(entry.itertext()).split(";", 1)[0].strip()
+        text = "".join(entry.itertext()).strip()
         # Android string resources escape literal punctuation with a backslash.
         text = text.replace("\\'", "'").replace('\\"', '"').replace("\\@", "@").replace("\\?", "?").replace("\\\\", "\\")
         if text:

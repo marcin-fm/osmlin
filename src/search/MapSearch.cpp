@@ -2268,15 +2268,28 @@ QList<MapSearch::Result> MapSearch::localResults() const
     const auto query = m_query.simplified();
     if (m_addressMode == Everywhere && m_category.isEmpty() && !m_favoriteGroup && query.size() >= 2) {
         const OsmAnd::CollatorStringMatcher matcher(query, OsmAnd::StringMatcherMode::CHECK_STARTS_FROM_SPACE);
-        for (const auto &item : categories()) {
-            const auto entry = item.toMap();
-            const auto title = entry.value(QStringLiteral("title")).toString();
-            const auto key = entry.value(QStringLiteral("key")).toString();
-            if (!matcher.matches(title) && !matcher.matches(key))
-                continue;
+        const auto appendSuggestion = [&](const QString &key, const QString &title) {
             Result result{title, tr("POI category"), {}, 0, true};
             result.categorySuggestion = key;
             results.append(std::move(result));
+        };
+        const auto appendMatchingFilters = [&](const auto &filters) {
+            for (auto entry = filters.cbegin(); entry != filters.cend(); ++entry) {
+                if (matcher.matches(entry->title) || matcher.matches(entry.key()))
+                    appendSuggestion(entry.key(), entry->title);
+            }
+        };
+        appendMatchingFilters(m_customFilters);
+        for (const auto &filters : m_pluginFilters)
+            appendMatchingFilters(filters);
+        const QLocale locale;
+        for (const auto &entry : poiCatalog().filters) {
+            const auto phrases = localizedPoiTypePhrases(entry.key, locale).split(u';', Qt::SkipEmptyParts);
+            const auto matchesPhrase = [&](const QString &phrase) { return matcher.matches(phrase.trimmed()); };
+            if (matcher.matches(entry.title) || matcher.matches(entry.key)
+                || matcher.matches(poiTypePhrase(entry.key, QLocale::c()))
+                || std::any_of(phrases.cbegin(), phrases.cend(), matchesPhrase))
+                appendSuggestion(entry.key, entry.title);
         }
     }
     results.append(favoriteResults());

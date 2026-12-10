@@ -1699,6 +1699,40 @@ void MapViewTest::clearsCompactSearchQueryWithTouch()
     QVERIFY(!clear->isVisible());
 }
 
+void MapViewTest::searchesLocalizedPoiFilters()
+{
+    const auto previousLocale = QLocale();
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    QLocale::setDefault(QLocale(QLocale::German));
+    QCOMPARE(poiTypePhrase(QStringLiteral("parking")), QStringLiteral("Parkplatz"));
+    MapSearch search;
+    const auto suggestionRole = search.roleNames().key("categorySuggestion");
+    const auto titleRole = search.roleNames().key("placeTitle");
+    const auto parkingSuggestions = [&] {
+        int count = 0;
+        for (int row = 0; row < search.rowCount(); ++row) {
+            const auto index = search.index(row);
+            if (search.data(index, suggestionRole).toBool()
+                && search.data(index, titleRole).toString() == u"Parking")
+                ++count;
+        }
+        return count;
+    };
+    search.setQuery(QStringLiteral("Parkhaus"));
+    QTRY_COMPARE(parkingSuggestions(), 1);
+    search.selectCategory(QStringLiteral("parking"));
+    QCOMPARE(search.category(), QStringLiteral("parking"));
+    search.setCategory({});
+    QLocale::setDefault(QLocale(QLocale::French));
+    search.setQuery(QStringLiteral("stationnement"));
+    QTRY_COMPARE(parkingSuggestions(), 1);
+    search.setQuery(QStringLiteral("parking"));
+    QTRY_COMPARE(parkingSuggestions(), 1);
+    QLocale::setDefault(QLocale(QLocale::German));
+    search.setQuery(QStringLiteral("definitely-not-a-poi-filter"));
+    QTRY_COMPARE(parkingSuggestions(), 0);
+}
+
 void MapViewTest::storesCustomPoiFilters()
 {
     const QTemporaryDir directory;

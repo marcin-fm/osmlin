@@ -6,8 +6,7 @@
 #include <QLocale>
 #include <QString>
 
-// Android's MapPoiTypesTranslator uses the first phrase, then resource fallback.
-inline QString poiTypePhrase(const QString &key, const QLocale &locale = QLocale())
+inline const QJsonObject &poiTypePhrases(const QLocale &locale)
 {
     const auto load = [](const QString &language) {
         QFile file(QStringLiteral(":/poi-phrases/") + language + QStringLiteral(".json"));
@@ -18,11 +17,20 @@ inline QString poiTypePhrase(const QString &key, const QLocale &locale = QLocale
     static const auto german = load(QStringLiteral("de"));
     static const auto arabic = load(QStringLiteral("ar"));
     const auto language = locale.bcp47Name().section(QLatin1Char('-'), 0, 0);
-    const auto &localized = language == u"fr" ? french : language == u"de" ? german
-                          : language == u"ar" ? arabic : english;
-    auto phrase = localized.value(key).toString();
-    if (phrase.isEmpty())
-        phrase = english.value(key).toString();
+    return language == u"fr" ? french : language == u"de" ? german
+         : language == u"ar" ? arabic : english;
+}
+
+// Android's MapPoiTypesTranslator uses the localized entry, with English as resource fallback.
+inline QString localizedPoiTypePhrases(const QString &key, const QLocale &locale)
+{
+    const auto phrases = poiTypePhrases(locale).value(key).toString();
+    return phrases.isEmpty() ? poiTypePhrases(QLocale::c()).value(key).toString() : phrases;
+}
+
+inline QString poiTypePhrase(const QString &key, const QLocale &locale = QLocale())
+{
+    auto phrase = localizedPoiTypePhrases(key, locale).section(u';', 0, 0).trimmed();
     if (phrase.isEmpty()) {
         phrase = key.toLower();
         phrase.replace(QLatin1Char('_'), QLatin1Char(' '));
