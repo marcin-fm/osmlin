@@ -273,13 +273,21 @@ std::optional<MapDownloads::PluginCatalog> readDownloadRegions(const QString &ow
                 const auto buttons = description.value(QStringLiteral("button")).toArray();
                 for (const auto &value : buttons) {
                     const auto button = value.toObject();
-                    const auto action = button.value(QStringLiteral("action")).toString();
-                    if (button.contains(QStringLiteral("url"))
-                        || action.compare(QLatin1String("download"), Qt::CaseInsensitive) != 0)
+                    const auto label = localized(button).trimmed();
+                    if (label.isEmpty())
                         continue;
-                    entry.downloadActionLabel = localized(button).trimmed();
-                    if (!entry.downloadActionLabel.isEmpty())
-                        break;
+                    if (button.contains(QStringLiteral("url"))) {
+                        const QUrl destination(button.value(QStringLiteral("url")).toString(), QUrl::StrictMode);
+                        if (isWebUrl(destination))
+                            entry.descriptionLinks.append(QVariantMap{
+                                {QStringLiteral("label"), label},
+                                {QStringLiteral("url"), destination.toString(QUrl::FullyEncoded)}});
+                        continue;
+                    }
+                    const auto action = button.value(QStringLiteral("action")).toString();
+                    if (entry.downloadActionLabel.isEmpty()
+                        && action.compare(QLatin1String("download"), Qt::CaseInsensitive) == 0)
+                        entry.downloadActionLabel = label;
                 }
                 entry.firstSubName = localized(item.value(QStringLiteral("firstsubname")));
                 entry.secondSubName = localized(item.value(QStringLiteral("secondsubname")));

@@ -4,6 +4,7 @@
 #include <QByteArray>
 #include <QString>
 #include <QUrl>
+#include <QVariantList>
 #include <memory>
 #include <mutex>
 #include <functional>
@@ -40,6 +41,7 @@ struct Entry {
     QString subfolder;
     bool deprecated = false;
     QString downloadActionLabel;
+    QVariantList descriptionLinks;
 
     QString catalogId() const { return sourceUrl.isEmpty() ? archiveName : fileName; }
 };

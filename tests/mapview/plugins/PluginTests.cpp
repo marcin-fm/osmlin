@@ -2762,7 +2762,11 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         R"({"path":"harbor","name":{"":"Harbor"},"type":"map","description":{"text":{"":"<p><b>Harbor</b> &amp; catalog<img src=\"http://127.0.0.1:%1/forbidden-region\"></p><p>Survey catalog</p>"}},)"
         R"("items-url":{"url":"http://127.0.0.1:%1/index.json","format":"json","items-path":"maps",)"
         R"("mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url","containerSize":"@bytes","contentSize":"@expanded","timestamp":"@updated","description":{"text":{"":"@description"},"button":[{"action":"@action","":"@actionLabel"}]}}},"items":[)"
-        R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},"firstsubname":{"":"Coast"},"secondsubname":{"":"Survey"},"description":{"text":{"":"<b>Local</b> &amp; chart &lt;2025&gt;%4<img src=\"http://127.0.0.1:%1/forbidden-image\">"},"button":[null,{"url":"https://example.test/","action":"download","":"Unsafe"},{"action":"unsupported","":"Ignore"},{"action":"DoWnLoAd","":"Get chart"}]},)"
+        R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},"firstsubname":{"":"Coast"},"secondsubname":{"":"Survey"},"description":{"text":{"":"<b>Local</b> &amp; chart &lt;2025&gt;%4<img src=\"http://127.0.0.1:%1/forbidden-image\">"},)"
+        R"("button":[null,{"url":"https://example.test/harbor?q=chart","action":"download","":"Harbor website"},)"
+        R"json({"url":"javascript:alert(1)","action":"download","":"Unsafe"},{"url":"/relative","":"Relative"},)json"
+        R"({"url":"https://user:pass@example.test/","":"Credentials"},{"url":"https://","":"Missing host"},)"
+        R"({"action":"unsupported","":"Ignore"},{"action":"DoWnLoAd","":"Get chart"},{"url":"http://example.test/","":"HTTP link"}]},)"
         R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]},)"
         R"({"path":"harbor/second","name":{"":"Second"},"type":"map","items-url":{"url":"http://127.0.0.1:%1/second.json",)"
         R"("format":"json","items-path":"maps","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
@@ -2808,6 +2812,11 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
                  expectedDescription);
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("downloadActionLabel")).toString(),
                  QStringLiteral("Get chart"));
+        const auto links = downloads.itemDetails(staticFile).value(QStringLiteral("descriptionLinks")).toList();
+        QCOMPARE(links.size(), 2);
+        QCOMPARE(links.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Harbor website"));
+        QCOMPARE(links.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/harbor?q=chart"));
+        QCOMPARE(links.at(1).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("http://example.test/"));
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("sourceName")).toString(),
                  QStringLiteral("Harbor maps"));
         holdMap = true;
@@ -2970,7 +2979,29 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         QTest::qWait(300);
     }
     QTRY_VERIFY(scroll->property("atYEnd").toBool());
+    QTRY_VERIFY(!scroll->property("moving").toBool());
     saveScreenshot(window, QStringLiteral("phone-plugin-description-bottom.png"));
+    auto *link = sceneItem(window->contentItem(), QStringLiteral("offlineMapDescriptionLink"));
+    QVERIFY(link && link->isVisible());
+    QCOMPARE(link->property("text").toString(), QStringLiteral("Harbor website"));
+    const auto linkPosition = sceneCenter(link);
+    QVERIFY(scroll->contains(scroll->mapFromScene(linkPosition)));
+    QSignalSpy linkClicked(link, SIGNAL(clicked()));
+    QTest::touchEvent(window, touch).press(0, linkPosition, window);
+    QTest::touchEvent(window, touch).release(0, linkPosition, window);
+    QTRY_COMPARE(linkClicked.count(), 1);
+    auto *confirmation = window->findChild<QObject *>(QStringLiteral("offlineMapDescriptionLinkConfirmation"));
+    QVERIFY(confirmation);
+    QTRY_VERIFY(confirmation->property("visible").toBool());
+    QCOMPARE(confirmation->property("destination").toString(), QStringLiteral("https://example.test/harbor?q=chart"));
+    saveScreenshot(window, QStringLiteral("phone-plugin-description-link.png"));
+    auto *cancelLink = sceneItem(window->contentItem(), QStringLiteral("offlineMapDescriptionLinkCancel"));
+    QVERIFY(cancelLink && cancelLink->isVisible());
+    const auto cancelPosition = sceneCenter(cancelLink);
+    QTest::touchEvent(window, touch).press(0, cancelPosition, window);
+    QTest::touchEvent(window, touch).release(0, cancelPosition, window);
+    QTRY_VERIFY(!confirmation->property("visible").toBool());
+    QVERIFY(description->isVisible());
     auto *closeDetails = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsClose"));
     QVERIFY(closeDetails && closeDetails->isVisible());
     const auto closePosition = sceneCenter(closeDetails);

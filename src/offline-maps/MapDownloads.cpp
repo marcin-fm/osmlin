@@ -610,6 +610,8 @@ QVariantMap MapDownloads::itemDetails(const QString &archiveName) const
             {QStringLiteral("fileName"), item->fileName},
             {QStringLiteral("type"), MapCatalog::typeLabel(item->type)},
             {QStringLiteral("description"), displayDescription(item->regionId, item->description)},
+            {QStringLiteral("descriptionLinks"), item->descriptionLinks},
+            {QStringLiteral("regionId"), item->regionId},
             {QStringLiteral("downloadActionLabel"), item->downloadActionLabel},
             {QStringLiteral("sourceName"), item->sourceName},
             {QStringLiteral("deprecated"), item->deprecated},

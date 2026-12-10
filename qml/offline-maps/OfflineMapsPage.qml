@@ -572,8 +572,8 @@ Kirigami.ScrollablePage {
         objectName: "offlineMapDetailsDialog"
         property string archiveName: ""
         readonly property var details: {
-            // Re-evaluate after the shared download queue finishes.
             page.downloads.activity
+            page.downloads.regionTitle
             return page.downloads.itemDetails(archiveName)
         }
         anchors.centerIn: QQC.Overlay.overlay
@@ -638,6 +638,21 @@ Kirigami.ScrollablePage {
                     text: itemDetails.details.installed ? qsTr("Installed") : qsTr("Not installed")
                     Layout.fillWidth: true
                 }
+                Repeater {
+                    model: itemDetails.details.descriptionLinks || []
+                    delegate: QQC.Button {
+                        required property var modelData
+                        objectName: "offlineMapDescriptionLink"
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        onClicked: {
+                            descriptionLink.catalogId = itemDetails.archiveName
+                            descriptionLink.regionId = itemDetails.details.regionId
+                            descriptionLink.destination = modelData.url
+                            descriptionLink.open()
+                        }
+                    }
+                }
                 QQC.Button {
                     objectName: "offlineMapDetailsDownload"
                     visible: !!itemDetails.details.archiveName && !itemDetails.details.deprecated
@@ -664,6 +679,46 @@ Kirigami.ScrollablePage {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    QQC.Dialog {
+        id: descriptionLink
+        objectName: "offlineMapDescriptionLinkConfirmation"
+        property string catalogId
+        property string regionId
+        property string destination
+        anchors.centerIn: QQC.Overlay.overlay
+        width: itemDetails.width
+        modal: true
+        title: qsTr("Open external link?")
+        onAccepted: {
+            const details = page.downloads.itemDetails(catalogId)
+            const links = details.descriptionLinks || []
+            if (details.regionId !== regionId || !links.some(link => link.url === destination)) {
+                itemDetails.close()
+                page.batchResult = qsTr("This link is no longer available.")
+            } else if (!Qt.openUrlExternally(destination)) {
+                itemDetails.close()
+                page.batchResult = qsTr("Could not open the link.")
+            }
+        }
+        contentItem: QQC.Label {
+            text: descriptionLink.destination
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+        }
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "offlineMapDescriptionLinkCancel"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+            QQC.Button {
+                objectName: "offlineMapDescriptionLinkOpen"
+                text: qsTr("Open link")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
             }
         }
     }

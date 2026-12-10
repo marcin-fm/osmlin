@@ -535,6 +535,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Map JSON feed fields, including nested objects, and retain static entries when a feed fails.
     - [x] Use the localized download action label from static and feed-mapped item descriptions.
     - [x] Show readable text from Android plugin catalog and item descriptions, including descriptions mapped from a feed.
+    - [x] Offer HTTP(S) links from plugin catalog item descriptions with explicit destination confirmation.
     - [x] Read fractional download sizes, installed sizes, and timestamps from plugin feeds, truncating them to whole units.
     - [ ] Support remaining Android download item and field variants beyond the catalog types accepted by osmlin.
   - [ ] Complete resource cleanup and settings retention on package update, disable and removal.
