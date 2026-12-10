@@ -468,8 +468,12 @@ void MapViewTest::showsCoordinateGridWithTouch()
         QTRY_VERIFY(item("showCoordinateGrid"));
         tap("showCoordinateGrid");
         tap("coordinateGridFormat");
+        auto *formatPopup = item("coordinateGridFormat")->property("popup").value<QObject *>();
+        QVERIFY(formatPopup);
+        QTRY_VERIFY(formatPopup->property("opened").toBool());
         QTRY_VERIFY(item("coordinateGridFormatbuiltin:dms"));
         tap("coordinateGridFormatbuiltin:dms");
+        QTRY_VERIFY(!formatPopup->property("visible").toBool());
         QTRY_VERIFY(item("showCoordinateGrid")->property("checked").toBool());
         QTRY_COMPARE(item("coordinateGridFormat")->property("currentValue").toString(), QStringLiteral("builtin:dms"));
         tap("browseProjectedGridFormats");
@@ -478,12 +482,37 @@ void MapViewTest::showsCoordinateGridWithTouch()
         QTRY_VERIFY(picker->property("opened").toBool());
         QTRY_VERIFY(item("projectedFormatQuery") && item("projectedFormatQuery")->isVisible());
         QTRY_VERIFY(item("projectedFormatQuery")->hasActiveFocus());
-        for (const auto key : {Qt::Key_3, Qt::Key_2, Qt::Key_6, Qt::Key_3, Qt::Key_5})
+        for (const auto key : {Qt::Key_3, Qt::Key_2, Qt::Key_6, Qt::Key_3})
             QTest::keyClick(window, key);
+        auto *results = item("projectedFormatResults");
+        QVERIFY(results);
+        QTRY_VERIFY(item("projectedFormat-32630") && !results->property("atYEnd").toBool());
+        saveScreenshot(window, QStringLiteral("phone-projected-format-initial.png"));
+        const auto start = results->mapToScene({results->width() * 0.6, results->height() * 0.88}).toPoint();
+        const auto end = results->mapToScene({results->width() * 0.6, results->height() * 0.12}).toPoint();
+        for (int attempt = 0; attempt < 18 && !results->property("atYEnd").toBool(); ++attempt) {
+            auto swipe = QTest::touchEvent(window, touch);
+            swipe.press(0, start, window).commit();
+            for (int step = 1; step <= 8; ++step) {
+                QTest::qWait(16);
+                swipe.move(0, start + (end - start) * step / 8, window).commit();
+            }
+            swipe.release(0, end, window).commit();
+            QTRY_VERIFY(!results->property("moving").toBool());
+        }
+        QVERIFY(results->property("atYEnd").toBool());
+        saveScreenshot(window, QStringLiteral("phone-projected-format-bottom.png"));
+        tap("projectedFormatQuery");
+        QTest::keyClick(window, Qt::Key_5);
         QCOMPARE(item("projectedFormatQuery")->property("text").toString(), QStringLiteral("32635"));
+        QTRY_COMPARE(results->property("count").toInt(), 1);
         QTRY_VERIFY(item("projectedFormat-32635") && item("projectedFormat-32635")->isVisible());
-        window->grabWindow(); // Finish layout after the debounced result model changes.
-        tap("projectedFormat-32635");
+        QTest::keyClick(window, Qt::Key_Tab);
+        QTRY_VERIFY(results->hasActiveFocus());
+        QTRY_VERIFY(item("projectedFormat-32635")->property("keyboardCurrent").toBool());
+        saveScreenshot(window, QStringLiteral("phone-projected-format-keyboard.png"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!picker->property("visible").toBool());
         QTRY_COMPARE(item("coordinateGridFormat")->property("currentValue").toString(), format);
         saveScreenshot(window, QStringLiteral("phone-coordinate-grid-settings.png"));
         tap("applyCoordinateGrid");

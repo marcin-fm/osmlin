@@ -12,10 +12,16 @@ QQC.Dialog {
     required property var findFormats
     signal chosen(string formatId, string title)
 
+    function choose(format) {
+        chosen(format.id, format.title)
+        close()
+    }
+
     title: qsTr("Projected coordinate systems")
     anchors.centerIn: QQC.Overlay.overlay
-    width: Math.min(QQC.Overlay.overlay?.width ?? 400, Kirigami.Units.gridUnit * 26)
-    height: Math.min(QQC.Overlay.overlay?.height ?? 600, Kirigami.Units.gridUnit * 31)
+    margins: Kirigami.Units.largeSpacing
+    width: Math.min(Math.max(0, (QQC.Overlay.overlay?.width ?? 400) - leftMargin - rightMargin), Kirigami.Units.gridUnit * 26)
+    height: Math.min(Math.max(0, (QQC.Overlay.overlay?.height ?? 600) - topMargin - bottomMargin), Kirigami.Units.gridUnit * 31)
     modal: true
     standardButtons: QQC.Dialog.Cancel
 
@@ -28,7 +34,11 @@ QQC.Dialog {
     Timer {
         id: refresh
         interval: 250
-        onTriggered: results.model = dialog.findFormats(search.text)
+        onTriggered: {
+            results.model = dialog.findFormats(search.text)
+            results.currentIndex = results.count > 0 ? 0 : -1
+            results.positionViewAtBeginning()
+        }
     }
 
     contentItem: ColumnLayout {
@@ -60,17 +70,34 @@ QQC.Dialog {
                 objectName: "projectedFormatResults"
                 clip: true
                 reuseItems: true
+                activeFocusOnTab: true
+                keyNavigationEnabled: true
+                function chooseCurrent() {
+                    if (!refresh.running && currentItem)
+                        dialog.choose(currentItem.modelData)
+                }
+                Keys.onReturnPressed: chooseCurrent()
+                Keys.onEnterPressed: chooseCurrent()
+
                 delegate: QQC.ItemDelegate {
                     id: row
                     required property var modelData
                     readonly property string description: qsTr("EPSG:%1 · %2").arg(modelData.code).arg(modelData.area)
+                    readonly property bool keyboardCurrent: results.activeFocus && ListView.isCurrentItem
                     objectName: "projectedFormat-" + modelData.code
                     width: ListView.view.width
                     text: modelData.title
                     Accessible.description: description
-                    onClicked: {
-                        dialog.chosen(modelData.id, modelData.title)
-                        dialog.close()
+                    onClicked: dialog.choose(modelData)
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                        border.color: Kirigami.Theme.highlightColor
+                        border.width: 2
+                        radius: Kirigami.Units.smallSpacing
+                        visible: row.keyboardCurrent
+                        Accessible.ignored: true
                     }
 
                     contentItem: ColumnLayout {
