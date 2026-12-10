@@ -2976,6 +2976,8 @@ void RoutePlanner::announce(const RouteProgress::Update &originalProgress, const
         : periodic ? RouteAnnouncements::Continue
         : m_announcements.update(progress.spokenStep, progress.spokenDistance, speed, m_profile, keep,
                                  arrivalDistanceFactors[arrivalDistance()]);
+    if (prompt == RouteAnnouncements::Now)
+        m_deviationRepeatAfter = 0;
     if (voiceMuted() || voiceProvider() == QStringLiteral("disabled") || prompt == RouteAnnouncements::None)
         return;
     const auto distance = formatDistance(progress.spokenDistance);

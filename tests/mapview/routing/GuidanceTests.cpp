@@ -1829,9 +1829,27 @@ void MapViewTest::speaksNamedRouteTurns()
     walkingFix.setAttribute(QGeoPositionInfo::GroundSpeed, 1.11);
     planner.announce(turnProgress, walkingFix);
     QVERIFY(timingSpeech.isEmpty());
+    planner.m_deviationRepeatAfter = 60000;
     turnProgress.spokenDistance = 6;
     planner.announce(turnProgress, walkingFix);
     QCOMPARE(timingSpeech.size(), 1);
+    QCOMPARE(planner.m_deviationRepeatAfter, 0);
+    planner.m_deviationRepeatAfter = 60000;
+    planner.announce(turnProgress, walkingFix);
+    QCOMPARE(planner.m_deviationRepeatAfter, 60000);
+    planner.m_announcements.reset();
+    planner.setVoiceMuted(true);
+    planner.announce(turnProgress, walkingFix);
+    QCOMPARE(planner.m_deviationRepeatAfter, 0);
+    QCOMPARE(timingSpeech.size(), 1);
+    planner.setVoiceMuted(false);
+    planner.m_deviationRepeatAfter = 60000;
+    planner.announce(turnProgress, walkingFix, true);
+    QCOMPARE(planner.m_deviationRepeatAfter, 0);
+    planner.m_deviationRepeatAfter = 60000;
+    turnProgress.spokenDistance = 1000;
+    planner.announce(turnProgress, walkingFix, true);
+    QCOMPARE(planner.m_deviationRepeatAfter, 60000);
     planner.setProfile(QStringLiteral("car"));
     planner.m_announcements.reset();
     planner.m_route.points = {{0, 0}, {0.003, 0}, {0.003, 0.003}};
@@ -4546,9 +4564,12 @@ void MapViewTest::recalculatesWrongDirectionIndependently()
     fix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 10);
     fix.setAttribute(QGeoPositionInfo::Direction, 89);
     planner.updatePosition(fix);
+    planner.setVoiceMuted(true);
+    planner.m_deviationRepeatAfter = 60000;
     fix.setAttribute(QGeoPositionInfo::Direction, 270);
     planner.updatePosition(fix);
     QVERIFY(planner.guidance() != QStringLiteral("Recalculating route…"));
+    QCOMPARE(planner.m_deviationRepeatAfter, 60000);
     planner.setWrongDirectionRecalculation(true);
     fix.setAttribute(QGeoPositionInfo::Direction, 90);
     planner.updatePosition(fix);
@@ -4556,6 +4577,7 @@ void MapViewTest::recalculatesWrongDirectionIndependently()
     fix.setAttribute(QGeoPositionInfo::Direction, 270);
     planner.updatePosition(fix);
     QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
+    QCOMPARE(planner.m_deviationRepeatAfter, 60000);
 }
 
 void MapViewTest::recalculatesAnOfflineRoute()
