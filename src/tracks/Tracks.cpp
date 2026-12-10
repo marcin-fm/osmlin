@@ -2079,19 +2079,33 @@ QVariantMap Tracks::previewGpsFilter(const QString &fileName, const QVariantMap 
 
 QString Tracks::filteredTrackNameError(const QString &fileName, const QString &name) const
 {
+    return filteredTrackNameError(fileName, name, parentFolder(fileName));
+}
+
+QString Tracks::filteredTrackNameError(const QString &fileName, const QString &name,
+                                        const QString &destination) const
+{
     const auto stem = trackStem(name);
     if (stem.isEmpty())
         return tr("Enter a valid track name.");
     if (rowForFile(fileName) < 0)
         return tr("Could not read the original GPX track.");
-    const auto relative = childPath(parentFolder(fileName), stem + QStringLiteral(".gpx"));
-    const QFileInfo target(QDir(m_directory).filePath(relative));
+    const auto folder = folderPath(destination);
+    if (folder.isEmpty())
+        return tr("The destination track folder is unavailable.");
+    const QFileInfo target(QDir(folder).filePath(stem + QStringLiteral(".gpx")));
     if (target.exists() || target.isSymLink())
         return tr("A track with that name already exists.");
     return {};
 }
 
 bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, const QVariantMap &options)
+{
+    return saveFilteredTrack(fileName, name, options, parentFolder(fileName));
+}
+
+bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, const QVariantMap &options,
+                               const QString &destination)
 {
     const auto parsed = gpsFilterOptions(options);
     if (!parsed) {
@@ -2148,9 +2162,9 @@ bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, con
         // unrelated vendor namespaces; append after removing only stale osmand tags.
         extensions.append(extension);
     }
-    const auto relative = childPath(parentFolder(fileName), stem + QStringLiteral(".gpx"));
+    const auto relative = childPath(destination, stem + QStringLiteral(".gpx"));
     const auto path = QDir(m_directory).filePath(relative);
-    const auto nameError = filteredTrackNameError(fileName, name);
+    const auto nameError = filteredTrackNameError(fileName, name, destination);
     if (!nameError.isEmpty()) {
         setError(nameError);
         return false;
@@ -2172,7 +2186,7 @@ bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, con
     staging.setAutoRemove(false);
     if (!renameWithoutReplacement(staging.fileName(), path)) {
         QFile::remove(staging.fileName());
-        const auto error = filteredTrackNameError(fileName, name);
+        const auto error = filteredTrackNameError(fileName, name, destination);
         setError(error.isEmpty() ? tr("Could not save the GPX track.") : error);
         return false;
     }

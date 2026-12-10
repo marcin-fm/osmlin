@@ -32,6 +32,9 @@ QQC.Dialog {
     function start(file: string, name: string) {
         fileName = file
         copyName.text = name + "-copy"
+        const slash = file.lastIndexOf("/")
+        const folder = slash < 0 ? "" : file.substring(0, slash)
+        destination.currentIndex = Math.max(0, destination.indexOfValue(folder))
         limits = tracks.gpsFilterLimits(file)
         smoothing.value = 0
         for (let i = 0; i < filterRows.count; ++i)
@@ -206,8 +209,27 @@ QQC.Dialog {
                 Accessible.name: qsTr("New track name")
                 placeholderText: Accessible.name
                 readonly property string validationError: dialog.fileName === "" ? ""
-                    : dialog.tracks.filteredTrackNameError(dialog.fileName, text)
+                    : dialog.tracks.filteredTrackNameError(dialog.fileName, text, destination.currentValue)
                 onTextChanged: dialog.saveError = ""
+            }
+            QQC.ComboBox {
+                id: destination
+                objectName: "gpsFilterCopyDestination"
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Destination")
+                textRole: "label"
+                valueRole: "path"
+                model: [{ path: "", label: qsTr("Tracks") }].concat(
+                    (dialog.tracks.folders ?? []).map(path => ({ path: path, label: path })))
+                delegate: QQC.ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    objectName: "gpsFilterDestination-" + modelData.path
+                    width: destination.width
+                    text: modelData.label
+                    highlighted: destination.highlightedIndex === index
+                }
+                onActivated: dialog.saveError = ""
             }
             QQC.Label {
                 objectName: "gpsFilterError"
@@ -229,7 +251,8 @@ QQC.Dialog {
                     const selected = dialog.options()
                     if (selected === undefined)
                         return
-                    if (dialog.tracks.saveFilteredTrack(dialog.fileName, copyName.text, selected))
+                    if (dialog.tracks.saveFilteredTrack(dialog.fileName, copyName.text, selected,
+                                                        destination.currentValue))
                         dialog.close()
                     else
                         dialog.saveError = dialog.tracks.error

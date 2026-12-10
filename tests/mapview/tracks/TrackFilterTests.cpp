@@ -705,6 +705,42 @@ void MapViewTest::savesFilteredTrackCopy()
     QVERIFY(!QFileInfo::exists(path + QLatin1Char('/') + deletedRetry + QStringLiteral(".gpx")));
     QVERIFY(retry.open(QIODevice::ReadOnly));
     QCOMPARE(retry.readAll(), retryBytes);
+
+    const auto trips = QStringLiteral("Trips");
+    const auto nested = QStringLiteral("Trips/Day");
+    QVERIFY(tracks.createFolder({}, trips));
+    QVERIFY(tracks.createFolder(trips, QStringLiteral("Day")));
+    const auto name = QStringLiteral("Precise fixes");
+    const auto rootCopy = QStringLiteral("Retry after rename.gpx");
+    QCOMPARE(tracks.filteredTrackNameError(rootCopy, name, {}),
+             QStringLiteral("A track with that name already exists."));
+    QVERIFY(tracks.filteredTrackNameError(rootCopy, name, nested).isEmpty());
+    for (const auto &unavailable : {QStringLiteral("../escape"), QStringLiteral("missing")}) {
+        QCOMPARE(tracks.filteredTrackNameError(rootCopy, name, unavailable),
+                 QStringLiteral("The destination track folder is unavailable."));
+        QVERIFY(!tracks.saveFilteredTrack(rootCopy, name, {}, unavailable));
+    }
+    QVERIFY(tracks.saveFilteredTrack(rootCopy, name, {}, nested));
+    QVERIFY(!tracks.saveFilteredTrack(rootCopy, name, {}, nested));
+    const auto nestedFile = QStringLiteral("Trips/Day/Precise fixes.gpx");
+    const auto nestedCopy = QStringLiteral("Trips/Day/same-folder.gpx");
+    QFile competingNestedCopy(QDir(path).filePath(nestedCopy));
+    tracks.m_filteredCopyPublishTestHook = [&] {
+        QVERIFY(competingNestedCopy.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(competingNestedCopy.write(competingBytes), competingBytes.size());
+        competingNestedCopy.close();
+    };
+    QVERIFY(!tracks.saveFilteredTrack(rootCopy, QStringLiteral("same-folder"), {}, nested));
+    tracks.m_filteredCopyPublishTestHook = {};
+    QCOMPARE(tracks.error(), QStringLiteral("A track with that name already exists."));
+    QVERIFY(competingNestedCopy.open(QIODevice::ReadOnly));
+    QCOMPARE(competingNestedCopy.readAll(), competingBytes);
+    competingNestedCopy.close();
+    QVERIFY(competingNestedCopy.remove());
+    QVERIFY(tracks.saveFilteredTrack(nestedFile, QStringLiteral("same-folder"), {}));
+    Tracks reopenedFolders(path);
+    QVERIFY(reopenedFolders.rowForFile(nestedFile) >= 0);
+    QVERIFY(reopenedFolders.rowForFile(nestedCopy) >= 0);
 }
 
 void MapViewTest::filtersTrackWithTouch()
@@ -714,6 +750,7 @@ void MapViewTest::filtersTrackWithTouch()
     QVERIFY(directory.isValid());
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
     QVERIFY(importFixture(directory, tracks));
+    QVERIFY(tracks.createFolder({}, QStringLiteral("Trips")));
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 640},
                                  {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
@@ -864,12 +901,30 @@ void MapViewTest::filtersTrackWithTouch()
     lateCollision.close();
     QVERIFY(lateCollision.remove());
 
-    QVERIFY(copyName->setProperty("text", QStringLiteral("filtered copy")));
+    QVERIFY(copyName->setProperty("text", QStringLiteral("morning")));
+    QTRY_VERIFY(!save->isEnabled() && copyError->isVisible());
+    scrollToBottom();
+    auto *destination = item("gpsFilterCopyDestination");
+    QVERIFY(destination && destination->isVisible());
+    auto *accessibleDestination = QAccessible::queryAccessibleInterface(destination);
+    QVERIFY(accessibleDestination);
+    QCOMPARE(accessibleDestination->text(QAccessible::Name), QStringLiteral("Destination"));
+    auto *popup = destination->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    tap(sceneCenter(destination));
+    QTRY_VERIFY(popup->property("visible").toBool());
+    auto *choices = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(choices);
+    QTRY_VERIFY(sceneItem(choices, QStringLiteral("gpsFilterDestination-Trips")));
+    tap(sceneCenter(sceneItem(choices, QStringLiteral("gpsFilterDestination-Trips"))));
+    QTRY_COMPARE(destination->property("currentValue").toString(), QStringLiteral("Trips"));
     QTRY_VERIFY(save->isEnabled() && !copyError->isVisible());
     scrollToBottom();
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter-copy-destination.png"));
     tap(sceneCenter(save));
     QTRY_COMPARE(tracks.rowCount(), 2);
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(tracks.rowForFile(QStringLiteral("Trips/morning.gpx")) >= 0);
 
     const auto importAndOpen = [&](const QString &name, const QByteArray &points) {
         QFile source(directory.filePath(name + QStringLiteral(".gpx")));
