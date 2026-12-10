@@ -3892,21 +3892,22 @@ bool RoutePlanner::applyStopEdit()
     const bool startChanged = m_draftStart && (!m_stopEditHasStart || *m_draftStart != m_start);
     const bool endChanged = m_end != m_draftEnd;
     const bool changed = stopsDiffer || startChanged || endChanged;
-    QList<QPair<QPointF, QString>> selectedTargets;
-    QList<QPointF> selectedAddresses;
+    struct SelectedTarget {
+        QPointF point;
+        QString name;
+        bool address;
+    };
+    QList<SelectedTarget> selectedTargets;
     if (changed) {
         if (endChanged)
-            selectedTargets.append({m_draftEnd, m_draftEndName});
-        if (endChanged && m_draftEndAddress)
-            selectedAddresses.append(m_draftEnd);
+            selectedTargets.append({m_draftEnd, m_draftEndName, m_draftEndAddress});
         for (const auto &stop : std::as_const(m_draftStops)) {
             if (m_stops.contains(stop) || stop == m_end)
                 continue;
             const auto named = std::find_if(m_draftStopNames.cbegin(), m_draftStopNames.cend(),
                 [&stop](const auto &entry) { return entry.first == stop; });
-            selectedTargets.append({stop, named == m_draftStopNames.cend() ? QString{} : named->second});
-            if (m_draftAddressStops.contains(stop))
-                selectedAddresses.append(stop);
+            selectedTargets.append({stop, named == m_draftStopNames.cend() ? QString{} : named->second,
+                                    m_draftAddressStops.contains(stop)});
         }
         m_stops = m_draftStops;
         m_end = m_draftEnd;
@@ -3914,8 +3915,8 @@ bool RoutePlanner::applyStopEdit()
             m_start = *m_draftStart;
     }
     cancelStopEdit();
-    for (const auto &[point, name] : std::as_const(selectedTargets))
-        emit navigationTargetSelected(point, name, selectedAddresses.contains(point));
+    for (const auto &[point, name, address] : std::as_const(selectedTargets))
+        emit navigationTargetSelected(point, name, address);
     if (changed) {
         if (stopsDiffer)
             emit stopsChanged();

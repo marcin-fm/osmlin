@@ -960,6 +960,21 @@ void MapViewTest::sortsRouteStopsByDistance()
     QCOMPARE(draft.points().first(), start);
     QCOMPARE(draft.points().last(), final);
 
+    // A replacement destination can coincide with a newly added stop.
+    // Their independently selected address metadata must remain distinct.
+    RoutePlanner coincident;
+    coincident.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(coincident.beginThrough({start, destination}));
+    QTRY_COMPARE(coincident.state(), RoutePlanner::Ready);
+    QSignalSpy coincidentTargets(&coincident, &RoutePlanner::navigationTargetSelected);
+    coincident.beginStopEdit();
+    QVERIFY(coincident.insertStop(last, 1, QStringLiteral("Address stop"), true));
+    QVERIFY(coincident.replaceDraftEndpoint(last, false, QStringLiteral("Coordinate destination"), false));
+    QVERIFY(coincident.applyStopEdit());
+    QCOMPARE(coincidentTargets.size(), 2);
+    QCOMPARE(coincidentTargets.at(0), (QList<QVariant>{last, QStringLiteral("Coordinate destination"), false}));
+    QCOMPARE(coincidentTargets.at(1), (QList<QVariant>{last, QStringLiteral("Address stop"), true}));
+
     draft.beginStopEdit();
     draft.removeStop(0);
     QVERIFY(draft.quickActionPoint(QPointF(6, 0), 0));
