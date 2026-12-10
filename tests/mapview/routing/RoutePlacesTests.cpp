@@ -654,6 +654,52 @@ void MapViewTest::showsFollowedTrackWaypoints()
     }
 }
 
+void MapViewTest::clearsWaypointStateWhenPlannerDestroyed()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    auto planner = std::make_unique<RoutePlanner>();
+    planner->setSettings(settings);
+    places.setPlanner(planner.get());
+
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.005, 0.01}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Lifecycle");
+    waypoint->position = {0, 0.005};
+    document->points.append(waypoint);
+
+    QVERIFY(planner->followTrack({document}, {}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    planner->startGuidance();
+    QGeoPositionInfo fix({0, 0.001}, QDateTime::fromSecsSinceEpoch(1, QTimeZone::UTC));
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+    planner->updatePosition(fix);
+    QVERIFY(!places.m_announcementStates.isEmpty());
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
+    QVERIFY(!places.m_dismissed.isEmpty());
+
+    planner.reset();
+    QVERIFY(places.m_announcementStates.isEmpty());
+    QVERIFY(places.m_dismissed.isEmpty());
+    QVERIFY(places.m_waypointMatches.isEmpty());
+    QVERIFY(places.places().isEmpty());
+}
+
 void MapViewTest::announcesWaypointUsingAndroidPointDistance()
 {
     using Document = OsmAnd::GpxDocument;

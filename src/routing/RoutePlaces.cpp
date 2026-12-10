@@ -124,7 +124,11 @@ void RoutePlaces::setPlanner(RoutePlanner *planner)
         connect(planner, &RoutePlanner::spokenWarningsChanged, this, &RoutePlaces::publish);
         connect(planner, &RoutePlanner::measuredRouteProgress, this, &RoutePlaces::announcePoints);
         connect(planner, &RoutePlanner::guidanceStarted, this, [this] { m_announcementStates.clear(); });
-        connect(planner, &QObject::destroyed, this, &RoutePlaces::resetForRoute);
+        connect(planner, &QObject::destroyed, this, [this] {
+            m_dismissed.clear();
+            m_announcementStates.clear();
+            resetForRoute();
+        });
     }
     resetForRoute();
 }
