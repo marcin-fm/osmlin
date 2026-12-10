@@ -393,6 +393,7 @@ void MapDownloads::setRegions(const QList<Region> &regions)
 
 void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
 {
+    ++m_catalogRevision;
     if (catalog.entries.isEmpty()) {
         const auto prefix = QStringLiteral("plugin:") + owner + u'/';
         m_updateQueue.erase(std::remove_if(m_updateQueue.begin(), m_updateQueue.end(),
@@ -423,6 +424,7 @@ void MapDownloads::setPluginCatalog(const QString &owner, PluginCatalog catalog)
 
 void MapDownloads::rebuildCatalog()
 {
+    ++m_catalogRevision;
     m_regions = m_officialRegions;
     m_entries = m_officialEntries;
     QSet<QString> voices;
@@ -1607,6 +1609,15 @@ void MapDownloads::setMeteredConnectionProvider(std::function<bool()> provider)
     m_meteredConnection = std::move(provider);
 }
 
+bool MapDownloads::rejectChangedBatch(quint64 revision, const QSet<QString> &updates)
+{
+    if (revision == m_catalogRevision && updates == m_updates)
+        return false;
+    m_error = tr("The available updates changed. Review them and try Update all again.");
+    emit stateChanged();
+    return true;
+}
+
 bool MapDownloads::deferMeteredDownload(std::function<void()> resume)
 {
     if (m_pendingMeteredDownload)
@@ -1645,11 +1656,13 @@ void MapDownloads::confirmLowSpaceDownload(bool accepted)
 {
     const auto id = std::exchange(m_pendingLowSpaceDownload, {});
     const bool batch = std::exchange(m_pendingLowSpaceBatch, false);
+    const auto batchRevision = std::exchange(m_pendingBatchCatalogRevision, 0);
+    const auto batchUpdates = std::exchange(m_pendingBatchUpdates, {});
     if (accepted && !id.isEmpty()) {
         m_approvedLowSpaceDownload = id;
         download(id);
         m_approvedLowSpaceDownload.clear();
-    } else if (accepted && batch) {
+    } else if (accepted && batch && !rejectChangedBatch(batchRevision, batchUpdates)) {
         m_approvedLowSpaceBatch = true;
         updateAll();
         m_approvedLowSpaceBatch = false;
@@ -1991,8 +2004,10 @@ void MapDownloads::download(const QString &archiveName)
 
 void MapDownloads::updateAll()
 {
-    if (!m_activity.isEmpty() || downloadConfirmationPending())
+    if (!m_activity.isEmpty() || downloadConfirmationPending() || m_pendingMeteredDownload)
         return;
+    const auto revision = m_catalogRevision;
+    const auto updates = m_updates;
     QList<MapCatalog::Entry> queue;
     for (const auto &entry : m_entries) {
         if (m_updates.contains(entry.fileName))
@@ -2000,7 +2015,15 @@ void MapDownloads::updateAll()
     }
     if (queue.isEmpty())
         return;
-    if (deferMeteredDownload([this] { updateAll(); }))
+    if (deferMeteredDownload([this, revision, updates] {
+            if (rejectChangedBatch(revision, updates)) {
+                m_meteredDownloadConfirmed = false;
+                return;
+            }
+            updateAll();
+        }))
+        return;
+    if (rejectChangedBatch(revision, updates))
         return;
 
     // Files are installed serially. Account for the previous replacements
@@ -2019,6 +2042,8 @@ void MapDownloads::updateAll()
     }
     const auto available = m_availableSpace ? m_availableSpace(m_directory)
                                              : QStorageInfo(m_directory).bytesAvailable();
+    if (rejectChangedBatch(revision, updates))
+        return;
     if (available >= 0 && peak > available) {
         m_error = tr("Not enough space for all updates.");
         emit stateChanged();
@@ -2028,14 +2053,16 @@ void MapDownloads::updateAll()
     if (available >= 0 && peak > 0 && static_cast<long double>(available) - peak < reserve
         && !m_approvedLowSpaceBatch) {
         m_pendingLowSpaceBatch = true;
+        m_pendingBatchCatalogRevision = revision;
+        m_pendingBatchUpdates = updates;
         emit lowSpaceDownloadConfirmationRequested();
         return;
     }
     m_updateQueue = std::move(queue);
-    startDownload(m_updateQueue.takeFirst());
+    startDownload(m_updateQueue.takeFirst(), false, revision);
 }
 
-void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth)
+void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth, quint64 catalogRevision)
 {
     m_cancelled = false;
     // Queued updates and a delayed start may see a counterpart that was not
@@ -2085,6 +2112,12 @@ void MapDownloads::startDownload(const MapCatalog::Entry &entry, bool keepBoth)
     const auto max = std::numeric_limits<qint64>::max();
     const auto required = compressed > max - expanded ? max : compressed + expanded;
     const auto available = m_availableSpace ? m_availableSpace(directory) : QStorageInfo(directory).bytesAvailable();
+    if (catalogRevision && catalogRevision != m_catalogRevision) {
+        m_updateQueue.clear();
+        m_installing = entry;
+        finishDownload(tr("The catalog changed. Select the map again."));
+        return;
+    }
     if (available >= 0 && required > available) {
         m_installing = entry;
         const auto existing = std::max<qint64>(0, QFileInfo(localPath(entry)).size());

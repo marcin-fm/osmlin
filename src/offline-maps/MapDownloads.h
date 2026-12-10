@@ -223,10 +223,11 @@ private:
     void syncLiveSchedule();
     void checkDueLiveUpdates();
     bool deferMeteredDownload(std::function<void()> resume);
+    bool rejectChangedBatch(quint64 revision, const QSet<QString> &updates);
     bool downloadConfirmationPending() const;
     bool hasDuplicateMap(const MapCatalog::Entry &entry) const;
     void fetchIndex(const QUrl &url, const QString &activity, const QString &region = {}, qint64 since = 0);
-    void startDownload(const MapCatalog::Entry &entry, bool keepBoth = false);
+    void startDownload(const MapCatalog::Entry &entry, bool keepBoth = false, quint64 catalogRevision = 0);
     void finishDownload(QString error = {});
     void finish(QString error = {}, bool transfer = false);
     void consumeDownload();
@@ -251,6 +252,9 @@ private:
     QString m_pendingLowSpaceDownload;
     QString m_approvedLowSpaceDownload;
     bool m_pendingLowSpaceBatch = false;
+    quint64 m_pendingBatchCatalogRevision = 0;
+    QSet<QString> m_pendingBatchUpdates;
+    quint64 m_catalogRevision = 1;
     bool m_approvedLowSpaceBatch = false;
     QString m_duplicatePendingId;
     QString m_duplicateApprovedId;

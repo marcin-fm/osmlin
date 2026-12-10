@@ -84,6 +84,7 @@ private slots:
     void updatesAllRegionsDespiteOneFailedDownload();
     void updateAllPreflightsAggregateSpace();
     void updateAllWarnsWhenSpaceIsLow();
+    void updateAllRejectsChangedDeferredBatch();
     void cancelUpdateLeavesInstalledMapUntouched();
     void managesLocalMapsAndRejectsConflicts();
     void managesLocalMapsInBatch();
@@ -3531,6 +3532,65 @@ void MapDownloadsTest::updatesAllRegionsDespiteOneFailedDownload()
     QCOMPARE(downloads.updateCount(), 1);
     QCOMPARE(MapCatalog::installedTimestamp(brokenPath), mapTimestamp - 60000);
     QCOMPARE(MapCatalog::installedTimestamp(validPath), mapTimestamp);
+}
+
+void MapDownloadsTest::updateAllRejectsChangedDeferredBatch()
+{
+    for (const int scenario : {0, 1, 2, 4}) {
+        QTemporaryDir directory;
+        const auto oldMap = mapWithDate(mapTimestamp - 60000);
+        QVERIFY(writeFile(directory.filePath(fileName), oldMap));
+        const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
+        QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
+            "<osmand_regions><region type=\"map\" name=\"Monaco_europe_2.obf.zip\" timestamp=\""
+            + QByteArray::number(mapTimestamp) + "\" containerSize=\"100\" contentSize=\"100\"/>"
+            "</osmand_regions>", true)));
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(indexPath), {});
+        downloads.setMeteredConnectionProvider([scenario] { return scenario == 0; });
+        downloads.setAvailableSpaceProvider([](const QString &) { return qint64(1000); });
+        downloads.refresh();
+        QTRY_COMPARE(downloads.updateCount(), 1);
+        QSignalSpy metered(&downloads, &MapDownloads::meteredDownloadConfirmationRequested);
+        QSignalSpy space(&downloads, &MapDownloads::lowSpaceDownloadConfirmationRequested);
+        const auto rebuild = [&] {
+            MapCatalog::Entry plugin;
+            plugin.fileName = QStringLiteral("unrelated.gpx");
+            plugin.regionId = QStringLiteral("plugin:other/region");
+            plugin.sourceUrl = QUrl::fromLocalFile(directory.filePath(QStringLiteral("other.gpx")));
+            plugin.type = MapCatalog::Type::Gpx;
+            downloads.setPluginCatalog(QStringLiteral("other"), {{}, {plugin}});
+        };
+        if (scenario == 2) {
+            downloads.setAvailableSpaceProvider([&](const QString &) {
+                rebuild();
+                return qint64(1000);
+            });
+        }
+        if (scenario == 4) {
+            downloads.setAvailableSpaceProvider([&, calls = 0](const QString &) mutable {
+                if (++calls == 2)
+                    rebuild();
+                return qint64(100 * 1024 * 1024);
+            });
+        }
+        downloads.updateAll();
+        if (scenario == 0) {
+            QCOMPARE(metered.size(), 1);
+            rebuild();
+            downloads.confirmMeteredDownload(true);
+        } else if (scenario == 1) {
+            QCOMPARE(space.size(), 1);
+            rebuild();
+            downloads.confirmLowSpaceDownload(true);
+        }
+        QVERIFY(downloads.activity().isEmpty());
+        QVERIFY2(downloads.error().contains(QStringLiteral("changed")),
+                 qPrintable(QStringLiteral("scenario %1: %2").arg(scenario).arg(downloads.error())));
+        QCOMPARE(MapCatalog::installedTimestamp(directory.filePath(fileName)), mapTimestamp - 60000);
+        downloads.confirmLowSpaceDownload(true);
+        downloads.confirmMeteredDownload(true);
+        QVERIFY(downloads.activity().isEmpty());
+    }
 }
 
 void MapDownloadsTest::updateAllWarnsWhenSpaceIsLow()
