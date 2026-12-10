@@ -49,6 +49,7 @@ private slots:
     void linkedGpxArchiveTransaction();
     void managesWeatherCatalog();
     void managesRecordedVoiceCatalog();
+    void installsValidatedVoiceSnapshot();
     void managesTravelResources();
     void fileType_data();
     void fileType();
@@ -117,6 +118,58 @@ private slots:
     void selectsStandardCoverageAndFallback();
     void ranksWikipediaArticleCoverage();
 };
+
+void MapDownloadsTest::installsValidatedVoiceSnapshot()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto source = directory.filePath(QStringLiteral("source.zip"));
+    const auto target = directory.filePath(QStringLiteral("en_0.voice.zip"));
+    const auto valid = archiveBytes({{"en_tts.js", "script"}, {"left.ogg", "audio"}});
+    const auto invalid = archiveBytes({{"en_tts.js", "script"}, {"../escape.ogg", "audio"}});
+    QVERIFY(writeFile(source, valid));
+    MapCatalog::Entry entry;
+    entry.type = MapCatalog::Type::Voice;
+    entry.fileName = entry.archiveName = QStringLiteral("en_0.voice.zip");
+    auto control = std::make_shared<MapCatalog::InstallControl>();
+    bool called = false;
+    control->validateStaged = [&](const QString &staged) {
+        called = true;
+        if (staged == source || !writeFile(source, invalid))
+            return QStringLiteral("Could not replace the source");
+        return QString();
+    };
+    const auto error = MapCatalog::installArchive(source, entry, directory.path(), control);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY(called);
+    QFile installed(target);
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), valid);
+    installed.close();
+    control = std::make_shared<MapCatalog::InstallControl>();
+    QVERIFY(!MapCatalog::installArchive(source, entry, directory.path(), control).isEmpty());
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), valid);
+    installed.close();
+    QVERIFY(writeFile(source, valid));
+    control = std::make_shared<MapCatalog::InstallControl>();
+    control->validateStaged = [](const QString &) { return QStringLiteral("Rejected"); };
+    QCOMPARE(MapCatalog::installArchive(source, entry, directory.path(), control), QStringLiteral("Rejected"));
+    QVERIFY(!control->committed);
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), valid);
+    installed.close();
+    control = std::make_shared<MapCatalog::InstallControl>();
+    control->validateStaged = [&control](const QString &) {
+        control->cancel();
+        return QString();
+    };
+    QVERIFY(!MapCatalog::installArchive(source, entry, directory.path(), control).isEmpty());
+    QVERIFY(!control->committed);
+    QVERIFY(installed.open(QIODevice::ReadOnly));
+    QCOMPARE(installed.readAll(), valid);
+}
 
 void MapDownloadsTest::managesRecordedVoiceCatalog()
 {

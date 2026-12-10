@@ -544,9 +544,25 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         static const QRegularExpression safeName(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9_-]*_0\.voice\.zip\z)"));
         if (!safeName.match(entry.fileName).hasMatch() || entry.fileName != entry.archiveName)
             return tr("The voice package has an invalid name.");
+        QTemporaryFile output(QDir(directory).filePath(QStringLiteral(".voice-XXXXXX")));
+        if (!output.open())
+            return output.errorString();
+        QFile source(archivePath);
+        if (!source.open(QIODevice::ReadOnly))
+            return source.errorString();
+        while (!source.atEnd()) {
+            if (control && control->isCancelled())
+                return tr("Installation cancelled.");
+            const auto chunk = source.read(65536);
+            if (chunk.isEmpty() || output.write(chunk) != chunk.size())
+                return tr("Could not stage the voice package.");
+        }
+        if (!output.flush())
+            return output.errorString();
+        const auto staged = output.fileName();
         Archive voice(archive_read_new(), &archive_read_free);
         archive_read_support_format_zip(voice.get());
-        if (archive_read_open_filename(voice.get(), QFile::encodeName(archivePath).constData(), 65536) != ARCHIVE_OK)
+        if (archive_read_open_filename(voice.get(), QFile::encodeName(staged).constData(), 65536) != ARCHIVE_OK)
             return archiveError(voice.get());
         const auto script = entry.fileName.chopped(QStringLiteral("_0.voice.zip").size()) + QStringLiteral("_tts.js");
         QSet<QString> seen;
@@ -584,25 +600,14 @@ QString MapCatalog::installArchive(const QString &archivePath, const Entry &entr
         }
         if (status != ARCHIVE_EOF || !hasScript || !hasAudio)
             return tr("The voice package must contain its script and audio files.");
-        QTemporaryFile output(QDir(directory).filePath(QStringLiteral(".voice-XXXXXX")));
-        if (!output.open())
-            return output.errorString();
-        QFile source(archivePath);
-        if (!source.open(QIODevice::ReadOnly))
-            return source.errorString();
-        while (!source.atEnd()) {
-            if (control && control->isCancelled())
-                return tr("Installation cancelled.");
-            const auto chunk = source.read(65536);
-            if (chunk.isEmpty() || output.write(chunk) != chunk.size())
-                return tr("Could not stage the voice package.");
+        if (control && control->validateStaged) {
+            const auto error = control->validateStaged(staged);
+            if (!error.isEmpty())
+                return error;
         }
-        if (!output.flush())
-            return output.errorString();
         if (entry.timestamp > 0 && !output.setFileTime(QDateTime::fromMSecsSinceEpoch(entry.timestamp, QTimeZone::UTC),
                                                         QFileDevice::FileModificationTime))
             return output.errorString();
-        const auto staged = output.fileName();
         output.close();
         std::unique_lock<std::mutex> lock;
         if (control) {
