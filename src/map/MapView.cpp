@@ -665,8 +665,13 @@ public:
             }
             m_poiPending = true;
         }
+        bool snapped = false;
         const auto fix = view->m_location
-            ? view->m_routePlanner.displayPosition(view->m_location->fix()) : QGeoPositionInfo();
+            ? view->m_routePlanner.displayPosition(view->m_location->fix(), &snapped) : QGeoPositionInfo();
+        if (m_locationSnapped != snapped) {
+            m_locationSnapped = snapped;
+            m_fixPending = true;
+        }
         if (m_fix != fix) {
             m_fix = fix;
             m_fixPending = true;
@@ -1364,6 +1369,7 @@ private:
     void updateLocation()
     {
         if (!m_fix.isValid()) {
+            m_renderer->setMyLocationRadiusInMeters(0);
             if (m_locationMarkers) {
                 m_renderer->removeSymbolsProvider(m_locationMarkers);
                 m_locationMarkers.reset();
@@ -1390,7 +1396,10 @@ private:
         }
         m_locationMarker->setPosition(point);
         const auto accuracy = m_fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
-        const bool hasAccuracy = std::isfinite(accuracy) && accuracy > 0;
+        const bool hasAccuracy = !m_locationSnapped && std::isfinite(accuracy) && accuracy > 0;
+        m_renderer->setMyLocation31(point);
+        m_renderer->setMyLocationColor(OsmAnd::FColorARGB(0.2f, 0.15f, 0.47f, 0.90f));
+        m_renderer->setMyLocationRadiusInMeters(hasAccuracy ? accuracy : 0);
         m_locationMarker->setIsAccuracyCircleVisible(hasAccuracy);
         if (hasAccuracy)
             m_locationMarker->setAccuracyCircleRadius(accuracy);
@@ -2814,6 +2823,7 @@ private:
     std::shared_ptr<OsmAnd::MapMarker> m_placeMarker;
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_locationMarkers;
     std::shared_ptr<OsmAnd::MapMarker> m_locationMarker;
+    bool m_locationSnapped = false;
     QGeoPositionInfo m_fix;
     bool m_fixPending = false;
     std::shared_ptr<OsmAnd::VectorLinesCollection> m_routeLines;

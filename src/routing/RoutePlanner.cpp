@@ -776,8 +776,10 @@ void RoutePlanner::setSnapToRoad(bool enabled)
     emit snapToRoadChanged();
 }
 
-QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix) const
+QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix, bool *snapped) const
 {
+    if (snapped)
+        *snapped = false;
     const auto *progress = progressForFix(fix);
     if (!snapToRoad() || !progress || progress->offRoute || m_rerouting
         || progress->matchedEdge + 1 >= m_route.points.size())
@@ -790,6 +792,8 @@ QGeoPositionInfo RoutePlanner::displayPosition(const QGeoPositionInfo &fix) cons
         return fix;
     auto result = fix;
     result.setCoordinate(projected);
+    if (snapped)
+        *snapped = true;
     return result;
 }
 

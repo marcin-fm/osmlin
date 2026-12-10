@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "fixtures/MapDownloadFixtures.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/CoordinateFormats.h"
 #include "map/MapSession.h"
@@ -487,6 +488,71 @@ void MapViewTest::followsLocationWithTouch()
     QTRY_VERIFY(showsRoute(mapImage(window))); // Same blue as the route stroke, no route active.
     saveScreenshot(window, QStringLiteral("phone-location.png"));
 
+    // Keep an on-route fix and the viewport fixed while projection is toggled.
+    // The marker itself stays put; the pixels outside it are the accuracy circle.
+    QTemporaryDir routeDirectory;
+    QVERIFY(routeDirectory.isValid());
+    const auto routePath = routeDirectory.filePath(QStringLiteral("circle.gpx"));
+    QVERIFY(MapDownloadFixtures::writeFile(routePath, QByteArrayLiteral(
+        R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg><trkpt lat="56.92632" lon="24.15"/><trkpt lat="56.92632" lon="24.17"/></trkseg></trk></gpx>)")));
+    Tracks routeTracks(routeDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(routeTracks.importGpx(QUrl::fromLocalFile(routePath)));
+    auto *planner = map->routePlanner();
+    planner->setProfile(QStringLiteral("car"));
+    QVERIFY(planner->followTrack(&routeTracks, 0, -1, -1, {}));
+    QTRY_COMPARE(planner->state(), RoutePlanner::Ready);
+    source->report(second, 3, 0, -1, 0);
+    QTRY_COMPARE(location.fix().attribute(QGeoPositionInfo::HorizontalAccuracy), 0.0);
+    QTest::qWait(1000);
+    const QImage restingWithoutRadius = mapImage(window).convertToFormat(QImage::Format_RGB32);
+    source->report(second, 4, 40, -1, 0);
+    QTRY_COMPARE(location.fix().attribute(QGeoPositionInfo::HorizontalAccuracy), 40.0);
+    const auto pixelDifference = [](const QImage &reference, const QImage &frame) {
+        const auto image = frame.convertToFormat(QImage::Format_RGB32);
+        if (image.size() != reference.size())
+            return 0;
+        int changed = 0;
+        const QPoint center(image.width() / 2, image.height() / 2);
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                if (qAbs(x - center.x()) < 25 && qAbs(y - center.y()) < 25)
+                    continue;
+                const auto a = image.pixel(x, y);
+                const auto b = reference.pixel(x, y);
+                if (qAbs(qRed(a) - qRed(b)) + qAbs(qGreen(a) - qGreen(b))
+                        + qAbs(qBlue(a) - qBlue(b)) > 30)
+                    ++changed;
+            }
+        return changed;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(pixelDifference(restingWithoutRadius, mapImage(window)) > 100, 10000);
+    saveScreenshot(window, QStringLiteral("phone-location-circle-resting.png"));
+    planner->startGuidance();
+    bool snapped = false;
+    QTRY_VERIFY((planner->displayPosition(location.fix(), &snapped), snapped));
+    QTest::qWait(1000);
+    const QImage withoutRadius = mapImage(window).convertToFormat(QImage::Format_RGB32);
+    QVERIFY(!withoutRadius.isNull());
+    saveScreenshot(window, QStringLiteral("phone-location-circle-snapped.png"));
+    const auto changedPixels = [&withoutRadius, &pixelDifference](const QImage &frame) {
+        return pixelDifference(withoutRadius, frame);
+    };
+    planner->setSnapToRoad(false);
+    QTRY_VERIFY_WITH_TIMEOUT(changedPixels(mapImage(window)) > 100, 10000);
+    saveScreenshot(window, QStringLiteral("phone-location-circle-unsnapped.png"));
+    planner->setSnapToRoad(true);
+    QTRY_VERIFY_WITH_TIMEOUT(changedPixels(mapImage(window)) < 100, 10000);
+    planner->setSnapToRoad(false);
+    QTRY_VERIFY_WITH_TIMEOUT(changedPixels(mapImage(window)) > 100, 10000);
+    location.prepareForSleep(true);
+    QTRY_VERIFY_WITH_TIMEOUT(changedPixels(mapImage(window)) < 100, 10000);
+    saveScreenshot(window, QStringLiteral("phone-location-circle-lost.png"));
+    location.prepareForSleep(false);
+    source->report(second, 5, 40, -1, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(changedPixels(mapImage(window)) > 100, 10000);
+    saveScreenshot(window, QStringLiteral("phone-location-circle-restored.png"));
+    planner->stopGuidance();
+
     const auto center = sceneCenter(map);
     QTest::touchEvent(window, touch).press(0, center, window);
     QTest::touchEvent(window, touch).move(0, center + QPoint(40, 35), window);
@@ -497,28 +563,29 @@ void MapViewTest::followsLocationWithTouch()
     QTest::touchEvent(window, touch).release(0, center + QPoint(80, 65), window);
     QTest::qWait(100);
     const auto panned = map->center();
-    source->report(first, 3);
+    source->report(first, 6);
     source->report(second, 2); // Ignore an out-of-order update.
     QCOMPARE(location.fix().coordinate(), QGeoCoordinate(first.y(), first.x(), 35));
     QCOMPARE(map->center(), panned);
 
-    QTest::touchEvent(window, touch).press(0, buttonPoint, window);
-    QTest::touchEvent(window, touch).release(0, buttonPoint, window);
+    const auto currentButtonPoint = sceneCenter(button);
+    QTest::touchEvent(window, touch).press(0, currentButtonPoint, window);
+    QTest::touchEvent(window, touch).release(0, currentButtonPoint, window);
     QTRY_VERIFY(location.following());
     QTRY_VERIFY(QLineF(map->center(), first).length() < 0.00001);
     QCOMPARE(map->zoom(), 16);
-    QCOMPARE(source->starts, 1);
+    QCOMPARE(source->starts, 2);
     location.prepareForSleep(true);
-    QCOMPARE(source->stops, 1);
+    QCOMPARE(source->stops, 2);
     QVERIFY(location.following());
     QVERIFY(!location.fix().isValid());
-    source->report(second, 4);
+    source->report(second, 7);
     QVERIFY(!location.fix().isValid());
     location.prepareForSleep(false);
-    QCOMPARE(source->starts, 2);
-    source->report(first, 3);
+    QCOMPARE(source->starts, 3);
+    source->report(first, 6);
     QVERIFY(!location.fix().isValid());
-    source->report(second, 5);
+    source->report(second, 8);
     QTRY_VERIFY(QLineF(map->center(), second).length() < 0.00001);
     emit source->errorOccurred(QGeoPositionInfoSource::AccessError);
     QVERIFY(!location.following());

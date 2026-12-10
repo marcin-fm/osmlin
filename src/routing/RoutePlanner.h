@@ -232,7 +232,7 @@ public:
     double arrivalRadius() const;
     bool snapToRoad() const;
     void setSnapToRoad(bool enabled);
-    QGeoPositionInfo displayPosition(const QGeoPositionInfo &fix) const;
+    QGeoPositionInfo displayPosition(const QGeoPositionInfo &fix, bool *snapped = nullptr) const;
     bool alwaysShowSpeedLimit() const;
     void setAlwaysShowSpeedLimit(bool always);
     AutoZoomScale autoZoomScale() const;
