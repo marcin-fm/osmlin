@@ -1885,6 +1885,42 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     }
     relocated->tracks.first()->segments.append(recordedSegment);
     relocated->routes.append(std::make_shared<OsmAnd::GpxDocument::Route>());
+    // Empty GPX segments have no editable points and must not shift the
+    // geometry and metadata belonging to the subsequent routed segment.
+    relocated->tracks.first()->segments.prepend(std::make_shared<OsmAnd::GpxDocument::TrkSegment>());
+    MeasureRoute withEmptySegment;
+    withEmptySegment.setRoutingMaps({fixture});
+    QVERIFY(withEmptySegment.load(*relocated));
+    QCOMPARE(withEmptySegment.paths().size(), 2);
+    QList<QVariant> expectedEmbedded;
+    for (const auto &point : embedded->points)
+        expectedEmbedded.append(QPointF(point->position.longitude, point->position.latitude));
+    QCOMPARE(withEmptySegment.paths().first().toList(), expectedEmbedded);
+    const auto emptyFirstExport = withEmptySegment.toGpx();
+    QVERIFY(emptyFirstExport);
+    QCOMPARE(emptyFirstExport->tracks.first()->segments.first()->routeSegments.size(), embedded->routeSegments.size());
+    const QTemporaryDir emptyDirectory;
+    QVERIFY(emptyDirectory.isValid());
+    Tracks emptyTracks(emptyDirectory.path());
+    QVERIFY2(emptyTracks.saveRoute(*emptyFirstExport, QStringLiteral("Empty segment"), true),
+             qPrintable(emptyTracks.error()));
+    const auto emptyReloaded = emptyTracks.document(0);
+    QVERIFY(emptyReloaded);
+    MeasureRoute emptyReopened;
+    QVERIFY(emptyReopened.load(*emptyReloaded));
+    QCOMPARE(emptyReopened.paths().first().toList(), expectedEmbedded);
+    const int plainStart = embeddedControls->points.size();
+    const auto originalPlain = withEmptySegment.points().at(plainStart).toPointF();
+    QVERIFY(withEmptySegment.movePoint(plainStart, originalPlain + QPointF(0.00001, 0)));
+    QCOMPARE(withEmptySegment.paths().first().toList(), expectedEmbedded);
+    const auto editedEmptyExport = withEmptySegment.toGpx();
+    QVERIFY(editedEmptyExport);
+    QCOMPARE(editedEmptyExport->tracks.first()->segments.first()->routeSegments.size(), embedded->routeSegments.size());
+    QVERIFY(withEmptySegment.undo());
+    QCOMPARE(withEmptySegment.paths().first().toList(), expectedEmbedded);
+    QVERIFY(withEmptySegment.redo());
+    QCOMPARE(withEmptySegment.paths().first().toList(), expectedEmbedded);
+    relocated->tracks.first()->segments.removeFirst();
     MeasureRoute mixedSaved;
     mixedSaved.setRoutingMaps({fixture});
     QVERIFY(mixedSaved.load(*relocated));

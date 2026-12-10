@@ -713,17 +713,21 @@ bool MeasureRoute::load(const OsmAnd::GpxDocument &document, int segment, int ro
             for (const auto &path : track->segments) {
                 const int routeIndex = alignedRoutes ? index : routedIndex;
                 if (segment < 0 || segment == index) {
+                    const auto previousPoints = next.points.size();
                     if (!path->routeSegments.isEmpty() && routeIndex < document.routes.size()
                         && !document.routes.at(routeIndex)->points.isEmpty()) {
                         appendPath(document.routes.at(routeIndex)->points, true, path.shared_ptr());
-                        if (validSaved(*path, *document.routes.at(routeIndex)))
-                            next.savedSegments.append(std::make_shared<SavedSegment>(
-                                SavedSegment{path.shared_ptr(), document.routes.at(routeIndex).shared_ptr()}));
-                        else
-                            next.savedSegments.append(nullptr);
+                        if (next.points.size() > previousPoints) {
+                            if (validSaved(*path, *document.routes.at(routeIndex)))
+                                next.savedSegments.append(std::make_shared<SavedSegment>(
+                                    SavedSegment{path.shared_ptr(), document.routes.at(routeIndex).shared_ptr()}));
+                            else
+                                next.savedSegments.append(nullptr);
+                        }
                     } else {
                         appendPath(path->points, false, path.shared_ptr());
-                        next.savedSegments.append(nullptr);
+                        if (next.points.size() > previousPoints)
+                            next.savedSegments.append(nullptr);
                     }
                 }
                 if (!path->routeSegments.isEmpty())
