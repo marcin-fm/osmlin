@@ -24,6 +24,13 @@ Kirigami.ScrollablePage {
     signal skipSetupRequested
     signal storageRequested
     signal browseAllRequested
+    signal cancelNearbyRequested
+
+    function requestDownload(archiveName) {
+        if (firstRun && nearbyFallback)
+            cancelNearbyRequested()
+        downloads.download(archiveName)
+    }
 
     function setSelectionMode(enabled) {
         selectionMode = enabled
@@ -674,7 +681,7 @@ Kirigami.ScrollablePage {
                                 page.openMap(itemDetails.details.localUrl)
                             itemDetails.close()
                         } else {
-                            page.downloads.download(itemDetails.archiveName)
+                            page.requestDownload(itemDetails.archiveName)
                             itemDetails.close()
                         }
                     }
@@ -775,7 +782,7 @@ Kirigami.ScrollablePage {
                 else if (installed && fileName.toLowerCase().endsWith(".tifsqlite"))
                     page.openWeather(localUrl)
                 else if (!installed && !managing)
-                    page.downloads.download(archiveName)
+                    page.requestDownload(archiveName)
             }
 
             contentItem: RowLayout {
@@ -871,7 +878,7 @@ Kirigami.ScrollablePage {
                     text: row.sizeLabel.length ? qsTr("Update · %1").arg(row.sizeLabel) : qsTr("Update")
                     Accessible.name: qsTr("Update %1").arg(row.mapTitle)
                     Accessible.description: row.sizeLabel
-                    onClicked: page.downloads.download(row.archiveName)
+                    onClicked: page.requestDownload(row.archiveName)
                 }
                 QQC.Button {
                     objectName: "backupRestoreMapButton"

@@ -566,7 +566,7 @@ void MapViewTest::firstRunManualNavigationCancelsNearby()
         QSKIP("Set OSMLIN_TEST_REGIONS to the upstream regions.ocbf fixture");
     const auto old = qgetenv("OSMLIN_REGIONS_FILE");
     const bool wasSet = qEnvironmentVariableIsSet("OSMLIN_REGIONS_FILE");
-    for (int scenario = 0; scenario < 4; ++scenario) {
+    for (int scenario = 0; scenario < 6; ++scenario) {
         resetFirstRunSettings();
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -580,7 +580,8 @@ void MapViewTest::firstRunManualNavigationCancelsNearby()
         const auto index = directory.filePath("index.gz");
         QVERIFY(MapDownloadFixtures::writeFile(index, MapDownloadFixtures::archiveBytes(
             "index.xml", "<osmand_regions><region type=\"map\" name=\"Manual_2.obf.zip\"/></osmand_regions>", true)));
-        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index));
+        MapDownloads downloads(directory.path(), QUrl::fromLocalFile(index),
+                               QUrl::fromLocalFile(directory.filePath("missing-download")));
         if (scenario == 1) {
             downloads.setRegions({{QStringLiteral("manual"), {}, QStringLiteral("Manual region"),
                                    QStringLiteral("Manual"), {}}});
@@ -598,15 +599,28 @@ void MapViewTest::firstRunManualNavigationCancelsNearby()
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         QTRY_VERIFY(window->property("firstRunNearbyFallback").toBool());
         waitForLayers(window);
-        const char *targetName = scenario == 0 ? "localMapsTab" : scenario == 1 ? "offlineMapRow"
+        const char *targetName = scenario == 0 ? "localMapsTab" : scenario == 1 || scenario == 4 ? "offlineMapRow"
+            : scenario == 5 ? "offlineMapDetailsButton"
             : scenario == 2 ? "regionFilter" : "offlineMapType";
         auto *target = sceneItem(window->contentItem(), targetName);
         QTRY_VERIFY(target && target->isVisible());
         revealControl(target);
+        bool manualDownloadStarted = false;
+        connect(&downloads, &MapDownloads::stateChanged, &downloads, [&] {
+            if (downloads.activity().contains(QStringLiteral("Manual")))
+                manualDownloadStarted = true;
+        });
         auto *touch = QTest::createTouchDevice();
         const auto point = sceneCenter(target);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
+        if (scenario == 5) {
+            auto *download = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDownload"));
+            QTRY_VERIFY(download && download->isVisible());
+            const auto downloadPoint = sceneCenter(download);
+            QTest::touchEvent(window, touch).press(0, downloadPoint, window);
+            QTest::touchEvent(window, touch).release(0, downloadPoint, window);
+        }
         if (scenario == 2)
             QTest::keyClick(window, Qt::Key_M);
         if (scenario == 3) {
@@ -625,8 +639,12 @@ void MapViewTest::firstRunManualNavigationCancelsNearby()
             QCOMPARE(downloads.browsePath(), QStringList{QStringLiteral("manual")});
         else if (scenario == 2)
             QCOMPARE(downloads.filter(), QStringLiteral("m"));
-        else
+        else if (scenario == 3)
             QCOMPARE(downloads.catalogType(), 1);
+        else {
+            QVERIFY(manualDownloadStarted);
+            QCOMPARE(downloads.rowCount(), 1);
+        }
         downloads.downloadRegionBoundaries();
         QTRY_VERIFY_WITH_TIMEOUT(downloads.regionBoundariesAvailable(), 30000);
         QVERIFY(!window->property("firstRunNearby").toBool());

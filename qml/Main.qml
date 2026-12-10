@@ -2917,6 +2917,14 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
         pageStack.layers.push(offlineMapsPage)
     }
 
+    function cancelFirstRunNearby() {
+        firstRunNearby = false
+        firstRunNearbyFallback = false
+        firstRunSettings.setValue("nearby", false)
+        firstRunSettings.setValue("nearbyPending", false)
+        firstRunSettings.sync()
+    }
+
     Timer {
         id: firstRunLocationTimer
         objectName: "firstRunLocationTimer"
@@ -3108,12 +3116,9 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             storageAvailable: root.storageLocation !== null
             onBrowseAllRequested: {
                 root.downloads.browseStandardMaps()
-                root.firstRunNearby = false
-                root.firstRunNearbyFallback = false
-                firstRunSettings.setValue("nearby", false)
-                firstRunSettings.setValue("nearbyPending", false)
-                firstRunSettings.sync()
+                root.cancelFirstRunNearby()
             }
+            onCancelNearbyRequested: root.cancelFirstRunNearby()
             onStorageRequested: {
                 root.firstRunStorageFromMaps = true
                 root.pageStack.layers.push(storagePage)
