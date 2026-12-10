@@ -51,6 +51,7 @@ private slots:
     void nearbyIgnoresRejectedDeviceFixes();
     void locationRequestsAvailableMethods();
     void restoredCenterWaitsForLocationTouch();
+    void locationDiagnosticIsOptInAndCoordinateFree();
     void rejectsStaleInitialDeviceFix();
     void rejectsFutureDatedDeviceFix();
     void locationSuspendDoesNotRestoreStaleFix();

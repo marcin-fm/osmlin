@@ -10,6 +10,8 @@
 #include <QAccessible>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -51,6 +53,79 @@ public:
     }
     TestCompass *backend = nullptr;
 };
+thread_local QStringList *locationDiagnosticMessages = nullptr;
+
+void captureLocationDiagnostic(QtMsgType, const QMessageLogContext &context, const QString &message)
+{
+    if (locationDiagnosticMessages && QByteArrayView(context.category) == "osmlin.location.diagnostic")
+        locationDiagnosticMessages->append(message);
+}
+}
+
+void MapViewTest::locationDiagnosticIsOptInAndCoordinateFree()
+{
+    QStringList messages;
+    locationDiagnosticMessages = &messages;
+    const auto previousHandler = qInstallMessageHandler(captureLocationDiagnostic);
+    const auto previousValue = qgetenv("OSMLIN_LOCATION_DIAGNOSTIC");
+    const auto restore = qScopeGuard([&] {
+        qInstallMessageHandler(previousHandler);
+        locationDiagnosticMessages = nullptr;
+        if (previousValue.isNull())
+            qunsetenv("OSMLIN_LOCATION_DIAGNOSTIC");
+        else
+            qputenv("OSMLIN_LOCATION_DIAGNOSTIC", previousValue);
+    });
+
+    const auto now = QDateTime::currentDateTimeUtc();
+    const QGeoPositionInfo stale(QGeoCoordinate(11.234567, 22.345678), now.addSecs(-7200));
+    QGeoPositionInfo recent(QGeoCoordinate(33.456789, 44.567891), now.addSecs(-15));
+    recent.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 47.36);
+    qunsetenv("OSMLIN_LOCATION_DIAGNOSTIC");
+    {
+        auto *source = new TestPositionSource;
+        source->cached = stale;
+        MapLocation location(source);
+        QVERIFY(location.startUpdates());
+        emit source->positionUpdated(recent);
+        QCOMPARE(location.fix(), recent);
+    }
+    QVERIFY(messages.isEmpty());
+
+    qputenv("OSMLIN_LOCATION_DIAGNOSTIC", "1");
+    auto *source = new TestPositionSource;
+    source->cached = stale;
+    MapLocation location(source);
+    QVERIFY(location.startUpdates());
+    QVERIFY(!location.fix().isValid());
+    emit source->positionUpdated(recent);
+    QCOMPARE(location.fix(), recent);
+    emit source->positionUpdated(stale);
+    location.prepareForSleep(true);
+    location.prepareForSleep(false);
+    emit source->positionUpdated(recent);
+    QVERIFY(!location.fix().isValid());
+
+    const QList<QByteArray> expected = {
+        R"({"event":"source","supported_satellite":true,"supported_nonsatellite":true,"preferred_satellite":true,"preferred_nonsatellite":true})",
+        R"({"event":"fix","origin":"last_known","result":"stale_initial","valid":true,"displayed":false,"age":"hour_or_more","accuracy":"unknown"})",
+        R"({"event":"fix","origin":"update","result":"accepted","valid":true,"displayed":true,"age":"under_minute","accuracy":"under_100m"})",
+        R"({"event":"display","valid":true,"estimated":false,"simulated":false})",
+        R"({"event":"fix","origin":"update","result":"older","valid":true,"displayed":false,"age":"hour_or_more","accuracy":"unknown"})",
+        R"({"event":"sleep"})",
+        R"({"event":"display","valid":false,"estimated":false,"simulated":false})",
+        R"({"event":"wake"})",
+        R"({"event":"source","supported_satellite":true,"supported_nonsatellite":true,"preferred_satellite":true,"preferred_nonsatellite":true})",
+        R"({"event":"fix","origin":"update","result":"same_after_wake","valid":true,"displayed":false,"age":"under_minute","accuracy":"under_100m"})",
+    };
+    const auto prefix = QStringLiteral("OSMLIN_LOCATION_DIAG ");
+    QCOMPARE(messages.size(), expected.size());
+    for (qsizetype i = 0; i < messages.size(); ++i) {
+        QVERIFY(messages[i].startsWith(prefix));
+        const auto actual = QJsonDocument::fromJson(messages[i].mid(prefix.size()).toUtf8());
+        QVERIFY(actual.isObject());
+        QCOMPARE(actual.object(), QJsonDocument::fromJson(expected[i]).object());
+    }
 }
 
 void MapViewTest::locationWakeWithoutPreviousFixAcceptsQueuedUpdate()

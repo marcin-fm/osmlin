@@ -1,13 +1,41 @@
 #include "MapLocation.h"
 #include "map/AndroidGeomagneticField.h"
 
-#include <QGeoPositionInfoSource>
 #include <QDateTime>
+#include <QGeoPositionInfoSource>
+#include <QLoggingCategory>
 
 #include <cmath>
 
+Q_LOGGING_CATEGORY(locationDiagnostic, "osmlin.location.diagnostic")
+
 namespace {
 constexpr qint64 deviceFixClockToleranceMs = 20 * 60 * 1000;
+bool diagnosticEnabled()
+{
+    return qgetenv("OSMLIN_LOCATION_DIAGNOSTIC") == "1";
+}
+
+void logFix(const char *origin, const char *result, const QGeoPositionInfo &fix, bool displayed)
+{
+    if (!diagnosticEnabled())
+        return;
+
+    // Report only buckets and flags; never format the position or its timestamp.
+    const auto timestamp = fix.timestamp();
+    const auto age = timestamp.msecsTo(QDateTime::currentDateTimeUtc());
+    const char *ageBucket = !timestamp.isValid() ? "unknown" : age < 0 ? "future"
+        : age < 60'000 ? "under_minute" : age < 3'600'000 ? "under_hour" : "hour_or_more";
+    const double accuracy = fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
+    const char *accuracyBucket = !fix.hasAttribute(QGeoPositionInfo::HorizontalAccuracy)
+        || !std::isfinite(accuracy) || accuracy < 0 ? "unknown"
+        : accuracy < 100 ? "under_100m" : accuracy < 1000 ? "under_1km" : "1km_or_more";
+    qCInfo(locationDiagnostic).noquote().nospace()
+        << "OSMLIN_LOCATION_DIAG {\"event\":\"fix\",\"origin\":\"" << origin
+        << "\",\"result\":\"" << result << "\",\"valid\":" << fix.isValid()
+        << ",\"displayed\":" << displayed << ",\"age\":\"" << ageBucket
+        << "\",\"accuracy\":\"" << accuracyBucket << "\"}";
+}
 }
 
 MapLocation::MapLocation(QGeoPositionInfoSource *source, QObject *parent)
@@ -76,6 +104,8 @@ bool MapLocation::startUpdates()
     if (!m_source) {
         m_source = QGeoPositionInfoSource::createDefaultSource(this);
         if (!m_source) {
+            if (diagnosticEnabled())
+                qCInfo(locationDiagnostic).noquote() << "OSMLIN_LOCATION_DIAG {\"event\":\"source_unavailable\"}";
             setMessage(tr("No location service is available."));
             return false;
         }
@@ -85,8 +115,21 @@ bool MapLocation::startUpdates()
         // Request the best available fix while retaining non-satellite fallback.
         // In Qt's GeoClue backend an unset preference requests no accuracy.
         m_source->setPreferredPositioningMethods(QGeoPositionInfoSource::AllPositioningMethods);
+        if (diagnosticEnabled()) {
+            const auto supported = m_source->supportedPositioningMethods();
+            const auto preferred = m_source->preferredPositioningMethods();
+            qCInfo(locationDiagnostic).noquote().nospace()
+                << "OSMLIN_LOCATION_DIAG {\"event\":\"source\",\"supported_satellite\":"
+                << bool(supported & QGeoPositionInfoSource::SatellitePositioningMethods)
+                << ",\"supported_nonsatellite\":"
+                << bool(supported & QGeoPositionInfoSource::NonSatellitePositioningMethods)
+                << ",\"preferred_satellite\":"
+                << bool(preferred & QGeoPositionInfoSource::SatellitePositioningMethods)
+                << ",\"preferred_nonsatellite\":"
+                << bool(preferred & QGeoPositionInfoSource::NonSatellitePositioningMethods) << "}";
+        }
         if (!m_fix.isValid() && !m_waitingForFreshFix)
-            acceptFix(m_source->lastKnownPosition());
+            acceptFix(m_source->lastKnownPosition(), "last_known");
         m_started = true;
         if (!m_fix.isValid())
             setMessage(tr("Waiting for your location…"));
@@ -100,6 +143,10 @@ void MapLocation::prepareForSleep(bool sleeping)
     if (m_sleeping == sleeping)
         return;
     m_sleeping = sleeping;
+    if (diagnosticEnabled())
+        qCInfo(locationDiagnostic).noquote() << (sleeping
+            ? "OSMLIN_LOCATION_DIAG {\"event\":\"sleep\"}"
+            : "OSMLIN_LOCATION_DIAG {\"event\":\"wake\"}");
     if (!sleeping) {
         if (m_restartOnWake) {
             m_restartOnWake = false;
@@ -197,10 +244,13 @@ void MapLocation::connectSource()
             && (!m_waitingForFreshFix || !m_deviceFix.isValid()
                 || fix.timestamp() > m_deviceFix.timestamp()))
             emit recordingFix(fix);
-        if (acceptFix(fix))
+        if (acceptFix(fix, "update"))
             emit devicePositionUpdated(fix.coordinate());
     });
     connect(m_source, &QGeoPositionInfoSource::errorOccurred, this, [this](auto error) {
+        if (diagnosticEnabled())
+            qCInfo(locationDiagnostic).noquote().nospace()
+                << "OSMLIN_LOCATION_DIAG {\"event\":\"error\",\"code\":" << int(error) << "}";
         if (m_sleeping)
             return;
         switch (error) {
@@ -226,21 +276,31 @@ void MapLocation::connectSource()
     });
 }
 
-bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
+bool MapLocation::acceptFix(const QGeoPositionInfo &fix, const char *origin)
 {
-    if (m_sleeping || !fix.isValid())
+    if (m_sleeping || !fix.isValid()) {
+        logFix(origin, m_sleeping ? "sleeping" : "invalid", fix, false);
         return false;
+    }
 
     // Providers may return a cached position as their first callback even
     // when lastKnownPosition() is empty. Do not display it as current.
     const auto ageMs = fix.timestamp().msecsTo(QDateTime::currentDateTimeUtc());
     // A provider timestamp far ahead of the system clock can prevent
     // subsequent valid fixes from passing the timestamp order check.
-    if (ageMs < -deviceFixClockToleranceMs
-        || (!m_deviceFix.isValid() && ageMs > deviceFixClockToleranceMs)
-        || (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp())
-        || (m_waitingForFreshFix && m_deviceFix.isValid() && fix.timestamp() == m_deviceFix.timestamp()))
+    const char *rejection = nullptr;
+    if (ageMs < -deviceFixClockToleranceMs)
+        rejection = "too_far_in_future";
+    else if (!m_deviceFix.isValid() && ageMs > deviceFixClockToleranceMs)
+        rejection = "stale_initial";
+    else if (m_deviceFix.isValid() && fix.timestamp() < m_deviceFix.timestamp())
+        rejection = "older";
+    else if (m_waitingForFreshFix && m_deviceFix.isValid() && fix.timestamp() == m_deviceFix.timestamp())
+        rejection = "same_after_wake";
+    if (rejection) {
+        logFix(origin, rejection, fix, false);
         return false;
+    }
     m_waitingForFreshFix = false;
     const bool changed = m_deviceFix != fix;
     if (changed) {
@@ -249,6 +309,7 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
         emit deviceCoordinateChanged();
     }
     const bool displayed = !m_simulating;
+    logFix(origin, "accepted", fix, displayed);
     if (displayed)
         displayFix(fix);
     if (changed)
@@ -259,6 +320,10 @@ bool MapLocation::acceptFix(const QGeoPositionInfo &fix)
 void MapLocation::displayFix(const QGeoPositionInfo &fix, bool estimated, bool updateNavigation)
 {
     const bool changed = m_fix != fix || m_estimated != estimated;
+    if (changed && diagnosticEnabled())
+        qCInfo(locationDiagnostic).noquote().nospace()
+            << "OSMLIN_LOCATION_DIAG {\"event\":\"display\",\"valid\":" << fix.isValid()
+            << ",\"estimated\":" << estimated << ",\"simulated\":" << m_simulating << "}";
     m_fix = fix;
     m_estimated = estimated;
     if (changed && updateNavigation)
