@@ -129,8 +129,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Honor an explicitly replaced GPX start without constraining it to previous navigation progress.
     - [x] Route a changed destination's final GPX connector offline when road connections are enabled, with straight-line fallback.
     - [x] Reject invalid or unusable track selections without discarding the active route or guidance.
-    - [x] Choose the original track or a recalculated route when reversing an attached route.
-      - [x] Recalculate through reversed saved route points when the offline router is selected.
+    - [x] Choose the original track or a recalculated route when reversing an attached route, including recalculation through reversed saved route points when the offline router is selected.
     - [x] Show and dismiss followed-track waypoints along the route independently of favorites and POIs.
 
 ## Search and place details
@@ -338,6 +337,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Offer before/after routing scopes only when the selected point has a connected leg on that side.
   - [x] Keep Add Before and Add After active for multiple points until the user finishes or dismisses the mode.
   - [x] Reorder measurement points by dragging in the point list, including while scrolling, and preserve segment breaks through undo, redo, and GPX save and reopen.
+  - [ ] Reorder points from within the reorder list without dragging, using keyboard- and screen-reader-accessible move actions.
+  - [ ] While planning a route, open a map object's context menu and add its exact location as a measurement point.
 
 ## Favorites, markers, tracks and profiles
 
