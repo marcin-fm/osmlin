@@ -321,6 +321,12 @@ void MapViewTest::selectsSlopeWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    const auto trackPath = directory.filePath("tracks");
+    const auto palettePath = directory.filePath("color-palette");
+    QVERIFY(QDir().mkpath(trackPath));
+    QVERIFY(QDir().mkpath(palettePath));
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(palettePath).filePath("route_slope_custom.txt"),
+                                          "# Slope fractions\nNaN,10,20,30\n0,0,0,0,64\n0.1,200,0,0,192\n-1,0,255,0\n"));
     const QByteArray gpx = R"(<gpx version="1.1"><trk><trkseg>
       <trkpt lat="0" lon="-0.004"><ele>0</ele></trkpt>
       <trkpt lat="0" lon="-0.002"><ele>11</ele></trkpt>
@@ -328,8 +334,8 @@ void MapViewTest::selectsSlopeWithTouch()
       <trkpt lat="0" lon="0.002"><ele>33</ele></trkpt>
       <trkpt lat="0" lon="0.004"><ele>44</ele></trkpt>
       </trkseg></trk></gpx>)";
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("slope.gpx"), gpx));
-    Tracks tracks(directory.path());
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(trackPath).filePath("slope.gpx"), gpx));
+    Tracks tracks(trackPath);
     const int row = tracks.rowForFile("slope.gpx");
     QVERIFY(row >= 0);
     QVERIFY(tracks.setShown(row, true));
@@ -360,13 +366,68 @@ void MapViewTest::selectsSlopeWithTouch()
     QTRY_VERIFY(item("trackColoring-slope") && item("trackColoring-slope")->isVisible());
     tap(sceneCenter(item("trackColoring-slope")));
     QTRY_COMPARE(item("trackColoring")->property("currentValue").toString(), QStringLiteral("slope"));
+    QTRY_VERIFY(item("trackGradientPalette") && item("trackGradientPalette")->isVisible());
+    tap(sceneCenter(item("trackGradientPalette")));
+    QTRY_VERIFY(item("trackGradientPalette-custom") && item("trackGradientPalette-custom")->isVisible());
+    tap(sceneCenter(item("trackGradientPalette-custom")));
+    QTRY_COMPARE(item("trackGradientPalette")->property("currentValue").toString(), QStringLiteral("custom"));
     saveScreenshot(window, QStringLiteral("phone-track-color-by-slope.png"));
     QTRY_VERIFY(item("saveTrackAppearance") && item("saveTrackAppearance")->isVisible());
     tap(sceneCenter(item("saveTrackAppearance")));
     QTRY_COMPARE(tracks.appearance(row).value("coloring").toString(), QStringLiteral("slope"));
-    QTRY_VERIFY(!tracks.visibleSegments().first().colors.isEmpty());
-    Tracks reopened(directory.path());
+    QCOMPARE(tracks.appearance(row).value("gradientPalette").toString(), QStringLiteral("custom"));
+    QTRY_VERIFY(!tracks.visibleSegments().isEmpty() && tracks.visibleSegments().first().colors.size() == 5);
+    const auto customColors = tracks.visibleSegments().first().colors;
+    QCOMPARE(customColors.first(), qRgba(10, 20, 30, 255));
+    const auto uphill = QColor::fromRgba(customColors.at(2));
+    QVERIFY(uphill.red() >= 98 && uphill.red() <= 100);
+    QVERIFY(uphill.alpha() >= 126 && uphill.alpha() <= 128);
+    Tracks reopened(trackPath);
     QCOMPARE(reopened.appearance(reopened.rowForFile("slope.gpx")).value("coloring").toString(), QStringLiteral("slope"));
+    QCOMPARE(reopened.appearance(reopened.rowForFile("slope.gpx")).value("gradientPalette").toString(), QStringLiteral("custom"));
+    QVERIFY(tracks.setBatchAppearance({"slope.gpx"}, {{"gradientPalette", "missing"}}));
+    QTRY_VERIFY(!tracks.visibleSegments().isEmpty() && tracks.visibleSegments().first().colors.size() == 5);
+    const auto defaultColors = tracks.visibleSegments().first().colors;
+    QCOMPARE(defaultColors.first(), qRgba(200, 200, 200, 255));
+    QVERIFY(defaultColors.at(2) != customColors.at(2));
+
+    QVERIFY(item("trackOverviewPage") && QMetaObject::invokeMethod(item("trackOverviewPage"), "closeRequested"));
+    waitForLayers(window);
+    auto *select = window->findChild<QObject *>(QStringLiteral("selectTracksAction"));
+    QVERIFY(select && QMetaObject::invokeMethod(select, "trigger"));
+    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+    window->grabWindow();
+    tap(sceneCenter(item("selectAllTracks")));
+    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 1);
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
+    tap(sceneCenter(item("setSelectedTrackAppearance")));
+    QTRY_VERIFY(item("batchTrackColoring") && item("batchTrackColoring")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring")));
+    QTRY_VERIFY(item("batchTrackColoring-slope") && item("batchTrackColoring-slope")->isVisible());
+    tap(sceneCenter(item("batchTrackColoring-slope")));
+    QTRY_VERIFY(item("batchTrackPalette") && item("batchTrackPalette")->isVisible());
+    tap(sceneCenter(item("batchTrackPalette")));
+    QTRY_VERIFY(item("batchTrackPalette-custom") && item("batchTrackPalette-custom")->isVisible());
+    tap(sceneCenter(item("batchTrackPalette-custom")));
+    QTRY_COMPARE(item("batchTrackPalette")->property("currentValue").toString(), QStringLiteral("custom"));
+    saveScreenshot(window, QStringLiteral("phone-batch-track-slope-palette.png"));
+    auto *scroll = item("batchTrackAppearanceScroll");
+    QVERIFY(scroll);
+    auto *flick = scroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(flick);
+    const QPoint start = scroll->mapToScene({scroll->width() * .5, scroll->height() - 40}).toPoint();
+    const QPoint end = start - QPoint(0, 250);
+    QTest::touchEvent(window, touch).press(0, start, window);
+    QTest::touchEvent(window, touch).move(0, end, window);
+    QTest::touchEvent(window, touch).release(0, end, window);
+    flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+    QTRY_VERIFY(item("applyBatchTrackAppearance")
+                && window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
+    saveScreenshot(window, QStringLiteral("phone-batch-track-slope-apply.png"));
+    tap(sceneCenter(item("applyBatchTrackAppearance")));
+    QTRY_COMPARE(tracks.appearance(row).value("gradientPalette").toString(), QStringLiteral("custom"));
+    QTRY_VERIFY(!tracks.visibleSegments().isEmpty() && tracks.visibleSegments().first().colors == customColors);
 }
 
 void MapViewTest::slopeBatchAndFilter()

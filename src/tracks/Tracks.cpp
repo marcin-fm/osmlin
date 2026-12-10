@@ -1458,7 +1458,43 @@ bool Tracks::removeFolder(const QString &folder)
     return removed && settingsSaved;
 }
 
-static QList<QPair<double, QColor>> readTrackPalette(const QString &path);
+using TrackPaletteStops = QList<QPair<double, QColor>>;
+
+struct TrackPalette
+{
+    TrackPaletteStops stops;
+    QRgb missingColor = 0xffc8c8c8;
+};
+
+static QString trackPalettePrefix(const QString &coloring)
+{
+    if (coloring == u"speed")
+        return QStringLiteral("route_speed_");
+    if (coloring == u"elevation")
+        return QStringLiteral("route_elevation_");
+    if (coloring == u"slope")
+        return QStringLiteral("route_slope_");
+    return {};
+}
+
+static TrackPalette readTrackPalette(const QString &path, bool fixedSlope);
+
+static QRgb interpolateTrackColor(const TrackPaletteStops &stops, double value)
+{
+    const auto upper = std::lower_bound(stops.cbegin(), stops.cend(), value,
+        [](const auto &entry, double x) { return entry.first < x; });
+    if (upper == stops.cbegin())
+        return upper->second.rgba();
+    if (upper == stops.cend())
+        return stops.last().second.rgba();
+    const auto lower = upper - 1;
+    const double t = (value - lower->first) / (upper->first - lower->first);
+    const auto a = lower->second, b = upper->second;
+    return QColor(int(a.red() + t * (b.red() - a.red())),
+                  int(a.green() + t * (b.green() - a.green())),
+                  int(a.blue() + t * (b.blue() - a.blue())),
+                  int(a.alpha() + t * (b.alpha() - a.alpha()))).rgba();
+}
 
 // Resolve each component relative to an open directory, never following symlinks.
 static int openManagedFilterSource(const QString &directory, const QString &name)
@@ -1790,14 +1826,16 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
             ? track.segments : m_filteredSegments[track.file];
         const auto color = QColor::fromString(track.appearance.value(QStringLiteral("color")).toString());
         const auto width = track.appearance.value(QStringLiteral("width")).toString();
-        const bool speedColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("speed");
-        const bool elevationColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("elevation");
-        const bool slopeColoring = track.appearance.value(QStringLiteral("coloring")).toString() == QStringLiteral("slope");
+        const auto coloring = track.appearance.value(QStringLiteral("coloring")).toString();
+        const bool speedColoring = coloring == u"speed";
+        const bool elevationColoring = coloring == u"elevation";
+        const bool slopeColoring = coloring == u"slope";
         const auto paletteName = track.appearance.value(QStringLiteral("gradientPalette")).toString();
-        const auto palettePrefix = speedColoring ? QStringLiteral("route_speed_") : QStringLiteral("route_elevation_");
-        const auto palette = (speedColoring || elevationColoring) && validPathName(paletteName)
-            ? readTrackPalette(QDir(m_directory).filePath(QStringLiteral("../color-palette/") + palettePrefix + paletteName + QStringLiteral(".txt")))
-            : QList<QPair<double, QColor>>{};
+        const auto palettePrefix = trackPalettePrefix(coloring);
+        const auto palette = !palettePrefix.isEmpty() && validPathName(paletteName)
+            ? readTrackPalette(QDir(m_directory).filePath(QStringLiteral("../color-palette/") + palettePrefix
+                                                        + paletteName + QStringLiteral(".txt")), slopeColoring)
+            : TrackPalette{};
         double maximum = 0;
         double minimum = std::numeric_limits<double>::infinity();
         if (speedColoring)
@@ -1821,30 +1859,14 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
             if (slopeColoring && m_slopeSeries.contains(track.file)) {
                 const auto &series = m_slopeSeries[track.file];
                 if (segmentIndex < series.size() && series[segmentIndex].size() == segment.points.size()) {
-                    const QList<QPair<double, QColor>> colors{
+                    static const TrackPaletteStops defaultSlopeColors{
                         {-1, QColor(0, 0, 255)}, {-0.15, QColor(0, 255, 255)}, {-0.05, QColor(46, 185, 0)},
                         {0, QColor(200, 200, 200)}, {0.05, QColor(255, 222, 2)},
                         {0.15, QColor(255, 1, 1)}, {1, QColor(130, 1, 255)}};
-                    for (const double value : series[segmentIndex]) {
-                        if (!std::isfinite(value)) {
-                            segment.colors.append(0xffc8c8c8);
-                            continue;
-                        }
-                        const auto upper = std::lower_bound(colors.cbegin(), colors.cend(), value,
-                            [](const auto &entry, double x) { return entry.first < x; });
-                        if (upper == colors.cbegin())
-                            segment.colors.append(upper->second.rgba());
-                        else if (upper == colors.cend())
-                            segment.colors.append(colors.last().second.rgba());
-                        else {
-                            const auto lower = upper - 1;
-                            const auto a = lower->second, b = upper->second;
-                            const double t = (value - lower->first) / (upper->first - lower->first);
-                            segment.colors.append(QColor(int(a.red() + t * (b.red() - a.red())),
-                                                         int(a.green() + t * (b.green() - a.green())),
-                                                         int(a.blue() + t * (b.blue() - a.blue()))).rgba());
-                        }
-                    }
+                    const auto &stops = palette.stops.isEmpty() ? defaultSlopeColors : palette.stops;
+                    for (const double value : series[segmentIndex])
+                        segment.colors.append(std::isfinite(value) ? interpolateTrackColor(stops, value)
+                                                                  : palette.missingColor);
                 }
             }
             const auto importedRouteInfo = track.appearance.value(QStringLiteral("coloring"),
@@ -1878,22 +1900,8 @@ QList<Tracks::Segment> Tracks::visibleSegments() const
                     }
                     const double ratio = speedColoring ? std::min(1.0, value / maximum)
                                                        : std::clamp((value - minimum) / (maximum - minimum), 0.0, 1.0);
-                    if (!palette.isEmpty()) {
-                        auto upper = std::lower_bound(palette.cbegin(), palette.cend(), ratio,
-                            [](const auto &entry, double x) { return entry.first < x; });
-                        if (upper == palette.cbegin()) {
-                            segment.colors.append(upper->second.rgba());
-                        } else if (upper == palette.cend()) {
-                            segment.colors.append(palette.last().second.rgba());
-                        } else {
-                            const auto lower = upper - 1;
-                            const double t = (ratio - lower->first) / (upper->first - lower->first);
-                            const auto a = lower->second, b = upper->second;
-                            segment.colors.append(QColor(int(a.red() + t * (b.red() - a.red())),
-                                                         int(a.green() + t * (b.green() - a.green())),
-                                                         int(a.blue() + t * (b.blue() - a.blue())),
-                                                         int(a.alpha() + t * (b.alpha() - a.alpha()))).rgba());
-                        }
+                    if (!palette.stops.isEmpty()) {
+                        segment.colors.append(interpolateTrackColor(palette.stops, ratio));
                         continue;
                     }
                     const QColor from = ratio <= 0.5 ? QColor(90, 220, 95) : QColor(212, 239, 50);
@@ -2677,25 +2685,24 @@ QVariantMap Tracks::appearance(int row) const
 QVariantList Tracks::gradientPalettes(const QString &coloring) const
 {
     QVariantList result{QVariantMap{{"name", tr("Default")}, {"value", QString()}}};
-    const auto prefix = coloring == u"speed" ? QStringLiteral("route_speed_")
-        : coloring == u"elevation" ? QStringLiteral("route_elevation_") : QString();
+    const auto prefix = trackPalettePrefix(coloring);
     if (prefix.isEmpty())
         return result;
     const QDir folder(QDir(m_directory).filePath(QStringLiteral("../color-palette")));
     for (const auto &name : folder.entryList({prefix + QStringLiteral("*.txt")}, QDir::Files | QDir::NoSymLinks)) {
         const auto key = name.mid(prefix.size(), name.size() - prefix.size() - 4);
-        if (!key.isEmpty() && !key.startsWith(QStringLiteral("fixed_")))
+        if (validPathName(key) && (coloring == u"slope" || !key.startsWith(QStringLiteral("fixed_"))))
             result.append(QVariantMap{{"name", key}, {"value", key}});
     }
     return result;
 }
 
-static QList<QPair<double, QColor>> readTrackPalette(const QString &path)
+static TrackPalette readTrackPalette(const QString &path, bool fixedSlope)
 {
     QFile file(path);
-    QList<QPair<double, QColor>> colors;
+    TrackPalette palette;
     if (QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly) || file.size() > 65536)
-        return colors;
+        return {};
     for (const auto &line : QString::fromUtf8(file.readAll()).split(u'\n')) {
         const auto text = line.trimmed();
         if (text.isEmpty() || text.startsWith(u'#'))
@@ -2704,8 +2711,11 @@ static QList<QPair<double, QColor>> readTrackPalette(const QString &path)
         if (fields.size() < 4 || fields.size() > 5)
             return {};
         bool ok = false;
-        const double value = fields[0].trimmed().toDouble(&ok);
-        if (!ok || !std::isfinite(value) || value < 0 || value > 1)
+        const auto stop = fields[0].trimmed();
+        const bool missing = fixedSlope && stop == u"NaN";
+        const double value = stop.toDouble(&ok);
+        if (!missing && (!ok || !std::isfinite(value)
+                         || value < (fixedSlope ? -5.0 : 0.0) || value > (fixedSlope ? 5.0 : 1.0)))
             return {};
         int components[4] = {0, 0, 0, 255};
         for (int i = 1; i < fields.size(); ++i) {
@@ -2713,13 +2723,18 @@ static QList<QPair<double, QColor>> readTrackPalette(const QString &path)
             if (!ok || components[i - 1] < 0 || components[i - 1] > 255)
                 return {};
         }
-        colors.append({value, QColor(components[0], components[1], components[2], components[3])});
+        const QColor color(components[0], components[1], components[2], components[3]);
+        if (missing)
+            palette.missingColor = color.rgba();
+        else
+            palette.stops.append({value, color});
     }
-    std::sort(colors.begin(), colors.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
-    for (qsizetype i = 1; i < colors.size(); ++i)
-        if (colors[i - 1].first == colors[i].first)
+    auto &stops = palette.stops;
+    std::sort(stops.begin(), stops.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    for (qsizetype i = 1; i < stops.size(); ++i)
+        if (stops[i - 1].first == stops[i].first)
             return {};
-    return colors.size() >= 2 ? colors : QList<QPair<double, QColor>>{};
+    return stops.size() >= 2 ? palette : TrackPalette{};
 }
 
 bool Tracks::isValidWidth(const QString &width)

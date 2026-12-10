@@ -371,6 +371,7 @@ Kirigami.ScrollablePage {
                 objectName: "trackGradientPalette"
                 Layout.fillWidth: true
                 visible: trackColoring.currentValue === "speed" || trackColoring.currentValue === "elevation"
+                    || trackColoring.currentValue === "slope"
                 Accessible.name: qsTr("Track gradient palette")
                 textRole: "name"
                 valueRole: "value"
