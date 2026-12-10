@@ -48,6 +48,7 @@ QQC.Pane {
     signal closed
     signal copyRequested(string formatted)
     signal favoriteRequested
+    signal searchNearbyRequested(point location)
     signal markerRequested
     signal directionsFromRequested
     signal directionsToRequested
@@ -297,6 +298,14 @@ QQC.Pane {
         onTriggered: panel.directionsFromRequested()
     }
     PlaceAction {
+        id: nearby
+        objectName: "searchNearbyPlace"
+        glyph: ""
+        icon.name: "edit-find"
+        text: qsTr("Search nearby")
+        onTriggered: panel.searchNearbyRequested(panel.location)
+    }
+    PlaceAction {
         id: waypoint
         objectName: "saveWaypointAtPlace"
         glyph: panel.trackWaypoint.index !== undefined || panel.trackWaypoint.id !== undefined
@@ -402,10 +411,10 @@ QQC.Pane {
         onTriggered: panel.osmPoiDeletionRequested()
     }
 
-    readonly property list<PlaceAction> secondaryActions: [from, waypoint, measure, avoid, stop,
+    readonly property list<PlaceAction> secondaryActions: [from, nearby, waypoint, measure, avoid, stop,
                                                           parking, audio, photo, video, note, editPoi, deletePoi]
     readonly property list<PlaceAction> desktopActions: [waypoint, audio, photo, video, note, editPoi,
-                                                        deletePoi, measure, from, stop, avoid]
+                                                        deletePoi, measure, from, nearby, stop, avoid]
 
     QQC.Popup {
         id: actionsSheet
@@ -466,7 +475,7 @@ QQC.Pane {
                             contentItem: ColumnLayout {
                                 spacing: 10
                                 Kirigami.Icon {
-                                    source: Qt.resolvedUrl(tile.modelData.glyph)
+                                    source: tile.modelData.glyph.length ? Qt.resolvedUrl(tile.modelData.glyph) : tile.modelData.icon.name
                                     isMask: true
                                     color: Qt.alpha(tile.palette.buttonText, 0.72)
                                     Layout.alignment: Qt.AlignHCenter

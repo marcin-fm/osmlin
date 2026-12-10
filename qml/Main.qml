@@ -6371,6 +6371,14 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             onWikipediaRequested: root.openWikipedia(location, placeName, osmPoi.wikipedia ?? "")
             onMeasureRequested: root.startMeasurement(location)
             onClosed: map.clearSelectedPlace()
+            onSearchNearbyRequested: coordinates => {
+                map.search.leaveFavoriteGroup()
+                map.search.category = ""
+                map.search.browseAddresses(MapSearch.Everywhere)
+                map.search.query = ""
+                dismiss()
+                root.pageStack.layers.push(searchPage, { nearbyOrigin: coordinates })
+            }
             onCopyRequested: formatted => map.copyCoordinates(location, formatted)
             onFavoriteRequested: {
                 addFavorite.location = location

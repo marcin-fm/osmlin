@@ -240,6 +240,94 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     saveScreenshot(window, QStringLiteral("phone-search-place.png"));
 }
 
+void MapViewTest::searchesNearbyPlaceWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath(QStringLiteral("Nearby.gpx")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QVERIFY(file.write("<gpx version=\"1.1\" creator=\"test\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Test</name><trkseg><trkpt lat=\"51\" lon=\"13\"/><trkpt lat=\"51.1\" lon=\"13.1\"/></trkseg></trk></gpx>") > 0);
+    file.close();
+    Tracks tracks(directory.path());
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    const QJsonObject track{{"latitude", 51.0}, {"longitude", 13.0},
+        {"pointDescription", "gpx_file#Nearby.gpx"}, {"objectType", "GPX_TRACK"},
+        {"lastAccessedTime", qint64(1700000000000)}, {"source", "SEARCH"}};
+    QVERIFY(history.importBackup(QJsonArray{track}));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+        {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+        {QStringLiteral("tracks"), QVariant::fromValue(&tracks)},
+        {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({testMap()}, {24.159547, 56.92607}, 16);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    QTRY_VERIFY(hasMapDetail(mapImage(window)));
+    auto *touch = QTest::createTouchDevice();
+    auto *panel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(panel);
+    const auto position = sceneCenter(map) + QPoint(40, 35);
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTRY_VERIFY(panel->isVisible());
+    QTest::touchEvent(window, touch).release(0, position, window);
+    const auto selected = panel->property("location").toPointF();
+    auto outer = std::make_unique<QObject>();
+    const QPointF outerOrigin(13, 51);
+    map->search()->beginOriginSession(outer.get(), outerOrigin, true);
+    tapPlaceAction(window, touch, "searchNearbyPlace");
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-place-nearby-search.png"));
+    auto *searchPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
+    QVERIFY(searchPage && searchPage->isVisible());
+    auto *categories = sceneItem(searchPage, QStringLiteral("searchCategories"));
+    QVERIFY(categories && categories->property("checked").toBool());
+    QVERIFY(!panel->isVisible());
+    auto *all = sceneItem(searchPage, QStringLiteral("searchEverywhere"));
+    QVERIFY(all && all->isVisible());
+    QTest::touchEvent(window, touch).press(0, sceneCenter(all), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(all), window);
+    QTRY_VERIFY(all->property("checked").toBool());
+    map->search()->setQuery(QStringLiteral("Nearby"));
+    QTRY_VERIFY(!map->search()->busy());
+    QTRY_COMPARE(map->search()->resultOrigin(), selected);
+    auto *entry = sceneItem(searchPage, QStringLiteral("matchingSearchHistoryEntry"));
+    QTRY_VERIFY((entry = sceneItem(searchPage, QStringLiteral("matchingSearchHistoryEntry"))) && entry->isVisible());
+    revealControl(entry);
+    QVERIFY(window->contentItem()->contains(sceneCenter(entry)));
+    saveScreenshot(window, QStringLiteral("phone-place-nearby-history.png"));
+    QTest::touchEvent(window, touch).press(0, sceneCenter(entry), window);
+    QTest::touchEvent(window, touch).release(0, sceneCenter(entry), window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("openTrackAnalysis")));
+    waitForLayers(window);
+    QCOMPARE(map->search()->resultOrigin(), selected);
+    auto *back = window->findChild<QObject *>(QStringLiteral("closeTrackOverviewAction"));
+    QVERIFY(back && QMetaObject::invokeMethod(back, "trigger"));
+    waitForLayers(window);
+    QVERIFY(searchPage->isVisible());
+    QCOMPARE(map->search()->query(), QStringLiteral("Nearby"));
+    QCOMPARE(map->search()->resultOrigin(), selected);
+    QVERIFY(QMetaObject::invokeMethod(searchPage, "closeRequested"));
+    waitForLayers(window);
+    QTRY_VERIFY(!map->search()->busy());
+    QTRY_COMPARE(map->search()->resultOrigin(), outerOrigin);
+    outer.reset();
+    auto *ordinary = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(ordinary && QMetaObject::invokeMethod(ordinary, "trigger"));
+    waitForLayers(window);
+    auto *ordinaryPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
+    QVERIFY(ordinaryPage && ordinaryPage->isVisible());
+    map->search()->setQuery(QStringLiteral("Nearby"));
+    QTRY_VERIFY(!map->search()->busy());
+    QTRY_COMPARE(map->search()->resultOrigin(), map->center());
+    QVERIFY(QMetaObject::invokeMethod(ordinaryPage, "closeRequested"));
+    waitForLayers(window);
+}
+
 void MapViewTest::searchesNamedPointsOfInterest()
 {
     {

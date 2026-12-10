@@ -14,6 +14,7 @@ Kirigami.ScrollablePage {
 
     required property MapSearch search
     required property bool compactLayout
+    property var nearbyOrigin: null
     property ApplicationProfiles profiles
     property SearchHistory history
     property SearchHistory navigationHistory
@@ -135,10 +136,13 @@ Kirigami.ScrollablePage {
     }
 
     Component.onCompleted: {
+        if (nearbyOrigin !== null)
+            tabs.currentIndex = 1
         const useMapCenter = !deviceCoordinate?.isValid
             || (!historyLocation.following && !(deviceDistanceFromMapCenter < 50))
-        search.beginOriginSession(page, useMapCenter ? historyMapCenter
-            : Qt.point(deviceCoordinate.longitude, deviceCoordinate.latitude), useMapCenter)
+        search.beginOriginSession(page, nearbyOrigin !== null ? nearbyOrigin
+            : useMapCenter ? historyMapCenter
+            : Qt.point(deviceCoordinate.longitude, deviceCoordinate.latitude), nearbyOrigin !== null || useMapCenter)
         updateHistorySourceFromSettings()
         refreshCombinedHistory()
     }
@@ -230,6 +234,7 @@ target: page.navigationHistory
 
 title: qsTr("Search offline maps")
     actions: Kirigami.Action {
+        objectName: "closeSearchAction"
         text: qsTr("Back to map")
         icon.name: "go-previous"
         onTriggered: page.closeRequested()
