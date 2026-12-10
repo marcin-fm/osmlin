@@ -2570,6 +2570,67 @@ void MapViewTest::retriesPendingCloudUploadMatchingBaseline()
     QCOMPARE(settings.value(key + "/remote").toLongLong(), qint64(1235));
 }
 
+void MapViewTest::reviewsReplacedFavoriteGroupBeforeRetry()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("sync.ini"), QSettings::IniFormat);
+    const auto favoritesPath = directory.filePath("favorites.gpx");
+    Favorites favorites(favoritesPath);
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    QVERIFY(favorites.add("Original", "Trips/North", {24.11, 56.94}));
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const QByteArray empty = R"({"allFiles":[]})";
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", empty},
+        {"200 OK", empty}, {"200 OK", empty}, {"200 OK", empty},
+        {"200 OK", R"({"status":"ok","updatetime":1234})"},
+        {"200 OK", R"({"allFiles":[{"type":"FAVOURITES","name":"favorites-Trips_%_North.gpx","filesize":100,"updatetimems":1234}]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    const QString email = QStringLiteral("sync@example.org");
+    cloud.begin(email, true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    cloud.setSyncCategoryEnabled("FAVOURITES", true);
+    cloud.setAutoSync(true);
+
+    const auto digest = [](const QString &text) {
+        return QString::fromLatin1(QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256).toHex());
+    };
+    const auto pending = "cloud/sync/" + digest(email) + "/items/"
+        + digest(QStringLiteral("FAVOURITES") + QChar(0) + QStringLiteral("favorites-Trips_%_North.gpx"))
+        + "/pending";
+    settings.setValue(pending, true);
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("previous upload"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 3);
+
+    QVERIFY(favorites.removeGroup("Trips/North"));
+    QVERIFY(favorites.add("Replacement", "Trips_%_North", {24.12, 56.95}));
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().contains("previous upload"), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 4);
+    QVERIFY(settings.value(pending).toBool());
+
+    cloud.retryPendingUpload();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 7);
+    QCOMPARE(server.requests.at(5).path, QStringLiteral("/userdata/upload-file"));
+    const auto uploaded = uploadedData(server.requests.at(5), "favorites-Trips_%_North.gpx");
+    QVERIFY(uploaded.contains("Replacement"));
+    QVERIFY(!uploaded.contains("Original"));
+    QVERIFY(!settings.contains(pending));
+    Favorites reopened(favoritesPath);
+    const auto persisted = PlaceBackup(reopened, tracks).prepareCloudItem("FAVOURITES", "Trips_%_North");
+    QVERIFY(persisted.data.contains("Replacement"));
+}
+
 void MapViewTest::retriesOnlyReviewedCloudUpload()
 {
     const QTemporaryDir directory;

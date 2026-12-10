@@ -232,6 +232,7 @@ private slots:
     void notifiesCloudHistoryChangesWithoutCountChange();
     void clearsCloudRetryConsentOnSignOut();
     void retriesPendingCloudUploadMatchingBaseline();
+    void reviewsReplacedFavoriteGroupBeforeRetry();
     void retainsCloudUploadJournalAfterTruncatedReply();
     void retainsCloudUploadJournalAfterMalformedError();
     void retainsCloudUploadJournalAfterSettingsFailure();
