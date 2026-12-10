@@ -336,20 +336,27 @@ Kirigami.ScrollablePage {
             QQC.TextField {
                 id: email
                 objectName: "cloudEmail"
+                readonly property bool hasEmail: text.trim().length > 0
                 Layout.fillWidth: true
                 placeholderText: qsTr("Email address")
                 Accessible.name: placeholderText
                 inputMethodHints: Qt.ImhEmailCharactersOnly
                 maximumLength: 254
-                onAccepted: page.backup.begin(text, true)
+                onAccepted: {
+                    if (hasEmail)
+                        page.backup.begin(text, true)
+                }
             }
             QQC.Button {
                 objectName: "cloudSignIn"
                 text: qsTr("Sign in")
+                enabled: email.hasEmail
                 onClicked: page.backup.begin(email.text, true)
             }
             QQC.Button {
+                objectName: "cloudCreateAccount"
                 text: qsTr("Create an account")
+                enabled: email.hasEmail
                 onClicked: page.backup.begin(email.text, false)
             }
         }

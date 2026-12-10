@@ -1216,6 +1216,67 @@ void MapViewTest::showsCloudStorageTotalsWithTouch()
     QCOMPARE(server.requests.size(), 4);
 }
 
+void MapViewTest::guardsCloudSignInWithoutEmail()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"400 Bad Request", R"({"error":{"errorCode":104}})"},
+        {"200 OK", R"({"status":"ok"})"}
+    };
+    CloudBackup backup(settings, server.endpoint());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"cloudBackup", QVariant::fromValue(&backup)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("cloudBackupAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    waitForLayers(window);
+
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
+    auto *email = item("cloudEmail");
+    auto *signIn = item("cloudSignIn");
+    auto *createAccount = item("cloudCreateAccount");
+    QVERIFY(signIn && signIn->isVisible() && !signIn->isEnabled());
+    QVERIFY(createAccount && createAccount->isVisible() && !createAccount->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-cloud-email-empty.png"));
+
+    email->forceActiveFocus();
+    QTRY_VERIFY(email->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(email->setProperty("text", QStringLiteral("  ")));
+    QVERIFY(!signIn->isEnabled());
+    QVERIFY(!createAccount->isEnabled());
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(backup.error().isEmpty());
+    QVERIFY(server.requests.isEmpty());
+
+    QVERIFY(email->setProperty("text", QStringLiteral("dev@example.org")));
+    QVERIFY(signIn->isEnabled());
+    QVERIFY(createAccount->isEnabled());
+    saveScreenshot(window, QStringLiteral("phone-cloud-email-entered.png"));
+    const auto position = sceneCenter(signIn);
+    QVERIFY(window->contentItem()->contains(position));
+    if (qEnvironmentVariableIsSet("OSMLIN_COMPOSITOR_TOUCH")) {
+        QVERIFY(compositorTap(position, window->devicePixelRatio()));
+    } else {
+        auto *touch = QTest::createTouchDevice();
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    }
+    QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
+    QTRY_VERIFY(!backup.busy());
+    QCOMPARE(server.requests.size(), 2);
+}
+
 void MapViewTest::opensCloudInventoryWithTouch()
 {
     const qint64 now = 1785339599990LL;

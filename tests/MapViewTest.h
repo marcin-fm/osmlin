@@ -190,6 +190,7 @@ private slots:
     void retriesCloudDeviceRegistrationAfterOutage();
     void resendsCloudSignupCodeAsLogin();
     void resendsExpiredCloudCodeWithTouch();
+    void guardsCloudSignInWithoutEmail();
     void opensCloudInventoryWithTouch();
     void showsCloudStorageTotalsWithTouch();
     void confirmsCloudSignOutWithTouch();
