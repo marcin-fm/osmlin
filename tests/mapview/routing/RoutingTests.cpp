@@ -1100,6 +1100,9 @@ void MapViewTest::replacesRouteEndpointsWithTouch()
     choosePoint(to, QStringLiteral("56.94,24.19"));
     choosePoint(QStringLiteral("replaceRouteStart"), QStringLiteral("56.91,24.14"));
     const QPointF namedStop(24.175, 56.925);
+    // Earlier coordinate searches also enter history; isolate the named stop
+    // so the selected history row cannot depend on navigation history order.
+    QVERIFY(history.clear());
     QVERIFY(history.record(QStringLiteral("Riverside stop"), {}, namedStop));
     tap(QStringLiteral("addRouteStop"), QStringLiteral("routeStopsPage"));
     tap(QStringLiteral("routePointSearch"));
