@@ -310,6 +310,7 @@ private slots:
     void colorsTracksBySpeedWithTouch();
     void elevationGradientPersistence();
     void rendersSlopeGradient();
+    void selectsSlopeWithTouch_data();
     void selectsSlopeWithTouch();
     void slopeBatchAndFilter();
     void rendersRaisedTrackAndRestoresFlatLine();

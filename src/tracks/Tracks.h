@@ -273,7 +273,12 @@ private:
     std::function<void()> m_filterLoadedTestHook;
     QHash<QString, QList<Segment>> m_filteredSegments;
     bool m_publishingFilter = false;
-    using SlopeSeries = QHash<QString, QList<QList<double>>>;
+    struct TrackSlopes {
+        QList<QList<double>> segments;
+        double downhillScale = 1;
+        double uphillScale = 1;
+    };
+    using SlopeSeries = QHash<QString, TrackSlopes>;
     QFutureWatcher<SlopeSeries> m_slopeWorker;
     std::shared_ptr<std::atomic_bool> m_slopeCancel;
     SlopeSeries m_slopeSeries;

@@ -29,6 +29,8 @@
 #include <QXmlStreamReader>
 #include <QtTest>
 
+#include <algorithm>
+
 using namespace MapViewTestSupport;
 
 void MapViewTest::importsKmlAndKmzTracks()
@@ -317,16 +319,29 @@ void MapViewTest::rendersSlopeGradient()
     saveScreenshot(window, QStringLiteral("track-slope-batch-rendered.png"));
 }
 
+void MapViewTest::selectsSlopeWithTouch_data()
+{
+    QTest::addColumn<bool>("relative");
+    QTest::newRow("fixed") << false;
+    QTest::newRow("relative") << true;
+}
+
 void MapViewTest::selectsSlopeWithTouch()
 {
+    QFETCH(bool, relative);
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto trackPath = directory.filePath("tracks");
     const auto palettePath = directory.filePath("color-palette");
     QVERIFY(QDir().mkpath(trackPath));
     QVERIFY(QDir().mkpath(palettePath));
-    QVERIFY(MapDownloadFixtures::writeFile(QDir(palettePath).filePath("route_slope_custom.txt"),
-                                          "# Slope fractions\nNaN,10,20,30\n0,0,0,0,64\n0.1,200,0,0,192\n-1,0,255,0\n"));
+    const QDir palettes(palettePath);
+    QVERIFY(MapDownloadFixtures::writeFile(palettes.filePath("route_relative_slope_custom.txt"),
+                                          "# Slope fractions\nNaN,10,20,30\n0,0,0,0,64\n1,200,0,0,192\n-1,0,255,0\n"));
+    if (!relative) {
+        QVERIFY(MapDownloadFixtures::writeFile(palettes.filePath("route_slope_custom.txt"),
+                                              "NaN,10,20,30\n0,0,0,0,64\n0.1,200,0,0,192\n-1,0,255,0\n"));
+    }
     const QByteArray gpx = R"(<gpx version="1.1"><trk><trkseg>
       <trkpt lat="0" lon="-0.004"><ele>0</ele></trkpt>
       <trkpt lat="0" lon="-0.002"><ele>11</ele></trkpt>
@@ -336,6 +351,7 @@ void MapViewTest::selectsSlopeWithTouch()
       </trkseg></trk></gpx>)";
     QVERIFY(MapDownloadFixtures::writeFile(QDir(trackPath).filePath("slope.gpx"), gpx));
     Tracks tracks(trackPath);
+    QCOMPARE(tracks.gradientPalettes("slope").size(), 2);
     const int row = tracks.rowForFile("slope.gpx");
     QVERIFY(row >= 0);
     QVERIFY(tracks.setShown(row, true));
@@ -380,8 +396,13 @@ void MapViewTest::selectsSlopeWithTouch()
     const auto customColors = tracks.visibleSegments().first().colors;
     QCOMPARE(customColors.first(), qRgba(10, 20, 30, 255));
     const auto uphill = QColor::fromRgba(customColors.at(2));
-    QVERIFY(uphill.red() >= 98 && uphill.red() <= 100);
-    QVERIFY(uphill.alpha() >= 126 && uphill.alpha() <= 128);
+    if (relative) {
+        QVERIFY(uphill.red() >= 199);
+        QVERIFY(uphill.alpha() >= 191);
+    } else {
+        QVERIFY(uphill.red() >= 98 && uphill.red() <= 100);
+        QVERIFY(uphill.alpha() >= 126 && uphill.alpha() <= 128);
+    }
     Tracks reopened(trackPath);
     QCOMPARE(reopened.appearance(reopened.rowForFile("slope.gpx")).value("coloring").toString(), QStringLiteral("slope"));
     QCOMPARE(reopened.appearance(reopened.rowForFile("slope.gpx")).value("gradientPalette").toString(), QStringLiteral("custom"));
@@ -416,24 +437,41 @@ void MapViewTest::selectsSlopeWithTouch()
     QVERIFY(scroll);
     auto *flick = scroll->property("contentItem").value<QQuickItem *>();
     QVERIFY(flick);
-    const QPoint start = scroll->mapToScene({scroll->width() * .5, scroll->height() - 40}).toPoint();
-    const QPoint end = start - QPoint(0, 250);
-    QTest::touchEvent(window, touch).press(0, start, window);
-    QTest::touchEvent(window, touch).move(0, end, window);
-    QTest::touchEvent(window, touch).release(0, end, window);
-    flick->setProperty("contentY", flick->property("contentHeight").toReal() - flick->height());
+    const QPoint bottom = flick->mapToScene({flick->width() * .9, flick->height() * .9}).toPoint();
+    const QPoint top = flick->mapToScene({flick->width() * .9, flick->height() * .1}).toPoint();
+    for (int attempt = 0; attempt < 4 && !flick->property("atYEnd").toBool(); ++attempt) {
+        auto swipe = QTest::touchEvent(window, touch, false);
+        swipe.press(0, bottom, window).commit();
+        for (int step = 1; step <= 8; ++step) {
+            QTest::qWait(16);
+            swipe.move(0, bottom + (top - bottom) * step / 8, window).commit();
+        }
+        swipe.release(0, top, window).commit();
+        QTRY_VERIFY(!flick->property("moving").toBool());
+    }
+    QVERIFY(flick->property("atYEnd").toBool());
     QTRY_VERIFY(item("applyBatchTrackAppearance")
                 && window->contentItem()->contains(sceneCenter(item("applyBatchTrackAppearance"))));
     saveScreenshot(window, QStringLiteral("phone-batch-track-slope-apply.png"));
     tap(sceneCenter(item("applyBatchTrackAppearance")));
     QTRY_COMPARE(tracks.appearance(row).value("gradientPalette").toString(), QStringLiteral("custom"));
     QTRY_VERIFY(!tracks.visibleSegments().isEmpty() && tracks.visibleSegments().first().colors == customColors);
+    Tracks batchReopened(trackPath);
+    QCOMPARE(batchReopened.appearance(batchReopened.rowForFile("slope.gpx")).value("gradientPalette").toString(),
+             QStringLiteral("custom"));
 }
 
 void MapViewTest::slopeBatchAndFilter()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    const auto trackPath = directory.filePath("tracks");
+    const auto palettePath = directory.filePath("color-palette");
+    QVERIFY(QDir().mkpath(trackPath));
+    QVERIFY(QDir().mkpath(palettePath));
+    const QDir trackFiles(trackPath);
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(palettePath).filePath("route_relative_slope_custom.txt"),
+                                          "-1,0,255,0\n0,0,0,0\n1,255,0,0\n"));
     const QByteArray gpx = R"(<gpx version="1.1"><trk><trkseg>
       <trkpt lat="0" lon="0"><ele>0</ele></trkpt>
       <trkpt lat="0" lon="0.001"><ele>10</ele></trkpt>
@@ -441,15 +479,15 @@ void MapViewTest::slopeBatchAndFilter()
       <trkpt lat="0" lon="0.003"><ele>30</ele></trkpt>
       <trkpt lat="0" lon="0.004"><ele>40</ele></trkpt>
       </trkseg><trkseg>
-      <trkpt lat="0.01" lon="0"><ele>40</ele></trkpt>
+      <trkpt lat="0.01" lon="0"><ele>60</ele></trkpt>
       <trkpt lat="0.01" lon="0.001"><ele>30</ele></trkpt>
       <trkpt lat="0.01" lon="0.002"><ele>20</ele></trkpt>
       <trkpt lat="0.01" lon="0.003"><ele>10</ele></trkpt>
       <trkpt lat="0.01" lon="0.004"><ele>0</ele></trkpt>
       </trkseg></trk></gpx>)";
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("one.gpx"), gpx));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("two.gpx"), gpx));
-    Tracks tracks(directory.path());
+    QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("two.gpx"), gpx));
+    Tracks tracks(trackPath);
     QVERIFY(tracks.setShown(tracks.rowForFile("one.gpx"), true));
     QVERIFY(tracks.setShown(tracks.rowForFile("two.gpx"), true));
     auto started = std::make_shared<QSemaphore>();
@@ -461,10 +499,10 @@ void MapViewTest::slopeBatchAndFilter()
             release->tryAcquire(1, 10000);
         }
     };
-    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "slope"}}));
+    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "slope"}, {"gradientPalette", "custom"}}));
     QVERIFY(started->tryAcquire(1, 5000));
     QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "speed"}}));
-    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "slope"}}));
+    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "slope"}, {"gradientPalette", "custom"}}));
     QCOMPARE(launches->load(), 1);
     release->release();
     QTRY_VERIFY(tracks.visibleSegments().size() == 4 && !tracks.visibleSegments()[3].colors.isEmpty());
@@ -472,7 +510,15 @@ void MapViewTest::slopeBatchAndFilter()
     auto segments = tracks.visibleSegments();
     for (const auto &segment : segments)
         QCOMPARE(segment.colors.size(), segment.points.size());
-    QVERIFY(segments[0].colors[2] != segments[1].colors[2]);
+    // Both signs reach their own palette endpoint despite the steeper descent.
+    for (qsizetype i = 0; i < segments.size(); i += 2) {
+        const auto uphill = std::max_element(segments[i].colors.cbegin(), segments[i].colors.cend(),
+                                             [](QRgb a, QRgb b) { return qRed(a) < qRed(b); });
+        const auto downhill = std::max_element(segments[i + 1].colors.cbegin(), segments[i + 1].colors.cend(),
+                                               [](QRgb a, QRgb b) { return qGreen(a) < qGreen(b); });
+        QCOMPARE(*uphill, qRgb(255, 0, 0));
+        QCOMPARE(*downhill, qRgb(0, 255, 0));
+    }
     QVERIFY(tracks.setGpsFilterSettings("one.gpx", {{"altitude", QVariantList{10, 30}}}));
     QTRY_VERIFY(tracks.m_filteredSegments.contains("one.gpx"));
     QTRY_VERIFY(tracks.visibleSegments().size() == 4 && !tracks.visibleSegments()[3].colors.isEmpty());
@@ -487,7 +533,7 @@ void MapViewTest::slopeBatchAndFilter()
     QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "speed"}}));
     for (const auto &segment : tracks.visibleSegments())
         QVERIFY(!segment.colors.isEmpty());
-    Tracks reopened(directory.path());
+    Tracks reopened(trackPath);
     QCOMPARE(reopened.appearance(reopened.rowForFile("one.gpx")).value("coloring").toString(), QStringLiteral("speed"));
     QVERIFY(tracks.setGpsFilterSettings("one.gpx", {}));
 
@@ -511,26 +557,26 @@ void MapViewTest::slopeBatchAndFilter()
       <trkpt lat="0" lon="0.003"><ele>40</ele></trkpt>
       <trkpt lat="0" lon="0.004"><ele>20</ele></trkpt>
       </trkseg></trk></gpx>)";
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("one.gpx"), replacement));
-    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(directory.filePath("one.gpx")));
+    QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), replacement));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(trackFiles.filePath("one.gpx")));
     replaceRelease->release();
     QTRY_VERIFY(replaceLaunches->load() >= 2 && !tracks.m_slopeRunning);
-    QVERIFY(!tracks.m_slopeSeries.value("one.gpx").isEmpty());
-    QVERIFY(tracks.m_slopeSeries.value("one.gpx").first()[1] < 0);
+    QVERIFY(!tracks.m_slopeSeries.value("one.gpx").segments.isEmpty());
+    QVERIFY(tracks.m_slopeSeries.value("one.gpx").segments.first()[1] < 0);
 
     QVERIFY(tracks.removeTrackFile("one.gpx"));
-    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("one.gpx"), gpx));
-    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(directory.filePath("one.gpx")));
+    QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), gpx));
+    tracks.refreshDownloadedTrack(QUrl::fromLocalFile(trackFiles.filePath("one.gpx")));
     const int recreated = tracks.rowForFile("one.gpx");
     QVERIFY(recreated >= 0);
     QVERIFY(tracks.setShown(recreated, true));
     QVERIFY(tracks.setGradientAppearance(recreated, {}, "bold", "slope"));
-    QTRY_VERIFY(!tracks.m_slopeRunning && !tracks.m_slopeSeries.value("one.gpx").isEmpty());
-    QVERIFY(tracks.m_slopeSeries.value("one.gpx").first()[1] > 0);
+    QTRY_VERIFY(!tracks.m_slopeRunning && !tracks.m_slopeSeries.value("one.gpx").segments.isEmpty());
+    QVERIFY(tracks.m_slopeSeries.value("one.gpx").segments.first()[1] > 0);
 
     auto teardownStarted = std::make_shared<QSemaphore>();
     auto teardownRelease = std::make_shared<QSemaphore>();
-    auto temporary = std::make_unique<Tracks>(directory.path());
+    auto temporary = std::make_unique<Tracks>(trackPath);
     QVERIFY(temporary->setBatchAppearance({"one.gpx", "two.gpx"}, {{"coloring", "speed"}}));
     QTRY_VERIFY(!temporary->m_slopeRunning);
     temporary->m_slopeTestHook = [teardownStarted, teardownRelease] {

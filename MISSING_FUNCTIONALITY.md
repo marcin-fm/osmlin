@@ -407,7 +407,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Select route-info coloring for individual tracks and batches: surface, road type, smoothness, surface firmness, and winter and ice roads.
     - [x] Preserve imported route-info coloring when changing other track appearance settings and warn when the coloring is unavailable.
     - [x] Apply slope gradient line coloring and select an installed fixed slope palette in individual and batch track appearance.
-    - [ ] Select an installed relative slope palette in individual and batch track appearance.
+    - [x] Select an installed relative slope palette in individual and batch track appearance.
     - [ ] Default start/finish markers to off for GPX tracks with more than 10 nonempty segments, and suppress them above 100 even when explicitly enabled.
   - [x] Complete per-waypoint appearance and category behavior while preserving GPX extensions.
     - [x] Preserve a waypoint group's visibility after renaming it and reopening the track.
