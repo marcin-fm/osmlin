@@ -817,6 +817,77 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     QCOMPARE(line->property("currentValue").toString(), QStringLiteral("bottom"));
 }
 
+void MapViewTest::batchTrackAppearanceKeyboardFocusAndCancel()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.createFolder({}, "Trips"));
+    const auto source = directory.filePath("River.gpx");
+    QVERIFY(writeFile(source, waypointGroupGpx));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source)));
+    QVERIFY(tracks.importGpx(QUrl::fromLocalFile(source), "Trips"));
+    const auto first = tracks.appearance(tracks.rowForFile("River.gpx"));
+    const auto second = tracks.appearance(tracks.rowForFile("Trips/River.gpx"));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"width", 390}, {"height", 720}, {"tracks", QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (window && qEnvironmentVariableIsSet("OSMLIN_TEST_MAXIMIZED"))
+        window->showMaximized();
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {0, 0}, 16);
+    QTRY_VERIFY(map->mapAvailable());
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    const auto trigger = [window](const char *name) {
+        auto *action = window->findChild<QObject *>(QString::fromLatin1(name));
+        QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &position) {
+        QTest::touchEvent(window, touch).press(0, position, window);
+        QTest::touchEvent(window, touch).release(0, position, window);
+    };
+    trigger("tracksAction");
+    waitForLayers(window);
+    trigger("selectTracksAction");
+    QTRY_VERIFY(item("selectAllTracks") && item("selectAllTracks")->isVisible());
+    window->grabWindow();
+    tap(sceneCenter(item("selectAllTracks")));
+    QTRY_COMPARE(item("tracksPage")->property("selectionCount").toInt(), 2);
+    tap(sceneCenter(item("selectedTracksOptions")));
+    QTRY_VERIFY(item("setSelectedTrackAppearance") && item("setSelectedTrackAppearance")->isVisible());
+    auto *openAppearance = item("setSelectedTrackAppearance");
+    openAppearance->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(openAppearance->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Space);
+    QTRY_VERIFY(item("batchTrackAppearanceScroll") && item("batchTrackAppearanceScroll")->isVisible());
+    auto *coloring = item("batchTrackColoring");
+    QVERIFY(coloring && coloring->isVisible());
+    for (int i = 0; i < 30 && window->activeFocusItem() != coloring; ++i)
+        QTest::keyClick(window, Qt::Key_Tab);
+    QCOMPARE(window->activeFocusItem(), coloring);
+    QCOMPARE(coloring->property("currentIndex").toInt(), 0);
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(coloring->property("currentIndex").toInt(), 1);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!item("batchTrackAppearanceScroll") || !item("batchTrackAppearanceScroll")->isVisible());
+    QTRY_VERIFY(item("selectedTracksOptions") && item("selectedTracksOptions")->hasActiveFocus());
+    QCOMPARE(tracks.appearance(tracks.rowForFile("River.gpx")), first);
+    QCOMPARE(tracks.appearance(tracks.rowForFile("Trips/River.gpx")), second);
+    Tracks reopened(directory.filePath("tracks"));
+    QCOMPARE(reopened.appearance(reopened.rowForFile("River.gpx")), first);
+    QCOMPARE(reopened.appearance(reopened.rowForFile("Trips/River.gpx")), second);
+}
+
 void MapViewTest::selectsRouteSurfaceWithTouch()
 {
     QTemporaryDir directory;

@@ -287,6 +287,7 @@ private slots:
     void rendersImportedRouteInfo();
     void selectsRouteSurfaceWithTouch();
     void trackAppearanceKeyboardFocusAndCancel();
+    void batchTrackAppearanceKeyboardFocusAndCancel();
     void retainsTrack3dLinePositionWithTouch();
     void sortsSavedTracksWithTouch();
     void managesPhysicalTrackFolders();
