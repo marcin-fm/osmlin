@@ -245,11 +245,15 @@ void MapViewTest::routesOffline()
         {document, -1, 1}, {}, QStringLiteral("car"), explicitApproach, {}, end, {offRoute});
     QVERIFY(!invalidStops.error.isEmpty());
 
+    const auto noFix = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), {}, {}, end, {});
+    QCOMPARE(noFix.points, direct.points);
     const auto noFixStop = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), {}, {}, end, {offRoute});
     QVERIFY2(noFixStop.error.isEmpty(), qPrintable(noFixStop.error));
     QCOMPARE(noFixStop.points, direct.points);
     QCOMPARE(noFixStop.stopIndices.size(), 1);
+    QVERIFY(!noFixStop.points.contains(offRoute));
 
     auto routedSelection = selection;
     routedSelection.connectRoutePointsStraight = false;
