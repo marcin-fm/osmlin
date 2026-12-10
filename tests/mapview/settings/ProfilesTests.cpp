@@ -2222,7 +2222,27 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), degreesMinutesSeconds);
     QVERIFY(!item("copyShortPlaceCoordinates")->isVisible());
     saveScreenshot(window, QStringLiteral("phone-place-dms.png"));
+    const auto *placePanel = item("placePanel");
+    QVERIFY(placePanel && placePanel->parentItem());
+    const auto availableHeight = placePanel->parentItem()->height();
     tap("togglePlaceDetails");
+    QTRY_COMPARE(placePanel->height(), qRound(availableHeight * 0.75));
+    saveScreenshot(window, QStringLiteral("phone-place-partial-details.png"));
+    auto *details = item("placeDetailsScroll");
+    QVERIFY(details);
+    const auto swipeStart = details->mapToScene({details->width() / 2, details->height() * 0.75}).toPoint();
+    QTest::touchEvent(window, touch).press(0, swipeStart, window);
+    QTest::qWait(30);
+    QTest::touchEvent(window, touch).move(0, swipeStart - QPoint(0, 40), window);
+    QTest::qWait(30);
+    QTest::touchEvent(window, touch).move(0, swipeStart - QPoint(0, 85), window);
+    QTest::qWait(30);
+    QTest::touchEvent(window, touch).release(0, swipeStart - QPoint(0, 85), window);
+    QTRY_COMPARE(placePanel->height(), availableHeight);
+    tap("placeSheetHeight");
+    QTRY_COMPARE(placePanel->height(), qRound(availableHeight * 0.75));
+    tap("placeSheetHeight");
+    QTRY_COMPARE(placePanel->height(), availableHeight);
     tap("togglePlaceCoordinates");
     QTRY_VERIFY(item("copyShortPlaceCoordinates")->isVisible());
     waitForLayers(window);
@@ -2232,21 +2252,30 @@ void MapViewTest::changesCoordinateFormatsWithTouch()
     QTRY_VERIFY(item("copyFormat-builtin:ddd") && item("copyFormat-builtin:ddd")->isVisible());
     tap("copyFormat-builtin:ddd");
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), CoordinateFormats::format(QStringLiteral("builtin:ddd"), location));
-    const auto *placePanel = item("placePanel");
-    QVERIFY(placePanel);
     const auto mapUrl = QStringLiteral("https://osmand.net/map?pin=46.95108,7.43863#%1/46.95108/7.43863")
                             .arg(placePanel->property("mapZoom").toInt());
     tap("copyPlaceCoordinatesMapLink");
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), mapUrl);
     saveScreenshot(window, QStringLiteral("phone-place-coordinate-link.png"));
     window->setHeight(420);
-    auto *details = item("placeDetailsScroll");
     auto *collapse = item("togglePlaceDetails");
     auto *navigation = item("routeToPlace");
     auto *shortcuts = item("placePrimaryActions");
     QVERIFY(details && collapse && navigation && shortcuts);
     QTRY_VERIFY(details->property("contentHeight").toReal() > details->height() + 120);
-    QVERIFY(details->setProperty("contentY", details->property("contentHeight").toReal() - details->height()));
+    const auto scrollStart = details->mapToScene({details->width() * 0.1, details->height() - 12}).toPoint();
+    const auto scrollDistance = qRound(details->height() * 0.75);
+    for (int attempt = 0; attempt < 4 && !details->property("atYEnd").toBool(); ++attempt) {
+        QTest::touchEvent(window, touch).press(0, scrollStart, window);
+        for (int step = 1; step <= 4; ++step) {
+            QTest::qWait(30);
+            QTest::touchEvent(window, touch).move(0, scrollStart - QPoint(0, step * scrollDistance / 4), window);
+        }
+        QTest::touchEvent(window, touch).release(0, scrollStart - QPoint(0, scrollDistance), window);
+        waitForLayers(window);
+    }
+    QTRY_VERIFY(details->property("atYEnd").toBool());
+    QTRY_VERIFY(!details->property("moving").toBool());
     waitForLayers(window);
     const auto viewportTop = details->mapToScene({0, 0}).y();
     QTRY_VERIFY(shortcuts->mapToScene({0, shortcuts->height()}).y() <= viewportTop);

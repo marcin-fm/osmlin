@@ -10,8 +10,15 @@ QQC.Pane {
     id: panel
     objectName: "placePanel"
 
-    height: !parent ? implicitHeight
-                    : detailsExpanded ? parent.height : Math.min(implicitHeight, parent.height)
+    height: {
+        if (!parent)
+            return implicitHeight
+        if (detailsExpanded && !partialDetails)
+            return parent.height
+        if (partialDetails)
+            return Math.round(parent.height * 0.75)
+        return Math.min(implicitHeight, parent.height)
+    }
 
     required property bool favoritesAvailable
     required property bool markersAvailable
@@ -43,6 +50,9 @@ QQC.Pane {
     property bool historical: false
     property bool opened: false
     property bool detailsExpanded: false
+    property bool fullDetails: false
+    readonly property bool partialDetails: compactLayout && detailsExpanded && !fullDetails
+    readonly property bool fullDetailsVisible: detailsExpanded && !partialDetails
     property bool coordinatesExpanded: false
 
     signal closed
@@ -81,8 +91,10 @@ QQC.Pane {
 
     onDetailsExpandedChanged: {
         placeDetails.contentY = 0
-        if (!detailsExpanded)
+        if (!detailsExpanded) {
+            fullDetails = false
             coordinatesExpanded = false
+        }
     }
 
     Timer {
@@ -600,16 +612,48 @@ QQC.Pane {
     contentItem: ColumnLayout {
         spacing: 0
 
+        QQC.Button {
+            id: heightHandle
+            objectName: "placeSheetHeight"
+            Layout.fillWidth: true
+            visible: panel.compactLayout && panel.detailsExpanded
+            implicitHeight: 24
+            Accessible.name: panel.fullDetails ? qsTr("Show map above place details")
+                                               : qsTr("Show full-screen place details")
+
+            onClicked: {
+                panel.fullDetails = !panel.fullDetails
+                if (!panel.fullDetails)
+                    placeDetails.contentY = 0
+            }
+
+            background: Rectangle {
+                color: heightHandle.visualFocus || heightHandle.down
+                    ? heightHandle.palette.midlight : "transparent"
+            }
+            contentItem: Item {
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 36
+                    height: 4
+                    radius: height / 2
+                    color: heightHandle.palette.text
+                    opacity: 0.55
+                }
+            }
+        }
+
         Item {
             Layout.fillWidth: true
             Layout.bottomMargin: Kirigami.Units.smallSpacing
-            implicitHeight: panel.detailsExpanded ? 56 : titleRow.implicitHeight
+            implicitHeight: panel.fullDetailsVisible ? 56 : titleRow.implicitHeight
 
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: -panel.padding
+                anchors.topMargin: 0
                 anchors.bottomMargin: 0
-                visible: panel.detailsExpanded
+                visible: panel.fullDetailsVisible
                 color: "#b35400"
             }
 
@@ -618,8 +662,8 @@ QQC.Pane {
                 anchors.fill: parent
 
                 QQC.ToolButton {
-                    objectName: panel.detailsExpanded ? "closePlace" : ""
-                    visible: panel.detailsExpanded
+                    objectName: panel.fullDetailsVisible ? "closePlace" : ""
+                    visible: panel.fullDetailsVisible
                     Layout.minimumWidth: 48
                     Layout.minimumHeight: 48
                     Accessible.name: qsTr("Collapse place details")
@@ -632,14 +676,14 @@ QQC.Pane {
                     Accessible.role: Accessible.Heading
                     Layout.fillWidth: true
                     font.bold: true
-                    font.pixelSize: panel.detailsExpanded ? 22 : panel.font.pixelSize
-                    color: panel.detailsExpanded ? "white" : palette.windowText
+                    font.pixelSize: panel.fullDetailsVisible ? 22 : panel.font.pixelSize
+                    color: panel.fullDetailsVisible ? "white" : palette.windowText
                     text: panel.placeName || qsTr("Location")
                     elide: Text.ElideRight
                 }
                 QQC.Button {
-                    objectName: panel.detailsExpanded ? "" : "closePlace"
-                    visible: !panel.detailsExpanded
+                    objectName: panel.fullDetailsVisible ? "" : "closePlace"
+                    visible: !panel.fullDetailsVisible
                     Accessible.name: qsTr("Close place details")
                     icon.name: "window-close"
                     text: qsTr("Close")
@@ -648,20 +692,61 @@ QQC.Pane {
             }
         }
 
-        Flickable {
-            id: placeDetails
-            objectName: "placeDetailsScroll"
+        Item {
+            id: detailsViewport
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: panel.compactLayout && !panel.detailsExpanded && panel.parent
                 ? Math.min(placeBody.implicitHeight, Math.max(168, panel.parent.height * 0.45))
                 : placeBody.implicitHeight
-            contentWidth: width
-            contentHeight: placeBody.implicitHeight
-            clip: true
-            flickableDirection: Flickable.VerticalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+            MultiPointTouchArea {
+                id: sheetTouch
+                anchors.fill: parent
+                enabled: panel.partialDetails
+                mouseEnabled: false
+                minimumTouchPoints: 1
+                maximumTouchPoints: 1
+                touchPoints: TouchPoint { id: sheetFinger }
+                property bool draggingSheet: false
+
+                onGestureStarted: gesture => {
+                    if (Math.abs(sheetFinger.y - sheetFinger.startY)
+                            <= Math.abs(sheetFinger.x - sheetFinger.startX))
+                        return
+                    gesture.grab()
+                    draggingSheet = true
+                }
+
+                onReleased: {
+                    if (!draggingSheet)
+                        return
+                    draggingSheet = false
+                    const distance = sheetFinger.y - sheetFinger.startY
+                    if (distance < -24)
+                        panel.fullDetails = true
+                    else if (distance > 24)
+                        panel.detailsExpanded = false
+                }
+                onCanceled: draggingSheet = false
+            }
+
+            Flickable {
+                id: placeDetails
+                objectName: "placeDetailsScroll"
+                // Only let the sheet intercept drags in its intermediate state.
+                parent: panel.partialDetails ? sheetTouch : detailsViewport
+                anchors.fill: parent
+                contentWidth: width
+                contentHeight: placeBody.implicitHeight
+                clip: true
+                interactive: !panel.partialDetails
+                flickableDirection: Flickable.VerticalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                QQC.ScrollBar.vertical: QQC.ScrollBar {
+                    policy: panel.partialDetails ? QQC.ScrollBar.AlwaysOff : QQC.ScrollBar.AsNeeded
+                }
+            }
         }
     }
 

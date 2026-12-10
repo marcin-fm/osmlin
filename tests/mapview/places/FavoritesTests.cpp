@@ -770,6 +770,8 @@ void MapViewTest::addsFavoriteWithTouch()
     };
     tap(QStringLiteral("togglePlaceDetails"));
     QTRY_VERIFY(panel->property("detailsExpanded").toBool());
+    QTRY_COMPARE(panel->height(), qRound(panel->parentItem()->height() * 0.75));
+    tap(QStringLiteral("placeSheetHeight"));
     QTRY_COMPARE(panel->height(), panel->parentItem()->height());
     auto *compass = sceneItem(window->contentItem(), QStringLiteral("mapCompass"));
     QVERIFY(compass);
