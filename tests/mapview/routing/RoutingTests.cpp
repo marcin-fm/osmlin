@@ -276,6 +276,7 @@ void MapViewTest::routesOffline()
     QVERIFY(targetPlanner.quickActionPoint(offRoute, 3));
     QTRY_COMPARE(targetPlanner.state(), RoutePlanner::Ready);
     QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, end}));
+    QCOMPARE(targetPlanner.m_route.stopIndices, (QList<qsizetype>{1}));
     QVERIFY(targetPlanner.quickActionPoint(middle, 1));
     QTRY_COMPARE(targetPlanner.state(), RoutePlanner::Ready);
     QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, middle}));
