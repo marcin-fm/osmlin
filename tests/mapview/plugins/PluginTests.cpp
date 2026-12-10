@@ -2755,14 +2755,19 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     const auto pluginFile = directory.filePath(QStringLiteral("harbor.osf"));
     const auto manifest = QStringLiteral(
         R"({"version":3,"items":[{"type":"PLUGIN","pluginId":"example.harbor","name":{"":"Harbor maps"},"regionsJson":[)"
-        R"({"path":"harbor","name":{"":"Harbor"},"type":"map","description":{"text":{"":"<p>Harbor &amp; coast</p><p>Survey catalog</p>"}},)"
+        R"({"path":"harbor","name":{"":"Harbor"},"type":"map","description":{"text":{"":"<p><b>Harbor</b> &amp; catalog<img src=\"http://127.0.0.1:%1/forbidden-region\"></p><p>Survey catalog</p>"}},)"
         R"("items-url":{"url":"http://127.0.0.1:%1/index.json","format":"json","items-path":"maps",)"
         R"("mapping":{"filename":"@file","name":{"":"@title"},"downloadurl":"@url","containerSize":"@bytes","contentSize":"@expanded","timestamp":"@updated","description":{"text":{"":"@description"},"button":[{"action":"@action","":"@actionLabel"}]}}},"items":[)"
-        R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},"firstsubname":{"":"Coast"},"secondsubname":{"":"Survey"},"description":{"text":{"":"<b>Local chart</b><img src=\"http://127.0.0.1:%1/description.png\"> &lt;2025&gt;"},"button":[null,{"url":"https://example.test/","action":"download","":"Unsafe"},{"action":"unsupported","":"Ignore"},{"action":"DoWnLoAd","":"Get chart"}]},)"
+        R"({"filename":"Harbor_2.obf.zip","name":{"":"Harbor survey"},"firstsubname":{"":"Coast"},"secondsubname":{"":"Survey"},"description":{"text":{"":"<b>Local</b> &amp; chart &lt;2025&gt;%4<img src=\"http://127.0.0.1:%1/forbidden-image\">"},"button":[null,{"url":"https://example.test/","action":"download","":"Unsafe"},{"action":"unsupported","":"Ignore"},{"action":"DoWnLoAd","":"Get chart"}]},)"
         R"("downloadurl":"http://127.0.0.1:%1/harbor.zip","containerSize":%2,"contentSize":%3}]},)"
         R"({"path":"harbor/second","name":{"":"Second"},"type":"map","items-url":{"url":"http://127.0.0.1:%1/second.json",)"
         R"("format":"json","items-path":"maps","mapping":{"filename":"@file","downloadurl":"@url"}}}]}]})")
-        .arg(server.serverPort()).arg(archive.size()).arg(obf.size());
+        .arg(server.serverPort()).arg(archive.size()).arg(obf.size())
+        .arg(QStringLiteral("<br>Long chart description with coastal navigation details.").repeated(70)
+             + QStringLiteral("<br>End of chart description."));
+    const auto expectedDescription = QStringLiteral("Local & chart <2025>")
+        + QStringLiteral("\nLong chart description with coastal navigation details.").repeated(70)
+        + QStringLiteral("\nEnd of chart description.");
     QVERIFY(writeBytes(pluginFile, MapDownloadFixtures::archiveBytes({{"items.json", manifest.toUtf8()}})));
 
     const auto storage = directory.filePath(QStringLiteral("packages"));
@@ -2780,8 +2785,6 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowExposed(window));
-    window->showMaximized();
-    QTRY_VERIFY(window->visibility() == QWindow::Maximized);
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
     const auto plugin = QStringLiteral("example.harbor");
@@ -2798,7 +2801,7 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
                 QByteArrayLiteral("plugin:example.harbor/harbor/Harbor_2.obf.zip"),
                 QCryptographicHash::Sha256).toHex().left(24)));
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("description")).toString(),
-                 QStringLiteral("Local chart <2025>"));
+                 expectedDescription);
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("downloadActionLabel")).toString(),
                  QStringLiteral("Get chart"));
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("sourceName")).toString(),
@@ -2910,10 +2913,10 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QTRY_VERIFY(row() && row()->property("mapTitle").toString() == harbor);
     tapRow(0);
     QTRY_COMPARE(downloads.regionTitle(), harbor);
-    QCOMPARE(downloads.regionDescription(), QStringLiteral("Harbor & coast\nSurvey catalog"));
+    QCOMPARE(downloads.regionDescription(), QStringLiteral("Harbor & catalog\nSurvey catalog"));
     auto *regionDescription = sceneItem(window->contentItem(), QStringLiteral("offlineRegionDescription"));
     QTRY_VERIFY(regionDescription && regionDescription->isVisible());
-    QCOMPARE(regionDescription->property("text").toString(), QStringLiteral("Harbor & coast\nSurvey catalog"));
+    QCOMPARE(regionDescription->property("text").toString(), QStringLiteral("Harbor & catalog\nSurvey catalog"));
     QTRY_COMPARE(downloads.rowCount(), 2);
     const auto outerFile = QStringLiteral("plugin-%1-Outer_harbor_2.obf")
         .arg(QString::fromLatin1(QCryptographicHash::hash(
@@ -2937,21 +2940,71 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDescription")));
     auto *description = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDescription"));
     QTRY_VERIFY(description->isVisible());
-    QCOMPARE(description->property("text").toString(), QStringLiteral("Local chart <2025>"));
+    QCOMPARE(description->property("text").toString(), expectedDescription);
+    QTest::qWait(250);
+    for (const auto &request : std::as_const(requests))
+        QVERIFY2(!request.contains("/forbidden-"), request.constData());
     auto *sourceLabel = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsSource"));
     QVERIFY(sourceLabel && sourceLabel->isVisible());
     QCOMPARE(sourceLabel->property("text").toString(), QStringLiteral("Source: Harbor maps"));
-    saveScreenshot(window, QStringLiteral("phone-plugin-description.png"));
+    auto *scrollView = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsScroll"));
+    QVERIFY(scrollView);
+    auto *scroll = scrollView->property("contentItem").value<QQuickItem *>();
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->property("contentHeight").toReal() > scroll->height());
+    QTRY_VERIFY(scroll->property("atYBeginning").toBool());
+    saveScreenshot(window, QStringLiteral("phone-plugin-description-top.png"));
+    for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
+        const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.85}).toPoint();
+        const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.15}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 5; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(300);
+    }
+    QTRY_VERIFY(scroll->property("atYEnd").toBool());
+    saveScreenshot(window, QStringLiteral("phone-plugin-description-bottom.png"));
+    auto *closeDetails = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsClose"));
+    QVERIFY(closeDetails && closeDetails->isVisible());
+    const auto closePosition = sceneCenter(closeDetails);
+    QVERIFY(QRect(QPoint(), window->size()).contains(closePosition));
+    QTest::touchEvent(window, touch).press(0, closePosition, window);
+    QTest::touchEvent(window, touch).release(0, closePosition, window);
+    QTRY_VERIFY(!description->isVisible());
+    QTest::touchEvent(window, touch).press(2, detailsPosition, window);
+    QTest::touchEvent(window, touch).release(2, detailsPosition, window);
+    QTRY_VERIFY(description->isVisible());
+    QTest::qWait(500);
+    for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
+        const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.85}).toPoint();
+        const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.15}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 5; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(300);
+    }
+    QTRY_VERIFY(scroll->property("atYEnd").toBool());
+    QTRY_VERIFY(!scroll->property("moving").toBool());
     auto *downloadButton = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDownload"));
     QVERIFY(downloadButton && downloadButton->isVisible());
+    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(downloadButton))));
     QCOMPARE(downloadButton->property("text").toString(), QStringLiteral("Get chart"));
     QVERIFY(downloads.installedMaps().isEmpty());
     const auto downloadPosition = sceneCenter(downloadButton);
-    QTest::touchEvent(window, touch).press(1, downloadPosition, window);
-    QTest::touchEvent(window, touch).release(1, downloadPosition, window);
+    QSignalSpy downloadClicked(downloadButton, SIGNAL(clicked()));
+    QTest::touchEvent(window, touch).press(0, downloadPosition, window);
+    QTest::touchEvent(window, touch).release(0, downloadPosition, window);
+    QTRY_COMPARE(downloadClicked.count(), 1);
     QTRY_COMPARE(downloads.installedMaps().size(), 1);
     QVERIFY(requests.contains(QByteArrayLiteral("GET /harbor.zip HTTP/1.1")));
-    QVERIFY(!requests.contains(QByteArrayLiteral("GET /description.png HTTP/1.1")));
+    for (const auto &request : std::as_const(requests))
+        QVERIFY2(!request.contains("/forbidden-"), request.constData());
     const auto installed = downloads.installedMaps().constFirst();
     const auto fileName = QFileInfo(installed.toLocalFile()).fileName();
     QVERIFY(fileName.startsWith(QStringLiteral("plugin-")));

@@ -578,75 +578,90 @@ Kirigami.ScrollablePage {
         }
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(page.width - 2 * Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, page.height - 2 * Kirigami.Units.largeSpacing)
         modal: true
         title: details.title || qsTr("Map details")
-        standardButtons: QQC.Dialog.Close
-        contentItem: ColumnLayout {
-            QQC.Label { text: itemDetails.details.type || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            QQC.Label {
-                objectName: "offlineMapDetailsDeprecated"
-                visible: !!itemDetails.details.deprecated
-                text: qsTr("This map is no longer supported.")
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-            }
-            QQC.Label {
-                objectName: "offlineMapDetailsSource"
-                visible: !!itemDetails.details.sourceName
-                text: visible ? qsTr("Source: %1").arg(itemDetails.details.sourceName) : ""
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-            }
-            QQC.Label {
-                objectName: "offlineMapDetailsDescription"
-                text: itemDetails.details.description || ""
-                visible: text.length > 0
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
-            QQC.Label {
-                text: qsTr("Download size: %1").arg(itemDetails.details.downloadSize || qsTr("Unknown"))
-                Layout.fillWidth: true
-            }
-            QQC.Label {
-                text: qsTr("Installed size: %1").arg(itemDetails.details.installedSize || qsTr("Unknown"))
-                Layout.fillWidth: true
-            }
-            QQC.Label {
-                objectName: "offlineMapDetailsDate"
-                readonly property var date: itemDetails.details.timestamp
-                visible: date instanceof Date && !isNaN(date.getTime())
-                text: visible ? qsTr("Map date: %1").arg(date.toLocaleDateString(Qt.locale(), Locale.ShortFormat)) : ""
-                Layout.fillWidth: true
-            }
-            QQC.Label {
-                text: itemDetails.details.installed ? qsTr("Installed") : qsTr("Not installed")
-                Layout.fillWidth: true
-            }
+        footer: QQC.DialogButtonBox {
             QQC.Button {
-                objectName: "offlineMapDetailsDownload"
-                visible: !!itemDetails.details.archiveName && !itemDetails.details.deprecated
-                          && !(itemDetails.details.installed && !itemDetails.details.updateAvailable
-                               && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".obf")
-                               && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
-                enabled: !page.downloads.activity.length
-                text: {
-                    if (itemDetails.details.installed && !itemDetails.details.updateAvailable)
-                        return qsTr("Open")
-                    return itemDetails.details.downloadActionLabel
-                        || (itemDetails.details.updateAvailable ? qsTr("Update") : qsTr("Download"))
+                objectName: "offlineMapDetailsClose"
+                text: qsTr("Close")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+        }
+        contentItem: QQC.ScrollView {
+            objectName: "offlineMapDetailsScroll"
+            clip: true
+            contentWidth: availableWidth
+            implicitHeight: detailsBody.implicitHeight
+            ColumnLayout {
+                id: detailsBody
+                width: parent.width
+                QQC.Label { text: itemDetails.details.type || ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                QQC.Label {
+                    objectName: "offlineMapDetailsDeprecated"
+                    visible: !!itemDetails.details.deprecated
+                    text: qsTr("This map is no longer supported.")
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
                 }
-                onClicked: {
-                    if (itemDetails.details.installed && !itemDetails.details.updateAvailable) {
-                        if ((itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
-                            page.openWeather(itemDetails.details.localUrl)
-                        else
-                            page.openMap(itemDetails.details.localUrl)
-                        itemDetails.close()
-                    } else {
-                        page.downloads.download(itemDetails.archiveName)
-                        itemDetails.close()
+                QQC.Label {
+                    objectName: "offlineMapDetailsSource"
+                    visible: !!itemDetails.details.sourceName
+                    text: visible ? qsTr("Source: %1").arg(itemDetails.details.sourceName) : ""
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                }
+                QQC.Label {
+                    objectName: "offlineMapDetailsDescription"
+                    text: itemDetails.details.description || ""
+                    visible: text.length > 0
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                QQC.Label {
+                    text: qsTr("Download size: %1").arg(itemDetails.details.downloadSize || qsTr("Unknown"))
+                    Layout.fillWidth: true
+                }
+                QQC.Label {
+                    text: qsTr("Installed size: %1").arg(itemDetails.details.installedSize || qsTr("Unknown"))
+                    Layout.fillWidth: true
+                }
+                QQC.Label {
+                    objectName: "offlineMapDetailsDate"
+                    readonly property var date: itemDetails.details.timestamp
+                    visible: date instanceof Date && !isNaN(date.getTime())
+                    text: visible ? qsTr("Map date: %1").arg(date.toLocaleDateString(Qt.locale(), Locale.ShortFormat)) : ""
+                    Layout.fillWidth: true
+                }
+                QQC.Label {
+                    text: itemDetails.details.installed ? qsTr("Installed") : qsTr("Not installed")
+                    Layout.fillWidth: true
+                }
+                QQC.Button {
+                    objectName: "offlineMapDetailsDownload"
+                    visible: !!itemDetails.details.archiveName && !itemDetails.details.deprecated
+                              && !(itemDetails.details.installed && !itemDetails.details.updateAvailable
+                                   && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".obf")
+                                   && !(itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
+                    enabled: !page.downloads.activity.length
+                    text: {
+                        if (itemDetails.details.installed && !itemDetails.details.updateAvailable)
+                            return qsTr("Open")
+                        return itemDetails.details.downloadActionLabel
+                            || (itemDetails.details.updateAvailable ? qsTr("Update") : qsTr("Download"))
+                    }
+                    onClicked: {
+                        if (itemDetails.details.installed && !itemDetails.details.updateAvailable) {
+                            if ((itemDetails.details.fileName || "").toLowerCase().endsWith(".tifsqlite"))
+                                page.openWeather(itemDetails.details.localUrl)
+                            else
+                                page.openMap(itemDetails.details.localUrl)
+                            itemDetails.close()
+                        } else {
+                            page.downloads.download(itemDetails.archiveName)
+                            itemDetails.close()
+                        }
                     }
                 }
             }
