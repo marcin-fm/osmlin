@@ -330,6 +330,65 @@ void MapViewTest::nearbyIgnoresRejectedDeviceFixes()
     QCOMPARE(qvariant_cast<QGeoCoordinate>(updates.last().at(0)), QGeoCoordinate(5, 5, 35));
 }
 
+void MapViewTest::restoredCenterAndDeviceFixesAreDistinct()
+{
+    auto *source = new TestPositionSource;
+    MapLocation location(source);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    map->routePlanner()->setAutoZoomScale(RoutePlanner::ZoomOff);
+    const QPointF first(24.159547, 56.92607);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("center.ini")), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("map/files"), QStringList{QStringLiteral(OSMLIN_TEST_MAP)});
+    settings.setValue(QStringLiteral("map/center"), first);
+    settings.setValue(QStringLiteral("map/zoom"), 13);
+    MapSession session(*map, settings);
+    session.restore();
+    QTRY_COMPARE(map->zoom(), 13);
+    QTRY_VERIFY(QLineF(map->center(), first).length() < 0.00001);
+    QVERIFY(!location.fix().isValid());
+
+    auto *button = sceneItem(window->contentItem(), QStringLiteral("myLocation"));
+    QVERIFY(button);
+    auto *indicator = sceneItem(button, QStringLiteral("locationFollowingIndicator"));
+    QVERIFY(indicator && !indicator->isVisible());
+    const QPointF cached(24.17, 56.93);
+    source->cached = QGeoPositionInfo(QGeoCoordinate(cached.y(), cached.x()), source->epoch);
+    source->cached.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 5000);
+    QVERIFY(location.startUpdates());
+    QCOMPARE(location.fix(), source->cached);
+    QVERIFY(!location.following());
+    QVERIFY(QLineF(map->center(), first).length() < 0.00001);
+
+    const auto buttonPoint = sceneCenter(button);
+    auto *touch = QTest::createTouchDevice();
+    QTest::touchEvent(window, touch).press(0, buttonPoint, window);
+    QTest::touchEvent(window, touch).release(0, buttonPoint, window);
+    QTRY_VERIFY(location.following());
+    QTRY_VERIFY(indicator->isVisible());
+    QTRY_VERIFY(QLineF(map->center(), cached).length() < 0.00001);
+    QCOMPARE(location.fix().attribute(QGeoPositionInfo::HorizontalAccuracy), 5000.0);
+    QCOMPARE(source->starts, 1);
+    saveScreenshot(window, QStringLiteral("phone-location-coarse-follow.png"));
+
+    const QPointF fresh(24.18, 56.94);
+    source->report(fresh, 2, 10);
+    source->report(first, 1, 5);
+    QCOMPARE(location.fix().coordinate(), QGeoCoordinate(fresh.y(), fresh.x(), 35));
+    QTRY_VERIFY(QLineF(map->center(), fresh).length() < 0.00001);
+}
+
+
 void MapViewTest::restoredCenterWaitsForLocationTouch()
 {
     QTemporaryDir directory;
