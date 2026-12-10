@@ -250,6 +250,13 @@ void MapViewTest::routesOffline()
         {document, -1, 1}, {}, QStringLiteral("car"), explicitApproach, {}, end, {offRoute});
     QVERIFY(!invalidStops.error.isEmpty());
 
+    auto reversedExplicitSelection = selection;
+    reversedExplicitSelection.reverse = true;
+    const auto reversedExplicit = RouteProvider::followTrackWithTargets(
+        reversedExplicitSelection, {}, QStringLiteral("car"), explicitApproach, {}, end, {offRoute});
+    QCOMPARE(reversedExplicit.points, explicitStop.points);
+    QCOMPARE(reversedExplicit.stopIndices, explicitStop.stopIndices);
+
     const auto noFix = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), {}, {}, end, {});
     QCOMPARE(noFix.points, direct.points);
