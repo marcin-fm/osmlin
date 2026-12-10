@@ -4119,6 +4119,22 @@ void MapViewTest::joinsSavedGpxRouteAhead()
     const auto middleProgress = progress.advance(middleFix, straight, 10);
     QCOMPARE(middleProgress.passedStops, 0);
     QVERIFY(!middleProgress.arrived);
+
+    // An initial midpoint join has no prior guidance progress.
+    const QPointF midpointStart(0.0011, 0);
+    RouteProvider::TrackApproach midpointApproach;
+    midpointApproach.position = {{midpointStart.y(), midpointStart.x()}, QDateTime::currentDateTimeUtc()};
+    midpointApproach.fromBeginning = false;
+    const auto midpointJoin = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"), midpointApproach);
+    QVERIFY2(midpointJoin.error.isEmpty(), qPrintable(midpointJoin.error));
+    QCOMPARE(midpointJoin.points, (QList<QPointF>{midpointStart, {0.001, 0}, {0.002, 0}}));
+    QVERIFY(midpointJoin.stopIndices.isEmpty());
+    midpointApproach.fromBeginning = true;
+    const auto wholeWaypoints = RouteProvider::followTrack(waypointSelection, {}, QStringLiteral("car"), midpointApproach);
+    QVERIFY2(wholeWaypoints.error.isEmpty(), qPrintable(wholeWaypoints.error));
+    QCOMPARE(wholeWaypoints.points, (QList<QPointF>{midpointStart, {0, 0}, {0.001, 0}, {0.002, 0}}));
+    QVERIFY(wholeWaypoints.stopIndices.isEmpty());
+
     const QPointF closeStart(0.0001, 0);
     RouteProvider::TrackApproach waypointApproach;
     waypointApproach.fromBeginning = true;
