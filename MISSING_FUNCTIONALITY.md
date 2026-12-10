@@ -36,6 +36,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Port data-location controls** — Android [data storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/datastorage/), [media storage](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/mediastorage/).
   - [x] Choose an existing folder on internal or mounted removable storage and persist the new location.
     - [x] Keep the selected directory when it becomes temporarily inaccessible and reopen it when it returns.
+    - [x] Keep temporarily unavailable offline maps in the saved list and reopen them on restart once available.
   - [ ] Verify restart and remount with physical removable storage, including persistent Flatpak directory access.
   - [x] Migrate existing data to the chosen location.
     - [x] Copy installed maps, retain the original files, and reopen the new location after restart.
@@ -63,6 +64,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Apply reordered, added and removed stops together.
     - [x] Cancel edits without changing the existing destination or route.
     - [x] Preserve intermediates when replacing the start or destination.
+    - [x] Preserve the names of selected intermediate stops when applying the draft.
   - [x] Finish stop optimization edge cases.
     - [x] Use the first intermediate as the origin if there is neither an explicit start nor a location fix.
     - [x] Defer recalculation until a start is available; keep the final destination fixed.
@@ -76,6 +78,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Select a derived routing profile for online GPX road approximation.
 - [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
   - [x] Set off-route and wrong-direction recalculation independently and retain the recalculation distance by routing profile.
+  - [x] Hide the location accuracy circle while the position marker is snapped to the route and restore it for a valid unsnapped fix.
   - [x] Complete arrival and continuation actions for intermediate and final destinations.
   - [x] Preview maneuvers from the directions list.
     - [x] Show the maneuver's expected time.
@@ -135,6 +138,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Route a changed destination's final GPX connector offline when road connections are enabled, with straight-line fallback.
     - [x] Reject invalid or unusable track selections without discarding the active route or guidance.
     - [x] Choose the original track or a recalculated route when reversing an attached route, including recalculation through reversed saved route points when the offline router is selected.
+    - [x] When reversing an ordinary track, preserve a custom destination away from the endpoint and switch a destination at the old endpoint to the new end.
     - [x] Show and dismiss followed-track waypoints along the route independently of favorites and POIs.
 
 ## Search and place details
@@ -271,6 +275,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid; this requires a positioning backend that exposes the altitude datum.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls — Android [widget types](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/WidgetType.java).
+    - [x] Confirm before restoring the active profile's widget defaults, and leave the other profiles unchanged.
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
     - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer.
       - [ ] Allow navigation, coordinate, marker and solar widgets to be moved out of their fixed panels and ordered separately in portrait and landscape.
