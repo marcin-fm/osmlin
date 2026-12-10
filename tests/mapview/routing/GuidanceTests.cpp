@@ -819,6 +819,29 @@ void MapViewTest::tracksRouteProgress()
     QCOMPARE(withinLimit.currentNode, qsizetype(0));
     QVERIFY(!withinLimit.offRoute);
 
+    // The first-node deviation obeys the same recalculation preference as
+    // deviations after the route has advanced.
+    {
+        RoutePlanner planner;
+        planner.m_route = route;
+        planner.m_destinationSet = true;
+        planner.m_end = route.points.last();
+        planner.m_state = RoutePlanner::Ready;
+        planner.setRouteRecalculationDistance(20);
+        planner.setWrongDirectionRecalculation(false);
+        planner.setOffRouteRecalculation(false);
+        planner.startGuidance();
+        const auto firstFix = fix(0.00027, 0, 90);
+        planner.updatePosition(firstFix);
+        QCOMPARE(planner.m_latestProgress.currentNode, qsizetype(0));
+        QVERIFY(planner.m_latestProgress.offRoute);
+        QCOMPARE(planner.guidance(), QStringLiteral("Off route"));
+
+        planner.setOffRouteRecalculation(true);
+        planner.updatePosition(firstFix);
+        QCOMPARE(planner.guidance(), QStringLiteral("Recalculating route…"));
+    }
+
     progress.reset(route);
     const auto start = progress.advance(fix(0.001, 0, 90), route, 12, 20);
     QCOMPARE(start.currentNode, qsizetype(1));
