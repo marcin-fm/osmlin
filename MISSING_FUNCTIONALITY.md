@@ -502,6 +502,11 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Complete OSM contribution workflows** — Android [OSM editing](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/osmedit/); osmlin [OsmNotes](src/editing/OsmNotes.cpp), [OsmPoiEdits](src/editing/OsmPoiEdits.cpp), [OsmGpxUpload](src/editing/OsmGpxUpload.cpp).
   - [x] Add Android's bulk upload of multiple saved OSM note and POI drafts with per-item failure handling.
   - [x] Keep failed or conflicting edits available for correction and retry.
+  - [ ] Select and discard multiple saved note and POI drafts after confirmation.
+  - [ ] Complete draft export from the [Android edits list](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/osmedit/fragments/OsmEditsFragment.java).
+    - [x] Export saved POI edits as an OsmChange (`.osc`) file.
+    - [ ] Export notes alone or together with POI edits in the Android OsmChange format.
+    - [ ] Export notes, POI edits, or both as GPX waypoints with their draft actions.
   - [ ] Verify authenticated note, POI and GPX publication against the real OSM service with an authorized account.
 
 ## Plugins and hardware
