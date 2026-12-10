@@ -1225,7 +1225,7 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         QCOMPARE(TrackRecorder::recordingTimestamp(now.addMSecs(sign * limit), now), now);
         QCOMPARE(TrackRecorder::recordingTimestamp(now.addMSecs(sign * (limit + 1)), now), now);
     }
-    // Future callbacks are rejected without poisoning the next fix.
+    // The location guard rejects a far-future callback without poisoning the next fix.
     {
         auto *source = new TestPositionSource;
         MapLocation location(source);
@@ -1244,7 +1244,7 @@ void MapViewTest::normalizesRecordedFixTimestamps()
         const auto timestamp = recorder.recordedPositions().first().timestamp();
         QVERIFY(timestamp >= now && timestamp <= QDateTime::currentDateTimeUtc());
     }
-    // Exercise the recorder's fallback independently of the location guard.
+    // Exercise the recorder's future fallback independently of the location guard.
     {
         MapLocation location(new TestPositionSource);
         TrackRecorder recorder(tracks, location, directory.filePath(QStringLiteral("future.sqlite")));
@@ -1639,21 +1639,23 @@ QCOMPARE(tracks.rowCount(), 1);
     const auto datedPath = directory.filePath(QStringLiteral("dated-tracks"));
     const auto datedDb = directory.filePath(QStringLiteral("dated.sqlite"));
     Tracks datedTracks(datedPath);
-    auto *datedSource = new TestPositionSource;
-    datedSource->epoch = QDateTime::currentDateTime().addDays(-1).addSecs(-10);
-    const auto firstDate = datedSource->epoch.addSecs(1).date();
-    const auto secondDate = datedSource->epoch.addSecs(86401).date();
+    const auto now = QDateTime::currentDateTime();
+    const auto firstDate = now.date().addDays(-1);
+    const auto secondDate = now.date();
+    const QDateTime firstTime(firstDate, QTime(12, 0), QTimeZone::LocalTime);
     QVERIFY(firstDate != secondDate);
     QString stem;
     {
-        MapLocation datedLocation(datedSource);
+        MapLocation datedLocation(new TestPositionSource);
         TrackRecorder dated(datedTracks, datedLocation, datedDb);
         QVERIFY(dated.setOptions(0, 0, 0, 0));
         dated.start();
-        datedSource->report(first, 1);
-        datedSource->report(second, 2);
-        // Establish a short interval before the two-hour track threshold.
-        datedSource->report(first, 86401);
+        // Historical GPX playback is recordable without treating old device
+        // positions as fresh. Keep the first two points one second apart.
+        datedLocation.beginSimulation(MapLocation::SimulationSource::Gpx);
+        datedLocation.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(first.y(), first.x()), firstTime));
+        datedLocation.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(second.y(), second.x()), firstTime.addSecs(1)));
+        datedLocation.setSimulatedFix(QGeoPositionInfo(QGeoCoordinate(first.y(), first.x()), now));
         QCOMPARE(dated.pointCount(), 3);
         {
             auto inspection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("dated-inspection"));
