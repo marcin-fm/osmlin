@@ -75,9 +75,47 @@ Kirigami.ScrollablePage {
             objectName: "resetMapWidgets"
             text: qsTr("Restore defaults")
             icon.name: "edit-undo"
-            onTriggered: page.profiles.resetWidgets()
+            onTriggered: resetConfirmation.open()
         }
     ]
+
+    QQC.Dialog {
+        id: resetConfirmation
+        objectName: "resetWidgetsConfirmation"
+        parent: QQC.Overlay.overlay
+        title: qsTr("Configure widgets")
+        modal: true
+        margins: page.compactLayout ? 0 : Kirigami.Units.largeSpacing
+        x: (parent.width - width) / 2
+        y: page.compactLayout ? parent.height - height : (parent.height - height) / 2
+        width: page.compactLayout ? parent.width
+                                  : Math.min(parent.width - 2 * margins, Kirigami.Units.gridUnit * 22)
+        height: Math.min(implicitHeight, parent.height - 2 * margins)
+
+        contentItem: QQC.Label {
+            text: qsTr("Reset all widget settings for this profile to their defaults?")
+            wrapMode: Text.Wrap
+        }
+
+        footer: QQC.DialogButtonBox {
+            QQC.Button {
+                objectName: "cancelWidgetReset"
+                text: qsTr("Cancel")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.RejectRole
+            }
+            QQC.Button {
+                objectName: "confirmWidgetReset"
+                text: qsTr("Reset")
+                QQC.DialogButtonBox.buttonRole: QQC.DialogButtonBox.AcceptRole
+            }
+        }
+
+        onAccepted: page.profiles.resetWidgets()
+        Connections {
+            target: page.profiles
+            function onActiveChanged() { resetConfirmation.close() }
+        }
+    }
 
     ColumnLayout {
         QQC.Button {

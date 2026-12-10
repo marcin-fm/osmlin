@@ -2968,6 +2968,42 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QCOMPARE(reopened.widgets().first().toMap().value(QStringLiteral("id")).toString(),
              QStringLiteral("nextTurn"));
     saveScreenshot(window, QStringLiteral("phone-widgets.png"));
+    auto *resetAction = window->findChild<QObject *>(QStringLiteral("resetMapWidgets"));
+    auto *resetDialog = window->findChild<QObject *>(QStringLiteral("resetWidgetsConfirmation"));
+    QVERIFY(resetAction && resetDialog);
+    const auto editedWidgets = profiles.widgets();
+    const auto carWidgets = reopened.widgets();
+    QVERIFY(QMetaObject::invokeMethod(resetAction, "trigger"));
+    QTRY_VERIFY(resetDialog->property("visible").toBool());
+    saveScreenshot(window, QStringLiteral("phone-widget-reset-confirmation.png"));
+    tap("cancelWidgetReset");
+    QTRY_VERIFY(!resetDialog->property("visible").toBool());
+    QCOMPARE(profiles.widgets(), editedWidgets);
+    ApplicationProfiles cancelledReopened(settings);
+    cancelledReopened.setActive(QStringLiteral("pedestrian"));
+    QCOMPARE(cancelledReopened.widgets(), editedWidgets);
+
+    QVERIFY(QMetaObject::invokeMethod(resetAction, "trigger"));
+    QTRY_VERIFY(resetDialog->property("visible").toBool());
+    profiles.setActive(QStringLiteral("car"));
+    QTRY_VERIFY(!resetDialog->property("visible").toBool());
+    QCOMPARE(profiles.widgets(), carWidgets);
+    profiles.setActive(QStringLiteral("pedestrian"));
+    QCOMPARE(profiles.widgets(), editedWidgets);
+
+    QVERIFY(QMetaObject::invokeMethod(resetAction, "trigger"));
+    QTRY_VERIFY(resetDialog->property("visible").toBool());
+    tap("confirmWidgetReset");
+    QTRY_VERIFY(!resetDialog->property("visible").toBool());
+    QTRY_VERIFY(!streetNameEnabled(profiles));
+    QCOMPARE(profiles.widgets().first().toMap().value(QStringLiteral("id")).toString(),
+             QStringLiteral("nextTurn"));
+    ApplicationProfiles resetReopened(settings);
+    resetReopened.setActive(QStringLiteral("pedestrian"));
+    QCOMPARE(resetReopened.widgets(), profiles.widgets());
+    resetReopened.setActive(QStringLiteral("car"));
+    QCOMPARE(resetReopened.widgets(), carWidgets);
+
     QVERIFY(QMetaObject::invokeMethod(item("widgetsPage"), "closeRequested"));
     waitForLayers(window);
 
