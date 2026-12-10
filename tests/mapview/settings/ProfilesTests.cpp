@@ -494,6 +494,17 @@ auto *map = window->findChild<MapView *>();
     tap(defaultChoice);
     QTRY_VERIFY(!chooser->property("visible").toBool());
     QTRY_VERIFY2_WITH_TIMEOUT(map->mapStyle() == QStringLiteral("default"), qPrintable(map->mapStyleError()), 5000);
+    // Cycling skips a disabled plugin style while retaining the configured choice.
+    profiles.setMapQuickActionShowsDialog("mapstyle.change", false);
+    const QStringList cycleStyles{"nautical", "topo"};
+    profiles.setMapQuickActionChoices("mapstyle.change", cycleStyles);
+    tap(item("quickActionsButton"));
+    QTRY_VERIFY(item("quickActionRun-mapstyle.change") && item("quickActionRun-mapstyle.change")->isVisible());
+    tap(item("quickActionRun-mapstyle.change"));
+    QTRY_COMPARE(map->mapStyle(), QStringLiteral("topo"));
+    QCOMPARE(profiles.mapQuickActionChoices("mapstyle.change"), cycleStyles);
+    QVERIFY(map->setMapAppearance(QStringLiteral("default"), map->mapMagnifier(), map->mapTextScale()));
+    profiles.setMapQuickActionShowsDialog("mapstyle.change", true);
 
     const auto runStyleAction = [&] {
         tap(item("quickActionsButton"));
