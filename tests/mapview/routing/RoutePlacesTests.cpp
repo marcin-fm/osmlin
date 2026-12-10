@@ -751,6 +751,50 @@ void MapViewTest::roundsWaypointAnnouncementEdgesBeforeSumming()
     QVERIFY(speech.isEmpty());
 }
 
+void MapViewTest::announcesPoiAtMatchedEdgeStart()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.m_profile = QStringLiteral("pedestrian");
+    planner.setArrivalDistance(RoutePlanner::ArrivalNormal);
+    planner.m_guiding = true;
+    planner.m_latestMeasuredProgress.currentNode = 1;
+    places.setPlanner(&planner);
+    planner.m_route.points = {{0, 0}, {0, 0.001}, {0, 0.021}, {0, 0.022}};
+    emit planner.routeChanged();
+    const auto matches = RouteProximity::find(planner.m_route.points,
+        {{QStringLiteral("Nearby POI"), {}, {0, 0.0011}}}, 100);
+    QCOMPARE(matches.size(), 1);
+    QCOMPARE(matches.first().routeIndex, 2);
+    places.m_poiMatches = matches;
+    places.m_waypointMatches = matches;
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    const QGeoPositionInfo fix({0.001, 0}, QDateTime::fromSecsSinceEpoch(20, QTimeZone::UTC));
+    emit planner.measuredRouteProgress(fix);
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.first().first().toString().contains(QStringLiteral("Nearby POI")));
+    const auto poiKey = QString::number(int(RoutePlaces::Poi)) + QStringLiteral("/index/0");
+    QCOMPARE(places.m_announcementStates.value(poiKey), 1);
+
+    speech.clear();
+    emit planner.measuredRouteProgress(fix);
+    QCOMPARE(speech.size(), 1);
+    QVERIFY(speech.first().first().toString().contains(QStringLiteral("Nearby POI")));
+    QCOMPARE(places.m_announcementStates.value(poiKey), 2);
+
+    speech.clear();
+    planner.m_latestMeasuredProgress.currentNode = 2;
+    emit planner.measuredRouteProgress(fix);
+    QCOMPARE(places.m_announcementStates.value(poiKey), 2);
+    QVERIFY(speech.isEmpty());
+}
+
 void MapViewTest::dismissesEqualWaypointOccurrences()
 {
     using Document = OsmAnd::GpxDocument;

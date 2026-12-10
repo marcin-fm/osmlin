@@ -148,6 +148,7 @@ private slots:
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();
     void dismissesEqualWaypointOccurrences();
+    void announcesPoiAtMatchedEdgeStart();
     void handlesDegenerateRouteLegs();
     void showsFavoritesAlongRouteWithTouch();
     void findsPoisAlongRoute();

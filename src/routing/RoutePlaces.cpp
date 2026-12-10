@@ -487,9 +487,12 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
         double approachDistance = 0;
         for (qsizetype matchIndex = 0; matchIndex < matches.size(); ++matchIndex) {
             const auto &match = matches.at(matchIndex);
-            if (match.routeIndex < 1 || match.routeIndex < node || match.routeIndex >= m_route.size())
+            // POI searches identify the start of the matched edge on Android;
+            // waypoint and favorite matches identify its end.
+            const auto routeIndex = match.routeIndex - (kind == Poi ? 1 : 0);
+            if (match.routeIndex < 1 || match.routeIndex >= m_route.size() || routeIndex < node)
                 continue;
-            if (float(m_announcementMetres.at(match.routeIndex) - nodeMetres) / 2.0f
+            if (float(m_announcementMetres.at(routeIndex) - nodeMetres) / 2.0f
                 > m_planner->pointAnnouncementRadius(speed, 60))
                 break;
             const auto &place = match.place;
@@ -514,7 +517,7 @@ void RoutePlaces::announcePoints(const QGeoPositionInfo &fix)
                     + QString::number(place.description.size()) + QLatin1Char(':') + place.description
                     + QLatin1Char('/') + QString::number(place.location.x(), 'g', 17)
                     + QLatin1Char('/') + QString::number(place.location.y(), 'g', 17);
-            const auto alongRoute = m_announcementMetres.at(std::max(node, match.routeIndex - 1)) - nodeMetres;
+            const auto alongRoute = m_announcementMetres.at(std::max(node, routeIndex - 1)) - nodeMetres;
             const auto distance = std::max(0.0, double(alongRoute + toNode) - match.deviation);
             int &state = m_announcementStates[key];
             if (state == 1 && distance <= m_planner->pointAnnouncementRadius(speed, 15)) {
