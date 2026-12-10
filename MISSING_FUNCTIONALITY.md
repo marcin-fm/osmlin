@@ -130,6 +130,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Preserve paused navigation and its saved session when GPX route options are changed.
     - [x] Map intermediate stops to the first nearby pass on a looping GPX route, preserving stop order.
     - [x] Honor an explicitly replaced GPX start without constraining it to previous navigation progress.
+    - [x] Route a GPX route-point selection from a known position through explicit stops to the requested destination.
+    - [ ] Apply explicit stops when previewing a GPX route-point selection without a position.
     - [x] Route a changed destination's final GPX connector offline when road connections are enabled, with straight-line fallback.
     - [x] Reject invalid or unusable track selections without discarding the active route or guidance.
     - [x] Choose the original track or a recalculated route when reversing an attached route, including recalculation through reversed saved route points when the offline router is selected.

@@ -2397,6 +2397,38 @@ RouteProvider::Route RouteProvider::followTrackWithTargets(const TrackSelection 
                                                            const Options &options, const QPointF &destination,
                                                            const QList<QPointF> &stops)
 {
+    const auto extracted = extractTrack(selection);
+    if (extracted.valid && extracted.routeMode && approach.position.isValid() && profile != transitProfile) {
+        // Android routes to the requested endpoint, substituting explicit user
+        // stops for the GPX route points when at least one stop is supplied.
+        const auto coordinate = approach.position.coordinate();
+        const QPointF start(coordinate.longitude(), coordinate.latitude());
+        auto intermediates = stops;
+        if (intermediates.isEmpty()) {
+            const auto first = approach.fromBeginning ? qsizetype(0)
+                : TrackStartPointFinder::find(extracted.routePoints, approach.position,
+                                              approach.previousDistanceToFinish, true);
+            intermediates = extracted.routePoints.sliced(first);
+        }
+        // The offline router cannot calculate a zero-length first leg. Keep
+        // coincident user stops as ordered progress indices at the origin.
+        qsizetype atStart = 0;
+        while (!intermediates.isEmpty() && intermediates.constFirst() == start) {
+            intermediates.removeFirst();
+            ++atStart;
+        }
+        auto result = selection.connectRoutePointsStraight || profile == aircraftProfile
+            ? calculateStraightRoute(start, destination, intermediates, profileSpeed(profile))
+            : calculateRoadRoute(maps, start, destination, profile, intermediates, options);
+        if (stops.isEmpty()) {
+            result.stopIndices.clear(); // GPX route points are extra intermediates.
+        } else if (result.error.isEmpty()) {
+            while (atStart-- > 0)
+                result.stopIndices.prepend(0);
+        }
+        result.gpx.reset();
+        return result;
+    }
     auto route = followTrack(selection, maps, profile, approach, options);
     if (!route.error.isEmpty() || route.points.isEmpty())
         return route;

@@ -156,6 +156,62 @@ void MapViewTest::routesOffline()
     QCOMPARE(direct.points, (QList<QPointF>{start, middle, end}));
     QVERIFY(direct.stopIndices.isEmpty());
     QVERIFY(direct.duration > 0);
+
+    RouteProvider::TrackApproach explicitApproach;
+    explicitApproach.position = {{start.y(), start.x()}, QDateTime::currentDateTimeUtc()};
+    const QPointF offRoute(middle.x(), middle.y() + 0.02);
+    const auto explicitStop = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), explicitApproach, {}, end, {offRoute});
+    QVERIFY2(explicitStop.error.isEmpty(), qPrintable(explicitStop.error));
+    QCOMPARE(explicitStop.points, (QList<QPointF>{start, offRoute, end}));
+    QCOMPARE(explicitStop.stopIndices, (QList<qsizetype>{1}));
+    QVERIFY(!explicitStop.gpx);
+
+    const auto changedRouteEnd = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), explicitApproach, {}, middle, {});
+    QVERIFY2(changedRouteEnd.error.isEmpty(), qPrintable(changedRouteEnd.error));
+    QCOMPARE(changedRouteEnd.points, (QList<QPointF>{start, middle, end, middle}));
+    QVERIFY(changedRouteEnd.stopIndices.isEmpty());
+
+    const auto noFixStop = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), {}, {}, end, {offRoute});
+    QVERIFY2(noFixStop.error.isEmpty(), qPrintable(noFixStop.error));
+    QCOMPARE(noFixStop.points, direct.points);
+    QCOMPARE(noFixStop.stopIndices.size(), 1);
+
+    auto routedSelection = selection;
+    routedSelection.connectRoutePointsStraight = false;
+    RouteProvider::Options routeOnlineOptions;
+    routeOnlineOptions.onlineRouting = true;
+    routeOnlineOptions.onlineProvider = QStringLiteral("osrm");
+    routeOnlineOptions.onlineUrl = QStringLiteral("file:///invalid");
+    const auto routedStops = RouteProvider::followTrackWithTargets(
+        routedSelection, {fixture}, QStringLiteral("car"), explicitApproach, routeOnlineOptions,
+        end, {start, start, middle, middle, end});
+    QVERIFY2(routedStops.error.isEmpty(), qPrintable(routedStops.error));
+    QCOMPARE(routedStops.stopIndices.size(), 5);
+    QCOMPARE(routedStops.stopIndices.at(0), qsizetype(0));
+    QCOMPARE(routedStops.stopIndices.at(1), qsizetype(0));
+    QCOMPARE(routedStops.stopIndices.at(2), routedStops.stopIndices.at(3));
+    QVERIFY(QLineF(routedStops.points.at(routedStops.stopIndices.at(2)), middle).length() < 0.001);
+    QCOMPARE(routedStops.stopIndices.at(4), routedStops.points.size() - 1);
+    const auto missingRoads = RouteProvider::followTrackWithTargets(
+        routedSelection, {}, QStringLiteral("car"), explicitApproach, routeOnlineOptions, end, {offRoute});
+    QVERIFY(!missingRoads.error.isEmpty());
+    QVERIFY(missingRoads.points.isEmpty());
+    QVERIFY(missingRoads.stopIndices.isEmpty());
+
+    RoutePlanner targetPlanner;
+    targetPlanner.setProfile(RouteProvider::aircraftProfile);
+    QVERIFY(targetPlanner.followTrack(selection, explicitApproach.position));
+    QTRY_COMPARE(targetPlanner.state(), RoutePlanner::Ready);
+    QVERIFY(targetPlanner.quickActionPoint(offRoute, 3));
+    QTRY_COMPARE(targetPlanner.state(), RoutePlanner::Ready);
+    QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, end}));
+    QVERIFY(targetPlanner.quickActionPoint(middle, 1));
+    QTRY_COMPARE(targetPlanner.state(), RoutePlanner::Ready);
+    QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, middle}));
+
     auto loopDocument = std::make_shared<OsmAnd::GpxDocument>();
     auto loopRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
     for (const QPointF point : {QPointF(0, 0), QPointF(0.001, 0), QPointF(0.002, 0),
