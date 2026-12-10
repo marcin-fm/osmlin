@@ -73,6 +73,7 @@ class MapView : public QQuickFramebufferObject
     Q_PROPERTY(bool showParking READ showParking WRITE setShowParking NOTIFY showParkingChanged FINAL)
     Q_PROPERTY(bool showFavorites READ showFavorites WRITE setShowFavorites NOTIFY showFavoritesChanged FINAL)
     Q_PROPERTY(bool showDownloadedRegions READ showDownloadedRegions WRITE setShowDownloadedRegions NOTIFY showDownloadedRegionsChanged FINAL)
+    Q_PROPERTY(int locationRadiusVisibility READ locationRadiusVisibility WRITE setLocationRadiusVisibility NOTIFY locationRadiusVisibilityChanged FINAL)
     Q_PROPERTY(bool downloadedRegionsAvailable READ downloadedRegionsAvailable NOTIFY downloadedRegionsAvailableChanged FINAL)
     Q_PROPERTY(Tracks *tracks READ tracks WRITE setTracks NOTIFY tracksChanged FINAL)
     Q_PROPERTY(MapLocation *location READ location WRITE setLocation NOTIFY locationChanged FINAL)
@@ -264,6 +265,8 @@ public:
     void setMapDownloads(MapDownloads *downloads);
     bool showDownloadedRegions() const { return m_showDownloadedRegions; }
     void setShowDownloadedRegions(bool show);
+    int locationRadiusVisibility() const { return m_locationRadiusVisibility; }
+    void setLocationRadiusVisibility(int option);
     bool downloadedRegionsAvailable() const;
     StreetImageryLayer *panoramax() const { return m_panoramax.layer; }
     void setPanoramax(StreetImageryLayer *layer);
@@ -490,6 +493,7 @@ signals:
     void mediaNotesChanged();
     void aisReceiverChanged();
     void showDownloadedRegionsChanged();
+    void locationRadiusVisibilityChanged();
     void downloadedRegionsAvailableChanged();
     void mediaNoteSelected(const QString &id);
     void panoramaxChanged();
@@ -598,6 +602,7 @@ private:
     uint m_rulerRevision = 0;
     QTimer m_rulerTimer;
     QTimer m_autoFollowTimer;
+    QTimer m_radiusFreshnessTimer;
     MapStyles m_styles;
     std::shared_ptr<const OsmAnd::IMapStyle> resolvedStyle() const;
     mutable QString m_attributeGroupsStyle;
@@ -750,6 +755,7 @@ private:
     quint64 m_mediaNotesRevision = 0;
     QPointer<MapDownloads> m_mapDownloads;
     bool m_showDownloadedRegions = true;
+    int m_locationRadiusVisibility = 3;
     quint64 m_downloadedRegionsRevision = 0;
     struct ImageryInput
     {

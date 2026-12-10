@@ -3,6 +3,7 @@
 #include "MapView.h"
 #include <QSettings>
 #include "MapRenderAttributes.h"
+#include "LocationRadius.h"
 #include "desktop/GeoLink.h"
 #include "desktop/EffectiveColorScheme.h"
 #include <QDynamicPropertyChangeEvent>
@@ -674,6 +675,18 @@ public:
         }
         if (m_fix != fix) {
             m_fix = fix;
+            m_fixPending = true;
+        }
+        const auto rawFix = view->m_location ? view->m_location->fix() : QGeoPositionInfo();
+        const auto age = rawFix.timestamp().isValid()
+            ? rawFix.timestamp().msecsTo(QDateTime::currentDateTimeUtc()) : -1;
+        const auto state = view->m_routePlanner.state();
+        const bool routing = view->m_routePlanner.guiding() || state == RoutePlanner::Calculating
+            || state == RoutePlanner::Ready;
+        const bool moving = m_radiusBearing.update(rawFix, routing, snapped, age >= 0 && age <= 120000);
+        if (m_radiusOption != view->m_locationRadiusVisibility || m_radiusMoving != moving) {
+            m_radiusOption = view->m_locationRadiusVisibility;
+            m_radiusMoving = moving;
             m_fixPending = true;
         }
         if (m_routeRevision != view->m_routeRevision) {
@@ -1369,6 +1382,7 @@ private:
     void updateLocation()
     {
         if (!m_fix.isValid()) {
+            m_radiusBearing.reset();
             m_renderer->setMyLocationRadiusInMeters(0);
             if (m_locationMarkers) {
                 m_renderer->removeSymbolsProvider(m_locationMarkers);
@@ -1396,7 +1410,7 @@ private:
         }
         m_locationMarker->setPosition(point);
         const auto accuracy = m_fix.attribute(QGeoPositionInfo::HorizontalAccuracy);
-        const bool hasAccuracy = !m_locationSnapped && std::isfinite(accuracy) && accuracy > 0;
+        const bool hasAccuracy = LocationRadius::visible(m_radiusOption, m_radiusMoving, m_locationSnapped, accuracy);
         m_renderer->setMyLocation31(point);
         m_renderer->setMyLocationColor(OsmAnd::FColorARGB(0.2f, 0.15f, 0.47f, 0.90f));
         m_renderer->setMyLocationRadiusInMeters(hasAccuracy ? accuracy : 0);
@@ -2824,6 +2838,9 @@ private:
     std::shared_ptr<OsmAnd::MapMarkersCollection> m_locationMarkers;
     std::shared_ptr<OsmAnd::MapMarker> m_locationMarker;
     bool m_locationSnapped = false;
+    int m_radiusOption = LocationRadius::Both;
+    bool m_radiusMoving = false;
+    LocationRadius::BearingState m_radiusBearing;
     QGeoPositionInfo m_fix;
     bool m_fixPending = false;
     std::shared_ptr<OsmAnd::VectorLinesCollection> m_routeLines;
@@ -4621,6 +4638,19 @@ void MapView::setLocation(MapLocation *location)
     if (m_location)
         disconnect(m_location, nullptr, this, nullptr);
     m_location = location;
+    m_radiusFreshnessTimer.stop();
+    m_radiusFreshnessTimer.setSingleShot(true);
+    disconnect(&m_radiusFreshnessTimer, nullptr, this, nullptr);
+    connect(&m_radiusFreshnessTimer, &QTimer::timeout, this, [this] { update(); });
+    const auto scheduleRadiusExpiry = [this] {
+        m_radiusFreshnessTimer.stop();
+        if (!m_location || !m_location->fix().timestamp().isValid())
+            return;
+        const auto age = m_location->fix().timestamp().msecsTo(QDateTime::currentDateTimeUtc());
+        if (age >= 0 && age <= 120000)
+            m_radiusFreshnessTimer.start(int(120001 - age));
+    };
+    scheduleRadiusExpiry();
     resetAutoZoom();
     if (m_location) {
         connect(m_location, &MapLocation::deviceFixChanged, this, [this] {
@@ -4635,7 +4665,8 @@ void MapView::setLocation(MapLocation *location)
         });
         connect(m_location, &MapLocation::updatesStopped, this, &MapView::stopTunnelEstimate);
         connect(m_location, &MapLocation::suspending, this, &MapView::stopTunnelEstimate);
-        connect(m_location, &MapLocation::fixChanged, this, [this] {
+        connect(m_location, &MapLocation::fixChanged, this, [this, scheduleRadiusExpiry] {
+            scheduleRadiusExpiry();
             followBearing();
             followSpeed();
             refreshLinkedSpeedLimit();
@@ -5643,6 +5674,15 @@ void MapView::setShowDownloadedRegions(bool show)
     ++m_downloadedRegionsRevision;
     update();
     emit showDownloadedRegionsChanged();
+}
+
+void MapView::setLocationRadiusVisibility(int option)
+{
+    if (option < 0 || option > 3 || m_locationRadiusVisibility == option)
+        return;
+    m_locationRadiusVisibility = option;
+    emit locationRadiusVisibilityChanged();
+    update();
 }
 
 void MapView::setPanoramax(StreetImageryLayer *layer)

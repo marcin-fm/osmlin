@@ -827,6 +827,7 @@ Kirigami.ScrollablePage {
         property string profileId
         property string iconId
         property color tint
+        property int locationRadiusVisibility
         title: qsTr("Profile appearance")
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min((QQC.Overlay.overlay?.width ?? Kirigami.Units.gridUnit * 22)
@@ -837,12 +838,26 @@ Kirigami.ScrollablePage {
             profileId = page.profiles.active
             iconId = page.activeProfile.iconId
             tint = page.activeProfile.color
+            locationRadiusVisibility = page.mapView.locationRadiusVisibility
             open()
         }
 
-        onAccepted: page.profiles.updateProfileAppearance(profileId, iconId, tint)
+        onAccepted: {
+            page.profiles.updateProfileAppearance(profileId, iconId, tint)
+            if (profileId === page.profiles.active)
+                page.mapView.locationRadiusVisibility = locationRadiusVisibility
+        }
 
         contentItem: ColumnLayout {
+            QQC.Label { text: qsTr("Location radius") }
+            QQC.ComboBox {
+                objectName: "profileLocationRadiusVisibility"
+                Accessible.name: qsTr("Location radius visibility")
+                Layout.fillWidth: true
+                model: [qsTr("Off"), qsTr("Resting position"), qsTr("Navigation position"), qsTr("Resting and navigation")]
+                currentIndex: appearance.locationRadiusVisibility
+                onActivated: appearance.locationRadiusVisibility = currentIndex
+            }
             QQC.Label { text: qsTr("Icon") }
             RowLayout {
                 Kirigami.Icon {

@@ -34,7 +34,7 @@ bool writeProfiles(const QString &path)
         {"reference.osf/items.json", manifest},
         {"reference.osf/profile_car.json", R"json({"default_metric_system":"MILES_AND_FEET",
          "default_speed_system":"MILES_PER_HOUR","altitude_metrics":"FEET","angular_measurement":"DEGREES360",
-         "rotate_map":"2","daynight_mode":"NIGHT","text_scale":"1.25","map_density_n":"1.5",
+         "rotate_map":"2","daynight_mode":"NIGHT","location_radius_visibility":"NAVIGATION","text_scale":"1.25","map_density_n":"1.5",
           "renderer":"Topo","map_preferred_locale":"pl","private_access_car":"true",
           "accessibility_mode":"ON","direction_style":"CLOCKWISE","accessibility_smart_autoannounce":"false",
           "direction_haptic_feedback":"true","direction_audio_feedback":"true",
@@ -89,6 +89,7 @@ void MapViewTest::importsAndroidProfiles()
         QCOMPARE(profiles.angleUnit(), UnitFormatter::CompassDegrees);
         QCOMPARE(map.orientation(), MapView::CompassDirection);
         QCOMPARE(map.palette(), MapView::Night);
+        QCOMPARE(map.locationRadiusVisibility(), 2);
         QCOMPARE(map.mapStyle(), QStringLiteral("topo"));
         QCOMPARE(map.mapMagnifier(), 150);
         QCOMPARE(map.mapTextScale(), 125);
@@ -113,6 +114,7 @@ void MapViewTest::importsAndroidProfiles()
         navigationInfo.setDirectionHaptics(false);
         navigationInfo.setDirectionAudio(false);
         navigationInfo.setAnnouncementSeconds(60);
+        map.setLocationRadiusVisibility(1);
 
         const auto exported = directory.filePath(QStringLiteral("car.osf"));
         QVERIFY(profiles.exportProfile(QUrl::fromLocalFile(exported)).isEmpty());
@@ -126,6 +128,7 @@ void MapViewTest::importsAndroidProfiles()
         QCOMPARE(car.preferences.value("default_speed_system").toString(), QStringLiteral("METERS_PER_SECOND"));
         QCOMPARE(car.preferences.value("renderer").toString(), QStringLiteral("Topo"));
         QCOMPARE(car.preferences.value("rotate_map").toString(), QStringLiteral("2"));
+        QCOMPARE(car.preferences.value("location_radius_visibility").toString(), QStringLiteral("RESTING"));
         QCOMPARE(car.preferences.value("private_access_car").toString(), QStringLiteral("true"));
         QCOMPARE(car.preferences.value("accessibility_mode").toString(), QStringLiteral("OFF"));
         QCOMPARE(car.preferences.value("direction_style").toString(), QStringLiteral("SIDEWISE"));
@@ -138,6 +141,7 @@ void MapViewTest::importsAndroidProfiles()
         QCOMPARE(car.preferences.value("save_track_precision").toString(), QStringLiteral("0"));
         QVERIFY(profiles.importProfiles(QUrl::fromLocalFile(exported)).isEmpty());
         profiles.setActive(QStringLiteral("car_1_1"));
+        QCOMPARE(map.locationRadiusVisibility(), 1);
         QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
         QCOMPARE(map.mapLabelLanguage(), QStringLiteral("pl"));
         QCOMPARE(navigationInfo.mode(), NavigationInfo::Off);
@@ -489,6 +493,13 @@ void MapViewTest::editsApplicationProfilesWithTouch()
     QTRY_VERIFY(appearance->property("opened").toBool());
     auto *iconChoice = sceneItem(window->contentItem(), QStringLiteral("profileAppearanceIcon"));
     QTRY_VERIFY(iconChoice && iconChoice->isVisible());
+    auto *radiusChoice = sceneItem(window->contentItem(), QStringLiteral("profileLocationRadiusVisibility"));
+    QTRY_VERIFY(radiusChoice && radiusChoice->isVisible());
+    QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 3);
+    tap(radiusChoice);
+    QTest::keyClick(window, Qt::Key_Home);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(appearance->property("locationRadiusVisibility").toInt(), 0);
     auto *iconPopup = iconChoice->property("popup").value<QObject *>();
     QVERIFY(iconPopup);
     const auto selectGlobe = [&] {
@@ -513,6 +524,12 @@ void MapViewTest::editsApplicationProfilesWithTouch()
 
     tap(editAppearance);
     QTRY_VERIFY(appearance->property("opened").toBool());
+    QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 3);
+    tap(radiusChoice);
+    QTest::keyClick(window, Qt::Key_Home);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(appearance->property("locationRadiusVisibility").toInt(), 1);
     selectGlobe();
     QTRY_COMPARE(appearance->property("iconId").toString(), QStringLiteral("ic_world_globe_dark"));
     auto *saveAppearance = sceneItem(window->contentItem(), QStringLiteral("saveProfileAppearance"));
@@ -521,6 +538,11 @@ void MapViewTest::editsApplicationProfilesWithTouch()
     tap(saveAppearance);
     QTRY_VERIFY(!appearance->property("visible").toBool());
     QTRY_VERIFY(activeIcon->property("source").toString().endsWith(QStringLiteral("/ic_world_globe_dark.svg")));
+    tap(editAppearance);
+    QTRY_VERIFY(appearance->property("opened").toBool());
+    QCOMPARE(appearance->property("locationRadiusVisibility").toInt(), 1);
+    tap(cancelAppearance);
+    QTRY_VERIFY(!appearance->property("visible").toBool());
 
     auto *remove = sceneItem(window->contentItem(), QStringLiteral("removeApplicationProfile"));
     QTRY_VERIFY(remove && remove->isVisible());

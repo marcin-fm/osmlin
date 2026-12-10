@@ -41,6 +41,17 @@ MapSession::MapSession(MapView &map, QSettings &settings, const ApplicationProfi
         m_settings.setValue(appearanceKey() + QStringLiteral("showDownloadedRegions"),
                             m_map.showDownloadedRegions());
     });
+    const auto restoreRadius = [this, appearanceKey] {
+        bool ok = false;
+        const auto option = m_settings.value(appearanceKey() + QStringLiteral("locationRadiusVisibility"), 3).toInt(&ok);
+        m_map.setLocationRadiusVisibility(ok && option >= 0 && option <= 3 ? option : 3);
+    };
+    restoreRadius();
+    if (profiles)
+        connect(profiles, &ApplicationProfiles::activeChanged, this, restoreRadius);
+    connect(&m_map, &MapView::locationRadiusVisibilityChanged, this, [this, appearanceKey] {
+        m_settings.setValue(appearanceKey() + QStringLiteral("locationRadiusVisibility"), m_map.locationRadiusVisibility());
+    });
     const auto restorePalette = [this, appearanceKey, profiles] {
         m_map.endMapModePreview();
         const auto profile = profiles ? profiles->active() : QStringLiteral("default");

@@ -361,6 +361,7 @@ private slots:
     void routeElevationChartAndMissingData();
     void clearsLiveRouteChartSelection();
     void followsLocationWithTouch();
+    void locationRadiusProfile();
     void filtersSpeedsForAutoZoom();
     void autoZoomsWhileFollowing();
     void autoFollowAfterManualMovement();

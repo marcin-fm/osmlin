@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "map/LocationRadius.h"
 #include "fixtures/MapDownloadFixtures.h"
 #include "settings/ApplicationProfiles.h"
 #include "search/CoordinateFormats.h"
@@ -126,6 +127,64 @@ void MapViewTest::locationDiagnosticIsOptInAndCoordinateFree()
         const auto actual = QJsonDocument::fromJson(messages[i].mid(prefix.size()).toUtf8());
         QVERIFY(actual.isObject());
         QCOMPARE(actual.object(), QJsonDocument::fromJson(expected[i]).object());
+    }
+}
+
+void MapViewTest::locationRadiusProfile()
+{
+    for (bool moving : {false, true}) {
+        for (int option = 0; option <= 3; ++option) {
+            QCOMPARE(LocationRadius::visible(option, moving, false, 10),
+                     option == 3 || option == (moving ? 2 : 1));
+            QVERIFY(!LocationRadius::visible(option, moving, true, 10));
+        }
+    }
+    QVERIFY(!LocationRadius::visible(3, false, false, 0));
+    LocationRadius::BearingState bearing;
+    QGeoPositionInfo fix(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
+    fix.setAttribute(QGeoPositionInfo::Direction, 90);
+    fix.setAttribute(QGeoPositionInfo::GroundSpeed, 1);
+    QVERIFY(bearing.update(fix, true, false, true));
+    fix.removeAttribute(QGeoPositionInfo::Direction);
+    QVERIFY(bearing.update(fix, true, false, true));
+    QVERIFY(!bearing.update(fix, true, false, false));
+    bearing.reset();
+    QVERIFY(!bearing.update(fix, true, false, true));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("radius.ini"));
+    {
+        QSettings settings(path, QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        QQuickWindow window;
+        MapView map(window.contentItem());
+        MapSession session(map, settings, &profiles);
+        QCOMPARE(map.locationRadiusVisibility(), 3);
+        map.setLocationRadiusVisibility(1);
+        profiles.setActive(QStringLiteral("car"));
+        QCOMPARE(map.locationRadiusVisibility(), 3);
+        map.setLocationRadiusVisibility(2);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.locationRadiusVisibility(), 1);
+        map.setLocationRadiusVisibility(8);
+        QCOMPARE(map.locationRadiusVisibility(), 1);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    {
+        QSettings settings(path, QSettings::IniFormat);
+        ApplicationProfiles profiles(settings);
+        QQuickWindow window;
+        MapView map(window.contentItem());
+        MapSession session(map, settings, &profiles);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(map.locationRadiusVisibility(), 1);
+        profiles.setActive(QStringLiteral("car"));
+        QCOMPARE(map.locationRadiusVisibility(), 2);
+        settings.setValue(QStringLiteral("map/appearance/bicycle/locationRadiusVisibility"), QStringLiteral("bad"));
+        profiles.setActive(QStringLiteral("bicycle"));
+        QCOMPARE(map.locationRadiusVisibility(), 3);
     }
 }
 
@@ -527,6 +586,10 @@ void MapViewTest::followsLocationWithTouch()
     };
     QTRY_VERIFY_WITH_TIMEOUT(pixelDifference(restingWithoutRadius, mapImage(window)) > 100, 10000);
     saveScreenshot(window, QStringLiteral("phone-location-circle-resting.png"));
+    map->setLocationRadiusVisibility(0);
+    QTRY_VERIFY_WITH_TIMEOUT(pixelDifference(restingWithoutRadius, mapImage(window)) < 100, 10000);
+    map->setLocationRadiusVisibility(3);
+    QTRY_VERIFY_WITH_TIMEOUT(pixelDifference(restingWithoutRadius, mapImage(window)) > 100, 10000);
     planner->startGuidance();
     bool snapped = false;
     QTRY_VERIFY((planner->displayPosition(location.fix(), &snapped), snapped));

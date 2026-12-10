@@ -200,6 +200,8 @@ const EnumPreference enumPreferences[]{
     {"units/%1/altitude", "altitude_metrics", {"METERS", "FEET"}},
     {"units/%1/angle", "angular_measurement", {"DEGREES", "DEGREES360", "MILLIRADS"}},
     {"map/appearance/%1/palette", "daynight_mode", {"DAY", "NIGHT", "APP_THEME", "AUTO", "SENSOR"}},
+    {"map/appearance/%1/locationRadiusVisibility", "location_radius_visibility",
+     {"OFF", "RESTING", "NAVIGATION", "RESTING_NAVIGATION"}},
     {"map/orientationByProfile/%1/mode", "rotate_map", {"0", "1", "2", "3"}},
     {"profiles/%1/accessibility/mode", "accessibility_mode", {"DEFAULT", "ON", "OFF"}},
 };
