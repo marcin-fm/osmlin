@@ -521,6 +521,7 @@ private slots:
     void showsTravelArticleTrackWithTouch();
     void persistsApplicationProfiles();
     void persistsQuickActions();
+    void selectsDisplayLanguageWithTouch();
     void persistsAccessibilitySpeechRate();
     void changesAccessibilitySpeechRateWithTouch();
     void quickActionsWithTouch();
@@ -541,6 +542,8 @@ private slots:
     void changesUnitsWithTouch();
     void adjustsScreenControlWithTouch();
     void changesUnitsOnDesktop();
+    void opensSettingsLanding_data();
+    void opensSettingsLanding();
     void roundTripsCoordinateFormats();
     void searchesProjectedCoordinateSystems();
     void changesCoordinateFormatsWithTouch();

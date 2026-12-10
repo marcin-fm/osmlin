@@ -9,10 +9,10 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 ## Setup, storage and help
 
 - [ ] **Provide a Settings entry point** — Android [main settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/MainSettingsFragment.java) and [global settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/GlobalSettingsFragment.java).
-  - [ ] Open a Settings page from the desktop menu and phone drawer, with links to configure the active profile and manage app profiles.
+  - [x] Open a Settings page from the desktop menu and phone drawer, with links to configure the active profile and manage app profiles.
   - [ ] Reorder built-in and custom profiles, retain their order after restart, and use it in the profile switcher.
-  - [ ] Link to the existing local backup and restore and OsmAnd Cloud workflows from Settings.
-  - [ ] Group existing global preferences, including display language, data storage and default startup profile, under OsmAnd settings.
+  - [x] Link to the existing local backup and restore and OsmAnd Cloud workflows from Settings.
+  - [x] Group existing global preferences, including display language, data storage and default startup profile, under OsmAnd settings.
   - [ ] Add a [History settings page](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/HistorySettingsFragment.java) with separate recording controls for search, navigation and map markers, and a confirmed action to clear all three histories.
   - [ ] Suggest downloading a regional map when browsing an area without active offline coverage, or activating it when already downloaded but inactive; let users turn these suggestions off in global settings.
   - [ ] Fill gaps in [per-profile General settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/GeneralProfileSettingsFragment.java).
@@ -783,6 +783,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Open the active profile settings from a portrait drawer shortcut and return to the map.
     - [ ] Finish matching the Android profile header layout.
       - [x] Group the active profile name and icon above an indented configure-profile shortcut in the portrait drawer.
+      - [x] Show the active profile icon on a circular backing in the portrait drawer.
       - [x] Expand available profiles from the header and switch profiles while keeping the drawer open.
       - [x] Open profile management from the expanded list and return to the map.
       - [x] Show profile icons in the expanded list, including a legible selected icon.

@@ -15,6 +15,7 @@ Kirigami.ScrollablePage {
     required property MapView mapView
     required property var orientationModes
     property bool compactLayout: false
+    property bool showAvailableProfiles: false
     readonly property var distanceUnits: [
         {name: qsTr("Kilometers and meters"), unit: UnitFormatter.KilometersMeters},
         {name: qsTr("Miles and feet"), unit: UnitFormatter.MilesFeet},
@@ -56,6 +57,15 @@ Kirigami.ScrollablePage {
     signal routingOptionsRequested
     signal screenControlRequested(var durations)
     readonly property var activeProfile: profiles.profiles.find(profile => profile.id === profiles.active)
+
+    Component.onCompleted: {
+        if (showAvailableProfiles)
+            Qt.callLater(() => {
+                const y = availableProfiles.mapToItem(flickable.contentItem, 0, 0).y
+                flickable.contentY = Math.min(y, flickable.originY
+                                               + Math.max(0, flickable.contentHeight - flickable.height))
+            })
+    }
 
     component ProfileSwitch: ContrastSwitchDelegate {
         Layout.fillWidth: true
@@ -743,6 +753,7 @@ Kirigami.ScrollablePage {
             onClicked: page.exportProfileRequested()
         }
         ColumnLayout {
+            id: availableProfiles
             Kirigami.FormData.label: qsTr("Available profiles:")
             Layout.fillWidth: true
             spacing: 0

@@ -1111,6 +1111,7 @@ Kirigami.ApplicationWindow {
     globalDrawer: Kirigami.GlobalDrawer {
         objectName: "mainDrawer"
         property bool choosingProfile: false
+        property bool openDisplayLanguageAfterClose: false
         readonly property color foreground: Kirigami.Theme.textColor
         readonly property color actionIconColor: drawerHeader.darkTheme ? "#a8a8a8" : "#606060"
         title: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)?.label ?? qsTr("App profiles")
@@ -1121,7 +1122,13 @@ Kirigami.ApplicationWindow {
                        && (root.pageStack.layers.depth > 1 || drawerOpen)
         width: Math.min(280, parent ? parent.width * 0.8 : 280)
         onOpened: contentItem.forceActiveFocus()
-        onClosed: choosingProfile = false
+        onClosed: {
+            choosingProfile = false
+            if (openDisplayLanguageAfterClose) {
+                openDisplayLanguageAfterClose = false
+                languageDialog.open()
+            }
+        }
         header: Rectangle {
             id: drawerHeader
             readonly property bool darkTheme: {
@@ -1168,13 +1175,26 @@ Kirigami.ApplicationWindow {
                 onClicked: root.globalDrawer.choosingProfile = !root.globalDrawer.choosingProfile
                 contentItem: RowLayout {
                     spacing: 16
-                    Kirigami.Icon {
-                        objectName: "drawerProfileIcon"
+                    Item {
                         Layout.preferredWidth: 40
                         Layout.preferredHeight: 40
-                        source: root.globalDrawer.titleIcon
-                        isMask: true
-                        color: root.globalDrawer.header.activeProfile?.color ?? Kirigami.Theme.textColor
+                        Rectangle {
+                            objectName: "drawerProfileIconBacking"
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            radius: width / 2
+                            visible: !root.globalDrawer.isMenu && !!drawerHeader.activeProfile
+                            color: drawerHeader.darkTheme ? "#1e1f20" : "#ffffff"
+                        }
+                        Kirigami.Icon {
+                            objectName: "drawerProfileIcon"
+                            anchors.centerIn: parent
+                            width: root.globalDrawer.isMenu ? 40 : 24
+                            height: width
+                            source: root.globalDrawer.titleIcon
+                            isMask: true
+                            color: drawerHeader.activeProfile?.color ?? Kirigami.Theme.textColor
+                        }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -1422,14 +1442,16 @@ Kirigami.ApplicationWindow {
                       dashboardAction, parkingAction, recordAction, openMapsAction]
                   .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
                   placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
-                  obd2AdapterAction, aisReceiverAction, profilesAction, pluginsAction, storageAction, languageAction, helpAction])
+                  obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
+                  pluginsAction, storageAction, languageAction, helpAction])
         actions: choosingProfile || !isMenu ? [] :
                   [desktopProfileAction, dashboardAction, searchAction, routeAction, myPlacesAction, markersAction,
                       measureRouteAction, parkingAction, recordAction, configureMapAction, downloadsAction,
                       openMapsAction, weatherAction, travelAction]
                   .concat([astronomyAction, mediaNotesAction, osmNotesAction, osmPoiEditsAction,
                   placeBackupAction, cloudBackupAction, navigationInfoAction, heartRateSensorAction,
-                  obd2AdapterAction, aisReceiverAction, profilesAction, pluginsAction, storageAction, languageAction, helpAction])
+                  obd2AdapterAction, aisReceiverAction, settingsAction, profilesAction,
+                  pluginsAction, storageAction, languageAction, helpAction])
     }
 
     Kirigami.Action {
@@ -1466,11 +1488,19 @@ Kirigami.ApplicationWindow {
         objectName: "displayLanguageAction"
         text: qsTr("Display language")
         icon.name: "preferences-desktop-locale"
-        onTriggered: languageDialog.open()
+        onTriggered: {
+            if (!root.globalDrawer.isMenu && root.globalDrawer.visible) {
+                root.globalDrawer.openDisplayLanguageAfterClose = true
+                root.globalDrawer.close()
+            } else {
+                languageDialog.open()
+            }
+        }
     }
 
     DisplayLanguageDialog {
         id: languageDialog
+        compactLayout: !root.globalDrawer.isMenu
         preferredLocale: localeSettings.preferredLocale
         onLocaleConfirmed: locale => {
             localeSettings.preferredLocale = locale
@@ -2126,6 +2156,40 @@ Kirigami.ApplicationWindow {
     Connections {
         target: root.profiles
         function onActiveChanged() { root.applyApplicationProfile() }
+    }
+
+    Kirigami.Action {
+        id: settingsAction
+        objectName: "settingsAction"
+        text: qsTr("Settings")
+        icon.name: "configure"
+        onTriggered: root.pageStack.layers.push(settingsLandingPage)
+    }
+
+    Component {
+        id: settingsLandingPage
+        SettingsLandingPage {
+            activeProfile: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)
+            localBackupAvailable: placeBackupAction.visible
+            cloudAvailable: cloudBackupAction.visible
+            onCloseRequested: root.pageStack.layers.pop()
+            onGlobalRequested: root.pageStack.layers.push(globalPreferencesPage)
+            onConfigureRequested: profilesAction.trigger()
+            onManageRequested: root.pageStack.layers.push(profilesPage, {showAvailableProfiles: true})
+            onLocalBackupRequested: placeBackupAction.trigger()
+            onCloudRequested: cloudBackupAction.trigger()
+        }
+    }
+
+    Component {
+        id: globalPreferencesPage
+        GlobalPreferencesPage {
+            profiles: root.profiles
+            storageAvailable: storageAction.visible
+            onCloseRequested: root.pageStack.layers.pop()
+            onLanguageRequested: languageAction.trigger()
+            onStorageRequested: storageAction.trigger()
+        }
     }
 
     Kirigami.Action {

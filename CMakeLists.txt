@@ -254,6 +254,8 @@ set(osmlin_qml_files
     qml/sensors/Obd2AdapterPage.qml
     qml/settings/DisplayLanguageDialog.qml
     qml/settings/ProfilesPage.qml
+    qml/settings/SettingsLandingPage.qml
+    qml/settings/GlobalPreferencesPage.qml
     qml/settings/ScreenControlPage.qml
     qml/storage/StorageLocationPage.qml
     qml/storage/StorageMigrationWindow.qml

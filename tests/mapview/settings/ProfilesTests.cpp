@@ -6,6 +6,8 @@
 #include "map/MapView.h"
 #include "map/OnlineRasterSources.h"
 #include "settings/ApplicationProfiles.h"
+#include "backup/CloudBackup.h"
+#include "backup/PlaceBackup.h"
 #include "backup/ProfileArchive.h"
 #include "search/CoordinateFormats.h"
 #include "search/MapSearch.h"
@@ -15,6 +17,7 @@
 #include "plugins/BundledPlugins.h"
 #include "search/ProjectedCoordinates.h"
 #include "search/SearchHistory.h"
+#include "storage/StorageLocation.h"
 #include "tracks/Tracks.h"
 #include "tracks/TrackRecorder.h"
 #include "fixtures/MapDownloadFixtures.h"
@@ -35,6 +38,148 @@
 #include <limits>
 
 using namespace MapViewTestSupport;
+
+namespace {
+template<typename Predicate>
+QQuickItem *visibleItemMatching(QQuickItem *item, const Predicate &matches)
+{
+    if (!item->isVisible())
+        return nullptr;
+    if (matches(item))
+        return item;
+    for (auto *child : item->childItems()) {
+        if (auto *found = visibleItemMatching(child, matches))
+            return found;
+    }
+    return nullptr;
+}
+
+QQuickItem *desktopDrawerHandle(QQuickWindow *window, const QObject *drawer)
+{
+    return visibleItemMatching(window->contentItem(), [drawer](const QQuickItem *item) {
+        return item->isEnabled()
+            && item->property("drawer").value<QObject *>() == drawer
+            && item->property("menu").value<QObject *>()
+            && item->width() > 0 && item->height() > 0;
+    });
+}
+
+QQuickItem *desktopDrawerAction(QQuickWindow *window, const QObject *action)
+{
+    return visibleItemMatching(window->contentItem(), [action](const QQuickItem *item) {
+        return item->property("action").value<QObject *>() == action;
+    });
+}
+}
+
+void MapViewTest::selectsDisplayLanguageWithTouch()
+{
+    QSettings settings;
+    const auto localeKey = QStringLiteral("localization/preferredLocale");
+    const auto originalLocale = settings.value(localeKey).toString();
+    const auto nextLocale = originalLocale == QStringLiteral("ar") ? QStringLiteral("de") : QStringLiteral("ar");
+    QQmlApplicationEngine engine;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings profileSettings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(profileSettings);
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 310},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
+    QVERIFY(drawer && dialog);
+    QVERIFY(dialog->property("compactLayout").toBool());
+    auto *touch = QTest::createTouchDevice();
+    const auto item = [window](const QString &name) { return sceneItem(window->contentItem(), name); };
+    const auto tap = [&](QQuickItem *control) {
+        QVERIFY(control && control->isVisible() && control->isEnabled());
+        const auto point = sceneCenter(control);
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto reveal = [&](QQuickItem *scroll, QQuickItem *row, qreal x) {
+        QVERIFY(scroll && row);
+        const auto rowInView = [&] {
+            return scroll->contains(row->mapToItem(scroll, row->boundingRect().center()));
+        };
+        const auto start = scroll->mapToScene({x, scroll->height() * 0.8}).toPoint();
+        const auto end = scroll->mapToScene({x, scroll->height() * 0.2}).toPoint();
+        auto gesture = QTest::touchEvent(window, touch, false);
+        for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
+            gesture.press(0, start, window).commit();
+            for (int step = 1; step <= 6; ++step) {
+                QTest::qWait(16);
+                gesture.move(0, start + (end - start) * step / 6, window).commit();
+            }
+            gesture.release(0, end, window).commit();
+            QTRY_VERIFY(!scroll->property("moving").toBool());
+        }
+        QVERIFY2(rowInView(), qPrintable(QStringLiteral("%1: contentY %2, contentHeight %3, height %4, interactive %5")
+                                            .arg(scroll->objectName())
+                                            .arg(scroll->property("contentY").toReal())
+                                            .arg(scroll->property("contentHeight").toReal())
+                                            .arg(scroll->height())
+                                            .arg(scroll->property("interactive").toBool())));
+    };
+    const auto openDialog = [&] {
+        tap(item(QStringLiteral("compactMapMenu")));
+        QTRY_VERIFY(drawer->property("opened").toBool());
+        auto *row = item(QStringLiteral("compactDrawerAction-displayLanguageAction"));
+        QVERIFY(row);
+        auto *scroll = row->parentItem();
+        while (scroll && !scroll->property("contentY").isValid())
+            scroll = scroll->parentItem();
+        QVERIFY(scroll);
+        reveal(scroll, row, scroll->width() * 0.6);
+        tap(row);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!drawer->property("visible").toBool());
+    };
+    const auto footerButton = [dialog](const QString &label) -> QQuickItem * {
+        auto *footer = dialog->property("footer").value<QQuickItem *>();
+        if (!footer)
+            return nullptr;
+        for (auto *button : footer->findChildren<QQuickItem *>()) {
+            if (button->property("text").toString().remove(QLatin1Char('&')) == label)
+                return button;
+        }
+        return nullptr;
+    };
+    QSignalSpy confirmed(dialog, SIGNAL(localeConfirmed(QString)));
+    QVERIFY(confirmed.isValid());
+    const auto choiceName = QStringLiteral("displayLanguageRadio-") + nextLocale;
+    openDialog();
+    QTRY_VERIFY(item(choiceName) && item(choiceName)->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-display-language-initial.png"));
+    auto *options = item(QStringLiteral("displayLanguageOptions"));
+    QVERIFY(options);
+    const auto initialScroll = options->property("contentY").toReal();
+    reveal(options, item(choiceName), 4);
+    saveScreenshot(window, QStringLiteral("phone-display-language-scrolled.png"));
+    QVERIFY(options->property("contentY").toReal() > initialScroll);
+    tap(item(choiceName));
+    QTRY_COMPARE(dialog->property("selectedLocale").toString(), nextLocale);
+    QCOMPARE(dialog->property("preferredLocale").toString(), originalLocale);
+    saveScreenshot(window, QStringLiteral("phone-display-language-staged.png"));
+    tap(footerButton(QStringLiteral("Cancel")));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(confirmed.size(), 0);
+
+    openDialog();
+    QTRY_COMPARE(dialog->property("selectedLocale").toString(), originalLocale);
+    reveal(options, item(choiceName), 4);
+    tap(item(choiceName));
+    tap(footerButton(QStringLiteral("Apply")));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(confirmed.size(), 1);
+    QCOMPARE(confirmed.first().first().toString(), nextLocale);
+    QTRY_COMPARE(settings.value(localeKey).toString(), nextLocale);
+}
 
 void MapViewTest::persistsQuickActions()
 {
@@ -1355,6 +1500,165 @@ void MapViewTest::formatsProfileUnits()
     QVERIFY(UnitFormatter::altitudeRange(100, -100, UnitFormatter::Feet).isEmpty());
 }
 
+void MapViewTest::opensSettingsLanding_data()
+{
+    QTest::addColumn<bool>("compact");
+    QTest::newRow("phone") << true;
+    QTest::newRow("desktop") << false;
+}
+
+void MapViewTest::opensSettingsLanding()
+{
+    QFETCH(bool, compact);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setActive(QStringLiteral("bicycle"));
+    StorageLocation storage(settings, directory.filePath("data"));
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup localBackup(favorites, tracks);
+    CloudBackup cloud(settings, QUrl(QStringLiteral("http://127.0.0.1:1/")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), compact ? 390 : 1280},
+                                 {QStringLiteral("height"), compact ? 720 : 800},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("storageLocation"), QVariant::fromValue(&storage)},
+                                 {QStringLiteral("placeBackup"), QVariant::fromValue(&localBackup)},
+                                 {QStringLiteral("cloudBackup"), QVariant::fromValue(&cloud)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QCOMPARE(drawer->property("isMenu").toBool(), !compact);
+    auto *touch = QTest::createTouchDevice();
+    const auto activate = [&](const QQuickItem *control) {
+        const auto point = sceneCenter(control);
+        if (compact) {
+            QTest::touchEvent(window, touch).press(0, point, window);
+            QTest::touchEvent(window, touch).release(0, point, window);
+        } else {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+        }
+    };
+    auto *action = window->findChild<QObject *>(QStringLiteral("settingsAction"));
+    QVERIFY(action);
+    if (compact) {
+        auto *menu = item("compactMapMenu");
+        QVERIFY(menu && menu->isVisible());
+        activate(menu);
+        QTRY_VERIFY(drawer->property("opened").toBool());
+        auto *row = item("compactDrawerAction-settingsAction");
+        auto *lastRow = item("compactDrawerAction-helpAction");
+        QVERIFY(row);
+        QVERIFY(lastRow);
+        auto *settingsIcon = item("compactDrawerAction-settingsAction-icon");
+        QVERIFY(settingsIcon);
+        QTRY_VERIFY(settingsIcon->property("valid").toBool());
+        auto *scroll = row->parentItem();
+        while (scroll && !scroll->property("contentY").isValid())
+            scroll = scroll->parentItem();
+        QVERIFY(scroll);
+        const auto initialY = scroll->property("contentY").toReal();
+        const QPoint start(115, window->height() - 112);
+        const QPoint end(115, 145);
+        saveScreenshot(window, QStringLiteral("settings-drawer-initial.png"));
+        for (int i = 0; i < 5 && !scroll->property("atYEnd").toBool(); ++i) {
+            QTest::touchEvent(window, touch).press(0, start, window);
+            QTest::qWait(35);
+            QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+            QTest::qWait(35);
+            QTest::touchEvent(window, touch).move(0, end, window);
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QTRY_VERIFY(!scroll->property("moving").toBool());
+        }
+        QVERIFY(scroll->property("atYEnd").toBool());
+        QVERIFY(scroll->property("contentY").toReal() > initialY);
+        QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(row))));
+        QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(lastRow))));
+        saveScreenshot(window, QStringLiteral("settings-drawer-scrolled.png"));
+        activate(row);
+    } else {
+        QQuickItem *menuHandle = nullptr;
+        QTRY_VERIFY((menuHandle = desktopDrawerHandle(window, drawer)));
+        activate(menuHandle);
+        auto *toolbarMenu = menuHandle->property("menu").value<QObject *>();
+        QVERIFY(toolbarMenu);
+        QTRY_VERIFY(toolbarMenu->property("opened").toBool());
+        QQuickItem *settingsItem = nullptr;
+        QTRY_VERIFY((settingsItem = desktopDrawerAction(window, action)));
+        saveScreenshot(window, QStringLiteral("settings-desktop-menu.png"));
+        activate(settingsItem);
+    }
+
+    QTRY_VERIFY(item("settingsLandingPage") && item("settingsLandingPage")->isVisible());
+    waitForLayers(window);
+    saveScreenshot(window, compact ? QStringLiteral("settings-landing-phone.png")
+                                   : QStringLiteral("settings-landing-desktop.png"));
+    auto *selectedProfile = item("settingsSelectedProfile");
+    QVERIFY(selectedProfile && item("settingsManageProfiles") && item("settingsGlobal")
+            && item("settingsLocalBackup") && item("settingsCloud"));
+    QCOMPARE(selectedProfile->property("text").toString(), QStringLiteral("Cycling"));
+    activate(selectedProfile);
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    waitForLayers(window);
+    activate(item("settingsManageProfiles"));
+    QTRY_VERIFY(item("profilesPage") && item("profilesPage")->isVisible());
+    waitForLayers(window);
+    auto *profile = item("enableProfile-car");
+    QVERIFY(profile);
+    QTRY_VERIFY(sceneCenter(profile).y() > 0 && sceneCenter(profile).y() < window->height());
+    QCOMPARE(profiles.active(), QStringLiteral("bicycle"));
+    QVERIFY(QMetaObject::invokeMethod(item("profilesPage"), "closeRequested"));
+    waitForLayers(window);
+
+    activate(item("settingsCloud"));
+    QTRY_VERIFY(item("cloudBackupPage") && item("cloudBackupPage")->isVisible());
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("cloudBackupPage"), "closeRequested"));
+    waitForLayers(window);
+
+    activate(item("settingsGlobal"));
+    QTRY_VERIFY(item("globalPreferencesPage") && item("globalPreferencesPage")->isVisible());
+    waitForLayers(window);
+    saveScreenshot(window, compact ? QStringLiteral("settings-global-phone.png")
+                                   : QStringLiteral("settings-global-desktop.png"));
+    auto *remember = item("globalSettingsRememberProfile");
+    QVERIFY(remember && item("globalSettingsStartupProfile") && item("globalSettingsStorage")
+            && item("globalSettingsLanguage"));
+    const bool remembered = profiles.rememberLast();
+    activate(remember);
+    QTRY_COMPARE(profiles.rememberLast(), !remembered);
+    activate(item("globalSettingsLanguage"));
+    auto *language = window->findChild<QObject *>(QStringLiteral("displayLanguageDialog"));
+    QVERIFY(language);
+    QTRY_VERIFY(language->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(language, "close"));
+    QTRY_VERIFY(!language->property("visible").toBool());
+    activate(item("globalSettingsStorage"));
+    QTRY_VERIFY(item("storageLocationPage") && item("storageLocationPage")->isVisible());
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("storageLocationPage"), "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(item("globalPreferencesPage"), "closeRequested"));
+    waitForLayers(window);
+
+    activate(item("settingsLocalBackup"));
+    auto *backup = window->findChild<QObject *>(QStringLiteral("placeBackupDialog"));
+    QVERIFY(backup);
+    QTRY_VERIFY(backup->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(backup, "close"));
+    QTRY_VERIFY(!backup->property("visible").toBool());
+}
+
 void MapViewTest::changesUnitsOnDesktop()
 {
     QTemporaryDir directory;
@@ -2197,8 +2501,13 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(configureProfile->isVisible());
     auto *drawerName = sceneItem(drawerContent, QStringLiteral("drawerProfileName"));
     auto *drawerIcon = sceneItem(drawerContent, QStringLiteral("drawerProfileIcon"));
+    auto *drawerIconBacking = sceneItem(drawerContent, QStringLiteral("drawerProfileIconBacking"));
     auto *drawerSubtitle = sceneItem(drawerContent, QStringLiteral("drawerHeaderProfileSubtitle"));
-    QVERIFY(drawerName && drawerIcon && drawerSubtitle);
+    QVERIFY(drawerName && drawerIcon && drawerIconBacking && drawerSubtitle);
+    QTRY_VERIFY(drawerIconBacking->isVisible());
+    QCOMPARE(drawerIcon->width(), 24.0);
+    QVERIFY(drawerIconBacking->width() > drawerIcon->width());
+    QCOMPARE(drawerIconBacking->property("radius").toReal(), drawerIconBacking->width() / 2);
     QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: On foot"));
     QVERIFY(drawerSubtitle->isVisible());
@@ -2259,6 +2568,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     }
     QTRY_VERIFY(!diagFlick->property("moving").toBool());
     QTRY_VERIFY(diagFlick->contains(diagFlick->mapFromScene(sceneCenter(diagManage))));
+    saveScreenshot(window, QStringLiteral("phone-drawer-profile-list-bottom.png"));
     const auto scrolledManagePoint = sceneCenter(diagManage);
     QVERIFY(QRect(QPoint(), window->size()).contains(scrolledManagePoint));
     QTest::touchEvent(window, drawerTouch).press(0, scrolledManagePoint, window);
@@ -2349,34 +2659,15 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(!configureProfile->isVisible());
     auto *desktopAction = window->findChild<QObject *>(QStringLiteral("desktopProfileAction"));
     QVERIFY(desktopAction);
-    std::function<QQuickItem *(QQuickItem *)> findMenuHandle = [&](QQuickItem *parent) -> QQuickItem * {
-        if (parent->isVisible() && parent->isEnabled()
-            && parent->property("drawer").value<QObject *>() == drawer
-            && parent->property("menu").value<QObject *>()
-            && parent->width() > 0 && parent->height() > 0)
-            return parent;
-        for (auto *child : parent->childItems())
-            if (auto *found = findMenuHandle(child))
-                return found;
-        return nullptr;
-    };
     QQuickItem *menuHandle = nullptr;
-    QTRY_VERIFY((menuHandle = findMenuHandle(window->contentItem())));
+    QTRY_VERIFY((menuHandle = desktopDrawerHandle(window, drawer)));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(menuHandle));
     auto *toolbarMenu = menuHandle->property("menu").value<QObject *>();
     QVERIFY(toolbarMenu);
     QTRY_VERIFY(toolbarMenu->property("opened").toBool());
     saveScreenshot(window, QStringLiteral("desktop-toolbar-menu.png"));
     QQuickItem *switchItem = nullptr;
-    std::function<QQuickItem *(QQuickItem *)> findSwitch = [&](QQuickItem *parent) -> QQuickItem * {
-        if (parent->isVisible() && parent->property("text").toString() == desktopAction->property("text").toString())
-            return parent;
-        for (auto *child : parent->childItems())
-            if (auto *found = findSwitch(child))
-                return found;
-        return nullptr;
-    };
-    QTRY_VERIFY((switchItem = findSwitch(window->contentItem())));
+    QTRY_VERIFY((switchItem = desktopDrawerAction(window, desktopAction)));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(switchItem));
     auto *desktopMenu = window->findChild<QObject *>(QStringLiteral("desktopProfileMenu"));
     QVERIFY(desktopMenu);
