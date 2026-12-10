@@ -85,6 +85,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Finish guidance interactions** — Android [RoutingHelper](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/RoutingHelper.java), [VoiceRouter](../OsmAnd/OsmAnd/src/net/osmand/plus/routing/VoiceRouter.java); osmlin [RouteProgress](src/routing/RouteProgress.cpp), [RouteAnnouncements](src/routing/RouteAnnouncements.cpp).
   - [x] Set off-route and wrong-direction recalculation independently and retain the recalculation distance by routing profile.
   - [x] Hide the location accuracy circle while the position marker is snapped to the route and restore it for a valid unsnapped fix.
+  - [x] Choose location accuracy circle visibility per profile for resting, navigating, both or neither.
   - [x] Complete arrival and continuation actions for intermediate and final destinations.
   - [x] Preview maneuvers from the directions list.
     - [x] Show the maneuver's expected time.
@@ -162,12 +163,14 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete remaining Android search behavior for expanding the search area, ranking and result types.
     - [ ] Offer an explicit online address search from Quick Search, with feedback when the network is unavailable.
     - [x] Switch Quick Search between the map center and the device location when they are far apart, and show distances from the selected origin.
+    - [x] Match localized POI category synonyms in Quick Search.
     - [x] When Quick Search recognizes an incomplete coordinate, offer to complete it in the coordinate entry dialog with the typed value prefilled.
     - [x] Find coordinates in OpenStreetMap map-fragment links, including paired marker coordinates.
     - [x] Find paired OpenStreetMap marker coordinates without a map fragment.
     - [x] Find coordinates in OpenStreetMap short links and links to `osm.org`.
     - [x] Find coordinates in an OsmAnd map pin link, including in a pasted multiline message.
     - [x] Find coordinates in OsmAnd map links with latitude and longitude parameters.
+    - [x] Apply the zoom from supported geo URIs and OsmAnd and OpenStreetMap links when opening a coordinate result.
     - [x] Find a valid geo URI on its own line in a pasted multiline message.
     - [x] Find single-line decimal coordinate pairs with a label before each value.
     - [x] Decode padded full Plus Codes as the center of their represented area.
@@ -184,6 +187,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
+    - [x] Start a nearby search from the selected place, using its coordinates as the search origin.
     - [ ] Open the associated travel article route or GPX track from a travel route point's place details.
     - [ ] Show nearby Popular Places in POI and favorite details when Wikipedia data is available, and let users open a listed place.
     - [ ] Share OsmAnd web links that identify the POI by type and name, OSM ID, or Wikidata ID where available.
@@ -240,6 +244,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Toggle the coordinates grid directly in Configure map while keeping its settings accessible separately.
 - [ ] **Complete offline data management** — Android [downloads](../OsmAnd/OsmAnd/src/net/osmand/plus/download/), [DownloadValidationManager](../OsmAnd/OsmAnd/src/net/osmand/plus/download/DownloadValidationManager.java); osmlin [MapDownloads](src/offline-maps/MapDownloads.cpp), [OfflineMapsPage](qml/offline-maps/OfflineMapsPage.qml).
   - [ ] Fill any remaining Android storage and download safeguards.
+    - [x] Show the count of installed files with updates from the primary online catalog in the Offline maps drawer action.
     - [x] Confirm standard and roads-only counterparts before keeping both.
     - [ ] Replace an installed standard or roads-only counterpart safely after installing the new map.
     - [ ] Remove the previous meters or feet contour file for the same region only after the new unit variant installs successfully.
@@ -485,7 +490,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Handle account entitlement and service limitations through a suitable Linux flow.
   - [ ] Verify cloud account, entitlement and backup operations against the real OsmAnd Cloud service with an authorized account.
 - [ ] **Complete OSM contribution workflows** — Android [OSM editing](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/osmedit/); osmlin [OsmNotes](src/editing/OsmNotes.cpp), [OsmPoiEdits](src/editing/OsmPoiEdits.cpp), [OsmGpxUpload](src/editing/OsmGpxUpload.cpp).
-  - [ ] Add Android's bulk upload of multiple saved OSM note and POI drafts with per-item failure handling.
+  - [x] Add Android's bulk upload of multiple saved OSM note and POI drafts with per-item failure handling.
   - [x] Keep failed or conflicting edits available for correction and retry.
   - [ ] Verify authenticated note, POI and GPX publication against the real OSM service with an authorized account.
 
