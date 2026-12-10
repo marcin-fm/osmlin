@@ -2078,6 +2078,20 @@ QVariantMap Tracks::previewGpsFilter(const QString &fileName, const QVariantMap 
     return {{QStringLiteral("input"), result.inputPoints}, {QStringLiteral("retained"), result.retainedPoints}};
 }
 
+QString Tracks::filteredTrackNameError(const QString &fileName, const QString &name) const
+{
+    const auto stem = trackStem(name);
+    if (stem.isEmpty())
+        return tr("Enter a valid track name.");
+    if (rowForFile(fileName) < 0)
+        return tr("Could not read the original GPX track.");
+    const auto relative = childPath(parentFolder(fileName), stem + QStringLiteral(".gpx"));
+    const QFileInfo target(QDir(m_directory).filePath(relative));
+    if (target.exists() || target.isSymLink())
+        return tr("A track with that name already exists.");
+    return {};
+}
+
 bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, const QVariantMap &options)
 {
     const auto parsed = gpsFilterOptions(options);
@@ -2137,9 +2151,9 @@ bool Tracks::saveFilteredTrack(const QString &fileName, const QString &name, con
     }
     const auto relative = childPath(parentFolder(fileName), stem + QStringLiteral(".gpx"));
     const auto path = QDir(m_directory).filePath(relative);
-    const QFileInfo target(path);
-    if (target.exists() || target.isSymLink()) {
-        setError(tr("A track with that name already exists."));
+    const auto nameError = filteredTrackNameError(fileName, name);
+    if (!nameError.isEmpty()) {
+        setError(nameError);
         return false;
     }
     if (!writeGpx(*result.document, path))

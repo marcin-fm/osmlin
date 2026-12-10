@@ -14,6 +14,7 @@ QQC.Dialog {
     property var limits: ({})
     property var summary: ({})
     property string error
+    property string saveError
     readonly property var overlay: QQC.Overlay.overlay
     readonly property var fields: [
         {key: "speed", label: qsTr("Speed (m/s)")},
@@ -36,6 +37,7 @@ QQC.Dialog {
         for (let i = 0; i < filterRows.count; ++i)
             filterRows.itemAt(i).reset()
         error = ""
+        saveError = ""
         refresh()
         open()
     }
@@ -203,13 +205,16 @@ QQC.Dialog {
                 Layout.fillWidth: true
                 Accessible.name: qsTr("New track name")
                 placeholderText: Accessible.name
+                readonly property string validationError: dialog.fileName === "" ? ""
+                    : dialog.tracks.filteredTrackNameError(dialog.fileName, text)
+                onTextChanged: dialog.saveError = ""
             }
             QQC.Label {
                 objectName: "gpsFilterError"
                 Layout.fillWidth: true
-                visible: dialog.error !== ""
+                visible: text !== ""
                 wrapMode: Text.Wrap
-                text: dialog.error
+                text: copyName.validationError || dialog.error || dialog.saveError
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
                 color: Kirigami.Theme.negativeTextColor
@@ -218,7 +223,7 @@ QQC.Dialog {
                 objectName: "saveFilteredTrack"
                 Layout.fillWidth: true
                 text: qsTr("Save a copy")
-                enabled: (dialog.summary.retained ?? 0) > 0 && copyName.text.trim().length > 0
+                enabled: (dialog.summary.retained ?? 0) > 0 && copyName.validationError === ""
                 onClicked: {
                     dialog.refresh()
                     const selected = dialog.options()
@@ -227,7 +232,7 @@ QQC.Dialog {
                     if (dialog.tracks.saveFilteredTrack(dialog.fileName, copyName.text, selected))
                         dialog.close()
                     else
-                        dialog.error = dialog.tracks.error
+                        dialog.saveError = dialog.tracks.error
                 }
             }
         }

@@ -158,6 +158,7 @@ public:
     Q_INVOKABLE QVariantMap gpsFilterSettings(const QString &fileName) const;
     Q_INVOKABLE bool setGpsFilterSettings(const QString &fileName, const QVariantMap &options);
     Q_INVOKABLE QVariantMap previewGpsFilter(const QString &fileName, const QVariantMap &options) const;
+    Q_INVOKABLE QString filteredTrackNameError(const QString &fileName, const QString &name) const;
     Q_INVOKABLE bool saveFilteredTrack(const QString &fileName, const QString &name, const QVariantMap &options);
     Q_INVOKABLE QVariantMap splitOptions(int row) const;
     Q_INVOKABLE QVariantMap intervals(int row) const;

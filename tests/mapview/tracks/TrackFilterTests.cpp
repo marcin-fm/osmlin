@@ -787,7 +787,9 @@ void MapViewTest::filtersTrackWithTouch()
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter.png"));
     auto *save = item("saveFilteredTrack");
     QVERIFY(save && save->isVisible() && save->isEnabled());
-    if (!flick->property("atYEnd").toBool()) {
+    const auto scrollToBottom = [&] {
+        if (flick->property("atYEnd").toBool())
+            return;
         const QPoint top = flick->mapToScene({flick->width() * 0.9, flick->height() * 0.2}).toPoint();
         const QPoint bottom = flick->mapToScene({flick->width() * 0.9, flick->height() * 0.8}).toPoint();
         auto swipe = QTest::touchEvent(window, touch, false);
@@ -798,22 +800,52 @@ void MapViewTest::filtersTrackWithTouch()
         }
         swipe.release(0, top, window).commit();
         QTRY_VERIFY(flick->property("atYEnd").toBool() && !flick->property("moving").toBool());
-    }
+    };
+    scrollToBottom();
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter-bottom.png"));
     auto *copyName = item("gpsFilterCopyName");
     QVERIFY(copyName);
     QCOMPARE(copyName->property("text").toString(), QStringLiteral("morning-copy"));
     QVERIFY(copyName->setProperty("text", QStringLiteral("morning")));
-    tap(sceneCenter(save));
     auto *copyError = item("gpsFilterError");
     QTRY_VERIFY(copyError && copyError->isVisible());
+    QTRY_VERIFY(!save->isEnabled());
     auto *accessibleCopyError = QAccessible::queryAccessibleInterface(copyError);
     QVERIFY(accessibleCopyError);
     QCOMPARE(accessibleCopyError->role(), QAccessible::AlertMessage);
-    QVERIFY(!tracks.error().isEmpty());
-    QCOMPARE(accessibleCopyError->text(QAccessible::Name), tracks.error());
+    QCOMPARE(accessibleCopyError->text(QAccessible::Name),
+             QStringLiteral("A track with that name already exists."));
     QCOMPARE(tracks.rowCount(), 1);
+    scrollToBottom();
+    saveScreenshot(window, QStringLiteral("phone-track-gps-filter-copy-name-error.png"));
+
+    for (const auto &invalid : {QStringLiteral("  "), QStringLiteral("../invalid")}) {
+        QVERIFY(copyName->setProperty("text", invalid));
+        QTRY_COMPARE(copyError->property("text").toString(), QStringLiteral("Enter a valid track name."));
+        QVERIFY(!save->isEnabled());
+    }
+
+    // A file added after editing the name is still rejected at save time.
+    QVERIFY(copyName->setProperty("text", QStringLiteral("late collision")));
+    QTRY_VERIFY(save->isEnabled() && !copyError->isVisible());
+    QFile lateCollision(directory.filePath(QStringLiteral("tracks/late collision.gpx")));
+    QVERIFY(lateCollision.open(QIODevice::WriteOnly));
+    QCOMPARE(lateCollision.write("existing file"), 13);
+    lateCollision.close();
+    scrollToBottom();
+    tap(sceneCenter(save));
+    QTRY_VERIFY(copyError->isVisible());
+    QCOMPARE(accessibleCopyError->text(QAccessible::Name), tracks.error());
+    QCOMPARE(tracks.error(), QStringLiteral("A track with that name already exists."));
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(lateCollision.open(QIODevice::ReadOnly));
+    QCOMPARE(lateCollision.readAll(), QByteArrayLiteral("existing file"));
+    lateCollision.close();
+    QVERIFY(lateCollision.remove());
+
     QVERIFY(copyName->setProperty("text", QStringLiteral("filtered copy")));
+    QTRY_VERIFY(save->isEnabled() && !copyError->isVisible());
+    scrollToBottom();
     tap(sceneCenter(save));
     QTRY_COMPARE(tracks.rowCount(), 2);
     QTRY_VERIFY(!dialog->property("visible").toBool());

@@ -717,6 +717,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Identify folder selection checkboxes in the track library for screen readers.
     - [x] Identify the folder or group tab and its name in the track visibility dialog for screen readers.
     - [x] Expose track GPS-filter copy failures as accessible alerts and allow correcting the name and retrying.
+    - [x] Validate GPS-filter copy names while editing, with accessible feedback for invalid or duplicate names.
     - [x] Explain GPS filter smoothing and range controls, and identify measurements with no data.
     - [x] Distinguish distance and time split intervals in track analysis for screen readers.
     - [x] Name waypoint-group editing fields and explain that blank appearance fields retain existing values to screen readers.
