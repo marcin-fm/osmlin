@@ -40,6 +40,47 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::profileHeaderLargeTextWithTouch()
+{
+    const QFont previousFont = QGuiApplication::font();
+    struct RestoreFont {
+        QFont font;
+        ~RestoreFont() { QGuiApplication::setFont(font); }
+    } restore{previousFont};
+    QFont enlarged = previousFont;
+    QVERIFY(enlarged.pointSizeF() > 0);
+    enlarged.setPointSizeF(enlarged.pointSizeF() * 1.5);
+    QGuiApplication::setFont(enlarged);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && !drawer->property("isMenu").toBool());
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *configure = sceneItem(content, QStringLiteral("drawerConfigureProfile"));
+    QTRY_VERIFY(configure && configure->isVisible());
+    QTest::qWait(500);
+    QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(configure)));
+    auto *touch = QTest::createTouchDevice();
+    const auto point = sceneCenter(configure);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("profilesPage"))
+                && sceneItem(window->contentItem(), QStringLiteral("profilesPage"))->isVisible());
+}
+
 namespace {
 template<typename Predicate>
 QQuickItem *visibleItemMatching(QQuickItem *item, const Predicate &matches)
