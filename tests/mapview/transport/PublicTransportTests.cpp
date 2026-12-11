@@ -180,8 +180,11 @@ void MapViewTest::browsesTransitStopWithTouch()
     if (!list->contains(masterPoint))
         list->setProperty("contentY", list->property("contentY").toReal() + masterPoint.y() - list->height() / 2);
     QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(master()))));
+    QVERIFY(master()->property("checked").isValid());
+    QVERIFY(master()->property("checked").toBool());
     tap(sceneCenter(master()));
     QTRY_VERIFY(!map->showTransport());
+    QTRY_VERIFY(!master()->property("checked").toBool());
     QVERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeConfigureMap")), "trigger"));
     waitForLayers(window);
@@ -198,8 +201,11 @@ void MapViewTest::browsesTransitStopWithTouch()
     if (!list->contains(restoredPoint))
         list->setProperty("contentY", list->property("contentY").toReal() + restoredPoint.y() - list->height() / 2);
     QTRY_VERIFY(list->contains(list->mapFromScene(sceneCenter(master()))));
+    QVERIFY(master()->property("checked").isValid());
+    QVERIFY(!master()->property("checked").toBool());
     tap(sceneCenter(master()));
     QTRY_VERIFY(map->showTransport());
+    QTRY_VERIFY(master()->property("checked").toBool());
     QVERIFY(map->renderOptions().contains(QStringLiteral("transportStops")));
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("closeConfigureMap")), "trigger"));
     waitForLayers(window);
