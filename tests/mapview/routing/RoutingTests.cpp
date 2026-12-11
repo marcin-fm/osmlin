@@ -241,6 +241,11 @@ void MapViewTest::routesOffline()
     const auto wholeProgress = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), progressApproach, {}, middle, {});
     QCOMPARE(wholeProgress.points, (QList<QPointF>{end, start, middle, end, middle}));
+    const auto overrideWholeProgress = RouteProvider::followTrackWithTargets(
+        selection, {}, QStringLiteral("car"), progressApproach, {}, middle, {offRoute});
+    QVERIFY2(overrideWholeProgress.error.isEmpty(), qPrintable(overrideWholeProgress.error));
+    QCOMPARE(overrideWholeProgress.points, (QList<QPointF>{end, offRoute, middle}));
+    QCOMPARE(overrideWholeProgress.stopIndices, (QList<qsizetype>{1}));
     progressApproach.fromBeginning = false;
     const auto remainingProgress = RouteProvider::followTrackWithTargets(
         selection, {}, QStringLiteral("car"), progressApproach, {}, middle, {});
