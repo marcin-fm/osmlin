@@ -1975,6 +1975,37 @@ void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
     QCOMPARE(legacyRecent.at(1).toMap().value(QStringLiteral("key")).toString(), custom);
 }
 
+void MapViewTest::opensWideSearchHeaderWithinWindow()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 1100}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QCOMPARE(window->width(), 1100);
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("placeQuery") && item("placeQuery")->isVisible());
+    QTRY_VERIFY(item("searchTabs") && item("searchTabs")->isVisible());
+    waitForLayers(window);
+    auto *tabs = item("searchTabs");
+    const auto bounds = [tabs] {
+        return tabs->mapRectToScene(QRectF(0, 0, tabs->width(), tabs->height()));
+    };
+    QTRY_VERIFY(bounds().width() > 0 && bounds().height() > 0);
+    QTRY_VERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds()));
+}
+
 void MapViewTest::clearsCompactSearchQueryWithTouch()
 {
     const QTemporaryDir directory;

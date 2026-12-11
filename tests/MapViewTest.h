@@ -94,6 +94,7 @@ private slots:
     void searchesPoiCategoriesWithTouch();
     void searchesLocalizedPoiCategoriesWithTouch();
     void clearsCompactSearchQueryWithTouch();
+    void opensWideSearchHeaderWithinWindow();
     void storesCustomPoiFilters();
     void searchesLocalizedPoiFilters();
     void matchesCustomPoiConditions();
