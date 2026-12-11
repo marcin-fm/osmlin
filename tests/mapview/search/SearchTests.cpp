@@ -2011,6 +2011,33 @@ void MapViewTest::clearsCompactSearchQueryWithTouch()
     QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
     QVERIFY(tabs->isVisible());
     QVERIFY(!clear->isVisible());
+
+    auto *firstTab = item("searchEverywhere");
+    auto *lastTab = item("searchAddress");
+    QVERIFY(firstTab && lastTab && firstTab->isVisible() && lastTab->isVisible());
+    const auto originalDirection = QGuiApplication::layoutDirection();
+    const auto restoreDirection = qScopeGuard([&] { QGuiApplication::setLayoutDirection(originalDirection); });
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+        QGuiApplication::setLayoutDirection(direction);
+        const auto bounds = [tabs](QQuickItem *child) {
+            return child->mapRectToItem(tabs, QRectF(0, 0, child->width(), child->height()));
+        };
+        // Wait for actual child placement, not merely the mirroring property.
+        QTRY_VERIFY(direction == Qt::LeftToRight
+                        ? bounds(firstTab).center().x() < bounds(lastTab).center().x()
+                        : bounds(firstTab).center().x() > bounds(lastTab).center().x());
+        QSignalSpy frame(window, &QQuickWindow::frameSwapped);
+        window->update();
+        QTRY_VERIFY(!frame.isEmpty());
+        const QRectF tabBarBounds(0, 0, tabs->width(), tabs->height());
+        for (auto *child : {firstTab, lastTab}) {
+            const auto rect = bounds(child);
+            QVERIFY(rect.width() > 0 && rect.height() > 0);
+            QVERIFY(tabBarBounds.contains(rect));
+        }
+        const auto sceneBounds = tabs->mapRectToScene(tabBarBounds);
+        QVERIFY(QRectF(0, 0, window->width(), window->height()).contains(sceneBounds));
+    }
 }
 
 void MapViewTest::searchesLocalizedPoiFilters()
