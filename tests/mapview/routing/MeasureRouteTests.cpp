@@ -926,6 +926,22 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(route.redo());
     QCOMPARE(route.toGpx()->tracks.first()->segments.size(), 3);
 
+    // Reversing two gaps must move the trailing one-point segment to the front.
+    const auto threePaths = route.paths();
+    route.setSelectedIndex(2);
+    QVERIFY(route.reverse());
+    const QVariantList reversedPaths{QVariantList{QPointF(24.1, 57)},
+                                     QVariantList{original.at(5), original.at(4), original.at(3)},
+                                     QVariantList{original.at(2), original.at(1), original.at(0)}};
+    QCOMPARE(route.paths(), reversedPaths);
+    QCOMPARE(route.selectedIndex(), 4);
+    QVERIFY(route.undo());
+    QCOMPARE(route.paths(), threePaths);
+    QCOMPARE(route.selectedIndex(), 2);
+    QVERIFY(route.redo());
+    QCOMPARE(route.paths(), reversedPaths);
+    QCOMPARE(route.selectedIndex(), 4);
+
     // Reversal must relocate segment boundaries without joining the gaps.
     MeasureRoute segmented;
     for (int i = 0; i < 6; ++i)
