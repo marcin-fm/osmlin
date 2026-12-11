@@ -2176,6 +2176,7 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     measurement->reset();
     for (const auto &point : observed)
         QVERIFY(measurement->append(point));
+    QVERIFY(!measurement->pointRoutingRestricted());
     measurement->setSelectedIndex(1);
     const auto originalPoints = measurement->points();
     QVERIFY(measurement->previewApproximation(QStringLiteral("car"), -1));
