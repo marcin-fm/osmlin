@@ -127,6 +127,20 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(recorded.isValid());
     QVERIFY(recorded != currentMtime);
     QCOMPARE(notes.details(current).value(QStringLiteral("created")).toDateTime(), recorded);
+    const auto invalidTime = QStringLiteral("Photo_2024-02-29_24-00-00.jpg");
+    const auto invalidTimeSource = directory.filePath(invalidTime);
+    QVERIFY(writeFixture(invalidTimeSource, "test fixture"));
+    QVERIFY(notes.importFile(QUrl::fromLocalFile(invalidTimeSource)));
+    {
+        QFile target(QDir(library).filePath(invalidTime));
+        QVERIFY(target.open(QIODevice::ReadOnly));
+        QVERIFY(target.setFileTime(fileTime, QFileDevice::FileModificationTime));
+    }
+    notes.refresh();
+    const auto invalidTimeMtime = QFileInfo(QDir(library).filePath(invalidTime)).lastModified();
+    QCOMPARE(invalidTimeMtime, fileTime);
+    QCOMPARE(notes.details(invalidTime).value(QStringLiteral("created")).toDateTime(), invalidTimeMtime);
+    QVERIFY(notes.removeNote(invalidTime));
     QCOMPARE(notes.sortMode(), int(MediaNotes::NameAscending));
     QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("title")).toString(),
              QStringLiteral("Photo_2026-02-29_13-00-00_wAAAAAAA--"));
