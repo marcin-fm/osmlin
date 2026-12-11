@@ -216,12 +216,18 @@ void MapViewTest::cyclingSensorMeasurements()
     const auto temp = [](const char *hex) { return decodeBleTemperature(QByteArray::fromHex(hex)); };
     QVERIFY(!temp("00010000"));
     QVERIFY(qAbs(temp("006f0100ff").value() - 36.7) < 1e-9);
+    QVERIFY(qAbs(temp("0085ffffff").value() + 12.3) < 1e-9);
+    QCOMPARE(temp("0001000002").value(), 100.0);
     QVERIFY(qAbs(temp("01800300ff").value() - 32.0) < 1e-9);
     QVERIFY(!temp("0201000000"));
     QVERIFY(!temp("0401000000"));
     QVERIFY(temp("0601000000e807010100000001").has_value());
     QVERIFY(!temp("00feff7f00"));
+    QVERIFY(!temp("00ffff7f00"));
     QVERIFY(!temp("0000008000"));
+    QVERIFY(!temp("0001008000"));
+    QVERIFY(!temp("0002008000"));
+    QCOMPARE(temp("0003008000").value(), -8388605.0);
     {
         QTemporaryDir directory;
         QSettings settings(directory.filePath(QStringLiteral("temp.ini")), QSettings::IniFormat);
