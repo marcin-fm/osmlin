@@ -61,6 +61,8 @@ void MapViewTest::managesMediaNotes()
     ApplicationProfiles profiles(settings);
     MediaNotes notes(library, settings, profiles);
     QCOMPARE(notes.formatDuration(QVariant()), QString());
+    QCOMPARE(notes.formatDuration(QVariant(QString())), QString());
+    QCOMPARE(notes.formatDuration(QStringLiteral("not a duration")), QString());
     QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(0)), QStringLiteral("00:00"));
     QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(-1000)), QStringLiteral("00:00"));
     QCOMPARE(notes.formatDuration(QVariant::fromValue<qint64>(3599999)), QStringLiteral("59:59"));
