@@ -1934,11 +1934,13 @@ void MapViewTest::changesCompactUnitsWithKeyboard_data()
     QTest::addColumn<bool>("rtl");
     QTest::addColumn<bool>("angle");
     QTest::addColumn<bool>("speed");
-    QTest::newRow("angle-ltr") << false << true << false;
-    QTest::newRow("angle-rtl") << true << true << false;
-    QTest::newRow("distance-ltr") << false << false << false;
-    QTest::newRow("distance-rtl") << true << false << false;
-    QTest::newRow("speed-rtl") << true << false << true;
+    QTest::addColumn<bool>("altitude");
+    QTest::newRow("angle-ltr") << false << true << false << false;
+    QTest::newRow("angle-rtl") << true << true << false << false;
+    QTest::newRow("distance-ltr") << false << false << false << false;
+    QTest::newRow("distance-rtl") << true << false << false << false;
+    QTest::newRow("speed-rtl") << true << false << true << false;
+    QTest::newRow("altitude-rtl") << true << false << false << true;
 }
 
 void MapViewTest::changesCompactUnitsWithKeyboard()
@@ -1946,6 +1948,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     QFETCH(bool, rtl);
     QFETCH(bool, angle);
     QFETCH(bool, speed);
+    QFETCH(bool, altitude);
     const auto originalDirection = QGuiApplication::layoutDirection();
     struct RestoreDirection {
         Qt::LayoutDirection direction;
@@ -1959,6 +1962,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     profiles.setAngleUnit(UnitFormatter::SignedDegrees);
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
     profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
+    profiles.setAltitudeUnit(UnitFormatter::Feet);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
@@ -1973,7 +1977,8 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     };
     QTRY_VERIFY(item("profileAngleUnitMobile") && item("profileAngleUnitMobile")->isVisible());
     waitForLayers(window);
-    auto *button = item(speed ? "profileSpeedUnitMobile"
+    auto *button = item(altitude ? "profileAltitudeUnitMobile"
+                             : speed ? "profileSpeedUnitMobile"
                              : angle ? "profileAngleUnitMobile" : "profileDistanceUnitMobile");
     QVERIFY(button && button->isVisible());
     revealControl(button);
@@ -1993,15 +1998,18 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
     QVERIFY(sheet);
     QTRY_VERIFY(sheet->property("visible").toBool());
-    const auto choiceName = speed
+    const auto choiceName = altitude
+        ? QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters))
+        : speed
         ? QStringLiteral("profileSpeedChoice-%1").arg(int(UnitFormatter::Knots))
         : angle
         ? QStringLiteral("profileAngleChoice-%1").arg(int(UnitFormatter::CompassDegrees))
         : QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::MilesFeet));
-    const auto value = [&] { return speed ? int(profiles.speedUnit())
+    const auto value = [&] { return altitude ? int(profiles.altitudeUnit())
+                                         : speed ? int(profiles.speedUnit())
                                          : angle ? int(profiles.angleUnit()) : int(profiles.distanceUnit()); };
     const int original = value();
-    const int selected = speed ? int(UnitFormatter::Knots)
+    const int selected = altitude ? int(UnitFormatter::Meters) : speed ? int(UnitFormatter::Knots)
                                : angle ? int(UnitFormatter::CompassDegrees) : int(UnitFormatter::MilesFeet);
     auto *choice = item(qPrintable(choiceName));
     QTRY_VERIFY(choice && choice->isVisible());
