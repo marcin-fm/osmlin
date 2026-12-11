@@ -109,6 +109,24 @@ void MapViewTest::managesMediaNotes()
     }
     QCOMPARE(updates.size(), 4);
     QCOMPARE(notes.notes().size(), 4);
+    const QDateTime fileTime(QDate(2030, 1, 2), QTime(3, 4, 5), QTimeZone::UTC);
+    for (const auto &name : {current, invalidDate}) {
+        QFile target(QDir(library).filePath(name));
+        QVERIFY(target.open(QIODevice::ReadOnly));
+        QVERIFY(target.setFileTime(fileTime, QFileDevice::FileModificationTime));
+    }
+    notes.refresh();
+    const auto invalidMtime = QFileInfo(QDir(library).filePath(invalidDate)).lastModified();
+    QVERIFY(invalidMtime.isValid());
+    QCOMPARE(invalidMtime, fileTime);
+    QCOMPARE(notes.details(invalidDate).value(QStringLiteral("created")).toDateTime(), invalidMtime);
+    const auto currentMtime = QFileInfo(QDir(library).filePath(current)).lastModified();
+    QVERIFY(currentMtime.isValid());
+    QCOMPARE(currentMtime, fileTime);
+    const QDateTime recorded(QDate(2024, 2, 29), QTime(9, 10, 11));
+    QVERIFY(recorded.isValid());
+    QVERIFY(recorded != currentMtime);
+    QCOMPARE(notes.details(current).value(QStringLiteral("created")).toDateTime(), recorded);
     QCOMPARE(notes.sortMode(), int(MediaNotes::NameAscending));
     QCOMPARE(notes.notes().first().toMap().value(QStringLiteral("title")).toString(),
              QStringLiteral("Photo_2026-02-29_13-00-00_wAAAAAAA--"));
