@@ -30,6 +30,12 @@ namespace {
 constexpr qsizetype inventoryLimit = 8 * 1024 * 1024;
 constexpr qsizetype accountLimit = 64 * 1024;
 
+bool isSubmittedEmail(const QString &email)
+{
+    static const QRegularExpression address(QStringLiteral(R"(^[^\s@]+@[^\s@]+\.[^\s@]+$)"));
+    return email.size() <= 254 && address.match(email).hasMatch();
+}
+
 // GPX writer attributes come from QHash and their order varies between
 // processes. Compare an XML token stream with sorted attributes, without
 // modifying the uploaded file or ignoring text, extension fields or ordering.
@@ -454,13 +460,17 @@ void CloudBackup::nextSyncItem()
     emit changed();
 }
 
+bool CloudBackup::canSubmitEmail(const QString &email) const
+{
+    return isSubmittedEmail(email.trimmed());
+}
+
 void CloudBackup::begin(const QString &email, bool signIn)
 {
     if (busy() || m_state == SignedIn)
         return;
-    static const QRegularExpression address(QStringLiteral(R"(^[^\s@]+@[^\s@]+\.[^\s@]+$)"));
     const auto candidate = email.trimmed();
-    if (candidate.size() > 254 || !address.match(candidate).hasMatch()) {
+    if (!isSubmittedEmail(candidate)) {
         m_error = tr("Enter a valid email address.");
         emit changed();
         return;

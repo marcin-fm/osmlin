@@ -50,6 +50,7 @@ public:
     QVariantList files() const { return m_files; }
     qint64 lastBackupTime() const { return m_lastBackupTime; }
 
+    Q_INVOKABLE bool canSubmitEmail(const QString &email) const;
     Q_INVOKABLE void begin(const QString &email, bool signIn);
     Q_INVOKABLE void verify(const QString &code);
     Q_INVOKABLE void resend();

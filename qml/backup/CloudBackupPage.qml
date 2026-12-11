@@ -349,27 +349,39 @@ Kirigami.ScrollablePage {
             QQC.TextField {
                 id: email
                 objectName: "cloudEmail"
-                readonly property bool hasEmail: text.trim().length > 0
+                readonly property bool validEmail: page.backup.canSubmitEmail(text)
+                readonly property bool invalidEmail: text.trim().length > 0 && !validEmail
                 Layout.fillWidth: true
                 placeholderText: qsTr("Email address")
                 Accessible.name: placeholderText
+                Accessible.description: invalidEmail ? emailError.text : ""
                 inputMethodHints: Qt.ImhEmailCharactersOnly
                 maximumLength: 254
                 onAccepted: {
-                    if (hasEmail)
+                    if (validEmail)
                         page.backup.begin(text, true)
                 }
+            }
+            Kirigami.InlineMessage {
+                id: emailError
+                objectName: "cloudEmailError"
+                Layout.fillWidth: true
+                visible: email.invalidEmail
+                type: Kirigami.MessageType.Error
+                text: qsTr("Enter a valid email address.")
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
             QQC.Button {
                 objectName: "cloudSignIn"
                 text: qsTr("Sign in")
-                enabled: email.hasEmail
+                enabled: email.validEmail
                 onClicked: page.backup.begin(email.text, true)
             }
             QQC.Button {
                 objectName: "cloudCreateAccount"
                 text: qsTr("Create an account")
-                enabled: email.hasEmail
+                enabled: email.validEmail
                 onClicked: page.backup.begin(email.text, false)
             }
         }

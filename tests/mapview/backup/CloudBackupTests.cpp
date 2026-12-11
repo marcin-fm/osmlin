@@ -1290,7 +1290,28 @@ void MapViewTest::guardsCloudSignInWithoutEmail()
     QVERIFY(backup.error().isEmpty());
     QVERIFY(server.requests.isEmpty());
 
-    QVERIFY(email->setProperty("text", QStringLiteral("dev@example.org")));
+    QVERIFY(email->setProperty("text", QStringLiteral("dev@@example.org")));
+    QVERIFY(!signIn->isEnabled());
+    QVERIFY(!createAccount->isEnabled());
+    auto *emailError = item("cloudEmailError");
+    QTRY_VERIFY(emailError && emailError->isVisible());
+    auto *errorAccessible = QAccessible::queryAccessibleInterface(emailError);
+    auto *emailAccessible = QAccessible::queryAccessibleInterface(email);
+    QVERIFY(errorAccessible && emailAccessible);
+    QCOMPARE(errorAccessible->role(), QAccessible::AlertMessage);
+    const auto validationMessage = errorAccessible->text(QAccessible::Name);
+    QVERIFY(!validationMessage.isEmpty());
+    QCOMPARE(emailAccessible->text(QAccessible::Description), validationMessage);
+    QTest::keyClick(window, Qt::Key_Return);
+    QVERIFY(backup.error().isEmpty());
+    QVERIFY(server.requests.isEmpty());
+
+    QVERIFY(email->setProperty("text", QStringLiteral("\"dev\"@example.org")));
+    QTRY_VERIFY(!emailError->isVisible());
+    QVERIFY(emailAccessible->text(QAccessible::Description).isEmpty());
+    QVERIFY(signIn->isEnabled());
+    QVERIFY(createAccount->isEnabled());
+    QVERIFY(email->setProperty("text", QStringLiteral(" dev+maps@bücher.example ")));
     QVERIFY(signIn->isEnabled());
     QVERIFY(createAccount->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-cloud-email-entered.png"));
@@ -1306,6 +1327,8 @@ void MapViewTest::guardsCloudSignInWithoutEmail()
     QTRY_VERIFY(item("cloudCode") && item("cloudCode")->isVisible());
     QTRY_VERIFY(!backup.busy());
     QCOMPARE(server.requests.size(), 2);
+    QCOMPARE(server.requests.first().fields.queryItemValue("email", QUrl::FullyDecoded),
+             QStringLiteral("dev+maps@bücher.example"));
 }
 
 void MapViewTest::opensCloudInventoryWithTouch()
@@ -1383,8 +1406,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
         }
     };
     QTRY_VERIFY(item("cloudEmail") && item("cloudEmail")->isVisible());
-    QVERIFY(item("cloudEmail")->setProperty("text", QStringLiteral("invalid")));
-    tap("cloudSignIn");
+    backup.begin(QStringLiteral("dev@@example.org"), true);
     auto *error = item("cloudBackupError");
     QTRY_VERIFY(error && error->isVisible());
     auto *accessible = QAccessible::queryAccessibleInterface(error);
