@@ -93,6 +93,18 @@ void MapViewTest::storesAndImportsFavorites()
     Favorites unwritable(source.fileName() + QStringLiteral("/favorites.gpx"));
     QVERIFY(!unwritable.add(QStringLiteral("Lunch"), {}, {24.15, 56.93}));
     QCOMPARE(unwritable.rowCount(), 0);
+
+    Favorites identity(directory.filePath(QStringLiteral("identity.gpx")));
+    const QPointF location(24.1, 56.9);
+    QVERIFY(identity.add(QStringLiteral("First"), QStringLiteral("A"), location));
+    QVERIFY(identity.add(QStringLiteral("Second"), QStringLiteral("A"), location));
+    const auto selected = identity.favoriteDetails(0);
+    QVERIFY(identity.remove(0));
+    const auto remaining = identity.favoriteDetails(0);
+    QCOMPARE(remaining.value(QStringLiteral("location")).toPointF(), location);
+    QVERIFY(!identity.editFavorite(0, selected, QStringLiteral("Wrong"), QStringLiteral("A"), {}, {}));
+    QCOMPARE(identity.favoriteDetails(0), remaining);
+    QCOMPARE(Favorites(directory.filePath(QStringLiteral("identity.gpx"))).favoriteDetails(0), remaining);
 }
 
 void MapViewTest::storesAndroidParkingPosition()
