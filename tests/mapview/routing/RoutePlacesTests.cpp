@@ -1442,6 +1442,78 @@ void MapViewTest::announcesWaypointAtWgs84Threshold()
     QVERIFY(containsWaypoint());
 }
 
+void MapViewTest::announcesSparseWaypointAtDeviationBoundary()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    planner.setProfile(QStringLiteral("car"));
+    places.setPlanner(&planner);
+
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    const QGeoCoordinate origin(0, 0);
+    const auto along = [&](double distance) { return origin.atDistanceAndAzimuth(distance, 90); };
+    for (double distance : {0.0, 2224.0, 3000.0}) {
+        const auto coordinate = along(distance);
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {coordinate.latitude(), coordinate.longitude()};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    const auto coordinate = along(1800).atDistanceAndAzimuth(50, 0);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Sparse waypoint");
+    waypoint->position = {coordinate.latitude(), coordinate.longitude()};
+    document->points.append(waypoint);
+
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    const auto matches = RouteProximity::find(planner.points(),
+        {{waypoint->name, {}, {coordinate.longitude(), coordinate.latitude()}}}, 100);
+    QCOMPARE(matches.size(), 1);
+    QCOMPARE(matches.first().routeIndex, 1);
+    const double deviation = matches.first().deviation;
+    QVERIFY(deviation > 40);
+    const double radius = planner.pointAnnouncementRadius(10, 60);
+    const double before = 2224 - radius - deviation - 20;
+    const double crossing = 2224 - radius - deviation / 2;
+    QVERIFY(before > 0);
+    QVERIFY(crossing < 1800);
+    const double rawDistance = along(crossing).distanceTo(along(2224));
+    QVERIFY(rawDistance > radius + 10);
+    QVERIFY(rawDistance - deviation < radius - 10);
+
+    planner.startGuidance();
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    const auto report = [&](double distance, int seconds) {
+        QGeoPositionInfo fix(along(distance), QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+        planner.updatePosition(fix);
+    };
+    const auto announced = [&] {
+        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+            return row.first().toString().contains(QStringLiteral("Approaching Sparse waypoint"));
+        });
+    };
+    report(before, 20);
+    QCOMPARE(planner.routeEdge(), 0);
+    QVERIFY(!announced());
+    report(crossing, 21);
+    QVERIFY(announced());
+    speech.clear();
+    report(crossing + 1, 22);
+    QVERIFY(!announced());
+}
+
 void MapViewTest::delaysWaypointOutsideScanRange()
 {
     using Document = OsmAnd::GpxDocument;
