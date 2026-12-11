@@ -156,6 +156,7 @@ private slots:
     void roundsWaypointAnnouncementEdgesBeforeSumming();
     void showsFollowedTrackWaypoints();
     void preservesWaypointDismissalOnUnchangedVisibility();
+    void preservesFavoriteDismissalOnUnchangedVisibility();
     void delaysWaypointOutsideScanRange();
     void announcesSparseWaypointAtDeviationBoundary();
     void handlesRoutePoiSearchLifetime();
