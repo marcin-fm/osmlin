@@ -589,6 +589,39 @@ void MapViewTest::rejectsAmbiguousCloudVersionInventory()
     QVERIFY(cloud.canMoveToTrash(trip));
 }
 
+void MapViewTest::retainsCloudInventoryAfterMalformedRefreshError()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":10,"updatetimems":123}]})"},
+        {"200 OK", R"({"allFiles":[],"error":false})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.begin(QStringLiteral("test@example.org"), true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    const auto files = cloud.files();
+    QCOMPARE(files.size(), 1);
+
+    cloud.refresh();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 3);
+    QCOMPARE(cloud.state(), CloudBackup::SignedIn);
+    QVERIFY(!cloud.error().isEmpty());
+    QCOMPARE(cloud.files(), files);
+
+    cloud.refresh();
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(server.requests.size(), 4);
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QVERIFY(cloud.files().isEmpty());
+}
+
 void MapViewTest::rejectsFractionalCloudInventoryNumbers()
 {
     const QTemporaryDir directory;
