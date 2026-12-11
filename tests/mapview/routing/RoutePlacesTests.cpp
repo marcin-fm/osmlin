@@ -110,6 +110,32 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
     places.setSearch(currentSearch.get());
     QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
 
+    // Model a completed POI search, then dismiss its published row through the
+    // same interface used by the route list. Rejected or unchanged filters
+    // must not start a new generation and silently restore that dismissal.
+    places.m_route = {{0, 0}, {0.01, 0}};
+    places.m_poiMatches = RouteProximity::find(places.m_route,
+        {{QStringLiteral("Cafe"), {}, {0.005, 0.0001}}}, 100);
+    QCOMPARE(places.m_poiMatches.size(), 1);
+    places.publish();
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
+    QVERIFY(places.places().isEmpty());
+    QSignalSpy filterChanged(&places, &RoutePlaces::optionsChanged);
+    places.setPoiFilter(QStringLiteral("not-a-real-poi-filter"));
+    QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
+    QVERIFY(places.places().isEmpty());
+    QCOMPARE(places.m_poiMatches.size(), 1);
+    places.setPoiFilter(QStringLiteral("sustenance"));
+    QVERIFY(places.places().isEmpty());
+    QCOMPARE(places.m_poiMatches.size(), 1);
+    QCOMPARE(filterChanged.size(), 0);
+    places.setPoiFilter({});
+    QVERIFY(places.poiFilter().isEmpty());
+    QVERIFY(places.m_poiMatches.isEmpty());
+    QVERIFY(places.m_dismissed.isEmpty());
+    QCOMPARE(filterChanged.size(), 1);
+
     // Hold an in-flight result at the watcher boundary without relying on
     // thread scheduling or the speed of a particular map fixture.
     RoutePlaces controlled(settings, profiles, favorites);
