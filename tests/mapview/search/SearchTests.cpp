@@ -32,9 +32,12 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
+#include <QXmlStreamReader>
 #include <QtTest>
 
+#include <OsmAndCore.h>
 #include <OsmAndCore/Data/Amenity.h>
+#include <OsmAndCore/ICoreResourcesProvider.h>
 #include <OsmAndCore/ObfsCollection.h>
 #include <OsmAndCore/SimpleQueryController.h>
 #include <algorithm>
@@ -2214,6 +2217,32 @@ void MapViewTest::searchesLocalizedPoiFilters()
         return count;
     };
     QTRY_COMPARE(restaurantSuggestions(), 1);
+    // Verify the actual core catalog and English phrase used by this query.
+    const auto resources = OsmAnd::getCoreResourcesProvider();
+    QVERIFY(resources);
+    QXmlStreamReader xml(resources->getResource(QStringLiteral("poi/poi_types.xml")));
+    bool descriptionIsTextAdditional = false;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement() && xml.name() == u"poi_additional"
+            && xml.attributes().value(u"name") == u"description"
+            && xml.attributes().value(u"type") == u"text")
+            descriptionIsTextAdditional = true;
+    }
+    QVERIFY(!xml.hasError());
+    QVERIFY(descriptionIsTextAdditional);
+    QLocale::setDefault(QLocale(QLocale::English));
+    QCOMPARE(poiTypePhrase(QStringLiteral("description")), QStringLiteral("Description"));
+    // The existing Restaurant suggestion makes the following model reset observable.
+    QSignalSpy refreshed(&search, &QAbstractItemModel::modelReset);
+    search.setQuery(QStringLiteral("description"));
+    QTRY_COMPARE(refreshed.count(), 1);
+    for (int row = 0; row < search.rowCount(); ++row) {
+        const auto index = search.index(row);
+        QVERIFY(!search.data(index, suggestionRole).toBool()
+                || search.data(index, titleRole).toString() != QLatin1String("Description"));
+    }
+    QLocale::setDefault(QLocale(QLocale::German));
     search.selectCategory(QStringLiteral("parking"));
     QCOMPARE(search.category(), QStringLiteral("parking"));
     search.setCategory({});
