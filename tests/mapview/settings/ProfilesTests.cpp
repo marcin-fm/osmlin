@@ -2004,7 +2004,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     profiles.setAngleUnit(UnitFormatter::SignedDegrees);
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
     profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
-    profiles.setAltitudeUnit(UnitFormatter::Feet);
+    profiles.setAltitudeUnit(altitude ? UnitFormatter::Meters : UnitFormatter::Feet);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
@@ -2041,7 +2041,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     QVERIFY(sheet);
     QTRY_VERIFY(sheet->property("visible").toBool());
     const auto choiceName = altitude
-        ? QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters))
+        ? QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Feet))
         : speed
         ? QStringLiteral("profileSpeedChoice-%1").arg(int(UnitFormatter::Knots))
         : angle
@@ -2051,7 +2051,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
                                          : speed ? int(profiles.speedUnit())
                                          : angle ? int(profiles.angleUnit()) : int(profiles.distanceUnit()); };
     const int original = value();
-    const int selected = altitude ? int(UnitFormatter::Meters) : speed ? int(UnitFormatter::Knots)
+    const int selected = altitude ? int(UnitFormatter::Feet) : speed ? int(UnitFormatter::Knots)
                                : angle ? int(UnitFormatter::CompassDegrees) : int(UnitFormatter::MilesFeet);
     auto *choice = item(qPrintable(choiceName));
     QTRY_VERIFY(choice && choice->isVisible());
@@ -2116,6 +2116,26 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QCOMPARE(value(), selected);
     QTRY_VERIFY(button->hasActiveFocus());
+    if (altitude) {
+        QCOMPARE(profiles.active(), QStringLiteral("default"));
+        profiles.setActive(QStringLiteral("car"));
+        profiles.setDistanceUnit(UnitFormatter::MilesFeet);
+        profiles.setAltitudeUnit(UnitFormatter::Meters);
+        QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
+        QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+        QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+        QSettings reopened(settings.fileName(), QSettings::IniFormat);
+        ApplicationProfiles restored(reopened);
+        QCOMPARE(restored.distanceUnit(), UnitFormatter::KilometersMeters);
+        QCOMPARE(restored.altitudeUnit(), UnitFormatter::Feet);
+        restored.setActive(QStringLiteral("car"));
+        QCOMPARE(restored.distanceUnit(), UnitFormatter::MilesFeet);
+        QCOMPARE(restored.altitudeUnit(), UnitFormatter::Meters);
+    }
     if (speed) {
         QCOMPARE(profiles.active(), QStringLiteral("default"));
         profiles.setActive(QStringLiteral("car"));
