@@ -1819,6 +1819,13 @@ void MapViewTest::opensMediaNotePinWithTouch()
     const auto created = QDateTime(QDate(2026, 1, 2), QTime(3, 4, 5));
     QCOMPARE(item("mediaNoteCreated")->property("text").toString(),
              QStringLiteral("Created: %1").arg(QLocale().toString(created, QLocale::ShortFormat)));
+    revealControl(item("mediaNoteCreated"));
+    QGuiApplication::clipboard()->setText(QStringLiteral("creation-date-sentinel"));
+    const auto createdPoint = sceneCenter(item("mediaNoteCreated"));
+    QTest::touchEvent(window, touch).press(0, createdPoint, window);
+    QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 200);
+    QTest::touchEvent(window, touch).release(0, createdPoint, window);
+    QTRY_COMPARE(QGuiApplication::clipboard()->text(), QLocale().toString(created, QLocale::ShortFormat));
     QCOMPARE(item("mediaNoteDetails")->property("text").toString(), QStringLiteral("Format: PNG"));
     QTRY_VERIFY(item("mediaNoteResolution") && item("mediaNoteResolution")->isVisible());
     QCOMPARE(item("mediaNoteResolution")->property("text").toString(), QStringLiteral("Resolution: 8 × 8"));
