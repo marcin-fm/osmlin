@@ -1417,6 +1417,14 @@ void MapViewTest::showsLiveLocationWidgets()
     map->routePlanner()->clear();
     QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
                  expectedMagnetic(origin + QPointF(0, 0.01)));
+    const auto eastMarker = origin + QPointF(0.01, 0);
+    QVERIFY(markers.add(QStringLiteral("East"), eastMarker));
+    QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("1582 mil"));
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(), expectedMagnetic(eastMarker));
+    QVERIFY(markers.setPassed(0, true));
+    QTRY_COMPARE(item("mapWidget-trueBearing")->property("text").toString(), QStringLiteral("0 mil"));
+    QTRY_COMPARE(item("mapWidget-magnetic_bearing")->property("text").toString(),
+                 expectedMagnetic(origin + QPointF(0, 0.01)));
     saveScreenshot(window, QStringLiteral("phone-location-widgets.png"));
     source->report(origin, 106, 20, -1, -1, std::numeric_limits<double>::quiet_NaN());
     QTRY_VERIFY(!item("mapWidget-speed")->isVisible() && !item("mapWidget-altitude")->isVisible());
