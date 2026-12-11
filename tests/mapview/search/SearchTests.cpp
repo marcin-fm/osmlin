@@ -362,6 +362,33 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
     QCOMPARE(search.rowCount(), 0);
 }
 
+void MapViewTest::searchRankingStrictOrder()
+{
+    MapSearch::Result two{QStringLiteral("#2147483648"), {}, {}, 100, true};
+    MapSearch::Result ten{QStringLiteral("#10"), {}, {}, 100, true};
+    MapSearch::Result unknown{QStringLiteral("#3"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
+    MapSearch::Result otherUnknown{QStringLiteral("#4"), {}, {}, std::numeric_limits<double>::quiet_NaN(), true};
+    QList<MapSearch::Result> ranked;
+    for (const auto &candidate : {otherUnknown, ten, unknown, two}) {
+        const auto place = std::lower_bound(ranked.begin(), ranked.end(), candidate,
+            [](const auto &a, const auto &b) { return a.comesBefore(b); });
+        ranked.insert(place, candidate);
+    }
+    QCOMPARE(ranked.at(0).title, two.title);
+    QCOMPARE(ranked.at(1).title, ten.title);
+    QCOMPARE(ranked.at(2).title, unknown.title);
+    QCOMPARE(ranked.at(3).title, otherUnknown.title);
+    for (const auto &a : ranked) {
+        QVERIFY(!a.comesBefore(a));
+        for (const auto &b : ranked) {
+            QVERIFY(!(a.comesBefore(b) && b.comesBefore(a)));
+            for (const auto &c : ranked)
+                if (a.comesBefore(b) && b.comesBefore(c))
+                    QVERIFY(a.comesBefore(c));
+        }
+    }
+}
+
 void MapViewTest::searchesNamedPointsOfInterest()
 {
     {
@@ -411,7 +438,6 @@ void MapViewTest::searchesNamedPointsOfInterest()
     QVERIFY(!unknown.comesBefore(ten));
     QVERIFY(unknown.comesBefore(otherUnknown));
     QVERIFY(!unknown.comesBefore(unknown));
-
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("en_US"))), QStringLiteral("Tourist attraction"));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("fr_CA"))), QStringLiteral("Attraction touristique"));
     QCOMPARE(poiTypePhrase(QStringLiteral("attraction"), QLocale(QStringLiteral("pl_PL"))), QStringLiteral("Tourist attraction"));

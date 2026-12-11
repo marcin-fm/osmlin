@@ -81,6 +81,7 @@ private slots:
     void searchesPlusCodeLocalitiesInObf();
     void discardsSearchResultsFromReplacedCollection();
     void searchesNamedPointsOfInterest();
+    void searchRankingStrictOrder();
     void showsPoiNamesWithTouch();
     void opensCoordinateResultWithTouch();
     void completesPartialCoordinateWithTouch();
