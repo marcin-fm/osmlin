@@ -415,6 +415,43 @@ void MapViewTest::discardsSearchResultsFromReplacedCollection()
     QTRY_VERIFY(!search.busy());
     QVERIFY(!publishedStaleResult);
     QCOMPARE(search.rowCount(), 0);
+
+    // A changed origin also cancels the worker and queues a replacement.
+    QObject owner;
+    MapSearch originSearch;
+    const QPointF oldOrigin(1, 2);
+    const QPointF newOrigin(3, 4);
+    originSearch.beginOriginSession(&owner, oldOrigin, true);
+    originSearch.setCollection(std::make_shared<OsmAnd::ObfsCollection>());
+    originSearch.setQuery(QStringLiteral("unmatched origin fixture"));
+    originSearch.m_debounce.stop();
+    originSearch.m_queued = false;
+    const auto originController = std::make_shared<OsmAnd::SimpleQueryController>();
+    QPromise<QList<MapSearch::Result>> originWorker;
+    originWorker.start();
+    originSearch.m_controller = originController;
+    originSearch.m_runningOrigin = originSearch.searchOrigin();
+    originSearch.m_worker.setFuture(originWorker.future());
+    bool publishedOldOrigin = false;
+    connect(&originSearch, &QAbstractItemModel::modelReset, &originSearch, [&] {
+        for (int row = 0; row < originSearch.rowCount(); ++row) {
+            if (originSearch.data(originSearch.index(row), titleRole).toString() == staleTitle)
+                publishedOldOrigin = true;
+        }
+    });
+    originSearch.searchAround(&owner, newOrigin, false);
+    QVERIFY(originController->isAborted());
+    QVERIFY(originSearch.m_queued);
+    originSearch.m_debounce.stop();
+    originSearch.startSearch();
+    QVERIFY(originSearch.m_controller == originController);
+    originWorker.addResult(QList<MapSearch::Result>{{staleTitle, {}, {0, 0}, 0, true}});
+    originWorker.finish();
+    QTRY_VERIFY(!originSearch.busy());
+    QVERIFY(!publishedOldOrigin);
+    QCOMPARE(originSearch.rowCount(), 0);
+    QCOMPARE(originSearch.resultOrigin(), newOrigin);
+    QVERIFY(!originSearch.resultUsesMapCenter());
 }
 
 void MapViewTest::searchRankingStrictOrder()
