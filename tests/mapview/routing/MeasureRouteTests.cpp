@@ -660,6 +660,13 @@ void MapViewTest::editsMeasurementSegments()
         QVERIFY(pendingMode.append({24 + i * .01, 57}));
     QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
     QVERIFY(pendingMode.editPoint(3, MeasureRoute::NewSegment));
+    const auto pendingPoints = pendingMode.points();
+    QVERIFY(pendingMode.removePoint(3));
+    QVERIFY(pendingMode.startingSegment());
+    QCOMPARE(pendingMode.points(), pendingPoints.first(3));
+    QVERIFY(pendingMode.undo());
+    QVERIFY(pendingMode.startingSegment());
+    QCOMPARE(pendingMode.points(), pendingPoints);
     pendingMode.setSelectedIndex(1);
     QVERIFY(pendingMode.setRoutingProfile(QStringLiteral("bicycle"), MeasureRoute::BeforePoint));
     QCOMPARE(pendingMode.routingProfile(), QStringLiteral("bicycle"));
