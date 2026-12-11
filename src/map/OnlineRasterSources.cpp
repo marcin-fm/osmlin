@@ -60,6 +60,7 @@ bool safeRandoms(const QString &randoms)
     static const QRegularExpression token(QStringLiteral("\\A[a-zA-Z0-9]{1,16}\\z"));
     static const QRegularExpression numericRange(QStringLiteral("\\A([0-9]{1,3})-([0-9]{1,3})\\z"));
     static const QRegularExpression letterRange(QStringLiteral("\\A(?:[a-z]-[a-z]|[A-Z]-[A-Z]|[a-z]-[A-Z])\\z"));
+    // Bound the list the native provider allocates after expanding every range.
     constexpr qsizetype maxExpandedHosts = 4096;
     if (randoms.size() > 128)
         return false;

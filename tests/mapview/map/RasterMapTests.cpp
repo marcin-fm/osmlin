@@ -520,12 +520,21 @@ void MapViewTest::managesOnlineRasterCatalog()
     {
         QVERIFY(writeCatalog(
             "<tile_source name=\"Random range\" randoms=\"100-102\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
-            "<tile_source name=\"Random list\" randoms=\"a,b-d\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"));
+            "<tile_source name=\"Random list\" randoms=\"a,b-d\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
+            "<tile_source name=\"Random limit\" randoms=\"0-999,0-999,0-999,0-999,0-95\" "
+            "url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
+            "<tile_source name=\"Random over limit\" randoms=\"0-999,0-999,0-999,0-999,0-96\" "
+            "url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"));
         OnlineRasterSources randomSources(directory.filePath(QStringLiteral("random.xml")), cache, QUrl::fromLocalFile(xml));
         randomSources.refresh();
         QTRY_VERIFY(!randomSources.loading());
         QVERIFY2(randomSources.error().isEmpty(), qPrintable(randomSources.error()));
-        QCOMPARE(randomSources.rowCount(), 2);
+        QCOMPARE(randomSources.rowCount(), 3);
+        QVERIFY(!randomSources.install(QStringLiteral("Random over limit")));
+        QVERIFY(randomSources.install(QStringLiteral("Random limit")));
+        const auto limitProvider = randomSources.provider(QStringLiteral("Random limit"));
+        QVERIFY(limitProvider);
+        QCOMPARE(limitProvider->_tileSource->randomsArray.size(), 4096);
         for (const auto &name : {QStringLiteral("Random range"), QStringLiteral("Random list")}) {
             QVERIFY(randomSources.install(name));
             const auto randomProvider = randomSources.provider(name);
