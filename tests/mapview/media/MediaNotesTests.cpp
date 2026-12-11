@@ -973,6 +973,17 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     QTRY_VERIFY(item("mediaPlaybackError") && item("mediaPlaybackError")->isVisible());
     QVERIFY(!item("mediaNoteDuration")->isVisible());
     QVERIFY(item("mediaNoteDuration")->property("detailValue").toString().isEmpty());
+    QObject *durationTapHandler = nullptr;
+    for (auto *child : item("mediaNoteDuration")->children()) {
+        if (child->inherits("QQuickTapHandler")) {
+            durationTapHandler = child;
+            break;
+        }
+    }
+    QVERIFY(durationTapHandler);
+    QGuiApplication::clipboard()->setText(QStringLiteral("unavailable-sentinel"));
+    QVERIFY(QMetaObject::invokeMethod(durationTapHandler, "longPressed"));
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("unavailable-sentinel"));
     QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
     tap("showAllMediaNotes");
     QTRY_VERIFY(item("mediaNote-3") && item("mediaNote-3")->isVisible());
