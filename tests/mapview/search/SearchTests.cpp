@@ -2004,6 +2004,22 @@ void MapViewTest::opensWideSearchHeaderWithinWindow()
     };
     QTRY_VERIFY(bounds().width() > 0 && bounds().height() > 0);
     QTRY_VERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds()));
+
+    auto *query = item("placeQuery");
+    auto *touch = QTest::createTouchDevice();
+    auto point = sceneCenter(query);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_C);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
+    QTRY_VERIFY(tabs->isVisible());
+    auto *address = item("searchAddress");
+    QVERIFY(address && address->isVisible());
+    point = sceneCenter(address);
+    QTest::touchEvent(window, touch).press(0, point, window);
+    QTest::touchEvent(window, touch).release(0, point, window);
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 3);
 }
 
 void MapViewTest::clearsCompactSearchQueryWithTouch()
