@@ -313,6 +313,15 @@ void MapViewTest::routesOffline()
     QVERIFY(targetPlanner.quickActionPoint(middle, 1));
     QTRY_COMPARE(targetPlanner.state(), RoutePlanner::Ready);
     QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, middle}));
+    QSignalSpy selectionChanged(&targetPlanner, &RoutePlanner::trackSelectionChanged);
+    QVERIFY(!targetPlanner.followTrack({document, -1, 1}, explicitApproach.position));
+    QCOMPARE(selectionChanged.size(), 0);
+    QCOMPARE(targetPlanner.state(), RoutePlanner::Ready);
+    QCOMPARE(targetPlanner.m_track.document.get(), selection.document.get());
+    QCOMPARE(targetPlanner.m_track.segment, selection.segment);
+    QCOMPARE(targetPlanner.m_track.route, selection.route);
+    QCOMPARE(targetPlanner.points(), (QList<QPointF>{start, offRoute, middle}));
+    QCOMPARE(targetPlanner.m_route.stopIndices, (QList<qsizetype>{1}));
 
     auto loopDocument = std::make_shared<OsmAnd::GpxDocument>();
     auto loopRoute = std::make_shared<OsmAnd::GpxDocument::Route>();
