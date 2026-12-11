@@ -519,6 +519,34 @@ void MapViewTest::decodesMapillaryTiles()
     QCOMPARE(attributed->pictures.at(1).accountId, QStringLiteral("9007199254740993"));
     QCOMPARE(attributed->sequences.at(1).accountId, QStringLiteral("42"));
 
+    // Both decoder features share an ID; the map layer deduplicates them.
+    // Keep only the attributed feature in each layer for the reload check.
+    creators.mutable_layers(0)->mutable_features()->DeleteSubrange(0, 1);
+    creators.mutable_layers(1)->mutable_features()->DeleteSubrange(0, 1);
+    StreetImageryTileServer creatorServer(QByteArray::fromStdString(creators.SerializeAsString()),
+                                          QStringLiteral("/tiles/"));
+    QVERIFY(creatorServer.listen(QHostAddress::LocalHost));
+    QTemporaryDir creatorDirectory;
+    QVERIFY(creatorDirectory.isValid());
+    QSettings creatorSettings(creatorDirectory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    StreetImageryLayer creatorLayer(StreetImageryLayer::MapillaryProvider, creatorSettings, nullptr,
+                                    QStringLiteral("fixture-token"), creatorServer.endpoint());
+    creatorLayer.setEnabled(true);
+    creatorLayer.setShowOnMap(true);
+    creatorLayer.setViewport(QGeoRectangle(QGeoCoordinate(0.01, 0.01), 0.001, 0.001), 17);
+    QTRY_COMPARE(creatorLayer.features().pictures.size(), 1);
+    QCOMPARE(creatorLayer.features().pictures.first().accountId, QStringLiteral("9007199254740993"));
+    QCOMPARE(creatorLayer.features().sequences.size(), 1);
+    QCOMPARE(creatorLayer.features().sequences.first().accountId, QStringLiteral("42"));
+    const auto requestsBeforeClear = creatorServer.requests.size();
+    creatorLayer.clearCache();
+    QTRY_VERIFY(creatorServer.requests.size() > requestsBeforeClear);
+    QTRY_VERIFY(!creatorLayer.loading());
+    QCOMPARE(creatorLayer.features().pictures.size(), 1);
+    QCOMPARE(creatorLayer.features().pictures.first().accountId, QStringLiteral("9007199254740993"));
+    QCOMPARE(creatorLayer.features().sequences.size(), 1);
+    QCOMPARE(creatorLayer.features().sequences.first().accountId, QStringLiteral("42"));
+
     const auto panoramax = Panoramax::decodeTile(bytes, Panoramax::PictureZoom, 8192, 8192);
     QVERIFY(panoramax && panoramax->pictures.isEmpty() && panoramax->sequences.isEmpty());
 }
