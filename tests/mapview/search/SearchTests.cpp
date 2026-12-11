@@ -1492,6 +1492,7 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QVERIFY(input);
     QTRY_VERIFY(input->hasActiveFocus());
     QCOMPARE(input->property("text").toString(), QStringLiteral("-12.5, "));
+    QCOMPARE(input->property("cursorPosition").toInt(), 7);
     saveScreenshot(window, QStringLiteral("phone-partial-coordinate-prefill.png"));
     tap(item("showCoordinateSearch"));
     QTRY_VERIFY(item("coordinateSearchError") && item("coordinateSearchError")->isVisible());
