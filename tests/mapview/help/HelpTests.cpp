@@ -108,6 +108,27 @@ void MapViewTest::browsesHelpWithTouch()
     QCOMPARE(drawerSearch->isVisible(), drawerSearchAction->property("visible").toBool());
     QVERIFY(drawerSearchAction->setProperty("enabled", false));
     QTRY_VERIFY(!drawerSearch->isEnabled());
+    const QPoint disabledRowPoint = sceneCenter(drawerSearch);
+    auto *disabledRowDrawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(disabledRowDrawerContent);
+    QVERIFY(window->contentItem()->contains(window->contentItem()->mapFromScene(disabledRowPoint)));
+    bool reachedDrawerContent = false;
+    bool reachedWindowContent = false;
+    for (auto *ancestor = drawerSearch; ancestor; ancestor = ancestor->parentItem()) {
+        if (ancestor->clip())
+            QVERIFY(ancestor->contains(ancestor->mapFromScene(disabledRowPoint)));
+        reachedDrawerContent |= ancestor == disabledRowDrawerContent;
+        if (ancestor == window->contentItem()) {
+            reachedWindowContent = true;
+            break;
+        }
+    }
+    QVERIFY(reachedDrawerContent);
+    QVERIFY(reachedWindowContent);
+    tap(disabledRowPoint);
+    QTest::qWait(300);
+    QVERIFY(drawer->property("opened").toBool());
+    QVERIFY(!item("searchAddress") || !item("searchAddress")->isVisible());
     const QColor drawerForeground = drawer->property("foreground").value<QColor>();
     QVERIFY(drawerForeground.isValid());
     QCOMPARE(drawerSearchIcon->property("color").value<QColor>(), drawerForeground);
