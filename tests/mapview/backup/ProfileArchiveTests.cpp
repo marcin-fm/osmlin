@@ -245,6 +245,29 @@ void MapViewTest::rejectsInvalidProfileArchives()
     QCOMPARE(profiles.profiles(), original);
     QVERIFY(!settings.contains(QStringLiteral("profiles/custom")));
     QVERIFY(!settings.contains(QStringLiteral("units/car_1/distance")));
+
+    // A later invalid item must not import an earlier valid profile.
+    const auto existingId = profiles.createProfile(QStringLiteral("bicycle"), QStringLiteral("Existing"));
+    QVERIFY(!existingId.isEmpty());
+    profiles.setActive(existingId);
+    profiles.setStartup(existingId);
+    profiles.setDistanceUnit(UnitFormatter::MilesYards);
+    const auto before = profiles.profiles();
+    settings.sync();
+    QVERIFY(writeFile(path, archiveBytes({{"items.json", R"json({"version":3,"items":[
+        {"type":"PROFILE","appMode":{"stringKey":"touring"},"prefs":{"default_metric_system":"KILOMETERS_AND_METERS"}},
+        {"type":"PROFILE","pluginId":7,"appMode":{"stringKey":"second"},"prefs":{}}
+    ]})json"}})));
+    QVERIFY(!profiles.importProfiles(url).isEmpty());
+    QCOMPARE(profiles.profiles(), before);
+    QCOMPARE(profiles.active(), existingId);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesYards);
+    settings.sync();
+    QSettings reopenedSettings(settings.fileName(), QSettings::IniFormat);
+    ApplicationProfiles reopened(reopenedSettings);
+    QCOMPARE(reopened.profiles(), before);
+    QCOMPARE(reopened.active(), existingId);
+    QCOMPARE(reopened.distanceUnit(), UnitFormatter::MilesYards);
 }
 
 void MapViewTest::suggestsActiveProfileExportFilename()
