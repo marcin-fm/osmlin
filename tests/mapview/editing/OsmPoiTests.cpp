@@ -309,7 +309,10 @@ void MapViewTest::draftsOsmPoiWithTouch()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTest::touchEvent(window, touch).release(0, position, window);
+    auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
+    QVERIFY(actionsSheet);
     tapPlaceAction(window, touch, "editOsmPoi");
+    QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("osmPoiName") && item("osmPoiName")->isVisible());
     QVERIFY(item("osmPoiName")->setProperty("text", QStringLiteral("Coffee & Friends")));
     QVERIFY(item("osmPoiTags")->setProperty("text", QStringLiteral("missing separator")));
