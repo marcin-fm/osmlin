@@ -545,7 +545,9 @@ void MapViewTest::managesFavoriteGroups()
     QVERIFY(!reopened.editFavorite(3, trail, QStringLiteral("Museum"), outings, {}, {}));
     QVERIFY(reopened.editFavorite(3, trail, QStringLiteral("Hill trail"), outings,
                                   QStringLiteral("Steep at the start"), QStringLiteral("Forest road")));
+    const auto selectedDetails = reopened.favoriteDetails(3);
     QVERIFY(!reopened.editFavorite(3, trail, QStringLiteral("Stale name"), outings, {}, {}));
+    QCOMPARE(reopened.favoriteDetails(3), selectedDetails);
     Favorites edited(path);
     const auto details = edited.favoriteDetails(3);
     QCOMPARE(details.value(QStringLiteral("name")).toString(), QStringLiteral("Hill trail"));
