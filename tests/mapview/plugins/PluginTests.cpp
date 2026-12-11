@@ -21,6 +21,8 @@
 #include "routing/RouteProvider.h"
 #include "routing/MeasureRoute.h"
 #include "routing/RecordedVoice.h"
+#include "tracks/Tracks.h"
+#include "places/MapMarkers.h"
 #include <OsmAndCore/GpxDocument.h>
 #include "weather/WeatherForecast.h"
 
@@ -2505,7 +2507,7 @@ void MapViewTest::downloadsPluginFeedGpx()
 
 void MapViewTest::installsPluginFeedGpxInSubfolder()
 {
-    const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    const QByteArray good("<gpx version=\"1.1\" creator=\"test\"><wpt lat=\"48\" lon=\"11\"><name>Summit</name><type>Walk</type></wpt></gpx>");
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     connect(&server, &QTcpServer::newConnection, &server, [&] {
@@ -2571,6 +2573,15 @@ void MapViewTest::installsPluginFeedGpxInSubfolder()
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), good);
     QVERIFY(!QFileInfo::exists(directory.filePath(QStringLiteral("tracks/") + itemName(QStringLiteral("good")))));
+    const auto relativeName = QStringLiteral("season/walks/") + itemName(QStringLiteral("good"));
+    Tracks tracks(directory.filePath(QStringLiteral("tracks")));
+    QVERIFY(tracks.rowForFile(relativeName) >= 0);
+    QVERIFY(tracks.folders().contains(QStringLiteral("season")));
+    QVERIFY(tracks.folders().contains(QStringLiteral("season/walks")));
+    MapMarkers markers(directory.filePath(QStringLiteral("markers.json")), nullptr, &tracks);
+    QVERIFY2(markers.setWaypointCategories(relativeName, {QStringLiteral("Walk")}), qPrintable(markers.error()));
+    QCOMPARE(markers.activeMarkers().size(), 1);
+    QCOMPARE(markers.activeMarkers().first().name, QStringLiteral("Summit"));
 
     const QTemporaryDir outside;
     QVERIFY(outside.isValid());
