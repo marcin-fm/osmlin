@@ -264,6 +264,30 @@ void MapViewTest::retainsCloudConflictAfterUploadBegins()
     QVERIFY(cloud.conflict().isEmpty());
 }
 
+void MapViewTest::rejectsMalformedCloudRegistrationError()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token","error":"bad"})"},
+        {"200 OK", R"({"id":"1","accesstoken":"token","error":null})"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.begin("test@example.org", true);
+    QTRY_VERIFY(!cloud.busy());
+    QCOMPARE(cloud.state(), CloudBackup::SignedOut);
+    QVERIFY(!cloud.error().isEmpty());
+    cloud.begin("test@example.org", true);
+    QTRY_COMPARE(cloud.state(), CloudBackup::SignedIn);
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(cloud.error().isEmpty());
+    QCOMPARE(server.requests.size(), 3);
+}
+
 void MapViewTest::reportsCloudAccountServiceErrors()
 {
     const QTemporaryDir directory;
