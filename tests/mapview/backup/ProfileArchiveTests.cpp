@@ -352,6 +352,7 @@ void MapViewTest::opensProfileImportWithTouch()
     QTRY_COMPARE(icon->property("source").toUrl(),
                  QUrl(QStringLiteral("qrc:/profile-icons/ic_action_bicycle_dark.svg")));
     QCOMPARE(icon->property("color").value<QColor>(), QColor::fromRgba(0xffffff85));
+    QVERIFY(icon->property("isMask").toBool());
     QVERIFY(QFile::exists(QStringLiteral(":/profile-icons/ic_action_bicycle_dark.svg")));
     QVERIFY(window->findChild<MapView *>());
     QTRY_COMPARE(window->findChild<MapView *>()->routePlanner()->profile(), QStringLiteral("bicycle"));
