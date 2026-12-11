@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "places/Favorites.h"
+#include "places/MapMarkers.h"
 #include "tracks/Tracks.h"
 #include "backup/CloudBackup.h"
 #include "backup/CloudGpx.h"
@@ -2134,7 +2135,10 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
         {"200 OK", R"({"id":"1","accesstoken":"token"})"},
         {"200 OK", inventory}, {"200 OK", inventory},
         {"200 OK", R"({"id":"1","accesstoken":"token"})"},
-        {"200 OK", inventory}, {"200 OK", inventory}
+        {"200 OK", inventory}, {"200 OK", inventory},
+        {"500 Internal Server Error", R"({"error":{"message":"unavailable"}})"},
+        {"200 OK", CloudGpx::encodeGzip(waypointGroupGpx)},
+        {"200 OK", CloudGpx::encodeGzip(R"({"type":"GPX","file":"/tracks/Trip.gpx","color":"#ff123456"})")}
     };
     QByteArray originalData;
     QByteArray originalInfo;
@@ -2182,10 +2186,34 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
         const auto after = local.prepareCloudItem("GPX", tracks.fileName(0));
         QCOMPARE(after.data, originalData);
         QCOMPARE(after.info, originalInfo);
+        if (restart) {
+            MapMarkers markers(directory.filePath("markers.json"), nullptr, &tracks);
+            QVERIFY(markers.setWaypointCategories("Trip.gpx", {QStringLiteral("Walks")}));
+            QCOMPARE(markers.activeMarkers().size(), 1);
+            const auto markerId = markers.activeMarkers().first().id;
+            const auto remote = conflict.value("remoteRow").toMap();
+            QVERIFY(cloud.canRestore(remote));
+            cloud.restore(remote);
+            QTRY_VERIFY(!cloud.busy() && !cloud.error().isEmpty());
+            QCOMPARE(tracks.rowCount(), 1);
+            QCOMPARE(cloud.conflict(), conflict);
+            cloud.restore(remote);
+            QTRY_VERIFY(!cloud.busy() && !cloud.result().isEmpty());
+            QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+            QCOMPARE(tracks.rowCount(), 2);
+            QVERIFY(tracks.rowForFile(QStringLiteral("Trip (2).gpx")) >= 0);
+            const auto original = local.prepareCloudItem("GPX", QStringLiteral("Trip.gpx"));
+            QCOMPARE(original.data, originalData);
+            QCOMPARE(original.info, originalInfo);
+            QCOMPARE(markers.selectedWaypointCategories("Trip.gpx"), QStringList{QStringLiteral("Walks")});
+            QCOMPARE(markers.activeMarkers().size(), 1);
+            QCOMPARE(markers.activeMarkers().first().id, markerId);
+            QCOMPARE(cloud.conflict(), conflict);
+        }
         settings.sync();
         QCOMPARE(settings.status(), QSettings::NoError);
     }
-    QCOMPARE(server.requests.size(), 6);
+    QCOMPARE(server.requests.size(), 9);
     for (const auto &request : std::as_const(server.requests))
         QVERIFY(!request.path.endsWith(QLatin1String("/upload-file")));
 }
