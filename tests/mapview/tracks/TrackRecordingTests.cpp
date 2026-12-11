@@ -1492,8 +1492,12 @@ void MapViewTest::recoversUnfinishedTrack()
         QCOMPARE(positions.at(1).timestamp().toMSecsSinceEpoch(), qint64(2000));
         QVERIFY(!positions.at(1).hasAttribute(QGeoPositionInfo::GroundSpeed));
         QCOMPARE(legacy.waypoints().size(), 1);
-        QCOMPARE(legacy.waypoints().first().toMap().value(QStringLiteral("name")).toString(),
-                 QStringLiteral("Old point"));
+        const auto waypoint = legacy.waypoints().first().toMap();
+        QCOMPARE(waypoint.value(QStringLiteral("id")).toLongLong(), qint64(7));
+        QCOMPARE(waypoint.value(QStringLiteral("location")).toPointF(), QPointF(24.15, 56.95));
+        QCOMPARE(waypoint.value(QStringLiteral("name")).toString(), QStringLiteral("Old point"));
+        QCOMPARE(waypoint.value(QStringLiteral("category")).toString(), QStringLiteral("Category"));
+        QCOMPARE(waypoint.value(QStringLiteral("description")).toString(), QStringLiteral("Description"));
     }
     {
         auto legacy = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("legacy-populated-check"));
