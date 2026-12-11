@@ -2177,6 +2177,36 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(measurement->load(untimed));
     const auto originalSegmentPaths = measurement->paths();
     QCOMPARE(originalSegmentPaths.size(), 2);
+    auto sourceProfile = std::make_shared<OsmAnd::GpxExtensions::GpxExtension>();
+    sourceProfile->name = QStringLiteral("profile");
+    sourceProfile->value = QStringLiteral("source-profile");
+    untimedSegment->points.first()->addExtension(sourceProfile);
+    const auto plainGpx = measurement->toGpx();
+    QVERIFY(plainGpx);
+    QTemporaryDir plainDirectory;
+    QVERIFY(plainDirectory.isValid());
+    const auto plainPath = plainDirectory.filePath(QStringLiteral("plain-plain.gpx"));
+    QVERIFY(plainGpx->saveTo(plainPath, QStringLiteral("OsmAndRouterV2")));
+    QCOMPARE(untimedSegment->points.first()->getValues().value(QStringLiteral("profile")).toString(),
+             QStringLiteral("source-profile"));
+    const auto plainReloaded = OsmAnd::GpxDocument::loadFrom(plainPath);
+    QVERIFY(plainReloaded);
+    QCOMPARE(plainReloaded->tracks.first()->segments.size(), 2);
+    MeasureRoute plainReopened;
+    QVERIFY(plainReopened.load(*plainReloaded));
+    QCOMPARE(plainReopened.paths(), originalSegmentPaths);
+    const auto plainReexport = plainReopened.toGpx();
+    QVERIFY(plainReexport);
+    QCOMPARE(plainReexport->tracks.first()->segments.size(), 2);
+    for (qsizetype s = 0; s < 2; ++s) {
+        const auto original = untimedTrack->segments.at(s);
+        const auto result = plainReexport->tracks.first()->segments.at(s);
+        QCOMPARE(result->points.size(), original->points.size());
+        for (qsizetype i = 0; i < original->points.size(); ++i) {
+            QCOMPARE(result->points.at(i)->position.latitude, original->points.at(i)->position.latitude);
+            QCOMPARE(result->points.at(i)->position.longitude, original->points.at(i)->position.longitude);
+        }
+    }
     QVERIFY(measurement->setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 30000);
     QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
