@@ -1091,6 +1091,59 @@ QCOMPARE(explicitAndLegacy.first().segments.at(2), (QList<int>{2}));
     QCOMPARE(recorder.movingTime(), 0.0);
     QCOMPARE(tracks.activity(0), QStringLiteral("hiking"));
 
+    // A wall-clock break after delayed provider timestamps remains after those
+    // fixes in exported event order, even though the live view is segmented.
+    const auto delayedDb = directory.filePath(QStringLiteral("delayed-marker.sqlite"));
+    QDateTime delayedEpoch;
+    {
+        auto *delayedSource = new TestPositionSource;
+        delayedEpoch = delayedSource->epoch;
+        MapLocation delayedLocation(delayedSource);
+        TrackRecorder delayed(tracks, delayedLocation, delayedDb);
+        QVERIFY(delayed.setOptions(5, 50, 0, 0));
+        delayed.start();
+        delayedSource->report(first, 1);
+        delayedSource->report(second, 7);
+        QVERIFY(delayed.startNewSegment());
+        delayedSource->report(second, 8);
+        delayedSource->report(first, 15);
+        QCOMPARE(delayed.pointCount(), 4);
+        QCOMPARE(delayed.visibleSegments().size(), 2);
+    }
+    {
+        auto *delayedSource = new TestPositionSource;
+        delayedSource->epoch = delayedEpoch;
+        MapLocation delayedLocation(delayedSource);
+        TrackRecorder recovered(tracks, delayedLocation, delayedDb);
+        QCOMPARE(recovered.state(), TrackRecorder::Paused);
+        QCOMPARE(recovered.pointCount(), 4);
+        QVERIFY(!recovered.segmentPending());
+        QCOMPARE(recovered.visibleSegments().size(), 2);
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("delayed-marker-check"));
+            db.setDatabaseName(delayedDb);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("SELECT after_fix, marker_time FROM explicit_breaks")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toLongLong(), delayedEpoch.addSecs(7).toMSecsSinceEpoch());
+            QVERIFY(query.value(1).toLongLong() > delayedEpoch.addSecs(15).toMSecsSinceEpoch());
+            QVERIFY(!query.next());
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("delayed-marker-check"));
+        const int before = tracks.count();
+        QVERIFY2(recovered.finish(), qPrintable(recovered.error()));
+        QCOMPARE(tracks.count(), before + 1);
+        const auto saved = OsmAnd::GpxDocument::loadFrom(
+            QDir(directory.filePath(QStringLiteral("tracks"))).filePath(tracks.fileName(before)));
+        QVERIFY(saved);
+        QCOMPARE(saved->tracks.size(), 1);
+        QCOMPARE(saved->tracks.first()->segments.size(), 1);
+        const auto points = saved->tracks.first()->segments.first()->points;
+        QCOMPARE(points.size(), 4);
+        QCOMPARE(points.last()->timestamp.toMSecsSinceEpoch(), delayedEpoch.addSecs(15).toMSecsSinceEpoch());
+    }
+
     // Android records an unavailable location speed as zero. Its analysis derives
     // speed only until the first positive recorded speed, including after recovery.
     const auto fallbackDatabase = directory.filePath(QStringLiteral("fallback.sqlite"));
