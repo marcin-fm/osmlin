@@ -762,6 +762,18 @@ void MapViewTest::addsFavoriteWithTouch()
         auto *action = sceneItem(primaryActions, QString::fromLatin1(name));
         QVERIFY2(action && action->isVisible(), name);
     }
+    const QList<QPair<QString, QString>> accessibleActions = {
+        {QStringLiteral("favoritePlace"), QStringLiteral("Add favorite")},
+        {QStringLiteral("markPlace"), QStringLiteral("Add map marker")},
+        {QStringLiteral("sharePlace"), QStringLiteral("Share location")},
+    };
+    for (const auto &[name, label] : accessibleActions) {
+        auto *action = sceneItem(primaryActions, name);
+        auto *accessible = QAccessible::queryAccessibleInterface(action);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), label);
+        QCOMPARE(accessible->role(), QAccessible::Button);
+    }
     const auto selected = panel->property("location").toPointF();
     const auto tap = [&](const QString &name) {
         auto *item = sceneItem(window->contentItem(), name);
