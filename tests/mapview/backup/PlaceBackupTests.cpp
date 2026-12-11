@@ -126,6 +126,10 @@ void MapViewTest::defersNavigationHistoryAddress()
     failedSave(QStringLiteral("Cannot save"));
     QCOMPARE(blocked.count(), 0);
     QVERIFY(!blocked.error().isEmpty());
+    otherPlanner.beginTo(second, {});
+    failedSave(QString());
+    QCOMPARE(blocked.count(), 0);
+    QVERIFY(!blocked.error().isEmpty());
 
     NavigationHistoryRecorder::Completion afterDestruction;
     {
