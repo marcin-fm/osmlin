@@ -3238,6 +3238,30 @@ void MapViewTest::identifiesPluginPackageActions()
     QVERIFY(findNamed(QStringLiteral("updatePluginPackage"), QStringLiteral("Update Mountain styles"))->isEnabled());
     saveScreenshot(window, QStringLiteral("phone-package-accessibility-disabled.png"));
 
+    class PackageTranslator final : public QTranslator {
+    public:
+        QString translate(const char *context, const char *source, const char *, int) const override {
+            if (QByteArray(context) != "PluginsPage")
+                return {};
+            if (QByteArray(source) == "Update %1")
+                return QStringLiteral("%1 aktualisieren");
+            if (QByteArray(source) == "Export %1")
+                return QStringLiteral("%1 exportieren");
+            if (QByteArray(source) == "Remove %1")
+                return QStringLiteral("%1 entfernen");
+            return {};
+        }
+        bool isEmpty() const override { return false; }
+    } translator;
+    QVERIFY(QCoreApplication::installTranslator(&translator));
+    const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+    engine.retranslate();
+    for (const auto &name : {QStringLiteral("Valley styles"), QStringLiteral("Mountain styles")}) {
+        QTRY_VERIFY(findNamed(QStringLiteral("updatePluginPackage"), name + QStringLiteral(" aktualisieren")));
+        QTRY_VERIFY(findNamed(QStringLiteral("exportPluginPackage"), name + QStringLiteral(" exportieren")));
+        QTRY_VERIFY(findNamed(QStringLiteral("removePluginPackage"), name + QStringLiteral(" entfernen")));
+    }
+
     auto *row = sceneItem(window->contentItem(), QStringLiteral("storedPluginPackage"));
     QVERIFY(row);
     auto model = row->property("modelData").toMap();
