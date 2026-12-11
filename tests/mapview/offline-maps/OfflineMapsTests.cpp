@@ -1246,6 +1246,8 @@ void MapViewTest::firstRunIgnoresNonStandardMapInstalls()
         emit downloads.mapInstalled(QUrl::fromLocalFile(directory.filePath(QLatin1String(name))));
         QVERIFY(window->property("firstRun").toBool());
     }
+    emit downloads.mapInstalled(QUrl(QStringLiteral("https://example.invalid/area.obf")));
+    QVERIFY(window->property("firstRun").toBool());
     emit downloads.mapInstalled(QUrl::fromLocalFile(directory.filePath(QStringLiteral("area.OBF"))));
     QVERIFY(!window->property("firstRun").toBool());
     resetFirstRunSettings();
