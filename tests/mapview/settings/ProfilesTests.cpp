@@ -3233,13 +3233,20 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *routeAccessible = QAccessible::queryAccessibleInterface(compactRoute);
     QVERIFY(routeAccessible);
     QCOMPARE(routeAccessible->text(QAccessible::Name), QStringLiteral("Directions"));
-    const auto routePoint = sceneCenter(compactRoute);
-    QTest::touchEvent(window, compactTouch).press(0, routePoint, window);
-    QTest::touchEvent(window, compactTouch).release(0, routePoint, window);
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routePanel"))->isVisible());
-    QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
-    map->routePlanner()->clear();
-    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
+    const auto previousPalette = map->palette();
+    for (const auto palette : {MapView::Day, MapView::Night}) {
+        map->setPalette(palette);
+        QTRY_COMPARE(map->nightColors(), palette == MapView::Night);
+        QTRY_VERIFY(compactRoute->isVisible() && compactRoute->isEnabled());
+        const auto routePoint = sceneCenter(compactRoute);
+        QTest::touchEvent(window, compactTouch).press(0, routePoint, window);
+        QTest::touchEvent(window, compactTouch).release(0, routePoint, window);
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("routePanel"))->isVisible());
+        QVERIFY(!sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
+        map->routePlanner()->clear();
+        QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
+    }
+    map->setPalette(previousPalette);
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
     QTRY_VERIFY(configureProfile->isVisible());
