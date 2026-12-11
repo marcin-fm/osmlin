@@ -148,6 +148,8 @@ void MapViewTest::sendsLiveMonitoringSamples()
     QTRY_COMPARE(server.requests.size(), 5);
     const QUrlQuery markerQuery(server.requests.last());
     QCOMPARE(markerQuery.queryItemValue(QStringLiteral("distance")), QStringLiteral("111226"));
+    QCOMPARE(markerQuery.queryItemValue(QStringLiteral("arrival")), QStringLiteral("0"));
+    QCOMPARE(markerQuery.queryItemValue(QStringLiteral("stop")), QStringLiteral("0"));
     QCOMPARE(markerQuery.queryItemValue(QStringLiteral("stop_distance")), QStringLiteral("0"));
     QCOMPARE(LiveMonitoring::distanceToMarker(equatorFix.coordinate(), {}), 0);
     QCOMPARE(LiveMonitoring::distanceToMarker(equatorFix.coordinate(), equatorFix.coordinate()), 0);
