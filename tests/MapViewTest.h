@@ -155,6 +155,7 @@ private slots:
     void announcesWaypointAtWgs84Threshold();
     void roundsWaypointAnnouncementEdgesBeforeSumming();
     void showsFollowedTrackWaypoints();
+    void preservesWaypointDismissalOnUnchangedVisibility();
     void delaysWaypointOutsideScanRange();
     void announcesSparseWaypointAtDeviationBoundary();
     void handlesRoutePoiSearchLifetime();

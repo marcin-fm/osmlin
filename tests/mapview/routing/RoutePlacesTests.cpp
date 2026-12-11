@@ -1071,6 +1071,53 @@ void MapViewTest::announcesEqualWaypointOccurrences()
     QVERIFY(!said(QStringLiteral("Rest")));
 }
 
+void MapViewTest::preservesWaypointDismissalOnUnchangedVisibility()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.01}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Rest");
+    waypoint->position = {0, 0.005};
+    document->points.append(waypoint);
+
+    places.setShowWaypoints(true);
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Rest"));
+    places.dismiss(0);
+    QVERIFY(places.places().isEmpty());
+    QSignalSpy options(&places, &RoutePlaces::optionsChanged);
+    places.setShowWaypoints(true);
+    QVERIFY(places.places().isEmpty());
+    QCOMPARE(options.size(), 0);
+    places.setShowWaypoints(false);
+    places.setShowWaypoints(true);
+    QCOMPARE(places.places().size(), 1);
+    QCOMPARE(places.places().first().toMap().value(QStringLiteral("title")).toString(),
+             QStringLiteral("Rest"));
+}
+
 void MapViewTest::restoresDismissedWaypointOnIdenticalReroute()
 {
     using Document = OsmAnd::GpxDocument;
