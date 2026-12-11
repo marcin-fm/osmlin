@@ -233,6 +233,12 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(notes.details(legacy).isEmpty());
     QCOMPARE(notes.details(renamed).value(QStringLiteral("title")).toString(), QStringLiteral("Gusts"));
     QCOMPARE(notes.details(renamed).value(QStringLiteral("location")).toPointF(), QPointF(135, 67.5));
+    QCOMPARE(notes.details(renamed).value(QStringLiteral("created")).toDateTime(), fileTime);
+    {
+        MediaNotes reopenedAfterRename(library, reopenedSettings, reopenedProfiles);
+        QCOMPARE(reopenedAfterRename.details(renamed).value(QStringLiteral("created")).toDateTime(), fileTime);
+        QCOMPARE(reopenedAfterRename.details(renamed).value(QStringLiteral("location")).toPointF(), QPointF(135, 67.5));
+    }
     QVERIFY(favorites.add(QStringLiteral("Homeward"), QStringLiteral("Trip"), QPointF(1, 2)));
     const auto target = favorites.favoriteDetails(0);
     QVERIFY(!notes.attachToFavorite(renamed, 1, target));
