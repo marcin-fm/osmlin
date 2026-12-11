@@ -18,10 +18,13 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QAccessible>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
 #include <cmath>
+#include <utility>
 
 using namespace MapViewTestSupport;
 
@@ -277,6 +280,37 @@ void MapViewTest::routesOffline()
 
     auto routedSelection = selection;
     routedSelection.connectRoutePointsStraight = false;
+    const auto observeRouting = [](auto calculate) {
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost))
+            return std::pair{RouteProvider::Route{}, qsizetype(-1)};
+        QSignalSpy connections(&server, &QTcpServer::newConnection);
+        connect(&server, &QTcpServer::newConnection, &server, [&server] {
+            while (auto *socket = server.nextPendingConnection()) {
+                QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                const auto respond = [socket] {
+                    if (!socket->peek(socket->bytesAvailable()).contains("\r\n\r\n"))
+                        return;
+                    socket->readAll();
+                    socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    socket->disconnectFromHost();
+                };
+                QObject::connect(socket, &QTcpSocket::readyRead, socket, respond);
+                respond();
+            }
+        });
+        RouteProvider::Options options;
+        options.onlineRouting = true;
+        options.onlineProvider = QStringLiteral("osrm");
+        options.onlineVehicle = QStringLiteral("car");
+        options.onlineUrl = QStringLiteral("http://127.0.0.1:%1/route/v1/").arg(server.serverPort());
+        auto route = calculate(options);
+        // The current online path waits for its reply before returning; also
+        // allow a queued connection to reach this case's private listener.
+        if (connections.isEmpty())
+            connections.wait(100);
+        return std::pair{std::move(route), connections.size()};
+    };
     RouteProvider::Options routeOnlineOptions;
     routeOnlineOptions.onlineRouting = true;
     routeOnlineOptions.onlineProvider = QStringLiteral("osrm");
@@ -297,10 +331,16 @@ void MapViewTest::routesOffline()
     QVERIFY(missingRoads.points.isEmpty());
     QVERIFY(missingRoads.stopIndices.isEmpty());
 
-    const auto offlineRouteMode = RouteProvider::followTrackWithTargets(
-        routedSelection, {fixture}, QStringLiteral("car"), explicitApproach, routeOnlineOptions, end, {middle});
+    const auto [offlineRouteMode, routeModeConnections] = observeRouting([&](const auto &options) {
+        return RouteProvider::followTrackWithTargets(
+            routedSelection, {fixture}, QStringLiteral("car"), explicitApproach, options, end, {middle});
+    });
+    QCOMPARE(routeModeConnections, 0);
     QVERIFY2(offlineRouteMode.error.isEmpty(), qPrintable(offlineRouteMode.error));
     QCOMPARE(offlineRouteMode.stopIndices.size(), 1);
+    const auto offlineStopIndex = offlineRouteMode.stopIndices.constFirst();
+    QVERIFY(offlineStopIndex >= 0 && offlineStopIndex < offlineRouteMode.points.size());
+    QVERIFY(QLineF(offlineRouteMode.points.at(offlineStopIndex), middle).length() < 0.001);
 
     RoutePlanner targetPlanner;
     targetPlanner.setProfile(RouteProvider::aircraftProfile);
@@ -374,12 +414,12 @@ void MapViewTest::routesOffline()
     shortSelection.connectRoutePointsStraight = true;
     RouteProvider::TrackApproach roadApproach;
     roadApproach.routeConnections = true;
-    RouteProvider::Options onlineOptions;
-    onlineOptions.onlineRouting = true;
-    onlineOptions.onlineProvider = QStringLiteral("osrm");
-    onlineOptions.onlineUrl = QStringLiteral("file:///invalid");
-    const auto offlineConnector = RouteProvider::followTrackWithTargets(
-        shortSelection, {fixture}, QStringLiteral("car"), roadApproach, onlineOptions, end, {});
+    const auto &onlineOptions = routeOnlineOptions;
+    const auto [offlineConnector, routeConnectorConnections] = observeRouting([&](const auto &options) {
+        return RouteProvider::followTrackWithTargets(
+            shortSelection, {fixture}, QStringLiteral("car"), roadApproach, options, end, {});
+    });
+    QCOMPARE(routeConnectorConnections, 0);
     QVERIFY2(offlineConnector.error.isEmpty(), qPrintable(offlineConnector.error));
     QVERIFY2(offlineConnector.warning.isEmpty(), qPrintable(offlineConnector.warning));
     const auto connectorEnd = offlineConnector.points.last();
@@ -435,16 +475,22 @@ void MapViewTest::routesOffline()
     shortTrackDocument->tracks.append(shortTrack);
     RouteProvider::TrackSelection shortTrackSelection{shortTrackDocument};
     shortTrackSelection.connectRoutePointsStraight = true;
-    const auto offlineTrackConnector = RouteProvider::followTrackWithTargets(
-        shortTrackSelection, {fixture}, QStringLiteral("car"), roadApproach, onlineOptions, end, {});
+    const auto [offlineTrackConnector, trackConnectorConnections] = observeRouting([&](const auto &options) {
+        return RouteProvider::followTrackWithTargets(
+            shortTrackSelection, {fixture}, QStringLiteral("car"), roadApproach, options, end, {});
+    });
+    QCOMPARE(trackConnectorConnections, 0);
     QVERIFY2(offlineTrackConnector.error.isEmpty(), qPrintable(offlineTrackConnector.error));
     QVERIFY2(offlineTrackConnector.warning.isEmpty(), qPrintable(offlineTrackConnector.warning));
     const auto trackConnectorEnd = offlineTrackConnector.points.last();
     const double trackEndpointError = QGeoCoordinate(trackConnectorEnd.y(), trackConnectorEnd.x())
                                           .distanceTo(QGeoCoordinate(end.y(), end.x()));
     QVERIFY(trackEndpointError < 1.0);
-    const auto fallbackTrackConnector = RouteProvider::followTrackWithTargets(
-        shortTrackSelection, {}, QStringLiteral("car"), roadApproach, onlineOptions, end, {});
+    const auto [fallbackTrackConnector, fallbackConnections] = observeRouting([&](const auto &options) {
+        return RouteProvider::followTrackWithTargets(
+            shortTrackSelection, {}, QStringLiteral("car"), roadApproach, options, end, {});
+    });
+    QCOMPARE(fallbackConnections, 0);
     QVERIFY(fallbackTrackConnector.error.isEmpty());
     QVERIFY(!fallbackTrackConnector.warning.isEmpty());
     QCOMPARE(fallbackTrackConnector.points.last(), end);
@@ -506,11 +552,16 @@ void MapViewTest::routesOffline()
     QVERIFY(recalculated.stopIndices.isEmpty());
     QVERIFY(QLineF(recalculated.points.first(), end).length() < 0.001);
     QVERIFY(QLineF(recalculated.points.last(), start).length() < 0.001);
-    const auto normalOnline = RouteProvider::calculate(
-        {fixture}, end, start, QStringLiteral("car"), {middle}, onlineOptions);
+    // The ordinary equivalent must contact its own loopback provider.
+    const auto [normalOnline, controlConnections] = observeRouting([&](const auto &options) {
+        return RouteProvider::calculate({fixture}, end, start, QStringLiteral("car"), {middle}, options);
+    });
+    QCOMPARE(controlConnections, 1);
     QVERIFY(!normalOnline.error.isEmpty());
-    const auto recalculatedOffline = RouteProvider::followTrack(
-        reversedAttached, {fixture}, QStringLiteral("car"), {}, onlineOptions);
+    const auto [recalculatedOffline, reverseConnections] = observeRouting([&](const auto &options) {
+        return RouteProvider::followTrack(reversedAttached, {fixture}, QStringLiteral("car"), {}, options);
+    });
+    QCOMPARE(reverseConnections, 0);
     QVERIFY2(recalculatedOffline.error.isEmpty(), qPrintable(recalculatedOffline.error));
     QCOMPARE(recalculatedOffline.points, recalculated.points);
     QVERIFY(recalculatedOffline.stopIndices.isEmpty());
