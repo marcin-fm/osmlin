@@ -338,9 +338,12 @@ void MapViewTest::draftsOsmPoiWithTouch()
     QCOMPARE(icon->property("source").toUrl(), QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/drawer-edit.svg")));
     QVERIFY(icon->property("isMask").toBool());
     QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/drawer-edit.svg")));
-    QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    auto *drawerEntry = sceneItem(content, QStringLiteral("compactDrawerAction-osmPoiEditsAction"));
+    QVERIFY(drawerEntry);
+    revealControl(drawerEntry);
+    tap("compactDrawerAction-osmPoiEditsAction");
     QTRY_VERIFY(!drawer->property("opened").toBool());
-    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    QVERIFY(action);
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-osm-poi-drafts.png"));
     tap("editOsmPoiDraft");
