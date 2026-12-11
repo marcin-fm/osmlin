@@ -834,7 +834,10 @@ void MapViewTest::filtersRecordingFixes()
             QCOMPARE(recorder.state(), TrackRecorder::Paused);
             QCOMPARE(recorder.pointCount(), 4);
             QVERIFY(!recorder.segmentPending());
-            QCOMPARE(recorder.visibleSegments().size(), 2);
+            const auto segments = recorder.visibleSegments();
+            QCOMPARE(segments.size(), 2);
+            QCOMPARE(segments.first().points, (QList<QPointF>{distant, point}));
+            QCOMPARE(segments.last().points, (QList<QPointF>{point, distant}));
         }
     }
 
