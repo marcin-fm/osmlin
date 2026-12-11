@@ -973,6 +973,16 @@ void MapViewTest::trackAppearanceKeyboardFocusAndCancel()
     QTest::keyClick(window, Qt::Key_Down);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(lineStyle->property("currentValue").toString(), QStringLiteral("dashed"));
+    lineStyle->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(lineStyle->property("currentValue").toString(), QStringLiteral("solid"));
+    lineStyle->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Space);
+    QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(lineStyle->property("currentValue").toString(), QStringLiteral("dashed"));
 
     auto *visualization = item("track3dVisualization");
     QVERIFY(visualization && visualization->isVisible());
