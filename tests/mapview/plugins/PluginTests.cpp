@@ -20,6 +20,7 @@
 #include "plugins/PluginFeedNumber.h"
 #include "routing/RouteProvider.h"
 #include "routing/MeasureRoute.h"
+#include "routing/RecordedVoice.h"
 #include <OsmAndCore/GpxDocument.h>
 #include "weather/WeatherForecast.h"
 
@@ -2094,6 +2095,8 @@ void MapViewTest::downloadsPluginFeedVoice()
     downloads.setCatalogType(int(MapCatalog::Type::Voice));
     const auto name = QStringLiteral("en_0.voice.zip");
     QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
+    RecordedVoice player(directory.filePath(QStringLiteral("maps")));
+    QVERIFY(!player.providers().contains(name));
     downloads.download(name);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
@@ -2101,6 +2104,7 @@ void MapViewTest::downloadsPluginFeedVoice()
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
     installed.close();
+    QVERIFY(player.providers().contains(name));
     payload = MapDownloadFixtures::archiveBytes("other.txt", "invalid", false);
     downloads.download(name);
     QTRY_VERIFY(downloads.activity().isEmpty());
