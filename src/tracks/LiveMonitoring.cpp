@@ -12,9 +12,27 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <time.h>
 
 namespace {
+
+qint64 monitoringElapsed()
+{
+#ifdef CLOCK_BOOTTIME
+    // Queue age and sampling intervals include time spent suspended on Linux.
+    static const clockid_t clock = [] {
+        timespec now{};
+        return clock_gettime(CLOCK_BOOTTIME, &now) == 0 ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
+    }();
+    timespec now{};
+    if (clock_gettime(clock, &now) == 0)
+        return qint64(now.tv_sec) * 1000 + now.tv_nsec / 1000000;
+#endif
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
 
 bool validIntervals(int interval, int maximumAge)
 {
@@ -37,11 +55,12 @@ QString coordinateNumber(double value)
 } // namespace
 
 LiveMonitoring::LiveMonitoring(QSettings &settings, const ApplicationProfiles &profiles,
-                               std::function<qint64()> wallClock)
+                               std::function<qint64()> wallClock,
+                               std::function<qint64()> elapsedClock)
     : m_settings(settings), m_profiles(profiles),
-      m_wallClock(wallClock ? std::move(wallClock) : [] { return QDateTime::currentMSecsSinceEpoch(); })
+      m_wallClock(wallClock ? std::move(wallClock) : [] { return QDateTime::currentMSecsSinceEpoch(); }),
+      m_elapsedClock(elapsedClock ? std::move(elapsedClock) : monitoringElapsed)
 {
-    m_clock.start();
     restoreOptions();
     connect(&profiles, &ApplicationProfiles::activeChanged, this, &LiveMonitoring::restoreOptions);
 }
@@ -162,7 +181,6 @@ void LiveMonitoring::clearPending()
 {
     m_pending.clear();
     m_lastPoint = {};
-    m_lastSampleTime = 0;
     if (auto *reply = m_reply.data()) {
         m_reply.clear();
         reply->disconnect(this);
@@ -188,7 +206,10 @@ void LiveMonitoring::reportFix(const QGeoPositionInfo &fix, int minimumDistance,
     if (!m_enabled || !m_recording || !fix.isValid())
         return;
     const auto time = m_wallClock();
-    const bool intervalElapsed = time - m_lastSampleTime > qint64(m_interval) * 1000;
+    const auto elapsed = m_elapsedClock();
+    const auto interval = qint64(m_interval) * 1000;
+    const bool intervalElapsed = m_lastPoint.isValid()
+        ? elapsed - m_lastSampleElapsed > interval : time > interval;
     const bool movedFarEnough = !m_lastPoint.isValid()
         || m_lastPoint.distanceTo(fix.coordinate()) >= minimumDistance;
     if (intervalElapsed && movedFarEnough) {
@@ -199,9 +220,9 @@ void LiveMonitoring::reportFix(const QGeoPositionInfo &fix, int minimumDistance,
             else
                 m_pending.removeAt(1);
         }
-        m_pending.enqueue({expand(m_template, fix, navigation, time), m_clock.elapsed()});
+        m_pending.enqueue({expand(m_template, fix, navigation, time), elapsed});
         m_lastPoint = fix.coordinate();
-        m_lastSampleTime = time;
+        m_lastSampleElapsed = elapsed;
     }
     sendNext();
 }
@@ -210,7 +231,7 @@ void LiveMonitoring::sendNext()
 {
     if (m_reply)
         return;
-    const auto cutoff = m_clock.elapsed() - qint64(m_maximumAge) * 1000;
+    const auto cutoff = m_elapsedClock() - qint64(m_maximumAge) * 1000;
     while (!m_pending.isEmpty() && m_pending.head().queuedAt < cutoff)
         m_pending.dequeue();
     if (m_pending.isEmpty())

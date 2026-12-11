@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QElapsedTimer>
 #include <QGeoPositionInfo>
 #include <QNetworkAccessManager>
 #include <QPointer>
@@ -34,7 +33,8 @@ public:
     };
 
     LiveMonitoring(QSettings &settings, const ApplicationProfiles &profiles,
-                   std::function<qint64()> wallClock = {});
+                   std::function<qint64()> wallClock = {},
+                   std::function<qint64()> elapsedClock = {});
 
     bool enabled() const { return m_enabled; }
     QString urlTemplate() const { return m_template; }
@@ -70,11 +70,11 @@ private:
     const ApplicationProfiles &m_profiles;
     QNetworkAccessManager m_network;
     QPointer<QNetworkReply> m_reply;
-    QElapsedTimer m_clock;
     std::function<qint64()> m_wallClock;
+    std::function<qint64()> m_elapsedClock;
     QQueue<Sample> m_pending;
     QGeoCoordinate m_lastPoint;
-    qint64 m_lastSampleTime = 0;
+    qint64 m_lastSampleElapsed = 0;
     bool m_enabled = false;
     bool m_recording = false;
     QString m_template;

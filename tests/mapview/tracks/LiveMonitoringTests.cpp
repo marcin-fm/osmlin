@@ -81,7 +81,8 @@ void MapViewTest::sendsLiveMonitoringSamples()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     qint64 now = 20000;
-    LiveMonitoring monitoring(settings, profiles, [&now] { return now; });
+    qint64 elapsed = 0;
+    LiveMonitoring monitoring(settings, profiles, [&now] { return now; }, [&elapsed] { return elapsed; });
     MonitoringServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
 
@@ -108,33 +109,38 @@ void MapViewTest::sendsLiveMonitoringSamples()
              {"distance", "1234"}, {"stop_distance", "555"}, {"battery", "77"}})
         QCOMPARE(query.queryItemValue(key), value);
 
-    now = 23000;
+    now = 3023000; // A forward wall-clock jump must not bypass the interval.
+    elapsed = 3000;
     monitoring.reportFix(locationAt(23, 24.16), 50, {});
     now = 25000;
+    elapsed = 5000;
     monitoring.reportFix(locationAt(25, 24.16), 50, {});
     now = 25001;
+    elapsed = 5001;
     monitoring.reportFix(locationAt(25), 50, {});
     now = 26000;
+    elapsed = 6000;
     monitoring.reportFix(locationAt(26, 24.16), 50, {});
     QTRY_COMPARE(server.requests.size(), 2);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("26000"));
-    now = 20000;
-    monitoring.reportFix(locationAt(100, 24.17), 50, route);
-    now = 31000;
+    now = 1000; // A rollback must not suppress a sample past the elapsed interval.
+    elapsed = 11000;
     monitoring.reportFix(locationAt(100, 24.17), 50, route);
     QCOMPARE(server.requests.size(), 2);
-    now = 31001;
+    elapsed = 11001;
     monitoring.reportFix(locationAt(1, 24.17), 50, route);
     QTRY_COMPARE(server.requests.size(), 3);
     const QUrlQuery rollbackQuery(server.requests.last());
-    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("time")), QStringLiteral("31001"));
-    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("arrival")), QStringLiteral("211001"));
-    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("stop")), QStringLiteral("131001"));
+    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("time")), QStringLiteral("1000"));
+    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("arrival")), QStringLiteral("181000"));
+    QCOMPARE(rollbackQuery.queryItemValue(QStringLiteral("stop")), QStringLiteral("101000"));
     now = 37000;
+    elapsed = 17000;
     monitoring.reportFix(locationAt(1, 24.18), 50, {0, 0, 1, 1, 77, true});
     QTRY_COMPARE(server.requests.size(), 4);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("arrival")), QStringLiteral("37000"));
     now = 43001;
+    elapsed = 23001;
     const QGeoPositionInfo equatorFix(QGeoCoordinate(0, 0), locationAt(32).timestamp());
     LiveMonitoring::Navigation marker;
     marker.remainingDistance = LiveMonitoring::distanceToMarker(equatorFix.coordinate(), QGeoCoordinate(0, 1));
@@ -148,6 +154,7 @@ void MapViewTest::sendsLiveMonitoringSamples()
     QGeoPositionInfo precise(QGeoCoordinate(-12.34567894, 0.00000014, 35),
                              QDateTime::fromMSecsSinceEpoch(32000, QTimeZone::UTC));
     now = 49002;
+    elapsed = 29002;
     monitoring.reportFix(precise, 0, route);
     QTRY_COMPARE(server.requests.size(), 6);
     QCOMPARE(server.requests.last().path(), QStringLiteral("/-12.3456789"));
@@ -156,6 +163,7 @@ void MapViewTest::sendsLiveMonitoringSamples()
     QGeoPositionInfo whole(QGeoCoordinate(1, -2, 35),
                            QDateTime::fromMSecsSinceEpoch(40000, QTimeZone::UTC));
     now = 55003;
+    elapsed = 35003;
     monitoring.reportFix(whole, 0, route);
     QTRY_COMPARE(server.requests.size(), 7);
     QCOMPARE(server.requests.last().path(), QStringLiteral("/1.00"));
@@ -185,6 +193,7 @@ void MapViewTest::sendsLiveMonitoringSamples()
     QTest::qWait(100);
     QCOMPARE(server.requests.size(), 8);
     now = 58001;
+    ++elapsed;
     monitoring.reportFix(locationAt(101), 0, {});
     QTRY_COMPARE(server.requests.size(), 9);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("58001"));
@@ -197,7 +206,8 @@ void MapViewTest::retriesLiveMonitoringSamples()
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     qint64 now = 10000;
-    LiveMonitoring monitoring(settings, profiles, [&now] { return now; });
+    qint64 elapsed = 0;
+    LiveMonitoring monitoring(settings, profiles, [&now] { return now; }, [&elapsed] { return elapsed; });
     MonitoringServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     Tracks tracks(directory.filePath(QStringLiteral("tracks")));
@@ -229,19 +239,23 @@ void MapViewTest::retriesLiveMonitoringSamples()
     QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 1));
     server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
     now = 25001;
+    elapsed = 15001;
     reportFix(locationAt(25));
     QTRY_VERIFY(!monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 3);
-    QTest::qWait(1100);
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
-    now = 30002;
+    // A long suspend expires the failed sample and the sampling interval,
+    // even if the wall clock rolls back before the next fix.
+    now = 24000;
+    elapsed += 8 * 60 * 60 * 1000;
     reportFix(locationAt(30));
     QTRY_VERIFY(monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 4);
-    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("30002"));
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("24000"));
 
     server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
     now = 35003;
+    elapsed += 5001;
     reportFix(locationAt(35));
     QTRY_VERIFY(!monitoring.error().isEmpty());
     monitoring.setRecording(false);
@@ -267,7 +281,8 @@ void MapViewTest::discardsLiveMonitoringSamplesOnTransition()
         QVERIFY(isolated.isValid());
         QSettings isolatedSettings(isolated.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
         ApplicationProfiles isolatedProfiles(isolatedSettings);
-        LiveMonitoring live(isolatedSettings, isolatedProfiles);
+        qint64 elapsed = 0;
+        LiveMonitoring live(isolatedSettings, isolatedProfiles, {}, [&elapsed] { return elapsed; });
         MonitoringServer oldServer;
         MonitoringServer newServer;
         QVERIFY(oldServer.listen(QHostAddress::LocalHost));
@@ -286,6 +301,7 @@ void MapViewTest::discardsLiveMonitoringSamplesOnTransition()
         live.reportFix(locationAt(100), 0, {});
         QTRY_COMPARE(oldServer.requests.size(), 1);
         QVERIFY(oldServer.heldSocket);
+        elapsed = 6000;
         live.reportFix(locationAt(106, 24.16), 0, {});
 
         switch (transition) {
