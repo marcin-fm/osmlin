@@ -1784,6 +1784,20 @@ void MapViewTest::changesUnitsOnDesktop()
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
     QTRY_VERIFY(!popup->property("visible").toBool());
 
+    auto *angle = item("profileAngleUnit");
+    QTRY_VERIFY(angle && angle->isVisible());
+    QVERIFY(item("profileAngleUnitMobile") && !item("profileAngleUnitMobile")->isVisible());
+    profiles.setAngleUnit(UnitFormatter::SignedDegrees);
+    revealControl(angle);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(angle));
+    auto *anglePopup = angle->property("popup").value<QObject *>();
+    QVERIFY(anglePopup);
+    QTRY_VERIFY(anglePopup->property("visible").toBool());
+    QTest::keyClick(window, Qt::Key_End);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(profiles.angleUnit(), UnitFormatter::Mils);
+    QTRY_VERIFY(!anglePopup->property("visible").toBool());
+
     const QPointF wheelPos = scroll->mapToScene(QPointF(scroll->width() * 0.7, scroll->height() * 0.7));
     for (int step = 0; step < 30 && !scroll->property("atYEnd").toBool(); ++step) {
         QWheelEvent wheel(wheelPos, window->mapToGlobal(wheelPos.toPoint()), QPoint(), QPoint(0, -120),
