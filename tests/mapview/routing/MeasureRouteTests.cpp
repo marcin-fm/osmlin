@@ -1875,6 +1875,24 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(redoneGpx->tracks.first()->segments.last()->points.first()->timestamp,
              recordedSegment->points.first()->timestamp);
 
+    // Editing the unrelated plain segment after reopening must retain the
+    // matched segment's geometry and embedded routing metadata.
+    MeasureRoute reopenedPartial;
+    QVERIFY(reopenedPartial.load(*partialGpx));
+    const auto matchedPathBeforeEdit = reopenedPartial.paths().last();
+    QVERIFY(reopenedPartial.movePoint(0, {0.001, 0.001}));
+    QCOMPARE(reopenedPartial.paths().last(), matchedPathBeforeEdit);
+    const auto editedReopened = reopenedPartial.toGpx();
+    QVERIFY(editedReopened);
+    const auto retainedSegment = editedReopened->tracks.last()->segments.last();
+    QCOMPARE(retainedSegment->routeSegments.size(), partialSegments.last()->routeSegments.size());
+    QCOMPARE(retainedSegment->routeTypes.size(), partialSegments.last()->routeTypes.size());
+    QCOMPARE(retainedSegment->points.size(), partialSegments.last()->points.size());
+    for (qsizetype i = 0; i < retainedSegment->points.size(); ++i) {
+        QCOMPARE(retainedSegment->points.at(i)->position.latitude, partialSegments.last()->points.at(i)->position.latitude);
+        QCOMPARE(retainedSegment->points.at(i)->position.longitude, partialSegments.last()->points.at(i)->position.longitude);
+    }
+
     // Missing source time must remain missing rather than acquire an epoch value.
     const auto recordedTime = recordedSegment->points.first()->timestamp;
     for (const auto &time : {QDateTime(), QDateTime::fromMSecsSinceEpoch(0, QTimeZone::utc())}) {
