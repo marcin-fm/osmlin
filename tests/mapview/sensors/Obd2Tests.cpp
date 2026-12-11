@@ -196,13 +196,22 @@ void MapViewTest::pollsObd2AdapterVoltage()
     };
     pollUntilVoltage();
     QVERIFY(!adapter.metrics().contains(QStringLiteral("adapterBatteryVoltage")));
-    transport.respond("ATRV\r12.6V\r>");
+    transport.respond("ATRV\r12.");
+    QVERIFY(!adapter.metrics().contains(QStringLiteral("adapterBatteryVoltage")));
+    transport.respond("6V\r");
+    QVERIFY(!adapter.metrics().contains(QStringLiteral("adapterBatteryVoltage")));
+    transport.respond(">");
     QCOMPARE(adapter.metrics().value(QStringLiteral("adapterBatteryVoltage")).toDouble(), 12.6);
     QCOMPARE(adapter.metrics().value(QStringLiteral("batteryVoltage")).toDouble(), 12.345);
     QTRY_COMPARE(voltage->property("text").toString(), QStringLiteral("Adapter battery voltage: 12.6 V"));
     QTRY_COMPARE(ecuVoltage->property("text").toString(), QStringLiteral("Battery voltage: 12.3 V"));
     saveScreenshot(window, QStringLiteral("phone-obd2-adapter-voltage.png"));
 
+    QTRY_COMPARE(transport.requests.constLast(), "010D\r");
+    pollUntilVoltage();
+    transport.respond("ATRV\r?\r>");
+    QCOMPARE(adapter.metrics().value(QStringLiteral("adapterBatteryVoltage")).toDouble(), 12.6);
+    QCOMPARE(adapter.metrics().value(QStringLiteral("batteryVoltage")).toDouble(), 12.345);
     QTRY_COMPARE(transport.requests.constLast(), "010D\r");
     pollUntilVoltage();
     transport.respond("ATRV\rNO DATA\r>");
