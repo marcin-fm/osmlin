@@ -317,6 +317,10 @@ void MapViewTest::switchesMapModeWithTouch()
         QVERIFY(applyMode && !applyMode->isEnabled());
         auto *preview = sceneItem(window->contentItem(), QStringLiteral("mapModePreview"));
         QVERIFY(preview && preview->isVisible() && preview->width() > 0 && preview->height() > 0);
+        auto *description = sceneItem(window->contentItem(), QStringLiteral("compactMapModeDescription"));
+        QVERIFY(description && description->isVisible());
+        QCOMPARE(description->property("text").toString(),
+                 QStringLiteral("Always displays the map in a light theme, ideal for daytime visibility."));
         const auto previewImage = [&] {
             const auto frame = window->grabWindow();
             const auto topLeft = preview->mapToScene({0, 0});
@@ -328,6 +332,8 @@ void MapViewTest::switchesMapModeWithTouch()
         const auto dayPreview = previewImage();
         nightChanges.clear();
         tapModeControl(QStringLiteral("mapMode1"));
+        QCOMPARE(description->property("text").toString(),
+                 QStringLiteral("Always displays the map in a dark theme, suited for nighttime or low-light conditions."));
         QCOMPARE(map->palette(), MapView::Day);
         QVERIFY(map->nightColors());
         QCOMPARE(map->property("nightColors").toBool(), true);
@@ -339,6 +345,8 @@ void MapViewTest::switchesMapModeWithTouch()
         tapModeControl(QStringLiteral("mapMode2"));
         QCOMPARE(map->palette(), MapView::Day);
         tapModeControl(QStringLiteral("mapMode3"));
+        QCOMPARE(description->property("text").toString(),
+                 QStringLiteral("Automatically switches between day and night themes based on local sunrise and sunset times."));
         QCOMPARE(map->palette(), MapView::Day);
         tapModeControl(QStringLiteral("mapMode4"));
         QCOMPARE(map->palette(), MapView::Day);

@@ -387,6 +387,7 @@ Kirigami.ScrollablePage {
                     }
 
                     QQC.Label {
+                        objectName: "compactMapModeDescription"
                         Layout.fillWidth: true
                         text: mapMode.modeChoice.summary
                         wrapMode: Text.Wrap
