@@ -1755,6 +1755,21 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
             downloads.confirmMeteredDownload(false);
         }
     }
+    {
+        MapDownloads downloads(maps);
+        downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+        downloads.setMeteredConnectionProvider([&] {
+            auto changed = entry;
+            changed.sourceUrl = QUrl::fromLocalFile(replacementPath);
+            downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {changed}});
+            return false;
+        });
+        downloads.download(entry.fileName);
+        QTest::qWait(100);
+        QVERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("tracks/same.gpx"))));
+    }
     for (const int changeAt : {1, 2}) {
         MapDownloads downloads(maps);
         downloads.setMeteredConnectionProvider([] { return false; });
