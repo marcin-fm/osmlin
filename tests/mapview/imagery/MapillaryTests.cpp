@@ -399,7 +399,7 @@ void MapViewTest::decodesMapillaryTiles()
     OsmAnd::VectorTile::Tile headingTile;
     QVERIFY(headingTile.ParseFromArray(bytes.constData(), int(bytes.size())));
     auto *headingImages = headingTile.mutable_layers(0);
-    for (int kind = 0; kind < 8; ++kind) {
+    for (int kind = 0; kind < 9; ++kind) {
         auto *feature = headingImages->add_features();
         feature->CopyFrom(headingImages->features(0));
         feature->set_tags(7, headingImages->values_size());
@@ -413,8 +413,15 @@ void MapViewTest::decodesMapillaryTiles()
         case 5: value->set_float_value(12.5); break;
         case 6: value->set_double_value(std::numeric_limits<double>::infinity()); break;
         case 7: value->set_string_value("invalid"); break;
+        case 8: value->set_double_value(std::numeric_limits<double>::quiet_NaN()); break;
         }
     }
+    auto *withoutHeading = headingImages->add_features();
+    withoutHeading->CopyFrom(headingImages->features(0));
+    withoutHeading->set_tags(6, withoutHeading->tags(8));
+    withoutHeading->set_tags(7, withoutHeading->tags(9));
+    withoutHeading->mutable_tags()->RemoveLast();
+    withoutHeading->mutable_tags()->RemoveLast();
     const auto headings = Mapillary::decodeTile(QByteArray::fromStdString(headingTile.SerializeAsString()),
                                                Mapillary::ImageZoom, 8192, 8192);
     QVERIFY(headings);
