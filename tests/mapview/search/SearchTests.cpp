@@ -1365,6 +1365,11 @@ void MapViewTest::completesPartialCoordinateWithTouch()
         map->search()->setQuery(QString::fromLatin1(text));
         QVERIFY2(!offersCompletion(), text);
     }
+    // An overflowing numeric token must not become a coordinate completion.
+    map->search()->setQuery(QStringLiteral("56.95"));
+    QTRY_VERIFY(offersCompletion());
+    map->search()->setQuery(QStringLiteral("9").repeated(400));
+    QTRY_VERIFY(!offersCompletion());
 
     map->search()->setQuery(QStringLiteral("ordinary place"));
     QTRY_VERIFY(item("advancedCoordinateSearch") && item("advancedCoordinateSearch")->isVisible());
