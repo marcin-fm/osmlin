@@ -221,6 +221,8 @@ void MapViewTest::cyclingSensorMeasurements()
     QVERIFY(qAbs(temp("01800300ff").value() - 32.0) < 1e-9);
     QVERIFY(!temp("0201000000"));
     QVERIFY(!temp("0401000000"));
+    // Both optional fields require the type byte after the complete timestamp.
+    QVERIFY(!temp("0601000000e8070101000000"));
     QVERIFY(temp("0601000000e807010100000001").has_value());
     QVERIFY(!temp("00feff7f00"));
     QVERIFY(!temp("00ffff7f00"));
