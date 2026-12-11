@@ -3348,6 +3348,22 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(item("showWidget-trip_recording_time")->property("checked").toBool());
     QVERIFY(!item("showWidget-monitoring")->isEnabled());
     QVERIFY(!item("showWidget-monitoring")->property("checked").toBool());
+    for (const auto *name : {"showWidget-trip_recording_time", "showWidget-monitoring"}) {
+        auto *control = item(name);
+        const bool checked = control->property("checked").toBool();
+        revealControl(control);
+        QTRY_VERIFY(control->isVisible());
+        const auto center = sceneCenter(control);
+        QVERIFY(widgetScroll->contains(widgetScroll->mapFromScene(center)));
+        QVERIFY(QRect(QPoint(), window->size()).contains(center));
+        QVERIFY(!control->isEnabled());
+        QTest::touchEvent(window, touch).press(0, center, window);
+        QTest::touchEvent(window, touch).release(0, center, window);
+        QTest::qWait(100);
+        QCOMPARE(control->property("checked").toBool(), checked);
+        QVERIFY(!control->isEnabled());
+    }
+    QVERIFY(widgetScroll->setProperty("contentY", origin));
     for (int swipe = 0; swipe < 15; ++swipe) {
         saveScreenshot(window, QStringLiteral("phone-disabled-widget-%1.png").arg(swipe, 2, 10, QLatin1Char('0')));
         const auto before = widgetScroll->property("contentY").toReal();
