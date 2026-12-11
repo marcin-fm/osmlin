@@ -19,7 +19,7 @@ cmake --build /path/to/private-build
 ctest --test-dir /path/to/private-build --output-on-failure
 ```
 
-The runner leaves its private temporary directory for inspection; use a
-task-owned `TMPDIR` if its location matters. This is not part of the ordinary
-test gate. It establishes plugin-to-application behavior, not real provider,
+The runner removes its private temporary directory and prints the mock log
+on failure. This is not part of the ordinary test gate. It establishes
+plugin-to-application behavior, not real provider,
 permission, physical device, accuracy or cache provenance.
