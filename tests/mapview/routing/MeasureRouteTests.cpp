@@ -633,6 +633,7 @@ void MapViewTest::coalescesApproximationDialogRequests()
     QTRY_COMPARE(route.approximationError(), QStringLiteral("synthetic failure"));
     QVERIFY(!apply->isEnabled());
     QVERIFY(!route.approximationPreview());
+    QCOMPARE(route.points(), original);
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!item("approximationDistance") || !item("approximationDistance")->isVisible());
 
