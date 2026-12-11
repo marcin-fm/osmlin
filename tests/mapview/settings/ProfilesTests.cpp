@@ -2249,6 +2249,9 @@ void MapViewTest::changesUnitsWithTouch()
     tap(item("applyProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(profiles.speedUnit(), UnitFormatter::KilometersPerHour);
+    auto *speedAccessible = QAccessible::queryAccessibleInterface(speedRow);
+    QVERIFY(speedAccessible);
+    QTRY_COMPARE(speedAccessible->text(QAccessible::Name), QStringLiteral("Speed: Kilometers per hour"));
     saveScreenshot(window, QStringLiteral("phone-profile-units.png"));
 
     const auto originalAngle = profiles.angleUnit();
