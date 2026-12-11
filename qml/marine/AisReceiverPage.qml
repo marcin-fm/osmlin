@@ -52,6 +52,7 @@ Kirigami.ScrollablePage {
         QQC.Switch {
             objectName: "aisConnection"
             text: qsTr("Receive AIS")
+            Accessible.name: text
             checked: page.receiver.enabled
             onToggled: page.receiver.enabled = checked
         }

@@ -84,6 +84,12 @@ void MapViewTest::selectsAisTargetWithTouch()
     window->grabWindow();
     auto *touch = QTest::createTouchDevice();
     const auto switchCenter = sceneCenter(control());
+    QPointer<QQuickItem> connection = control();
+    auto *accessibleConnection = QAccessible::queryAccessibleInterface(connection.data());
+    QVERIFY(accessibleConnection && accessibleConnection->isValid());
+    QCOMPARE(accessibleConnection->text(QAccessible::Name), QStringLiteral("Receive AIS"));
+    QCOMPARE(accessibleConnection->role(), QAccessible::CheckBox);
+    QVERIFY(!accessibleConnection->state().checked);
     QPointer<QQuickItem> host = sceneItem(window->contentItem(), QStringLiteral("aisHost"));
     QPointer<QQuickItem> port = sceneItem(window->contentItem(), QStringLiteral("aisPort"));
     QVERIFY(host && port);
@@ -98,6 +104,11 @@ void MapViewTest::selectsAisTargetWithTouch()
     QTest::touchEvent(window, touch).press(0, switchCenter, window);
     QTest::touchEvent(window, touch).release(0, switchCenter, window);
     QTRY_VERIFY(receiver.enabled());
+    QVERIFY(connection);
+    QCOMPARE(control(), connection.data());
+    accessibleConnection = QAccessible::queryAccessibleInterface(connection.data());
+    QVERIFY(accessibleConnection && accessibleConnection->isValid());
+    QVERIFY(accessibleConnection->state().checked);
     QTRY_VERIFY(host && port && !host->isEnabled() && !port->isEnabled());
     QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("aisHost")), host.data());
     QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("aisPort")), port.data());
