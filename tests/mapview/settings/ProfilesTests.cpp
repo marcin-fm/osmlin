@@ -1997,6 +1997,18 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
         restored.setActive(QStringLiteral("car"));
         QCOMPARE(restored.speedUnit(), UnitFormatter::MilesPerHour);
     }
+    if (angle) {
+        QCOMPARE(profiles.active(), QStringLiteral("default"));
+        profiles.setActive(QStringLiteral("car"));
+        profiles.setAngleUnit(UnitFormatter::Mils);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(profiles.angleUnit(), UnitFormatter::CompassDegrees);
+        settings.sync();
+        ApplicationProfiles restored(settings);
+        QCOMPARE(restored.angleUnit(), UnitFormatter::CompassDegrees);
+        restored.setActive(QStringLiteral("car"));
+        QCOMPARE(restored.angleUnit(), UnitFormatter::Mils);
+    }
 }
 
 void MapViewTest::changesUnitsWithTouch()
