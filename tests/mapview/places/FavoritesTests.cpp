@@ -3,6 +3,7 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "search/NavigationHistoryRecorder.h"
 
 #include <QByteArray>
 #include <QAccessible>
@@ -750,6 +751,8 @@ void MapViewTest::addsFavoriteWithTouch()
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    SearchHistory navigation(directory.filePath(QStringLiteral("navigation.json")), nullptr, nullptr,
+                             SearchHistory::Source::Navigation);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("favorites"), QVariant::fromValue(&favorites)}});
@@ -760,6 +763,9 @@ void MapViewTest::addsFavoriteWithTouch()
     QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
+    int lookupRequests = 0;
+    NavigationHistoryRecorder recorder(map->routePlanner(), &navigation,
+        [&lookupRequests](const QPointF &, NavigationHistoryRecorder::Completion) { ++lookupRequests; });
     const auto fixture = QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP));
     const QPointF location(24.159547, 56.92607);
     map->restoreMaps({fixture}, location, 16);
@@ -1065,9 +1071,18 @@ void MapViewTest::addsFavoriteWithTouch()
     QTRY_COMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("River Road"));
     auto *routeTo = sceneItem(window->contentItem(), QStringLiteral("routeToPlace"));
     QVERIFY(routeTo);
+    QVERIFY(navigation.clear());
+    lookupRequests = 0;
     revealControl(routeTo);
     tap(QStringLiteral("routeToPlace"));
     QTRY_COMPARE(map->routePlanner()->state(), RoutePlanner::PickStart);
+    QCOMPARE(lookupRequests, 0);
+    QCOMPARE(navigation.count(), 1);
+    SearchHistory reopenedNavigation(directory.filePath(QStringLiteral("navigation.json")), nullptr, nullptr,
+                                     SearchHistory::Source::Navigation);
+    QCOMPARE(reopenedNavigation.count(), 1);
+    QCOMPARE(reopenedNavigation.data(reopenedNavigation.index(0), Qt::UserRole + 1).toString(),
+             QStringLiteral("Riverside walk"));
     QTRY_VERIFY(!panel->isVisible());
     const auto start = sceneCenter(map) - QPoint(75, 65);
     QTest::touchEvent(window, touch).press(0, start, window);
