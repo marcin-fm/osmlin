@@ -276,7 +276,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     auto document = std::make_shared<Document>();
     auto track = std::make_shared<Document::Track>();
     auto segment = std::make_shared<Document::TrkSegment>();
-    for (double longitude : {0.0, 0.01, 0.02}) {
+    for (double longitude : {0.0, 0.001, 0.01, 0.02}) {
         auto point = std::make_shared<Document::WptPt>();
         point->position = {0, longitude};
         segment->points.append(point);
@@ -548,7 +548,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     planner.startGuidance();
     restored.m_announcementStates.clear();
     cues.clear();
-    report(0.005, 8);
+    report(0.0008, 8);
     QVERIFY(cues.isEmpty());
     planner.stopGuidance();
     planner.setAvailableVoiceEngines({QStringLiteral("recorded:en_0.voice.zip")});
@@ -578,7 +578,9 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QCOMPARE(restored.places().size(), initialRows - 1);
     QVERIFY(poiRow() >= 0);
     QCOMPARE(restored.places().at(poiRow()).toMap().value(QStringLiteral("poiIndex")).toLongLong(), 1);
-    report(0.005, 8);
+    // POI announcement indices refer to the start of the matched edge.
+    // Keep progress on the preceding edge so the POI remains ahead.
+    report(0.0008, 9);
     const auto dismissalPrefix = QString::number(int(RoutePlaces::Poi)) + QLatin1Char('/');
     QVERIFY(!restored.m_announcementStates.contains(dismissalPrefix + QStringLiteral("index/0")));
     QCOMPARE(restored.m_announcementStates.value(dismissalPrefix + QStringLiteral("index/1")), 1);
@@ -591,8 +593,8 @@ void MapViewTest::showsFollowedTrackWaypoints()
     restored.m_announcementStates.clear();
     QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
     cues.clear();
-    const QGeoCoordinate offCenterFix(0.00015, 0.005);
-    report(offCenterFix.longitude(), 9, offCenterFix.latitude());
+    const QGeoCoordinate offCenterFix(0.0006, 0.0008);
+    report(offCenterFix.longitude(), 10, offCenterFix.latitude());
     QCOMPARE(cues.size(), 2);
     const auto poiPrefix = QString::number(int(RoutePlaces::Poi)) + QLatin1Char('/');
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 1);
@@ -633,7 +635,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
                 != QStringLiteral("and_arrive_waypoint"))
             continue;
         const double actual = commands.first().toMap().value(QStringLiteral("args")).toList().first().toDouble();
-        const QGeoCoordinate projectedPosition(0, 0.005), waypoint(0.0001, 0.005);
+        const QGeoCoordinate projectedPosition(0, 0.0008), waypoint(0.0001, 0.005);
         const double deviation = RouteProximity::find(planner.points(),
             {{QStringLiteral("Rest"), {}, {0.005, 0.0001}}}, 100).first().deviation;
         const auto androidDistance = OsmAnd::Utilities::distance(
@@ -645,7 +647,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(checkedApproachDistance);
     recorded.clear();
     cues.clear();
-    report(0.0095, 10);
+    report(0.0009, 11);
     QCOMPARE(cues.size(), 2);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 2);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/1")), 2);
@@ -671,11 +673,14 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(favoriteRow() >= 0);
     QCOMPARE(restored.places().at(favoriteRow()).toMap().value(QStringLiteral("description")).toString(), description);
     recorded.clear();
-    report(0.0096, 11);
+    report(0.0096, 12);
     QVERIFY(findCommand(QStringLiteral("and_arrive_favorite")));
 
     planner.clear();
     QVERIFY(restored.places().isEmpty());
+
+    // The eligibility scenarios below exercise the original sparse first edge.
+    segment->points.removeAt(1);
 
     // Exercise eligibility through measured progress rather than comparing
     // indexes alone.  Android keeps a first-edge point until currentRoute
