@@ -32,6 +32,7 @@
 #include <QThread>
 
 #include <algorithm>
+#include <memory>
 #include <thread>
 
 using namespace MapViewTestSupport;
@@ -136,6 +137,20 @@ void MapViewTest::defersNavigationHistoryAddress()
     QVERIFY(bool(afterDestruction));
     afterDestruction(QStringLiteral("Destroyed"));
     QVERIFY(history.matching(QStringLiteral("Destroyed")).isEmpty());
+
+    NavigationHistoryRecorder::Completion afterPlannerDestruction;
+    {
+        auto temporaryPlanner = std::make_unique<RoutePlanner>();
+        NavigationHistoryRecorder recorderOutlivingPlanner(temporaryPlanner.get(), &history,
+            [&afterPlannerDestruction](const QPointF &, NavigationHistoryRecorder::Completion callback) {
+                afterPlannerDestruction = std::move(callback);
+            });
+        temporaryPlanner->beginTo(first, {});
+        temporaryPlanner.reset();
+        QVERIFY(bool(afterPlannerDestruction));
+        afterPlannerDestruction(QStringLiteral("Destroyed planner"));
+        QVERIFY(history.matching(QStringLiteral("Destroyed planner")).isEmpty());
+    }
 
     SearchHistory unnamed(directory.filePath("unnamed.json"), &settings, nullptr,
                           SearchHistory::Source::Navigation);
