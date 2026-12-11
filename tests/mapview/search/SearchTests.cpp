@@ -1974,6 +1974,37 @@ void MapViewTest::clearsCompactSearchQueryWithTouch()
         saveScreenshot(window, QStringLiteral("phone-search-query-cleared-%1.png").arg(tab.second));
     }
 
+    QTest::keyClick(window, Qt::Key_C);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
+    QTRY_VERIFY(!tabs->isVisible());
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *layers = stack->property("layers").value<QObject *>();
+    QVERIFY(layers);
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    auto *page = query->parentItem();
+    while (page && page->metaObject()->indexOfSignal("closeRequested()") < 0)
+        page = page->parentItem();
+    QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 1);
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(searchAction, "trigger"));
+    QTRY_COMPARE(layers->property("depth").toInt(), 2);
+    QTRY_VERIFY(item("placeQuery") && item("searchTabs"));
+    waitForLayers(window);
+    query = item("placeQuery");
+    tabs = item("searchTabs");
+    clear = item("clearPlaceQuery");
+    QVERIFY(query && tabs && clear);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
+    QTRY_VERIFY(!tabs->isVisible());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+    QTRY_VERIFY(clear->isVisible());
+    tap(clear);
+    QTRY_VERIFY(query->property("text").toString().isEmpty());
+    QTRY_VERIFY(tabs->isVisible());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+
     window->setWidth(1100);
     QTRY_COMPARE(window->width(), 1100);
     QTest::keyClick(window, Qt::Key_C);
