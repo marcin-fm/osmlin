@@ -1869,16 +1869,19 @@ void MapViewTest::changesCompactUnitsWithKeyboard_data()
 {
     QTest::addColumn<bool>("rtl");
     QTest::addColumn<bool>("angle");
-    QTest::newRow("angle-ltr") << false << true;
-    QTest::newRow("angle-rtl") << true << true;
-    QTest::newRow("distance-ltr") << false << false;
-    QTest::newRow("distance-rtl") << true << false;
+    QTest::addColumn<bool>("speed");
+    QTest::newRow("angle-ltr") << false << true << false;
+    QTest::newRow("angle-rtl") << true << true << false;
+    QTest::newRow("distance-ltr") << false << false << false;
+    QTest::newRow("distance-rtl") << true << false << false;
+    QTest::newRow("speed-rtl") << true << false << true;
 }
 
 void MapViewTest::changesCompactUnitsWithKeyboard()
 {
     QFETCH(bool, rtl);
     QFETCH(bool, angle);
+    QFETCH(bool, speed);
     const auto originalDirection = QGuiApplication::layoutDirection();
     struct RestoreDirection {
         Qt::LayoutDirection direction;
@@ -1891,6 +1894,7 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     ApplicationProfiles profiles(settings);
     profiles.setAngleUnit(UnitFormatter::SignedDegrees);
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    profiles.setSpeedUnit(UnitFormatter::KilometersPerHour);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
@@ -1905,7 +1909,9 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     };
     QTRY_VERIFY(item("profileAngleUnitMobile") && item("profileAngleUnitMobile")->isVisible());
     waitForLayers(window);
-    auto *button = item(angle ? "profileAngleUnitMobile" : "profileDistanceUnitMobile");
+    auto *button = item(speed ? "profileSpeedUnitMobile"
+                             : angle ? "profileAngleUnitMobile" : "profileDistanceUnitMobile");
+    QVERIFY(button && button->isVisible());
     revealControl(button);
     button->forceActiveFocus();
     QVERIFY(button->hasActiveFocus());
@@ -1913,12 +1919,16 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
     QVERIFY(sheet);
     QTRY_VERIFY(sheet->property("visible").toBool());
-    const auto choiceName = angle
+    const auto choiceName = speed
+        ? QStringLiteral("profileSpeedChoice-%1").arg(int(UnitFormatter::Knots))
+        : angle
         ? QStringLiteral("profileAngleChoice-%1").arg(int(UnitFormatter::CompassDegrees))
         : QStringLiteral("profileDistanceChoice-%1").arg(int(UnitFormatter::MilesFeet));
-    const auto value = [&] { return angle ? int(profiles.angleUnit()) : int(profiles.distanceUnit()); };
+    const auto value = [&] { return speed ? int(profiles.speedUnit())
+                                         : angle ? int(profiles.angleUnit()) : int(profiles.distanceUnit()); };
     const int original = value();
-    const int selected = angle ? int(UnitFormatter::CompassDegrees) : int(UnitFormatter::MilesFeet);
+    const int selected = speed ? int(UnitFormatter::Knots)
+                               : angle ? int(UnitFormatter::CompassDegrees) : int(UnitFormatter::MilesFeet);
     auto *choice = item(qPrintable(choiceName));
     QTRY_VERIFY(choice && choice->isVisible());
     QCOMPARE(choice->property("mirrored").toBool(), rtl);
@@ -1961,6 +1971,18 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QCOMPARE(value(), selected);
     QTRY_VERIFY(button->hasActiveFocus());
+    if (speed) {
+        QCOMPARE(profiles.active(), QStringLiteral("default"));
+        profiles.setActive(QStringLiteral("car"));
+        profiles.setSpeedUnit(UnitFormatter::MilesPerHour);
+        profiles.setActive(QStringLiteral("default"));
+        QCOMPARE(profiles.speedUnit(), UnitFormatter::Knots);
+        settings.sync();
+        ApplicationProfiles restored(settings);
+        QCOMPARE(restored.speedUnit(), UnitFormatter::Knots);
+        restored.setActive(QStringLiteral("car"));
+        QCOMPARE(restored.speedUnit(), UnitFormatter::MilesPerHour);
+    }
 }
 
 void MapViewTest::changesUnitsWithTouch()
