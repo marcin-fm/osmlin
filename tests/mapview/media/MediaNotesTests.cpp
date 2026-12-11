@@ -945,6 +945,7 @@ void MapViewTest::autoplaysAudioLibraryRowWithTouch()
     tap("mediaNote-2");
     QTRY_VERIFY(item("mediaPlaybackError") && item("mediaPlaybackError")->isVisible());
     QVERIFY(!item("mediaNoteDuration")->isVisible());
+    QVERIFY(item("mediaNoteDuration")->property("detailValue").toString().isEmpty());
     QVERIFY(!item("mediaPlaybackError")->property("text").toString().isEmpty());
     tap("showAllMediaNotes");
     QTRY_VERIFY(item("mediaNote-3") && item("mediaNote-3")->isVisible());
