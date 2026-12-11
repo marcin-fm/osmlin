@@ -842,6 +842,16 @@ void MapViewTest::activatesAndroidPluginProfiles()
     decoded.value = QStringLiteral("");
     decoded.declaration.reset();
     QCOMPARE(poiRemainingName(QStringLiteral("CONTACT:PHONE"), {decoded}), QStringLiteral("CONTACT:PHONE"));
+    // Text additional values may contain several semicolon-separated choices.
+    const PoiCondition textCondition{QStringLiteral("wheelchair_yes"), QStringLiteral("wheelchair"),
+                                     QStringLiteral("yes"), true};
+    QVERIFY(textCondition.matchesAdditional(QStringLiteral("wheelchair"), QStringLiteral("no; YES ;limited")));
+    QVERIFY(!textCondition.matchesAdditional(QStringLiteral("wheelchair"), QStringLiteral("no; yes please")));
+    QVERIFY(!textCondition.matchesAdditional(QStringLiteral("other"), QStringLiteral("yes")));
+    auto nonTextCondition = textCondition;
+    nonTextCondition.textFallback = false;
+    QVERIFY(!nonTextCondition.matchesAdditional(QStringLiteral("wheelchair"), QStringLiteral("yes")));
+    QVERIFY(nonTextCondition.matchesAdditional(QStringLiteral("wheelchair_yes"), QStringLiteral("")));
     OsmAnd::Amenity place(nullptr);
     const auto now = QDateTime(QDate(2026, 12, 1), QTime(12, 0), QTimeZone::UTC);
     place.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
