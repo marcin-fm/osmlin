@@ -862,7 +862,31 @@ void MapViewTest::filtersRecordingFixes()
         segmentSource->report(distantPoint, -1);
         segmentSource->report(point, 5);
         QCOMPARE(segmentRecorder.pointCount(), 2);
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("manual-boundary-failure"));
+            db.setDatabaseName(segmentDirectory.filePath(QStringLiteral("draft.sqlite")));
+            QVERIFY(db.open());
+            {
+                QSqlQuery query(db);
+                QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_manual_boundary BEFORE INSERT ON segment_break "
+                                                  "BEGIN SELECT RAISE(FAIL, 'blocked'); END")));
+                QVERIFY(!segmentRecorder.startNewSegment());
+                QCOMPARE(segmentRecorder.state(), TrackRecorder::Recording);
+                QCOMPARE(segmentRecorder.pointCount(), 2);
+                QVERIFY(!segmentRecorder.segmentPending());
+                QVERIFY(!segmentRecorder.error().isEmpty());
+                QVERIFY(query.exec(QStringLiteral("SELECT (SELECT COUNT(*) FROM explicit_breaks), "
+                                                  "(SELECT COUNT(*) FROM segment_break)")));
+                QVERIFY(query.next());
+                QCOMPARE(query.value(0).toInt(), 0);
+                QCOMPARE(query.value(1).toInt(), 0);
+                QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_manual_boundary")));
+            }
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("manual-boundary-failure"));
         QVERIFY(segmentRecorder.startNewSegment());
+        QVERIFY(segmentRecorder.error().isEmpty());
         segmentSource->report(point, 5); // Duplicate timestamps remain invalid.
         segmentSource->report(point, 6, 21); // Accuracy filter still applies.
         segmentSource->report(point, 6, 20, -1, 1.0); // Speed filter still applies.
