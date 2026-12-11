@@ -2014,6 +2014,12 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     auto *choice = item(qPrintable(choiceName));
     QTRY_VERIFY(choice && choice->isVisible());
     QCOMPARE(choice->property("mirrored").toBool(), rtl);
+    if (angle) {
+        auto *accessibleChoice = QAccessible::queryAccessibleInterface(choice);
+        QVERIFY(accessibleChoice);
+        QCOMPARE(accessibleChoice->role(), QAccessible::RadioButton);
+        QCOMPARE(accessibleChoice->text(QAccessible::Name), QStringLiteral("Degrees (0–360°)"));
+    }
     const auto navigateTo = [window](QQuickItem *target, Qt::Key key) {
         for (int i = 0; i < 20 && !target->hasActiveFocus(); ++i)
             QTest::keyClick(window, key);
