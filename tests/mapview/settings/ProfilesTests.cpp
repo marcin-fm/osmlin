@@ -2860,6 +2860,19 @@ void MapViewTest::opensProfilesAndLauncherActions()
     profiles.setActive(QStringLiteral("pedestrian"));
     window->resize(390, 720);
     QTRY_VERIFY(!drawer->property("isMenu").toBool());
+    auto *compactSearch = sceneItem(window->contentItem(), QStringLiteral("compactAction-searchAction"));
+    QTRY_VERIFY(compactSearch && compactSearch->isVisible());
+    auto *searchIcon = compactSearch->property("contentItem").value<QQuickItem *>();
+    QVERIFY(searchIcon);
+    const auto originalPalette = map->palette();
+    for (const auto &entry : {qMakePair(MapView::Day, QStringLiteral("drawer-search-light.svg")),
+                              qMakePair(MapView::Night, QStringLiteral("drawer-search-dark.svg"))}) {
+        map->setPalette(entry.first);
+        const auto url = QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/") + entry.second);
+        QTRY_COMPARE(searchIcon->property("source").toUrl(), url);
+        QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/") + entry.second));
+    }
+    map->setPalette(originalPalette);
     auto *compactConfigure = sceneItem(window->contentItem(), QStringLiteral("compactConfigureMap"));
     QVERIFY(compactConfigure && compactConfigure->isVisible());
     auto *compactTouch = QTest::createTouchDevice();
