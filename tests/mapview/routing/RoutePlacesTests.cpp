@@ -1080,6 +1080,7 @@ void MapViewTest::announcesEqualWaypointOccurrences()
     QCOMPARE(places.places().size(), 2);
     planner.startGuidance();
     QSignalSpy speech(&planner, &RoutePlanner::speak);
+    QSignalSpy cues(&planner, &RoutePlanner::playPointCue);
     const auto report = [&](double longitude, int seconds) {
         QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
         fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
@@ -1093,9 +1094,12 @@ void MapViewTest::announcesEqualWaypointOccurrences()
     report(0.001, 1);
     QVERIFY(said(QStringLiteral("Approaching Rest")));
     QVERIFY(!said(QStringLiteral("reached Rest")));
+    QCOMPARE(cues.size(), 1);
     speech.clear();
+    cues.clear();
     report(0.0045, 2);
     QVERIFY(said(QStringLiteral("reached Rest, Rest")));
+    QCOMPARE(cues.size(), 1);
     speech.clear();
     report(0.0046, 3);
     QVERIFY(!said(QStringLiteral("Rest")));
