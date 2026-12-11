@@ -1293,6 +1293,10 @@ void MapDownloadsTest::rejectsAmbiguousManualDownload()
     QVERIFY(downloads.error().contains(QStringLiteral("multiple catalog items")));
     QVERIFY(downloads.activity().isEmpty());
     QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), recovery);
+    QVERIFY(!downloads.retryRecoverableDownload());
+    QCOMPARE(downloads.recoverableDownload(), id);
+    QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), recovery);
+    QVERIFY(downloads.activity().isEmpty());
     QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("tracks/") + id)));
     downloads.setPluginCatalog(QStringLiteral("second"), {});
     QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
