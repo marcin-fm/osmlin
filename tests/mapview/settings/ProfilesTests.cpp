@@ -1922,6 +1922,11 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
                              : angle ? "profileAngleUnitMobile" : "profileDistanceUnitMobile");
     QVERIFY(button && button->isVisible());
     revealControl(button);
+    if (!speed && !angle && !rtl) {
+        auto *accessible = QAccessible::queryAccessibleInterface(button);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Length: Kilometers and meters"));
+    }
     button->forceActiveFocus();
     QVERIFY(button->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Space);
@@ -1973,6 +1978,11 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     QTest::keyClick(window, Qt::Key_Space);
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(value(), selected);
+    if (!speed && !angle && !rtl) {
+        auto *accessible = QAccessible::queryAccessibleInterface(button);
+        QVERIFY(accessible);
+        QTRY_COMPARE(accessible->text(QAccessible::Name), QStringLiteral("Length: Miles and feet"));
+    }
     if (speed) {
         auto *accessible = QAccessible::queryAccessibleInterface(button);
         QVERIFY(accessible);
