@@ -140,6 +140,29 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
     QVERIFY(places.m_dismissed.isEmpty());
     QCOMPARE(filterChanged.size(), 1);
 
+    // Changing between valid categories on the same route discards the old
+    // POI generation without discarding another category's dismissal.
+    places.setPoiFilter(QStringLiteral("sustenance"));
+    QVERIFY(currentSearch->poiQuery(QStringLiteral("parking")));
+    places.m_poiMatches = RouteProximity::find(places.m_route,
+        {{QStringLiteral("Cafe"), {}, {0.005, 0.0001}}}, 100);
+    QCOMPARE(places.m_poiMatches.size(), 1);
+    places.publish();
+    QCOMPARE(places.places().size(), 1);
+    places.dismiss(0);
+    places.m_dismissed.append({{QStringLiteral("Favorite"), {}, {0.005, 0}},
+                               RoutePlaces::Favorite, -1});
+    const auto routeBeforeFilterChange = places.m_route;
+    filterChanged.clear();
+    places.setPoiFilter(QStringLiteral("parking"));
+    QCOMPARE(places.poiFilter(), QStringLiteral("parking"));
+    QCOMPARE(places.m_route, routeBeforeFilterChange);
+    QVERIFY(places.m_poiMatches.isEmpty());
+    QVERIFY(places.places().isEmpty());
+    QCOMPARE(places.m_dismissed.size(), 1);
+    QCOMPARE(places.m_dismissed.first().kind, RoutePlaces::Favorite);
+    QCOMPARE(filterChanged.size(), 1);
+
     // Hold an in-flight result at the watcher boundary without relying on
     // thread scheduling or the speed of a particular map fixture.
     RoutePlaces controlled(settings, profiles, favorites);
