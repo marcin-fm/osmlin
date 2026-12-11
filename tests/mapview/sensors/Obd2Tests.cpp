@@ -97,6 +97,7 @@ void MapViewTest::decodesObd2Readings()
     QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "0V\r>"), 0.0);
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V EXTRA\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "NO DATA\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12x6V>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12..6V\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12\r.6V\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12>6V\r>"));
