@@ -278,7 +278,10 @@ void MapViewTest::draftsOsmNotesWithTouch()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTest::touchEvent(window, touch).release(0, position, window);
+    auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
+    QVERIFY(actionsSheet);
     tapPlaceAction(window, touch, "addOsmNote");
+    QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("newOsmNoteText") && item("newOsmNoteText")->isVisible());
     item("newOsmNoteText")->setProperty("text", QStringLiteral("There is a marked crossing here."));
     saveScreenshot(window, QStringLiteral("phone-new-osm-note.png"));
