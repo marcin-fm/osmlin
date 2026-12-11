@@ -909,6 +909,7 @@ void MapViewTest::ordersRoutePlacesAcrossCategories()
                                 match(QStringLiteral("Waypoint tied"), 2, 20)};
     places.m_poiMatches = {match(QStringLiteral("POI behind"), 1, 100),
                            match(QStringLiteral("POI tied"), 2, 20),
+                           match(QStringLiteral("POI tied second"), 2, 20),
                            match(QStringLiteral("POI farther"), 2, 80)};
     places.m_matches = {match(QStringLiteral("Favorite nearer"), 2, 5),
                         match(QStringLiteral("Favorite tied"), 2, 20)};
@@ -920,8 +921,20 @@ void MapViewTest::ordersRoutePlacesAcrossCategories()
         titles.append(row.toMap().value(QStringLiteral("title")).toString());
     QCOMPARE(titles, (QStringList{QStringLiteral("POI behind"), QStringLiteral("Favorite nearer"),
                                   QStringLiteral("Waypoint tied"), QStringLiteral("POI tied"),
+                                  QStringLiteral("POI tied second"),
                                   QStringLiteral("Favorite tied"), QStringLiteral("POI farther"),
                                   QStringLiteral("Waypoint ahead")}));
+
+    // Equal keys retain their source order within a category, not title order.
+    std::swap(places.m_poiMatches[1], places.m_poiMatches[2]);
+    places.publish();
+    titles.clear();
+    for (const auto &row : places.places())
+        titles.append(row.toMap().value(QStringLiteral("title")).toString());
+    QCOMPARE(titles, (QStringList{QStringLiteral("POI behind"), QStringLiteral("Favorite nearer"),
+                                  QStringLiteral("Waypoint tied"), QStringLiteral("POI tied second"),
+                                  QStringLiteral("POI tied"), QStringLiteral("Favorite tied"),
+                                  QStringLiteral("POI farther"), QStringLiteral("Waypoint ahead")}));
 }
 
 void MapViewTest::dismissesEqualWaypointOccurrences()
