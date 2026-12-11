@@ -2123,6 +2123,13 @@ void MapViewTest::searchesLocalizedPoiFilters()
     // A missing entry in a supported locale falls back to the English resource.
     QVERIFY(poiTypePhrases(french).value(QStringLiteral("check_date")).toString().isEmpty());
     QCOMPARE(localizedPoiTypePhrases(QStringLiteral("check_date"), french), QStringLiteral("Check date"));
+    // Android resource escaping must not leak into extracted POI labels.
+    QCOMPARE(poiTypePhrase(QStringLiteral("birds_nest"), QLocale(QLocale::English)),
+             QStringLiteral("Bird's nest"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("abandoned_poi"), french),
+             QStringLiteral("Structure à l'abandon"));
+    QCOMPARE(poiTypePhrase(QStringLiteral("node_networks"), QLocale(QLocale::Arabic)),
+             QStringLiteral("مجموعة نقاط المشي الخلوي \"الهايكنق\"/ركوب الدراجات"));
     QLocale::setDefault(QLocale(QLocale::German));
     QCOMPARE(poiTypePhrase(QStringLiteral("parking")), QStringLiteral("Parkplatz"));
     MapSearch search;
