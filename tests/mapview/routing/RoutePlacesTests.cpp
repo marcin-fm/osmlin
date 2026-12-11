@@ -593,6 +593,20 @@ void MapViewTest::showsFollowedTrackWaypoints()
     restored.m_poiMatches.append(restored.m_poiMatches.first());
     restored.m_announcementStates.clear();
     QSignalSpy recorded(&planner, &RoutePlanner::speakCommands);
+    QStringList dispatchOrder;
+    QObject dispatchContext;
+    const auto cueConnection = connect(&planner, &RoutePlanner::playPointCue, &dispatchContext, [&] {
+        dispatchOrder.append(QStringLiteral("cue"));
+    });
+    const auto speechConnection = connect(&planner, &RoutePlanner::speakCommands, &dispatchContext,
+                                          [&](const QString &, const QVariantList &commands) {
+        for (const auto &value : commands) {
+            const auto command = value.toMap().value(QStringLiteral("name")).toString();
+            if (command.startsWith(QLatin1String("and_arrive_"))
+                || command.startsWith(QLatin1String("reached_")))
+                dispatchOrder.append(command);
+        }
+    });
     cues.clear();
     const QGeoCoordinate offCenterFix(0.0006, 0.0008);
     report(offCenterFix.longitude(), 10, offCenterFix.latitude());
@@ -629,6 +643,8 @@ void MapViewTest::showsFollowedTrackWaypoints()
     };
     QCOMPARE(pointCommandOrder(), (QStringList{QStringLiteral("and_arrive_waypoint"),
         QStringLiteral("and_arrive_poi"), QStringLiteral("and_arrive_favorite")}));
+    QCOMPARE(dispatchOrder, (QStringList{QStringLiteral("cue"), QStringLiteral("and_arrive_waypoint"),
+        QStringLiteral("and_arrive_poi"), QStringLiteral("cue"), QStringLiteral("and_arrive_favorite")}));
     bool checkedApproachDistance = false;
     for (const auto &event : recorded) {
         const auto commands = event.at(1).toList();
@@ -648,6 +664,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(checkedApproachDistance);
     recorded.clear();
     cues.clear();
+    dispatchOrder.clear();
     report(0.0009, 11);
     QCOMPARE(cues.size(), 2);
     QCOMPARE(restored.m_announcementStates.value(poiPrefix + QStringLiteral("index/0")), 2);
@@ -657,6 +674,10 @@ void MapViewTest::showsFollowedTrackWaypoints()
     QVERIFY(findCommand(QStringLiteral("reached_poi")));
     QCOMPARE(pointCommandOrder(), (QStringList{QStringLiteral("reached_waypoint"),
         QStringLiteral("reached_poi"), QStringLiteral("reached_favorite")}));
+    QCOMPARE(dispatchOrder, (QStringList{QStringLiteral("cue"), QStringLiteral("reached_waypoint"),
+        QStringLiteral("reached_poi"), QStringLiteral("cue"), QStringLiteral("reached_favorite")}));
+    disconnect(cueConnection);
+    disconnect(speechConnection);
 
     const auto favoriteRow = [&] {
         const auto rows = restored.places();
