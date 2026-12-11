@@ -330,6 +330,28 @@ void MapViewTest::editsMeasuredRoute()
     QVERIFY(!reversedGap.hasRoutedLegs());
     }
 
+    // Appending after reversal uses the original first point's profile.
+    for (const auto &firstProfile : {QString(), QStringLiteral("car")}) {
+        const auto otherProfile = firstProfile.isEmpty() ? QStringLiteral("car") : QString();
+        MeasureRoute reversedAppend;
+        if (!firstProfile.isEmpty())
+            QVERIFY(reversedAppend.setRoutingProfile(firstProfile, MeasureRoute::NewPoints));
+        QVERIFY(reversedAppend.append(a));
+        QVERIFY(reversedAppend.append(middle));
+        QVERIFY(reversedAppend.setRoutingProfile(otherProfile, MeasureRoute::NewPoints));
+        QVERIFY(reversedAppend.append(b));
+        QVERIFY(reversedAppend.reverse());
+        QCOMPARE(reversedAppend.routingProfile(), firstProfile);
+        QVERIFY(reversedAppend.undo());
+        QCOMPARE(reversedAppend.routingProfile(), otherProfile);
+        QVERIFY(reversedAppend.redo());
+        QCOMPARE(reversedAppend.routingProfile(), firstProfile);
+        QVERIFY(reversedAppend.append({23.5, 57}));
+        reversedAppend.setSelectedIndex(2);
+        QVERIFY(!reversedAppend.setRoutingProfile(firstProfile, MeasureRoute::OutgoingLeg));
+        QVERIFY(reversedAppend.setRoutingProfile(otherProfile, MeasureRoute::OutgoingLeg));
+    }
+
     // Unknown imported route modes fall back after reversal, while undo
     // restores the imported editing mode.
     OsmAnd::GpxDocument unknownDocument;
