@@ -2048,6 +2048,21 @@ void MapViewTest::clearsCompactSearchQueryWithTouch()
     QTRY_VERIFY(tabs->isVisible());
     QCOMPARE(tabs->property("currentIndex").toInt(), 3);
 
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_C);
+    QTest::keyClick(window, Qt::Key_A);
+    QTest::keyClick(window, Qt::Key_F);
+    QTest::keyClick(window, Qt::Key_E);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
+    QTRY_VERIFY(!tabs->isVisible());
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Backspace);
+    QTRY_VERIFY(query->property("text").toString().isEmpty());
+    QTRY_VERIFY(tabs->isVisible());
+    QVERIFY(!clear->isVisible());
+    QVERIFY(query->hasActiveFocus());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+
     window->setWidth(1100);
     QTRY_COMPARE(window->width(), 1100);
     QTest::keyClick(window, Qt::Key_C);
