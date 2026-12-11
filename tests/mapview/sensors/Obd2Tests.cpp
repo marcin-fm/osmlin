@@ -93,6 +93,7 @@ void MapViewTest::decodesObd2Readings()
     QCOMPARE(Obd2Session::decodeMetric(Reading::FuelLevel, "412FFF"), 100.0);
     QCOMPARE(Obd2Session::decodeMetric(Reading::BatteryVoltage, "41423039"), 12.345);
     QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "AT RV\r12.6V\r>"), 12.6);
+    QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "AT\tRV\r12.6V\r>"), 12.6);
     QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "atrv\r 12.6 v\r>"), 12.6);
     QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "0V\r>"), 0.0);
     QCOMPARE(Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "0.0V>"), 0.0);
@@ -104,6 +105,7 @@ void MapViewTest::decodesObd2Readings()
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12\r.6V\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12>6V\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\rNO DATA\r>"));
+    QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\rERROR\r>"));
     QCOMPARE(Obd2Session::decodeMetric(Reading::FuelRate, "415E0064"), 5.0);
     QVERIFY(!Obd2Session::decodeMetric(Reading::CoolantTemperature, "410C0000"));
 }
