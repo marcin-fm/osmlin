@@ -4130,11 +4130,16 @@ void MapViewTest::recordsTypedRouteAddressWithTouch()
     QVERIFY(imported.importBackup(reloaded.backupEntries()));
     SearchHistory importedRestart(directory.filePath("imported-navigation.json"), nullptr, nullptr, SearchHistory::Source::Navigation);
     QCOMPARE(importedRestart.count(), 4);
+    int restoredAddresses = 0;
     for (const auto &value : importedRestart.backupEntries()) {
         const auto entry = value.toObject();
-        if (entry.value("pointDescription").toString() == QStringLiteral("address#Bridge Street 100, Westbrook"))
+        if (entry.value("pointDescription").toString() == QStringLiteral("address#Bridge Street 100, Westbrook")) {
+            ++restoredAddresses;
             QCOMPARE(entry.value("longitude").toDouble(), location.x());
+            QCOMPARE(entry.value("latitude").toDouble(), location.y());
+        }
     }
+    QCOMPARE(restoredAddresses, 1);
 }
 
 void MapViewTest::searchesFullOfflineAddressWithTouch()
