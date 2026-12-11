@@ -1460,6 +1460,8 @@ void MapDownloadsTest::duplicateMapKeepBoth()
     const auto queueBefore = settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList();
     downloads.download(targetArchive);
     QCOMPARE(warning.size(), 1);
+    downloads.download(targetArchive);
+    QCOMPARE(warning.size(), 1);
     downloads.confirmDuplicateMap(false);
     QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), queueBefore);
     QVERIFY(!QFile::exists(directory.filePath(targetFile)));
