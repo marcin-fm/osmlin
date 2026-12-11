@@ -228,6 +228,7 @@ void MapViewTest::retriesLiveMonitoringSamples()
     QCOMPARE(server.requests.size(), 1);
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
     now = 20000;
+    elapsed = 6000; // A wrongly admitted fix would be past the five-second interval.
     auto rejectedFix = locationAt(20, 24.16);
     rejectedFix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 1000);
     QVERIFY(!recorder.passesQualityFilters(rejectedFix));
@@ -235,6 +236,9 @@ void MapViewTest::retriesLiveMonitoringSamples()
     QTRY_VERIFY(monitoring.error().isEmpty());
     QCOMPARE(server.requests.size(), 2);
     QCOMPARE(server.requests.first(), server.requests.last());
+    // Let an incorrectly enqueued rejected fix follow the successful retry.
+    QTest::qWait(200);
+    QCOMPARE(server.requests.size(), 2);
 
     QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 1));
     server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
