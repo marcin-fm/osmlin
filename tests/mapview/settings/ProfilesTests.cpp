@@ -2924,6 +2924,10 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(map->mapAvailable());
     auto *compactRoute = sceneItem(window->contentItem(), QStringLiteral("compactAction-routeAction"));
     QVERIFY(compactRoute && compactRoute->isVisible() && compactRoute->isEnabled());
+    QVERIFY(compactRoute->width() >= 48 && compactRoute->height() >= 48);
+    auto *routeAccessible = QAccessible::queryAccessibleInterface(compactRoute);
+    QVERIFY(routeAccessible);
+    QCOMPARE(routeAccessible->text(QAccessible::Name), QStringLiteral("Directions"));
     const auto routePoint = sceneCenter(compactRoute);
     QTest::touchEvent(window, compactTouch).press(0, routePoint, window);
     QTest::touchEvent(window, compactTouch).release(0, routePoint, window);
