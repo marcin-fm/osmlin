@@ -3151,6 +3151,7 @@ void MapViewTest::identifiesPluginPackageActions()
     PluginPackages packages(directory.filePath(QStringLiteral("packages")));
     const auto first = directory.filePath(QStringLiteral("first.osf"));
     const auto second = directory.filePath(QStringLiteral("second.osf"));
+    const auto third = directory.filePath(QStringLiteral("unnamed.osf"));
     QVERIFY(writeBytes(first, MapDownloadFixtures::archiveBytes({{"items.json", renderManifest},
         {"rendering/valley.render.xml", valleyStyle}, {"resources/ridge.render.xml", ridgeStyle}})));
     auto other = renderManifest;
@@ -3158,9 +3159,15 @@ void MapViewTest::identifiesPluginPackageActions()
     other.replace("Valley styles", "Mountain styles");
     QVERIFY(writeBytes(second, MapDownloadFixtures::archiveBytes({{"items.json", other},
         {"rendering/valley.render.xml", valleyStyle}, {"resources/ridge.render.xml", ridgeStyle}})));
+    auto unnamed = renderManifest;
+    unnamed.replace("example.styles", "example.unnamed");
+    unnamed.replace("Valley styles", "");
+    QVERIFY(writeBytes(third, MapDownloadFixtures::archiveBytes({{"items.json", unnamed},
+        {"rendering/valley.render.xml", valleyStyle}, {"resources/ridge.render.xml", ridgeStyle}})));
     QVERIFY(packages.importPackage(QUrl::fromLocalFile(first)));
     QVERIFY(packages.importPackage(QUrl::fromLocalFile(second)));
-    QCOMPARE(packages.packages().size(), 2);
+    QVERIFY(packages.importPackage(QUrl::fromLocalFile(third)));
+    QCOMPARE(packages.packages().size(), 3);
 
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
@@ -3220,7 +3227,8 @@ void MapViewTest::identifiesPluginPackageActions()
         };
         return find(find, window->contentItem());
     };
-    for (const auto &name : {QStringLiteral("Valley styles"), QStringLiteral("Mountain styles")}) {
+    for (const auto &name : {QStringLiteral("Valley styles"), QStringLiteral("Mountain styles"),
+                             QStringLiteral("example.unnamed")}) {
         for (const auto &verb : {QStringLiteral("Update"), QStringLiteral("Export"), QStringLiteral("Remove")}) {
             auto *control = findNamed(verb.toLower() + QStringLiteral("PluginPackage"), verb + u' ' + name);
             QVERIFY(control);
