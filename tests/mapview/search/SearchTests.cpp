@@ -1415,6 +1415,16 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
     QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
 
+    // The ordinary Coordinates action also carries a partial latitude forward.
+    map->search()->setQuery(QStringLiteral("  -12.5,  "));
+    QTRY_VERIFY(offersCompletion());
+    tap(item("advancedCoordinateSearch"));
+    QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("-12.5, "));
+    QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
+    QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
+
     map->search()->setQuery(QStringLiteral("56.95"));
     QTRY_VERIFY(offersCompletion());
     map->search()->setQuery(QString());
