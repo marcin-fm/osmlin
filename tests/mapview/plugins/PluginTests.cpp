@@ -3045,13 +3045,69 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(downloadButton))));
     QCOMPARE(downloadButton->property("text").toString(), QStringLiteral("Get chart"));
     QVERIFY(downloads.installedMaps().isEmpty());
+    downloads.setMeteredConnectionProvider([] { return true; });
+    const auto chartRequest = QByteArrayLiteral("GET /harbor.zip HTTP/1.1");
+    const auto chartRequestsBefore = requests.count(chartRequest);
+    const auto meteredPosition = sceneCenter(downloadButton);
+    QTest::touchEvent(window, touch).press(0, meteredPosition, window);
+    QTest::touchEvent(window, touch).release(0, meteredPosition, window);
+    auto *meteredDialog = window->findChild<QObject *>(QStringLiteral("meteredDownloadDialog"));
+    QVERIFY(meteredDialog);
+    QTRY_VERIFY(meteredDialog->property("opened").toBool());
+    QVERIFY(!description->isVisible());
+    QVERIFY(downloads.activity().isEmpty());
+    QCOMPARE(requests.count(chartRequest), chartRequestsBefore);
+    auto *cancelMetered = sceneItem(window->contentItem(), QStringLiteral("cancelMeteredMapDownload"));
+    QVERIFY(cancelMetered && cancelMetered->isVisible());
+    const auto cancelMeteredPosition = sceneCenter(cancelMetered);
+    QTest::touchEvent(window, touch).press(0, cancelMeteredPosition, window);
+    QTest::touchEvent(window, touch).release(0, cancelMeteredPosition, window);
+    QTRY_VERIFY(!meteredDialog->property("opened").toBool());
+    // Let pending network events run before deliberately retrying.
+    QTest::qWait(500);
+    QVERIFY(downloads.activity().isEmpty());
+    QCOMPARE(requests.count(chartRequest), chartRequestsBefore);
+    downloads.setMeteredConnectionProvider([] { return false; });
+    detailsButton = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsButton"));
+    QVERIFY(detailsButton && detailsButton->isVisible() && detailsButton->isEnabled());
+    const auto retryDetailsPosition = sceneCenter(detailsButton);
+    QVERIFY(QRect(QPoint(), window->size()).contains(retryDetailsPosition));
+    QTest::touchEvent(window, touch).press(2, retryDetailsPosition, window);
+    QTest::touchEvent(window, touch).release(2, retryDetailsPosition, window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDescription")));
+    description = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDescription"));
+    QTRY_VERIFY(description->isVisible());
+    scrollView = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsScroll"));
+    QVERIFY(scrollView);
+    scroll = scrollView->property("contentItem").value<QQuickItem *>();
+    QVERIFY(scroll);
+    QTest::qWait(500);
+    for (int attempt = 0; attempt < 20 && !scroll->property("atYEnd").toBool(); ++attempt) {
+        const auto start = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.85}).toPoint();
+        const auto end = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.15}).toPoint();
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 5; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTest::qWait(300);
+    }
+    QTRY_VERIFY(scroll->property("atYEnd").toBool());
+    QTRY_VERIFY(!scroll->property("moving").toBool());
+    downloadButton = sceneItem(window->contentItem(), QStringLiteral("offlineMapDetailsDownload"));
+    QVERIFY(downloadButton && downloadButton->isVisible() && downloadButton->isEnabled());
+    QVERIFY(scroll->contains(scroll->mapFromScene(sceneCenter(downloadButton))));
+    QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(downloadButton)));
+    QCOMPARE(downloadButton->property("text").toString(), QStringLiteral("Get chart"));
+    QCOMPARE(requests.count(chartRequest), chartRequestsBefore);
     const auto downloadPosition = sceneCenter(downloadButton);
     QSignalSpy downloadClicked(downloadButton, SIGNAL(clicked()));
     QTest::touchEvent(window, touch).press(0, downloadPosition, window);
     QTest::touchEvent(window, touch).release(0, downloadPosition, window);
     QTRY_COMPARE(downloadClicked.count(), 1);
     QTRY_COMPARE(downloads.installedMaps().size(), 1);
-    QVERIFY(requests.contains(QByteArrayLiteral("GET /harbor.zip HTTP/1.1")));
+    QTRY_COMPARE(requests.count(chartRequest), chartRequestsBefore + 1);
     for (const auto &request : std::as_const(requests))
         QVERIFY2(!request.contains("/forbidden-"), request.constData());
     const auto installed = downloads.installedMaps().constFirst();
