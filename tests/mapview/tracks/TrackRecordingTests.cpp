@@ -118,6 +118,9 @@ void MapViewTest::recordsStaleProviderCallbacks()
     fix.setTimestamp(now.addSecs(-3597));
     emit source->positionUpdated(fix);
     QCOMPARE(recorder.pointCount(), 3);
+    location.setSimulatedFix(fix); // Navigation simulation is display-only.
+    QCOMPARE(location.fix(), fix);
+    QCOMPARE(recorder.pointCount(), 3);
     location.endSimulation();
     location.prepareForSleep(true);
     emit source->positionUpdated(fix);
