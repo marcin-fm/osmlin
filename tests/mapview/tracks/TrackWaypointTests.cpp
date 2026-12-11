@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QSettings>
@@ -83,9 +84,29 @@ void MapViewTest::selectsAisTargetWithTouch()
     window->grabWindow();
     auto *touch = QTest::createTouchDevice();
     const auto switchCenter = sceneCenter(control());
+    QPointer<QQuickItem> host = sceneItem(window->contentItem(), QStringLiteral("aisHost"));
+    QPointer<QQuickItem> port = sceneItem(window->contentItem(), QStringLiteral("aisPort"));
+    QVERIFY(host && port);
+    for (auto *item : {host.data(), port.data()}) {
+        QVERIFY(item->isVisible());
+        QVERIFY(item->isEnabled());
+        auto *accessible = QAccessible::queryAccessibleInterface(item);
+        QVERIFY(accessible);
+        QVERIFY(accessible->isValid());
+        QVERIFY(!accessible->state().disabled);
+    }
     QTest::touchEvent(window, touch).press(0, switchCenter, window);
     QTest::touchEvent(window, touch).release(0, switchCenter, window);
     QTRY_VERIFY(receiver.enabled());
+    QTRY_VERIFY(host && port && !host->isEnabled() && !port->isEnabled());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("aisHost")), host.data());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("aisPort")), port.data());
+    for (auto *item : {host.data(), port.data()}) {
+        auto *accessible = QAccessible::queryAccessibleInterface(item);
+        QVERIFY(accessible);
+        QVERIFY(accessible->isValid());
+        QVERIFY(accessible->state().disabled);
+    }
     receiver.ingest(sentence, QDateTime::currentMSecsSinceEpoch());
     QCOMPARE(receiver.mapTargets().size(), 1);
     const auto target = receiver.mapTargets().first();
