@@ -740,6 +740,15 @@ void MapViewTest::editsMeasurementSegments()
     QCOMPARE(route.paths().first().toList(),
              (QVariantList{original.at(0), original.at(1), original.at(2), QVariant::fromValue(insertedBoundary)}));
     QCOMPARE(route.paths().last().toList(), original.sliced(3));
+    const QPointF movedBoundaryPoint(24.026, 57);
+    QVERIFY(route.movePoint(3, movedBoundaryPoint));
+    QCOMPARE(route.paths().first().toList(),
+             (QVariantList{original.at(0), original.at(1), original.at(2), QVariant::fromValue(movedBoundaryPoint)}));
+    QCOMPARE(route.paths().last().toList(), original.sliced(3));
+    QVERIFY(route.undo());
+    QCOMPARE(route.paths().first().toList(),
+             (QVariantList{original.at(0), original.at(1), original.at(2), QVariant::fromValue(insertedBoundary)}));
+    QCOMPARE(route.paths().last().toList(), original.sliced(3));
     QVERIFY(route.undo());
     QCOMPARE(route.paths().first().toList(), original.sliced(0, 3));
     QVERIFY(route.redo());
