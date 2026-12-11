@@ -3451,7 +3451,22 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(resetAction && resetDialog);
     const auto editedWidgets = profiles.widgets();
     const auto carWidgets = reopened.widgets();
-    QVERIFY(QMetaObject::invokeMethod(resetAction, "trigger"));
+    QQuickItem *resetEntry = nullptr;
+    const auto findReset = [&](auto &&self, QQuickItem *parent) -> QQuickItem * {
+        if (parent->isVisible() && parent->isEnabled()
+            && parent->property("text").toString() == resetAction->property("text").toString()
+            && parent->width() > 0 && parent->height() > 0)
+            return parent;
+        for (auto *child : parent->childItems())
+            if (auto *found = self(self, child))
+                return found;
+        return nullptr;
+    };
+    QTRY_VERIFY((resetEntry = findReset(findReset, window->contentItem())));
+    const auto resetCenter = sceneCenter(resetEntry);
+    QVERIFY(QRect(QPoint(), window->size()).contains(resetCenter));
+    QTest::touchEvent(window, touch).press(0, resetCenter, window);
+    QTest::touchEvent(window, touch).release(0, resetCenter, window);
     QTRY_VERIFY(resetDialog->property("visible").toBool());
     saveScreenshot(window, QStringLiteral("phone-widget-reset-confirmation.png"));
     tap("cancelWidgetReset");
