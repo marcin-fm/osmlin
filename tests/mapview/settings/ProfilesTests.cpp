@@ -2484,6 +2484,7 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
     QVERIFY(drawer);
     window->resize(1200, 720);
+    QTRY_VERIFY(window->width() >= 1200 && window->height() >= 720);
     QTRY_VERIFY(drawer->property("isMenu").toBool());
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("compactMapActions"))->isVisible());
     QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("mainMapPage"))->property("title").toString(), QString());
