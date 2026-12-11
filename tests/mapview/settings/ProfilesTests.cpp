@@ -2645,6 +2645,13 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(profiles.setAvailable(QStringLiteral("truck"), true));
     QVERIFY(profiles.setAvailable(QStringLiteral("motorcycle"), true));
     QVERIFY(profiles.setAvailable(QStringLiteral("aircraft"), true));
+    const QColor walkingColor(QStringLiteral("#e14030"));
+    const QColor carColor(QStringLiteral("#2470d0"));
+    QVERIFY(walkingColor != carColor);
+    QVERIFY(profiles.updateProfileAppearance(QStringLiteral("pedestrian"),
+                                             QStringLiteral("ic_action_pedestrian_dark"), walkingColor));
+    QVERIFY(profiles.updateProfileAppearance(QStringLiteral("car"),
+                                             QStringLiteral("ic_action_car_dark"), carColor));
     profiles.setActive(QStringLiteral("aircraft"));
     QCOMPARE(profiles.routingProfile(), QStringLiteral("aircraft"));
     profiles.setActive(QStringLiteral("truck"));
@@ -2705,6 +2712,14 @@ void MapViewTest::opensProfilesAndLauncherActions()
         }
         return QString();
     };
+    const auto profileColor = [&profiles] {
+        for (const auto &entry : profiles.profiles()) {
+            const auto profile = entry.toMap();
+            if (profile.value(QStringLiteral("id")).toString() == profiles.active())
+                return profile.value(QStringLiteral("color")).value<QColor>();
+        }
+        return QColor();
+    };
     QTRY_COMPARE(drawer->property("titleIcon").toString(), profileIcon());
     profiles.setActive(QStringLiteral("car"));
     QTRY_COMPARE(drawer->property("title").toString(), profileLabel());
@@ -2732,6 +2747,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(drawerSubtitle->isVisible());
     QVERIFY(sceneCenter(drawerName).y() < sceneCenter(drawerSubtitle).y());
     QCOMPARE(drawerIcon->property("source").toString(), profileIcon());
+    QVERIFY(drawerIcon->property("isMask").toBool());
+    QCOMPARE(profileColor(), walkingColor);
+    QCOMPARE(drawerIcon->property("color").value<QColor>(), profileColor());
     QVERIFY(sceneCenter(drawerName).y() < sceneCenter(configureProfile).y());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-shortcut.png"));
     auto *drawerTouch = QTest::createTouchDevice();
@@ -2869,6 +2887,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(drawer->property("opened").toBool());
     QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
     QTRY_COMPARE(switchAccessible->text(QAccessible::Name), profileLabel());
+    QTRY_COMPARE(drawerIcon->property("source").toString(), profileIcon());
+    QCOMPARE(profileColor(), carColor);
+    QTRY_COMPARE(drawerIcon->property("color").value<QColor>(), profileColor());
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Car"));
     profiles.setActive(QStringLiteral("import_derived"));
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Truck"));
