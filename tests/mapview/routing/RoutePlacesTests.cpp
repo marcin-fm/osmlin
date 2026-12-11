@@ -526,6 +526,7 @@ void MapViewTest::showsFollowedTrackWaypoints()
     }));
     speech.clear();
     report(0.0096, 4);
+    QCOMPARE(cues.size(), 2);
     QVERIFY(std::none_of(speech.cbegin(), speech.cend(), [](const auto &row) {
         return row.first().toString().contains(QStringLiteral("Rest"));
     }));
