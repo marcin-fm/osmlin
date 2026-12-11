@@ -2866,6 +2866,7 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
         QCOMPARE(links.size(), 2);
         QCOMPARE(links.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Harbor website"));
         QCOMPARE(links.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/harbor?q=chart"));
+        QCOMPARE(links.at(1).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("HTTP link"));
         QCOMPARE(links.at(1).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("http://example.test/"));
         QCOMPARE(downloads.itemDetails(staticFile).value(QStringLiteral("sourceName")).toString(),
                  QStringLiteral("Harbor maps"));
@@ -2966,6 +2967,7 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QCOMPARE(restoredLinks.size(), 2);
     QCOMPARE(restoredLinks.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Harbor website"));
     QCOMPARE(restoredLinks.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/harbor?q=chart"));
+    QCOMPARE(restoredLinks.at(1).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("HTTP link"));
     QCOMPARE(restoredLinks.at(1).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("http://example.test/"));
     auto *open = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
