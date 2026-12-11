@@ -2579,6 +2579,10 @@ void MapViewTest::switchesDrawerProfileInRtlWithTouch()
     auto *profileSwitch = sceneItem(content, QStringLiteral("drawerProfileSwitch"));
     QVERIFY(profileSwitch && profileSwitch->isVisible() && profileSwitch->isEnabled());
     QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));
+    auto *icon = sceneItem(content, QStringLiteral("drawerProfileIcon"));
+    auto *name = sceneItem(content, QStringLiteral("drawerProfileName"));
+    QVERIFY(icon && name && icon->isVisible() && name->isVisible());
+    QTRY_VERIFY(sceneCenter(icon).x() > sceneCenter(name).x());
     const auto point = sceneCenter(profileSwitch);
     QVERIFY(QRect(QPoint(), window->size()).contains(point));
     for (auto *ancestor = profileSwitch; ancestor; ancestor = ancestor->parentItem())
