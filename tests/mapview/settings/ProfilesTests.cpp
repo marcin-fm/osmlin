@@ -2814,6 +2814,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QCOMPARE(switchAccessible->text(QAccessible::Name), profileLabel());
     auto *chevron = sceneItem(drawerContent, QStringLiteral("drawerProfileChevron"));
     QVERIFY(chevron && chevron->isVisible());
+    QVERIFY(chevron->property("isMask").toBool());
+    QCOMPARE(chevron->property("source").toUrl(), QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/drawer-chevron.svg")));
+    QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/drawer-chevron.svg")));
     QCOMPARE(chevron->rotation(), 0.0);
     const auto switchPoint = sceneCenter(switchProfile);
     QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
