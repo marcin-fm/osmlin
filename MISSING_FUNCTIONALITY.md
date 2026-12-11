@@ -176,6 +176,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] When Quick Search recognizes an incomplete coordinate, offer to complete it in the coordinate entry dialog with the typed value prefilled.
     - [x] Find coordinates in OpenStreetMap map-fragment links, including paired marker coordinates.
     - [x] Find paired OpenStreetMap marker coordinates without a map fragment.
+    - [x] Find numeric coordinates in OpenStreetMap search links without a map fragment.
     - [x] Find coordinates in OpenStreetMap short links and links to `osm.org`.
     - [x] Find coordinates in an OsmAnd map pin link, including in a pasted multiline message.
     - [x] Find coordinates in OsmAnd map links with latitude and longitude parameters.

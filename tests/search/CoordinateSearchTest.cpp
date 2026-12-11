@@ -42,6 +42,20 @@ void CoordinateSearchTest::searchesCoordinates_data()
     QTest::newRow("osm-alias") << QStringLiteral("https://osm.org/#map=16/56.95/24.1") << QPointF(24.1, 56.95) << true;
     QTest::newRow("osm-pasted-marker") << QStringLiteral("Place\nhttps://osm.org/?mlat=56.96&mlon=24.2")
                                       << QPointF(24.2, 56.96) << true;
+    QTest::newRow("osm-query-comma") << QStringLiteral("https://www.openstreetmap.org/search?query=50.4513%2C30.5699")
+                                    << QPointF(30.5699, 50.4513) << true;
+    QTest::newRow("osm-query-space") << QStringLiteral("https://www.openstreetmap.org/search?query=50.4513%2030.5699")
+                                    << QPointF(30.5699, 50.4513) << true;
+    QTest::newRow("osm-query-form-space") << QStringLiteral("https://osm.org/search?query=%2B50.4513+-30.5699")
+                                         << QPointF(-30.5699, 50.4513) << true;
+    QTest::newRow("osm-query-marker-precedence") << QStringLiteral("https://osm.org/?query=50.45,30.56&mlat=56.96&mlon=24.2")
+                                                 << QPointF(24.2, 56.96) << true;
+    QTest::newRow("osm-query-fragment-precedence") << QStringLiteral("https://osm.org/?query=50.45,30.56#map=16/56.95/24.1")
+                                                   << QPointF(24.1, 56.95) << true;
+    QTest::newRow("osm-query-text") << QStringLiteral("https://osm.org/search?query=Amsterdam") << QPointF() << false;
+    QTest::newRow("osm-query-range") << QStringLiteral("https://osm.org/search?query=91,30") << QPointF() << false;
+    QTest::newRow("osm-query-duplicate") << QStringLiteral("https://osm.org/search?query=50,30&query=56,24") << QPointF() << false;
+    QTest::newRow("osm-query-route") << QStringLiteral("https://osm.org/?query=50,30&route=1,2;3,4") << QPointF() << false;
     QTest::newRow("osm-shortlink") << QStringLiteral("https://osm.org/go/0EEQsyfu?m")
                                   << QPointF(0.07344961166381836, 51.518261432647705) << true;
     QTest::newRow("osm-pasted-shortlink") << QStringLiteral("Place\nhttps://openstreetmap.org/go/TelHTB--?m")

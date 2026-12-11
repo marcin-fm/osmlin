@@ -1319,6 +1319,32 @@ QVERIFY(tilt && !tilt->isVisible());
     QVERIFY(zoomPanel->mapToScene(QPointF(0, zoomPanel->height())).y()
             <= panel->mapToScene(QPointF()).y());
     saveScreenshot(window, QStringLiteral("phone-place-hud.png"));
+
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    query = sceneItem(window->contentItem(), QStringLiteral("placeQuery"));
+    QVERIFY(query);
+    const auto pastePosition = sceneCenter(query);
+    QTest::touchEvent(window, touch).press(0, pastePosition, window);
+    QTest::touchEvent(window, touch).release(0, pastePosition, window);
+    QTRY_VERIFY(query->hasActiveFocus());
+    QGuiApplication::clipboard()->setText(
+        QStringLiteral("https://www.openstreetmap.org/search?query=56.975%2C24.105"));
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+    const QPointF searchLinkLocation(24.105, 56.975);
+    QTRY_VERIFY(row() && row()->isVisible()
+                && row()->property("placeLocation").toPointF() == searchLinkLocation);
+    const auto searchLinkPosition = sceneCenter(row());
+    QTest::touchEvent(window, touch).press(0, searchLinkPosition, window);
+    QTest::touchEvent(window, touch).release(0, searchLinkPosition, window);
+    QTRY_VERIFY(QLineF(map->center(), searchLinkLocation).length() < 0.00001);
+    QTRY_VERIFY(panel->isVisible());
+    QCOMPARE(sceneItem(panel, QStringLiteral("placeName"))->property("text").toString(),
+             QStringLiteral("56.975000, 24.105000"));
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("phone-osm-search-link-result.png"));
     panel->setHeight(panel->parentItem()->height() - 10);
     QTRY_VERIFY(zoomPanel->isVisible());
     QTRY_VERIFY(zoomPanel->mapToScene(QPointF()).y() >= 0);

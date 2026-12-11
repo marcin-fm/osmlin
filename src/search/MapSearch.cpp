@@ -586,11 +586,21 @@ std::optional<CoordinateTarget> parseOpenStreetMapLink(const QString &text)
         longitude = markerLongitudes.first().toDouble(&longitudeOk);
         if (zoom && !validMapFragmentPosition(parts))
             zoom.reset();
-    } else {
-        if (!zoom)
-            return {};
+    } else if (zoom) {
         latitude = parts[1].toDouble(&latitudeOk);
         longitude = parts[2].toDouble(&longitudeOk);
+    } else if (!url.hasFragment() && !routeLink) {
+        const auto values = query.allQueryItemValues(QStringLiteral("query"), QUrl::FullyEncoded);
+        if (values.size() != 1)
+            return {};
+        // A form-encoded '+' separates coordinates; an escaped '+' can be a sign.
+        const auto coordinates = QUrl::fromPercentEncoding(values.first().toLatin1().replace('+', ' '));
+        static const QRegularExpression separator(QStringLiteral("\\s*,\\s*|\\s+"));
+        const auto pair = coordinates.trimmed().split(separator);
+        if (pair.size() != 2)
+            return {};
+        latitude = pair[0].toDouble(&latitudeOk);
+        longitude = pair[1].toDouble(&longitudeOk);
     }
     if (!latitudeOk || !longitudeOk || !std::isfinite(latitude) || !std::isfinite(longitude)
         || std::abs(latitude) > 90 || std::abs(longitude) > 180)
