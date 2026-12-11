@@ -1396,6 +1396,15 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(input->hasActiveFocus());
     QCOMPARE(input->property("text").toString(), QStringLiteral("-12.5, "));
     saveScreenshot(window, QStringLiteral("phone-partial-coordinate-prefill.png"));
+    tap(item("showCoordinateSearch"));
+    QTRY_VERIFY(item("coordinateSearchError") && item("coordinateSearchError")->isVisible());
+    tap(input);
+    QTRY_VERIFY(input->hasActiveFocus());
+    QString edited = input->property("text").toString();
+    edited.insert(input->property("cursorPosition").toInt(), QLatin1Char('2'));
+    QTest::keyClick(window, Qt::Key_2);
+    QTRY_COMPARE(input->property("text").toString(), edited);
+    QTRY_VERIFY(!item("coordinateSearchError")->isVisible());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!dialog->property("opened").toBool());
 
