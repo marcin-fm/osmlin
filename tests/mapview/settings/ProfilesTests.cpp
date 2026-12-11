@@ -2661,6 +2661,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QCOMPARE(drawerIcon->width(), 24.0);
     QVERIFY(drawerIconBacking->width() > drawerIcon->width());
     QCOMPARE(drawerIconBacking->property("radius").toReal(), drawerIconBacking->width() / 2);
+    QCOMPARE(sceneCenter(drawerIconBacking), sceneCenter(drawerIcon));
     QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: On foot"));
     QVERIFY(drawerSubtitle->isVisible());
