@@ -2087,6 +2087,19 @@ void MapViewTest::changesUnitsWithTouch()
     tap(item("cancelProfileDistance"));
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
+    tap(altitudeRow);
+    QTRY_VERIFY(sheet->property("visible").toBool());
+    QTRY_VERIFY(meters->isVisible());
+    revealControl(meters);
+    tap(meters);
+    QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Meters));
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
+    tap(item("applyProfileDistance"));
+    QTRY_VERIFY(!sheet->property("visible").toBool());
+    QTRY_COMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
+    QCOMPARE(altitudeRow->property("text").toString(), QStringLiteral("Meters"));
+    QCOMPARE(settings.value(QStringLiteral("units/default/altitude"), -1).toInt(),
+             int(UnitFormatter::Meters));
     revealControl(speedRow);
     QTest::qWait(300);
     saveScreenshot(window, QStringLiteral("phone-profile-speed-row.png"));
