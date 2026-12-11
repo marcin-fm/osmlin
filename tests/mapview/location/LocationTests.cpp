@@ -140,6 +140,16 @@ void MapViewTest::locationRadiusProfile()
         }
     }
     QVERIFY(!LocationRadius::visible(3, false, false, 0));
+    QVERIFY(!LocationRadius::visible(3, false, false, std::numeric_limits<double>::quiet_NaN()));
+    QGeoPositionInfo thresholdFix(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
+    thresholdFix.setAttribute(QGeoPositionInfo::Direction, 90);
+    thresholdFix.setAttribute(QGeoPositionInfo::GroundSpeed, 0.1);
+    LocationRadius::BearingState thresholdBearing;
+    QVERIFY(!thresholdBearing.update(thresholdFix, true, false, true));
+    QVERIFY(thresholdBearing.update(thresholdFix, true, true, true));
+    thresholdFix.setAttribute(QGeoPositionInfo::GroundSpeed, 0.11);
+    QVERIFY(thresholdBearing.update(thresholdFix, true, false, true));
+    QVERIFY(!thresholdBearing.update(thresholdFix, true, false, false));
     LocationRadius::BearingState bearing;
     QGeoPositionInfo fix(QGeoCoordinate(1, 1), QDateTime::currentDateTimeUtc());
     fix.setAttribute(QGeoPositionInfo::Direction, 90);
