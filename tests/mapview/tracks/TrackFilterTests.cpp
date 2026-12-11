@@ -824,6 +824,17 @@ void MapViewTest::filtersTrackWithTouch()
     QCOMPARE(availableRange->property("text").toString(),
              QStringLiteral("Available range: 1.00 to 9.00"));
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter-guidance.png"));
+    auto *hdopMaximum = item("gpsFilterMaximum-hdop");
+    QVERIFY(hdopMaximum && hdopMaximum->setProperty("text", QStringLiteral("0.1")));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "refresh"));
+    auto *summary = item("gpsFilterSummary");
+    QVERIFY(summary && summary->isVisible());
+    QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("0 of 6 track points kept"));
+    auto *emptyCopyName = item("gpsFilterCopyName");
+    QVERIFY(emptyCopyName);
+    QCOMPARE(emptyCopyName->property("validationError").toString(), QString());
+    auto *emptySave = item("saveFilteredTrack");
+    QVERIFY(emptySave && !emptySave->isEnabled());
     tap(hdopToggle->mapToScene({78, hdopToggle->height() / 2}).toPoint());
     QTRY_VERIFY(!hdopDescription->isVisible());
     waitForLayers(window);
