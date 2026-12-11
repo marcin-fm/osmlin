@@ -110,7 +110,7 @@ void MapViewTest::managesMediaNotes()
     QCOMPARE(updates.size(), 4);
     QCOMPARE(notes.notes().size(), 4);
     const QDateTime fileTime(QDate(2030, 1, 2), QTime(3, 4, 5), QTimeZone::UTC);
-    for (const auto &name : {current, invalidDate}) {
+    for (const auto &name : {current, legacy, invalidDate}) {
         QFile target(QDir(library).filePath(name));
         QVERIFY(target.open(QIODevice::ReadOnly));
         QVERIFY(target.setFileTime(fileTime, QFileDevice::FileModificationTime));
@@ -120,6 +120,10 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(invalidMtime.isValid());
     QCOMPARE(invalidMtime, fileTime);
     QCOMPARE(notes.details(invalidDate).value(QStringLiteral("created")).toDateTime(), invalidMtime);
+    const auto legacyMtime = QFileInfo(QDir(library).filePath(legacy)).lastModified();
+    QVERIFY(legacyMtime.isValid());
+    QCOMPARE(legacyMtime, fileTime);
+    QCOMPARE(notes.details(legacy).value(QStringLiteral("created")).toDateTime(), legacyMtime);
     const auto currentMtime = QFileInfo(QDir(library).filePath(current)).lastModified();
     QVERIFY(currentMtime.isValid());
     QCOMPARE(currentMtime, fileTime);
