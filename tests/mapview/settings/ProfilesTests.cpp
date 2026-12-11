@@ -2196,6 +2196,10 @@ void MapViewTest::changesUnitsWithTouch()
     QTRY_VERIFY(sheet->property("opened").toBool());
     auto *meters = item(qPrintable(QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters))));
     QTRY_VERIFY(meters && meters->isVisible());
+    auto *accessibleChoice = QAccessible::queryAccessibleInterface(meters);
+    QVERIFY(accessibleChoice);
+    QCOMPARE(accessibleChoice->role(), QAccessible::RadioButton);
+    QCOMPARE(accessibleChoice->text(QAccessible::Name), QStringLiteral("Meters"));
     // The reused sheet can open before its new delegates have filled the layout.
     QTRY_COMPARE(meters->width(), sheet->property("width").toReal());
     revealControl(meters);
