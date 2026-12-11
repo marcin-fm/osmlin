@@ -2906,6 +2906,17 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(!desktopMenu->property("opened").toBool());
     QVERIFY(desktopAction->property("text").toString().contains(profileLabel()));
     saveScreenshot(window, QStringLiteral("desktop-drawer-profile-selected.png"));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(menuHandle));
+    QTRY_VERIFY(toolbarMenu->property("opened").toBool());
+    QTRY_VERIFY((switchItem = desktopDrawerAction(window, desktopAction)));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(switchItem));
+    QTRY_VERIFY(desktopMenu->property("opened").toBool());
+    desktopCar = sceneItem(window->contentItem(), QStringLiteral("desktopProfile-car"));
+    QTRY_VERIFY(desktopCar && desktopCar->isVisible());
+    QVERIFY(desktopCar->property("checked").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!desktopMenu->property("opened").toBool());
+    QCOMPARE(profiles.active(), QStringLiteral("car"));
     profiles.setActive(QStringLiteral("pedestrian"));
     window->resize(390, 720);
     QTRY_VERIFY(!drawer->property("isMenu").toBool());
