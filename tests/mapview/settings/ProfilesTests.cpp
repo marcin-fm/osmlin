@@ -2122,6 +2122,8 @@ void MapViewTest::changesUnitsWithTouch()
     QTRY_VERIFY(sheet->property("opened").toBool());
     auto *meters = item(qPrintable(QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Meters))));
     QTRY_VERIFY(meters && meters->isVisible());
+    // The reused sheet can open before its new delegates have filled the layout.
+    QTRY_COMPARE(meters->width(), sheet->property("width").toReal());
     revealControl(meters);
     tap(meters);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Meters));
@@ -2133,6 +2135,7 @@ void MapViewTest::changesUnitsWithTouch()
     QTRY_VERIFY(sheet->property("opened").toBool());
     QCOMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Feet));
     QTRY_VERIFY(meters->isVisible());
+    QTRY_COMPARE(meters->width(), sheet->property("width").toReal());
     revealControl(meters);
     tap(meters);
     QTRY_COMPARE(sheet->property("selectedUnit").toInt(), int(UnitFormatter::Meters));
