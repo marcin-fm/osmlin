@@ -32,6 +32,8 @@ private slots:
     void migratedStorageReconnectsAcrossProcesses();
     void migratedMediaReconnectsAcrossProcesses();
     void retryRejectsWrongDeviceAfterReopen();
+    void missingSelectedStorageReconnects_data();
+    void missingSelectedStorageReconnects();
     void pendingDestinationReconnectsAfterReopen();
     void reconnectWorker();
     void reportsStorageCapacity();
@@ -216,6 +218,46 @@ void StorageLocationTest::retryRejectsWrongDeviceAfterReopen()
     QFile migrated(selected + "/item");
     QVERIFY(migrated.open(QIODevice::ReadOnly));
     QCOMPARE(migrated.readAll(), QByteArray("original"));
+}
+
+void StorageLocationTest::missingSelectedStorageReconnects_data()
+{
+    QTest::addColumn<bool>("media");
+    QTest::newRow("data") << false;
+    QTest::newRow("media") << true;
+}
+
+void StorageLocationTest::missingSelectedStorageReconnects()
+{
+    QFETCH(bool, media);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir().mkpath(root.filePath("data/avnotes")));
+    QVERIFY(QDir(root.path()).mkdir("destination"));
+    put(root.filePath(media ? "data/avnotes/item" : "data/item"), "original");
+    const auto settingsFile = root.filePath("settings.ini");
+    QString selected;
+    {
+        QSettings settings(settingsFile, QSettings::IniFormat);
+        StorageLocation location(settings, root.filePath("data"));
+        QVERIFY(location.schedule(QUrl::fromLocalFile(root.filePath("destination")), media));
+        QVERIFY2(location.migrate(), qPrintable(location.error()));
+        selected = media ? location.mediaPath() : location.dataPath();
+    }
+    QVERIFY(QDir(root.path()).rename("destination", "disconnected"));
+    QSettings settings(settingsFile, QSettings::IniFormat);
+    StorageLocation restored(settings, root.filePath("data"));
+    QVERIFY(!restored.retryAvailable());
+    QVERIFY(!restored.error().isEmpty());
+    QCOMPARE(media ? restored.mediaPath() : restored.dataPath(), selected);
+    QVERIFY(!QFileInfo::exists(root.filePath("destination")));
+    QVERIFY(QDir(root.path()).rename("disconnected", "destination"));
+    QVERIFY(restored.retryAvailable());
+    QVERIFY(restored.error().isEmpty());
+    QCOMPARE(media ? restored.mediaPath() : restored.dataPath(), selected);
+    QFile item(selected + "/item");
+    QVERIFY(item.open(QIODevice::ReadOnly));
+    QCOMPARE(item.readAll(), QByteArray("original"));
 }
 
 void StorageLocationTest::pendingDestinationReconnectsAfterReopen()
