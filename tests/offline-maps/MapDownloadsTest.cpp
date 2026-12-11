@@ -3555,6 +3555,10 @@ void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
     const QUrl url(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort()));
     MapDownloads downloads(directory.path(), url, {});
     QCOMPARE(downloads.drawerUpdateCount(), 0);
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.drawerUpdateCount(), 0);
     QVERIFY(writeFile(active, mapWithDate(mapTimestamp - 60000)));
     QVERIFY(writeFile(backup, mapBytes));
     QFile backupFile(backup);
