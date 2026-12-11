@@ -182,7 +182,9 @@ void LiveUpdateScheduleTest::hourlyRepeatsKeepElapsedAnchor()
     const auto manual = afterAttempt(now, hourly, initial, true);
     QCOMPARE(manual.next, first);
     QVERIFY(!manual.retry.isValid());
-    QCOMPARE(afterAttempt(now.addSecs(-3600), hourly, manual, false).next, first);
+    const auto clockMovedBack = afterAttempt(now.addSecs(-3600), hourly, manual, false);
+    QCOMPARE(clockMovedBack.next, first);
+    QVERIFY(!clockMovedBack.retry.isValid());
     QCOMPARE(afterAttempt(first, hourly, manual, true).next, first.addSecs(3600));
 
     const auto delayed = first.addSecs(2 * 3600 + 35);
