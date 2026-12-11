@@ -2658,7 +2658,18 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *drawerTouch = QTest::createTouchDevice();
     auto *switchProfile = sceneItem(drawerContent, QStringLiteral("drawerProfileSwitch"));
     QVERIFY(switchProfile && switchProfile->isVisible());
+    auto *chevron = sceneItem(drawerContent, QStringLiteral("drawerProfileChevron"));
+    QVERIFY(chevron && chevron->isVisible());
+    QCOMPARE(chevron->rotation(), 0.0);
     const auto switchPoint = sceneCenter(switchProfile);
+    QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
+    QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
+    QTRY_VERIFY(drawer->property("choosingProfile").toBool());
+    QTRY_COMPARE(chevron->rotation(), 180.0);
+    QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
+    QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
+    QTRY_VERIFY(!drawer->property("choosingProfile").toBool());
+    QTRY_COMPARE(chevron->rotation(), 0.0);
     QTest::touchEvent(window, drawerTouch).press(0, switchPoint, window);
     QTest::touchEvent(window, drawerTouch).release(0, switchPoint, window);
     QTRY_VERIFY(drawer->property("choosingProfile").toBool());
