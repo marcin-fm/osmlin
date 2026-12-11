@@ -2091,6 +2091,9 @@ void MapViewTest::changesUnitsWithTouch()
     QVERIFY(speedRow->mapToScene(QPointF()).y() < angleRow->mapToScene(QPointF()).y());
     QCOMPARE(altitudeRow->property("text").toString(), QStringLiteral("Feet"));
     QCOMPARE(speedRow->property("text").toString(), QStringLiteral("Knots"));
+    auto *altitudeAccessible = QAccessible::queryAccessibleInterface(altitudeRow);
+    QVERIFY(altitudeAccessible);
+    QCOMPARE(altitudeAccessible->text(QAccessible::Name), QStringLiteral("Altitude: Feet"));
     revealControl(altitudeRow);
     saveScreenshot(window, QStringLiteral("phone-profile-unit-rows.png"));
     tap(altitudeRow);
@@ -2116,6 +2119,7 @@ void MapViewTest::changesUnitsWithTouch()
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
     QCOMPARE(altitudeRow->property("text").toString(), QStringLiteral("Meters"));
+    QTRY_COMPARE(altitudeAccessible->text(QAccessible::Name), QStringLiteral("Altitude: Meters"));
     QCOMPARE(settings.value(QStringLiteral("units/default/altitude"), -1).toInt(),
              int(UnitFormatter::Meters));
     revealControl(speedRow);
