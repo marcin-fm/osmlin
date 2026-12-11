@@ -1307,6 +1307,10 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QVERIFY(!RouteProvider::supportsProfile(routingId));
     QVERIFY(!map.search()->poiQuery(changedFilterId));
     QVERIFY(restored.quickActions().isEmpty());
+    const auto filtersAfterRemoval = map.search()->categories();
+    QVERIFY(std::any_of(filtersAfterRemoval.cbegin(), filtersAfterRemoval.cend(), [](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Personal shops");
+    }));
     // Reinstalling the original package reuses the disabled profile and its settings.
     QVERIFY(restored.importPackage(QUrl::fromLocalFile(file)));
     QVERIFY(restored.setStylePluginEnabled(owner, true));
