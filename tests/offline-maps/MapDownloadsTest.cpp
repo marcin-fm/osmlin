@@ -1677,6 +1677,11 @@ void MapDownloadsTest::parsesNestedCatalogEntries()
     QVERIFY(france != index.entries.cend());
     QCOMPARE(france->description, QStringLiteral("France map"));
     QCOMPARE(france->timestamp, qint64(1704067200000));
+    const auto roads = std::find_if(index.entries.cbegin(), index.entries.cend(), [](const auto &entry) {
+        return entry.archiveName == QStringLiteral("France_2.road.obf.zip");
+    });
+    QVERIFY(roads != index.entries.cend());
+    QCOMPARE(roads->type, MapCatalog::Type::Roads);
     const auto historic = std::find_if(index.entries.cbegin(), index.entries.cend(), [](const auto &entry) {
         return entry.archiveName == QStringLiteral("Historic_2.road.obf.zip");
     });
