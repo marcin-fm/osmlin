@@ -64,6 +64,7 @@ private slots:
     void firstTrackHardFailureAndPrecedence();
     void duplicateMapKeepBoth_data();
     void duplicateMapKeepBoth();
+    void duplicateMapFailureSurvivesRestart_data();
     void duplicateMapFailureSurvivesRestart();
     void queuedUpdateStopsForNewCounterpart();
     void duplicateApprovalClearedWhenEntryDisappears();
@@ -1490,17 +1491,30 @@ void MapDownloadsTest::duplicateMapKeepBoth()
     QVERIFY(QFile::exists(directory.filePath(targetFile)));
 }
 
+void MapDownloadsTest::duplicateMapFailureSurvivesRestart_data()
+{
+    QTest::addColumn<bool>("downloadRoad");
+    QTest::newRow("standard-over-roads") << false;
+    QTest::newRow("roads-over-standard") << true;
+}
+
 void MapDownloadsTest::duplicateMapFailureSurvivesRestart()
 {
+    QFETCH(bool, downloadRoad);
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto indexPath = directory.filePath(QStringLiteral("index.gz"));
     const auto archivePath = directory.filePath(QStringLiteral("broken.zip"));
-    const auto oldPath = directory.filePath(QStringLiteral("Monaco_europe.road.obf"));
+    const auto oldPath = directory.filePath(downloadRoad ? QStringLiteral("Monaco_europe.obf")
+                                                        : QStringLiteral("Monaco_europe.road.obf"));
     const auto settingsPath = directory.filePath(QStringLiteral("settings.ini"));
-    const auto target = QStringLiteral("Monaco_europe_2.obf.zip");
+    const auto target = downloadRoad ? QStringLiteral("Monaco_europe_2.road.obf.zip")
+                                     : QStringLiteral("Monaco_europe_2.obf.zip");
+    const auto targetFile = downloadRoad ? QStringLiteral("Monaco_europe.road.obf")
+                                         : QStringLiteral("Monaco_europe.obf");
     QVERIFY(writeFile(indexPath, archiveBytes("index.xml",
-        "<osmand_regions mapversion=\"1\"><region type=\"map\" name=\"Monaco_europe_2.obf.zip\"/></osmand_regions>", true)));
+        "<osmand_regions mapversion=\"1\"><region type=\"map\" name=\"Monaco_europe_2.obf.zip\"/>"
+        "<region type=\"road_map\" name=\"Monaco_europe_2.road.obf.zip\"/></osmand_regions>", true)));
     QVERIFY(writeFile(archivePath, "invalid archive"));
     QVERIFY(writeFile(oldPath, "original"));
     {
@@ -1517,7 +1531,7 @@ void MapDownloadsTest::duplicateMapFailureSurvivesRestart()
         downloads.confirmDuplicateMap(true);
         QTRY_VERIFY(downloads.activity().isEmpty());
         QVERIFY(!downloads.error().isEmpty());
-        QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("Monaco_europe.obf"))));
+        QVERIFY(!QFile::exists(directory.filePath(targetFile)));
         QFile old(oldPath);
         QVERIFY(old.open(QIODevice::ReadOnly));
         QCOMPARE(old.readAll(), QByteArray("original"));
