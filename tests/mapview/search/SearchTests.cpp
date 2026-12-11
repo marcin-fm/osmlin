@@ -1436,6 +1436,8 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(!item("coordinateSearchError")->isVisible());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!dialog->property("opened").toBool());
+    QCOMPARE(map->search()->query(), QStringLiteral("s 12.5"));
+    QTRY_VERIFY(offersCompletion());
 
     map->search()->setQuery(QStringLiteral("56.95,"));
     QTRY_VERIFY(offersCompletion());
