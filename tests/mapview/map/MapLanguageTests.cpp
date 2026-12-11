@@ -154,6 +154,7 @@ void MapViewTest::changesMapLanguageWithTouch()
     auto *dialog = window->findChild<QObject *>(QStringLiteral("mapLanguageDialog"));
     QVERIFY(dialog);
     QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(item("transliterateMapLanguage") && !item("transliterateMapLanguage")->isVisible());
     auto *languageList = item("mapLanguageList");
     QVERIFY(languageList);
     const QRectF viewport(QPointF(), QSizeF(window->size()));
@@ -175,6 +176,7 @@ void MapViewTest::changesMapLanguageWithTouch()
     languageList->setProperty("contentY", originalY);
     QTRY_VERIFY(item("mapLanguage-en") && item("mapLanguage-en")->isVisible());
     tap("mapLanguage-en");
+    QTRY_VERIFY(item("transliterateMapLanguage")->isVisible());
     QTRY_VERIFY(item("transliterateMapLanguage")->property("checked").toBool());
     tap("showLocalMapLanguage");
     saveScreenshot(window, QStringLiteral("phone-map-language.png"));
