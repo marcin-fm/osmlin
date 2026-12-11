@@ -876,6 +876,26 @@ void MapViewTest::roundTripsBackupSearchHistory()
     })));
     QVERIFY2(restored.importSelected(QUrl::fromLocalFile(named), false, false, false, false, true), qPrintable(restored.error()));
     QCOMPARE(restoredHistory.backupEntries(), afterNamed);
+
+    // These distinct integers become equal if routed through a double.
+    constexpr qint64 firstId = 9007199254740992LL;
+    constexpr qint64 secondId = 9007199254740993LL;
+    QVERIFY(history.recordPoi(QStringLiteral("First cafe"), {}, {24.15, 56.93},
+                              {{QStringLiteral("osmId"), QString::number(firstId)}}));
+    QVERIFY(history.recordPoi(QStringLiteral("Second cafe"), {}, {24.16, 56.93},
+                              {{QStringLiteral("osmId"), QString::number(secondId)}}));
+    QVERIFY2(backup.exportSelected(archive, false, false, false, false, true), qPrintable(backup.error()));
+    restoredFile.close();
+    QVERIFY2(restored.importSelected(archive, false, false, false, false, true), qPrintable(restored.error()));
+    SearchHistory reopened(directory.filePath("restored/history.json"));
+    QMap<QString, qint64> ids;
+    for (const auto &item : reopened.backupEntries()) {
+        const auto entry = item.toObject();
+        if (entry.contains("osmId"))
+            ids.insert(entry.value("pointDescription").toString(), entry.value("osmId").toInteger());
+    }
+    QCOMPARE(ids, (QMap<QString, qint64>{{QStringLiteral("poi#First cafe"), firstId},
+                                        {QStringLiteral("poi#Second cafe"), secondId}}));
 }
 
 void MapViewTest::roundTripsBackupNavigationHistory()
