@@ -192,6 +192,11 @@ void MapViewTest::changesMapLanguageWithTouch()
     QTRY_COMPARE(map->mapLabelLanguage(), QStringLiteral("uk"));
     QVERIFY(!map->transliterateMapLabels());
     QVERIFY(map->showLocalMapLabels());
+    MapView reopened;
+    MapSession reopenedSession(reopened, settings, &profiles);
+    QCOMPARE(reopened.mapLabelLanguage(), QStringLiteral("uk"));
+    QVERIFY(!reopened.transliterateMapLabels());
+    QVERIFY(reopened.showLocalMapLabels());
     auto *close = window->findChild<QObject *>(QStringLiteral("closeConfigureMap"));
     QVERIFY(close && QMetaObject::invokeMethod(close, "trigger"));
     waitForLayers(window);
