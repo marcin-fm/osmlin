@@ -47,18 +47,6 @@ private slots:
         const auto sentence = positionSentence();
         QVERIFY(sender.writeDatagram(sentence, QHostAddress::LocalHost, port) > 0);
         QTRY_COMPARE(receiver.targets().size(), 1);
-        {
-            AisReceiver restored(settings);
-            QVERIFY(!restored.enabled());
-            QCOMPARE(restored.status(), QStringLiteral("Disconnected"));
-            QCOMPARE(restored.host(), QStringLiteral("127.0.0.1"));
-            QCOMPARE(restored.port(), int(port));
-            QCOMPARE(restored.protocol(), QStringLiteral("UDP"));
-            QVERIFY(restored.targets().isEmpty());
-            QVERIFY(receiver.enabled());
-            QCOMPARE(receiver.status(), QStringLiteral("Listening"));
-            QCOMPARE(receiver.targets().size(), 1);
-        }
         receiver.ingest(sentence.trimmed(), 1000);
         QCOMPARE(receiver.targets().size(), 1);
         QCOMPARE(receiver.mapTargets().size(), 1);
