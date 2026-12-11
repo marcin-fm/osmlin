@@ -3490,10 +3490,32 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QCOMPARE(map->search()->query(), QStringLiteral("56.95, 24.1"));
     selectHistory();
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("searchHistoryEntry")));
+    const auto matches = history.matching(QStringLiteral("56.95"));
+    QCOMPARE(matches.size(), 1);
+    const auto selected = matches.first().toMap();
+    const auto token = selected.value(QStringLiteral("historyEntryToken")).toString();
+    QVERIFY(!token.isEmpty());
+    const auto sameEntry = [&] {
+        const auto current = history.matching(QStringLiteral("56.95"));
+        return current.size() == 1
+            && current.first().toMap().value(QStringLiteral("historyEntryToken")).toString() == token
+            && current.first().toMap().value(QStringLiteral("title")) == selected.value(QStringLiteral("title"))
+            && current.first().toMap().value(QStringLiteral("location")) == selected.value(QStringLiteral("location"));
+    };
+    const auto frequency = [&] {
+        return history.backupEntries().first().toObject().value("intervalValues").toString()
+            .section(u',', 0, 0).toDouble();
+    };
+    QVERIFY(sameEntry());
+    QCOMPARE(sceneItem(window->contentItem(), QStringLiteral("searchHistoryEntry"))->property("placeTitle").toString(),
+             selected.value(QStringLiteral("title")).toString());
+    const auto beforeHistorySelection = frequency();
     saveScreenshot(window, QStringLiteral("phone-search-history.png"));
     tap(QStringLiteral("searchHistoryEntry"));
     QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("searchHistoryEntry")));
     QCOMPARE(history.rowCount(), 1);
+    QTRY_VERIFY(frequency() > beforeHistorySelection);
+    QVERIFY(sameEntry());
     auto *historyPanel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
     QVERIFY(historyPanel);
     QVERIFY(historyPanel->property("historical").toBool());
@@ -3502,14 +3524,27 @@ void MapViewTest::reopensSearchHistoryWithTouch()
     QCOMPARE(historyPanel->property("detail").toString(), history.data(history.index(0),
              history.roleNames().key("placeDetail")).toString());
     waitForLayers(window);
+    tap(QStringLiteral("closePlace"));
+    QTRY_VERIFY(!historyPanel->isVisible());
 
     openSearch();
     map->search()->setQuery(QStringLiteral("56.95"));
     QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    auto *matchingEntry = sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry"));
+    QTRY_VERIFY(matchingEntry->isVisible());
+    QCOMPARE(matchingEntry->property("text").toString(), selected.value(QStringLiteral("title")).toString());
+    QVERIFY(sameEntry());
+    const auto beforeMatchingSelection = frequency();
     tap(QStringLiteral("matchingSearchHistoryEntry"));
     QTRY_COMPARE(history.rowCount(), 1);
-    QVERIFY(historyPanel->property("historical").toBool());
-    QCOMPARE(historyPanel->property("detail").toString(), history.data(history.index(0),
+    QTRY_VERIFY(frequency() > beforeMatchingSelection);
+    QVERIFY(sameEntry());
+    QTRY_VERIFY(!sceneItem(window->contentItem(), QStringLiteral("matchingSearchHistoryEntry")));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))
+                && sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
+    auto *matchingPanel = sceneItem(window->contentItem(), QStringLiteral("placePanel"));
+    QVERIFY(matchingPanel->property("historical").toBool());
+    QCOMPARE(matchingPanel->property("detail").toString(), history.data(history.index(0),
              history.roleNames().key("placeDetail")).toString());
     waitForLayers(window);
 
