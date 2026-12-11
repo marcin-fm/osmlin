@@ -1235,6 +1235,21 @@ QVERIFY(tilt && !tilt->isVisible());
              QStringLiteral("56.970000, 24.100000"));
     saveScreenshot(window, QStringLiteral("phone-coordinate-link-result.png"));
 
+    const auto plusPoint = CoordinateFormats::parseGrid(QStringLiteral("849VCWC8+R9CFGHJ"));
+    QVERIFY(plusPoint);
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placeQuery")));
+    waitForLayers(window);
+    map->search()->setQuery(QStringLiteral("849VCWC8+R9CFGHJWX"));
+    QTRY_VERIFY(row() && row()->isVisible()
+                && QLineF(row()->property("placeLocation").toPointF(), *plusPoint).length() < 0.000001);
+    saveScreenshot(window, QStringLiteral("phone-extended-plus-code-search.png"));
+    const auto plusPosition = sceneCenter(row());
+    QTest::touchEvent(window, touch).press(0, plusPosition, window);
+    QTest::touchEvent(window, touch).release(0, plusPosition, window);
+    QTRY_VERIFY(QLineF(map->center(), *plusPoint).length() < 0.00001);
+    QTRY_VERIFY(panel->isVisible());
+
     QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
     const auto item = [window](const char *name) {
         return sceneItem(window->contentItem(), QString::fromLatin1(name));
