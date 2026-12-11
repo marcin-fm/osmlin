@@ -1442,6 +1442,9 @@ void MapViewTest::opensDrawerUpdateCountWithTouch()
     QVERIFY(row && row->isVisible());
     QCOMPARE(row->property("text").toString(), QStringLiteral("Offline maps (1)"));
     saveScreenshot(window, QStringLiteral("phone-drawer-offline-count.png"));
+    tap(row);
+    waitForLayers(window);
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("offlineMapType")));
 }
 
 void MapViewTest::navigatesDownloadRegionsOnPhone()
