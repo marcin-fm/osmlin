@@ -328,6 +328,18 @@ void MapViewTest::draftsOsmPoiWithTouch()
     QTRY_COMPARE(edits.drafts().size(), 1);
 
     auto *action = window->findChild<QObject *>(QStringLiteral("osmPoiEditsAction"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    auto *icon = sceneItem(content, QStringLiteral("compactDrawerAction-osmPoiEditsAction-icon"));
+    QVERIFY(icon);
+    QCOMPARE(icon->property("source").toUrl(), QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/drawer-edit.svg")));
+    QVERIFY(icon->property("isMask").toBool());
+    QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/Osmlin/drawer-edit.svg")));
+    QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    QTRY_VERIFY(!drawer->property("opened").toBool());
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-osm-poi-drafts.png"));
