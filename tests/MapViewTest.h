@@ -588,6 +588,7 @@ private slots:
     void showsIntermediateWidgetsWithTouch();
     void showsSatelliteStatusWithTouch();
     void opensProfilesAndLauncherActions();
+    void switchesDrawerProfileInRtlWithTouch();
     void opensDashboardAndMyPlacesWithTouch();
     void opensDashboardFromDrawerWithTouch();
     void orientsMapWithTouchAndBearing();
