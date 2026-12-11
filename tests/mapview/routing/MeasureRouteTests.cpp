@@ -1430,14 +1430,24 @@ void MapViewTest::splitsMeasurementWithTouch()
         tap(before ? "cancelMeasurementInput" : "finishMeasurementInsertion");
         QTRY_VERIFY(!item("finishMeasurementInsertion")->isVisible());
         QCOMPARE(measurement->points(), expected);
+        const auto completedInsertion = expected;
         QTRY_VERIFY(item("undoMeasureRoute")->isVisible());
         waitForLayers(window);
         tap("undoMeasureRoute");
         expected.removeAt(first + 1);
         QTRY_COMPARE(measurement->points(), expected);
+        const auto firstInsertion = expected;
         tap("undoMeasureRoute");
         expected = previous;
         QTRY_COMPARE(measurement->points(), expected);
+        tap("redoMeasureRoute");
+        QTRY_COMPARE(measurement->points(), firstInsertion);
+        tap("redoMeasureRoute");
+        QTRY_COMPARE(measurement->points(), completedInsertion);
+        tap("undoMeasureRoute");
+        QTRY_COMPARE(measurement->points(), firstInsertion);
+        tap("undoMeasureRoute");
+        QTRY_COMPARE(measurement->points(), previous);
         // The overlay can still be settling after the second undo; wait for
         // the options button's new rendered position before the next tap.
         QVERIFY(!window->grabWindow().isNull());
