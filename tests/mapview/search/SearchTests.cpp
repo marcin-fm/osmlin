@@ -136,6 +136,24 @@ void MapViewTest::searchesPlusCodeLocalitiesInObf()
     const auto withoutMaps = CoordinateFormats::recoverShortPlusCode(QStringLiteral("9GWW+V2"), movedCenter);
     QVERIFY(withoutMaps);
     checkLocation(*withoutMaps);
+
+    // Destroying an inactive outer page must not change the inner origin or
+    // restore the destroyed page when the inner page later closes.
+    MapSearch controlled;
+    controlled.setCenter(origin);
+    controlled.setQuery(QStringLiteral("51.5, -0.1"));
+    auto outer = std::make_unique<QObject>();
+    auto inner = std::make_unique<QObject>();
+    controlled.beginOriginSession(outer.get(), locationOrigin, false);
+    controlled.beginOriginSession(inner.get(), movedCenter, true);
+    QCOMPARE(controlled.resultOrigin(), movedCenter);
+    QVERIFY(controlled.resultUsesMapCenter());
+    outer.reset();
+    QCOMPARE(controlled.resultOrigin(), movedCenter);
+    QVERIFY(controlled.resultUsesMapCenter());
+    inner.reset();
+    QCOMPARE(controlled.resultOrigin(), origin);
+    QVERIFY(controlled.resultUsesMapCenter());
 }
 
 void MapViewTest::searchesOfflineMapsOnPhone()
