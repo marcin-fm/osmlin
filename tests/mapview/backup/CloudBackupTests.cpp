@@ -760,6 +760,40 @@ void MapViewTest::retriesCloudSyncAfterInitialListFailure()
     QVERIFY(!cloud.m_syncTimer.isActive());
 }
 
+void MapViewTest::manuallyRecoversCloudSyncAfterInitialHttpFailure()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    Favorites favorites(directory.filePath("favorites.gpx"));
+    Tracks tracks(directory.filePath("tracks"));
+    PlaceBackup local(favorites, tracks);
+    CloudServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    server.results = {
+        {"200 OK", R"({"id":"1","accesstoken":"token"})"},
+        {"503 Unavailable", "{}"},
+        {"200 OK", R"({"allFiles":[]})"}
+    };
+    const auto account = QCryptographicHash::hash("enabled@example.org", QCryptographicHash::Sha256).toHex();
+    settings.setValue(QStringLiteral("cloud/sync/") + QString::fromLatin1(account) + "/enabled", true);
+    CloudBackup cloud(settings, server.endpoint());
+    cloud.setLocalBackup(local);
+    cloud.begin("enabled@example.org", true);
+    QTRY_VERIFY(cloud.state() == CloudBackup::SignedIn && !cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(cloud.m_syncTimer.isActive());
+    QCOMPARE(server.requests.size(), 2);
+
+    cloud.syncNow();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
+    QCOMPARE(server.requests.size(), 3);
+    QCOMPARE(server.requests.last().path, QStringLiteral("/userdata/list-files"));
+    QVERIFY(cloud.lastSyncTime() > 0);
+    QVERIFY(cloud.m_syncTimer.isActive());
+}
+
 void MapViewTest::reportsCloudPreferenceWriteFailuresWithTouch()
 {
     const QTemporaryDir directory;

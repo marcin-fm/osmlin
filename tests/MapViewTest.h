@@ -207,6 +207,7 @@ private slots:
     void draftsOsmPoiWithTouch();
     void signsInToCloudAndListsVersions();
     void retriesCloudSyncAfterInitialListFailure();
+    void manuallyRecoversCloudSyncAfterInitialHttpFailure();
     void schedulesCloudSyncOnResume();
     void reportsCloudPreferenceWriteFailuresWithTouch();
     void preservesEarlierCloudTimerAndRecoversListFailure();
