@@ -1335,6 +1335,48 @@ void MapViewTest::preservesWeatherTileRequestCachePolicy()
         QCOMPARE(client->calls.load(), cacheOnly ? 0 : 1);
     }
 
+    struct AsyncFixture {
+        QTemporaryDir directory;
+        std::shared_ptr<CountingWeatherClient> client = std::make_shared<CountingWeatherClient>();
+        std::shared_ptr<Manager> manager;
+    };
+    struct AsyncResult {
+        std::atomic_bool completed{false};
+        std::atomic_bool succeeded{false};
+    };
+    const auto fixture = std::make_shared<AsyncFixture>();
+    QVERIFY(fixture->directory.isValid());
+    fixture->manager = std::make_shared<Manager>(layer.resources->getBandSettings(),
+                                                  fixture->directory.path(), QString{}, 256, 1.0f,
+                                                  fixture->client);
+    fixture->manager->networkAccessAllowed = true;
+    std::weak_ptr<int> taskLifetime;
+    const auto retainOnTimeout = qScopeGuard([&] {
+        if (!taskLifetime.expired()) {
+            // The task may still use the provider's raw owner and cache after
+            // a timeout. Keep them alive rather than destroying them mid-task.
+            static auto *pending = new QList<std::shared_ptr<AsyncFixture>>;
+            pending->append(fixture);
+        }
+    });
+    for (const bool cacheOnly : {true, false}) {
+        request.cacheOnly = cacheOnly;
+        const auto result = std::make_shared<AsyncResult>();
+        auto token = std::make_shared<int>(0);
+        taskLifetime = token;
+        fixture->manager->obtainDataAsync(request, [result, token](bool success, const auto &, const auto &) {
+            result->succeeded.store(success);
+            result->completed.store(true);
+        });
+        token.reset();
+        // The callback runs inside the task; its captured token is released
+        // only after run() returns and the auto-deleting task is destroyed.
+        QTRY_VERIFY(taskLifetime.expired());
+        QVERIFY(result->completed.load());
+        QCOMPARE(result->succeeded.load(), cacheOnly);
+        QCOMPARE(fixture->client->calls.load(), cacheOnly ? 0 : 1);
+    }
+
     QTemporaryDir downloadDirectory;
     QVERIFY(downloadDirectory.isValid());
     QTcpServer sentinel;
