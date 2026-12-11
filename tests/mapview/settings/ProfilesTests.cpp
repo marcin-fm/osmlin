@@ -1584,11 +1584,27 @@ void MapViewTest::formatsProfileUnits()
     QCOMPARE(profiles.speedUnit(), UnitFormatter::MilesPerHour);
     QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
     profiles.setActive(QStringLiteral("pedestrian"));
+    for (const auto &[distance, altitude] : {
+             std::pair{UnitFormatter::KilometersMeters, UnitFormatter::Meters},
+             std::pair{UnitFormatter::MilesMeters, UnitFormatter::Meters},
+             std::pair{UnitFormatter::NauticalMeters, UnitFormatter::Meters},
+             std::pair{UnitFormatter::MilesFeet, UnitFormatter::Feet},
+             std::pair{UnitFormatter::MilesYards, UnitFormatter::Feet},
+             std::pair{UnitFormatter::NauticalFeet, UnitFormatter::Feet}}) {
+        profiles.setDistanceUnit(distance);
+        QCOMPARE(profiles.distanceUnit(), distance);
+        QCOMPARE(profiles.altitudeUnit(), altitude);
+    }
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
     QCOMPARE(profiles.speedUnit(), UnitFormatter::MinutesPerKilometer);
     profiles.setDistanceUnit(UnitFormatter::MilesFeet);
     QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Feet);
     profiles.setAltitudeUnit(UnitFormatter::Meters);
+    profiles.setDistanceUnit(UnitFormatter::NauticalFeet);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+    QCOMPARE(profiles.altitudeUnit(), UnitFormatter::Meters);
+    profiles.setDistanceUnit(UnitFormatter::MilesFeet);
+    QCOMPARE(profiles.distanceUnit(), UnitFormatter::MilesFeet);
     profiles.setSpeedUnit(UnitFormatter::MetersPerSecond);
     profiles.setRememberLast(true);
     settings.setValue(QStringLiteral("units/car/speed"), QStringLiteral("invalid"));
