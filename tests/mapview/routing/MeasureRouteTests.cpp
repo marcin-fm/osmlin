@@ -2123,6 +2123,29 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(measurement->undo());
     QVERIFY(measurement->pointRoutingRestricted());
 
+    auto secondUntimedSegment = std::make_shared<OsmAnd::GpxDocument::TrkSegment>();
+    for (const auto &coordinate : observed) {
+        auto point = std::make_shared<OsmAnd::GpxDocument::WptPt>();
+        point->position = {coordinate.y(), coordinate.x()};
+        secondUntimedSegment->points.append(point);
+    }
+    untimedTrack->segments.append(secondUntimedSegment);
+    QVERIFY(measurement->load(untimed));
+    const auto originalSegmentPaths = measurement->paths();
+    QCOMPARE(originalSegmentPaths.size(), 2);
+    QVERIFY(measurement->setRoutingProfile(QStringLiteral("car"), MeasureRoute::EntireRoute));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 30000);
+    QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
+    const auto routedSegmentPaths = measurement->paths();
+    QCOMPARE(routedSegmentPaths.size(), 2);
+    QVERIFY(routedSegmentPaths != originalSegmentPaths);
+    QVERIFY(measurement->undo());
+    QCOMPARE(measurement->paths(), originalSegmentPaths);
+    QVERIFY(measurement->redo());
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->calculating(), 30000);
+    QVERIFY2(measurement->routingError().isEmpty(), qPrintable(measurement->routingError()));
+    QCOMPARE(measurement->paths(), routedSegmentPaths);
+
     measurement->reset();
     for (const auto &point : observed)
         QVERIFY(measurement->append(point));
