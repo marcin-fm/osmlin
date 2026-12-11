@@ -1982,6 +1982,11 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
         QVERIFY(accessible);
         QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Length: Kilometers and meters"));
     }
+    if (angle) {
+        auto *accessible = QAccessible::queryAccessibleInterface(button);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Angular unit: Degrees"));
+    }
     button->forceActiveFocus();
     QVERIFY(button->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Space);
@@ -2042,6 +2047,11 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
         auto *accessible = QAccessible::queryAccessibleInterface(button);
         QVERIFY(accessible);
         QTRY_COMPARE(accessible->text(QAccessible::Name), QStringLiteral("Speed: Knots"));
+    }
+    if (angle) {
+        auto *accessible = QAccessible::queryAccessibleInterface(button);
+        QVERIFY(accessible);
+        QTRY_COMPARE(accessible->text(QAccessible::Name), QStringLiteral("Angular unit: Degrees (0–360°)"));
     }
     QTRY_VERIFY(button->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Space);
