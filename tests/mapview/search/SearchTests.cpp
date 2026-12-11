@@ -2154,6 +2154,10 @@ void MapViewTest::searchesLocalizedPoiFilters()
     // A missing entry in a supported locale falls back to the English resource.
     QVERIFY(poiTypePhrases(french).value(QStringLiteral("check_date")).toString().isEmpty());
     QCOMPARE(localizedPoiTypePhrases(QStringLiteral("check_date"), french), QStringLiteral("Check date"));
+    // An unsupported locale uses the English phrase and its synonyms.
+    const auto englishRestaurant = localizedPoiTypePhrases(QStringLiteral("restaurant"), QLocale(QLocale::English));
+    QVERIFY(englishRestaurant.split(QLatin1Char(';')).contains(QStringLiteral("eatery")));
+    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("restaurant"), QLocale(QLocale::Polish)), englishRestaurant);
     // Android resource escaping must not leak into extracted POI labels.
     QCOMPARE(poiTypePhrase(QStringLiteral("birds_nest"), QLocale(QLocale::English)),
              QStringLiteral("Bird's nest"));
