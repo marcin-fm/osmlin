@@ -766,6 +766,7 @@ void MapViewTest::addsFavoriteWithTouch()
         {QStringLiteral("favoritePlace"), QStringLiteral("Add favorite")},
         {QStringLiteral("markPlace"), QStringLiteral("Add map marker")},
         {QStringLiteral("sharePlace"), QStringLiteral("Share location")},
+        {QStringLiteral("openPlaceActions"), QStringLiteral("Actions")},
     };
     for (const auto &[name, label] : accessibleActions) {
         auto *action = sceneItem(primaryActions, name);

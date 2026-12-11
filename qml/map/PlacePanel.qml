@@ -800,6 +800,7 @@ QQC.Pane {
             PlaceShortcut {
                 objectName: "openPlaceActions"
                 text: qsTr("Actions")
+                Accessible.name: text
                 glyph: "place-menu.svg"
                 onClicked: actionsSheet.open()
             }
