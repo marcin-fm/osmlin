@@ -988,6 +988,8 @@ void MapViewTest::sortsRouteStopsByDistance()
     QCOMPARE(draft.points(), originalRoute);
 
     draft.beginStopEdit();
+    QVERIFY(draft.insertStop(last, 1, QStringLiteral("Removed address"), true));
+    draft.removeStop(2);
     QVERIFY(draft.insertStop(last, 1));
     draft.moveStop(2, 0);
     draft.removeStop(1);
