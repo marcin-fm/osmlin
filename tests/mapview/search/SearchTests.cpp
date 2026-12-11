@@ -13,6 +13,7 @@
 #include "routing/RoutePoiCorridor.h"
 #include "routing/RoutePlaces.h"
 #include "settings/ApplicationProfiles.h"
+#include "settings/UnitFormatter.h"
 #include "editing/OsmPoiEdits.h"
 #include "places/Favorites.h"
 #include "tracks/Tracks.h"
@@ -23,6 +24,7 @@
 #include <QLocale>
 #include <QDir>
 #include <QFile>
+#include <QGeoCoordinate>
 #include <QPromise>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -149,6 +151,7 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window);
+    QVERIFY(window->property("profiles").isNull());
     QVERIFY(QTest::qWaitForWindowExposed(window));
     auto *map = window->findChild<MapView *>();
     QVERIFY(map);
@@ -206,6 +209,26 @@ void MapViewTest::searchesOfflineMapsOnPhone()
     tap("searchAroundMyLocation");
     QTRY_VERIFY(!map->search()->busy() && !map->search()->resultUsesMapCenter());
     QCOMPARE(map->search()->resultOrigin(), QPointF(77.18, 29.29));
+    const QGeoCoordinate destination(location.y(), location.x());
+    const auto firstDistance = UnitFormatter::distance(
+        QGeoCoordinate(29.29, 77.18).distanceTo(destination), UnitFormatter::KilometersMeters);
+    const auto secondDistance = UnitFormatter::distance(
+        QGeoCoordinate(29.39, 77.18).distanceTo(destination), UnitFormatter::KilometersMeters);
+    QVERIFY(!firstDistance.isEmpty());
+    QVERIFY(!secondDistance.isEmpty());
+    QVERIFY(firstDistance != secondDistance);
+    const auto visibleResultWithDistance = [&](const QString &expected) {
+        return row() && row()->isVisible()
+            && row()->property("placeTitle").toString() == QStringLiteral("A-13")
+            && row()->property("placeLocation").toPointF() == location
+            && distance() && distance()->isVisible()
+            && distance()->property("text").toString() == expected;
+    };
+    QTRY_VERIFY(visibleResultWithDistance(firstDistance));
+    source->report({77.18, 29.39}, 3, 10, 0);
+    QTRY_VERIFY(visibleResultWithDistance(secondDistance));
+    QCOMPARE(map->search()->resultOrigin(), QPointF(77.18, 29.29));
+    QVERIFY(!map->search()->resultUsesMapCenter());
     tap("searchAround");
     QTRY_VERIFY(item("searchAroundMapCenter") && item("searchAroundMapCenter")->isVisible());
     tap("searchAroundMapCenter");
