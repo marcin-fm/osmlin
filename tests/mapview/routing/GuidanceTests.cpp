@@ -4290,6 +4290,22 @@ void MapViewTest::reversesOrdinaryTrackDestinationVariants()
     run({document}, d, true, d);         // Android uses waypoint geometry
     document->creator.clear();
 
+    {
+        RoutePlanner empty;
+        empty.setProfile(RouteProvider::aircraftProfile);
+        empty.m_track.document = std::make_shared<Document>();
+        empty.m_destinationSet = true;
+        empty.m_end = b;
+        empty.m_state = RoutePlanner::Ready;
+        empty.reverse();
+        QCOMPARE(empty.m_end, b);
+        QTRY_COMPARE(empty.state(), RoutePlanner::Failed);
+        QVERIFY(!empty.m_route.error.isEmpty());
+        QCOMPARE(empty.m_end, b);
+        QVERIFY(empty.m_track.reverse);
+        QTRY_VERIFY(!empty.m_calculationInFlight);
+    }
+
     RoutePlanner explicitStart;
     explicitStart.setProfile(RouteProvider::aircraftProfile);
     QVERIFY(explicitStart.followTrack({document}, QGeoPositionInfo(
