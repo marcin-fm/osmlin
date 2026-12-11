@@ -1580,6 +1580,9 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.m_latestFix = QGeoPositionInfo(QGeoCoordinate(0, 0), QDateTime::currentDateTimeUtc());
         repeatPlanner.m_turnAroundAnnounced = true;
         QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
+        QSignalSpy speech(&repeatPlanner, &RoutePlanner::speak);
+        QVERIFY(recorded.isValid());
+        QVERIFY(speech.isValid());
         repeatPlanner.repeatDirection();
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 2);
@@ -1588,6 +1591,17 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.setVoiceMuted(true);
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 2);
+        repeatPlanner.setVoiceMuted(false);
+        repeatPlanner.setVoiceProvider(QStringLiteral("disabled"));
+        QVERIFY(!repeatPlanner.voiceMuted());
+        QCOMPARE(repeatPlanner.voiceProvider(), QStringLiteral("disabled"));
+        QVERIFY(repeatPlanner.m_guiding);
+        QVERIFY(repeatPlanner.m_latestFix.isValid());
+        QVERIFY(repeatPlanner.m_turnAroundAnnounced);
+        QCOMPARE(speech.size(), 0);
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 2);
+        QCOMPARE(speech.size(), 0);
     }
     {
         RoutePlanner repeatPlanner;
