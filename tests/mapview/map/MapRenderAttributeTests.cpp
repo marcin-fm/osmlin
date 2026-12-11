@@ -257,4 +257,8 @@ void MapViewTest::showsDepthContoursWithTouch()
     QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
     QTRY_VERIFY(depthIndex() >= 0);
     QCOMPARE(map->renderAttributes().value(QStringLiteral("depthContourWidth")).toString(), QStringLiteral("thick"));
+    QVERIFY(plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), false));
+    QTRY_COMPARE(depthIndex(), -1);
+    QVERIFY(plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), true));
+    QTRY_VERIFY(depthIndex() >= 0);
 }
