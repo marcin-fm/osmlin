@@ -1465,6 +1465,11 @@ void MapDownloadsTest::duplicateMapKeepBoth()
     downloads.confirmDuplicateMap(false);
     QCOMPARE(settings.value(QStringLiteral("downloads/recoverableCatalogIds")).toStringList(), queueBefore);
     QVERIFY(!QFile::exists(directory.filePath(targetFile)));
+    {
+        QFile old(directory.filePath(oldFile));
+        QVERIFY(old.open(QIODevice::ReadOnly));
+        QCOMPARE(old.readAll(), QByteArray("original"));
+    }
     settings.setValue(QStringLiteral("downloads/recoverableCatalogIds"), QStringList{targetArchive});
     QVERIFY(downloads.retryRecoverableDownload());
     QCOMPARE(warning.size(), 2);
