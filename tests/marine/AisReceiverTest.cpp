@@ -30,6 +30,32 @@ private slots:
         receiver.setEnabled(false);
     }
 
+    void recoversReceptionAfterInvalidUdpAddress()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        QUdpSocket reservation;
+        QVERIFY(reservation.bind(QHostAddress::LocalHost, quint16(0)));
+        const auto port = reservation.localPort();
+        AisReceiver receiver(settings);
+        receiver.setPort(port);
+        receiver.setHost(QStringLiteral("invalid address"));
+        receiver.setEnabled(true);
+        QVERIFY(receiver.status().startsWith(QStringLiteral("Cannot bind UDP address:")));
+        reservation.close();
+        receiver.setHost(QStringLiteral("127.0.0.1"));
+        QVERIFY(receiver.enabled());
+        QCOMPARE(receiver.status(), QStringLiteral("Listening"));
+        QUdpSocket sender;
+        const auto sentence = positionSentence();
+        QVERIFY(sender.writeDatagram(sentence, QHostAddress::LocalHost, port) > 0);
+        QTRY_COMPARE(receiver.targets().size(), 1);
+        receiver.setEnabled(false);
+        QCOMPARE(receiver.status(), QStringLiteral("Disconnected"));
+        QVERIFY(receiver.targets().isEmpty());
+    }
+
     void udpAndExpiry() {
         QTemporaryDir dir;
         QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
