@@ -2444,6 +2444,19 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(mixedSaved.paths().first(), embeddedPath);
     QVERIFY(mixedSaved.applyApproximation());
     const auto mixedAppliedPaths = mixedSaved.paths();
+    // Editing an earlier segment must retain the independently matched tail.
+    const auto matchedTail = mixedAppliedPaths.last();
+    const auto boundary = embeddedControls->points.size() - 1;
+    const auto boundaryPoint = mixedSaved.points().at(boundary).toPointF();
+    QVERIFY(mixedSaved.addAfter(boundary, boundaryPoint + QPointF(.00001, 0)));
+    QTRY_VERIFY_WITH_TIMEOUT(!mixedSaved.calculating(), 30000);
+    QCOMPARE(mixedSaved.paths().last(), matchedTail);
+    QVERIFY(mixedSaved.undo());
+    QCOMPARE(mixedSaved.paths(), mixedAppliedPaths);
+    QVERIFY(mixedSaved.redo());
+    QCOMPARE(mixedSaved.paths().last(), matchedTail);
+    QVERIFY(mixedSaved.undo());
+    QCOMPARE(mixedSaved.paths(), mixedAppliedPaths);
     auto mixedExport = mixedSaved.toGpx();
     QVERIFY(mixedExport);
     QCOMPARE(mixedExport->tracks.first()->segments.first()->routeSegments.size(), embeddedParts);
