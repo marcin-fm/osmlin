@@ -1365,6 +1365,17 @@ void MapViewTest::completesPartialCoordinateWithTouch()
         QVERIFY2(!offersCompletion(), text);
     }
 
+    map->search()->setQuery(QStringLiteral("ordinary place"));
+    QTRY_VERIFY(item("advancedCoordinateSearch") && item("advancedCoordinateSearch")->isVisible());
+    tap(item("advancedCoordinateSearch"));
+    auto *ordinaryDialog = window->findChild<QObject *>(QStringLiteral("coordinateSearchDialog"));
+    QVERIFY(ordinaryDialog);
+    QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QString());
+    QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
+    QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
+
     map->search()->setQuery(QStringLiteral("56.95"));
     QTRY_VERIFY(offersCompletion());
     map->search()->setQuery(QString());
