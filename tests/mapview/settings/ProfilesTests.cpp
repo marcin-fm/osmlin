@@ -2737,6 +2737,9 @@ void MapViewTest::opensProfilesAndLauncherActions()
     auto *drawerTouch = QTest::createTouchDevice();
     auto *switchProfile = sceneItem(drawerContent, QStringLiteral("drawerProfileSwitch"));
     QVERIFY(switchProfile && switchProfile->isVisible());
+    auto *switchAccessible = QAccessible::queryAccessibleInterface(switchProfile);
+    QVERIFY(switchAccessible);
+    QCOMPARE(switchAccessible->text(QAccessible::Name), profileLabel());
     auto *chevron = sceneItem(drawerContent, QStringLiteral("drawerProfileChevron"));
     QVERIFY(chevron && chevron->isVisible());
     QCOMPARE(chevron->rotation(), 0.0);
@@ -2865,6 +2868,7 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_VERIFY(!drawer->property("choosingProfile").toBool());
     QVERIFY(drawer->property("opened").toBool());
     QTRY_COMPARE(drawerName->property("text").toString(), profileLabel());
+    QTRY_COMPARE(switchAccessible->text(QAccessible::Name), profileLabel());
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Car"));
     profiles.setActive(QStringLiteral("import_derived"));
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Truck"));
