@@ -333,6 +333,19 @@ void MapViewTest::managesMediaNotes()
     QVERIFY(!QFileInfo::exists(QDir(library).filePath(renamed)));
     QVERIFY(notes.details(renamed).isEmpty());
 
+    const auto vanished = QStringLiteral("Vanished.jpg");
+    const auto vanishedPath = QDir(library).filePath(vanished);
+    QVERIFY(writeFixture(vanishedPath, "photo"));
+    notes.refresh();
+    QVERIFY(notes.attachToFavorite(vanished, 0, favorites.favoriteDetails(0)));
+    const QUrl vanishedHref(QStringLiteral("osmand://media/") + vanished);
+    QVERIFY(favorites.hasMediaLink(vanishedHref));
+    QVERIFY(QFile::remove(vanishedPath));
+    QVERIFY(!notes.details(vanished).isEmpty()); // Still indexed, without a selection snapshot.
+    QVERIFY(notes.removeNote(vanished));
+    QVERIFY(notes.details(vanished).isEmpty());
+    QVERIFY(!Favorites(favoritesPath).hasMediaLink(vanishedHref));
+
     const auto stale = QStringLiteral("Stale.jpg");
     const auto stalePath = QDir(library).filePath(stale);
     QVERIFY(writeFixture(stalePath, "photo"));
