@@ -3022,6 +3022,9 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QVERIFY(confirmation);
     QTRY_VERIFY(confirmation->property("visible").toBool());
     QCOMPARE(confirmation->property("destination").toString(), QStringLiteral("https://example.test/harbor?q=chart"));
+    auto *destinationLabel = qvariant_cast<QQuickItem *>(confirmation->property("contentItem"));
+    QVERIFY(destinationLabel && destinationLabel->isVisible());
+    QCOMPARE(destinationLabel->property("text").toString(), QStringLiteral("https://example.test/harbor?q=chart"));
     saveScreenshot(window, QStringLiteral("phone-plugin-description-link.png"));
     auto *cancelLink = sceneItem(window->contentItem(), QStringLiteral("offlineMapDescriptionLinkCancel"));
     QVERIFY(cancelLink && cancelLink->isVisible());
