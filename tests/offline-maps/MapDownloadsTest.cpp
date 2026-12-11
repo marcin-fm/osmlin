@@ -1300,6 +1300,13 @@ void MapDownloadsTest::rejectsAmbiguousManualDownload()
     QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("tracks/") + id)));
     downloads.setPluginCatalog(QStringLiteral("second"), {});
     QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
+    // Two entries from the same owner are just as ambiguous as two owners.
+    auto sameOwner = other;
+    sameOwner.regionId = entry.regionId;
+    downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry, sameOwner}});
+    QVERIFY(downloads.itemDetails(id).isEmpty());
+    downloads.setPluginCatalog(QStringLiteral("first"), {{}, {entry}});
+    QCOMPARE(downloads.itemDetails(id).value(QStringLiteral("title")).toString(), entry.title);
     downloads.download(id);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
