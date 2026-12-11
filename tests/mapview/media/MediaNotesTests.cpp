@@ -994,6 +994,12 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
     auto *photo = item("mediaNotePhotoPreview");
     QTRY_COMPARE(photo->property("status").toInt(), 1);
+    const auto chromeVisible = [&]() {
+        return item("mediaNoteName") && item("mediaNoteName")->isVisible()
+            && item("mediaNoteCreated") && item("mediaNoteCreated")->isVisible()
+            && item("showAllMediaNotes") && item("showAllMediaNotes")->isVisible();
+    };
+    QVERIFY(chromeVisible());
     revealControl(photo);
     const auto center = sceneCenter(photo);
     QTest::touchEvent(window, touch).press(0, center - QPoint(30, 0)).press(1, center + QPoint(30, 0));
@@ -1004,6 +1010,7 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QTest::qWait(100);
     QTest::touchEvent(window, touch).release(0, center - QPoint(100, 0)).release(1, center + QPoint(100, 0));
     QTRY_VERIFY(photo->property("scale").toReal() > 1.1);
+    QVERIFY(chromeVisible());
     QVERIFY(photo->property("scale").toReal() <= 3);
     auto *viewport = item("mediaPhotoViewport");
     QVERIFY(viewport);
@@ -1037,6 +1044,7 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QVERIFY(photo->property("scale").toReal() > 1.0);
     QVERIFY(photo->property("scale").toReal() < 3.0);
     QTRY_COMPARE(photo->property("scale").toReal(), 3.0);
+    QVERIFY(chromeVisible());
     QTRY_VERIFY(viewport->property("panY").toReal() < 0);
     QVERIFY(viewport->property("panY").toReal() >= -viewport->property("maxPanY").toReal());
     const QPointF focusedPoint = photo->mapToScene(tappedImagePoint);
