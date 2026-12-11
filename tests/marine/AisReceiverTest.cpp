@@ -18,6 +18,18 @@ QByteArray positionSentence()
 class AisReceiverTest : public QObject {
     Q_OBJECT
 private slots:
+    void invalidUdpAddress()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
+        AisReceiver receiver(settings);
+        receiver.setHost(QStringLiteral("invalid address"));
+        receiver.setEnabled(true);
+        QVERIFY(receiver.status().startsWith(QStringLiteral("Cannot bind UDP address:")));
+        receiver.setEnabled(false);
+    }
+
     void udpAndExpiry() {
         QTemporaryDir dir;
         QSettings settings(dir.filePath("settings.ini"), QSettings::IniFormat);
