@@ -3587,6 +3587,13 @@ void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
     QCOMPARE(downloads.drawerUpdateCount(), 0);
     QCOMPARE(downloads.updateCount(), 1);
 
+    fail = false;
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.drawerUpdateCount(), 1);
+    QCOMPARE(downloads.updateCount(), 1);
+
     const auto localIndex = directory.filePath(QStringLiteral("index.gz"));
     QVERIFY(writeFile(localIndex, body));
     MapDownloads local(directory.path(), QUrl::fromLocalFile(localIndex), {});
