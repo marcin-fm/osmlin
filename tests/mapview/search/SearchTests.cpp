@@ -3246,9 +3246,15 @@ void MapViewTest::accessesExactSearchHistoryEntry()
         if (entry.value("objectType").toString() == QStringLiteral("FAVORITE")) {
             QCOMPARE(entry.value("extra").toString(), QStringLiteral("preserve"));
             QVERIFY(entry.value("lastAccessedTime").toInteger() > previousAccess);
+            QVERIFY(entry.value("intervalValues").toString().section(u',', 5, 5).toDouble() > 1.0);
         } else {
             QCOMPARE(entry.value("objectType").toString(), QStringLiteral("POI"));
             QCOMPARE(entry.value("lastAccessedTime").toInteger(), previousAccess);
+            const auto originalPoi = std::find_if(before.cbegin(), before.cend(), [](const QJsonValue &value) {
+                return value.toObject().value("objectType").toString() == QStringLiteral("POI");
+            });
+            QVERIFY(originalPoi != before.cend());
+            QCOMPARE(entry.value("intervalValues"), originalPoi->toObject().value("intervalValues"));
         }
     }
     SearchHistory reopened(path);
