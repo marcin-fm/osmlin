@@ -60,6 +60,8 @@ void MapViewTest::defersNavigationHistoryAddress()
     QCOMPARE(history.count(), 0);
     callbacks[1](QStringLiteral("Second"));
     QCOMPARE(history.count(), 1);
+    callbacks[1](QStringLiteral("Repeated completion"));
+    QCOMPARE(history.count(), 1);
     QCOMPARE(history.data(history.index(0), Qt::UserRole + 1).toString(), QStringLiteral("Second"));
 
     planner.beginTo(first, {});
