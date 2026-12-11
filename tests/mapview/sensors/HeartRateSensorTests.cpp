@@ -557,10 +557,47 @@ void MapViewTest::configuresHeartRateSensorWithTouch()
     QTRY_VERIFY(powerSensor.enabled());
     QTRY_VERIFY(temperatureSensor.enabled());
     QVERIFY(action->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    auto *touch = QTest::createTouchDevice();
+    auto *menu = sceneItem(window->contentItem(), QStringLiteral("compactMapMenu"));
+    QTRY_VERIFY(menu && menu->isVisible() && menu->isEnabled());
+    const auto menuPoint = sceneCenter(menu);
+    QVERIFY(QRect(QPoint(), window->size()).contains(menuPoint));
+    QTest::touchEvent(window, touch).press(0, menuPoint, window);
+    QTest::touchEvent(window, touch).release(0, menuPoint, window);
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    auto *sensorRow = sceneItem(drawerContent, QStringLiteral("compactDrawerAction-heartRateSensorAction"));
+    QVERIFY(sensorRow);
+    auto *scroll = sensorRow->parentItem();
+    while (scroll && !scroll->property("contentY").isValid())
+        scroll = scroll->parentItem();
+    QVERIFY(scroll);
+    const auto rowInView = [&] {
+        return scroll->contains(sensorRow->mapToItem(scroll, sensorRow->boundingRect().center()));
+    };
+    const auto swipeStart = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.8}).toPoint();
+    const auto swipeEnd = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.2}).toPoint();
+    for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
+        QTest::touchEvent(window, touch).press(0, swipeStart, window);
+        for (int step = 1; step <= 6; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, swipeStart + (swipeEnd - swipeStart) * step / 6, window);
+        }
+        QTest::touchEvent(window, touch).release(0, swipeEnd, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+    }
+    QVERIFY(rowInView());
+    QVERIFY(sensorRow->isVisible() && sensorRow->isEnabled());
+    const auto sensorPoint = sceneCenter(sensorRow);
+    QVERIFY(QRect(QPoint(), window->size()).contains(sensorPoint));
+    QTest::touchEvent(window, touch).press(0, sensorPoint, window);
+    QTest::touchEvent(window, touch).release(0, sensorPoint, window);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
     waitForLayers(window);
 
-    auto *touch = QTest::createTouchDevice();
     const auto tap = [window, touch](const QString &name) {
         const auto item = [window, &name] { return sceneItem(window->contentItem(), name); };
         QTRY_VERIFY(item() && item()->isVisible() && item()->isEnabled());
