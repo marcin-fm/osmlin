@@ -1010,6 +1010,9 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     };
     QTRY_VERIFY(item("mediaNote-0") && item("mediaNote-0")->isVisible());
     tap("mediaNote-0");
+    auto *page = item("mediaNotesPage");
+    QVERIFY(page);
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("A.png"));
     QTRY_VERIFY(item("mediaNotePhotoPreview") && item("mediaNotePhotoPreview")->isVisible());
     auto *photo = item("mediaNotePhotoPreview");
     QTRY_COMPARE(photo->property("status").toInt(), 1);
@@ -1050,9 +1053,11 @@ void MapViewTest::zoomsMediaPhotoWithTouch()
     QTRY_VERIFY(viewport->property("panY").toReal() < 0);
     QVERIFY(viewport->property("panY").toReal() >= -viewport->property("maxPanY").toReal());
     tap("nextMediaNote");
+    QTRY_COMPARE(page->property("noteId").toString(), QStringLiteral("B.png"));
     QTRY_COMPARE(photo->property("scale").toReal(), 1.0);
     QTRY_COMPARE(viewport->property("panY").toReal(), 0.0);
     QTRY_COMPARE(photo->property("status").toInt(), 1);
+    QTRY_VERIFY(chromeVisible());
     const QPoint offCenter = center + QPoint(0, 60);
     const QPointF tappedImagePoint = photo->mapFromScene(offCenter);
     for (int i = 0; i < 2; ++i) {
