@@ -1452,6 +1452,10 @@ void MapViewTest::plansRouteWithTouch()
     tap(sceneCenter(next));
     QTRY_COMPARE(repeatRequested.count(), 1);
     QTRY_VERIFY(repeatSpeech.count() + repeatCommands.count() > 0);
+    const auto firstRepeatCount = repeatSpeech.count() + repeatCommands.count();
+    tap(sceneCenter(next));
+    QTRY_COMPARE(repeatRequested.count(), 2);
+    QTRY_VERIFY(repeatSpeech.count() + repeatCommands.count() > firstRepeatCount);
     auto *eta = sceneItem(window->contentItem(), QStringLiteral("navigationTime"));
     QVERIFY(eta);
     QTRY_VERIFY(eta->isVisible());
