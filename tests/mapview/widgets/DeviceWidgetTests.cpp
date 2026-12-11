@@ -14,6 +14,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QtTest>
 
 #include <limits>
@@ -257,6 +258,34 @@ void MapViewTest::showsDeviceWidgetsWithTouch()
     QVERIFY(accessibleInterval->text(QAccessible::Name) != previousName);
     QCOMPARE(accessibleInterval->text(QAccessible::Name),
              QStringLiteral("Time interval: %1 minutes").arg(interval / 60));
+    {
+        class IntervalTranslator final : public QTranslator {
+        public:
+            QString translate(const char *context, const char *source, const char *, int) const override {
+                if (QByteArray(context) != "WidgetsPage")
+                    return {};
+                if (QByteArray(source) == "Time interval: %1")
+                    return QStringLiteral("Intervall: %1");
+                if (QByteArray(source) == "%1 seconds")
+                    return QStringLiteral("%1 Sekunden");
+                if (QByteArray(source) == "%1 minutes")
+                    return QStringLiteral("%1 Minuten");
+                return {};
+            }
+            bool isEmpty() const override { return false; }
+        } translator;
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        const auto removeTranslator = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+        engine.retranslate();
+        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name),
+                     QStringLiteral("Intervall: %1 Minuten").arg(interval / 60));
+        QVERIFY(slider->setProperty("value", 0));
+        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name), QStringLiteral("Intervall: 15 Sekunden"));
+        QVERIFY(slider->setProperty("value", (interval / 60) + 2));
+        QTRY_COMPARE(accessibleInterval->text(QAccessible::Name),
+                     QStringLiteral("Intervall: %1 Minuten").arg(interval / 60));
+    }
+    engine.retranslate();
     saveScreenshot(window, QStringLiteral("phone-average-speed-settings.png"));
     QTRY_VERIFY(item(QStringLiteral("averageSpeedSkipStops")));
     tap(QStringLiteral("averageSpeedSkipStops"));
