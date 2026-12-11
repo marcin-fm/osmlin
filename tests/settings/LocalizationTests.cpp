@@ -38,6 +38,10 @@ int main(int argc, char **argv)
         ? food == QStringLiteral("Gastronomie") && store == QStringLiteral("Geschäft")
         : locale.language() == QLocale::Arabic
         ? food == QStringLiteral("المواد الغذائية") && store == QStringLiteral("متجر") : false;
+    app.removeTranslator(&translator);
+    const bool categoryRestored = historyPoiCategoryTitle(QStringLiteral("sustenance")) == QStringLiteral("Food")
+        && historyPoiCategoryTitle(QStringLiteral("shop")) == QStringLiteral("Store");
+    app.installTranslator(&translator);
     QQmlEngine engine;
     QQmlComponent component(&engine);
     component.setData("import QtQuick\nQtObject { property string text: qsTranslate(\"Main\", \"Search\");"
@@ -187,7 +191,7 @@ int main(int argc, char **argv)
             || (language == QLocale::German && mixedUnit == QStringLiteral("Meilen/Meter"))
             || (language == QLocale::Arabic && mixedUnit == QStringLiteral("ميل ، م"));
     }();
-    const bool ok = categoryFallback && categoryTranslated && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
+    const bool ok = categoryFallback && categoryTranslated && categoryRestored && fallback && text != QStringLiteral("Search") && count != QStringLiteral("2 point(s) recorded")
         && batchMessages && mainMessages && startupMessages && shareMessages && imageryMessages && routePanelMessages
         && markerMessages && orientationMessages && trackFilterTranslated && pluginTokens && profileUnitMessages
         && (locale.textDirection() != Qt::RightToLeft || QGuiApplication::layoutDirection() == Qt::RightToLeft);
