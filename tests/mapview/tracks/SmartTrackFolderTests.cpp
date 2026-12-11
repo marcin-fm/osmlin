@@ -371,6 +371,49 @@ void MapViewTest::opensNearestCityGroupWithTouch()
     QCOMPARE(item("trackEntry")->property("fileName").toString(), QStringLiteral("Harbor.gpx"));
 }
 
+void MapViewTest::positionsCompactSmartFolderSortSheet()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.filePath("tracks"));
+    QVERIFY(tracks.smartFolders()->save({}, "Outdoors", {}));
+
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
+    QVERIFY(tracksAction && QMetaObject::invokeMethod(tracksAction, "trigger"));
+    waitForLayers(window);
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("smartTrackFolder-Outdoors") && item("smartTrackFolder-Outdoors")->isVisible());
+    auto *touch = QTest::createTouchDevice();
+    const auto position = sceneCenter(item("smartTrackFolder-Outdoors"));
+    QTest::touchEvent(window, touch).press(0, position, window);
+    QTest::touchEvent(window, touch).release(0, position, window);
+    auto *page = item("tracksPage");
+    QVERIFY(page);
+    QTRY_COMPARE(page->property("smartFolder").toString(), QStringLiteral("Outdoors"));
+    auto *sort = window->findChild<QObject *>(QStringLiteral("sortTracksAction"));
+    QVERIFY(sort && QMetaObject::invokeMethod(sort, "trigger"));
+    auto *sheet = window->findChild<QObject *>(QStringLiteral("trackSortDialog"));
+    QVERIFY(sheet);
+    QTRY_VERIFY(sheet->property("opened").toBool());
+    QVERIFY(sheet->property("compact").toBool());
+    auto *overlay = sheet->property("parent").value<QQuickItem *>();
+    QVERIFY(overlay && overlay->width() > 0 && overlay->height() > 0);
+    QVERIFY(sheet->property("height").toReal() > 0);
+    QCOMPARE(sheet->property("width").toReal(), overlay->width());
+    QVERIFY(qAbs(sheet->property("x").toReal()) < 1);
+    QVERIFY(qAbs(sheet->property("y").toReal() + sheet->property("height").toReal()
+                 - overlay->height()) < 1);
+}
+
 void MapViewTest::organizesSmartFolderWithTouch()
 {
     using namespace MapDownloadFixtures;

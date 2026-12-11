@@ -293,6 +293,7 @@ private slots:
     void groupsTracksByNearestCity();
     void opensNearestCityGroupWithTouch();
     void organizesSmartFolderWithTouch();
+    void positionsCompactSmartFolderSortSheet();
     void rejectsBrokenPlaceBackup_data();
     void rejectsBrokenPlaceBackup();
     void reportsUnsupportedBackupContents();
