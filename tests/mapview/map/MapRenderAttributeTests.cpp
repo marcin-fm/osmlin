@@ -228,6 +228,9 @@ void MapViewTest::showsDepthContoursWithTouch()
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
 
+    // The enabled value is an explicit override, not a style default.
+    QCOMPARE(map->renderAttributeOverrides().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
+
     // Keep the depth group populated while replacing its boolean switch.
     // The built-in nautical add-on may supply other depth settings.
     const auto customPath = directory.filePath(QStringLiteral("CustomDepth.render.xml"));
@@ -256,6 +259,8 @@ void MapViewTest::showsDepthContoursWithTouch()
     QTRY_COMPARE(depthIndex(), -1);
     QVERIFY(map->setMapAppearance(QStringLiteral("default"), 100, 100));
     QTRY_VERIFY(depthIndex() >= 0);
+    QCOMPARE(map->renderAttributeOverrides().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
+    QCOMPARE(map->renderAttributes().value(QStringLiteral("depthContours")).toString(), QStringLiteral("true"));
     QCOMPARE(map->renderAttributes().value(QStringLiteral("depthContourWidth")).toString(), QStringLiteral("thick"));
     QVERIFY(plugins.setEnabled(QStringLiteral("nauticalPlugin.plugin"), false));
     QTRY_COMPARE(depthIndex(), -1);
