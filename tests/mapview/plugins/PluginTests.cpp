@@ -2696,13 +2696,13 @@ void MapViewTest::parsesPluginFeedNumbers()
         R"([123.75,-123.75,1.25e2,9007199254740993,9223372036854775807,-9223372036854775808,1e30,-1e30,)"
         R"("123","bad",null,true,"  -123.75 ","1.25e2","1e30","-1e30","1e9999","12x","9007199254740993",)"
         R"("NaN","-Infinity","+Infinity","0x1.8p2","17.9f","1e-9999","nan","0x1",)"
-        R"("9223372036854775807","-9223372036854775808"])");
+        R"("9223372036854775807","-9223372036854775808",-9007199254740993])");
     QVERIFY(document.isArray());
     const auto values = document.array();
     const QList<qint64> expected{
         123, -123, 125, Q_INT64_C(9007199254740993), maximum, minimum, maximum, minimum,
         123, 0, 0, 0, -123, 125, maximum, minimum, maximum, 0, Q_INT64_C(9007199254740992),
-        0, minimum, maximum, 6, 17, 0, 0, 0, maximum, minimum};
+        0, minimum, maximum, 6, 17, 0, 0, 0, maximum, minimum, Q_INT64_C(-9007199254740993)};
     QCOMPARE(values.size(), expected.size());
     for (qsizetype i = 0; i < values.size(); ++i)
         QCOMPARE(pluginFeedLong(values.at(i)), expected.at(i));
