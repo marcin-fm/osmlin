@@ -125,6 +125,23 @@ void MapViewTest::exportsMeasuredApproximationTimeAcrossGaps()
             expected = expected.addMSecs(static_cast<qint64>(distance / edgeSpeeds.at(i) * 1000));
         }
     }
+
+    // A zero-speed first road consumes no time; the shared point uses the
+    // following road's speed.
+    geometry->segments = {
+        RoutePlannerFrontEnd::generateStraightLineSegment(0, {{50, 20}, {50, 20.001}}),
+        RoutePlannerFrontEnd::generateStraightLineSegment(5, {{50, 20.001}, {50, 20.002}})
+    };
+    const auto zeroGpx = RouteProvider::exportMeasurement({{20, 50}, {20.002, 50}}, {{}, {}}, {leg}, start);
+    const auto zeroPoints = zeroGpx->tracks.first()->segments.first()->points;
+    QCOMPARE(zeroPoints.size(), 3);
+    QCOMPARE(zeroPoints.at(0)->timestamp, start);
+    QCOMPARE(zeroPoints.at(1)->timestamp, start);
+    QCOMPARE(zeroPoints.at(0)->speed, 0.0);
+    QCOMPARE(zeroPoints.at(1)->speed, 5.0);
+    const auto distance = OsmAnd::Utilities::distance(zeroPoints.at(1)->position, zeroPoints.at(2)->position);
+    QVERIFY(distance > 0);
+    QCOMPARE(zeroPoints.at(2)->timestamp, start.addMSecs(static_cast<qint64>(distance / 5 * 1000)));
 }
 
 void MapViewTest::importsRouteOnlyProfiles()
