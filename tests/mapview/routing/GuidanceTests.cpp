@@ -1586,6 +1586,7 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.repeatDirection();
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 2);
+        QCOMPARE(recorded.first().at(0).toString(), QStringLiteral("Make a U-turn when possible."));
         QCOMPARE(recorded.first().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(),
                  QStringLiteral("make_ut_wp"));
         repeatPlanner.setVoiceMuted(true);
