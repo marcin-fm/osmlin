@@ -745,8 +745,11 @@ void MapViewTest::firstRunResumesMapSelection()
         else
             qunsetenv("OSMLIN_REGIONS_FILE");
     });
-    qputenv("OSMLIN_REGIONS_FILE", directory.filePath("regions.ocbf").toUtf8());
+    const auto regionsPath = directory.filePath("regions.ocbf");
+    QVERIFY(!regionsPath.isEmpty());
+    qputenv("OSMLIN_REGIONS_FILE", regionsPath.toUtf8());
     MapDownloads downloads(directory.path(), QUrl::fromLocalFile(directory.filePath("missing.gz")));
+    QCOMPARE(downloads.regionBoundariesPath(), regionsPath);
     QVERIFY(!downloads.regionBoundariesAvailable());
     {
         QQmlApplicationEngine engine;
@@ -830,6 +833,9 @@ void MapViewTest::firstRunResumesMapSelection()
         waitForLayers(window);
         auto *browse = sceneItem(window->contentItem(), "firstRunBrowseAll");
         QTRY_VERIFY(browse && browse->isVisible());
+        auto *advisory = sceneItem(window->contentItem(), "regionBoundariesUnavailable");
+        QTRY_VERIFY(advisory && advisory->isVisible());
+        QVERIFY(advisory->property("text").toString().contains(regionsPath));
         revealControl(browse);
         auto *touch = QTest::createTouchDevice();
         const auto point = sceneCenter(browse);
@@ -838,6 +844,8 @@ void MapViewTest::firstRunResumesMapSelection()
         QTRY_VERIFY(!window->property("firstRunNearbyFallback").toBool());
         settings.sync();
         QVERIFY(!settings.value(QStringLiteral("firstRun/nearbyPending")).toBool());
+        QVERIFY(advisory->isVisible());
+        QVERIFY(!browse->isVisible());
     }
     if (!qEnvironmentVariableIsEmpty("OSMLIN_TEST_REGIONS")) {
         QSettings settings;
