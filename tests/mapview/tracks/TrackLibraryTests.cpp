@@ -1088,6 +1088,15 @@ void MapViewTest::retainsTrack3dLinePositionWithTouch()
     QTRY_VERIFY(item("track3dVisualization-altitude") && item("track3dVisualization-altitude")->isVisible());
     tap(item("track3dVisualization-altitude"));
     QTRY_COMPARE(visualization->property("currentValue").toString(), QStringLiteral("altitude"));
+    for (const auto &entry : {qMakePair("track3dHeight", "Wall height in meters"),
+                              qMakePair("track3dScale", "Vertical exaggeration in tenths")}) {
+        auto *control = item(entry.first);
+        QVERIFY(control);
+        auto *accessible = QAccessible::queryAccessibleInterface(control);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::SpinBox);
+        QCOMPARE(accessible->text(QAccessible::Name), QString::fromLatin1(entry.second));
+    }
     auto *line = item("track3dLine");
     QTRY_VERIFY(line && line->isVisible());
     reveal(line);
