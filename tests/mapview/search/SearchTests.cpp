@@ -2147,6 +2147,19 @@ void MapViewTest::searchesLocalizedPoiFilters()
     };
     search.setQuery(QStringLiteral("Parkhaus"));
     QTRY_COMPARE(parkingSuggestions(), 1);
+    // Restaurant is found by a German synonym while retaining its display title.
+    search.setQuery(QStringLiteral("Gasthaus"));
+    const auto restaurantSuggestions = [&] {
+        int count = 0;
+        for (int row = 0; row < search.rowCount(); ++row) {
+            const auto index = search.index(row);
+            if (search.data(index, suggestionRole).toBool()
+                && search.data(index, titleRole).toString() == u"Restaurant")
+                ++count;
+        }
+        return count;
+    };
+    QTRY_COMPARE(restaurantSuggestions(), 1);
     search.selectCategory(QStringLiteral("parking"));
     QCOMPARE(search.category(), QStringLiteral("parking"));
     search.setCategory({});
