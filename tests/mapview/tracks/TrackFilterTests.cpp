@@ -986,6 +986,7 @@ void MapViewTest::filtersTrackWithTouch()
     importAndOpen(QStringLiteral("no-data"), R"(<trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.001"/>)");
     for (const auto *key : {"speed", "altitude", "hdop"})
         checkAvailability(key, false);
+    QVERIFY(slider->isVisible());
     QCOMPARE(dialog->property("summary").toMap().value(QStringLiteral("retained")).toInt(), 2);
     saveScreenshot(window, QStringLiteral("phone-track-gps-filter-no-data.png"));
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
