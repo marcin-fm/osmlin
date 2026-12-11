@@ -2150,6 +2150,16 @@ void MapViewTest::clearsCompactSearchQueryWithTouch()
         QVERIFY(!clear->isVisible());
         QCOMPARE(tabs->property("currentIndex").toInt(), tab.second);
         saveScreenshot(window, QStringLiteral("phone-search-query-cleared-%1.png").arg(tab.second));
+        if (tab.second == 1) {
+            QTest::keyClick(window, Qt::Key_C);
+            QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
+            QTRY_VERIFY(!tabs->isVisible());
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(window, Qt::Key_Backspace);
+            QTRY_VERIFY(query->property("text").toString().isEmpty());
+            QTRY_VERIFY(tabs->isVisible());
+            QCOMPARE(tabs->property("currentIndex").toInt(), tab.second);
+        }
     }
 
     // The compact clear control must also be operable after keyboard focus.
