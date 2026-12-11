@@ -577,6 +577,12 @@ void MapViewTest::rejectsFractionalCloudInventoryNumbers()
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", valid},
         {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":-0.5,"updatetimems":1235}]})"},
         {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":1,"updatetimems":1235.5}]})"},
+        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":9223372036854775808,"updatetimems":1235}]})"},
+        {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":"-9223372036854775809","updatetimems":1235}]})"},
+        {"200 OK", R"({"allFiles":[
+            {"type":"GPX","name":"DeletedNumeric.gpx","filesize":-9223372036854775808,"updatetimems":1235},
+            {"type":"GPX","name":"DeletedString.gpx","filesize":"-9223372036854775808","updatetimems":1236},
+            {"type":"GPX","name":"Trip.gpx","filesize":9223372036854775807,"updatetimems":1237}]})"},
         {"200 OK", R"({"allFiles":[{"type":"GPX","name":"Trip.gpx","filesize":"0","updatetimems":1235}]})"},
     };
     CloudBackup cloud(settings, server.endpoint());
@@ -586,12 +592,29 @@ void MapViewTest::rejectsFractionalCloudInventoryNumbers()
     const auto previous = cloud.files();
     QVERIFY(previous.first().toMap().value("deleted").toBool());
 
-    for (int attempt = 0; attempt < 2; ++attempt) {
+    for (int attempt = 0; attempt < 4; ++attempt) {
         cloud.refresh();
         QTRY_VERIFY(!cloud.busy());
         QVERIFY(!cloud.error().isEmpty());
         QCOMPARE(cloud.files(), previous);
     }
+
+    cloud.refresh();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(cloud.error().isEmpty());
+    QCOMPARE(cloud.files().size(), 3);
+    const auto numericDeleted = cloud.files().at(0).toMap();
+    QCOMPARE(numericDeleted.value("name").toString(), QStringLiteral("DeletedNumeric.gpx"));
+    QVERIFY(numericDeleted.value("deleted").toBool());
+    QCOMPARE(numericDeleted.value("size").toLongLong(), std::numeric_limits<qint64>::min());
+    const auto stringDeleted = cloud.files().at(1).toMap();
+    QCOMPARE(stringDeleted.value("name").toString(), QStringLiteral("DeletedString.gpx"));
+    QVERIFY(stringDeleted.value("deleted").toBool());
+    QCOMPARE(stringDeleted.value("size").toLongLong(), std::numeric_limits<qint64>::min());
+    const auto live = cloud.files().at(2).toMap();
+    QVERIFY(!live.value("deleted").toBool());
+    QCOMPARE(live.value("size").toLongLong(), std::numeric_limits<qint64>::max());
+    QCOMPARE(cloud.lastBackupTime(), 1237LL);
 
     cloud.refresh();
     QTRY_VERIFY(!cloud.busy());
