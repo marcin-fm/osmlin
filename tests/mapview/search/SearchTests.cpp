@@ -3160,6 +3160,23 @@ void MapViewTest::accessesExactSearchHistoryEntry()
     SearchHistory reopened(path);
     QCOMPARE(reopened.backupEntries(), after);
     QVERIFY(!reopened.accessEntry(token));
+
+    int favoriteRow = -1;
+    const auto currentEntries = history.backupEntries();
+    for (int row = 0; row < currentEntries.size(); ++row) {
+        if (currentEntries.at(row).toObject().value("objectType").toString() == QStringLiteral("FAVORITE"))
+            favoriteRow = row;
+    }
+    QVERIFY(favoriteRow >= 0);
+    const auto poiEntry = std::find_if(after.cbegin(), after.cend(), [](const QJsonValue &value) {
+        return value.toObject().value("objectType").toString() == QStringLiteral("POI");
+    });
+    QVERIFY(poiEntry != after.cend());
+    const auto expectedPoi = *poiEntry;
+    QVERIFY(history.remove(favoriteRow));
+    QCOMPARE(history.count(), 1);
+    QVERIFY(!history.accessEntry(token));
+    QCOMPARE(history.backupEntries(), QJsonArray{expectedPoi});
 }
 
 void MapViewTest::reopensSearchHistoryWithTouch()
