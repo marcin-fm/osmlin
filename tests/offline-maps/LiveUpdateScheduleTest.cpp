@@ -186,6 +186,9 @@ void LiveUpdateScheduleTest::hourlyRepeatsKeepElapsedAnchor()
     QCOMPARE(clockMovedBack.next, first);
     QVERIFY(!clockMovedBack.retry.isValid());
     QCOMPARE(afterAttempt(first, hourly, manual, true).next, first.addSecs(3600));
+    const auto delayedBoundary = afterAttempt(first.addSecs(2 * 3600), hourly, manual, false);
+    QCOMPARE(delayedBoundary.next, first.addSecs(3 * 3600));
+    QVERIFY(!delayedBoundary.retry.isValid());
 
     const auto delayed = first.addSecs(2 * 3600 + 35);
     const auto failed = afterAttempt(delayed, hourly, manual, false);
