@@ -1920,6 +1920,9 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QCOMPARE(map->onlineRasterSource(MapView::BaseRaster), pluginDatabase);
     QCOMPARE(map->onlineBaseTitle(), QStringLiteral("Online database"));
     QTRY_VERIFY(!requests.isEmpty());
+    const auto sentinel = QDir(cache).filePath(QStringLiteral("personal-sentinel/keep"));
+    QVERIFY(QDir().mkpath(QFileInfo(sentinel).absolutePath()));
+    QVERIFY(writeBytes(sentinel, QByteArrayLiteral("personal cache")));
     QVERIFY(map->setOnlineRasterSource(MapView::OverlayRaster, &sources, pluginContours));
     QVERIFY(map->setOnlineRasterSource(MapView::OverlayRaster, &sources, pluginDatabase));
     QCOMPARE(map->onlineRasterSource(MapView::OverlayRaster), pluginDatabase);
@@ -1933,6 +1936,10 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(!sources.provider(pluginValley));
     QVERIFY(!sources.provider(pluginDatabase));
     QVERIFY(sources.provider(valley));
+    QFile personal(sentinel);
+    QVERIFY(personal.open(QIODevice::ReadOnly));
+    QCOMPARE(personal.readAll(), QByteArrayLiteral("personal cache"));
+    personal.close();
     const auto key = restored.packages().first().toMap().value(QStringLiteral("key")).toString();
     const auto invalidUpdate = directory.filePath(QStringLiteral("invalid-update.osf"));
     QVERIFY(writeBytes(invalidUpdate, QByteArrayLiteral("invalid package")));
@@ -1949,6 +1956,9 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(oversizedList)));
     QVERIFY(restored.setStylePluginEnabled(plugin, true));
     QVERIFY(sources.provider(pluginDatabase));
+    QVERIFY(personal.open(QIODevice::ReadOnly));
+    QCOMPARE(personal.readAll(), QByteArrayLiteral("personal cache"));
+    personal.close();
     QVERIFY(restored.setStylePluginEnabled(plugin, false));
     QVERIFY(restored.updatePackage(key, QUrl::fromLocalFile(package)));
     QVERIFY(restored.setStylePluginEnabled(plugin, true));
