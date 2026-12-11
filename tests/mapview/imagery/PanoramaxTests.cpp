@@ -40,7 +40,7 @@ void addProperty(Tile_Layer *layer, Tile_Feature *feature, const char *name, con
 
 QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02",
                       const char *sequenceDate = "2024-07-18", const char *sequenceTimestamp = nullptr,
-                      const char *sequenceType = nullptr)
+                      const char *sequenceType = nullptr, bool omitPictureDate = false)
 {
     OsmAnd::VectorTile::Tile tile;
     auto *pictures = tile.add_layers();
@@ -53,7 +53,8 @@ QByteArray sampleTile(const char *timestamp = "2024-07-18 07:48:24.248987+02",
     image->add_geometry(1024);
     image->add_geometry(1024);
     addProperty(pictures, image, "id", "sample-image");
-    addProperty(pictures, image, timestamp ? "ts" : "date", timestamp ? timestamp : "2024-07-18");
+    if (!omitPictureDate)
+        addProperty(pictures, image, timestamp ? "ts" : "date", timestamp ? timestamp : "2024-07-18");
     addProperty(pictures, image, "type", "equirectangular");
     addProperty(pictures, image, "first_sequence", "sample-sequence");
     addProperty(pictures, image, "account_id", "sample-account");
@@ -1003,4 +1004,17 @@ void MapViewTest::loadsPanoramaxViewport()
     QVERIFY(invalid.features().pictures.isEmpty());
     QVERIFY(invalid.setFilters({}, {}, false));
     QCOMPARE(invalid.features().pictures.size(), 1);
+
+    QVERIFY(dateLayer.setFilters({}, {}, false));
+    const auto datedDetails = dateLayer.pictureDetails(QStringLiteral("sample-image"));
+    QVERIFY(datedDetails.value(QStringLiteral("hasCaptureDate")).toBool());
+    QVERIFY(datedDetails.value(QStringLiteral("capturedAt")).toDateTime().isValid());
+    dateServer.setTile(sampleTile(nullptr, "2024-07-18", nullptr, nullptr, true));
+    dateLayer.clearCache();
+    QVERIFY(dateLayer.features().pictures.isEmpty());
+    QTRY_COMPARE(dateLayer.features().pictures.size(), 1);
+    const auto details = dateLayer.pictureDetails(QStringLiteral("sample-image"));
+    QVERIFY(details.contains(QStringLiteral("hasCaptureDate")));
+    QVERIFY(!details.value(QStringLiteral("hasCaptureDate")).toBool());
+    QVERIFY(!details.value(QStringLiteral("capturedAt")).toDateTime().isValid());
 }
