@@ -2535,16 +2535,19 @@ void MapViewTest::storesSearchHistory()
         SearchHistory history(matchingPath);
         QVERIFY(history.record(QStringLiteral("Café de l'Église"), {}, {24, 56}));
         QVERIFY(history.record(QStringLiteral("North-West station"), {}, {25, 56}));
+        QVERIFY(history.record(QStringLiteral("Москва"), {}, {26, 56}));
         QVERIFY(!history.record(QStringLiteral("Invalid"), {}, {181, 0}));
         SearchHistory reloadedMatching(matchingPath);
         QCOMPARE(reloadedMatching.matching(QStringLiteral("cafe")).size(), 1);
+        QCOMPARE(reloadedMatching.matching(QStringLiteral("МОСК")).size(), 1);
+        QVERIFY(reloadedMatching.matching(QStringLiteral("осква")).isEmpty());
         QCOMPARE(reloadedMatching.matching(QStringLiteral("northwest")).size(), 1);
         QCOMPARE(reloadedMatching.matching(QStringLiteral("west")).size(), 1);
         QVERIFY(reloadedMatching.matching(QStringLiteral("orth")).isEmpty());
         QCOMPARE(reloadedMatching.matching(QStringLiteral("cafe, de")).size(), 1);
         QCOMPARE(reloadedMatching.matching(QStringLiteral("caf")).size(), 1);
         QVERIFY(reloadedMatching.matching(QStringLiteral("caf ")).isEmpty());
-        QCOMPARE(reloadedMatching.count(), 2);
+        QCOMPARE(reloadedMatching.count(), 3);
     }
     const QPointF first(24.1, 56.95);
     const QPointF second(13.738, 51.049);
