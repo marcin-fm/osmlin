@@ -421,6 +421,11 @@ void MapViewTest::showsPanoramaxCaptureDate_data()
                            << QDateTime::fromMSecsSinceEpoch(0, QTimeZone::utc());
     QTest::newRow("beforeEpoch") << QByteArray("1969-12-31 00:00:00+00")
                                  << QDateTime::fromMSecsSinceEpoch(-86400000, QTimeZone::utc());
+    QTest::newRow("offsetCrossesEpoch") << QByteArray("1970-01-01 00:30:00+01:00")
+                                        << QDateTime::fromMSecsSinceEpoch(-1800000, QTimeZone::utc());
+    QTest::newRow("offsetReachesEpoch") << QByteArray("1969-12-31 23:30:00-00:30")
+                                        << QDateTime::fromMSecsSinceEpoch(0, QTimeZone::utc());
+    QTest::newRow("invalidCalendarDate") << QByteArray("2023-02-29 12:00:00+00") << QDateTime();
     QTest::newRow("invalid") << QByteArray("not-a-date") << QDateTime();
 }
 
