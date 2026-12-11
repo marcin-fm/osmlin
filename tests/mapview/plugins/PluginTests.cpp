@@ -1246,6 +1246,7 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QVERIFY(restored.quickActions().isEmpty());
     QVERIFY(!RouteProvider::supportsProfile(routingId));
     QVERIFY(!hasFilter(*map.search()));
+    QVERIFY(!map.search()->poiQuery(filterId));
     const auto retainedFilters = map.search()->categories();
     QVERIFY(std::any_of(retainedFilters.cbegin(), retainedFilters.cend(), [](const QVariant &entry) {
         return entry.toMap().value(QStringLiteral("title")).toString() == QStringLiteral("Personal shops");
@@ -1255,6 +1256,18 @@ void MapViewTest::activatesAndroidPluginProfiles()
     QVERIFY(profiles.active() != profileId);
     QVERIFY(profiles.startup() != profileId);
     QVERIFY(restored.setStylePluginEnabled(owner, true));
+    const auto reenabledQuery = map.search()->poiQuery(filterId);
+    QVERIFY(reenabledQuery);
+    OsmAnd::Amenity reenabledCandidate(nullptr);
+    OsmAnd::Amenity::DecodedCategory reenabledCategory;
+    reenabledCategory.category = QStringLiteral("sustenance");
+    reenabledCategory.subcategory = QStringLiteral("biergarten");
+    reenabledCandidate.decodedCategoriesOverride.append(reenabledCategory);
+    reenabledCandidate.nativeName = QStringLiteral("Ski cafe");
+    reenabledCandidate.decodedValuesOverride.insert(QStringLiteral("opening_hours"), QStringLiteral("24/7"));
+    QVERIFY(!reenabledQuery->matches(reenabledCandidate));
+    reenabledCandidate.decodedValuesOverride.insert(QStringLiteral("wheelchair_yes"), QStringLiteral("yes"));
+    QVERIFY(reenabledQuery->matches(reenabledCandidate));
     QCOMPARE(entries(profiles, profileId), 1);
     profiles.setActive(profileId);
     QCOMPARE(profiles.active(), profileId);
