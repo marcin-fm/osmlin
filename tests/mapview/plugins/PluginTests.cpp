@@ -2054,11 +2054,16 @@ void MapViewTest::downloadsPluginFeedVoice()
 {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    QFile clip(QStringLiteral(OSMLIN_VOICE_TEST_OGG));
+    QVERIFY(clip.open(QIODevice::ReadOnly));
+    const auto audio = clip.readAll();
+    QVERIFY(!audio.isEmpty());
     const auto voicePackage = [](const QByteArray &audio) {
-        return MapDownloadFixtures::archiveBytes({{"en_tts.js", "function turn(){return 'turn.ogg';}"},
+        return MapDownloadFixtures::archiveBytes({{"en_tts.js", "function setMode(m){} function setMetricConst(m){} "
+                                                               "function turn(){return 'turn.ogg';}"},
                                                   {"turn.ogg", audio}});
     };
-    const auto good = voicePackage("audio");
+    const auto good = voicePackage(audio);
     QByteArray payload = good;
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -2114,6 +2119,8 @@ void MapViewTest::downloadsPluginFeedVoice()
     installed.close();
     QVERIFY(player.providers().contains(name));
     QVERIFY(player.providers().contains(QStringLiteral("de_0.voice.zip")));
+    QVERIFY(player.turn(name, QStringLiteral("left"), 30, false, QStringLiteral("km-m")));
+    player.stop();
     payload = MapDownloadFixtures::archiveBytes("other.txt", "invalid", false);
     downloads.download(name);
     QTRY_VERIFY(downloads.activity().isEmpty());
