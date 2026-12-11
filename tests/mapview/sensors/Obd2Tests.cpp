@@ -69,6 +69,7 @@ void MapViewTest::decodesObd2Readings()
     QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "41\r0D\r40\r>"), 64);
     QCOMPARE(Obd2Session::decodeReading(Reading::Speed, "410D20\r410D40\r>"), 32);
     QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "41 0C 1A\rGG\r>"));
+    QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "010C\rSEARCHING...\r41 0C\r1A\r>"));
     QVERIFY(!Obd2Session::decodeReading(Reading::EngineRpm, "41 0D 1A\rF8\r>"));
     QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "41\rNO DATA\r0D40\r>"));
     QVERIFY(!Obd2Session::decodeReading(Reading::Speed, "41\r0D40\r410C10\r>"));
