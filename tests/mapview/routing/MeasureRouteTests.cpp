@@ -1998,6 +1998,33 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
         QVERIFY(part->startTrackPointIndex.toInt() >= 0);
         QVERIFY(part->startTrackPointIndex.toInt() + part->length.toInt() <= routed->points.size());
     }
+    // A plain segment followed by a routed segment must survive serialization
+    // and editor reload without confusing the controls for the two segments.
+    QTemporaryDir mixedRoundtripDirectory;
+    QVERIFY(mixedRoundtripDirectory.isValid());
+    const auto mixedPath = mixedRoundtripDirectory.filePath(QStringLiteral("plain-routed.gpx"));
+    QVERIFY(mixedApplied->saveTo(mixedPath, QStringLiteral("OsmAndRouterV2")));
+    const auto mixedRoundtripReloaded = OsmAnd::GpxDocument::loadFrom(mixedPath);
+    QVERIFY(mixedRoundtripReloaded);
+    QCOMPARE(mixedRoundtripReloaded->tracks.first()->segments.size(), 2);
+    QCOMPARE(mixedRoundtripReloaded->tracks.first()->segments.first()->points.size(), uncoveredSegment->points.size());
+    QVERIFY(mixedRoundtripReloaded->tracks.first()->segments.first()->routeSegments.isEmpty());
+    QVERIFY(!mixedRoundtripReloaded->tracks.first()->segments.last()->routeSegments.isEmpty());
+    MeasureRoute mixedReopened;
+    QVERIFY(mixedReopened.load(*mixedRoundtripReloaded));
+    QCOMPARE(mixedReopened.paths().size(), 2);
+    const auto mixedReexport = mixedReopened.toGpx();
+    QVERIFY(mixedReexport);
+    QCOMPARE(mixedReexport->tracks.first()->segments.size(), 2);
+    QCOMPARE(mixedReexport->tracks.first()->segments.first()->points.size(), uncoveredSegment->points.size());
+    for (qsizetype i = 0; i < uncoveredSegment->points.size(); ++i) {
+        QCOMPARE(mixedReexport->tracks.first()->segments.first()->points.at(i)->position.latitude,
+                 uncoveredSegment->points.at(i)->position.latitude);
+        QCOMPARE(mixedReexport->tracks.first()->segments.first()->points.at(i)->position.longitude,
+                 uncoveredSegment->points.at(i)->position.longitude);
+        QCOMPARE(mixedReexport->tracks.first()->segments.first()->points.at(i)->timestamp,
+                 uncoveredSegment->points.at(i)->timestamp);
+    }
     saveScreenshot(window, QStringLiteral("phone-measurement-partial-applied.png"));
     QTRY_VERIFY(mixedItem("undoMeasureRoute") && mixedItem("undoMeasureRoute")->isEnabled());
     mixedTap(mixedItem("undoMeasureRoute"));
