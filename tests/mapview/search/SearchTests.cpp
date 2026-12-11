@@ -1141,6 +1141,7 @@ void MapViewTest::opensCoordinateResultWithTouch()
         {QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24#map=9/91/23"), 0},
         {QStringLiteral("https://openstreetmap.org/?mlat=56&mlon=24&route=1,2;3,4#map=9/55/23"), 0},
         {QStringLiteral("https://osmand.net/map?pin=56,24&z=14#10/55/23"), 10},
+        {QStringLiteral("https://osmand.net/map?lat=56&lon=24#10/55/23"), 0},
         {QStringLiteral("https://osmand.net/map?lat=56&lon=24&from=1,2&z=14"), 0},
         {QStringLiteral("https://osmand.net/map?lat=56&lon=24&z=12&z=13"), 0},
         {QStringLiteral("https://osmand.net/map?lat=56&lon=24&z=12&zoom=13"), 0},
