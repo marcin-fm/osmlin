@@ -617,6 +617,9 @@ void MapViewTest::savesFilteredTrackCopy()
     QVERIFY(competingCopy.open(QIODevice::ReadOnly));
     QCOMPARE(competingCopy.readAll(), competingBytes);
     competingCopy.close();
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), originalBytes);
+    original.close();
     QVERIFY(competingCopy.remove());
     QVERIFY(QDir(path).entryList({QStringLiteral(".osmlin-filtered-*")},
                                 QDir::Files | QDir::Hidden).isEmpty());
