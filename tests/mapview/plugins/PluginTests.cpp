@@ -2085,6 +2085,11 @@ void MapViewTest::downloadsPluginFeedVoice()
     const auto catalog = directory.filePath(QStringLiteral("index.gz"));
     QVERIFY(writeBytes(catalog, MapDownloadFixtures::archiveBytes("index.xml", "<osmand_regions/>", true)));
     QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    const auto independent = MapDownloadFixtures::archiveBytes({
+        {"de_tts.js", "function turn(){return 'turn.ogg';}"}, {"turn.ogg", "independent"}});
+    QVERIFY(QDir().mkpath(directory.filePath(QStringLiteral("maps"))));
+    const auto independentPath = directory.filePath(QStringLiteral("maps/de_0.voice.zip"));
+    QVERIFY(writeBytes(independentPath, independent));
     MapDownloads downloads(directory.filePath(QStringLiteral("maps")), QUrl::fromLocalFile(catalog));
     downloads.setSettings(settings);
     MapView map;
@@ -2097,6 +2102,7 @@ void MapViewTest::downloadsPluginFeedVoice()
     QTRY_VERIFY(!downloads.itemDetails(name).isEmpty());
     RecordedVoice player(directory.filePath(QStringLiteral("maps")));
     QVERIFY(!player.providers().contains(name));
+    QVERIFY(player.providers().contains(QStringLiteral("de_0.voice.zip")));
     downloads.download(name);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
@@ -2105,12 +2111,17 @@ void MapViewTest::downloadsPluginFeedVoice()
     QCOMPARE(installed.readAll(), good);
     installed.close();
     QVERIFY(player.providers().contains(name));
+    QVERIFY(player.providers().contains(QStringLiteral("de_0.voice.zip")));
     payload = MapDownloadFixtures::archiveBytes("other.txt", "invalid", false);
     downloads.download(name);
     QTRY_VERIFY(downloads.activity().isEmpty());
     QVERIFY(!downloads.error().isEmpty());
     QVERIFY(installed.open(QIODevice::ReadOnly));
     QCOMPARE(installed.readAll(), good);
+    QFile independentFile(independentPath);
+    QVERIFY(independentFile.open(QIODevice::ReadOnly));
+    QCOMPARE(independentFile.readAll(), independent);
+    QVERIFY(player.providers().contains(QStringLiteral("de_0.voice.zip")));
     QVERIFY(plugins.setStylePluginEnabled(QStringLiteral("example.voice"), false));
     QVERIFY(QFile::exists(installed.fileName()));
 }
