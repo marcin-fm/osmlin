@@ -2016,6 +2016,22 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     auto *approximationProfile = find("approximationProfile");
     QVERIFY(approximationProfile);
     QCOMPARE(approximationProfile->property("currentValue").toString(), QStringLiteral("car"));
+    QCOMPARE(mixedDistance->property("value").toInt(), 50);
+    const auto warningSlider = mixedDistance->mapToScene(
+        QPointF(mixedDistance->width() * 0.95, mixedDistance->height() / 2)).toPoint();
+    QTest::touchEvent(window, warningTouch).press(0, warningSlider, window);
+    QTest::touchEvent(window, warningTouch).release(0, warningSlider, window);
+    QTRY_VERIFY(mixedDistance->property("value").toDouble() > 50);
+    warningTap(find("cancelApproximation"));
+    QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
+    QCOMPARE(measurement->points(), recordedPoints);
+    QCOMPARE(measurement->paths(), recordedPaths);
+    QVERIFY(measurement->approximationWarningNeeded());
+    warningTap(find("measurementRouting"));
+    QTRY_VERIFY(warning->property("opened").toBool());
+    warningTap(find("measurementAttachRoads"));
+    QTRY_VERIFY(warningApproximation->property("opened").toBool());
+    QCOMPARE(mixedDistance->property("value").toInt(), 50);
     warningTap(find("cancelApproximation"));
     QTRY_VERIFY_WITH_TIMEOUT(!measurement->approximating(), 30000);
     QCOMPARE(measurement->points(), recordedPoints);
