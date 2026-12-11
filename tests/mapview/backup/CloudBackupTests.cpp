@@ -2224,6 +2224,7 @@ void MapViewTest::mergesCloudHistoryConflict()
         {"200 OK", R"({"id":"1","accesstoken":"token"})"}, {"200 OK", inventory},
         {"200 OK", inventory}, {"200 OK", inventory}, {"500 Unavailable", "{}"},
         {"200 OK", inventory}, {"200 OK", QByteArray("not gzip")},
+        {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(R"({"items":[{}]})")},
         {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)}
     };
     CloudBackup cloud(settings, server.endpoint());
@@ -2245,6 +2246,16 @@ void MapViewTest::mergesCloudHistoryConflict()
     QVERIFY(!cloud.error().isEmpty());
     QVERIFY(!cloud.conflict().isEmpty());
     QCOMPARE(history.backupEntries(), before);
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(!cloud.conflict().isEmpty());
+    QCOMPARE(history.backupEntries(), before);
+    SearchHistory afterInvalid(directory.filePath("history.json"));
+    const auto persisted = afterInvalid.backupEntries();
+    QCOMPARE(persisted.size(), before.size());
+    for (const auto &item : before)
+        QVERIFY(persisted.contains(item));
     cloud.resolveConflictWithCloud();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
