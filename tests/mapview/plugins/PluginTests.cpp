@@ -3240,6 +3240,8 @@ void MapViewTest::identifiesPluginPackageActions()
     QVERIFY(packages.setStylePluginEnabled(QStringLiteral("example.styles"), true));
     QTRY_VERIFY(findNamed(QStringLiteral("updatePluginPackage"), QStringLiteral("Update Valley styles"))
                 && !findNamed(QStringLiteral("updatePluginPackage"), QStringLiteral("Update Valley styles"))->isEnabled());
+    auto *disabledUpdate = findNamed(QStringLiteral("updatePluginPackage"), QStringLiteral("Update Valley styles"));
+    QVERIFY(disabledUpdate && QAccessible::queryAccessibleInterface(disabledUpdate)->state().disabled);
     auto *disabled = findNamed(QStringLiteral("removePluginPackage"), QStringLiteral("Remove Valley styles"));
     QVERIFY(disabled && QAccessible::queryAccessibleInterface(disabled)->state().disabled);
     QVERIFY(findNamed(QStringLiteral("exportPluginPackage"), QStringLiteral("Export Valley styles"))->isEnabled());
