@@ -217,7 +217,12 @@ void MapViewTest::managesParkingWithTouch()
     QTest::touchEvent(window, touch).press(0, position, window);
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
     QTest::touchEvent(window, touch).release(0, position, window);
+    auto *opener = item("openPlaceActions");
+    QVERIFY(opener && opener->isVisible());
+    auto *actionsSheet = window->findChild<QObject *>(QStringLiteral("placeActionsSheet"));
+    QVERIFY(actionsSheet);
     tapPlaceAction(window, touch, "parkingPlace");
+    QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QTRY_VERIFY(item("limitedParking") && item("limitedParking")->isVisible());
     tap("limitedParking");
     QTRY_VERIFY(item("parkingMinutes") && item("parkingMinutes")->isVisible());
