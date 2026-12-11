@@ -53,6 +53,9 @@ void LiveUpdateScheduleTest::weeklyRepeatsKeepElapsedAnchor()
     const auto due = afterAttempt(first, weekly, {first, {}, 0, true}, true);
     QCOMPARE(due.next, first.addSecs(7 * 24 * 3600));
     QCOMPARE(due.next.time(), QTime(9, 34, 56, 123));
+    const auto clockMovedBack = afterAttempt(first.addSecs(-60), weekly, {first, {}, 0, true}, true);
+    QCOMPARE(clockMovedBack.next, first);
+    QVERIFY(clockMovedBack.fixedWeekly);
     const auto delayed = first.addSecs(17 * 24 * 3600);
     const auto resumed = afterAttempt(delayed, weekly, {first, {}, 0, true}, true);
     QCOMPARE(resumed.next, first.addSecs(21 * 24 * 3600));
