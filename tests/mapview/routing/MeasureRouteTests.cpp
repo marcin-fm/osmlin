@@ -2004,8 +2004,12 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(measurement->paths(), recordedPaths);
     QVERIFY(measurement->undo());
     QVERIFY(measurement->approximationWarningNeeded());
+    QCOMPARE(measurement->points(), recordedPoints);
+    QCOMPARE(measurement->paths(), recordedPaths);
     QVERIFY(measurement->redo());
     QVERIFY(!measurement->approximationWarningNeeded());
+    QCOMPARE(measurement->points(), recordedPoints);
+    QCOMPARE(measurement->paths(), recordedPaths);
     QVERIFY(measurement->undo());
     warningTap(find("measurementRouting"));
     QTRY_VERIFY(warning->property("opened").toBool());
