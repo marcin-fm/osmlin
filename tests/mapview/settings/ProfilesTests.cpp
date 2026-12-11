@@ -2603,6 +2603,11 @@ void MapViewTest::opensProjectedCoordinatesWithTouch()
     waitForLayers(window);
     tap("advancedCoordinateSearch");
     QTRY_VERIFY(item("chooseProjectedSearchFormat") && item("chooseProjectedSearchFormat")->isVisible());
+    QVERIFY(item("coordinateSearchFirst")->setProperty("text", QStringLiteral("-12.5")));
+    tap("showCoordinateSearch");
+    QTRY_VERIFY(item("coordinateSearchError") && item("coordinateSearchError")->isVisible());
+    QVERIFY(item("coordinateSearchFirst")->setProperty("text", QStringLiteral("-12.5, 23.5")));
+    QTRY_VERIFY(!item("coordinateSearchError")->isVisible());
     tap("chooseProjectedSearchFormat");
     auto *coordinateDialog = window->findChild<QObject *>(QStringLiteral("coordinateSearchDialog"));
     QVERIFY(coordinateDialog);
