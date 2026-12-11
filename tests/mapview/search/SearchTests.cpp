@@ -1462,6 +1462,19 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
     QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
 
+    // A northern hemisphere prefix is normalized in the offer and dialog.
+    map->search()->setQuery(QStringLiteral("N12.5"));
+    QTRY_VERIFY(offersCompletion());
+    QCOMPARE(item(completionName)->property("text").toString(),
+             QStringLiteral("Complete coordinates: 12.5"));
+    tap(item(completionName));
+    QTRY_VERIFY(ordinaryDialog->property("opened").toBool());
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->isVisible());
+    QCOMPARE(ordinaryDialog->property("formatId").toString(), QStringLiteral("builtin:ddd"));
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("12.5, "));
+    QVERIFY(QMetaObject::invokeMethod(ordinaryDialog, "close"));
+    QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
+
     map->search()->setQuery(QStringLiteral("56.95"));
     QTRY_VERIFY(offersCompletion());
     map->search()->setQuery(QString());
