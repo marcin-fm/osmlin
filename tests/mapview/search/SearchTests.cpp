@@ -302,12 +302,23 @@ void MapViewTest::searchesNearbyPlaceWithTouch()
     const auto selected = panel->property("location").toPointF();
     auto outer = std::make_unique<QObject>();
     const QPointF outerOrigin(13, 51);
+    QVERIFY(selected != outerOrigin);
+    QVERIFY(map->search()->query().isEmpty());
     map->search()->beginOriginSession(outer.get(), outerOrigin, true);
+    QTRY_VERIFY(!map->search()->busy()
+                && map->search()->resultOrigin() == outerOrigin
+                && map->search()->resultUsesMapCenter());
+    QVERIFY(selected != map->center());
     tapPlaceAction(window, touch, "searchNearbyPlace");
     waitForLayers(window);
     saveScreenshot(window, QStringLiteral("phone-place-nearby-search.png"));
     auto *searchPage = sceneItem(window->contentItem(), QStringLiteral("searchPage"));
     QVERIFY(searchPage && searchPage->isVisible());
+    QTRY_VERIFY(!map->search()->busy()
+                && map->search()->resultOrigin() == selected
+                && map->search()->resultUsesMapCenter());
+    QVERIFY(selected != map->center());
+    QVERIFY(map->search()->query().isEmpty());
     auto *categories = sceneItem(searchPage, QStringLiteral("searchCategories"));
     QVERIFY(categories && categories->property("checked").toBool());
     QVERIFY(!panel->isVisible());
