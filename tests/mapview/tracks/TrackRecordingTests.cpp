@@ -100,6 +100,9 @@ void MapViewTest::recordsStaleProviderCallbacks()
     fix.setCoordinate(QGeoCoordinate(56.94, 24.17));
     emit source->positionUpdated(fix); // Duplicate timestamp, different coordinates.
     QCOMPARE(recorder.pointCount(), 1);
+    fix.setTimestamp(now.addSecs(-3601));
+    emit source->positionUpdated(fix); // An older callback cannot rewind the recording.
+    QCOMPARE(recorder.pointCount(), 1);
     fix.setTimestamp(now.addSecs(-3599));
     emit source->positionUpdated(fix);
     QCOMPARE(recorder.pointCount(), 2);
