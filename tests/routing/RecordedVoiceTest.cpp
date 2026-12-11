@@ -17,9 +17,53 @@ private slots:
     void legacyExitSequence();
     void realEnglishSequences();
     void queuesStableBatchesAndCancels();
+    void retriesMissingPackageWhileQueued();
     void rendersDeferredFallback();
     void fallbackReentrancyPreservesQueue();
 };
+
+void RecordedVoiceTest::retriesMissingPackageWhileQueued()
+{
+    using namespace MapDownloadFixtures;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto package = [&](const char *name, const QByteArray &contents) {
+        return writeFile(directory.filePath(QString::fromLatin1(name) + QStringLiteral("_0.voice.zip")),
+                         archiveBytes({{QByteArray(name) + "_tts.js",
+                                        "function setMode(m){} function setMetricConst(m){} "
+                                        "function turn(){return 'same.ogg';}"},
+                                       {"same.ogg", contents}}));
+    };
+    QVERIFY(package("en", "first"));
+    RecordedVoice voice(directory.path());
+    QStringList paths;
+    QStringList spoken;
+    voice.setPlaybackForTest([&](const QString &path) { paths.append(path); }, [] {});
+    const QVariantList command{QVariantMap{{QStringLiteral("name"), QStringLiteral("turn")},
+                                           {QStringLiteral("args"), QVariantList{QStringLiteral("left"), 30, QVariantMap{}}}}};
+    const auto send = [&](const QString &provider, const QString &text) {
+        voice.dispatchCommandsOrSpeak(provider, false, false, UnitFormatter::KilometersMeters,
+                                      command, text, [&](const QString &value) { spoken.append(value); });
+    };
+    send(QStringLiteral("recorded:en_0.voice.zip"), QStringLiteral("first"));
+    QCOMPARE(paths.size(), 1);
+    send(QStringLiteral("recorded:fr_0.voice.zip"), QStringLiteral("missing"));
+    QCOMPARE(spoken, QStringList{QStringLiteral("missing")});
+    QCOMPARE(paths.size(), 1);
+    QVERIFY(package("fr", "retried"));
+    send(QStringLiteral("recorded:fr_0.voice.zip"), QStringLiteral("retry"));
+    QCOMPARE(paths.size(), 1);
+    QFile first(paths.first());
+    QVERIFY(first.open(QIODevice::ReadOnly));
+    QCOMPARE(first.readAll(), QByteArray("first"));
+    voice.completePlaybackForTest(true, voice.playbackGenerationForTest());
+    QCOMPARE(paths.size(), 2);
+    QFile retried(paths.last());
+    QVERIFY(retried.open(QIODevice::ReadOnly));
+    QCOMPARE(retried.readAll(), QByteArray("retried"));
+    voice.completePlaybackForTest(true, voice.playbackGenerationForTest());
+    QCOMPARE(spoken, QStringList{QStringLiteral("missing")});
+}
 
 void RecordedVoiceTest::fallbackReentrancyPreservesQueue()
 {
