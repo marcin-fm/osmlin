@@ -27,7 +27,9 @@ void CoordinateSearchTest::searchesCoordinates_data()
     QTest::newRow("labelled-range") << QStringLiteral("Latitude 91.0 Longitude 12.0") << QPointF() << false;
     QTest::newRow("labelled-integer") << QStringLiteral("Latitude 12 Longitude 56.0") << QPointF() << false;
     QTest::newRow("labelled-extra-token") << QStringLiteral("Latitude 12.0 Longitude 56.0 extra") << QPointF() << false;
+    QTest::newRow("labelled-invalid-first-hemisphere") << QStringLiteral("Latitude E12.0 Longitude N56.0") << QPointF() << false;
     QTest::newRow("labelled-double-space") << QStringLiteral("Latitude  12.0 Longitude 56.0") << QPointF() << false;
+    QTest::newRow("labelled-mark-outside-space") << QStringLiteral("\u200e Latitude 12.34 Longitude 56.78") << QPointF(56.78, 12.34) << true;
     QTest::newRow("labelled-multiline") << QStringLiteral("Latitude 12.0\nLongitude 56.0") << QPointF() << false;
     QTest::newRow("decimal-commas") << QStringLiteral("(56,9500 24,1000)") << QPointF(24.1, 56.95) << true;
     QTest::newRow("hemisphere") << QStringLiteral("56° 57' N, 24° 6' E") << QPointF(24.1, 56.95) << true;
