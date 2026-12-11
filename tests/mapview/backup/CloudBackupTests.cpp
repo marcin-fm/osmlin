@@ -3545,6 +3545,12 @@ void MapViewTest::schedulesCloudSyncAfterTrackSettings()
     QCOMPARE(tracks.appearance(0), beforeAppearance);
     QCOMPARE(changed.size(), 3);
     QVERIFY(!cloud.m_syncTimer.isActive());
+    QVERIFY(QDir().rmdir(selection));
+    QVERIFY(tracks.setSplitOptions(0, "time", 120));
+    QCOMPARE(changed.size(), 4);
+    QVERIFY(cloud.m_syncTimer.isActive());
+    Tracks reopened(directory.filePath("tracks"));
+    QCOMPARE(reopened.splitOptions(0), tracks.splitOptions(0));
 }
 
 void MapViewTest::cloudTrackRestoreDoesNotRepeatSettingsNotification()
