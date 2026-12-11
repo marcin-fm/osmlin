@@ -796,6 +796,15 @@ void MapViewTest::addsFavoriteWithTouch()
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!actionsSheet->property("opened").toBool());
     QVERIFY(panel->isVisible());
+    QVERIFY(panel->setProperty("markersAvailable", false));
+    auto *marker = sceneItem(primaryActions, QStringLiteral("markPlace"));
+    QVERIFY(marker && marker->isVisible());
+    QTRY_VERIFY(!marker->isEnabled());
+    QSignalSpy markerRequested(panel, SIGNAL(markerRequested()));
+    QVERIFY(markerRequested.isValid());
+    tap(QStringLiteral("markPlace"));
+    QCOMPARE(markerRequested.size(), 0);
+    QVERIFY(panel->setProperty("markersAvailable", true));
     tap(QStringLiteral("togglePlaceDetails"));
     QTRY_VERIFY(panel->property("detailsExpanded").toBool());
     QTRY_COMPARE(panel->height(), qRound(panel->parentItem()->height() * 0.75));
