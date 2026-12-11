@@ -963,6 +963,17 @@ void MapViewTest::dismissesEqualWaypointOccurrences()
     QCOMPARE(places.places().at(1).toMap().value(QStringLiteral("description")).toString(), QStringLiteral("other"));
     QVERIFY(!places.waypointDismissed(0));
     QVERIFY(places.waypointDismissed(1));
+    // Rejecting an empty track selection must not replace the active route
+    // or restore its dismissed waypoint.
+    const auto visibleBeforeRejection = places.places();
+    const auto routeBeforeRejection = planner.points();
+    QSignalSpy trackChanges(&planner, &RoutePlanner::trackChanged);
+    QVERIFY(!planner.followTrack({std::make_shared<Document>()}, {}));
+    QCOMPARE(planner.state(), RoutePlanner::Ready);
+    QCOMPARE(planner.points(), routeBeforeRejection);
+    QCOMPARE(places.places(), visibleBeforeRejection);
+    QVERIFY(places.waypointDismissed(1));
+    QVERIFY(trackChanges.isEmpty());
     places.rebuild();
     QCOMPARE(places.places().size(), 2);
     QVERIFY(!places.waypointDismissed(0));
