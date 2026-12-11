@@ -2017,6 +2017,10 @@ void MapViewTest::searchesLocalizedPoiFilters()
 {
     const auto previousLocale = QLocale();
     const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    const QLocale french(QLocale::French);
+    // A missing entry in a supported locale falls back to the English resource.
+    QVERIFY(poiTypePhrases(french).value(QStringLiteral("check_date")).toString().isEmpty());
+    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("check_date"), french), QStringLiteral("Check date"));
     QLocale::setDefault(QLocale(QLocale::German));
     QCOMPARE(poiTypePhrase(QStringLiteral("parking")), QStringLiteral("Parkplatz"));
     MapSearch search;
