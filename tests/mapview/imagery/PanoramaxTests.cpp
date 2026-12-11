@@ -509,7 +509,7 @@ void MapViewTest::decodesPanoramaxTiles()
     QCOMPARE(decoded->sequences.back().capturedOn, QDate(2024, 7, 18));
     QCOMPARE(decoded->sequences.back().accountId, QStringLiteral("sample-account"));
 
-    for (int fixture = 0; fixture < 7; ++fixture) {
+    for (int fixture = 0; fixture < 8; ++fixture) {
         OsmAnd::VectorTile::Tile source;
         QVERIFY(source.ParseFromArray(bytes.constData(), int(bytes.size())));
         auto *value = source.mutable_layers(0)->mutable_values(5);
@@ -522,6 +522,7 @@ void MapViewTest::decodesPanoramaxTiles()
         case 4: value->set_uint_value(270); break;
         case 5: value->set_double_value(12.5); break;
         case 6: value->set_double_value(std::numeric_limits<double>::infinity()); break;
+        case 7: break; // A present protobuf value with no type.
         }
         const auto modified = QByteArray::fromStdString(source.SerializeAsString());
         const auto result = Panoramax::decodeTile(modified, 17, 65536, 65536);
