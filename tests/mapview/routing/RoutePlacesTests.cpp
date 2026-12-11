@@ -111,8 +111,8 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
     QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
 
     // Model a completed POI search, then dismiss its published row through the
-    // same interface used by the route list. Rejected or unchanged filters
-    // must not start a new generation and silently restore that dismissal.
+    // same interface used by the route list. Republish after each rejected
+    // or unchanged filter to verify the dismissal survives.
     places.m_route = {{0, 0}, {0.01, 0}};
     places.m_poiMatches = RouteProximity::find(places.m_route,
         {{QStringLiteral("Cafe"), {}, {0.005, 0.0001}}}, 100);
@@ -126,9 +126,13 @@ void MapViewTest::handlesRoutePoiSearchLifetime()
     QCOMPARE(places.poiFilter(), QStringLiteral("sustenance"));
     QVERIFY(places.places().isEmpty());
     QCOMPARE(places.m_poiMatches.size(), 1);
+    places.publish();
+    QVERIFY(places.places().isEmpty());
     places.setPoiFilter(QStringLiteral("sustenance"));
     QVERIFY(places.places().isEmpty());
     QCOMPARE(places.m_poiMatches.size(), 1);
+    places.publish();
+    QVERIFY(places.places().isEmpty());
     QCOMPARE(filterChanged.size(), 0);
     places.setPoiFilter({});
     QVERIFY(places.poiFilter().isEmpty());
