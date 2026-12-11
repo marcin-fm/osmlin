@@ -25,6 +25,7 @@
 #include <QAccessible>
 #include <QClipboard>
 #include <QFile>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QLocale>
 #include <QQmlApplicationEngine>
@@ -71,6 +72,47 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
     auto *configure = sceneItem(content, QStringLiteral("drawerConfigureProfile"));
     QTRY_VERIFY(configure && configure->isVisible());
     QTest::qWait(500);
+    auto *name = sceneItem(content, QStringLiteral("drawerProfileName"));
+    auto *label = configure->property("contentItem").value<QQuickItem *>();
+    QVERIFY(name && label);
+    QTRY_VERIFY(name->isVisible() && label->isVisible()
+                && name->width() > 0 && name->height() > 0
+                && label->width() > 0 && label->height() > 0);
+    const auto verifyFullTextFits = [](QQuickItem *item, const QString &expected) {
+        QVERIFY(item->isVisible());
+        QVERIFY(std::isfinite(item->width()) && std::isfinite(item->height()));
+        QVERIFY(item->width() > 0 && item->height() > 0);
+        const auto text = item->property("text");
+        QVERIFY(text.isValid());
+        QVERIFY(!expected.isEmpty());
+        QCOMPARE(text.toString(), expected);
+        QVERIFY(!expected.contains(QLatin1Char('\n')));
+        const auto truncated = item->property("truncated");
+        QVERIFY(truncated.isValid() && truncated.metaType().id() == QMetaType::Bool);
+        QVERIFY(!truncated.toBool());
+        const auto lines = item->property("lineCount");
+        QVERIFY(lines.isValid());
+        QCOMPARE(lines.toInt(), 1);
+        const auto font = item->property("font");
+        QVERIFY(font.isValid() && font.canConvert<QFont>());
+        const auto left = item->property("leftPadding");
+        const auto right = item->property("rightPadding");
+        bool leftOk = false, rightOk = false;
+        const qreal leftPadding = left.toReal(&leftOk);
+        const qreal rightPadding = right.toReal(&rightOk);
+        QVERIFY(leftOk && rightOk && leftPadding >= 0 && rightPadding >= 0);
+        const qreal available = item->width() - leftPadding - rightPadding;
+        QVERIFY(std::isfinite(available) && available > 0);
+        bool contentOk = false;
+        const qreal contentWidth = item->property("contentWidth").toReal(&contentOk);
+        QVERIFY(contentOk && std::isfinite(contentWidth) && contentWidth > 0);
+        QVERIFY(contentWidth <= available);
+        const qreal textWidth = QFontMetricsF(font.value<QFont>()).horizontalAdvance(expected);
+        QVERIFY(std::isfinite(textWidth) && textWidth > 0);
+        QVERIFY(textWidth <= available);
+    };
+    verifyFullTextFits(name, drawer->property("title").toString());
+    verifyFullTextFits(label, configure->property("text").toString());
     QVERIFY(QRect(QPoint(), window->size()).contains(sceneCenter(configure)));
     auto *touch = QTest::createTouchDevice();
     const auto point = sceneCenter(configure);
