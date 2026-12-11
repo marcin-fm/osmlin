@@ -127,7 +127,40 @@ void MapViewTest::opensAstronomyWithTouch()
     QVERIFY(!action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(QStringLiteral("osmand.astronomy"), true));
     QTRY_VERIFY(action->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    auto *skyMap = sceneItem(drawerContent, QStringLiteral("compactDrawerAction-astronomyAction"));
+    QVERIFY(skyMap);
+    auto *scroll = skyMap->parentItem();
+    while (scroll && !scroll->property("contentY").isValid())
+        scroll = scroll->parentItem();
+    QVERIFY(scroll);
+    auto *touch = QTest::createTouchDevice();
+    const auto rowInView = [&] {
+        return scroll->contains(skyMap->mapToItem(scroll, skyMap->boundingRect().center()));
+    };
+    const auto swipeStart = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.8}).toPoint();
+    const auto swipeEnd = scroll->mapToScene({scroll->width() * 0.6, scroll->height() * 0.2}).toPoint();
+    for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
+        QTest::touchEvent(window, touch).press(0, swipeStart, window);
+        for (int step = 1; step <= 6; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, swipeStart + (swipeEnd - swipeStart) * step / 6, window);
+        }
+        QTest::touchEvent(window, touch).release(0, swipeEnd, window);
+        QTRY_VERIFY(!scroll->property("moving").toBool());
+    }
+    QVERIFY(rowInView());
+    QVERIFY(skyMap->isVisible() && skyMap->isEnabled());
+    const auto skyPoint = sceneCenter(skyMap);
+    QVERIFY(QRect(QPoint(), window->size()).contains(skyPoint));
+    QTest::touchEvent(window, touch).press(0, skyPoint, window);
+    QTest::touchEvent(window, touch).release(0, skyPoint, window);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
     waitForLayers(window);
 
     QQuickItem *page = nullptr;
@@ -135,7 +168,6 @@ void MapViewTest::opensAstronomyWithTouch()
                 && page->isVisible());
     const auto originalTime = page->property("observationTime").toDateTime();
     QVERIFY(originalTime.isValid());
-    auto *touch = QTest::createTouchDevice();
     const auto tap = [&](const QString &name) {
         // Showing and updating the editor can relayout the controls before the next frame.
         window->grabWindow();
