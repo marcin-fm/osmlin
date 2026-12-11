@@ -229,6 +229,7 @@ void MapViewTest::rejectsStaleInitialDeviceFix()
     emit source->positionUpdated(recent);
     QCOMPARE(location.fix(), recent);
     QCOMPARE(updates.size(), 1);
+    QCOMPARE(navigation.size(), 1);
     QCOMPARE(centers.size(), 1);
     location.unlink();
     location.recenter();
@@ -242,13 +243,16 @@ void MapViewTest::rejectsStaleInitialDeviceFix()
     auto *callbackSource = new TestPositionSource;
     MapLocation callbackLocation(callbackSource);
     QSignalSpy callbackUpdates(&callbackLocation, &MapLocation::devicePositionUpdated);
+    QSignalSpy callbackNavigation(&callbackLocation, &MapLocation::positionForNavigation);
     QVERIFY(callbackLocation.startUpdates());
     emit callbackSource->positionUpdated(stale);
     QVERIFY(!callbackLocation.fix().isValid());
     QCOMPARE(callbackUpdates.size(), 0);
+    QCOMPARE(callbackNavigation.size(), 0);
     emit callbackSource->positionUpdated(recent);
     QCOMPARE(callbackLocation.fix(), recent);
     QCOMPARE(callbackUpdates.size(), 1);
+    QCOMPARE(callbackNavigation.size(), 1);
 }
 
 void MapViewTest::rejectsFutureDatedDeviceFix()
