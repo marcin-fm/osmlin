@@ -31,9 +31,22 @@ Kirigami.ScrollablePage {
         return { count: count, bytes: total, incomplete: incomplete }
     }
     property bool codeHelpVisible: false
+    property double trashNow: Date.now()
     onAwaitingCodeChanged: {
         if (!awaitingCode)
             codeHelpVisible = false
+    }
+
+    Timer {
+        objectName: "cloudTrashClock"
+        interval: 60000
+        repeat: true
+        running: page.visible && page.signedIn && versionFilter.currentIndex === 3
+        onRunningChanged: {
+            if (running)
+                page.trashNow = Date.now()
+        }
+        onTriggered: page.trashNow = Date.now()
     }
 
     title: qsTr("OsmAnd Cloud")
@@ -690,7 +703,8 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         text: {
                             if (versionFilter.currentIndex === 3) {
-                                const deletion = page.backup.trashDeletionDescription(entry.modelData.updated)
+                                const deletion = page.backup.trashDeletionDescription(entry.modelData.updated,
+                                                                                      page.trashNow)
                                 return qsTr("%1 · %2").arg(entry.modelData.type).arg(deletion || qsTr("Deleted"))
                             }
                             return qsTr("%1 · %2 · %3 · %4")

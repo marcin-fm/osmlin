@@ -79,7 +79,7 @@ public:
     Q_INVOKABLE bool canMoveToTrash(const QVariantMap &version) const;
     Q_INVOKABLE void moveToTrash(const QVariantMap &version);
     static QString trashDeletionAge(qint64 deletedAt, qint64 now);
-    Q_INVOKABLE QString trashDeletionDescription(qint64 deletedAt) const;
+    Q_INVOKABLE QString trashDeletionDescription(qint64 deletedAt, qint64 now) const;
 
 signals:
     void changed();

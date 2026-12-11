@@ -724,9 +724,9 @@ QString CloudBackup::trashDeletionAge(qint64 deletedAt, qint64 now)
     return tr("<%1 min ago").arg(locale.toString(1));
 }
 
-QString CloudBackup::trashDeletionDescription(qint64 deletedAt) const
+QString CloudBackup::trashDeletionDescription(qint64 deletedAt, qint64 now) const
 {
-    const auto age = trashDeletionAge(deletedAt, QDateTime::currentMSecsSinceEpoch());
+    const auto age = trashDeletionAge(deletedAt, now);
     return age.isEmpty() ? QString() : tr("Deleted: %1").arg(age);
 }
 

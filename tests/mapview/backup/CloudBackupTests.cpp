@@ -1294,6 +1294,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QCOMPARE(CloudBackup::trashDeletionAge(now - 61000, now), QStringLiteral("1 min ago"));
     QCOMPARE(CloudBackup::trashDeletionAge(now - 3661000, now), QStringLiteral("1 hr 1 min ago"));
     QCOMPARE(CloudBackup::trashDeletionAge(now - day, now), QStringLiteral("24 hr ago"));
+    QVERIFY(CloudBackup::trashDeletionAge(now - day - 1000, now).startsWith(QStringLiteral("Yesterday, ")));
     QVERIFY(CloudBackup::trashDeletionAge(now - 2 * day, now).startsWith(QStringLiteral("Yesterday, ")));
     const auto oldDeletion = now - 2 * day - 1000;
     QCOMPARE(CloudBackup::trashDeletionAge(oldDeletion, now),
@@ -1405,6 +1406,10 @@ void MapViewTest::opensCloudInventoryWithTouch()
     auto *versionFilter = item("cloudVersionFilter");
     auto *retention = item("cloudTrashRetention");
     QVERIFY(versionFilter && retention && !retention->isVisible());
+    auto *cloudPage = item("cloudBackupPage");
+    QVERIFY(cloudPage);
+    auto *trashClock = cloudPage->findChild<QObject *>(QStringLiteral("cloudTrashClock"));
+    QVERIFY(trashClock && !trashClock->property("running").toBool());
     const auto selectTrash = [&] {
         revealControl(versionFilter);
         tap("cloudVersionFilter");
@@ -1419,8 +1424,22 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QTRY_VERIFY(retention->isVisible());
     QVERIFY(retention->property("text").toString().contains(QStringLiteral("30 days")));
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("favorites.gpx"));
-    QTRY_COMPARE(item("cloudFileSummary")->property("text").toString(),
-                 QStringLiteral("FAVOURITES · %1").arg(backup.trashDeletionDescription(1785339599995LL)));
+    QTRY_VERIFY(trashClock->property("running").toBool());
+    constexpr qint64 favoritesDeletedAt = 1785339599995LL;
+    auto *trashSummary = item("cloudFileSummary");
+    QVERIFY(trashSummary);
+    QVERIFY(cloudPage->setProperty("trashNow", double(favoritesDeletedAt)));
+    QCOMPARE(trashSummary->property("text").toString(), QStringLiteral("FAVOURITES · Deleted: <1 min ago"));
+    QVERIFY(cloudPage->setProperty("trashNow", double(favoritesDeletedAt + 60000)));
+    QCOMPARE(trashSummary->property("text").toString(), QStringLiteral("FAVOURITES · Deleted: 1 min ago"));
+    QVERIFY(cloudPage->setProperty("trashNow", -1.0));
+    QCOMPARE(cloudPage->property("trashNow").toLongLong(), -1);
+    QSignalSpy ticks(trashClock, SIGNAL(triggered()));
+    QVERIFY(ticks.isValid());
+    QVERIFY(trashClock->setProperty("interval", 25));
+    QTRY_VERIFY(!ticks.isEmpty());
+    QVERIFY(cloudPage->property("trashNow").toLongLong() > 0);
+    QVERIFY(trashClock->setProperty("interval", 60000));
     QVERIFY(item("cloudFileSourceModified") && !item("cloudFileSourceModified")->isVisible());
     const auto monthText = [](qint64 timestamp) {
         return QLocale().toString(QDateTime::fromMSecsSinceEpoch(timestamp).date(), QStringLiteral("MMMM yyyy"));
@@ -1444,7 +1463,8 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(emptyInventory && !emptyInventory->isVisible());
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Newer.gpx"));
     QTRY_COMPARE(item("cloudFileSummary")->property("text").toString(),
-                 QStringLiteral("GPX · %1").arg(backup.trashDeletionDescription(1785339599990LL)));
+                 QStringLiteral("GPX · %1").arg(backup.trashDeletionDescription(
+                     1785339599990LL, cloudPage->property("trashNow").toLongLong())));
     QTRY_COMPARE(visibleMonths(), expectedMonths);
     saveScreenshot(window, QStringLiteral("phone-cloud-trash-deletion-age.png"));
     auto *scroll = item("cloudBackupPage")->property("flickable").value<QQuickItem *>();
@@ -1469,6 +1489,7 @@ void MapViewTest::opensCloudInventoryWithTouch()
     QVERIFY(categoryFilter->setProperty("currentIndex", 0));
     QVERIFY(versionFilter->setProperty("currentIndex", 0));
     QTRY_VERIFY(!retention->isVisible());
+    QVERIFY(!trashClock->property("running").toBool());
     QTRY_COMPARE(item("cloudFileName")->property("text").toString(), QStringLiteral("Trips/River.gpx"));
     QVERIFY(visibleMonths().isEmpty());
     // Both filters apply: the favorites entry is in Trash, so it is absent
