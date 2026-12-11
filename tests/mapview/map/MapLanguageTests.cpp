@@ -83,6 +83,14 @@ void MapViewTest::selectsMapLabelPreferences()
     QCOMPARE(reopened.mapLabelLanguage(), QStringLiteral("fr"));
     QVERIFY(reopened.transliterateMapLabels());
     QVERIFY(!reopened.showLocalMapLabels());
+    QVERIFY(map.setMapLabelPreferences(QStringLiteral("uk"), true, true));
+    QCOMPARE(map.mapLabelLanguage(), QStringLiteral("uk"));
+    QVERIFY(map.transliterateMapLabels());
+    QVERIFY(map.showLocalMapLabels());
+    QVERIFY(map.setMapLabelPreferences(QString(), true, true));
+    QVERIFY(map.mapLabelLanguage().isEmpty());
+    QVERIFY(!map.transliterateMapLabels());
+    QVERIFY(!map.showLocalMapLabels());
 }
 
 void MapViewTest::changesMapLanguageWithTouch()
