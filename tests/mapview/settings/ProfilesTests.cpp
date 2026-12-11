@@ -2145,6 +2145,26 @@ void MapViewTest::changesUnitsWithTouch()
     // Let the Flickable settle before deriving the row's touch coordinates.
     QTest::qWait(1000);
     saveScreenshot(window, QStringLiteral("phone-profile-settings-scrolled.png"));
+    auto *truck = item("enableProfile-truck");
+    QVERIFY(truck);
+    revealControl(truck);
+    QTest::qWait(1000);
+    QTRY_VERIFY(!item("enableProfile-truck")->property("checked").toBool());
+    const auto tapTruckIndicator = [&] {
+        auto *row = item("enableProfile-truck");
+        QVERIFY(row && row->isVisible());
+        auto *indicator = row->property("indicator").value<QQuickItem *>();
+        QVERIFY(indicator && indicator->isVisible());
+        QVERIFY(QRect(QPoint(0, 0), window->size()).contains(sceneCenter(indicator)));
+        tap(indicator);
+    };
+    tapTruckIndicator();
+    QTRY_VERIFY(item("enableProfile-truck") && item("enableProfile-truck")->property("checked").toBool());
+    QTest::qWait(1000);
+    revealControl(item("enableProfile-truck"));
+    QTest::qWait(500);
+    tapTruckIndicator();
+    QTRY_VERIFY(item("enableProfile-truck") && !item("enableProfile-truck")->property("checked").toBool());
     auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
     QVERIFY(sheet);
     revealControl(item("profileDistanceUnitMobile"));
