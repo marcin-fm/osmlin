@@ -2622,6 +2622,14 @@ void MapViewTest::switchesDrawerProfileInRtlWithTouch()
     QTest::touchEvent(window, touch).release(0, point, window);
     QTRY_VERIFY(!drawer->property("choosingProfile").toBool());
     QVERIFY(drawer->property("opened").toBool());
+    auto *configure = sceneItem(content, QStringLiteral("drawerConfigureProfile"));
+    QVERIFY(configure && configure->isVisible() && configure->isEnabled());
+    const auto configurePoint = sceneCenter(configure);
+    QTest::touchEvent(window, touch).press(0, configurePoint, window);
+    QTest::touchEvent(window, touch).release(0, configurePoint, window);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
+    QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("profilesPage"))
+                && sceneItem(window->contentItem(), QStringLiteral("profilesPage"))->isVisible());
 }
 
 void MapViewTest::opensProfilesAndLauncherActions()
