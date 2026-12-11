@@ -2951,6 +2951,11 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
             QCryptographicHash::Sha256).toHex().left(24)));
     QCOMPARE(downloads.itemDetails(restoredStatic).value(QStringLiteral("downloadActionLabel")).toString(),
              QStringLiteral("Get chart"));
+    const auto restoredLinks = downloads.itemDetails(restoredStatic).value(QStringLiteral("descriptionLinks")).toList();
+    QCOMPARE(restoredLinks.size(), 2);
+    QCOMPARE(restoredLinks.at(0).toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Harbor website"));
+    QCOMPARE(restoredLinks.at(0).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.test/harbor?q=chart"));
+    QCOMPARE(restoredLinks.at(1).toMap().value(QStringLiteral("url")).toString(), QStringLiteral("http://example.test/"));
     auto *open = window->findChild<QObject *>(QStringLiteral("offlineMapsAction"));
     QVERIFY(open && QMetaObject::invokeMethod(open, "trigger"));
     waitForLayers(window);
