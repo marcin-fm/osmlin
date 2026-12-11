@@ -245,9 +245,12 @@ void MapViewTest::cyclingSensorMeasurements()
         QVERIFY(!thermometer.subscriptionConfirmed(false, Characteristic::CCCDEnableIndication));
         QVERIFY(!thermometer.subscriptionConfirmed(true, Characteristic::CCCDEnableNotification));
         QVERIFY(thermometer.subscriptionConfirmed(true, Characteristic::CCCDEnableIndication));
+        QSignalSpy changed(&thermometer, &CyclingSensor::readingChanged);
         thermometer.updateMeasurement(QByteArray::fromHex("006f0100ff"));
+        QCOMPARE(changed.count(), 1);
         QVERIFY(thermometer.hasTemperature());
         thermometer.updateMeasurement(QByteArray::fromHex("00feff7f00"));
+        QCOMPARE(changed.count(), 1);
         QVERIFY(qAbs(thermometer.temperature() - 36.7) < 1e-9);
         thermometer.disconnectDevice();
         QVERIFY(!thermometer.hasTemperature());
