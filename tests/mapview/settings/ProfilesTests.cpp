@@ -2042,6 +2042,7 @@ void MapViewTest::changesUnitsWithTouch()
     QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
     ApplicationProfiles profiles(settings);
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
+    profiles.setAngleUnit(UnitFormatter::SignedDegrees);
     QQmlApplicationEngine engine;
     engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
@@ -2193,6 +2194,9 @@ void MapViewTest::changesUnitsWithTouch()
 
     const auto originalAngle = profiles.angleUnit();
     revealControl(angleRow);
+    auto *angleAccessible = QAccessible::queryAccessibleInterface(angleRow);
+    QVERIFY(angleAccessible);
+    QCOMPARE(angleAccessible->text(QAccessible::Name), QStringLiteral("Angular unit: Degrees"));
     saveScreenshot(window, QStringLiteral("phone-profile-angle-row.png"));
     tap(angleRow);
     QTRY_VERIFY(sheet->property("visible").toBool());
@@ -2216,6 +2220,9 @@ void MapViewTest::changesUnitsWithTouch()
     QTRY_VERIFY(!sheet->property("visible").toBool());
     QTRY_COMPARE(profiles.angleUnit(), UnitFormatter::Mils);
     QCOMPARE(angleRow->property("text").toString(), QStringLiteral("Mils"));
+    angleAccessible = QAccessible::queryAccessibleInterface(angleRow);
+    QVERIFY(angleAccessible);
+    QTRY_COMPARE(angleAccessible->text(QAccessible::Name), QStringLiteral("Angular unit: Mils"));
     saveScreenshot(window, QStringLiteral("phone-profile-angle-applied.png"));
 }
 
