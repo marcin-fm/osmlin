@@ -24,6 +24,7 @@
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/Utilities.h>
 #include <routePlannerFrontEnd.h>
+#include <limits>
 
 using namespace MapViewTestSupport;
 
@@ -196,6 +197,17 @@ void MapViewTest::exportsMeasuredApproximationTimeAcrossGaps()
     const auto distance = OsmAnd::Utilities::distance(zeroPoints.at(1)->position, zeroPoints.at(2)->position);
     QVERIFY(distance > 0);
     QCOMPARE(zeroPoints.at(2)->timestamp, start.addMSecs(static_cast<qint64>(distance / 5 * 1000)));
+
+    // The zero-speed edge fits, but the next edge would overflow. Keep only
+    // the source timestamp, without publishing a partially timed track.
+    const auto anchor = QDateTime::fromMSecsSinceEpoch(std::numeric_limits<qint64>::max() - 1, QTimeZone::UTC);
+    QVERIFY(anchor.isValid());
+    const auto overflow = RouteProvider::exportMeasurement({{20, 50}, {20.002, 50}}, {{}, {}}, {leg}, anchor);
+    const auto points = overflow->tracks.first()->segments.first()->points;
+    QCOMPARE(points.size(), 3);
+    QCOMPARE(points.first()->timestamp, anchor);
+    QVERIFY(!points.at(1)->timestamp.isValid());
+    QVERIFY(!points.at(2)->timestamp.isValid());
 }
 
 void MapViewTest::importsRouteOnlyProfiles()
