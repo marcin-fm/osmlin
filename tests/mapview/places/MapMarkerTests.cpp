@@ -1093,7 +1093,7 @@ void MapViewTest::selectsTrackWaypointCategoriesWithTouch()
 {
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    QFile source(directory.filePath(QStringLiteral("Walk.gpx")));
+    QFile source(directory.filePath(QStringLiteral("Walk.v2.gpx")));
     QVERIFY(source.open(QIODevice::WriteOnly));
     QCOMPARE(source.write(waypointGroupGpx), waypointGroupGpx.size());
     source.close();
@@ -1154,6 +1154,10 @@ void MapViewTest::selectsTrackWaypointCategoriesWithTouch()
     QTRY_COMPARE(markers.activeMarkers().size(), 1);
     QCOMPARE(markers.activeMarkers().first().name, QStringLiteral("Spring"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_VERIFY(item("mapMarkerSubtitle") && item("mapMarkerSubtitle")->isVisible());
+    QCOMPARE(item("mapMarkerSubtitle")->property("text").toString(), QStringLiteral("Walk.v2"));
+    QCOMPARE(markers.activeMarkers().first().trackFile, QStringLiteral("Walk.v2.gpx"));
+    saveScreenshot(window, QStringLiteral("phone-track-marker-subtitle.png"));
     auto *pass = item("toggleMarkerPassed");
     QVERIFY(pass && pass->isVisible());
     tap(pass);

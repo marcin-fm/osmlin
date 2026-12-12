@@ -237,6 +237,7 @@ QVariant MapMarkers::data(const QModelIndex &index, int role) const
     case FromFavorite: return marker.fromFavorite;
     case FavoriteGroup: return marker.favoriteGroup;
     case TrackFile: return marker.trackFile;
+    case TrackGroup: return QFileInfo(marker.trackFile).completeBaseName();
     default: return {};
     }
 }
@@ -244,7 +245,8 @@ QVariant MapMarkers::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> MapMarkers::roleNames() const
 {
     return {{Name, "markerName"}, {Location, "markerLocation"}, {Color, "markerColor"}, {Passed, "markerPassed"},
-            {FromFavorite, "fromFavorite"}, {FavoriteGroup, "favoriteGroup"}, {TrackFile, "trackFile"}};
+            {FromFavorite, "fromFavorite"}, {FavoriteGroup, "favoriteGroup"}, {TrackFile, "trackFile"},
+            {TrackGroup, "trackGroup"}};
 }
 
 QString MapMarkers::error() const

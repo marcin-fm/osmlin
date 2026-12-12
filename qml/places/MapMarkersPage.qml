@@ -461,6 +461,7 @@ Kirigami.ScrollablePage {
             required property bool fromFavorite
             required property string favoriteGroup
             required property string trackFile
+            required property string trackGroup
             readonly property string accessibleMarkerName: text + " (" + (index + 1) + ")"
 
             objectName: "mapMarkerEntry"
@@ -489,8 +490,9 @@ Kirigami.ScrollablePage {
                     }
                     QQC.Label {
                         Layout.fillWidth: true
+                        objectName: "mapMarkerSubtitle"
                         visible: entry.fromFavorite || entry.trackFile.length > 0
-                        text: entry.fromFavorite ? (entry.favoriteGroup || qsTr("Favorites")) : entry.trackFile
+                        text: entry.fromFavorite ? (entry.favoriteGroup || qsTr("Favorites")) : entry.trackGroup
                         font: Kirigami.Theme.smallFont
                         elide: Text.ElideRight
                     }
