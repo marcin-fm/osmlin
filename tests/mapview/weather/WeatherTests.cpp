@@ -141,6 +141,25 @@ void MapViewTest::importedWeatherContourNetworkBoundary()
     weather.setContourBand(WeatherForecast::Temperature);
     const auto layer = weather.layer();
     QVERIFY(layer.resources);
+    // Exercise the imported manager's opt-out itself with a non-local request.
+    // Enabling network access for the same missing tile is the positive control.
+    OsmAnd::WeatherTileResourcesManager::TileRequest request;
+    request.weatherType = OsmAnd::WeatherType::Contour;
+    request.dateTimeFirst = layer.time;
+    request.zoom = layer.resources->getGeoTileZoom();
+    request.tileId = OsmAnd::TileId::fromXY(0, 0);
+    request.bands = {WeatherForecast::Temperature};
+    request.localData = false;
+    request.cacheOnly = false;
+    QVERIFY(!layer.resources->networkAccessAllowed);
+    for (const bool networkAllowed : {false, true}) {
+        layer.resources->networkAccessAllowed = networkAllowed;
+        int callbacks = 0;
+        layer.resources->obtainData(request, [&](bool, const auto &, const auto &) { ++callbacks; });
+        QCOMPARE(callbacks, 1);
+        QCOMPARE(client->calls.load(), networkAllowed ? 1 : 0);
+    }
+    client->calls.store(0);
     // Test the production provider's localData independently of the manager's
     // network opt-out, then use a non-local provider as a positive control.
     // Fresh providers avoid retaining the first request's missing-tile result.
