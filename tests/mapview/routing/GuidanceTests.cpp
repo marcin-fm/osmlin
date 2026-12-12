@@ -2715,6 +2715,25 @@ void MapViewTest::speaksRouteWarnings()
     QCOMPARE(speech.count(), 1);
     QVERIFY(speech.takeFirst().first().toString().contains(RouteProvider::alarmName(RouteProvider::AlarmType::SpeedCamera)));
 
+    // Red-light cameras follow the camera preference, not traffic warnings.
+    RoutePlanner redLight;
+    redLight.m_route.points = {{0, 0}, {0.0005, 0}, {0.005, 0}};
+    redLight.m_route.alarms = {{RouteProvider::AlarmType::RedLightCamera, 1, 1}};
+    redLight.m_progress.reset(redLight.m_route);
+    QSignalSpy redLightSpeech(&redLight, &RoutePlanner::speak);
+    const auto redLightProgress = redLight.m_progress.advance(fix, redLight.m_route, 12);
+    redLight.announceWarnings(redLightProgress, fix);
+    QVERIFY(redLightSpeech.isEmpty());
+    redLight.setSpokenWarning(RoutePlanner::TrafficWarnings, false);
+    redLight.setSpokenWarning(RoutePlanner::Cameras, true);
+    redLight.resetRouteWarnings();
+    redLight.announceWarnings(redLightProgress, fix);
+    QCOMPARE(redLightSpeech.size(), 1);
+    QVERIFY(redLightSpeech.takeFirst().first().toString().contains(
+        RouteProvider::alarmName(RouteProvider::AlarmType::RedLightCamera)));
+    redLight.announceWarnings(redLightProgress, fix);
+    QVERIFY(redLightSpeech.isEmpty());
+
     planner.setVoiceMuted(true);
     planner.announceWarnings(progress, fix);
     QVERIFY(speech.isEmpty());
