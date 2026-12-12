@@ -1610,6 +1610,56 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
 }
 
+void MapViewTest::completesSouthernPartialCoordinateWithTouch()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("coordinates.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    profiles.setCoordinateFormatIds({QStringLiteral("epsg:3857")});
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("startupMaps"), QVariantList{testMap()}},
+                                 {QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(map);
+    QTRY_COMPARE(map->openedMaps(), QList<QUrl>{testMap()});
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [&](QQuickItem *control) {
+        QVERIFY(control && control->isVisible());
+        const auto point = sceneCenter(control);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>(QStringLiteral("searchAction")), "trigger"));
+    QTRY_VERIFY(item("placeQuery"));
+    waitForLayers(window);
+    map->search()->setQuery(QStringLiteral("S 12.5"));
+    QTRY_VERIFY(item("completeCoordinateSearch") && item("completeCoordinateSearch")->isVisible());
+    QCOMPARE(item("completeCoordinateSearch")->property("text").toString(),
+             QStringLiteral("Complete coordinates: -12.5"));
+    tap(item("completeCoordinateSearch"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("coordinateSearchDialog"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QTRY_VERIFY(item("coordinateSearchFirst") && item("coordinateSearchFirst")->hasActiveFocus());
+    QCOMPARE(dialog->property("formatId").toString(), QStringLiteral("builtin:ddd"));
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("-12.5, "));
+    for (const auto key : {Qt::Key_2, Qt::Key_4, Qt::Key_Period, Qt::Key_1})
+        QTest::keyClick(window, key);
+    QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("-12.5, 24.1"));
+    tap(item("showCoordinateSearch"));
+    QTRY_VERIFY(QLineF(map->center(), QPointF(24.1, -12.5)).length() < 0.00001);
+    QTRY_VERIFY(item("placePanel") && item("placePanel")->isVisible());
+}
+
 void MapViewTest::searchesFavoritesWithTouch()
 {
     const QTemporaryDir directory;
