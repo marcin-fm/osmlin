@@ -2618,6 +2618,24 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QCOMPARE(mixedRoundTrip->tracks.first()->segments.first()->routeTypes.size(), embeddedTypes);
     QCOMPARE(mixedRoundTrip->routes.first()->points.first()->getValues().value(QStringLiteral("profile")).toString(),
              QStringLiteral("bicycle"));
+    // Inserting just before the gap invalidates the first embedded route.
+    // Without maps we must not export its old geometry, even after redo.
+    const auto tailBeforeInsert = reopenedMixed.paths().last();
+    const auto insertPoint = embeddedControlsBefore.at(boundary).toPointF() + QPointF(.00001, 0);
+    QVERIFY(reopenedMixed.addAfter(boundary, insertPoint));
+    QCOMPARE(reopenedMixed.points().at(boundary + 1).toPointF(), insertPoint);
+    QCOMPARE(reopenedMixed.paths().last(), tailBeforeInsert);
+    QVERIFY(!reopenedMixed.routingError().isEmpty());
+    QVERIFY(!reopenedMixed.toGpx());
+    QVERIFY(reopenedMixed.undo());
+    QCOMPARE(reopenedMixed.points(), embeddedControlsBefore);
+    QCOMPARE(reopenedMixed.paths().first(), embeddedPath);
+    QVERIFY(reopenedMixed.routingError().isEmpty());
+    QVERIFY(reopenedMixed.toGpx());
+    QVERIFY(reopenedMixed.redo());
+    QVERIFY(!reopenedMixed.routingError().isEmpty());
+    QVERIFY(!reopenedMixed.toGpx());
+
     MeasureRoute reopenedApproximation;
     QVERIFY(reopenedApproximation.load(*savedApproximation));
     QCOMPARE(reopenedApproximation.points().size(), 3);
