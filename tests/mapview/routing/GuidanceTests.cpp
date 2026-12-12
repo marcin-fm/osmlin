@@ -1168,6 +1168,8 @@ void MapViewTest::estimatesTunnelPositionDuringGpsLoss()
     auto *navigation = map.routePlanner();
     navigation->m_route = planner.m_route;
     navigation->m_state = RoutePlanner::Ready;
+    planner.clear();
+    QVERIFY(!planner.progressForFix(estimate));
     QSignalSpy recordedFixes(&location, &MapLocation::deviceFixProcessed);
     QSignalSpy navigableFixes(&location, &MapLocation::positionForNavigation);
     navigation->startGuidance();
