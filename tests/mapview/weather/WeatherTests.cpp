@@ -141,8 +141,10 @@ void MapViewTest::importedWeatherContourNetworkBoundary()
     weather.setContourBand(WeatherForecast::Temperature);
     const auto layer = weather.layer();
     QVERIFY(layer.resources);
-    // Match MapView's offline contour request, then change only localData.
+    // Test the production provider's localData independently of the manager's
+    // network opt-out, then use a non-local provider as a positive control.
     // Fresh providers avoid retaining the first request's missing-tile result.
+    layer.resources->networkAccessAllowed = true;
     for (const bool localData : {true, false}) {
         const auto contours = localData ? layer.createContourProvider()
             : std::make_shared<OsmAnd::GeoTileObjectsProvider>(
