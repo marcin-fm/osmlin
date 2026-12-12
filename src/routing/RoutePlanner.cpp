@@ -2951,7 +2951,8 @@ void RoutePlanner::updateNavigation(const RouteProgress::Update &progress, const
 
 void RoutePlanner::repeatDirection()
 {
-    if (!m_guiding || !m_latestFix.isValid() || voiceMuted() || voiceProvider() == QStringLiteral("disabled"))
+    if (!m_guiding || !m_latestFix.isValid() || m_latestProgress.offRoute
+        || voiceMuted() || voiceProvider() == QStringLiteral("disabled"))
         return;
     if (m_turnAroundAnnounced) {
         announceCommand(tr("Make a U-turn when possible."), QStringLiteral("make_ut_wp"));

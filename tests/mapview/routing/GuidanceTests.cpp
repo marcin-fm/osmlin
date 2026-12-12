@@ -1590,9 +1590,16 @@ void MapViewTest::speaksNamedRouteTurns()
         QCOMPARE(recorded.first().at(1).toList().first().toMap().value(QStringLiteral("name")).toString(),
                  QStringLiteral("make_ut_wp"));
         QCOMPARE(recorded.last(), recorded.first());
-        repeatPlanner.setVoiceMuted(true);
+        repeatPlanner.m_latestProgress.offRoute = true;
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 2);
+        QCOMPARE(speech.size(), 0);
+        repeatPlanner.m_latestProgress.offRoute = false;
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 3);
+        repeatPlanner.setVoiceMuted(true);
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 3);
         repeatPlanner.setVoiceMuted(false);
         repeatPlanner.setVoiceProvider(QStringLiteral("disabled"));
         QVERIFY(!repeatPlanner.voiceMuted());
@@ -1602,7 +1609,7 @@ void MapViewTest::speaksNamedRouteTurns()
         QVERIFY(repeatPlanner.m_turnAroundAnnounced);
         QCOMPARE(speech.size(), 0);
         repeatPlanner.repeatDirection();
-        QCOMPARE(recorded.size(), 2);
+        QCOMPARE(recorded.size(), 3);
         QCOMPARE(speech.size(), 0);
     }
     {
@@ -1620,6 +1627,12 @@ void MapViewTest::speaksNamedRouteTurns()
         repeatPlanner.m_latestProgress.spokenDistance = 400;
 
         QSignalSpy recorded(&repeatPlanner, &RoutePlanner::speakCommands);
+        QSignalSpy speech(&repeatPlanner, &RoutePlanner::speak);
+        repeatPlanner.m_latestProgress.offRoute = true;
+        repeatPlanner.repeatDirection();
+        QCOMPARE(recorded.size(), 0);
+        QCOMPARE(speech.size(), 0);
+        repeatPlanner.m_latestProgress.offRoute = false;
         repeatPlanner.repeatDirection();
         QCOMPARE(recorded.size(), 1);
         auto command = recorded.takeFirst().at(1).toList().first().toMap();
