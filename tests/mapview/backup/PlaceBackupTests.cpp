@@ -1222,6 +1222,25 @@ void MapViewTest::roundTripsBackupNavigationHistory()
                                    SearchHistory::Source::Navigation);
     QCOMPARE(metadataReloaded.backupEntries().first().toObject(), newer);
 
+    // A bad item must not leave the preceding valid item partially imported.
+    const auto beforeBatch = metadataHistory.backupEntries();
+    auto validBatchEntry = androidEntry;
+    validBatchEntry.insert("pointDescription", "location#Harbour");
+    validBatchEntry.insert("displayName", "Harbour");
+    validBatchEntry.insert("latitude", 7.0);
+    auto invalidBatchEntry = androidEntry;
+    invalidBatchEntry.insert("latitude", 999);
+    QVERIFY(!metadataHistory.importBackup(QJsonArray{validBatchEntry, invalidBatchEntry}));
+    QCOMPARE(metadataHistory.backupEntries(), beforeBatch);
+    SearchHistory afterRejectedBatch(directory.filePath("metadata/navigation.json"), nullptr, nullptr,
+                                     SearchHistory::Source::Navigation);
+    QCOMPARE(afterRejectedBatch.backupEntries(), beforeBatch);
+    QVERIFY(metadataHistory.importBackup(QJsonArray{validBatchEntry}));
+    SearchHistory afterValidBatch(directory.filePath("metadata/navigation.json"), nullptr, nullptr,
+                                  SearchHistory::Source::Navigation);
+    QCOMPARE(afterValidBatch.backupEntries(), metadataHistory.backupEntries());
+    QCOMPARE(afterValidBatch.count(), 2);
+
     SearchHistory fallbackSource(directory.filePath("metadata/search-fallback.json"));
     auto unknownSource = androidEntry;
     unknownSource.insert("source", "future-source");
