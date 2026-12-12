@@ -19,11 +19,14 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimeZone>
+#include <QtMath>
 #include <QtTest>
 
 #include <OsmAndCore/GpxDocument.h>
 #include <OsmAndCore/Utilities.h>
 #include <routePlannerFrontEnd.h>
+#include <algorithm>
+#include <cmath>
 #include <limits>
 
 using namespace MapViewTestSupport;
@@ -2041,8 +2044,13 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
         const auto &b = generated.at(i);
         QVERIFY(a->timestamp.isValid());
         QVERIFY(b->timestamp.isValid());
-        const auto distance = OsmAnd::Utilities::distance(
-            a->position.longitude, a->position.latitude, b->position.longitude, b->position.latitude);
+        // Use Android MapUtils' haversine radius independently of the exporter.
+        const auto lat = qDegreesToRadians(b->position.latitude - a->position.latitude);
+        const auto lon = qDegreesToRadians(b->position.longitude - a->position.longitude);
+        const double h = std::pow(std::sin(lat / 2), 2)
+            + std::cos(qDegreesToRadians(a->position.latitude))
+                * std::cos(qDegreesToRadians(b->position.latitude)) * std::pow(std::sin(lon / 2), 2);
+        const double distance = 2 * 6372800.0 * std::asin(std::sqrt(std::clamp(h, 0.0, 1.0)));
         const auto duration = a->speed > 0 ? qint64(distance / a->speed * 1000.0) : 0;
         QCOMPARE(a->timestamp.msecsTo(b->timestamp), duration);
         advanced |= duration > 0;
