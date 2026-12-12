@@ -679,6 +679,42 @@ void MapViewTest::loadsMapillaryWithFilters()
     QVERIFY(layer.panoramaOnly());
 }
 
+void MapViewTest::persistsMapillaryProviderAcrossPluginRestart()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    const QString pluginId = QStringLiteral("osmand.mapillary");
+
+    {
+        BundledPlugins plugins(settings, &profiles);
+        QVERIFY(!plugins.activeIds().contains(pluginId));
+        QVERIFY(plugins.setEnabled(pluginId, true));
+
+        StreetImageryLayer layer(StreetImageryLayer::MapillaryProvider, settings, &profiles, {});
+        layer.setShowOnMap(true);
+        QVERIFY(layer.showOnMap());
+    }
+
+    {
+        BundledPlugins restored(settings, &profiles);
+        QVERIFY(restored.activeIds().contains(pluginId));
+        QVERIFY(restored.setEnabled(pluginId, false));
+    }
+
+    {
+        BundledPlugins restored(settings, &profiles);
+        QVERIFY(!restored.activeIds().contains(pluginId));
+        QVERIFY(restored.setEnabled(pluginId, true));
+    }
+
+    BundledPlugins reenabled(settings, &profiles);
+    QVERIFY(reenabled.activeIds().contains(pluginId));
+    StreetImageryLayer restoredLayer(StreetImageryLayer::MapillaryProvider, settings, &profiles, {});
+    QVERIFY(restoredLayer.showOnMap());
+}
+
 void MapViewTest::opensMapillaryPictureWithTouch()
 {
     const QByteArray tile = sampleMapillaryTile();

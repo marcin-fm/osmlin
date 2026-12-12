@@ -494,6 +494,7 @@ private slots:
     void decodesPanoramaxTiles();
     void decodesMapillaryTiles();
     void loadsMapillaryWithFilters();
+    void persistsMapillaryProviderAcrossPluginRestart();
     void navigatesLoadedImagerySequence();
     void retriesFailedImageryTile();
     void opensMapillaryPictureWithTouch();
