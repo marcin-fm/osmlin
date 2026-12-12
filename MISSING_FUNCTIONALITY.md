@@ -11,6 +11,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 - [ ] **Provide a Settings entry point** — Android [main settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/MainSettingsFragment.java) and [global settings](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/GlobalSettingsFragment.java).
   - [x] Open a Settings page from the desktop menu and phone drawer, with links to configure the active profile and manage app profiles.
   - [ ] Reorder built-in and custom profiles, retain their order after restart, and use it in the profile switcher.
+  - [ ] Let each profile [reorder and hide menu items](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/fragments/configureitems/) in the drawer and Configure map, with an option to restore defaults.
   - [x] Link to the existing local backup and restore and OsmAnd Cloud workflows from Settings.
   - [x] Group existing global preferences, including display language, data storage and default startup profile, under OsmAnd settings.
   - [ ] Offer a map battery-saving mode that reduces the frame rate and disables map-symbol fading, using the Linux renderer.
@@ -196,6 +197,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Restart search expansion at the default radius when the offline search source changes.
     - [x] Retrieve matching places by alternate name as well as ranking candidates already found.
 - [ ] **Complete place actions** — Android [map context menu](../OsmAnd/OsmAnd/src/net/osmand/plus/mapcontextmenu/); osmlin [PlacePanel](qml/map/PlacePanel.qml).
+  - [ ] Choose primary place actions per profile and reorder or hide actions in the More menu.
   - [ ] Add missing place-specific actions and related content without duplicating existing coordinates, favorites or directions actions.
     - [x] Start a nearby search from the selected place, using its coordinates as the search origin.
     - [ ] Open the associated travel article route or GPX track from a travel route point's place details.
@@ -335,6 +337,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Change map style, orientation, base map source, raster overlay and underlay.
     - [x] Keep saved Nautical style choices when the plugin is disabled and skip them when running the quick action.
     - [ ] Toggle POIs and transport lines from quick actions.
+    - [ ] Toggle Mapillary, Panoramax and the coordinate grid from quick actions.
+    - [ ] Toggle cycling, mountain biking, hiking, horse riding, whitewater, fitness and running routes from quick actions.
+    - [ ] Open the forecast, toggle all weather layers or individual bands, and switch wind animation on or off from quick actions.
     - [ ] Toggle ski slopes from a quick-action button when the current map style supports them.
     - [ ] Toggle contour lines and the selected terrain layer from quick actions.
     - [ ] Switch among configured terrain palettes from a quick action, either by cycling or by opening a chooser.
