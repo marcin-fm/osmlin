@@ -298,25 +298,36 @@ void MapViewTest::retriesLiveMonitoringSamples()
         if (monitoring.acceptsFix(fix, recorder))
             monitoring.reportFix(fix, recorder.minimumDistance(), {});
     };
+    server.holdResponse = true;
     server.response = "HTTP/1.1 302 Found\r\nLocation: /redirected\r\nConnection: close\r\n\r\n";
     QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 900));
     monitoring.setRecording(true);
-    reportFix(locationAt(10));
-    QTRY_VERIFY(!monitoring.error().isEmpty());
+    reportFix(locationAt(10, 24.15));
+    QTRY_VERIFY(server.heldSocket);
     QCOMPARE(server.requests.size(), 1);
+    now = 16000;
+    elapsed = 6000;
+    reportFix(locationAt(16, 24.16));
+    QCOMPARE(server.requests.size(), 1);
+    server.holdResponse = false;
+    server.heldSocket->write(server.response);
+    server.heldSocket->disconnectFromHost();
+    QTRY_VERIFY(!monitoring.error().isEmpty());
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
-    now = 20000;
-    elapsed = 6000; // A wrongly admitted fix would be past the five-second interval.
-    auto rejectedFix = locationAt(20, 24.16);
+    now = 22000;
+    elapsed = 12000;
+    auto rejectedFix = locationAt(22, 24.18);
     rejectedFix.setAttribute(QGeoPositionInfo::HorizontalAccuracy, 1000);
     QVERIFY(!recorder.passesQualityFilters(rejectedFix));
     reportFix(rejectedFix);
     QTRY_VERIFY(monitoring.error().isEmpty());
-    QCOMPARE(server.requests.size(), 2);
-    QCOMPARE(server.requests.first(), server.requests.last());
+    QTRY_COMPARE(server.requests.size(), 3);
+    QCOMPARE(server.requests.at(0), server.requests.at(1));
+    QCOMPARE(QUrlQuery(server.requests.at(1)).queryItemValue(QStringLiteral("time")), QStringLiteral("10000"));
+    QCOMPARE(QUrlQuery(server.requests.at(2)).queryItemValue(QStringLiteral("time")), QStringLiteral("16000"));
     // Let an incorrectly enqueued rejected fix follow the successful retry.
     QTest::qWait(200);
-    QCOMPARE(server.requests.size(), 2);
+    QCOMPARE(server.requests.size(), 3);
 
     QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 1));
     server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
@@ -324,7 +335,7 @@ void MapViewTest::retriesLiveMonitoringSamples()
     elapsed = 15001;
     reportFix(locationAt(25));
     QTRY_VERIFY(!monitoring.error().isEmpty());
-    QCOMPARE(server.requests.size(), 3);
+    QCOMPARE(server.requests.size(), 4);
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
     // A long suspend expires the failed sample and the sampling interval,
     // even if the wall clock rolls back before the next fix.
@@ -332,7 +343,7 @@ void MapViewTest::retriesLiveMonitoringSamples()
     elapsed += 8 * 60 * 60 * 1000;
     reportFix(locationAt(30));
     QTRY_VERIFY(monitoring.error().isEmpty());
-    QCOMPARE(server.requests.size(), 4);
+    QCOMPARE(server.requests.size(), 5);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("24000"));
 
     server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
@@ -343,13 +354,13 @@ void MapViewTest::retriesLiveMonitoringSamples()
     monitoring.setRecording(false);
     now = 40000;
     reportFix(locationAt(40));
-    QCOMPARE(server.requests.size(), 5);
+    QCOMPARE(server.requests.size(), 6);
     monitoring.setRecording(true);
     server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
     now = 45000;
     reportFix(locationAt(45));
     QTRY_VERIFY(monitoring.error().isEmpty());
-    QCOMPARE(server.requests.size(), 6);
+    QCOMPARE(server.requests.size(), 7);
     QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("time")), QStringLiteral("45000"));
 }
 
