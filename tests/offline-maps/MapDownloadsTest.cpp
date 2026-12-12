@@ -82,6 +82,7 @@ private slots:
     void identifiesAvailableUpdates();
     void matchingBackupSuppressesUpdate();
     void countsActiveNetworkCatalogUpdates();
+    void countsAuxiliaryMapUpdatesInDrawer();
     void replacesMapAndClearsUpdate();
     void identifiesWikipediaArticleUpdate();
     void updatesAllRegionsDespiteOneFailedDownload();
@@ -3709,6 +3710,47 @@ void MapDownloadsTest::countsActiveNetworkCatalogUpdates()
     QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
     QCOMPARE(downloads.drawerUpdateCount(), 0);
     QCOMPARE(downloads.updateCount(), 1);
+}
+
+void MapDownloadsTest::countsAuxiliaryMapUpdatesInDrawer()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto body = archiveBytes("index.xml",
+        "<osmand_regions mapversion=\"1\">"
+        "<region type=\"road_map\" name=\"Monaco_europe_2.road.obf.zip\" timestamp=\""
+        + QByteArray::number(mapTimestamp) + "\"/>"
+        "<wiki type=\"wikimap\" name=\"Monaco_europe_2.wiki.obf.zip\" timestamp=\""
+        + QByteArray::number(mapTimestamp) + "\"/>"
+        "</osmand_regions>", true);
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        auto *socket = server.nextPendingConnection();
+        connect(socket, &QTcpSocket::readyRead, socket, [socket, body] {
+            socket->readAll();
+            socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(body.size())
+                          + "\r\nConnection: close\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+
+    MapDownloads downloads(directory.path(),
+        QUrl(QStringLiteral("http://127.0.0.1:%1/index").arg(server.serverPort())), {});
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.drawerUpdateCount(), 0);
+
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Monaco_europe.road.obf")),
+                      mapWithDate(mapTimestamp - 60000)));
+    QVERIFY(writeFile(directory.filePath(QStringLiteral("Monaco_europe.wiki.obf")),
+                      mapWithDate(mapTimestamp - 60000)));
+    downloads.refresh();
+    QTRY_VERIFY(downloads.activity().isEmpty());
+    QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+    QCOMPARE(downloads.updateCount(), 2);
+    QCOMPARE(downloads.drawerUpdateCount(), 2);
 }
 
 void MapDownloadsTest::replacesMapAndClearsUpdate()
