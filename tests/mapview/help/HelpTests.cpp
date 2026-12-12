@@ -262,7 +262,10 @@ void MapViewTest::browsesHelpWithTouch()
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
     QCOMPARE(drawer->property("width").toReal(), 280.0);
-    tap(QPoint(window->width() - 10, window->height() / 2));
+    saveScreenshot(window, QStringLiteral("phone-drawer-overlay-ltr-open.png"));
+    const QPoint ltrOverlayPoint(window->width() - 10, window->height() / 2);
+    QVERIFY(ltrOverlayPoint.x() > drawer->property("width").toReal());
+    tap(ltrOverlayPoint);
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
@@ -289,7 +292,10 @@ void MapViewTest::browsesHelpWithTouch()
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
     QTRY_VERIFY(drawer->property("opened").toBool());
     QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));
-    tap(QPoint(10, window->height() / 2));
+    saveScreenshot(window, QStringLiteral("phone-drawer-overlay-rtl-open.png"));
+    const QPoint rtlOverlayPoint(10, window->height() / 2);
+    QVERIFY(rtlOverlayPoint.x() < window->width() - drawer->property("width").toReal());
+    tap(rtlOverlayPoint);
     QTRY_VERIFY(!drawer->property("opened").toBool());
     QGuiApplication::setLayoutDirection(direction);
     QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
