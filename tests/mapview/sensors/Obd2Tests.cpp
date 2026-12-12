@@ -219,6 +219,21 @@ void MapViewTest::pollsObd2AdapterVoltage()
     QTRY_COMPARE(ecuVoltage->property("text").toString(), QStringLiteral("Battery voltage: 12.3 V"));
     saveScreenshot(window, QStringLiteral("phone-obd2-adapter-voltage.png"));
 
+    QSignalSpy readings(&adapter, &Obd2Adapter::readingsChanged);
+    QSignalSpy failures(&adapter.m_session, &Obd2Session::failed);
+    QSignalSpy states(&adapter, &Obd2Adapter::stateChanged);
+    QTRY_COMPARE(transport.requests.constLast(), "010D\r");
+    pollUntilVoltage();
+    const auto beforeMalformed = readings.size();
+    transport.respond("ATRV\r12x6V\r>");
+    QCOMPARE(adapter.metrics().value(QStringLiteral("adapterBatteryVoltage")).toDouble(), 12.6);
+    QCOMPARE(adapter.metrics().value(QStringLiteral("batteryVoltage")).toDouble(), 12.345);
+    QCOMPARE(readings.size(), beforeMalformed);
+    QCOMPARE(failures.size(), 0);
+    QCOMPARE(states.size(), 0);
+    QCOMPARE(adapter.state(), Obd2Adapter::Connected);
+    QCOMPARE(voltage->property("text").toString(), QStringLiteral("Adapter battery voltage: 12.6 V"));
+
     QTRY_COMPARE(transport.requests.constLast(), "010D\r");
     pollUntilVoltage();
     transport.respond("ATRV\r?\r>");
@@ -236,8 +251,15 @@ void MapViewTest::pollsObd2AdapterVoltage()
     pollUntilVoltage();
     transport.respond("ATRV\r12.6V\r>");
     QCOMPARE(adapter.metrics().value(QStringLiteral("adapterBatteryVoltage")).toDouble(), 12.6);
+    const auto beforeDisconnect = readings.size();
+    const auto statesBeforeDisconnect = states.size();
     transport.close();
     QVERIFY(!adapter.metrics().contains(QStringLiteral("adapterBatteryVoltage")));
+    QVERIFY(!adapter.metrics().contains(QStringLiteral("batteryVoltage")));
+    QCOMPARE(readings.size(), beforeDisconnect + 1);
+    QCOMPARE(failures.size(), 1);
+    QCOMPARE(states.size(), statesBeforeDisconnect + 1);
+    QCOMPARE(adapter.state(), Obd2Adapter::Idle);
 }
 
 void MapViewTest::pollsObd2Adapter()
