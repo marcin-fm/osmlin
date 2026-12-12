@@ -2040,6 +2040,14 @@ void MapViewTest::activatesAndroidPluginRasterSources()
         QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Huge"))->_tileSource->expirationTimeMillis, std::numeric_limits<long>::max());
         QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Fraction")));
         QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Fraction"))->_tileSource->expirationTimeMillis, 120000L);
+        // Identical URL and expiry must not collapse distinct source IDs into one cache.
+        const auto minutes = expirySources.provider(QStringLiteral("plugin:example.layers/Minutes"));
+        const auto fraction = expirySources.provider(QStringLiteral("plugin:example.layers/Fraction"));
+        QVERIFY(minutes && fraction);
+        QCOMPARE(minutes->_tileSource->urlToLoad, fraction->_tileSource->urlToLoad);
+        QCOMPARE(QFileInfo(minutes->localCachePath).absolutePath(), QDir(cache).absolutePath());
+        QCOMPARE(QFileInfo(fraction->localCachePath).absolutePath(), QDir(cache).absolutePath());
+        QVERIFY(QDir(minutes->localCachePath).absolutePath() != QDir(fraction->localCachePath).absolutePath());
         QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Negative")));
         QCOMPARE(expirySources.provider(QStringLiteral("plugin:example.layers/Negative"))->_tileSource->expirationTimeMillis, -2L);
         QVERIFY(expirySources.provider(QStringLiteral("plugin:example.layers/Zero")));
