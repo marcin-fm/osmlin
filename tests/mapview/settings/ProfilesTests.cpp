@@ -75,6 +75,15 @@ void MapViewTest::profileHeaderLargeTextWithTouch()
     auto *name = sceneItem(content, QStringLiteral("drawerProfileName"));
     auto *label = configure->property("contentItem").value<QQuickItem *>();
     QVERIFY(name && label);
+    auto *icon = sceneItem(content, QStringLiteral("drawerProfileIcon"));
+    auto *backing = sceneItem(content, QStringLiteral("drawerProfileIconBacking"));
+    QVERIFY(icon && backing);
+    QTRY_VERIFY(icon->isVisible() && backing->isVisible());
+    QCOMPARE(icon->width(), 24.0);
+    QCOMPARE(icon->height(), 24.0);
+    QVERIFY(backing->width() > icon->width() && backing->height() > icon->height());
+    QCOMPARE(backing->mapToScene(backing->boundingRect().center()),
+             icon->mapToScene(icon->boundingRect().center()));
     QTRY_VERIFY(name->isVisible() && label->isVisible()
                 && name->width() > 0 && name->height() > 0
                 && label->width() > 0 && label->height() > 0);
@@ -2879,8 +2888,14 @@ void MapViewTest::switchesDrawerProfileInRtlWithTouch()
     QVERIFY(profileSwitch && profileSwitch->isVisible() && profileSwitch->isEnabled());
     QCOMPARE(drawer->property("edge").toInt(), int(Qt::RightEdge));
     auto *icon = sceneItem(content, QStringLiteral("drawerProfileIcon"));
+    auto *backing = sceneItem(content, QStringLiteral("drawerProfileIconBacking"));
     auto *name = sceneItem(content, QStringLiteral("drawerProfileName"));
-    QVERIFY(icon && name && icon->isVisible() && name->isVisible());
+    QVERIFY(icon && backing && name && icon->isVisible() && backing->isVisible() && name->isVisible());
+    QCOMPARE(icon->width(), 24.0);
+    QCOMPARE(icon->height(), 24.0);
+    QVERIFY(backing->width() > icon->width() && backing->height() > icon->height());
+    QCOMPARE(backing->mapToScene(backing->boundingRect().center()),
+             icon->mapToScene(icon->boundingRect().center()));
     QTRY_VERIFY(sceneCenter(icon).x() > sceneCenter(name).x());
     const auto point = sceneCenter(profileSwitch);
     QVERIFY(QRect(QPoint(), window->size()).contains(point));
@@ -3241,6 +3256,15 @@ void MapViewTest::opensProfilesAndLauncherActions()
     window->resize(1200, 720);
     QTRY_VERIFY(drawer->property("isMenu").toBool());
     QVERIFY(!configureProfile->isVisible());
+    QTRY_COMPARE(drawerIcon->width(), 40.0);
+    QCOMPARE(drawerIcon->height(), 40.0);
+    QVERIFY(!drawerIconBacking->isVisible());
+    auto *iconField = drawerIcon->parentItem();
+    QVERIFY(iconField);
+    QCOMPARE(iconField->width(), 40.0);
+    QCOMPARE(iconField->height(), 40.0);
+    QCOMPARE(iconField->mapToScene(iconField->boundingRect().center()),
+             drawerIcon->mapToScene(drawerIcon->boundingRect().center()));
     auto *desktopAction = window->findChild<QObject *>(QStringLiteral("desktopProfileAction"));
     QVERIFY(desktopAction);
     QQuickItem *menuHandle = nullptr;
