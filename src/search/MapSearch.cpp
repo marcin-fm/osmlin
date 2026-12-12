@@ -213,9 +213,15 @@ QString poiFilterId(const QString &category, const QString &filter)
     return QStringLiteral("poi-filter:") + category + QLatin1Char('/') + filter;
 }
 
+QString poiCategoryId(const QString &category)
+{
+    return QStringLiteral("poi-category:") + category;
+}
+
 struct PoiCatalog {
     QList<PoiFilter> filters;
     QList<PoiFilter> searchableFilters;
+    QList<PoiFilter> searchableCategories;
     QList<PoiFilter> searchableTypes;
     PoiCategories types;
     struct RegistryCategory {
@@ -313,6 +319,9 @@ const PoiCatalog &poiCatalog()
                 result.excludedGroups.insert(category, attributes(u"excluded_poi_additional_category"));
                 if (top || category == QStringLiteral("osmwiki"))
                     filters.append({category, poiTitle(category), {{category, {}}}});
+                else if (!category.isEmpty() && category != QStringLiteral("other"))
+                    result.searchableCategories.append(
+                        {poiCategoryId(category), poiTitle(category), {{category, {}}}});
             } else if (element == u"poi_filter") {
                 inFilter = true;
                 if (!result.registry.isEmpty() && !category.isEmpty())
@@ -1589,6 +1598,16 @@ QVariantList MapSearch::recentCategories() const
                                       {QStringLiteral("overlayIcon"), poiOverlayIcon(name)}});
             continue;
         }
+        const auto &searchableCategories = poiCatalog().searchableCategories;
+        const auto category = std::find_if(searchableCategories.cbegin(), searchableCategories.cend(),
+                                           [&key](const auto &entry) { return entry.key == key; });
+        if (category != searchableCategories.cend()) {
+            const auto name = category->categories.cbegin().key();
+            result.append(QVariantMap{{QStringLiteral("key"), key},
+                                      {QStringLiteral("title"), poiTypePhrase(name)},
+                                      {QStringLiteral("overlayIcon"), poiOverlayIcon(name)}});
+            continue;
+        }
         const auto &types = poiCatalog().searchableTypes;
         const auto type = std::find_if(types.cbegin(), types.cend(),
                                        [&key](const auto &entry) { return entry.key == key; });
@@ -1616,6 +1635,10 @@ QString MapSearch::categoryTitle(const QString &key) const
     for (const auto &entry : poiCatalog().searchableFilters) {
         if (entry.key == key)
             return poiTypePhrase(key.section(QLatin1Char('/'), -1));
+    }
+    for (const auto &entry : poiCatalog().searchableCategories) {
+        if (entry.key == key)
+            return poiTypePhrase(entry.categories.cbegin().key());
     }
     return {};
 }
@@ -2327,6 +2350,11 @@ std::optional<MapSearch::PoiQuery> MapSearch::poiQuery(const QString &category) 
                                      [&category](const auto &entry) { return entry.key == category; });
     if (filter != searchableFilters.cend())
         return PoiQuery{m_collection, filter->categories, {}, searchLanguage(), {}};
+    const auto &searchableCategories = poiCatalog().searchableCategories;
+    const auto selectedCategory = std::find_if(searchableCategories.cbegin(), searchableCategories.cend(),
+                                               [&category](const auto &entry) { return entry.key == category; });
+    if (selectedCategory != searchableCategories.cend())
+        return PoiQuery{m_collection, selectedCategory->categories, {}, searchLanguage(), {}};
     const auto &types = poiCatalog().searchableTypes;
     const auto type = std::find_if(types.cbegin(), types.cend(),
                                    [&category](const auto &entry) { return entry.key == category; });
@@ -2426,6 +2454,12 @@ QList<MapSearch::Result> MapSearch::localResults() const
                 appendSuggestion(entry.key, entry.title);
         }
         QList<PoiSuggestionCandidate> candidates;
+        for (const auto &entry : poiCatalog().searchableCategories) {
+            const auto name = entry.categories.cbegin().key();
+            auto names = localizedPoiTypePhrases(name, locale).split(u';', Qt::SkipEmptyParts);
+            names << entry.title << name << poiTypePhrase(name, QLocale::c());
+            candidates.append({name, entry.key, poiTypePhrase(name, locale), names});
+        }
         for (const auto &entry : poiCatalog().searchableFilters) {
             const auto name = entry.key.section(QLatin1Char('/'), -1);
             auto names = localizedPoiTypePhrases(name, locale).split(u';', Qt::SkipEmptyParts);

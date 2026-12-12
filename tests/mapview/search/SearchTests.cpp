@@ -2628,8 +2628,26 @@ void MapViewTest::searchesLocalizedPoiFilters()
     QVERIFY(resources);
     QXmlStreamReader xml(resources->getResource(QStringLiteral("poi/poi_types.xml")));
     bool descriptionIsTextAdditional = false;
+    QSet<QString> nonTopCategories;
+    QSet<QString> visibleTypes;
+    QSet<QString> topFilters;
+    QSet<QString> allFilters;
     while (!xml.atEnd()) {
         xml.readNext();
+        if (xml.isStartElement()) {
+            const auto attributes = xml.attributes();
+            const auto name = attributes.value(u"name").toString();
+            if (xml.name() == u"poi_category" && attributes.value(u"top") != u"true"
+                && name != u"osmwiki" && name != u"other")
+                nonTopCategories.insert(name);
+            if (xml.name() == u"poi_type" && attributes.value(u"hidden") != u"true"
+                && !attributes.hasAttribute(u"deprecated_of"))
+                visibleTypes.insert(name);
+            if (xml.name() == u"poi_filter" && attributes.value(u"top") == u"true")
+                topFilters.insert(name);
+            if (xml.name() == u"poi_filter")
+                allFilters.insert(name);
+        }
         if (xml.isStartElement() && xml.name() == u"poi_additional"
             && xml.attributes().value(u"name") == u"description"
             && xml.attributes().value(u"type") == u"text")
@@ -2637,6 +2655,11 @@ void MapViewTest::searchesLocalizedPoiFilters()
     }
     QVERIFY(!xml.hasError());
     QVERIFY(descriptionIsTextAdditional);
+    QVERIFY(nonTopCategories.contains(QStringLiteral("user_defined_other")));
+    QVERIFY(!nonTopCategories.contains(QStringLiteral("other")));
+    QVERIFY((nonTopCategories & visibleTypes).isEmpty());
+    QVERIFY((nonTopCategories & topFilters).isEmpty());
+    QVERIFY((nonTopCategories & allFilters).isEmpty());
     QLocale::setDefault(QLocale(QLocale::English));
     QCOMPARE(poiTypePhrase(QStringLiteral("description")), QStringLiteral("Description"));
     // The existing Restaurant suggestion makes the following model reset observable.
@@ -2665,6 +2688,8 @@ void MapViewTest::searchesLocalizedPoiFilters()
     const auto categoriesBefore = search.categories();
     // Model independent translated names for the same raw Android key.
     const QList<MapSearch::PoiSuggestionCandidate> collision{
+        {QStringLiteral("shared"), QStringLiteral("poi-category:shared"), QStringLiteral("Catégorie traduite"),
+         {QStringLiteral("Catégorie traduite"), QStringLiteral("station commune")}},
         {QStringLiteral("shared"), QStringLiteral("poi-filter:test/shared"), QStringLiteral("Gare filtrée"),
          {QStringLiteral("Gare filtrée"), QStringLiteral("station commune")}},
         {QStringLiteral("shared"), QStringLiteral("poi-type:test/shared"), QStringLiteral("Terminal traduit"),
@@ -2676,6 +2701,7 @@ void MapViewTest::searchesLocalizedPoiFilters()
             ids.append(result.categorySuggestion);
         return ids;
     };
+    QCOMPARE(collisionIds(QStringLiteral("Catégorie")), QStringList{QStringLiteral("poi-category:shared")});
     QCOMPARE(collisionIds(QStringLiteral("Gare")), QStringList{QStringLiteral("poi-filter:test/shared")});
     QCOMPARE(collisionIds(QStringLiteral("station")), QStringList{QStringLiteral("poi-type:test/shared")});
     QCOMPARE(collisionIds(QStringLiteral("Terminal")), QStringList{QStringLiteral("poi-type:test/shared")});
@@ -2720,12 +2746,132 @@ void MapViewTest::searchesLocalizedPoiFilters()
                             QStringLiteral("runway"), QStringLiteral("aeroway_terminal"),
                             QStringLiteral("aeroway_gate"), QStringLiteral("spaceport")}));
     QCOMPARE(search.categories(), categoriesBefore);
-    const auto recent = search.recentCategories();
-    QVERIFY(std::any_of(recent.cbegin(), recent.cend(),
+    const auto filterRecent = search.recentCategories();
+    QVERIFY(std::any_of(filterRecent.cbegin(), filterRecent.cend(),
                         [&](const auto &entry) { return entry.toMap().value(QStringLiteral("key")) == id; }));
     search.setCategory({});
     search.setQuery({});
     QTRY_VERIFY(search.localResults().isEmpty());
+
+    QLocale::setDefault(QLocale(QLocale::French));
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("categories.ini")), QSettings::IniFormat);
+    search.setSettings(settings);
+    const auto available = search.categories();
+    const auto categoryRow = [&] {
+        for (int row = 0; row < search.rowCount(); ++row) {
+            const auto index = search.index(row);
+            if (search.data(index, suggestionRole).toBool()
+                && search.data(index, titleRole).toString() == u"Transport")
+                return row;
+        }
+        return -1;
+    };
+    search.setQuery(QStringLiteral("Transport"));
+    QTRY_VERIFY(categoryRow() >= 0);
+    search.enterCategorySuggestion(categoryRow());
+    const auto categoryId = QStringLiteral("poi-category:transportation");
+    QCOMPARE(search.category(), categoryId);
+    QCOMPARE(search.categoryTitle(categoryId), QStringLiteral("Transport"));
+    const auto categoryQuery = search.poiQuery(categoryId);
+    QVERIFY(categoryQuery.has_value());
+    QCOMPARE(categoryQuery->categories.size(), 1);
+    QVERIFY(categoryQuery->categories.contains(QStringLiteral("transportation")));
+    QVERIFY(categoryQuery->categories.value(QStringLiteral("transportation")).isEmpty());
+    QCOMPARE(search.categories(), available);
+    const auto recent = search.recentCategories();
+    QVERIFY(std::any_of(recent.cbegin(), recent.cend(), [&](const auto &entry) {
+        return entry.toMap().value(QStringLiteral("key")) == categoryId;
+    }));
+    settings.sync();
+    MapSearch reloaded;
+    reloaded.setSettings(settings);
+    const auto persisted = reloaded.recentCategories();
+    QVERIFY(std::any_of(persisted.cbegin(), persisted.cend(), [&](const auto &entry) {
+        return entry.toMap().value(QStringLiteral("key")) == categoryId;
+    }));
+    search.setCategory({});
+    search.setQuery({});
+    QVERIFY(search.localResults().isEmpty());
+    QLocale::setDefault(QLocale(QLocale::English));
+    search.setQuery(QStringLiteral("Transportation"));
+    const auto english = search.localResults();
+    QVERIFY(std::any_of(english.cbegin(), english.cend(), [&](const auto &entry) {
+        return entry.categorySuggestion == categoryId && entry.title == u"Transportation";
+    }));
+    const auto duplicate = search.saveCustomFilter({}, QStringLiteral("Transportation"), {},
+        {{QStringLiteral("shop"), QVariant::fromValue(nullptr)}});
+    QVERIFY(!duplicate.isEmpty());
+    const auto collisions = search.localResults();
+    const auto countId = [&](const auto &entries, const QString &id) {
+        return std::count_if(entries.cbegin(), entries.cend(), [&](const auto &entry) {
+            return entry.title == u"Transportation" && entry.categorySuggestion == id;
+        });
+    };
+    QCOMPARE(countId(collisions, categoryId), 1);
+    QCOMPARE(countId(collisions, duplicate), 1);
+    const auto customQuery = search.poiQuery(duplicate);
+    QVERIFY(customQuery);
+    QCOMPARE(customQuery->categories.size(), 1);
+    QVERIFY(customQuery->categories.contains(QStringLiteral("shop")));
+    QVERIFY(customQuery->categories.value(QStringLiteral("shop")).isEmpty());
+    QVERIFY(!customQuery->categories.contains(QStringLiteral("transportation")));
+    search.setQuery(QStringLiteral("education"));
+    const auto education = search.localResults();
+    const auto educationId = QStringLiteral("poi-category:education");
+    QCOMPARE(std::count_if(education.cbegin(), education.cend(), [&](const auto &entry) {
+        return entry.categorySuggestion == educationId;
+    }), 1);
+    const auto educationQuery = search.poiQuery(educationId);
+    QVERIFY(educationQuery);
+    QVERIFY(educationQuery->categories.contains(QStringLiteral("education")));
+    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:other")));
+    // Android creates a synthetic map category named "Other"; it is not
+    // the packaged user_defined_other category.
+    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:Other")));
+    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:fee")));
+    QVERIFY(!search.poiQuery(QStringLiteral("poi-category:shop")));
+    const auto otherId = QStringLiteral("poi-category:user_defined_other");
+    search.setQuery(QStringLiteral("user_defined_other"));
+    const auto otherRows = search.localResults();
+    QCOMPARE(std::count_if(otherRows.cbegin(), otherRows.cend(), [&](const auto &entry) {
+        return entry.categorySuggestion == otherId;
+    }), 1);
+    const auto otherRow = [&] {
+        for (int row = 0; row < search.rowCount(); ++row) {
+            if (search.data(search.index(row), suggestionRole).toBool()
+                && search.data(search.index(row), titleRole).toString()
+                    == poiTypePhrase(QStringLiteral("user_defined_other")))
+                return row;
+        }
+        return -1;
+    };
+    QTRY_VERIFY(otherRow() >= 0);
+    search.enterCategorySuggestion(otherRow());
+    QCOMPARE(search.category(), otherId);
+    const auto otherQuery = search.poiQuery(otherId);
+    QVERIFY(otherQuery);
+    QCOMPARE(otherQuery->categories.size(), 1);
+    QVERIFY(otherQuery->categories.contains(QStringLiteral("user_defined_other")));
+    QVERIFY(otherQuery->categories.value(QStringLiteral("user_defined_other")).isEmpty());
+
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    collection->addFile(QFileInfo(QStringLiteral(OSMLIN_TEST_MAP)));
+    search.setCenter(QPointF(24.105, 56.95));
+    search.setCollection(collection);
+    search.setQuery({});
+    search.selectCategory(categoryId);
+    QTRY_VERIFY_WITH_TIMEOUT(!search.busy(), 10000);
+    const auto hasTransport = [&] {
+        for (int row = 0; row < search.rowCount(); ++row) {
+            if (search.historyPoiMetadata(row).value(QStringLiteral("poiCategoryKey")).toString()
+                == QStringLiteral("transportation"))
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(hasTransport(), 10000);
 }
 
 void MapViewTest::searchesEnglishFallbackPoiTypeSuggestions()
