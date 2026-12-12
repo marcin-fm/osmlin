@@ -2191,6 +2191,20 @@ void MapViewTest::opensWideSearchHeaderWithinWindow()
                 && cityRect().right() <= postcodeRect().left());
     saveScreenshot(window, QStringLiteral("desktop-search-address-query.png"));
 
+    window->resize(390, 720);
+    QTRY_COMPARE(window->width(), 390);
+    QTRY_VERIFY(!tabs->isVisible());
+    QCOMPARE(query->property("text").toString(), QStringLiteral("c"));
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+
+    window->resize(1100, 720);
+    QTRY_COMPARE(window->width(), 1100);
+    QTRY_VERIFY(tabs->isVisible());
+    QTRY_VERIFY(bounds().width() > 0 && bounds().height() > 0
+                && QRectF(0, 0, window->width(), window->height()).contains(bounds()));
+    QCOMPARE(query->property("text").toString(), QStringLiteral("c"));
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+
     QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
     QTest::keyClick(window, Qt::Key_Backspace);
     QTRY_VERIFY(query->property("text").toString().isEmpty());
