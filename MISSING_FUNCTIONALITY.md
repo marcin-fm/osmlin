@@ -159,6 +159,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
 
 - [ ] **Extend quick search** — Android [search](../OsmAnd/OsmAnd/src/net/osmand/plus/search/); osmlin [MapSearch](src/search/MapSearch.cpp), [SearchPage](qml/search/SearchPage.qml).
   - [x] Add Android-style recent POI filters alongside saved filters, including ordering and removal.
+  - [ ] Reorder and hide POI filters per profile independently of recent-use order.
     - [x] Clear place history and recent filters together without losing either if a save fails.
   - [ ] Fill remaining search result details and actions — Android [Quick Search dialog](../OsmAnd/OsmAnd/src/net/osmand/plus/search/dialogs/QuickSearchDialogFragment.java).
     - [ ] Show the available street, house number and city directly in POI results so places with the same name can be distinguished.
@@ -288,6 +289,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Rename installed downloadable resources other than tile sources from the Local list.
     - [ ] Open export from a Local row with that resource preselected when its type supports export and the item is not hidden.
     - [ ] When deleting a base map, remove its live-update patches without affecting other maps.
+    - [ ] Download raster tiles for a selected map area and zoom range. Choose a source, estimate missing tiles, download only missing tiles or refresh all, and show cancellable progress.
     - [ ] Clear cached tiles for a local map source without deleting the source.
     - [ ] Confirm and remove a map's downloaded live updates without deleting the base map, and reset its last-check and map-change dates.
     - [x] Install and manage downloadable terrain, raster, font, and star resources.
@@ -307,6 +309,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Apply downloaded world altitude correction only when the positioning source identifies height above the ellipsoid; this requires a positioning backend that exposes the altitude datum.
 - [ ] **Extend widgets and quick actions** — Android [widgets](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/), [quick actions](../OsmAnd/OsmAnd/src/net/osmand/plus/quickaction/actions/); osmlin [WidgetsPage](qml/widgets/WidgetsPage.qml), [Main.qml](qml/Main.qml).
   - [ ] Add missing per-profile widget types and their settings, ordering and visibility controls — Android [widget types](../OsmAnd/OsmAnd/src/net/osmand/plus/views/mapwidgets/WidgetType.java).
+    - [ ] Add multiple instances of widgets that support duplication and configure each independently.
+    - [ ] Copy a single widget panel from another profile or layout. Skip unavailable widgets, preserve the order and grouping of nonempty pages, and copy the settings each widget supports. Reuse an available default instance or create a duplicate where supported.
     - [x] Confirm before restoring the active profile's widget defaults, and leave the other profiles unchanged.
     - [x] Set independent portrait and landscape panel order for device and development widgets and retain it after restart.
     - [ ] Allow placement and panel ordering of widgets currently fixed to their renderer.
