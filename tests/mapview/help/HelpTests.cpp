@@ -2,6 +2,8 @@
 #include "MapViewTest.h"
 #include "mapview/TestSupport.h"
 #include "map/MapView.h"
+#include "map/MapSession.h"
+#include "settings/ApplicationProfiles.h"
 
 #include <QAccessible>
 #include <QCryptographicHash>
@@ -14,6 +16,8 @@
 #include <QQmlProperty>
 #include <QQuickTextDocument>
 #include <QQuickWindow>
+#include <QSettings>
+#include <QStyleHints>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -85,6 +89,72 @@ void MapViewTest::drawerInterceptsMapTouch()
     swipe();
     QTRY_VERIFY(map->center() != before);
     saveScreenshot(window, QStringLiteral("drawer-touch-closed.png"));
+}
+
+void MapViewTest::drawerDismissalDoesNotTapMap()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    auto *device = new TestPositionSource;
+    MapLocation location(device);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)},
+                                 {QStringLiteral("location"), QVariant::fromValue(&location)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(map && drawer);
+    MapSession session(*map, settings, &profiles);
+    const QPointF center(24.159547, 56.92607);
+    map->restoreMaps({testMap()}, center, 16);
+    QTRY_COMPARE(map->zoom(), 16);
+    QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 15000);
+    QVERIFY(location.startUpdates());
+    device->report(center, 1);
+    map->setDistanceByTap(true);
+    QVERIFY(map->distanceByTap());
+    QVERIFY(!drawer->property("isMenu").toBool());
+    auto *touch = QTest::createTouchDevice();
+    const QPoint outside(340, 300);
+    const QPoint end(340, 420);
+    const auto tap = [&] {
+        QTest::touchEvent(window, touch).press(0, outside, window);
+        QTest::touchEvent(window, touch).release(0, outside, window);
+    };
+    const auto swipe = [&] {
+        QTest::touchEvent(window, touch).press(0, outside, window);
+        QTest::touchEvent(window, touch).move(0, (outside + end) / 2, window);
+        QTest::touchEvent(window, touch).move(0, end, window);
+        QTest::touchEvent(window, touch).release(0, end, window);
+    };
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    QVERIFY(outside.x() > drawer->property("width").toReal());
+    const auto before = map->center();
+    swipe();
+    QTest::qWait(500);
+    QCOMPARE(map->center(), before);
+    // The swipe may dismiss the drawer: reopen it before the distinct tap.
+    if (!drawer->property("opened").toBool()) {
+        QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+        QTRY_VERIFY(drawer->property("opened").toBool());
+    }
+    QCOMPARE(map->rulerDistance(), 0.0);
+    tap();
+    QTRY_VERIFY(!drawer->property("visible").toBool());
+    QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 300);
+    QCOMPARE(map->center(), before);
+    QCOMPARE(map->rulerDistance(), 0.0);
+    tap();
+    QTRY_VERIFY_WITH_TIMEOUT(map->rulerDistance() > 0, 5000);
+    swipe();
+    QTRY_VERIFY(map->center() != before);
 }
 
 void MapViewTest::dismissesDrawerOverSearchWithTouch()

@@ -579,6 +579,7 @@ private slots:
     void dismissesDrawerOverSearchWithTouch();
     void updatesDesktopDrawerIconWithPalette();
     void drawerInterceptsMapTouch();
+    void drawerDismissalDoesNotTapMap();
     void showsTravelArticleTrackWithTouch();
     void persistsApplicationProfiles();
     void persistsQuickActions();
