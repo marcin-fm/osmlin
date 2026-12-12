@@ -70,6 +70,7 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Preview changes on the map, persist them on Apply, and restore the previous appearance on Cancel.
 - [ ] **Complete route editing** — Android [route preparation](../OsmAnd/OsmAnd/src/net/osmand/plus/routepreparationmenu/); osmlin [RoutePlanner](src/routing/RoutePlanner.cpp), [route controls](qml/Main.qml).
   - [x] Show editable From and To rows, with reverse and add-stop actions, in compact route planning.
+  - [ ] Share a calculated route from route details as a GPX attachment with a route summary or as an OsmAnd navigation link preserving the explicit start, ordered stops and destination.
   - [ ] Open the Android-style start, destination or stop chooser.
     - [x] Offer Search and Address for each point type.
     - [ ] Offer Select on map, Favorites and Markers, plus My Location for the start.
