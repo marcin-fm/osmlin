@@ -462,6 +462,28 @@ void MapViewTest::filtersGpxTrackPoints()
     missingOptions.maximumHdop = 1;
     QCOMPARE(TrackFilter::apply(*missingDocument, missingOptions).retainedPoints, 2);
 
+    // Missing measurement criteria must not disable distance smoothing.
+    const QByteArray missingWithMiddle = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+        <trk><trkseg><trkpt lat="0" lon="0"/><trkpt lat="0" lon="0.00001"/>
+        <trkpt lat="0" lon="0.001"/></trkseg></trk></gpx>)";
+    QTemporaryDir smoothingMissingDirectory;
+    QVERIFY(smoothingMissingDirectory.isValid());
+    Tracks smoothingMissingTracks(smoothingMissingDirectory.filePath(QStringLiteral("tracks")));
+    QVERIFY(importFixture(smoothingMissingDirectory, smoothingMissingTracks, missingWithMiddle));
+    const auto smoothingMissingDocument = smoothingMissingTracks.document(0);
+    QVERIFY(smoothingMissingDocument);
+    const auto smoothingMissingLimits = TrackFilter::limits(*smoothingMissingDocument);
+    QVERIFY(!smoothingMissingLimits.speed && !smoothingMissingLimits.altitude && !smoothingMissingLimits.hdop);
+    auto smoothingWithMissing = missingOptions;
+    smoothingWithMissing.smoothingMeters = 10;
+    const auto smoothingMissingResult = TrackFilter::apply(*smoothingMissingDocument, smoothingWithMissing);
+    QCOMPARE(smoothingMissingResult.inputPoints, 3);
+    QCOMPARE(smoothingMissingResult.retainedPoints, 2);
+    const auto remaining = smoothingMissingResult.document->tracks.constFirst()->segments.constFirst()->points;
+    QCOMPARE(remaining.constFirst()->position.longitude, 0.0);
+    QCOMPARE(remaining.constLast()->position.longitude, 0.001);
+    QCOMPARE(TrackFilter::apply(*smoothingMissingDocument, missingOptions).retainedPoints, 3);
+
     // Android does not analyze a single nonempty segment with just one point.
     const QByteArray singleton = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
         <trk><trkseg/><trkseg><trkpt lat="0" lon="0"><ele>15</ele><hdop>2</hdop>
