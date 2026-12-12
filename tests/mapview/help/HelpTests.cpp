@@ -206,9 +206,19 @@ void MapViewTest::browsesHelpWithTouch()
     QTRY_VERIFY(item("searchAddress")->mapToScene(QPointF()).x() < window->width());
     QTRY_VERIFY(item("searchAddress")->mapToScene(QPointF()).y() > 0);
     QTRY_VERIFY(drawer->property("handleVisible").toBool());
-    QTest::qWait(700);
+    waitForLayers(window);
+    // With a page open Kirigami shows the toolbar button, not the floating drawer handle.
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *toolbar = stack->property("globalToolBar").value<QObject *>();
+    QVERIFY(toolbar);
+    auto *anchor = toolbar->property("leftHandleAnchor").value<QQuickItem *>();
+    QVERIFY(anchor);
+    QTRY_VERIFY(anchor->isVisible() && anchor->width() > 0 && anchor->height() > 0);
+    QTRY_VERIFY(window->contentItem()->boundingRect().contains(sceneCenter(anchor)));
+    QTRY_VERIFY(sceneCenter(anchor).y() < item("searchAddress")->mapToScene(QPointF()).y());
     saveScreenshot(window, QStringLiteral("phone-search-drawer-affordance.png"));
-    tap(QPoint(20, 20));
+    tap(sceneCenter(anchor));
     QTRY_VERIFY(drawer->property("opened").toBool());
     QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
     QTRY_VERIFY(!drawer->property("opened").toBool());
