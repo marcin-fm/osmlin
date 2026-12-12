@@ -2651,6 +2651,38 @@ void MapViewTest::searchesLocalizedPoiFilters()
     QTRY_COMPARE(parkingSuggestions(), 0);
 }
 
+void MapViewTest::searchesEnglishFallbackPoiTypeSuggestions()
+{
+    const auto previousLocale = QLocale();
+    const auto restoreLocale = qScopeGuard([&] { QLocale::setDefault(previousLocale); });
+    const QLocale french(QLocale::French);
+    QVERIFY(poiTypePhrases(french).value(QStringLiteral("historic_building")).toString().isEmpty());
+    QCOMPARE(localizedPoiTypePhrases(QStringLiteral("historic_building"), french),
+             QStringLiteral("Historic building"));
+
+    QLocale::setDefault(french);
+    MapSearch search;
+    const auto suggestionRole = search.roleNames().key("categorySuggestion");
+    const auto titleRole = search.roleNames().key("placeTitle");
+    const auto matchingTitleRows = [&] {
+        QPair<int, int> counts;
+        for (int row = 0; row < search.rowCount(); ++row) {
+            const auto index = search.index(row);
+            if (search.data(index, titleRole).toString() == u"Historic building") {
+                if (search.data(index, suggestionRole).toBool())
+                    ++counts.first;
+                else
+                    ++counts.second;
+            }
+        }
+        return counts;
+    };
+
+    search.setQuery(QStringLiteral("Historic building"));
+    QTRY_COMPARE(matchingTitleRows().first, 1);
+    QCOMPARE(matchingTitleRows().second, 0);
+}
+
 void MapViewTest::storesCustomPoiFilters()
 {
     const QTemporaryDir directory;

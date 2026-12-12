@@ -100,6 +100,7 @@ private slots:
     void preservesAddressQueryOnTouchReopen();
     void storesCustomPoiFilters();
     void searchesLocalizedPoiFilters();
+    void searchesEnglishFallbackPoiTypeSuggestions();
     void matchesCustomPoiConditions();
     void editsCustomPoiFiltersWithTouch();
     void storesSearchHistory();
