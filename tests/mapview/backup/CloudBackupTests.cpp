@@ -2193,6 +2193,8 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
     QVERIFY(directory.isValid());
     const auto source = directory.filePath("Trip.gpx");
     QVERIFY(MapDownloadFixtures::writeFile(source, waypointGroupGpx));
+    auto remoteData = waypointGroupGpx;
+    remoteData.replace("Bridge", "Cloud Bridge");
     CloudServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost));
     const QByteArray inventory = R"({"allFiles":[
@@ -2204,11 +2206,12 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
         {"200 OK", R"({"id":"1","accesstoken":"token"})"},
         {"200 OK", inventory}, {"200 OK", inventory},
         {"500 Internal Server Error", R"({"error":{"message":"unavailable"}})"},
-        {"200 OK", CloudGpx::encodeGzip(waypointGroupGpx)},
+        {"200 OK", CloudGpx::encodeGzip(remoteData)},
         {"200 OK", CloudGpx::encodeGzip(R"({"type":"GPX","file":"/tracks/Trip.gpx","color":"#ff123456"})")}
     };
     QByteArray originalData;
     QByteArray originalInfo;
+    QString originalMarkerId;
     for (const bool restart : {false, true}) {
         QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
         Favorites favorites(directory.filePath("favorites.gpx"));
@@ -2258,6 +2261,7 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
             QVERIFY(markers.setWaypointCategories("Trip.gpx", {QStringLiteral("Walks")}));
             QCOMPARE(markers.activeMarkers().size(), 1);
             const auto markerId = markers.activeMarkers().first().id;
+            originalMarkerId = markerId;
             const auto remote = conflict.value("remoteRow").toMap();
             QVERIFY(cloud.canRestore(remote));
             cloud.restore(remote);
@@ -2280,6 +2284,22 @@ void MapViewTest::retainsUnsupportedCloudGpxConflict()
         settings.sync();
         QCOMPARE(settings.status(), QSettings::NoError);
     }
+    // Reconstruct the local models after the remote copy has been imported.
+    Favorites reopenedFavorites(directory.filePath("favorites.gpx"));
+    Tracks reopenedTracks(directory.filePath("tracks"));
+    QCOMPARE(reopenedTracks.rowCount(), 2);
+    QVERIFY(reopenedTracks.rowForFile(QStringLiteral("Trip.gpx")) >= 0);
+    QVERIFY(reopenedTracks.rowForFile(QStringLiteral("Trip (2).gpx")) >= 0);
+    PlaceBackup reopenedLocal(reopenedFavorites, reopenedTracks);
+    const auto reopenedOriginal = reopenedLocal.prepareCloudItem("GPX", QStringLiteral("Trip.gpx"));
+    QCOMPARE(reopenedOriginal.data, originalData);
+    QCOMPARE(reopenedOriginal.info, originalInfo);
+    const auto reopenedCopy = reopenedLocal.prepareCloudItem("GPX", QStringLiteral("Trip (2).gpx"));
+    QCOMPARE(reopenedCopy.data, remoteData);
+    MapMarkers reopenedMarkers(directory.filePath("markers.json"), nullptr, &reopenedTracks);
+    QCOMPARE(reopenedMarkers.selectedWaypointCategories("Trip.gpx"), QStringList{QStringLiteral("Walks")});
+    QCOMPARE(reopenedMarkers.activeMarkers().size(), 1);
+    QCOMPARE(reopenedMarkers.activeMarkers().first().id, originalMarkerId);
     QCOMPARE(server.requests.size(), 9);
     for (const auto &request : std::as_const(server.requests))
         QVERIFY(!request.path.endsWith(QLatin1String("/upload-file")));
