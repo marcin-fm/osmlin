@@ -250,6 +250,52 @@ void MapViewTest::importsRouteOnlyProfiles()
     QVERIFY(!automaticRoute.toGpx());
 }
 
+void MapViewTest::normalizesPlainTrackExtensionsOnSave()
+{
+    QBuffer input;
+    input.setData(R"xml(<gpx version="1.1" creator="test"
+        xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
+        <trk><trkseg>
+        <trkpt lat="57" lon="24"/>
+        <trkpt lat="57.1" lon="24.1"><ele>123</ele><time>2026-12-01T10:01:00Z</time>
+            <extensions><osmand:profile>default</osmand:profile><osmand:trkpt_idx>7</osmand:trkpt_idx>
+                <osmand:sample>keep</osmand:sample></extensions></trkpt>
+        <trkpt lat="57.2" lon="24.2"/>
+        </trkseg></trk></gpx>)xml");
+    QVERIFY(input.open(QIODevice::ReadOnly));
+    const auto document = OsmAnd::GpxDocument::loadFrom(input);
+    QVERIFY(document);
+    MeasureRoute route;
+    QVERIFY(route.load(*document, 0));
+    QCOMPARE(route.points().size(), 3);
+    const auto &source = document->tracks.first()->segments.first()->points.at(1);
+    const auto original = source->getValues();
+    QCOMPARE(original.value(QStringLiteral("profile")).toString(), QStringLiteral("default"));
+    QCOMPARE(original.value(QStringLiteral("trkpt_idx")).toString(), QStringLiteral("7"));
+    const auto exported = route.toGpx();
+    QVERIFY(exported);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("plain.gpx"));
+    QVERIFY(exported->saveTo(path, QStringLiteral("OsmAndRouterV2")));
+    QCOMPARE(source->getValues(), original);
+
+    // As in GpxUtilities, profile and trkpt_idx belong to route points only.
+    const auto saved = OsmAnd::GpxDocument::loadFrom(path);
+    QVERIFY(saved);
+    QVERIFY(saved->routes.isEmpty());
+    QCOMPARE(saved->tracks.size(), 1);
+    QCOMPARE(saved->tracks.first()->segments.size(), 1);
+    const auto &points = saved->tracks.first()->segments.first()->points;
+    QCOMPARE(points.size(), 3);
+    const auto values = points.at(1)->getValues();
+    QVERIFY(!values.contains(QStringLiteral("profile")));
+    QVERIFY(!values.contains(QStringLiteral("trkpt_idx")));
+    QCOMPARE(values.value(QStringLiteral("sample")).toString(), QStringLiteral("keep"));
+    QCOMPARE(points.at(1)->elevation, 123.);
+    QCOMPARE(points.at(1)->timestamp, QDateTime::fromString(QStringLiteral("2026-12-01T10:01:00Z"), Qt::ISODate));
+}
+
 void MapViewTest::discardsCancelledApproximation()
 {
     struct Control {

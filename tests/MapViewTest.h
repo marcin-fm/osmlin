@@ -551,6 +551,7 @@ private slots:
     void editsMeasuredRoute();
     void invalidatesApproximationOnMapReplacement();
     void importsRouteOnlyProfiles();
+    void normalizesPlainTrackExtensionsOnSave();
     void discardsCancelledApproximation();
     void coalescesApproximationDialogRequests();
     void editsMeasurementSegments();
