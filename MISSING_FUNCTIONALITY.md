@@ -592,8 +592,12 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
   - [ ] Complete remaining sensor and OBD widget/recording fields and reconnection behavior — Android [VehicleMetricsPlugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/odb/VehicleMetricsPlugin.kt); osmlin [Obd2Adapter](src/sensors/Obd2Adapter.cpp).
     - [x] Decode known cycling speed and cadence fields when packets include reserved flags or trailing extension bytes; reject truncated known fields.
     - [ ] Expose the remaining vehicle metrics as individual map widgets, including fuel range, fuel consumption, and adapter voltage separate from vehicle battery voltage.
+      - [ ] Show engine runtime, load, throttle position, fuel pressure, and intake, oil, ambient and coolant temperatures independently.
+      - [ ] Switch remaining fuel between percentage, volume and estimated driving range.
+      - [ ] Switch fuel consumption between distance per unit of volume, volume per 100 distance units and volume per hour.
     - [ ] Configure fuel tank capacity and fuel volume units per profile, and show remaining fuel and consumption in litres or US gallons as selected.
     - [ ] Let each profile select which vehicle metrics to record in GPX point extensions.
+      - [ ] Write only selected readings available at each point, using Android's OsmAnd extension tags.
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
   - [ ] Configure per-profile vessel aging in the [AIS receiver](qml/marine/AisReceiverPage.qml), with separate times to mark targets outdated and hide them.
   - [ ] Enable or disable closest-point-of-approach warnings per profile, set the warning time and safe distance, and identify the user's vessel by MMSI.
