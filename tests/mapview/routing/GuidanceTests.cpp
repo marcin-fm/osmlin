@@ -278,8 +278,28 @@ void MapViewTest::simulatesNavigationWithTouch()
     const bool compact = !item("routeOptionsPage");
     if (compact) {
         auto *settings = item("routeSheetSimulationSettings");
-        revealControl(settings);
-        window->grabWindow();
+        QVERIFY(settings);
+        auto *viewport = settings->parentItem();
+        while (viewport && !viewport->property("contentY").isValid())
+            viewport = viewport->parentItem();
+        QVERIFY(viewport);
+        for (int attempt = 0; attempt < 5
+             && !viewport->contains(viewport->mapFromScene(sceneCenter(settings))); ++attempt) {
+            const auto start = viewport->mapToScene({viewport->width() * 0.6, viewport->height() * 0.8}).toPoint();
+            const auto end = viewport->mapToScene({viewport->width() * 0.6, viewport->height() * 0.2}).toPoint();
+            QVERIFY(window->contentItem()->contains(start));
+            QVERIFY(window->contentItem()->contains(end));
+            const auto previous = viewport->property("contentY").toReal();
+            QTest::touchEvent(window, touch).press(0, start, window);
+            for (int step = 1; step <= 5; ++step) {
+                QTest::qWait(16);
+                QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 5, window);
+            }
+            QTest::touchEvent(window, touch).release(0, end, window);
+            QTRY_VERIFY(viewport->property("contentY").toReal() > previous);
+            QTRY_VERIFY(!viewport->property("moving").toBool());
+        }
+        QVERIFY(viewport->contains(viewport->mapFromScene(sceneCenter(settings))));
         tap(settings);
         QTRY_VERIFY(item("simulationSettingsPage"));
     }
@@ -339,6 +359,9 @@ void MapViewTest::simulatesNavigationWithTouch()
     source->report(start, 1);
     QCOMPARE(recorder.pointCount(), 1);
     const auto realFix = location.fix();
+    QTRY_VERIFY(item("startGuidance") && item("startGuidance")->isVisible()
+                && item("startGuidance")->isEnabled()
+                && window->contentItem()->contains(sceneCenter(item("startGuidance"))));
     tap(item("startGuidance"));
     QTRY_VERIFY(planner->guiding() && location.fix() != realFix);
     const auto simulatedFix = location.fix();
