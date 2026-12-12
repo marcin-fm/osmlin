@@ -542,6 +542,7 @@ private slots:
     void discardsCancelledApproximation();
     void coalescesApproximationDialogRequests();
     void editsMeasurementSegments();
+    void removesSingletonMiddleMeasurementSegment();
     void persistsReorderedMeasurementGaps();
     void scrollsWhileReorderingMeasurementWithTouch();
     void splitsMeasurementWithTouch();

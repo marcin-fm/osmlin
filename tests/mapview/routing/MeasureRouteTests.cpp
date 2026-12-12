@@ -1086,6 +1086,36 @@ void MapViewTest::editsMeasurementSegments()
     QVERIFY(segmented.toGpx());
 }
 
+void MapViewTest::removesSingletonMiddleMeasurementSegment()
+{
+    MeasureRoute route;
+    for (int i = 0; i < 7; ++i)
+        QVERIFY(route.append({24 + i * .01, 57}));
+    const auto original = route.points();
+    QVERIFY(route.editPoint(1, MeasureRoute::SplitAfter));
+    QVERIFY(route.editPoint(4, MeasureRoute::SplitAfter));
+    const auto threeSegments = route.paths();
+    QCOMPARE(threeSegments.size(), 3);
+    QVERIFY(route.removePoint(3));
+    QVERIFY(route.removePoint(3));
+    const auto singleton = route.paths();
+    QCOMPARE(singleton.size(), 3);
+    QCOMPARE(singleton.at(0).toList(), original.sliced(0, 2));
+    QCOMPARE(singleton.at(1).toList(), original.sliced(2, 1));
+    QCOMPARE(singleton.at(2).toList(), original.sliced(5, 2));
+    // Removing a gap owner whose predecessor already owns a gap collapses
+    // the empty middle segment; Android keeps the predecessor's gap.
+    QVERIFY(route.removePoint(2));
+    const auto collapsed = route.paths();
+    QCOMPARE(collapsed.size(), 2);
+    QCOMPARE(collapsed.at(0).toList(), original.sliced(0, 2));
+    QCOMPARE(collapsed.at(1).toList(), original.sliced(5, 2));
+    QVERIFY(route.undo());
+    QCOMPARE(route.paths(), singleton);
+    QVERIFY(route.redo());
+    QCOMPARE(route.paths(), collapsed);
+}
+
 void MapViewTest::scrollsWhileReorderingMeasurementWithTouch()
 {
     QQmlApplicationEngine engine;
