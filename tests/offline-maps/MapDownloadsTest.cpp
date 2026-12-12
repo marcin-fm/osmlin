@@ -1781,6 +1781,42 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
             downloads.confirmMeteredDownload(false);
         }
     }
+    // Removing the selected plugin's catalog while either confirmation is open
+    // must invalidate the pending selection.
+    for (const bool metered : {true, false}) {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QSignalSpy connections(&server, &QTcpServer::newConnection);
+        auto removed = entry;
+        removed.sourceUrl = QUrl(QStringLiteral("http://127.0.0.1:%1/track").arg(server.serverPort()));
+        MapDownloads downloads(maps);
+        downloads.setMeteredConnectionProvider([metered] { return metered; });
+        downloads.setAvailableSpaceProvider([&](const QString &) { return qint64(first.size() * 2); });
+        downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {removed}});
+        QSignalSpy warning(&downloads, metered ? &MapDownloads::meteredDownloadConfirmationRequested
+                                              : &MapDownloads::lowSpaceDownloadConfirmationRequested);
+        QSignalSpy transferFinished(&downloads, &MapDownloads::transferFinished);
+        downloads.download(entry.fileName);
+        QCOMPARE(warning.size(), 1);
+        downloads.setPluginCatalog(QStringLiteral("owner"), {});
+        QVERIFY(downloads.itemDetails(entry.fileName).isEmpty());
+        if (metered)
+            downloads.confirmMeteredDownload(true);
+        else
+            downloads.confirmLowSpaceDownload(true);
+        QTest::qWait(100);
+        QVERIFY(connections.isEmpty());
+        QVERIFY(transferFinished.isEmpty());
+        QVERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("tracks/same.gpx"))));
+        if (metered) {
+            downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {removed}});
+            downloads.download(entry.fileName);
+            QCOMPARE(warning.size(), 2);
+            downloads.confirmMeteredDownload(false);
+        }
+    }
     {
         MapDownloads downloads(maps);
         downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
