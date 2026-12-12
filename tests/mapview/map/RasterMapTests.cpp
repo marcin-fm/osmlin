@@ -412,6 +412,26 @@ void MapViewTest::opensLocalRasterSources()
     verify(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
     QVERIFY(reopenFile.open(QIODevice::ReadOnly));
     QCOMPARE(reopenFile.readAll(), original);
+    reopenFile.close();
+
+    // An exclusive rollback-journal lock denies even a read-only schema query.
+    const auto connectionName = QStringLiteral("locked-read-raster");
+    {
+        const auto removeConnection = qScopeGuard([&] { QSqlDatabase::removeDatabase(connectionName); });
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+        db.setDatabaseName(reopenPath);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("PRAGMA journal_mode=DELETE")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toString().toLower(), QStringLiteral("delete"));
+        query.finish();
+        QVERIFY(query.exec(QStringLiteral("BEGIN EXCLUSIVE")));
+        QVERIFY(!LocalRasterSource::open(reopenPath));
+        QVERIFY(query.exec(QStringLiteral("ROLLBACK")));
+        verify(LocalRasterSource::open(reopenPath), QStringLiteral("Offline tiles"));
+        QVERIFY(!QTest::currentTestFailed());
+    }
 }
 
 void MapViewTest::showsLocalRasterWithTouch()
