@@ -30,6 +30,7 @@
 #include <QCryptographicHash>
 #include <QBuffer>
 #include <QDateTime>
+#include <QDirIterator>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -2119,6 +2120,34 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QCOMPARE(map->onlineRasterSource(MapView::BaseRaster), pluginDatabase);
     QCOMPARE(map->onlineBaseTitle(), QStringLiteral("Online database"));
     QTRY_VERIFY(!requests.isEmpty());
+    QVERIFY(sources.provider(pluginDatabase));
+    const auto cachePath = sources.provider(pluginDatabase)->localCachePath;
+    const auto snapshotTiles = [&cachePath] {
+        QMap<QString, QByteArray> result;
+        QDirIterator it(cachePath, QStringList{QStringLiteral("*.tile")},
+                        QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const auto path = it.next();
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                return QMap<QString, QByteArray>{};
+            const auto bytes = file.readAll();
+            if (file.error() != QFileDevice::NoError || bytes.isEmpty())
+                return QMap<QString, QByteArray>{};
+            result.insert(QDir(cachePath).relativeFilePath(path), bytes);
+        }
+        return result;
+    };
+    QTRY_VERIFY(!snapshotTiles().isEmpty());
+    auto beforeDisable = snapshotTiles();
+    QTest::qWait(200);
+    QTRY_VERIFY(([&] {
+        const auto current = snapshotTiles();
+        const bool stable = !current.isEmpty() && current == beforeDisable;
+        beforeDisable = current;
+        return stable;
+    })());
+    QVERIFY(!beforeDisable.isEmpty());
     const auto sentinel = QDir(cache).filePath(QStringLiteral("personal-sentinel/keep"));
     QVERIFY(QDir().mkpath(QFileInfo(sentinel).absolutePath()));
     QVERIFY(writeBytes(sentinel, QByteArrayLiteral("personal cache")));
@@ -2134,6 +2163,11 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QCOMPARE(sources.rowCount(), 1);
     QVERIFY(!sources.provider(pluginValley));
     QVERIFY(!sources.provider(pluginDatabase));
+    const auto afterDisable = snapshotTiles();
+    for (auto it = beforeDisable.cbegin(); it != beforeDisable.cend(); ++it) {
+        QVERIFY2(afterDisable.contains(it.key()), qPrintable(it.key()));
+        QCOMPARE(afterDisable.value(it.key()), it.value());
+    }
     QVERIFY(sources.provider(valley));
     QFile personal(sentinel);
     QVERIFY(personal.open(QIODevice::ReadOnly));
@@ -2155,6 +2189,12 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(oversizedList)));
     QVERIFY(restored.setStylePluginEnabled(plugin, true));
     QVERIFY(sources.provider(pluginDatabase));
+    QCOMPARE(sources.provider(pluginDatabase)->localCachePath, cachePath);
+    const auto afterReenable = snapshotTiles();
+    for (auto it = beforeDisable.cbegin(); it != beforeDisable.cend(); ++it) {
+        QVERIFY2(afterReenable.contains(it.key()), qPrintable(it.key()));
+        QCOMPARE(afterReenable.value(it.key()), it.value());
+    }
     // Rejected updates must leave the original source usable by the map.
     QVERIFY(sources.install(pluginDatabase));
     QVERIFY(map->setOnlineRasterSource(MapView::BaseRaster, &sources, pluginDatabase));
