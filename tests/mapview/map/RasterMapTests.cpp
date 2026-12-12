@@ -636,6 +636,14 @@ void MapViewTest::managesOnlineRasterCatalog()
     auto provider = sources.provider(QStringLiteral("Survey"));
     QVERIFY(provider);
     QCOMPARE(sources.provider(QStringLiteral("Survey")), provider);
+    // The catalog retains only a weak reference; no renderer or tile request
+    // has acquired this provider.
+    std::weak_ptr<OsmAnd::OnlineRasterMapLayerProvider> released = provider;
+    provider.reset();
+    QVERIFY(released.expired());
+    provider = sources.provider(QStringLiteral("Survey"));
+    QVERIFY(provider);
+    QCOMPARE(sources.provider(QStringLiteral("Survey")), provider);
 
     for (const auto &invalid : {QByteArray("<tile_sources>") + valid,
                                 QByteArray(530000, 'x'),
