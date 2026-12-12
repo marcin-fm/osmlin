@@ -1118,6 +1118,9 @@ QCOMPARE(explicitAndLegacy.first().segments.at(2), (QList<int>{2}));
     source->report(second, 13, 21); // The pending segment does not bypass the accuracy limit.
     QVERIFY(recorder.segmentPending());
     QCOMPARE(recorder.pointCount(), 2);
+    source->report(second, 14, 20, -1, 1.0); // Nor does it bypass the minimum speed.
+    QVERIFY(recorder.segmentPending());
+    QCOMPARE(recorder.pointCount(), 2);
     source->report(first, 18);
     QVERIFY(!recorder.segmentPending());
     QCOMPARE(recorder.pointCount(), 3);
