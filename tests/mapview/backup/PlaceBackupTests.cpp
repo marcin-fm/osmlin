@@ -347,6 +347,13 @@ void MapViewTest::rejectsShortArchiveEntries()
     ArchiveInput unknownInput("abc", -1);
     QVERIFY(!attempt(unknownInput));
     verifyPreserved();
+    QBuffer positioned;
+    positioned.setData(QByteArrayLiteral("abcdef"));
+    QVERIFY(positioned.open(QIODevice::ReadOnly));
+    QVERIFY(positioned.seek(2));
+    QVERIFY(!attempt(positioned));
+    QCOMPARE(positioned.pos(), 2);
+    verifyPreserved();
     ArchiveInput normalInput("abcdef", 6);
     QVERIFY(attempt(normalInput));
     auto reader = OsfArchive::openZip(path);
