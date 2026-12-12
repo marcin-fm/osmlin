@@ -283,7 +283,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Restore the previous catalog region after restart.
   - [ ] Complete Android resource types and management actions not yet supported by the catalog.
     - [x] Select installed or backed-up maps for batch backup, restore or confirmed deletion from the Local list.
-    - [ ] Rename installed downloadable resources from the Local list.
+    - [ ] Rename installed downloadable resources other than tile sources from the Local list.
+    - [ ] Open export from a Local row with that resource preselected when its type supports export and the item is not hidden.
+    - [ ] When deleting a base map, remove its live-update patches without affecting other maps.
     - [ ] Clear cached tiles for a local map source without deleting the source.
     - [ ] Confirm and remove a map's downloaded live updates without deleting the base map, and reset its last-check and map-change dates.
     - [x] Install and manage downloadable terrain, raster, font, and star resources.
