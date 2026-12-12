@@ -8,6 +8,7 @@
 #include "search/CoordinateFormats.h"
 #include "desktop/GeoLink.h"
 #include "search/SearchHistory.h"
+#include "search/MapSearch.h"
 #include "search/NavigationHistoryRecorder.h"
 #include "map/MapSession.h"
 #include "routing/RoutePoiCorridor.h"
@@ -20,6 +21,7 @@
 
 #include <QAccessible>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QLocale>
 #include <QDir>
@@ -31,6 +33,7 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTranslator>
 #include <QTimeZone>
 #include <QXmlStreamReader>
 #include <QtTest>
@@ -3246,6 +3249,28 @@ void MapViewTest::storesSearchHistory()
     QCOMPARE(persistedPoi.value(QStringLiteral("alternateName")).toString(), QStringLiteral("Kaffee"));
     QCOMPARE(persistedPoi.value(QStringLiteral("displayName")).toString(), QStringLiteral("Cafe"));
     QCOMPARE(persistedPoi.value(QStringLiteral("osmId")).toInteger(), rawId);
+    const auto reopenedRows = reloadedPoi.filteredHistory(nullptr, QStringLiteral("Cafe"));
+    QCOMPARE(reopenedRows.size(), 1);
+    const auto reopenedRow = reopenedRows.first().toMap();
+    MapSearch categorySearch;
+    const auto categoryKey = categorySearch.historyPoiCategory(
+        reopenedRow.value(QStringLiteral("historyPoiCategoryKey")).toString(),
+        reopenedRow.value(QStringLiteral("historyPoiSubtypeKey")).toString());
+    QCOMPARE(categoryKey, QStringLiteral("sustenance"));
+    QCOMPARE(categorySearch.historyPoiCategoryTitle(categoryKey), QStringLiteral("Food"));
+    class GermanCategoryTranslator final : public QTranslator {
+    public:
+        QString translate(const char *context, const char *sourceText, const char *,
+                          int) const override
+        {
+            return QByteArray(context) == "HistoryPoiCategory" && QByteArray(sourceText) == "Food"
+                ? QStringLiteral("Gastronomie") : QString();
+        }
+    } germanTranslator;
+    QVERIFY(QCoreApplication::installTranslator(&germanTranslator));
+    QCOMPARE(categorySearch.historyPoiCategoryTitle(categoryKey), QStringLiteral("Gastronomie"));
+    QCoreApplication::removeTranslator(&germanTranslator);
+    QCOMPARE(categorySearch.historyPoiCategoryTitle(categoryKey), QStringLiteral("Food"));
     QVERIFY(reloadedPoi.recordPoi(QStringLiteral("Cafe"), QStringLiteral("Coffee shop"), QPointF(16.0, 52.0),
                                   {{QStringLiteral("poiCategoryKey"), QStringLiteral("sustenance")},
                                    {QStringLiteral("poiSubtypeKey"), QStringLiteral("cafe")},
