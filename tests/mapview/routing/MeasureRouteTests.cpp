@@ -294,6 +294,34 @@ void MapViewTest::normalizesPlainTrackExtensionsOnSave()
     QCOMPARE(values.value(QStringLiteral("sample")).toString(), QStringLiteral("keep"));
     QCOMPARE(points.at(1)->elevation, 123.);
     QCOMPARE(points.at(1)->timestamp, QDateTime::fromString(QStringLiteral("2026-12-01T10:01:00Z"), Qt::ISODate));
+
+    // Android removes only the exact gap profile from route points; ordinary
+    // and unknown route profiles and the route-point index survive export.
+    QBuffer routeInput;
+    routeInput.setData(R"xml(<gpx version="1.1" creator="test"
+        xmlns="http://www.topografix.com/GPX/1/1" xmlns:osmand="https://osmand.net">
+        <rte><rtept lat="57" lon="24"><extensions><osmand:profile>gap</osmand:profile>
+            <osmand:trkpt_idx>0</osmand:trkpt_idx></extensions></rtept>
+        <rtept lat="57.1" lon="24.1"><extensions><osmand:profile>default</osmand:profile>
+            <osmand:trkpt_idx>1</osmand:trkpt_idx></extensions></rtept>
+        <rtept lat="57.2" lon="24.2"><extensions><osmand:profile>custom_missing</osmand:profile>
+            <osmand:trkpt_idx>2</osmand:trkpt_idx></extensions></rtept></rte></gpx>)xml");
+    QVERIFY(routeInput.open(QIODevice::ReadOnly));
+    const auto routeDocument = OsmAnd::GpxDocument::loadFrom(routeInput);
+    QVERIFY(routeDocument);
+    const auto routePath = directory.filePath(QStringLiteral("route-profiles.gpx"));
+    QVERIFY(routeDocument->saveTo(routePath, QStringLiteral("OsmAndRouterV2")));
+    const auto routeSaved = OsmAnd::GpxDocument::loadFrom(routePath);
+    QVERIFY(routeSaved);
+    QCOMPARE(routeSaved->routes.size(), 1);
+    const auto &routePoints = routeSaved->routes.first()->points;
+    QCOMPARE(routePoints.size(), 3);
+    QVERIFY(!routePoints.at(0)->getValues().contains(QStringLiteral("profile")));
+    QCOMPARE(routePoints.at(0)->getValues().value(QStringLiteral("trkpt_idx")).toString(), QStringLiteral("0"));
+    QCOMPARE(routePoints.at(1)->getValues().value(QStringLiteral("profile")).toString(), QStringLiteral("default"));
+    QCOMPARE(routePoints.at(1)->getValues().value(QStringLiteral("trkpt_idx")).toString(), QStringLiteral("1"));
+    QCOMPARE(routePoints.at(2)->getValues().value(QStringLiteral("profile")).toString(), QStringLiteral("custom_missing"));
+    QCOMPARE(routePoints.at(2)->getValues().value(QStringLiteral("trkpt_idx")).toString(), QStringLiteral("2"));
 }
 
 void MapViewTest::discardsCancelledApproximation()
