@@ -560,6 +560,8 @@ void MapViewTest::managesOnlineRasterCatalog()
         QVERIFY(writeCatalog(
             "<tile_source name=\"Random range\" randoms=\"100-102\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
             "<tile_source name=\"Random list\" randoms=\"a,b-d\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
+            "<tile_source name=\"Descending numeric\" randoms=\"005-003\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
+            "<tile_source name=\"Descending mixed case\" randoms=\"z-A\" url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
             "<tile_source name=\"Random limit\" randoms=\"0-999,0-999,0-999,0-999,0-95\" "
             "url_template=\"https://{rnd}.example/{z}/{x}/{y}\"/>"
             "<tile_source name=\"Random over limit\" randoms=\"0-999,0-999,0-999,0-999,0-96\" "
@@ -568,7 +570,7 @@ void MapViewTest::managesOnlineRasterCatalog()
         randomSources.refresh();
         QTRY_VERIFY(!randomSources.loading());
         QVERIFY2(randomSources.error().isEmpty(), qPrintable(randomSources.error()));
-        QCOMPARE(randomSources.rowCount(), 3);
+        QCOMPARE(randomSources.rowCount(), 5);
         QVERIFY(!randomSources.install(QStringLiteral("Random over limit")));
         QVERIFY(randomSources.install(QStringLiteral("Random limit")));
         const auto limitProvider = randomSources.provider(QStringLiteral("Random limit"));
@@ -588,6 +590,23 @@ void MapViewTest::managesOnlineRasterCatalog()
                     const auto url = OsmAnd::OnlineRasterMapLayerProvider::buildUrlToLoad(
                         tileSource->urlToLoad, tileSource->randomsArray, x, y, OsmAnd::ZoomLevel(3));
                     QCOMPARE(QUrl(url).host(), hosts.at((x + y) % hosts.size()) + QStringLiteral(".example"));
+                }
+            }
+        }
+        for (const auto &name : {QStringLiteral("Descending numeric"), QStringLiteral("Descending mixed case")}) {
+            QVERIFY(randomSources.install(name));
+            const auto provider = randomSources.provider(name);
+            QVERIFY(provider);
+            const auto hosts = name == QStringLiteral("Descending numeric")
+                ? QList<QString>{QStringLiteral("005"), QStringLiteral("003")}
+                : QList<QString>{QStringLiteral("z"), QStringLiteral("A")};
+            QCOMPARE(provider->_tileSource->randomsArray, hosts);
+            for (int x = 0; x < 3; ++x) {
+                for (int y = 0; y < 3; ++y) {
+                    const auto url = OsmAnd::OnlineRasterMapLayerProvider::buildUrlToLoad(
+                        provider->_tileSource->urlToLoad, provider->_tileSource->randomsArray,
+                        x, y, OsmAnd::ZoomLevel(3));
+                    QCOMPARE(QUrl(url).host(), hosts.at((x + y) % hosts.size()).toLower() + QStringLiteral(".example"));
                 }
             }
         }
