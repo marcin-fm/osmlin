@@ -549,6 +549,27 @@ void MapViewTest::publishesOsmBulkDrafts()
     QVERIFY(!notes.details(rejected).isEmpty());
     QVERIFY(!notes.details(rejected).value(QStringLiteral("publicationUncertain")).toBool());
     QVERIFY(notes.details(successful).isEmpty());
+
+    // Retrying the original mixed selection must not resend its completed item.
+    QVERIFY(bulk.start({rejectedItem, successfulItem}, {}));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(server.posts.size(), 8);
+    QCOMPARE(bulk.results().size(), 2);
+    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(bulk.results().first().toMap().value(QStringLiteral("localRemoved")).toBool());
+    QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(!bulk.results().last().toMap().value(QStringLiteral("error")).toString().isEmpty());
+    const auto rejectedRequest = QUrlQuery(QUrl::fromEncoded(server.posts.at(5)))
+                                     .queryItemValue(QStringLiteral("text"));
+    const auto successfulRequest = QUrlQuery(QUrl::fromEncoded(server.posts.at(6)))
+                                       .queryItemValue(QStringLiteral("text"));
+    const auto retryRequest = QUrlQuery(QUrl::fromEncoded(server.posts.at(7)))
+                                  .queryItemValue(QStringLiteral("text"));
+    QCOMPARE(rejectedRequest, QStringLiteral("Rejected note%0A%0A#osmlin"));
+    QCOMPARE(successfulRequest, QStringLiteral("Successful note%0A%0A#osmlin"));
+    QCOMPARE(retryRequest, rejectedRequest);
+    QVERIFY(notes.details(rejected).isEmpty());
+    QVERIFY(notes.details(successful).isEmpty());
 }
 
 void MapViewTest::publishesOsmBulkWithTouch()
