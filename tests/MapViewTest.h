@@ -327,6 +327,7 @@ private slots:
     void sortsMapMarkersWithTouch();
     void sortsSavedTracks();
     void speedGradientPersistence();
+    void batchTrackSettingsSignal();
     void colorsTracksBySpeedWithTouch();
     void elevationGradientPersistence();
     void rendersSlopeGradient();

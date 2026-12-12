@@ -1496,6 +1496,37 @@ void MapViewTest::colorsTracksByElevationWithTouch()
     saveScreenshot(window, QStringLiteral("track-palette-after.png"));
 }
 
+void MapViewTest::batchTrackSettingsSignal()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray gpx = "<gpx version=\"1.1\"><trk><trkseg>"
+        "<trkpt lat=\"56\" lon=\"24\"/><trkpt lat=\"56.01\" lon=\"24.01\"/>"
+        "</trkseg></trk></gpx>";
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("one.gpx"), gpx));
+    QVERIFY(MapDownloadFixtures::writeFile(directory.filePath("two.gpx"), gpx));
+    Tracks tracks(directory.path());
+    const int one = tracks.rowForFile("one.gpx");
+    const int two = tracks.rowForFile("two.gpx");
+    QVERIFY(one >= 0);
+    QVERIFY(two >= 0);
+    QSignalSpy changed(&tracks, &Tracks::backupSettingsChanged);
+    QVERIFY(changed.isValid());
+    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"width", "bold"}}));
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(tracks.appearance(one).value("width").toString(), QStringLiteral("bold"));
+    QCOMPARE(tracks.appearance(two).value("width").toString(), QStringLiteral("bold"));
+    Tracks reopened(directory.path());
+    QCOMPARE(reopened.appearance(reopened.rowForFile("one.gpx")).value("width").toString(), QStringLiteral("bold"));
+    QCOMPARE(reopened.appearance(reopened.rowForFile("two.gpx")).value("width").toString(), QStringLiteral("bold"));
+    QVERIFY(tracks.setBatchAppearance({"one.gpx", "two.gpx"}, {{"width", "bold"}}));
+    QCOMPARE(changed.size(), 1);
+    QVERIFY(!tracks.setBatchAppearance({"one.gpx", "missing.gpx"}, {{"width", "thin"}}));
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(tracks.appearance(one).value("width").toString(), QStringLiteral("bold"));
+    QCOMPARE(tracks.appearance(two).value("width").toString(), QStringLiteral("bold"));
+}
+
 void MapViewTest::speedGradientPersistence()
 {
     const QTemporaryDir directory;
