@@ -122,6 +122,7 @@ Kirigami.ScrollablePage {
     component CompactUnitRow: QQC.ItemDelegate {
         id: unitRow
         required property string kind
+        property string description: ""
         required property string title
         required property string iconSource
         required property int currentUnit
@@ -361,6 +362,16 @@ Kirigami.ScrollablePage {
                     id: choices
                     width: parent.width
                     spacing: 0
+                    QQC.Label {
+                        objectName: "profileUnitDescription"
+                        text: distanceSheet.unitRow.description
+                        visible: text.length > 0
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 16
+                        Layout.rightMargin: 16
+                        Layout.bottomMargin: 8
+                    }
                     Repeater {
                         model: distanceSheet.options
                         QQC.RadioDelegate {
@@ -685,6 +696,7 @@ Kirigami.ScrollablePage {
         }
         CompactUnitRow {
             kind: "Altitude"
+            description: qsTr("Sets the display unit for altitude in widgets and statistics.")
             title: qsTr("Altitude")
             iconSource: "units-altitude.svg"
             currentUnit: page.profiles.altitudeUnit
@@ -693,6 +705,7 @@ Kirigami.ScrollablePage {
         }
         CompactUnitRow {
             kind: "Speed"
+            description: qsTr("Define unit of speed.")
             title: qsTr("Speed")
             iconSource: "units-speed.svg"
             currentUnit: page.profiles.speedUnit

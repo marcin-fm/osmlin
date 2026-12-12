@@ -2073,6 +2073,16 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     auto *sheet = window->findChild<QObject *>(QStringLiteral("profileDistanceSheet"));
     QVERIFY(sheet);
     QTRY_VERIFY(sheet->property("visible").toBool());
+    auto *description = item("profileUnitDescription");
+    QVERIFY(description);
+    QCOMPARE(description->isVisible(), altitude || speed);
+    if (altitude || speed) {
+        QCOMPARE(description->property("text").toString(),
+                 altitude ? QStringLiteral("Sets the display unit for altitude in widgets and statistics.")
+                          : QStringLiteral("Define unit of speed."));
+        QVERIFY(description->height() > 0);
+        QVERIFY(!description->property("truncated").toBool());
+    }
     const auto choiceName = altitude
         ? QStringLiteral("profileAltitudeChoice-%1").arg(int(UnitFormatter::Feet))
         : speed
