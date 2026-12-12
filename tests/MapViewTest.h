@@ -569,6 +569,7 @@ private slots:
     void browsesWikipediaContentsAndLinksWithTouch();
     void readsTravelGuideWithTouch();
     void browsesHelpWithTouch();
+    void drawerInterceptsMapTouch();
     void showsTravelArticleTrackWithTouch();
     void persistsApplicationProfiles();
     void persistsQuickActions();

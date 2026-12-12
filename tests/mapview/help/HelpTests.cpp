@@ -21,6 +21,47 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::drawerInterceptsMapTouch()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("startupMaps"), QVariantList{testMap()}}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(map && drawer);
+    QTRY_VERIFY(!map->mapName().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(hasMapDetail(mapImage(window)), 15000);
+    QVERIFY(!drawer->property("isMenu").toBool());
+    auto *touch = QTest::createTouchDevice();
+    const QPoint start(340, 300);
+    const QPoint end(340, 420);
+    const auto swipe = [&] {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        QTest::touchEvent(window, touch).move(0, (start + end) / 2, window);
+        QTest::touchEvent(window, touch).move(0, end, window);
+        QTest::touchEvent(window, touch).release(0, end, window);
+    };
+    const auto before = map->center();
+    QVERIFY(QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    QTRY_VERIFY(content->hasActiveFocus());
+    saveScreenshot(window, QStringLiteral("drawer-touch-open.png"));
+    swipe();
+    QTest::qWait(300);
+    QCOMPARE(map->center(), before);
+    QVERIFY(QMetaObject::invokeMethod(drawer, "close"));
+    QTRY_VERIFY(!drawer->property("visible").toBool());
+    swipe();
+    QTRY_VERIFY(map->center() != before);
+    saveScreenshot(window, QStringLiteral("drawer-touch-closed.png"));
+}
+
 void MapViewTest::browsesHelpWithTouch()
 {
     QTemporaryDir directory;
