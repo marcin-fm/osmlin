@@ -2292,7 +2292,10 @@ void MapViewTest::mergesCloudHistoryConflict()
     QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
     Favorites favorites(directory.filePath("favorites.gpx"));
     Tracks tracks(directory.filePath("tracks"));
-    SearchHistory history(directory.filePath("history.json"));
+    const auto historyDir = directory.filePath("history");
+    QVERIFY(QDir().mkpath(historyDir));
+    const auto historyPath = historyDir + "/history.json";
+    SearchHistory history(historyPath);
     PlaceBackup local(favorites, tracks);
     local.setSearchHistory(&history);
     const auto entry = [](const QString &name, qint64 time, const QString &description, const QString &address) {
@@ -2320,6 +2323,7 @@ void MapViewTest::mergesCloudHistoryConflict()
         {"200 OK", inventory}, {"200 OK", inventory}, {"500 Unavailable", "{}"},
         {"200 OK", inventory}, {"200 OK", QByteArray("not gzip")},
         {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(R"({"items":[{}]})")},
+        {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)},
         {"200 OK", inventory}, {"200 OK", CloudGpx::encodeGzip(remote)}
     };
     CloudBackup cloud(settings, server.endpoint());
@@ -2346,11 +2350,29 @@ void MapViewTest::mergesCloudHistoryConflict()
     QVERIFY(!cloud.error().isEmpty());
     QVERIFY(!cloud.conflict().isEmpty());
     QCOMPARE(history.backupEntries(), before);
-    SearchHistory afterInvalid(directory.filePath("history.json"));
+    SearchHistory afterInvalid(historyPath);
     const auto persisted = afterInvalid.backupEntries();
     QCOMPARE(persisted.size(), before.size());
     for (const auto &item : before)
         QVERIFY(persisted.contains(item));
+    // Fail the atomic history write without relying on filesystem permissions.
+    const auto heldDir = directory.filePath("history-held");
+    QVERIFY(QDir().rename(historyDir, heldDir));
+    QFile obstruction(historyDir);
+    QVERIFY(obstruction.open(QIODevice::WriteOnly));
+    obstruction.close();
+    cloud.resolveConflictWithCloud();
+    QTRY_VERIFY(!cloud.busy());
+    QVERIFY(!cloud.error().isEmpty());
+    QVERIFY(!cloud.conflict().isEmpty());
+    QCOMPARE(history.backupEntries(), before);
+    QVERIFY(obstruction.remove());
+    QVERIFY(QDir().rename(heldDir, historyDir));
+    SearchHistory afterWriteFailure(historyPath);
+    const auto savedBefore = afterWriteFailure.backupEntries();
+    QCOMPARE(savedBefore.size(), before.size());
+    for (const auto &item : before)
+        QVERIFY(savedBefore.contains(item));
     cloud.resolveConflictWithCloud();
     QTRY_VERIFY(!cloud.busy());
     QVERIFY2(cloud.error().isEmpty(), qPrintable(cloud.error()));
@@ -2371,7 +2393,7 @@ void MapViewTest::mergesCloudHistoryConflict()
     QCOMPARE(find("Local newer").value("address").toString(), QStringLiteral("local"));
     QCOMPARE(find("Tie").value("address").toString(), QStringLiteral("local"));
     QCOMPARE(find("Cloud newer").value("address").toString(), QStringLiteral("cloud"));
-    SearchHistory reopened(directory.filePath("history.json"));
+    SearchHistory reopened(historyPath);
     const auto restored = reopened.backupEntries();
     QCOMPARE(restored.size(), merged.size());
     for (const auto &item : merged)
