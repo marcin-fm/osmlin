@@ -2208,6 +2208,32 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     }
     untimedTrack->segments.append(untimedSegment);
     untimed.tracks.append(untimedTrack);
+    // Editing a track without times must not invent timestamps in the GPX
+    // written to disk, including for newly inserted points.
+    MeasureRoute untimedEdited;
+    QVERIFY(untimedEdited.load(untimed));
+    QVERIFY(untimedEdited.movePoint(0, {observed.first().x() + 0.0001, observed.first().y()}));
+    QVERIFY(untimedEdited.addAfter(0, {observed.first().x() + 0.0002, observed.first().y()}));
+    QVERIFY(untimedEdited.undo());
+    QVERIFY(untimedEdited.redo());
+    const auto editedUntimedGpx = untimedEdited.toGpx();
+    QVERIFY(editedUntimedGpx);
+    QCOMPARE(editedUntimedGpx->tracks.first()->segments.first()->points.size(), observed.size() + 1);
+    QTemporaryDir editedUntimedDirectory;
+    QVERIFY(editedUntimedDirectory.isValid());
+    const auto editedUntimedPath = editedUntimedDirectory.filePath(QStringLiteral("edited-untimed.gpx"));
+    QVERIFY(editedUntimedGpx->saveTo(editedUntimedPath, QStringLiteral("OsmAndRouterV2")));
+    QFile editedUntimedFile(editedUntimedPath);
+    QVERIFY(editedUntimedFile.open(QIODevice::ReadOnly));
+    QVERIFY(!editedUntimedFile.readAll().contains("<time>"));
+    const auto editedUntimedReloaded = OsmAnd::GpxDocument::loadFrom(editedUntimedPath);
+    QVERIFY(editedUntimedReloaded);
+    const auto editedUntimedPoints = editedUntimedReloaded->tracks.first()->segments.first()->points;
+    QCOMPARE(editedUntimedPoints.size(), observed.size() + 1);
+    for (const auto &point : editedUntimedPoints)
+        QVERIFY(!point->timestamp.isValid());
+    for (const auto &point : untimedSegment->points)
+        QVERIFY(!point->timestamp.isValid());
     QVERIFY(measurement->load(untimed));
     measurement->setSelectedIndex(1);
     QVERIFY(measurement->pointRoutingRestricted());
