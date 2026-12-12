@@ -1846,6 +1846,7 @@ void MapViewTest::changesUnitsOnDesktop()
     QCOMPARE(startup->isEnabled(), !profiles.rememberLast());
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-initial.png"));
     auto *combo = item("profileDistanceUnit");
+    QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Kilometers and meters"));
     revealControl(combo);
     saveScreenshot(window, QStringLiteral("desktop-profile-settings-scrolled.png"));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
@@ -1857,15 +1858,20 @@ void MapViewTest::changesUnitsOnDesktop()
     QTRY_COMPARE(combo->property("highlightedIndex").toInt(), 5);
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+    QTRY_COMPARE(combo->property("currentText").toString(), QStringLiteral("Nautical miles and feet"));
     auto *popup = combo->property("popup").value<QObject *>();
     QTRY_VERIFY(!popup->property("visible").toBool());
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(combo));
     QTRY_VERIFY(popup->property("visible").toBool());
+    QTRY_VERIFY(window->activeFocusItem() == combo);
+    QTest::mouseMove(window, QPoint(window->width() - 10, window->height() - 10));
+    QTRY_COMPARE(combo->property("highlightedIndex").toInt(), 5);
     QTest::keyClick(window, Qt::Key_Up);
     QTRY_COMPARE(combo->property("highlightedIndex").toInt(), 4);
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!popup->property("visible").toBool());
     QCOMPARE(profiles.distanceUnit(), UnitFormatter::NauticalFeet);
+    QCOMPARE(combo->property("currentText").toString(), QStringLiteral("Nautical miles and feet"));
 
     QTest::keyClick(window, Qt::Key_Tab);
     QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem() != combo);
@@ -1891,6 +1897,7 @@ void MapViewTest::changesUnitsOnDesktop()
     QTRY_VERIFY(([&] { findChoice(findChoice, content); return choice != nullptr; })());
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(choice));
     QTRY_COMPARE(profiles.distanceUnit(), UnitFormatter::KilometersMeters);
+    QTRY_COMPARE(combo->property("currentText").toString(), QStringLiteral("Kilometers and meters"));
     QTRY_VERIFY(!popup->property("visible").toBool());
 
     auto *angle = item("profileAngleUnit");
