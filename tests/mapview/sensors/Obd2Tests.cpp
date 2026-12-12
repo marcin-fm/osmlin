@@ -109,6 +109,10 @@ void MapViewTest::decodesObd2Readings()
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12>6V\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\rNO DATA\r>"));
     QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\rERROR\r>"));
+    for (const QByteArray &error : {"?", "STOPPED", "UNABLE TO CONNECT"}) {
+        QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, "12.6V\r" + error + "\r>"));
+        QVERIFY(!Obd2Session::decodeMetric(Reading::AdapterBatteryVoltage, error + "\r12.6V\r>"));
+    }
     QCOMPARE(Obd2Session::decodeMetric(Reading::FuelRate, "415E0064"), 5.0);
     QVERIFY(!Obd2Session::decodeMetric(Reading::CoolantTemperature, "410C0000"));
 }
