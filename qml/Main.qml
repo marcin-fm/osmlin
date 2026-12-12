@@ -6213,6 +6213,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
 
         MeasureRoutePanel {
             id: measurementPanel
+            compactLayout: !root.globalDrawer.isMenu
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             width: Math.min(parent.width, Kirigami.Units.gridUnit * 26)

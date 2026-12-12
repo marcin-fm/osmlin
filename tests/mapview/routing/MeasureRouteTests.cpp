@@ -2903,6 +2903,86 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QTRY_COMPARE(map->routePlanner()->state(), RoutePlanner::Ready);
 }
 
+void MapViewTest::exitsMeasuredRouteWithTouch()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Tracks tracks(directory.path());
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("tracks"), QVariant::fromValue(&tracks)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *map = window->findChild<MapView *>();
+    auto *measurement = window->findChild<MeasureRoute *>();
+    QVERIFY(map && measurement);
+    map->restoreMaps({QUrl::fromLocalFile(QStringLiteral(OSMLIN_TEST_MAP))}, {24.159547, 56.92607}, 17);
+    QTRY_VERIFY(map->mapAvailable());
+    auto *action = window->findChild<QObject *>(QStringLiteral("measureRouteAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    QTRY_VERIFY(item("measureRoutePanel") && item("measureRoutePanel")->isVisible());
+    window->grabWindow();
+    tap(map->mapToScene({135, 250}).toPoint());
+    QTRY_COMPARE(measurement->points().size(), 1);
+    tap(map->mapToScene({240, 295}).toPoint());
+    QTRY_COMPARE(measurement->points().size(), 2);
+    const auto draft = measurement->points();
+    tap(sceneCenter(item("closeMeasureRoute")));
+    auto *discard = window->findChild<QObject *>(QStringLiteral("discardMeasurementDialog"));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("saveMeasurementDialog"));
+    QVERIFY(discard && dialog);
+    QTRY_VERIFY(discard->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-sheet.png"));
+    QVERIFY(item("cancelExitMeasurement"));
+    tap(sceneCenter(item("cancelExitMeasurement")));
+    QTRY_VERIFY(!discard->property("opened").toBool());
+    QTRY_VERIFY(!discard->property("visible").toBool());
+    QCOMPARE(measurement->points(), draft);
+    QVERIFY(measurement->modified() && item("measureRoutePanel")->isVisible());
+    saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-cancel.png"));
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(discard->property("opened").toBool());
+    QVERIFY(item("saveBeforeExitingMeasurement") && item("saveBeforeExitingMeasurement")->isEnabled());
+    tap(sceneCenter(item("saveBeforeExitingMeasurement")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-save.png"));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(measurement->points(), draft);
+    QVERIFY(measurement->modified() && item("measureRoutePanel")->isVisible());
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(discard->property("opened").toBool());
+    tap(sceneCenter(item("saveBeforeExitingMeasurement")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(item("measurementTrackName")->setProperty("text", QStringLiteral("Exit draft")));
+    tap(sceneCenter(item("confirmSaveMeasurement")));
+    QTRY_COMPARE(tracks.rowCount(), 1);
+    QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-saved.png"));
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("measureRoutePanel")->isVisible());
+    QVERIFY(measurement->append({24.1, 56.9}));
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(discard->property("opened").toBool());
+    tap(sceneCenter(item("exitMeasurement")));
+    QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
+    QTRY_VERIFY(!discard->property("visible").toBool());
+    QCOMPARE(tracks.rowCount(), 1);
+    saveScreenshot(window, QStringLiteral("phone-exit-draft-dark-discard.png"));
+}
+
 void MapViewTest::savesMeasuredRouteWithTouch()
 {
     const QTemporaryDir directory;
@@ -3004,7 +3084,9 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     auto *discard = window->findChild<QObject *>(QStringLiteral("discardMeasurementDialog"));
     QVERIFY(discard);
     QTRY_VERIFY(discard->property("opened").toBool());
-    QVERIFY(QMetaObject::invokeMethod(discard, "reject"));
+    QVERIFY(item("saveBeforeExitingMeasurement") && !item("saveBeforeExitingMeasurement")->isEnabled());
+    QVERIFY(item("cancelExitMeasurement"));
+    tap(sceneCenter(item("cancelExitMeasurement")));
     QTRY_VERIFY(!discard->property("opened").toBool());
     QVERIFY(measurement->undo());
     QCOMPARE(measurement->points().size(), 2);
@@ -3082,14 +3164,40 @@ void MapViewTest::savesMeasuredRouteWithTouch()
     QVERIFY(originalFile.open(QIODevice::ReadOnly));
     QCOMPARE(originalFile.readAll(), originalBytes);
     originalFile.close();
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(discard->property("opened").toBool());
+    saveScreenshot(window, QStringLiteral("phone-exit-measurement.png"));
+    QVERIFY(item("saveBeforeExitingMeasurement") && item("saveBeforeExitingMeasurement")->isEnabled());
+    tap(sceneCenter(item("saveBeforeExitingMeasurement")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    QVERIFY(measurement->modified() && panel->isVisible());
+    tap(sceneCenter(item("closeMeasureRoute")));
+    QTRY_VERIFY(discard->property("opened").toBool());
+    tap(sceneCenter(item("saveBeforeExitingMeasurement")));
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    QVERIFY(item("measurementTrackName")->setProperty("text", QStringLiteral("Measured walk")));
+    tap(sceneCenter(item("confirmSaveMeasurement")));
+    QTRY_VERIFY(item("measurementSaveError") && item("measurementSaveError")->isVisible());
+    QCOMPARE(tracks.rowCount(), 1);
+    QVERIFY(measurement->modified() && panel->isVisible());
     QVERIFY(item("measurementTrackName")->setProperty("text", QStringLiteral("Measured retry")));
     tap(sceneCenter(item("confirmSaveMeasurement")));
     QTRY_COMPARE(tracks.rowCount(), 2);
     QTRY_VERIFY(!dialog->property("opened").toBool());
     QVERIFY(!measurement->modified());
-    QVERIFY(item("measureRoutePanel")->isVisible());
+    QTRY_VERIFY(!panel->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(panel->isVisible());
+    QVERIFY(measurement->append({24.1, 56.9}));
     tap(sceneCenter(item("closeMeasureRoute")));
-    QTRY_VERIFY(!item("measureRoutePanel")->isVisible());
+    QTRY_VERIFY(discard->property("opened").toBool());
+    tap(sceneCenter(item("exitMeasurement")));
+    QTRY_VERIFY(!panel->isVisible());
+    QCOMPARE(tracks.rowCount(), 2);
 
     auto *tracksAction = window->findChild<QObject *>(QStringLiteral("tracksAction"));
     QVERIFY(tracksAction && QMetaObject::invokeMethod(tracksAction, "trigger"));

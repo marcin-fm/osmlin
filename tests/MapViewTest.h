@@ -548,6 +548,7 @@ private slots:
     void snapsMeasuredRouteWithTouch();
     void exportsMeasuredApproximationTimeAcrossGaps();
     void savesMeasuredRouteWithTouch();
+    void exitsMeasuredRouteWithTouch();
     void selectsOfflineArticleLanguage();
     void cachesArticleImagesWithPolicy();
     void readsOfflineArticleWithTouch();

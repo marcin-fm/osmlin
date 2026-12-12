@@ -15,6 +15,7 @@ QQC.Pane {
     required property bool canSave
     required property bool canNavigate
     required property var suggestedName
+    property bool compactLayout: false
     property string inputMode: "append"
     readonly property bool inserting: inputMode === "before" || inputMode === "after"
     property bool insertedInMode: false
@@ -29,8 +30,18 @@ QQC.Pane {
     }
 
     function finishSaving() {
+        const exitAfterSave = saveDialog.exitAfterSave
         saveDialog.close()
         panel.editor.markSaved()
+        if (exitAfterSave)
+            panel.closeRequested()
+    }
+
+    function openSaveDialog(exitAfterSave: bool) {
+        saveDialog.exitAfterSave = exitAfterSave
+        trackName.text = panel.suggestedName()
+        saveError.text = ""
+        saveDialog.open()
     }
 
     contentItem: ColumnLayout {
@@ -46,10 +57,12 @@ QQC.Pane {
                 icon.name: "window-close"
                 text: qsTr("Close")
                 onClicked: {
-                    if (panel.editor.modified)
+                    if (!panel.editor.modified)
+                        panel.closeRequested()
+                    else if (panel.compactLayout)
                         discardDialog.open()
                     else
-                        panel.closeRequested()
+                        desktopDiscardDialog.open()
                 }
             }
         }
@@ -147,11 +160,7 @@ QQC.Pane {
                 objectName: "saveMeasurement"
                 text: qsTr("Save as new track")
                 enabled: panel.canSave && panel.ready && panel.editor.points.length > 0
-                onClicked: {
-                    trackName.text = panel.suggestedName()
-                    saveError.text = ""
-                    saveDialog.open()
-                }
+                onClicked: panel.openSaveDialog(false)
             }
         }
 
@@ -772,6 +781,7 @@ QQC.Pane {
     QQC.Dialog {
         id: saveDialog
         objectName: "saveMeasurementDialog"
+        property bool exitAfterSave: false
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
         title: qsTr("Save as new track")
@@ -810,13 +820,107 @@ QQC.Pane {
     }
 
     QQC.Dialog {
-        id: discardDialog
-        objectName: "discardMeasurementDialog"
+        id: desktopDiscardDialog
         anchors.centerIn: QQC.Overlay.overlay
         width: Math.min(panel.width - 16, Kirigami.Units.gridUnit * 22)
         title: qsTr("Discard changes?")
         modal: true
         standardButtons: QQC.Dialog.Ok | QQC.Dialog.Cancel
         onAccepted: panel.closeRequested()
+    }
+
+    QQC.Dialog {
+        id: discardDialog
+        objectName: "discardMeasurementDialog"
+        parent: QQC.Overlay.overlay
+        y: parent.height - height
+        width: parent.width
+        height: Math.min(implicitHeight, parent.height)
+        margins: 0
+        padding: 16
+        title: qsTr("Exit without saving?")
+        modal: true
+        focus: true
+        onAboutToShow: exitScroll.contentY = 0
+        onAccepted: panel.closeRequested()
+
+        readonly property color actionColor: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+            ? "#e09a38" : "#965900"
+
+        component ExitButton: QQC.Button {
+            id: control
+            property bool primary: false
+            Layout.fillWidth: true
+            Layout.minimumHeight: 36
+            background: Rectangle {
+                radius: 4
+                color: control.primary && control.enabled ? discardDialog.actionColor
+                                                          : Qt.alpha(Kirigami.Theme.textColor, 0.09)
+                opacity: control.down ? 0.75 : 1
+                border.color: Kirigami.Theme.textColor
+                border.width: control.visualFocus ? 1 : 0
+            }
+            contentItem: QQC.Label {
+                text: control.text
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                font.bold: true
+                color: !control.enabled ? Kirigami.Theme.disabledTextColor
+                    : control.primary ? (discardDialog.actionColor.hslLightness > 0.5 ? "#201a12" : "white")
+                                      : discardDialog.actionColor
+            }
+        }
+
+        header: QQC.Label {
+            text: discardDialog.title
+            font.bold: true
+            font.pixelSize: 16
+            padding: 16
+            bottomPadding: 0
+            wrapMode: Text.Wrap
+            Accessible.role: Accessible.Heading
+        }
+
+        contentItem: Flickable {
+            id: exitScroll
+            implicitHeight: exitContent.implicitHeight
+            contentWidth: width
+            contentHeight: exitContent.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+
+            ColumnLayout {
+                id: exitContent
+                width: exitScroll.width
+                spacing: 16
+                QQC.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Discard all changes in the planned route?")
+                    wrapMode: Text.Wrap
+                }
+                ExitButton {
+                    objectName: "exitMeasurement"
+                    Layout.topMargin: 12
+                    text: qsTr("Exit")
+                    onClicked: discardDialog.accept()
+                }
+                ExitButton {
+                    objectName: "saveBeforeExitingMeasurement"
+                    primary: true
+                    text: qsTr("Save")
+                    enabled: panel.canSave && panel.ready && panel.editor.points.length > 0
+                    onClicked: {
+                        discardDialog.close()
+                        panel.openSaveDialog(true)
+                    }
+                }
+                ExitButton {
+                    objectName: "cancelExitMeasurement"
+                    text: qsTr("Cancel")
+                    onClicked: discardDialog.reject()
+                }
+            }
+        }
     }
 }
