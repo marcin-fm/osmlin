@@ -577,6 +577,8 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Configure fuel tank capacity and fuel volume units per profile, and show remaining fuel and consumption in litres or US gallons as selected.
     - [ ] Let each profile select which vehicle metrics to record in GPX point extensions.
 - [ ] **Complete remaining plugin surfaces** — Android [plugins](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/); osmlin [PluginsPage](qml/plugins/PluginsPage.qml).
+  - [ ] Configure per-profile vessel aging in the [AIS receiver](qml/marine/AisReceiverPage.qml), with separate times to mark targets outdated and hide them.
+  - [ ] Enable or disable closest-point-of-approach warnings per profile, set the warning time and safe distance, and identify the user's vessel by MMSI.
   - [x] Add nautical depth controls and downloads and expose the ski map style — Android [nautical plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/openseamaps/) and [ski plugin](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/skimaps/); osmlin [ConfigureMapPage](qml/map/ConfigureMapPage.qml).
     - [x] Toggle nautical depth contours from Configure map and open contour settings independently.
     - [x] Show the Configure map depth-contour row only when the renderer provides its switch.
@@ -635,6 +637,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [ ] Pan and zoom the sky view, select objects directly, and filter stars by magnitude.
     - [ ] Align the sky view to device orientation and overlay it on the live camera when available.
     - [ ] Explore solar and lunar eclipse phases on a timeline and show the solar path or lunar visibility on the Earth map.
+  - [ ] Configure [media-note capture](qml/media/MediaCaptureDialog.qml) using settings supported by the selected device.
+    - [ ] Choose audio format, bit rate and sample rate, video quality, and camera resolution and focus mode.
+    - [ ] Split video recordings into clips with configurable duration and storage limits.
   - [ ] Fill remaining photo, audio and video note library actions — Android [media notes](../OsmAnd/OsmAnd/src/net/osmand/plus/plugins/audionotes/); osmlin [MediaNotes](src/media/MediaNotes.cpp).
     - [x] Rename a media note from its library-row menu.
     - [ ] Share individual or selected media notes with a choice of compatible applications, in addition to email.
