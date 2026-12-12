@@ -1374,19 +1374,26 @@ void MapViewTest::plansRouteWithTouch()
     saveScreenshot(window, QStringLiteral("phone-route.png"));
 
     const auto original = planner->points();
+    QCOMPARE(planner->navigationTargets().size(), 1);
+    const auto originalDestination = planner->navigationTargets().last();
+    QList<QPointF> selectedStops;
     for (const auto index : {original.size() / 3, 2 * original.size() / 3}) {
         map->showPlace(original.at(index));
         const auto center = sceneCenter(map);
         QTest::touchEvent(window, touch).press(0, center, window);
         QTRY_VERIFY(sceneItem(window->contentItem(), QStringLiteral("placePanel"))->isVisible());
         QTest::touchEvent(window, touch).release(0, center, window);
+        const auto selected = sceneItem(window->contentItem(), QStringLiteral("placePanel"))->property("location").toPointF();
+        QVERIFY(!selectedStops.contains(selected));
+        selectedStops.append(selected);
         tapPlaceAction(window, touch, "addRouteStop");
         QQuickItem *insertLast = nullptr;
         QTRY_VERIFY((insertLast = sceneItem(window->contentItem(), QStringLiteral("insertLastStop")))
                     && insertLast->isVisible());
         tap(sceneCenter(insertLast));
-        QTRY_COMPARE(planner->stops().size(), index == original.size() / 3 ? 1 : 2);
+        QTRY_COMPARE(planner->stops(), selectedStops);
         QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
+        QCOMPARE(planner->navigationTargets(), selectedStops + QList<QPointF>{originalDestination});
     }
     QCOMPARE(planner->stops().size(), 2);
     const auto initialStops = planner->stops();
