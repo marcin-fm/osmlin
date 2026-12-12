@@ -238,6 +238,8 @@ void MapViewTest::cyclingSensorMeasurements()
     QVERIFY(!temp("0000008000"));
     QVERIFY(!temp("0001008000"));
     QVERIFY(!temp("0002008000"));
+    // Both finite neighbours of the reserved mantissa range remain valid.
+    QCOMPARE(temp("00fdff7f00").value(), 8388605.0);
     QCOMPARE(temp("0003008000").value(), -8388605.0);
     QTemporaryDir temperatureDirectory;
     QVERIFY(temperatureDirectory.isValid());
