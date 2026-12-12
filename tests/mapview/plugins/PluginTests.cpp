@@ -2147,6 +2147,14 @@ void MapViewTest::activatesAndroidPluginRasterSources()
     QVERIFY(!restored.updatePackage(key, QUrl::fromLocalFile(oversizedList)));
     QVERIFY(restored.setStylePluginEnabled(plugin, true));
     QVERIFY(sources.provider(pluginDatabase));
+    // Rejected updates must leave the original source usable by the map.
+    QVERIFY(sources.install(pluginDatabase));
+    QVERIFY(map->setOnlineRasterSource(MapView::BaseRaster, &sources, pluginDatabase));
+    map->setMapSource(MapView::OnlineRaster);
+    QCOMPARE(map->mapSource(), MapView::OnlineRaster);
+    QCOMPARE(map->onlineRasterSource(MapView::BaseRaster), pluginDatabase);
+    QCOMPARE(map->onlineBaseTitle(), QStringLiteral("Online database"));
+    QCOMPARE(map->onlineRasterSource(MapView::UnderlayRaster), valley);
     QVERIFY(personal.open(QIODevice::ReadOnly));
     QCOMPARE(personal.readAll(), QByteArrayLiteral("personal cache"));
     personal.close();
