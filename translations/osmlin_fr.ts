@@ -48,6 +48,14 @@
 <message><source>Boat</source><translation>Bateau</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Route calculation method</source><translation>Méthode de calcul d’itinéraire</translation></message>
+<message><source>Auto (Fastest available)</source><translation>Automatique (le plus rapide)</translation></message>
+<message><source>Standard only</source><translation>Standard uniquement</translation></message>
+<message><source>Fast only</source><translation>Rapide uniquement</translation></message>
+<message><source>Tries to use fast routing. Automatically switches to standard calculation if map dates don't match.</source><translation>Tente d’utiliser le calcul d’itinéraire rapide. Passe automatiquement au calcul standard si les dates de la carte ne correspondent pas.</translation></message>
+<message><source>Always uses standard routing. Slower, but allows navigating with maps from different dates.</source><translation>Utilise toujours l’itinéraire standard. C’est plus lent, mais cela permet de naviguer avec des cartes datant de différentes périodes.</translation></message>
+<message><source>Always uses fast routing. If calculation fails, update your maps or choose Automatic.</source><translation>Utilise toujours le calcul d’itinéraire rapide. Si le calcul échoue, mettez vos cartes à jour ou choisissez Automatique.</translation></message>
+<message><source>Route calculation method: %1</source><translation>Méthode de calcul d’itinéraire : %1</translation></message>
 <message><source>Manually rotated</source><translation>Orientation manuelle</translation></message>
 <message><source>Movement direction</source><translation>Orientation du déplacement</translation></message>
 <message><source>Compass direction</source><translation>Orientation de la boussole</translation></message>

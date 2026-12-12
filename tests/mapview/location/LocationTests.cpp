@@ -768,14 +768,45 @@ void MapViewTest::autoZoomsWhileFollowing()
     QTRY_VERIFY(!planner->considerTemporaryLimitations());
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     saveScreenshot(window, QStringLiteral("phone-route-conditional-limits.png"));
-    QTRY_VERIFY(item("routeCalculationMethod") && item("routeCalculationMethod")->isVisible());
-    tap(item("routeCalculationMethod"));
-    auto *methodPopup = qvariant_cast<QObject *>(item("routeCalculationMethod")->property("popup"));
-    QVERIFY(methodPopup);
-    QTRY_VERIFY(methodPopup->property("opened").toBool());
-    auto *methods = qvariant_cast<QQuickItem *>(methodPopup->property("contentItem"));
-    QTRY_VERIFY(sceneItem(methods, QStringLiteral("routeCalculationMethod-1")));
-    tap(sceneItem(methods, QStringLiteral("routeCalculationMethod-1")));
+    auto *mobileMethod = item("routeCalculationMethodMobile");
+    QVERIFY(mobileMethod);
+    if (mobileMethod->isVisible()) {
+        tap(mobileMethod);
+        auto *methodSheet = window->findChild<QObject *>(QStringLiteral("routeCalculationMethodSheet"));
+        QVERIFY(methodSheet);
+        QTRY_VERIFY(methodSheet->property("opened").toBool());
+        auto *methods = qvariant_cast<QQuickItem *>(methodSheet->property("contentItem"));
+        QVERIFY(methods);
+        for (int i = 0; i < 3; ++i) {
+            const auto name = QStringLiteral("routeCalculationSheetChoice-%1").arg(i);
+            QTRY_VERIFY(sceneItem(methods, name));
+            const auto description = QStringLiteral("routeCalculationSheetDescription-%1").arg(i);
+            QVERIFY(sceneItem(methods, description));
+            QVERIFY(!sceneItem(methods, description)->property("text").toString().isEmpty());
+        }
+        auto *standard = sceneItem(methods, QStringLiteral("routeCalculationSheetChoice-1"));
+        QVERIFY(sceneItem(methods, QStringLiteral("routeCalculationSheetDescription-1"))
+                    ->property("text").toString().contains(QStringLiteral("different dates")));
+        saveScreenshot(window, QStringLiteral("phone-route-method-sheet.png"));
+        tap(standard);
+        QTRY_VERIFY(!methodSheet->property("opened").toBool());
+        QTRY_COMPARE(planner->calculationMethod(), RoutePlanner::StandardOnly);
+        tap(mobileMethod);
+        QTRY_VERIFY(methodSheet->property("opened").toBool());
+        standard = sceneItem(methods, QStringLiteral("routeCalculationSheetChoice-1"));
+        QVERIFY(standard && standard->property("checked").toBool());
+        tap(standard);
+        QTRY_VERIFY(!methodSheet->property("opened").toBool());
+    } else {
+        QTRY_VERIFY(item("routeCalculationMethod") && item("routeCalculationMethod")->isVisible());
+        tap(item("routeCalculationMethod"));
+        auto *methodPopup = qvariant_cast<QObject *>(item("routeCalculationMethod")->property("popup"));
+        QVERIFY(methodPopup);
+        QTRY_VERIFY(methodPopup->property("opened").toBool());
+        auto *methods = qvariant_cast<QQuickItem *>(methodPopup->property("contentItem"));
+        QTRY_VERIFY(sceneItem(methods, QStringLiteral("routeCalculationMethod-1")));
+        tap(sceneItem(methods, QStringLiteral("routeCalculationMethod-1")));
+    }
     QTRY_COMPARE(planner->calculationMethod(), RoutePlanner::StandardOnly);
     QTRY_COMPARE_WITH_TIMEOUT(planner->state(), RoutePlanner::Ready, 15000);
     saveScreenshot(window, QStringLiteral("phone-route-method-settings.png"));

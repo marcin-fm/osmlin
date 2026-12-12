@@ -4156,6 +4156,13 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             objectName: "routeOptionsPage"
             title: qsTr("Route options")
             property string initialSection: ""
+            readonly property var calculationNames: [qsTr("Auto (Fastest available)"),
+                                                       qsTr("Standard only"), qsTr("Fast only")]
+            readonly property var calculationDescriptions: [
+                qsTr("Tries to use fast routing. Automatically switches to standard calculation if map dates don't match."),
+                qsTr("Always uses standard routing. Slower, but allows navigating with maps from different dates."),
+                qsTr("Always uses fast routing. If calculation fails, update your maps or choose Automatic.")
+            ]
             onVisibleChanged: {
                 if (!visible || !initialSection)
                     return
@@ -4177,6 +4184,80 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 text: qsTr("Back to map")
                 icon.name: "go-previous"
                 onTriggered: root.pageStack.layers.pop()
+            }
+
+            QQC.Popup {
+                id: calculationSheet
+                objectName: "routeCalculationMethodSheet"
+                parent: QQC.Overlay.overlay
+                y: parent.height - height
+                width: parent.width
+                height: Math.min(implicitHeight, parent.height)
+                modal: true
+                focus: true
+                padding: 0
+                closePolicy: QQC.Popup.CloseOnEscape | QQC.Popup.CloseOnPressOutside
+                background: Rectangle { color: Kirigami.Theme.backgroundColor }
+                contentItem: QQC.ScrollView {
+                    objectName: "routeCalculationMethodScroll"
+                    clip: true
+                    contentWidth: availableWidth
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 0
+                        QQC.Label {
+                            text: qsTr("Route calculation method")
+                            font.bold: true
+                            Accessible.role: Accessible.Heading
+                            Layout.fillWidth: true
+                            Layout.margins: 16
+                        }
+                        Repeater {
+                            model: optionsPage.calculationNames
+                            QQC.RadioDelegate {
+                                id: methodChoice
+                                required property int index
+                                required property string modelData
+                                objectName: "routeCalculationSheetChoice-" + index
+                                text: modelData
+                                checked: map.routePlanner.calculationMethod === index
+                                Layout.fillWidth: true
+                                implicitHeight: Math.max(48, implicitContentHeight + topPadding + bottomPadding)
+                                contentItem: RowLayout {
+                                    spacing: methodChoice.spacing
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Kirigami.Units.smallSpacing
+                                        QQC.Label {
+                                            text: methodChoice.text
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.Wrap
+                                        }
+                                        QQC.Label {
+                                            objectName: "routeCalculationSheetDescription-" + methodChoice.index
+                                            text: optionsPage.calculationDescriptions[methodChoice.index]
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.Wrap
+                                            opacity: 0.7
+                                        }
+                                    }
+                                    Item { Layout.preferredWidth: methodChoice.indicator.width }
+                                }
+                                onClicked: {
+                                    map.routePlanner.calculationMethod = index
+                                    calculationSheet.close()
+                                }
+                            }
+                        }
+                        QQC.Button {
+                            objectName: "closeRouteCalculationSheet"
+                            text: qsTr("Close")
+                            Layout.alignment: Qt.AlignRight
+                            Layout.margins: 16
+                            onClicked: calculationSheet.close()
+                        }
+                    }
+                }
             }
 
             ListView {
@@ -4409,7 +4490,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        visible: map.routePlanner.supportsFastRouting
+                        visible: map.routePlanner.supportsFastRouting && root.globalDrawer.isMenu
                         spacing: Kirigami.Units.smallSpacing
 
                         QQC.Label {
@@ -4422,7 +4503,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                             objectName: "routeCalculationMethod"
                             Layout.preferredWidth: optionsPage.availableWidth / 2
                             enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
-                            model: [qsTr("Auto (Fastest available)"), qsTr("Standard only"), qsTr("Fast only")]
+                            model: optionsPage.calculationNames
                             currentIndex: map.routePlanner.calculationMethod
                             Accessible.name: qsTr("Route calculation method")
                             delegate: QQC.ItemDelegate {
@@ -4434,6 +4515,23 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                             }
                             onActivated: index => map.routePlanner.calculationMethod = index
                         }
+                    }
+                    QQC.ItemDelegate {
+                        objectName: "routeCalculationMethodMobile"
+                        Layout.fillWidth: true
+                        visible: map.routePlanner.supportsFastRouting && !root.globalDrawer.isMenu
+                        enabled: !map.routePlanner.guiding && !map.routePlanner.guidancePaused
+                        Accessible.name: qsTr("Route calculation method: %1").arg(optionsPage.calculationNames[map.routePlanner.calculationMethod])
+                        contentItem: ColumnLayout {
+                            QQC.Label { text: qsTr("Route calculation method"); Layout.fillWidth: true; wrapMode: Text.Wrap }
+                            QQC.Label {
+                                text: optionsPage.calculationNames[map.routePlanner.calculationMethod]
+                                color: Kirigami.Theme.disabledTextColor
+                                Layout.fillWidth: true
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        onClicked: calculationSheet.open()
                     }
                     RowLayout {
                         id: voiceSettings

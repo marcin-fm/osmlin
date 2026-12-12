@@ -48,6 +48,14 @@
 <message><source>Boat</source><translation>قارب</translation></message>
 </context>
 <context><name>Main</name>
+<message><source>Route calculation method</source><translation>طريقة حساب المسار</translation></message>
+<message><source>Auto (Fastest available)</source><translation>أوتوماتيكي (الأسرع المتاح)</translation></message>
+<message><source>Standard only</source><translation>قياسي فقط</translation></message>
+<message><source>Fast only</source><translation>سريع فقط</translation></message>
+<message><source>Tries to use fast routing. Automatically switches to standard calculation if map dates don't match.</source><translation>يحاول استخدام التوجيه السريع. ويتحول تلقائيًا إلى الحساب القياسي إذا لم تتطابق تواريخ الخريطة.</translation></message>
+<message><source>Always uses standard routing. Slower, but allows navigating with maps from different dates.</source><translation>يستخدم دائمًا التوجيه القياسي. إنه أبطأ، ولكنه يسمح بالتنقل باستخدام خرائط من تواريخ مختلفة.</translation></message>
+<message><source>Always uses fast routing. If calculation fails, update your maps or choose Automatic.</source><translation>يستخدم التوجيه السريع دائمًا. إذا فشل الحساب، حدّث خرائطك أو اختر الوضع التلقائي.</translation></message>
+<message><source>Route calculation method: %1</source><translation>طريقة حساب المسار: %1</translation></message>
 <message><source>Manually rotated</source><translation>تدوير يدوي</translation></message>
 <message><source>Movement direction</source><translation>اتجاه الحركة</translation></message>
 <message><source>Compass direction</source><translation>اتجاه البوصلة</translation></message>
