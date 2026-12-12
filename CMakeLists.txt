@@ -668,6 +668,7 @@ if(BUILD_TESTING)
         Qt6::Bluetooth Qt6::DBus Qt6::Multimedia OsmAndCore_shared ZLIB::ZLIB
     )
     add_dependencies(osmlin-map-test OsmAndCore_ResourcesBundle_shared)
+    add_dependencies(osmlin-map-test osmlin_lrelease)
     add_dependencies(osmlin-map-test osmlin-proj-data)
     target_compile_definitions(osmlin-map-test PRIVATE
         $<$<BOOL:${OSMLIN_USE_GLES}>:OSMLIN_USE_GLES>

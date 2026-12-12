@@ -93,6 +93,7 @@ private slots:
     void searchesFavoritesWithTouch();
     void searchesPoiCategoriesWithTouch();
     void searchesLocalizedPoiCategoriesWithTouch();
+    void reopensRealPoiHistoryWithLocale();
     void clearsCompactSearchQueryWithTouch();
     void opensWideSearchHeaderWithinWindow();
     void clearsWideSearchHeaderAfterReopen();

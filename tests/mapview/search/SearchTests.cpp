@@ -1975,6 +1975,60 @@ void MapViewTest::searchesPoiCategoriesWithTouch()
     QVERIFY(!copyHours->isVisible());
 }
 
+void MapViewTest::reopensRealPoiHistoryWithLocale()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto eiffel = searchMap(QStringLiteral("eiffel"), directory);
+    QVERIFY(eiffel.isLocalFile());
+    auto collection = std::make_shared<OsmAnd::ObfsCollection>();
+    collection->addFile(QFileInfo(eiffel.toLocalFile()));
+    MapSearch search;
+    search.setCenter(QPointF(2.2945, 48.8584));
+    search.setCollection(collection);
+    search.setQuery(QStringLiteral("Eiffel Tower"));
+    QTRY_VERIFY_WITH_TIMEOUT(!search.busy(), 10000);
+    int tower = -1;
+    for (int row = 0; row < search.rowCount(); ++row) {
+        if (search.osmPoi(row).value(QStringLiteral("names")).toMap().value(QString()).toString()
+            == QStringLiteral("Tour Eiffel")) {
+            tower = row;
+            break;
+        }
+    }
+    QVERIFY(tower >= 0);
+    const auto metadata = search.historyPoiMetadata(tower);
+    QCOMPARE(metadata.value(QStringLiteral("poiCategoryKey")).toString(), QStringLiteral("tourism"));
+    QVERIFY(!metadata.value(QStringLiteral("poiSubtypeKey")).toString().isEmpty());
+    const auto roles = search.roleNames();
+    const auto title = search.data(search.index(tower), roles.key("placeTitle")).toString();
+    const auto location = search.data(search.index(tower), roles.key("placeLocation")).toPointF();
+    const auto path = directory.filePath(QStringLiteral("history.json"));
+    {
+        SearchHistory history(path);
+        QVERIFY(history.recordPoi(title, {}, location, metadata));
+    }
+    SearchHistory reopened(path);
+    const auto rows = reopened.filteredHistory(nullptr, title);
+    QCOMPARE(rows.size(), 1);
+    const auto row = rows.first().toMap();
+    const auto key = search.historyPoiCategory(
+        row.value(QStringLiteral("historyPoiCategoryKey")).toString(),
+        row.value(QStringLiteral("historyPoiSubtypeKey")).toString());
+    QCOMPARE(key, QStringLiteral("tourism"));
+    QCOMPARE(search.historyPoiCategoryTitle(key), QStringLiteral("Tourism"));
+    for (const auto &translation : {qMakePair(QStringLiteral("de"), QStringLiteral("Tourismus")),
+                                    qMakePair(QStringLiteral("fr"), QStringLiteral("Tourisme"))}) {
+        QTranslator translator;
+        QVERIFY(translator.load(QStringLiteral("osmlin_") + translation.first,
+                                QCoreApplication::applicationDirPath()));
+        QVERIFY(QCoreApplication::installTranslator(&translator));
+        const auto remove = qScopeGuard([&] { QCoreApplication::removeTranslator(&translator); });
+        QCOMPARE(search.historyPoiCategoryTitle(key), translation.second);
+    }
+    QCOMPARE(search.historyPoiCategoryTitle(key), QStringLiteral("Tourism"));
+}
+
 void MapViewTest::searchesLocalizedPoiCategoriesWithTouch()
 {
     const QTemporaryDir directory;
