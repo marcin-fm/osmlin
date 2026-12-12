@@ -2152,6 +2152,15 @@ void MapViewTest::opensWideSearchHeaderWithinWindow()
     QTRY_VERIFY(cityRect().width() > 0 && postcodeRect().width() > 0
                 && cityRect().right() <= postcodeRect().left());
     saveScreenshot(window, QStringLiteral("desktop-search-address-query.png"));
+
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Backspace);
+    QTRY_VERIFY(query->property("text").toString().isEmpty());
+    QTRY_VERIFY(item("clearPlaceQuery") && !item("clearPlaceQuery")->isVisible());
+    QVERIFY(query->hasActiveFocus());
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+    QTRY_VERIFY(QRectF(0, 0, window->width(), window->height()).contains(bounds()));
 }
 
 void MapViewTest::clearsCompactSearchQueryWithTouch()
