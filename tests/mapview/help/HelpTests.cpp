@@ -62,6 +62,60 @@ void MapViewTest::drawerInterceptsMapTouch()
     saveScreenshot(window, QStringLiteral("drawer-touch-closed.png"));
 }
 
+void MapViewTest::dismissesDrawerOverSearchWithTouch()
+{
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](const QPoint &point) {
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    auto *search = item("compactAction-searchAction");
+    QVERIFY(search && search->isVisible());
+    tap(sceneCenter(search));
+    QTRY_VERIFY(item("placeQuery") && item("placeQuery")->isVisible());
+    waitForLayers(window);
+    auto *query = item("placeQuery");
+    tap(sceneCenter(query));
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_C);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("c"));
+    auto *stack = window->property("pageStack").value<QObject *>();
+    QVERIFY(stack);
+    auto *toolbar = stack->property("globalToolBar").value<QObject *>();
+    QVERIFY(toolbar);
+    auto *anchor = toolbar->property("leftHandleAnchor").value<QQuickItem *>();
+    QVERIFY(anchor);
+    QTRY_VERIFY(anchor->isVisible() && anchor->width() > 0 && anchor->height() > 0);
+    tap(sceneCenter(anchor));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer);
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *content = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    QTRY_VERIFY(content->hasActiveFocus());
+    const QPoint outside(window->width() - 10, window->height() / 2);
+    QVERIFY(outside.x() > drawer->property("width").toReal());
+    saveScreenshot(window, QStringLiteral("search-drawer-overlay-open.png"));
+    tap(outside);
+    QTRY_VERIFY(!drawer->property("visible").toBool());
+    QVERIFY(query->isVisible());
+    QCOMPARE(query->property("text").toString(), QStringLiteral("c"));
+    saveScreenshot(window, QStringLiteral("search-drawer-overlay-dismissed.png"));
+    tap(sceneCenter(query));
+    QTRY_VERIFY(query->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_A);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("ca"));
+}
+
 void MapViewTest::browsesHelpWithTouch()
 {
     QTemporaryDir directory;
