@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QMap>
 #include <QSqlDatabase>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -1477,6 +1478,140 @@ void MapViewTest::preservesRecordingBoundaryDuringSimulatedSleep()
 
 void MapViewTest::recoversUnfinishedTrack()
 {
+    // Fail sqlite3_step on the second row, after a valid prefix has been read.
+    for (const auto &table : {QStringLiteral("fixes"), QStringLiteral("waypoints")}) {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath(QStringLiteral("recording.sqlite"));
+        Tracks tracks(storage.filePath(QStringLiteral("tracks")));
+        MapLocation location(new TestPositionSource);
+        {
+            TrackRecorder empty(tracks, location, path);
+            QVERIFY(empty.error().isEmpty());
+        }
+        const auto connection = QStringLiteral("partial-draft-") + table;
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("INSERT INTO fixes(time,segment,latitude,longitude,name,stem) VALUES"
+                                              "(1000,0,56,24,'Trip','trip'),(2000,0,57,25,'Trip','trip')")));
+            QVERIFY(query.exec(QStringLiteral("INSERT INTO waypoints(id,time,latitude,longitude,track_name,stem) VALUES"
+                                              "(1,1000,56,24,'Trip','trip'),(2,2000,57,25,'Trip','trip')")));
+            QVERIFY(query.exec(QStringLiteral("ALTER TABLE %1 RENAME TO stored").arg(table)));
+            const auto key = table == QStringLiteral("fixes") ? QStringLiteral("time") : QStringLiteral("id");
+            QVERIFY(query.exec(QStringLiteral("CREATE VIEW %1 AS SELECT CASE WHEN latitude = 57 THEN"
+                                              " abs(-9223372036854775808) ELSE latitude END AS latitude, stored.* FROM stored")
+                                   .arg(table)));
+            QVERIFY(query.exec(QStringLiteral("SELECT latitude FROM %1 ORDER BY %2").arg(table, key)));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toDouble(), 56.0);
+            QVERIFY(!query.next());
+            QVERIFY(query.lastError().isValid());
+            query.finish();
+            {
+                TrackRecorder partial(tracks, location, path);
+                const auto error = partial.error();
+                QVERIFY(!error.isEmpty());
+                QCOMPARE(partial.pointCount(), 0);
+                QVERIFY(partial.waypoints().isEmpty());
+                QVERIFY(!partial.canSave());
+                QVERIFY(!partial.finish());
+                QVERIFY(!partial.saveAndContinue());
+                partial.discard();
+                partial.start();
+                QVERIFY(partial.setAutoSplit(!partial.autoSplit()));
+                QCOMPARE(partial.state(), TrackRecorder::Idle);
+                QCOMPARE(partial.error(), error);
+            }
+            QVERIFY(query.exec(QStringLiteral("DROP VIEW %1").arg(table)));
+            QVERIFY(query.exec(QStringLiteral("ALTER TABLE stored RENAME TO %1").arg(table)));
+        }
+        QSqlDatabase::removeDatabase(connection);
+        TrackRecorder restored(tracks, location, path);
+        QVERIFY2(restored.error().isEmpty(), qPrintable(restored.error()));
+        QCOMPARE(restored.pointCount(), 2);
+        QCOMPARE(restored.waypoints().size(), 2);
+        QVERIFY(restored.canSave());
+    }
+    // Fail the final step after all expected fixes, or after one explicit break.
+    // Neither partial read may publish a GPX or consume the draft.
+    for (const auto &table : {QStringLiteral("fixes"), QStringLiteral("explicit_breaks")}) {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath(QStringLiteral("recording.sqlite"));
+        Tracks tracks(storage.filePath(QStringLiteral("tracks")));
+        MapLocation location(new TestPositionSource);
+        {
+            TrackRecorder empty(tracks, location, path);
+            QVERIFY(empty.error().isEmpty());
+        }
+        const auto connection = QStringLiteral("save-boundaries-") + table;
+        {
+            auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec(QStringLiteral("INSERT INTO fixes(time,segment,latitude,longitude,name,stem) VALUES"
+                                              "(1000,0,56,24,'Trip','trip'),(2000,0,57,25,'Trip','trip')")));
+            QVERIFY(query.exec(QStringLiteral("INSERT INTO explicit_breaks VALUES (1000,1500),(2000,2500)")));
+            if (table == QStringLiteral("fixes")) {
+                QVERIFY(query.exec(QStringLiteral("ALTER TABLE segment_break RENAME TO saved_segment")));
+                QVERIFY(query.exec(QStringLiteral("CREATE VIEW segment_break AS SELECT 1 AS id,"
+                                                  " abs(-9223372036854775808) AS time")));
+                {
+                    TrackRecorder failed(tracks, location, path);
+                    QVERIFY(!failed.error().isEmpty());
+                    QCOMPARE(failed.pointCount(), 0);
+                    QVERIFY(!failed.canSave());
+                }
+                QVERIFY(query.exec(QStringLiteral("DROP VIEW segment_break")));
+                QVERIFY(query.exec(QStringLiteral("ALTER TABLE saved_segment RENAME TO segment_break")));
+            }
+            TrackRecorder recorder(tracks, location, path);
+            QCOMPARE(recorder.pointCount(), 2);
+            QVERIFY(query.exec(QStringLiteral("ALTER TABLE %1 RENAME TO stored").arg(table)));
+            const bool fixes = table == QStringLiteral("fixes");
+            if (fixes) {
+                QVERIFY(query.exec(QStringLiteral("INSERT INTO stored(time,segment,latitude,longitude,name,stem) "
+                                                  "VALUES(3000,0,58,26,'Fault','fault')")));
+                QVERIFY(query.exec(QStringLiteral("CREATE VIEW fixes AS SELECT * FROM stored "
+                    "WHERE CASE WHEN time = 3000 THEN abs(-9223372036854775808) ELSE 1 END")));
+            } else {
+                QVERIFY(query.exec(QStringLiteral("CREATE INDEX by_marker ON stored(marker_time)")));
+                QVERIFY(query.exec(QStringLiteral("CREATE VIEW explicit_breaks AS SELECT * FROM stored INDEXED BY by_marker "
+                    "WHERE CASE WHEN after_fix = 2000 THEN abs(-9223372036854775808) ELSE 1 END")));
+            }
+            QVERIFY(query.exec(fixes ? QStringLiteral("SELECT time, segment, boundary_known FROM fixes ORDER BY time")
+                                     : QStringLiteral("SELECT marker_time FROM explicit_breaks ORDER BY marker_time")));
+            QVERIFY(query.next());
+            if (fixes)
+                QVERIFY(query.next());
+            QVERIFY(!query.next());
+            QVERIFY(query.lastError().isValid());
+            query.finish();
+            QVERIFY(!recorder.finish());
+            QVERIFY(!recorder.error().isEmpty());
+            QCOMPARE(tracks.rowCount(), 0);
+            QVERIFY(QDir(storage.filePath(QStringLiteral("tracks"))).entryList({QStringLiteral("*.gpx")}, QDir::Files).isEmpty());
+            QCOMPARE(recorder.pointCount(), 2);
+            QVERIFY(recorder.canSave());
+            QVERIFY(query.exec(QStringLiteral("DROP VIEW %1").arg(table)));
+            if (fixes)
+                QVERIFY(query.exec(QStringLiteral("DELETE FROM stored WHERE time = 3000")));
+            QVERIFY(query.exec(QStringLiteral("ALTER TABLE stored RENAME TO %1").arg(table)));
+            QVERIFY(query.exec(QStringLiteral("SELECT (SELECT count(*) FROM fixes), (SELECT count(*) FROM explicit_breaks)")));
+            QVERIFY(query.next());
+            QCOMPARE(query.value(0).toInt(), 2);
+            QCOMPARE(query.value(1).toInt(), 2);
+            query.finish();
+            QVERIFY2(recorder.finish(), qPrintable(recorder.error()));
+            QCOMPARE(tracks.rowCount(), 1);
+            QCOMPARE(recorder.pointCount(), 0);
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
     const QTemporaryDir directory;
     QVERIFY(directory.isValid());
     // Populate the old schema before any additive columns or marker tables exist.

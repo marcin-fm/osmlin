@@ -157,6 +157,7 @@ private:
     void saveOptions(bool saveActivity = false);
     void restoreOptions();
     void restoreDraft();
+    void resetDraftData();
     bool saveDraft();
     bool clearDraft(State nextState);
     void setState(State state);

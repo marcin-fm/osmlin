@@ -15,6 +15,7 @@
 #include <QSet>
 #include <QSettings>
 #include <QColor>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QSqlRecord>
 #include <QTimeZone>
@@ -155,6 +156,10 @@ TrackRecorder::TrackRecorder(Tracks &tracks, MapLocation &location, const QStrin
         }
     }
     restoreDraft();
+    if (!m_database.isOpen()) {
+        resetDraftData();
+        return;
+    }
     connect(&m_location, &MapLocation::recordingFix, this, &TrackRecorder::recordFix);
     connect(&m_location, &MapLocation::updatesStopped, this, &TrackRecorder::pause);
     connect(&m_location, &MapLocation::suspending, this, [this] {
@@ -738,6 +743,11 @@ void TrackRecorder::restoreDraft()
                   cycling, segment != previousSegment);
         previousSegment = segment;
     }
+    if (query.lastError().isValid()) {
+        setError(tr("Could not recover the unfinished recording."));
+        m_database.close();
+        return;
+    }
     if (m_pointCount) {
         if (!query.exec(QStringLiteral("SELECT time FROM segment_break WHERE id = 1"))) {
             setError(tr("Could not recover the recording segment."));
@@ -746,6 +756,11 @@ void TrackRecorder::restoreDraft()
         }
         m_segmentPending = query.next() && query.value(0).toLongLong()
             == m_segments.constLast().constLast().position.timestamp().toMSecsSinceEpoch();
+        if (query.lastError().isValid()) {
+            setError(tr("Could not recover the recording segment."));
+            m_database.close();
+            return;
+        }
     }
     if (!query.exec(QStringLiteral(
             "SELECT id, time, latitude, longitude, name, category, description, track_name, stem,"
@@ -766,6 +781,11 @@ void TrackRecorder::restoreDraft()
             m_trackName = query.value(7).toString();
             m_fileStem = query.value(8).toString();
         }
+    }
+    if (query.lastError().isValid()) {
+        setError(tr("Could not recover the recording waypoints."));
+        m_database.close();
+        return;
     }
     if (m_pointCount || !m_waypoints.isEmpty())
         setState(Paused);
@@ -827,12 +847,17 @@ bool TrackRecorder::saveDraft()
             previousSegment = segmentId;
         }
     }
-    if (boundaries.next() || !boundaries.exec(QStringLiteral("SELECT marker_time FROM explicit_breaks ORDER BY marker_time"))) {
+    if (boundaries.next() || boundaries.lastError().isValid()
+        || !boundaries.exec(QStringLiteral("SELECT marker_time FROM explicit_breaks ORDER BY marker_time"))) {
         setError(tr("Could not read recording boundaries."));
         return false;
     }
     while (boundaries.next())
         events.append({boundaries.value(0).toLongLong(), -1, true, false});
+    if (boundaries.lastError().isValid()) {
+        setError(tr("Could not read recording boundaries."));
+        return false;
+    }
     const auto groups = splitRecordedEvents(events, m_autoSplit);
     for (const auto &group : groups) {
         auto track = std::make_shared<OsmAnd::GpxDocument::Track>();
@@ -940,7 +965,8 @@ bool TrackRecorder::saveDraft()
 
 void TrackRecorder::discard()
 {
-    clearDraft(Idle);
+    if (m_database.isOpen())
+        clearDraft(Idle);
 }
 
 bool TrackRecorder::clearDraft(State nextState)
@@ -955,8 +981,19 @@ bool TrackRecorder::clearDraft(State nextState)
         setError(tr("Could not clear the recording buffer."));
         return false;
     }
-    m_segments.clear();
     const bool hadWaypoints = !m_waypoints.isEmpty();
+    resetDraftData();
+    setError({});
+    setState(nextState);
+    if (hadWaypoints)
+        emit waypointsChanged();
+    emit pointsChanged();
+    return true;
+}
+
+void TrackRecorder::resetDraftData()
+{
+    m_segments.clear();
     m_waypoints.clear();
     m_trackName.clear();
     m_fileStem.clear();
@@ -972,12 +1009,6 @@ bool TrackRecorder::clearDraft(State nextState)
     m_movingTimeMs = 0;
     m_hasRecordedSpeed = false;
     m_segmentPending = false;
-    setError({});
-    setState(nextState);
-    if (hadWaypoints)
-        emit waypointsChanged();
-    emit pointsChanged();
-    return true;
 }
 
 void TrackRecorder::setState(State state)
@@ -990,7 +1021,7 @@ void TrackRecorder::setState(State state)
 
 void TrackRecorder::setError(const QString &error)
 {
-    if (m_error == error)
+    if (m_error == error || (!m_database.isOpen() && !m_error.isEmpty()))
         return;
     m_error = error;
     emit errorChanged();
