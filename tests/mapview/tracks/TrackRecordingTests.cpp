@@ -2038,6 +2038,9 @@ QCOMPARE(tracks.rowCount(), 1);
         QVERIFY(query.next());
         QCOMPARE(query.value(0).toInt(), 1);
         QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_waypoint_delete")));
+        // Fail earlier on retry, after deleting fixes but before clearing the pending boundary.
+        QVERIFY(query.exec(QStringLiteral("CREATE TRIGGER reject_segment_delete BEFORE DELETE ON segment_break "
+                                          "BEGIN SELECT RAISE(FAIL, 'blocked'); END")));
     }
     QSqlDatabase::removeDatabase(QStringLiteral("clear-retry-unblock"));
     {
@@ -2048,6 +2051,29 @@ QCOMPARE(tracks.rowCount(), 1);
         QCOMPARE(retry.pointCount(), 1);
         QVERIFY(retry.segmentPending());
         QCOMPARE(retry.waypoints().size(), 1);
+        QVERIFY(!retry.finish());
+        QCOMPARE(retry.state(), TrackRecorder::Paused);
+        QVERIFY(!retry.error().isEmpty());
+        QCOMPARE(QDir(retryPath).entryList({QStringLiteral("*.gpx")}, QDir::Files), published);
+    }
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("clear-retry-segment"));
+        db.setDatabaseName(retryDb);
+        QVERIFY(db.open());
+        QSqlQuery query(db);
+        QVERIFY(query.exec(QStringLiteral("SELECT (SELECT COUNT(*) FROM fixes), (SELECT COUNT(*) FROM segment_break)")));
+        QVERIFY(query.next());
+        QCOMPARE(query.value(0).toInt(), 1);
+        QCOMPARE(query.value(1).toInt(), 1);
+        QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_segment_delete")));
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("clear-retry-segment"));
+    {
+        Tracks retryTracks(retryPath);
+        MapLocation retryLocation(new TestPositionSource);
+        TrackRecorder retry(retryTracks, retryLocation, retryDb);
+        QCOMPARE(retry.pointCount(), 1);
+        QVERIFY(retry.segmentPending());
         QVERIFY2(retry.finish(), qPrintable(retry.error()));
         QCOMPARE(QDir(retryPath).entryList({QStringLiteral("*.gpx")}, QDir::Files), published);
         QCOMPARE(retryTracks.rowCount(), 1);
