@@ -617,8 +617,39 @@ void MapViewTest::followsLocationWithTouch()
     saveScreenshot(window, QStringLiteral("phone-location-circle-resting.png"));
     map->setLocationRadiusVisibility(0);
     QTRY_VERIFY_WITH_TIMEOUT(pixelDifference(restingWithoutRadius, mapImage(window)) < 100, 10000);
+    QTest::qWait(500);
+    const QImage radiusOff = mapImage(window).convertToFormat(QImage::Format_RGB32);
+    saveScreenshot(window, QStringLiteral("phone-stationary-radius-off.png"));
+    const auto ringDifference = [&radiusOff](const QImage &frame) {
+        const auto image = frame.convertToFormat(QImage::Format_RGB32);
+        if (image.size() != radiusOff.size())
+            return 0;
+        int changed = 0;
+        const QPoint center(image.width() / 2, image.height() / 2);
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x) {
+                const int dx = x - center.x(), dy = y - center.y();
+                const int distanceSquared = dx * dx + dy * dy;
+                if (distanceSquared < 25 * 25 || distanceSquared > 75 * 75)
+                    continue;
+                const auto a = image.pixel(x, y), b = radiusOff.pixel(x, y);
+                if (qAbs(qRed(a) - qRed(b)) + qAbs(qGreen(a) - qGreen(b))
+                        + qAbs(qBlue(a) - qBlue(b)) > 30)
+                    ++changed;
+            }
+        return changed;
+    };
+    QTest::qWait(500);
+    QVERIFY(ringDifference(mapImage(window)) < 100);
     map->setLocationRadiusVisibility(3);
     QTRY_VERIFY_WITH_TIMEOUT(pixelDifference(restingWithoutRadius, mapImage(window)) > 100, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(ringDifference(mapImage(window)) > 100, 10000);
+    saveScreenshot(window, QStringLiteral("phone-stationary-radius-on.png"));
+    map->setLocationRadiusVisibility(0);
+    QTRY_VERIFY_WITH_TIMEOUT(ringDifference(mapImage(window)) < 100, 10000);
+    saveScreenshot(window, QStringLiteral("phone-stationary-radius-off-again.png"));
+    map->setLocationRadiusVisibility(3);
+    QTRY_VERIFY_WITH_TIMEOUT(ringDifference(mapImage(window)) > 100, 10000);
     planner->startGuidance();
     bool snapped = false;
     QTRY_VERIFY((planner->displayPosition(location.fix(), &snapped), snapped));
