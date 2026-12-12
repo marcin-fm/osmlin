@@ -614,6 +614,46 @@ void MapViewTest::filtersGpxTrackPoints()
     const auto mixedDocument = mixedTracks.document(0);
     QVERIFY(mixedDocument);
     QCOMPARE(TrackFilter::apply(*mixedDocument, missingOptions).retainedPoints, 1);
+
+    // Each unavailable criterion must be ignored independently, without
+    // disabling a different criterion for which measurements are present.
+    const auto checkOnlyAvailable = [](const QByteArray &points, const TrackFilter::Options &active,
+                                       bool speed, bool altitude, bool hdop) {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Tracks imported(dir.filePath(QStringLiteral("tracks")));
+        const QByteArray gpx = R"(<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>)"
+            + points + "</trkseg></trk></gpx>";
+        QVERIFY(importFixture(dir, imported, gpx));
+        const auto document = imported.document(0);
+        QVERIFY(document);
+        const auto available = TrackFilter::limits(*document);
+        QCOMPARE(bool(available.speed), speed);
+        QCOMPARE(bool(available.altitude), altitude);
+        QCOMPARE(bool(available.hdop), hdop);
+        QCOMPARE(TrackFilter::apply(*document, active).retainedPoints, 1);
+        auto all = active;
+        if (!speed)
+            all.speed = TrackFilter::Range{100, 200};
+        if (!altitude)
+            all.altitude = TrackFilter::Range{100, 200};
+        if (!hdop)
+            all.maximumHdop = 0.1;
+        QCOMPARE(TrackFilter::apply(*document, all).retainedPoints, 1);
+    };
+    TrackFilter::Options speedOnly;
+    speedOnly.speed = TrackFilter::Range{0, 0.1};
+    checkOnlyAvailable(R"(<trkpt lat="0" lon="0"><time>2020-01-01T00:00:00Z</time></trkpt>
+        <trkpt lat="0" lon="0.001"><time>2020-01-01T00:00:10Z</time></trkpt>)",
+                       speedOnly, true, false, false);
+    TrackFilter::Options altitudeOnly;
+    altitudeOnly.altitude = TrackFilter::Range{10, 20};
+    checkOnlyAvailable(R"(<trkpt lat="0" lon="0"><ele>15</ele></trkpt>
+        <trkpt lat="0" lon="0.001"><ele>25</ele></trkpt>)", altitudeOnly, false, true, false);
+    TrackFilter::Options hdopOnly;
+    hdopOnly.maximumHdop = 2;
+    checkOnlyAvailable(R"(<trkpt lat="0" lon="0"><hdop>1</hdop></trkpt>
+        <trkpt lat="0" lon="0.001"><hdop>3</hdop></trkpt>)", hdopOnly, false, false, true);
 }
 
 void MapViewTest::savesFilteredTrackCopy()
