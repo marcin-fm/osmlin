@@ -2106,6 +2106,15 @@ void MapViewTest::snapsMeasuredRouteWithTouch()
     QVERIFY(mixedReexport);
     QCOMPARE(mixedReexport->tracks.first()->segments.size(), 2);
     QCOMPARE(mixedReexport->tracks.first()->segments.first()->points.size(), uncoveredSegment->points.size());
+    const auto reexportedRouted = mixedReexport->tracks.first()->segments.last();
+    const auto diskRouted = mixedRoundtripReloaded->tracks.first()->segments.last();
+    QVERIFY(!diskRouted->points.isEmpty());
+    QCOMPARE(reexportedRouted->points.size(), diskRouted->points.size());
+    for (qsizetype i = 0; i < diskRouted->points.size(); ++i) {
+        QCOMPARE(reexportedRouted->points.at(i)->position.latitude, diskRouted->points.at(i)->position.latitude);
+        QCOMPARE(reexportedRouted->points.at(i)->position.longitude, diskRouted->points.at(i)->position.longitude);
+        QCOMPARE(reexportedRouted->points.at(i)->timestamp, diskRouted->points.at(i)->timestamp);
+    }
     for (qsizetype i = 0; i < uncoveredSegment->points.size(); ++i) {
         QCOMPARE(mixedReexport->tracks.first()->segments.first()->points.at(i)->position.latitude,
                  uncoveredSegment->points.at(i)->position.latitude);
