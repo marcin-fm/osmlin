@@ -92,6 +92,7 @@ private slots:
     void updateAllRejectsChangedDeferredBatch();
     void cancelUpdateLeavesInstalledMapUntouched();
     void managesLocalMapsAndRejectsConflicts();
+    void retainsLocalConflictAcrossRestart();
     void managesLocalMapsInBatch();
     void groupsInstalledResources();
     void sortsLocalResourcesBySize();
@@ -4078,6 +4079,40 @@ void MapDownloadsTest::updateAllPreflightsAggregateSpace()
     QCOMPARE(downloads.updateCount(), 2);
     QVERIFY(installed.isEmpty());
     QCOMPARE(MapCatalog::installedTimestamp(directory.filePath(fileName)), mapTimestamp - 60000);
+}
+
+void MapDownloadsTest::retainsLocalConflictAcrossRestart()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto active = directory.filePath(fileName);
+    const auto backup = directory.filePath(QStringLiteral("backup/") + fileName);
+    const auto oldBytes = mapWithDate(mapTimestamp - 60000);
+    QVERIFY(writeFile(active, oldBytes));
+    {
+        MapDownloads downloads(directory.path());
+        downloads.changeLocalMap(fileName, false, MapDownloads::Backup);
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QVERIFY(writeFile(active, mapBytes));
+        downloads.changeLocalMap(fileName, true, MapDownloads::Restore);
+        QVERIFY(!downloads.error().isEmpty());
+    }
+    for (const auto operation : {MapDownloads::Restore, MapDownloads::Backup}) {
+        MapDownloads restarted(directory.path());
+        QVERIFY(restarted.error().isEmpty());
+        QSignalSpy installed(&restarted, &MapDownloads::mapInstalled);
+        QSignalSpy removed(&restarted, &MapDownloads::mapRemoved);
+        restarted.changeLocalMap(fileName, operation == MapDownloads::Restore, operation);
+        QVERIFY(!restarted.error().isEmpty());
+        QVERIFY(installed.isEmpty());
+        QVERIFY(removed.isEmpty());
+        QFile activeFile(active);
+        QFile backupFile(backup);
+        QVERIFY(activeFile.open(QIODevice::ReadOnly));
+        QVERIFY(backupFile.open(QIODevice::ReadOnly));
+        QCOMPARE(activeFile.readAll(), mapBytes);
+        QCOMPARE(backupFile.readAll(), oldBytes);
+    }
 }
 
 void MapDownloadsTest::managesLocalMapsAndRejectsConflicts()
