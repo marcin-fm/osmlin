@@ -2252,12 +2252,19 @@ void MapViewTest::changesUnitsWithTouch()
     profiles.setDistanceUnit(UnitFormatter::KilometersMeters);
     profiles.setAngleUnit(UnitFormatter::SignedDegrees);
     QQmlApplicationEngine engine;
-    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+    const bool portrait = qEnvironmentVariableIsSet("OSMLIN_PORTRAIT_TOUCH");
+    engine.setInitialProperties({{QStringLiteral("width"), portrait ? 480 : 390}, {QStringLiteral("height"), portrait ? 853 : 720},
                                  {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
     engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
     QCOMPARE(engine.rootObjects().size(), 1);
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     QVERIFY(window && QTest::qWaitForWindowActive(window));
+    if (portrait) {
+        window->showFullScreen();
+        QTRY_COMPARE(window->visibility(), QWindow::FullScreen);
+        QTRY_COMPARE(window->grabWindow().size(), QSize(720, 1280));
+        QCOMPARE(window->devicePixelRatio(), 1.5);
+    }
     auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
     QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
     const auto item = [window](const char *name) {
