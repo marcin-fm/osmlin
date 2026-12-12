@@ -3489,6 +3489,34 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     const auto metadata = diskSettings.value(metadataKey).toMap();
     QCOMPARE(metadata.value(QStringLiteral("source")).toString(), QStringLiteral("Harbor maps"));
     QCOMPARE(metadata.value(QStringLiteral("downloadActionLabel")).toString(), QStringLiteral("Get chart"));
+
+    // Removing the disabled package must leave the local map, not its catalog links.
+    QCOMPARE(restored.packages().size(), 1);
+    const auto removalKey = restored.packages().first().toMap().value(QStringLiteral("key")).toString();
+    QVERIFY(!removalKey.isEmpty());
+    QVERIFY2(restored.removePackage(removalKey), qPrintable(restored.error()));
+    QVERIFY(restored.packages().isEmpty());
+    QVERIFY(QFile::exists(installed.toLocalFile()));
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    const auto afterRemoval = directory.filePath(QStringLiteral("after-removal.ini"));
+    QVERIFY(QFile::copy(settings.fileName(), afterRemoval));
+    QSettings removedSettings(afterRemoval, QSettings::IniFormat);
+    const auto localMetadata = removedSettings.value(metadataKey).toMap();
+    QCOMPARE(localMetadata.value(QStringLiteral("source")).toString(), QStringLiteral("Harbor maps"));
+    QVERIFY(!localMetadata.contains(QStringLiteral("descriptionLinks")));
+    MapDownloads restarted(mapDirectory, QUrl::fromLocalFile(catalogPath));
+    restarted.setSettings(removedSettings);
+    PluginPackages restartedPackages(storage);
+    restartedPackages.restoreEnabledStyles(*map, removedSettings, nullptr, nullptr, &restarted);
+    QVERIFY2(restartedPackages.error().isEmpty(), qPrintable(restartedPackages.error()));
+    QVERIFY(restartedPackages.packages().isEmpty());
+    QVERIFY(restarted.itemDetails(restoredStatic).isEmpty());
+    restarted.setView(MapDownloads::LocalMaps);
+    restarted.setFilter(QStringLiteral("Harbor survey"));
+    QCOMPARE(restarted.rowCount(), 1);
+    QCOMPARE(restarted.data(restarted.index(0), restarted.roleNames().key("fileName")).toString(), fileName);
+    QVERIFY(QFile::exists(installed.toLocalFile()));
 }
 
 void MapViewTest::rejectsUnusablePluginStyles_data()
