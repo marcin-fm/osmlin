@@ -259,6 +259,16 @@ void MapViewTest::defersNavigationHistoryAddress()
              QStringLiteral("56.90000, 24.10000"));
     QCOMPARE(importedUnnamed.backupEntries().at(0).toObject().value("pointDescription").toString(),
              QStringLiteral("location#"));
+    const auto importedBeforeInvalid = importedUnnamed.backupEntries();
+    auto invalidUnnamed = importedEntry;
+    invalidUnnamed.insert("latitude", 1000);
+    QVERIFY(!importedUnnamed.importBackup(QJsonArray{invalidUnnamed}));
+    QCOMPARE(importedUnnamed.backupEntries(), importedBeforeInvalid);
+    SearchHistory afterInvalid(directory.filePath("imported-unnamed.json"), &settings, nullptr,
+                               SearchHistory::Source::Navigation);
+    QCOMPARE(afterInvalid.backupEntries(), importedBeforeInvalid);
+    QVERIFY(!blocked.importBackup(QJsonArray{importedEntry}));
+    QCOMPARE(blocked.count(), 0);
 }
 
 namespace {
