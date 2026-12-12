@@ -506,7 +506,39 @@ void MapViewTest::configuresObd2WithTouch()
     QVERIFY(action && !action->property("visible").toBool());
     QVERIFY(plugins.setEnabled(pluginId, true));
     QTRY_VERIFY(adapter.enabled() && action->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    QVERIFY(drawer && QMetaObject::invokeMethod(drawer, "open"));
+    QTRY_VERIFY(drawer->property("opened").toBool());
+    auto *drawerContent = drawer->property("contentItem").value<QQuickItem *>();
+    QVERIFY(drawerContent);
+    auto *row = sceneItem(drawerContent, QStringLiteral("compactDrawerAction-obd2AdapterAction"));
+    QVERIFY(row);
+    auto *drawerScroll = row->parentItem();
+    while (drawerScroll && !drawerScroll->property("contentY").isValid())
+        drawerScroll = drawerScroll->parentItem();
+    QVERIFY(drawerScroll);
+    auto *touch = QTest::createTouchDevice();
+    const auto rowInView = [&] {
+        return drawerScroll->contains(row->mapToItem(drawerScroll, row->boundingRect().center()));
+    };
+    const auto start = drawerScroll->mapToScene({drawerScroll->width() * 0.6, drawerScroll->height() * 0.8}).toPoint();
+    const auto end = drawerScroll->mapToScene({drawerScroll->width() * 0.6, drawerScroll->height() * 0.2}).toPoint();
+    for (int attempt = 0; attempt < 8 && !rowInView(); ++attempt) {
+        QTest::touchEvent(window, touch).press(0, start, window);
+        for (int step = 1; step <= 6; ++step) {
+            QTest::qWait(16);
+            QTest::touchEvent(window, touch).move(0, start + (end - start) * step / 6, window);
+        }
+        QTest::touchEvent(window, touch).release(0, end, window);
+        QTRY_VERIFY(!drawerScroll->property("moving").toBool());
+    }
+    QVERIFY(rowInView());
+    QVERIFY(row->isVisible() && row->isEnabled());
+    const auto rowPoint = sceneCenter(row);
+    QVERIFY(QRect(QPoint(), window->size()).contains(rowPoint));
+    QTest::touchEvent(window, touch).press(0, rowPoint, window);
+    QTest::touchEvent(window, touch).release(0, rowPoint, window);
+    QTRY_VERIFY(!drawer->property("opened").toBool());
     waitForLayers(window);
     auto *page = item(QStringLiteral("obd2AdapterPage"));
     QVERIFY(page);
