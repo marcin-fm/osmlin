@@ -2660,6 +2660,72 @@ void MapViewTest::searchesLocalizedPoiFilters()
     QLocale::setDefault(QLocale(QLocale::German));
     search.setQuery(QStringLiteral("definitely-not-a-poi-filter"));
     QTRY_COMPARE(parkingSuggestions(), 0);
+
+    QLocale::setDefault(QLocale(QLocale::English));
+    const auto categoriesBefore = search.categories();
+    // Model independent translated names for the same raw Android key.
+    const QList<MapSearch::PoiSuggestionCandidate> collision{
+        {QStringLiteral("shared"), QStringLiteral("poi-filter:test/shared"), QStringLiteral("Gare filtrée"),
+         {QStringLiteral("Gare filtrée"), QStringLiteral("station commune")}},
+        {QStringLiteral("shared"), QStringLiteral("poi-type:test/shared"), QStringLiteral("Terminal traduit"),
+         {QStringLiteral("Terminal traduit"), QStringLiteral("station commune")}}
+    };
+    const auto collisionIds = [&](const QString &query) {
+        QStringList ids;
+        for (const auto &result : MapSearch::matchingPoiSuggestions(collision, query))
+            ids.append(result.categorySuggestion);
+        return ids;
+    };
+    QCOMPARE(collisionIds(QStringLiteral("Gare")), QStringList{QStringLiteral("poi-filter:test/shared")});
+    QCOMPARE(collisionIds(QStringLiteral("station")), QStringList{QStringLiteral("poi-type:test/shared")});
+    QCOMPARE(collisionIds(QStringLiteral("Terminal")), QStringList{QStringLiteral("poi-type:test/shared")});
+    QVERIFY(collisionIds(QStringLiteral("absent")).isEmpty());
+    search.setQuery(QStringLiteral("Tourist attraction"));
+    QStringList attractions;
+    for (const auto &result : search.localResults()) {
+        if (result.title == QStringLiteral("Tourist attraction"))
+            attractions.append(result.categorySuggestion);
+    }
+    QCOMPARE(attractions, QStringList{QStringLiteral("poi-type:tourism/attraction")});
+    const auto water = search.poiQuery(QStringLiteral("poi-filter:man_made/water_filter"));
+    QVERIFY(water.has_value());
+    QCOMPARE(water->categories.size(), 3);
+    QCOMPARE(water->categories.value(QStringLiteral("natural")), QStringList{QStringLiteral("spring")});
+    QCOMPARE(water->categories.value(QStringLiteral("service")), QStringList{QStringLiteral("water_tap")});
+    const auto taps = water->categories.value(QStringLiteral("man_made"));
+    QCOMPARE(QSet<QString>(taps.cbegin(), taps.cend()),
+             (QSet<QString>{QStringLiteral("water_well"), QStringLiteral("drinking_water"),
+                            QStringLiteral("watering_place")}));
+    search.setQuery(QStringLiteral("Air transport"));
+    const auto airRow = [&] {
+        for (int row = 0; row < search.rowCount(); ++row) {
+            const auto index = search.index(row);
+            if (search.data(index, suggestionRole).toBool()
+                && search.data(index, titleRole).toString() == u"Air transport")
+                return row;
+        }
+        return -1;
+    };
+    QTRY_VERIFY(airRow() >= 0);
+    search.enterCategorySuggestion(airRow());
+    const auto id = QStringLiteral("poi-filter:transportation/air_transport");
+    QCOMPARE(search.category(), id);
+    QCOMPARE(search.categoryTitle(id), QStringLiteral("Air transport"));
+    const auto selected = search.poiQuery(id);
+    QVERIFY(selected.has_value());
+    QCOMPARE(selected->categories.size(), 1);
+    const auto types = selected->categories.value(QStringLiteral("transportation"));
+    QCOMPARE(QSet<QString>(types.cbegin(), types.cend()),
+             (QSet<QString>{QStringLiteral("aerodrome"), QStringLiteral("helipad"),
+                            QStringLiteral("runway"), QStringLiteral("aeroway_terminal"),
+                            QStringLiteral("aeroway_gate"), QStringLiteral("spaceport")}));
+    QCOMPARE(search.categories(), categoriesBefore);
+    const auto recent = search.recentCategories();
+    QVERIFY(std::any_of(recent.cbegin(), recent.cend(),
+                        [&](const auto &entry) { return entry.toMap().value(QStringLiteral("key")) == id; }));
+    search.setCategory({});
+    search.setQuery({});
+    QTRY_VERIFY(search.localResults().isEmpty());
 }
 
 void MapViewTest::searchesEnglishFallbackPoiTypeSuggestions()
