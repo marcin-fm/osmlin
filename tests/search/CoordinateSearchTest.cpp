@@ -11,6 +11,8 @@ class CoordinateSearchTest : public QObject
 private slots:
     void searchesCoordinates_data();
     void searchesCoordinates();
+    void shortlinkZoom_data();
+    void shortlinkZoom();
     void acceptsExcessPlusCodePrecision();
 };
 
@@ -86,6 +88,30 @@ void CoordinateSearchTest::searchesCoordinates()
         const auto role = search.roleNames().key("placeLocation");
         QVERIFY(QLineF(search.data(search.index(0), role).toPointF(), expected).length() < 0.000001);
     }
+}
+
+void CoordinateSearchTest::shortlinkZoom_data()
+{
+    QTest::addColumn<QString>("url");
+    QTest::addColumn<int>("zoom");
+    // GeoPointParserUtilTest and MapUtils.decodeShortLinkString in OsmAnd.
+    QTest::newRow("android-two-dashes") << QStringLiteral("https://osm.org/go/TyFYuF6P--?m=") << 15;
+    QTest::newRow("android-coarse") << QStringLiteral("https://osm.org/go/TyFS--") << 3;
+    QTest::newRow("android-modern") << QStringLiteral("https://osm.org/go/TyFYuF6P~~-?m") << 20;
+    QTest::newRow("android-legacy") << QStringLiteral("https://osm.org/go/TyFYuF6P@@--?m=") << 21;
+    QTest::newRow("no-dashes") << QStringLiteral("https://osm.org/go/ABCDE") << 7;
+    QTest::newRow("one-dash") << QStringLiteral("https://osm.org/go/ABCDE-") << 5;
+    QTest::newRow("two-dashes") << QStringLiteral("https://osm.org/go/ABCDE--") << 6;
+}
+
+void CoordinateSearchTest::shortlinkZoom()
+{
+    QFETCH(QString, url);
+    QFETCH(int, zoom);
+    MapSearch search;
+    search.setQuery(url);
+    QCOMPARE(search.rowCount(), 1);
+    QCOMPARE(search.resultPreferredZoom(0), zoom);
 }
 
 void CoordinateSearchTest::acceptsExcessPlusCodePrecision()
