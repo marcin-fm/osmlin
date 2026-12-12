@@ -2212,6 +2212,103 @@ void MapViewTest::preservesAddressQueryOnTouchReopen()
     QCOMPARE(tabs->property("currentIndex").toInt(), 3);
 }
 
+void MapViewTest::clearsWideSearchHeaderAfterReopen()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    SearchHistory history(directory.filePath(QStringLiteral("history.json")));
+    QSettings profileSettings(directory.filePath(QStringLiteral("profiles.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(profileSettings);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 1100}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("searchHistory"), QVariant::fromValue(&history)},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window);
+    window->showNormal();
+    QVERIFY(QTest::qWaitForWindowActive(window));
+    QCOMPARE(window->width(), 1100);
+    auto *action = window->findChild<QObject *>(QStringLiteral("searchAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto item = [window](const char *name) {
+        return sceneItem(window->contentItem(), QString::fromLatin1(name));
+    };
+    QTRY_VERIFY(item("placeQuery") && item("placeQuery")->isVisible());
+    QTRY_VERIFY(item("searchTabs") && item("searchTabs")->isVisible());
+    waitForLayers(window);
+    auto *query = item("placeQuery");
+    auto *tabs = item("searchTabs");
+    auto *touch = QTest::createTouchDevice();
+    const auto tap = [window, touch](QQuickItem *target) {
+        QVERIFY(target && target->isVisible());
+        const auto point = sceneCenter(target);
+        QTest::touchEvent(window, touch).press(0, point, window);
+        QTest::touchEvent(window, touch).release(0, point, window);
+    };
+    const auto type = [window](const QByteArray &text) {
+        for (const char key : text)
+            QTest::keyClick(window, key);
+    };
+    const auto clear = [window] {
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Backspace);
+    };
+    tap(query);
+    QTRY_VERIFY(query->hasActiveFocus());
+    type("Luxembourg");
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("Luxembourg"));
+    QVERIFY(tabs->isVisible());
+    clear();
+    QTRY_VERIFY(query->property("text").toString().isEmpty());
+    QTRY_VERIFY(tabs->isVisible());
+    QVERIFY(item("searchHistoryTab") && item("searchHistoryTab")->isVisible());
+
+    waitForLayers(window);
+    saveScreenshot(window, QStringLiteral("wide-search-before-categories.png"));
+    tap(item("searchCategories"));
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 1);
+    tap(query);
+    QTRY_VERIFY(query->hasActiveFocus());
+    type("cafe");
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 1);
+    clear();
+    QTRY_VERIFY(query->property("text").toString().isEmpty());
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 1);
+
+    tap(item("searchAddress"));
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 3);
+    tap(query);
+    QTRY_VERIFY(query->hasActiveFocus());
+    type("cafe");
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
+    QVERIFY(tabs->isVisible());
+    auto *page = query->parentItem();
+    while (page && page->metaObject()->indexOfSignal("closeRequested()") < 0)
+        page = page->parentItem();
+    QVERIFY(page && QMetaObject::invokeMethod(page, "closeRequested"));
+    waitForLayers(window);
+    QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+    QTRY_VERIFY(item("placeQuery") && item("placeQuery")->isVisible());
+    waitForLayers(window);
+    query = item("placeQuery");
+    tabs = item("searchTabs");
+    QVERIFY(query && tabs);
+    QTRY_COMPARE(query->property("text").toString(), QStringLiteral("cafe"));
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+    tap(query);
+    QTRY_VERIFY(query->hasActiveFocus());
+    clear();
+    QTRY_VERIFY(query->property("text").toString().isEmpty());
+    QVERIFY(tabs->isVisible());
+    QCOMPARE(tabs->property("currentIndex").toInt(), 3);
+}
+
 void MapViewTest::opensWideSearchHeaderWithinWindow()
 {
     const QTemporaryDir directory;
