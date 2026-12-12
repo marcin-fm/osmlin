@@ -74,6 +74,50 @@ QGeoPositionInfo locationAt(int seconds, double longitude = 24.15)
 
 } // namespace
 
+void MapViewTest::expiresLiveMonitoringSamplesAtBoundary()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    qint64 now = 20000;
+    qint64 elapsed = 0;
+    LiveMonitoring monitoring(settings, profiles, [&now] { return now; }, [&elapsed] { return elapsed; });
+    MonitoringServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    QVERIFY(monitoring.setOptions(true, server.urlTemplate(), 5, 1));
+    monitoring.setRecording(true);
+    server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
+    monitoring.reportFix(locationAt(10), 0, {});
+    QTRY_COMPARE(server.requests.size(), 1);
+    QTRY_VERIFY(!monitoring.error().isEmpty());
+
+    elapsed = 1000;
+    server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
+    monitoring.reportFix(locationAt(11, 24.16), 0, {});
+    QTRY_COMPARE(server.requests.size(), 2);
+    QTRY_VERIFY(monitoring.error().isEmpty());
+    QCOMPARE(server.requests.at(1), server.requests.at(0));
+
+    elapsed = 6000;
+    now = 26000;
+    server.response = "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n";
+    monitoring.reportFix(locationAt(12, 24.17), 0, {});
+    QTRY_COMPARE(server.requests.size(), 3);
+    QTRY_VERIFY(!monitoring.error().isEmpty());
+    elapsed = 7001;
+    server.response = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
+    monitoring.reportFix(locationAt(13, 24.18), 0, {});
+    QTest::qWait(200);
+    QCOMPARE(server.requests.size(), 3);
+    elapsed = 11002;
+    now = 32000;
+    monitoring.reportFix(locationAt(14, 24.19), 0, {});
+    QTRY_COMPARE(server.requests.size(), 4);
+    QCOMPARE(QUrlQuery(server.requests.last()).queryItemValue(QStringLiteral("lon")), QStringLiteral("24.19"));
+    QTRY_VERIFY(monitoring.error().isEmpty());
+}
+
 void MapViewTest::sendsLiveMonitoringSamples()
 {
     const QTemporaryDir directory;

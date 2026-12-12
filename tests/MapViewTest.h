@@ -398,6 +398,7 @@ private slots:
     void recordsTrackWithTouch();
     void opensRecordingFromDrawerWithTouch();
     void sendsLiveMonitoringSamples();
+    void expiresLiveMonitoringSamplesAtBoundary();
     void retriesLiveMonitoringSamples();
     void discardsLiveMonitoringSamplesOnTransition();
     void configuresLiveMonitoringWithTouch();
