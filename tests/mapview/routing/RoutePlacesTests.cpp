@@ -965,6 +965,50 @@ void MapViewTest::ordersRoutePlacesAcrossCategories()
                                   QStringLiteral("POI farther"), QStringLiteral("Waypoint ahead")}));
 }
 
+void MapViewTest::reopeningWaypointPlacesRestoresDismissedOccurrences()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.01, 0.02}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    for (const auto &description : {QStringLiteral("first"), QStringLiteral("first"), QStringLiteral("other")}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->name = QStringLiteral("Rest");
+        point->description = description;
+        point->position = {0.001, 0.005};
+        document->points.append(point);
+    }
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    {
+        RoutePlaces places(settings, profiles, favorites);
+        places.setPlanner(&planner);
+        QCOMPARE(places.places().size(), 3);
+        places.dismiss(1);
+        places.dismiss(0);
+        QCOMPARE(places.places().size(), 1);
+        QCOMPARE(places.places().first().toMap().value(QStringLiteral("description")).toString(),
+                 QStringLiteral("other"));
+    }
+    RoutePlaces reopened(settings, profiles, favorites);
+    reopened.setPlanner(&planner);
+    QCOMPARE(reopened.places().size(), 3);
+}
+
 void MapViewTest::dismissesEqualWaypointOccurrences()
 {
     using Document = OsmAnd::GpxDocument;
