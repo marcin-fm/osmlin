@@ -3078,6 +3078,10 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QVERIFY(drawerIcon->property("isMask").toBool());
     QCOMPARE(profileColor(), walkingColor);
     QCOMPARE(drawerIcon->property("color").value<QColor>(), profileColor());
+    auto *headerTint = sceneItem(drawerContent, QStringLiteral("drawerHeaderTint"));
+    QVERIFY(headerTint && headerTint->isVisible());
+    QCOMPARE(headerTint->opacity(), 0.15);
+    QCOMPARE(headerTint->property("color").value<QColor>(), walkingColor);
     QVERIFY(sceneCenter(drawerName).y() < sceneCenter(configureProfile).y());
     saveScreenshot(window, QStringLiteral("phone-drawer-profile-shortcut.png"));
     auto *drawerTouch = QTest::createTouchDevice();
@@ -3221,6 +3225,8 @@ void MapViewTest::opensProfilesAndLauncherActions()
     QTRY_COMPARE(drawerIcon->property("source").toString(), profileIcon());
     QCOMPARE(profileColor(), carColor);
     QTRY_COMPARE(drawerIcon->property("color").value<QColor>(), profileColor());
+    QTRY_COMPARE(headerTint->property("color").value<QColor>(), carColor);
+    saveScreenshot(window, QStringLiteral("phone-drawer-profile-car-tint.png"));
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Car"));
     profiles.setActive(QStringLiteral("import_derived"));
     QTRY_COMPARE(drawerSubtitle->property("text").toString(), QStringLiteral("Type: Truck"));

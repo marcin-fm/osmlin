@@ -1120,9 +1120,17 @@ Kirigami.ApplicationWindow {
                 const bg = Kirigami.Theme.backgroundColor
                 return 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b < 0.5
             }
-            color: darkTheme ? "#1f2c41" : "#deebff"
+            color: root.globalDrawer.isMenu ? (darkTheme ? "#1f2c41" : "#deebff")
+                                            : (darkTheme ? "#1e1f20" : "#ffffff")
             implicitHeight: drawerHeaderLayout.implicitHeight
             readonly property var activeProfile: root.profiles?.profiles.find(profile => profile.id === root.profiles.active)
+            Rectangle {
+                objectName: "drawerHeaderTint"
+                anchors.fill: parent
+                visible: !root.globalDrawer.isMenu
+                color: drawerHeader.activeProfile?.color ?? "#237bff"
+                opacity: 0.15
+            }
             function subtitleForProfile(profile) {
                 if (!profile)
                     return ""
