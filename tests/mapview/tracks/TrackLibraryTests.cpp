@@ -563,6 +563,9 @@ void MapViewTest::slopeBatchAndFilter()
     QTRY_VERIFY(replaceLaunches->load() >= 2 && !tracks.m_slopeRunning);
     QVERIFY(!tracks.m_slopeSeries.value("one.gpx").segments.isEmpty());
     QVERIFY(tracks.m_slopeSeries.value("one.gpx").segments.first()[1] < 0);
+    QVERIFY(!tracks.visibleSegments().isEmpty());
+    const auto replacementColors = tracks.visibleSegments().first().colors;
+    QCOMPARE(replacementColors.size(), qsizetype(5));
 
     // Finish a calculation without delivering its queued result, then reload
     // identical bytes. Only the new calculation may publish the slope series.
@@ -583,12 +586,23 @@ void MapViewTest::slopeBatchAndFilter()
         reloadStarted->release();
         reloadRelease->tryAcquire(1, 10000);
     };
+    bool prematureSeries = false;
+    QObject observerContext;
+    const auto observer = connect(&tracks, &Tracks::visibilityChanged, &observerContext, [&] {
+        prematureSeries |= tracks.m_slopeSeries.contains("one.gpx");
+    });
     tracks.refreshDownloadedTrack(download);
     QTRY_VERIFY(reloadStarted->available() > 0);
     QVERIFY(!tracks.m_slopeSeries.contains("one.gpx"));
+    QVERIFY(!prematureSeries);
+    QVERIFY(!tracks.visibleSegments().isEmpty());
+    QCOMPARE(tracks.visibleSegments().first().colors.size(), qsizetype(0));
+    disconnect(observer);
     tracks.m_slopeTestHook = {};
     reloadRelease->release();
     QTRY_VERIFY(!tracks.m_slopeRunning && tracks.m_slopeSeries.contains("one.gpx"));
+    QVERIFY(!tracks.visibleSegments().isEmpty());
+    QCOMPARE(tracks.visibleSegments().first().colors, replacementColors);
     QVERIFY(tracks.removeTrackFile("one.gpx"));
     QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), gpx));
     tracks.refreshDownloadedTrack(QUrl::fromLocalFile(trackFiles.filePath("one.gpx")));
