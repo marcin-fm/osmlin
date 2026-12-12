@@ -528,6 +528,37 @@ void MapViewTest::publishesOsmBulkPoiDrafts()
     QCOMPARE(server.requests.size(), 6);
     QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("error")).toString().isEmpty());
 
+    // A definite POI upload rejection must not stop the next queued POI.
+    QVERIFY(pois.save({{"location", QPointF(0, 0)}},
+                      {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Rejected POI")}}));
+    const auto rejectedId = pois.drafts().constLast().toMap().value(QStringLiteral("id")).toString();
+    QVERIFY(pois.save({{"location", QPointF(0, 0)}},
+                      {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Accepted POI")}}));
+    const auto acceptedId = pois.drafts().constLast().toMap().value(QStringLiteral("id")).toString();
+    const QVariantMap rejected{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), rejectedId}};
+    const QVariantMap accepted{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), acceptedId}};
+    server.uploadStatus = "403 Forbidden";
+    const auto failureConnection = connect(&bulk, &OsmBulkUpload::changed, &bulk, [&] {
+        if (bulk.results().size() == 1) {
+            server.uploadStatus = "200 OK";
+            server.diff = "<diffResult><node old_id=\"" + acceptedId.toUtf8()
+                          + "\" new_id=\"52\" new_version=\"1\"/></diffResult>";
+        }
+    });
+    QVERIFY(bulk.start({rejected, accepted}, QStringLiteral("Survey")));
+    QTRY_VERIFY(!bulk.running());
+    disconnect(failureConnection);
+    QCOMPARE(server.requests.size(), 12);
+    QCOMPARE(bulk.results().size(), 2);
+    QVERIFY(!bulk.results().first().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(bulk.results().last().toMap().value(QStringLiteral("localRemoved")).toBool());
+    QVERIFY(!pois.draft(rejectedId).isEmpty());
+    QVERIFY(!pois.draft(rejectedId).value(QStringLiteral("publicationUncertain")).toBool());
+    QVERIFY(pois.draft(acceptedId).isEmpty());
+    QVERIFY(server.requests.at(7).body.contains("Rejected POI"));
+    QVERIFY(server.requests.at(10).body.contains("Accepted POI"));
+
     // Another process may edit the database without updating this object's cached draft.
     QVERIFY(pois.save({{"location", QPointF(0, 0)}},
                       {{"amenity", QStringLiteral("cafe")}, {"name", QStringLiteral("Original")}}));
@@ -539,7 +570,7 @@ void MapViewTest::publishesOsmBulkPoiDrafts()
     const QVariantMap staleItem{{QStringLiteral("kind"), QStringLiteral("poi")}, {QStringLiteral("id"), staleId}};
     QVERIFY(bulk.start({staleItem}, QStringLiteral("Survey")));
     QTRY_VERIFY(!bulk.running());
-    QCOMPARE(server.requests.size(), 6);
+    QCOMPARE(server.requests.size(), 12);
     QCOMPARE(bulk.results().size(), 1);
     QVERIFY(bulk.results().first().toMap().value(QStringLiteral("error")).toString().contains(QStringLiteral("changed")));
     QCOMPARE(pois.draft(staleId).value(QStringLiteral("tags")).toMap().value(QStringLiteral("name")).toString(),
