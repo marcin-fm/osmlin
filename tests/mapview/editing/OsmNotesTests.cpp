@@ -570,6 +570,30 @@ void MapViewTest::publishesOsmBulkDrafts()
     QCOMPARE(retryRequest, rejectedRequest);
     QVERIFY(notes.details(rejected).isEmpty());
     QVERIFY(notes.details(successful).isEmpty());
+
+    // A second writer can change the selected note before the queue dispatches.
+    // Reject that stale item, but still publish the next unchanged one.
+    QVERIFY(notes.saveDraft({}, location, QStringLiteral("CREATE"), QStringLiteral("Unchanged note")));
+    const auto unchanged = notes.drafts().first().toMap().value(QStringLiteral("id")).toString();
+    const QVariantMap unchangedItem{{QStringLiteral("kind"), QStringLiteral("note")},
+                                    {QStringLiteral("id"), unchanged}};
+    OsmNotes writer(directory.filePath(QStringLiteral("notes.json")), settings, server.endpoint());
+    QVERIFY(bulk.start({changedItem, unchangedItem}, {}));
+    QVERIFY(writer.saveDraft(changed, location, QStringLiteral("CREATE"), QStringLiteral("Newer draft")));
+    QTRY_VERIFY(!bulk.running());
+    QCOMPARE(bulk.results().size(), 2);
+    const auto staleResult = bulk.results().first().toMap();
+    QCOMPARE(staleResult.value(QStringLiteral("id")).toString(), changed);
+    QVERIFY(!staleResult.value(QStringLiteral("remoteConfirmed")).toBool());
+    QVERIFY(!staleResult.value(QStringLiteral("localRemoved")).toBool());
+    QVERIFY(!staleResult.value(QStringLiteral("error")).toString().isEmpty());
+    QVERIFY(bulk.results().last().toMap().value(QStringLiteral("remoteConfirmed")).toBool());
+    QCOMPARE(server.posts.size(), 9);
+    QCOMPARE(QUrlQuery(QUrl::fromEncoded(server.posts.last())).queryItemValue(QStringLiteral("text")),
+             QStringLiteral("Unchanged note%0A%0A#osmlin"));
+    const OsmNotes reopened(directory.filePath(QStringLiteral("notes.json")), settings);
+    QCOMPARE(reopened.details(changed).value(QStringLiteral("text")).toString(), QStringLiteral("Newer draft"));
+    QVERIFY(reopened.details(unchanged).isEmpty());
 }
 
 void MapViewTest::publishesOsmBulkWithTouch()
