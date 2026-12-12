@@ -38,7 +38,60 @@ private slots:
     void reconnectWorker();
     void reportsStorageCapacity();
     void rejectsReplacedStorageRootsAfterReopen();
+    void rejectedSameNameKeepsSelectedAfterReopen_data();
+    void rejectedSameNameKeepsSelectedAfterReopen();
 };
+
+void StorageLocationTest::rejectedSameNameKeepsSelectedAfterReopen_data()
+{
+    QTest::addColumn<bool>("media");
+    QTest::newRow("data") << false;
+    QTest::newRow("media") << true;
+}
+
+void StorageLocationTest::rejectedSameNameKeepsSelectedAfterReopen()
+{
+    QFETCH(bool, media);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    QVERIFY(QDir().mkpath(root.filePath("data/avnotes")));
+    QVERIFY(QDir().mkpath(root.filePath("destination")));
+    QVERIFY(QDir().mkpath(root.filePath("other")));
+    const QString settingsPath = root.filePath("settings.ini");
+    QString selected;
+    QString nested;
+    QString sibling;
+    {
+        QSettings settings(settingsPath, QSettings::IniFormat);
+        StorageLocation location(settings, root.filePath("data"));
+        QVERIFY(location.schedule(QUrl::fromLocalFile(root.filePath("destination")), media));
+        QVERIFY2(location.migrate(), qPrintable(location.error()));
+        selected = media ? location.mediaPath() : location.dataPath();
+        const QString name = QFileInfo(selected).fileName();
+        nested = QDir(selected).filePath(name);
+        sibling = root.filePath("other/" + name);
+        QVERIFY(QDir().mkpath(nested));
+        QVERIFY(QDir().mkpath(sibling));
+        QFile marker(QDir(selected).filePath("item"));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QCOMPARE(marker.write("saved"), qint64(5));
+        marker.close();
+        QVERIFY(!location.schedule(QUrl::fromLocalFile(nested), media));
+        QVERIFY(!location.pending());
+        QCOMPARE(media ? location.mediaPath() : location.dataPath(), selected);
+    }
+    QSettings reopened(settingsPath, QSettings::IniFormat);
+    StorageLocation restored(reopened, root.filePath("data"));
+    QCOMPARE(media ? restored.mediaPath() : restored.dataPath(), selected);
+    QVERIFY(restored.available());
+    QVERIFY(!restored.pending());
+    QFile marker(QDir(selected).filePath("item"));
+    QVERIFY(marker.open(QIODevice::ReadOnly));
+    QCOMPARE(marker.readAll(), QByteArray("saved"));
+    QVERIFY2(restored.schedule(QUrl::fromLocalFile(sibling), media), qPrintable(restored.error()));
+    QCOMPARE(reopened.value("storage/pendingParent").toString(), QFileInfo(sibling).canonicalFilePath());
+    QCOMPARE(media ? restored.mediaPath() : restored.dataPath(), selected);
+}
 
 void StorageLocationTest::reportsStorageCapacity()
 {
