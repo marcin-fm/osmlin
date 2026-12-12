@@ -1515,6 +1515,12 @@ void MapViewTest::completesPartialCoordinateWithTouch()
     QCOMPARE(item("coordinateSearchFirst")->property("text").toString(), QStringLiteral("12.5, "));
     tap(item("showCoordinateSearch"));
     QTRY_VERIFY(item("coordinateSearchError") && item("coordinateSearchError")->isVisible());
+    auto *accessibleError = QAccessible::queryAccessibleInterface(item("coordinateSearchError"));
+    QVERIFY(accessibleError);
+    QCOMPARE(accessibleError->role(), QAccessible::AlertMessage);
+    QCOMPARE(accessibleError->text(QAccessible::Name),
+             item("coordinateSearchError")->property("text").toString());
+    QVERIFY(!accessibleError->text(QAccessible::Name).isEmpty());
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!ordinaryDialog->property("opened").toBool());
     QTRY_VERIFY(offersCompletion());

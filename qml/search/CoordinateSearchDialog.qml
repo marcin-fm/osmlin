@@ -104,6 +104,8 @@ QQC.Dialog {
             visible: text.length > 0
             text: dialog.message
             wrapMode: Text.Wrap
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
         }
     }
 
