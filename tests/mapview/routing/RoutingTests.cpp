@@ -472,6 +472,31 @@ void MapViewTest::routesOffline()
     QVERIFY(!fallbackConnector.warning.isEmpty());
     QCOMPARE(fallbackConnector.points.last(), end);
 
+    // Both sides of the GPX final connector threshold, with and without routing.
+    const QPointF nearTarget(middle.x() + 0.0004, middle.y());
+    const QPointF farTarget(middle.x() + 0.0012, middle.y());
+    QVERIFY(QGeoCoordinate(middle.y(), middle.x()).distanceTo(
+                QGeoCoordinate(nearTarget.y(), nearTarget.x())) < 60);
+    QVERIFY(QGeoCoordinate(middle.y(), middle.x()).distanceTo(
+                QGeoCoordinate(farTarget.y(), farTarget.x())) > 60);
+    const auto nearFinal = RouteProvider::followTrackWithTargets(
+        shortSelection, {}, QStringLiteral("car"), roadApproach, {}, nearTarget, {});
+    QVERIFY2(nearFinal.error.isEmpty(), qPrintable(nearFinal.error));
+    QVERIFY(nearFinal.warning.isEmpty());
+    QCOMPARE(nearFinal.points.last(), middle);
+    const auto farFinal = RouteProvider::followTrackWithTargets(
+        shortSelection, {}, QStringLiteral("car"), roadApproach, {}, farTarget, {});
+    QVERIFY2(farFinal.error.isEmpty(), qPrintable(farFinal.error));
+    QVERIFY(!farFinal.warning.isEmpty());
+    QCOMPARE(farFinal.points.last(), farTarget);
+    roadApproach.routeConnections = false;
+    const auto straightFinal = RouteProvider::followTrackWithTargets(
+        shortSelection, {}, QStringLiteral("car"), roadApproach, {}, farTarget, {});
+    QVERIFY2(straightFinal.error.isEmpty(), qPrintable(straightFinal.error));
+    QVERIFY(straightFinal.warning.isEmpty());
+    QCOMPARE(straightFinal.points.last(), farTarget);
+    roadApproach.routeConnections = true;
+
     auto shortTrackDocument = std::make_shared<Document>();
     auto shortTrack = std::make_shared<Document::Track>();
     auto shortSegment = std::make_shared<Document::TrkSegment>();
@@ -600,6 +625,25 @@ void MapViewTest::routesOffline()
     const auto original = RouteProvider::followTrack(reversedAttached, {}, QStringLiteral("car"));
     QVERIFY2(original.error.isEmpty(), qPrintable(original.error));
     QCOMPARE(original.points, (QList<QPointF>{end, middle, start}));
+    // Force the entire track to isolate the initial connector threshold.
+    RouteProvider::TrackApproach initial;
+    initial.fromBeginning = true;
+    initial.position = {QGeoCoordinate(start.y(), start.x() - 0.0004), QDateTime::currentDateTimeUtc()};
+    const auto nearStart = RouteProvider::followTrack(shortTrackSelection, {}, QStringLiteral("car"), initial);
+    QVERIFY2(nearStart.error.isEmpty(), qPrintable(nearStart.error));
+    QVERIFY(nearStart.warning.isEmpty());
+    QCOMPARE(nearStart.points.first(), start);
+    const QPointF farStart(start.x() - 0.0012, start.y());
+    initial.position = {QGeoCoordinate(farStart.y(), farStart.x()), QDateTime::currentDateTimeUtc()};
+    const auto failedStart = RouteProvider::followTrack(shortTrackSelection, {}, QStringLiteral("car"), initial);
+    QVERIFY2(failedStart.error.isEmpty(), qPrintable(failedStart.error));
+    QVERIFY(!failedStart.warning.isEmpty());
+    QCOMPARE(failedStart.points.first(), farStart);
+    initial.routeConnections = false;
+    const auto straightStart = RouteProvider::followTrack(shortTrackSelection, {}, QStringLiteral("car"), initial);
+    QVERIFY2(straightStart.error.isEmpty(), qPrintable(straightStart.error));
+    QVERIFY(straightStart.warning.isEmpty());
+    QCOMPARE(straightStart.points.first(), farStart);
     RouteProvider::TrackApproach reverseApproach;
     reverseApproach.position = {{end.y(), end.x()}, QDateTime::currentDateTimeUtc()};
     reverseApproach.fromBeginning = true;
