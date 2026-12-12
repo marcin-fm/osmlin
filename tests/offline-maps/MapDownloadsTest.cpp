@@ -926,6 +926,29 @@ void MapDownloadsTest::packagedRegionFallbackAndUpdates()
     MapDownloads explicitMissing(directory.filePath("maps"), {}, {}, {}, packaged);
     QVERIFY(!explicitMissing.regionBoundariesAvailable());
     QCOMPARE(explicitMissing.regionBoundariesPath(), directory.filePath("missing-explicit.ocbf"));
+
+    // Both failed reads must not prevent a later supported download from
+    // loading boundaries usable for an installed map.
+    qunsetenv("OSMLIN_REGIONS_FILE");
+    const auto retryMaps = directory.filePath("retry-maps");
+    QVERIFY(QDir().mkpath(retryMaps));
+    const auto retryWritable = QDir(retryMaps).filePath("regions.ocbf");
+    const auto retryPackaged = directory.filePath("invalid-packaged.ocbf");
+    QVERIFY(MapDownloadFixtures::writeFile(retryWritable, "invalid writable"));
+    QVERIFY(MapDownloadFixtures::writeFile(retryPackaged, "invalid packaged"));
+    QVERIFY(MapDownloadFixtures::writeFile(QDir(retryMaps).filePath("France_ile-de-france_europe.obf"), "fixture"));
+    MapDownloads retry(retryMaps, {}, {}, {}, retryPackaged);
+    QVERIFY(!retry.regionBoundariesAvailable());
+    QVERIFY(retry.downloadedRegions().isEmpty());
+    retry.setRegionDownloadUrl(QUrl::fromLocalFile(fixture));
+    retry.downloadRegionBoundaries();
+    QTRY_VERIFY_WITH_TIMEOUT(!retry.regionDownloadActive(), 30000);
+    QVERIFY2(retry.regionDownloadError().isEmpty(), qPrintable(retry.regionDownloadError()));
+    QVERIFY(retry.regionBoundariesAvailable());
+    const auto recovered = retry.downloadedRegions();
+    QCOMPARE(recovered.size(), 1);
+    QCOMPARE(recovered.first().state, MapDownloads::DownloadedRegion::Installed);
+    QVERIFY(!recovered.first().boundaries.isEmpty());
 }
 
 void MapDownloadsTest::downloadsRegionBoundariesAndRetries()
