@@ -564,6 +564,31 @@ void MapViewTest::slopeBatchAndFilter()
     QVERIFY(!tracks.m_slopeSeries.value("one.gpx").segments.isEmpty());
     QVERIFY(tracks.m_slopeSeries.value("one.gpx").segments.first()[1] < 0);
 
+    // Finish a calculation without delivering its queued result, then reload
+    // identical bytes. Only the new calculation may publish the slope series.
+    const auto download = QUrl::fromLocalFile(trackFiles.filePath("one.gpx"));
+    tracks.refreshSlopeDisplay();
+    QVERIFY(tracks.m_slopeRunning);
+    const auto finished = tracks.m_slopeWorker.future();
+    QElapsedTimer timeout;
+    timeout.start();
+    while (!finished.isFinished() && timeout.elapsed() < 5000)
+        QTest::qSleep(1);
+    QVERIFY(finished.isFinished());
+    QVERIFY(finished.result().contains("one.gpx"));
+    QVERIFY(tracks.m_slopeRunning);
+    auto reloadStarted = std::make_shared<QSemaphore>();
+    auto reloadRelease = std::make_shared<QSemaphore>();
+    tracks.m_slopeTestHook = [reloadStarted, reloadRelease] {
+        reloadStarted->release();
+        reloadRelease->tryAcquire(1, 10000);
+    };
+    tracks.refreshDownloadedTrack(download);
+    QTRY_VERIFY(reloadStarted->available() > 0);
+    QVERIFY(!tracks.m_slopeSeries.contains("one.gpx"));
+    tracks.m_slopeTestHook = {};
+    reloadRelease->release();
+    QTRY_VERIFY(!tracks.m_slopeRunning && tracks.m_slopeSeries.contains("one.gpx"));
     QVERIFY(tracks.removeTrackFile("one.gpx"));
     QVERIFY(MapDownloadFixtures::writeFile(trackFiles.filePath("one.gpx"), gpx));
     tracks.refreshDownloadedTrack(QUrl::fromLocalFile(trackFiles.filePath("one.gpx")));
