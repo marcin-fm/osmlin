@@ -3404,6 +3404,21 @@ void MapViewTest::downloadsAndroidPluginMapWithTouch()
     QCOMPARE(reopened.rowCount(), 1);
     QCOMPARE(reopened.data(reopened.index(0), reopened.roleNames().key("sourceName")).toString(),
              QStringLiteral("Harbor maps"));
+    QCOMPARE(reopened.data(reopened.index(0), reopened.roleNames().key("fileName")).toString(), fileName);
+    // Local rows are not catalog entries and cannot be queried via itemDetails.
+    QVERIFY(reopened.itemDetails(fileName).isEmpty());
+    // Read a copy of the flushed settings file so the check does not use the
+    // shared QSettings cache or restore the plugin catalog.
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+    const auto copiedSettings = directory.filePath(QStringLiteral("installed-source-copy.ini"));
+    QVERIFY(QFile::copy(settings.fileName(), copiedSettings));
+    QSettings diskSettings(copiedSettings, QSettings::IniFormat);
+    const auto metadataKey = QStringLiteral("downloads/installedSource/")
+        + QString::fromLatin1(QUrl::toPercentEncoding(fileName));
+    const auto metadata = diskSettings.value(metadataKey).toMap();
+    QCOMPARE(metadata.value(QStringLiteral("source")).toString(), QStringLiteral("Harbor maps"));
+    QCOMPARE(metadata.value(QStringLiteral("downloadActionLabel")).toString(), QStringLiteral("Get chart"));
 }
 
 void MapViewTest::rejectsUnusablePluginStyles_data()
