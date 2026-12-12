@@ -902,11 +902,12 @@ void MapViewTest::filtersTrackWithTouch()
         auto *description = item(descriptionName.constData());
         QVERIFY(toggle && toggle->isVisible());
         QVERIFY(description && !description->isVisible());
-        tap(toggle->mapToScene({24, toggle->height() / 2}).toPoint());
+        tap(sceneCenter(toggle));
+        QTRY_VERIFY(toggle->property("checked").toBool());
         QTRY_VERIFY(description->isVisible());
         QVERIFY(description->property("text").toString().contains(QStringLiteral("selected range")));
         QVERIFY(!window->grabWindow().isNull());
-        tap(toggle->mapToScene({78, toggle->height() / 2}).toPoint());
+        tap(sceneCenter(toggle));
         QTRY_VERIFY(!toggle->property("checked").toBool());
         QTRY_VERIFY(!description->isVisible());
     }
@@ -914,7 +915,7 @@ void MapViewTest::filtersTrackWithTouch()
     QVERIFY(hdopToggle && hdopToggle->isVisible());
     auto *hdopDescription = item("gpsFilterDescription-hdop");
     QVERIFY(hdopDescription && !hdopDescription->isVisible());
-    tap(hdopToggle->mapToScene({24, hdopToggle->height() / 2}).toPoint());
+    tap(sceneCenter(hdopToggle));
     QTRY_VERIFY(hdopToggle->property("checked").toBool());
     QTRY_VERIFY(hdopDescription->isVisible());
     QTRY_VERIFY(item("gpsFilterAvailableRange-hdop") && item("gpsFilterAvailableRange-hdop")->isVisible());
@@ -933,7 +934,7 @@ void MapViewTest::filtersTrackWithTouch()
     QCOMPARE(emptyCopyName->property("validationError").toString(), QString());
     auto *emptySave = item("saveFilteredTrack");
     QVERIFY(emptySave && !emptySave->isEnabled());
-    tap(hdopToggle->mapToScene({78, hdopToggle->height() / 2}).toPoint());
+    tap(sceneCenter(hdopToggle));
     QTRY_VERIFY(!hdopDescription->isVisible());
     waitForLayers(window);
     QVERIFY(!window->grabWindow().isNull());
