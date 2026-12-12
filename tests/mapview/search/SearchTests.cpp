@@ -4175,6 +4175,7 @@ void MapViewTest::recordsTypedRouteAddressWithTouch()
     tap(QStringLiteral("searchResult"));
     QTRY_VERIFY(!item(QStringLiteral("placeQuery")));
     waitForLayers(window);
+    QCOMPARE(searchHistory.count(), 0);
     QCOMPARE(navigation.count(), 0);
     tap(QStringLiteral("applyRouteStops"));
     QTRY_COMPARE(navigation.count(), 1);

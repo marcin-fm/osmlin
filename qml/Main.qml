@@ -5015,6 +5015,7 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
             objectName: "routePointSearchPage"
             property bool selectingStop: true
             property bool selectingStart: false
+            selectingRoutePoint: true
             title: selectingStop ? qsTr("Add stop")
                 : selectingStart ? qsTr("Change start") : qsTr("Change destination")
             search: map.search
@@ -5030,8 +5031,6 @@ model: ["orientation", "mapstyle.change", "mapsource.change", "mapoverlay.change
                 const accepted = stopSearch.selectingStop ? map.routePlanner.insertStop(location, 1, name, !!navigationAddress)
                     : map.routePlanner.replaceDraftEndpoint(location, stopSearch.selectingStart, name, !!navigationAddress)
                 if (accepted) {
-                    if (!historical)
-                        root.searchHistory?.record(title, detail, location)
                     root.pageStack.layers.pop()
                 } else {
                     stopInsertError.open()

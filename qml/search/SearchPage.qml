@@ -18,6 +18,8 @@ Kirigami.ScrollablePage {
     property ApplicationProfiles profiles
     property SearchHistory history
     property SearchHistory navigationHistory
+    // Choosing an ordinary route point does not access Search history in OsmAnd.
+    property bool selectingRoutePoint: false
     property MapLocation historyLocation
     property point historyMapCenter
     property Tracks tracks
@@ -148,6 +150,8 @@ Kirigami.ScrollablePage {
     }
 
     function accessHistoryEntry(navigation, token) {
+        if (selectingRoutePoint && !navigation)
+            return
         const source = navigation ? navigationHistory : history
         if (source && token)
             source.accessEntry(token)
