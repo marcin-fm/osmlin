@@ -929,6 +929,19 @@ void MapDownloadsTest::packagedRegionFallbackAndUpdates()
     QVERIFY(!explicitMissing.regionBoundariesAvailable());
     QCOMPARE(explicitMissing.regionBoundariesPath(), directory.filePath("missing-explicit.ocbf"));
 
+    // An unreadable writable file must not mask a valid packaged fallback.
+    qunsetenv("OSMLIN_REGIONS_FILE");
+    const auto invalidMaps = directory.filePath("invalid-maps");
+    QVERIFY(QDir().mkpath(invalidMaps));
+    const auto invalidWritable = QDir(invalidMaps).filePath("regions.ocbf");
+    QVERIFY(MapDownloadFixtures::writeFile(invalidWritable, "invalid writable"));
+    MapDownloads invalidFallback(invalidMaps, {}, {}, {}, packaged);
+    QVERIFY(invalidFallback.regionBoundariesAvailable());
+    QCOMPARE(invalidFallback.regionBoundariesPath(), invalidWritable);
+    QFile invalidFile(invalidWritable);
+    QVERIFY(invalidFile.open(QIODevice::ReadOnly));
+    QCOMPARE(invalidFile.readAll(), QByteArray("invalid writable"));
+
     // Both failed reads must not prevent a later supported download from
     // loading boundaries usable for an installed map.
     qunsetenv("OSMLIN_REGIONS_FILE");
