@@ -225,7 +225,13 @@ void MapViewTest::pollsObd2AdapterVoltage()
     QTRY_COMPARE(transport.requests.constLast(), "010D\r");
     pollUntilVoltage();
     const auto beforeMalformed = readings.size();
-    transport.respond("ATRV\r12x6V\r>");
+    transport.respond("ATRV\r12x");
+    QCOMPARE(adapter.metrics().value(QStringLiteral("adapterBatteryVoltage")).toDouble(), 12.6);
+    QCOMPARE(readings.size(), beforeMalformed);
+    transport.respond("6V\r");
+    QCOMPARE(adapter.metrics().value(QStringLiteral("adapterBatteryVoltage")).toDouble(), 12.6);
+    QCOMPARE(readings.size(), beforeMalformed);
+    transport.respond(">");
     QCOMPARE(adapter.metrics().value(QStringLiteral("adapterBatteryVoltage")).toDouble(), 12.6);
     QCOMPARE(adapter.metrics().value(QStringLiteral("batteryVoltage")).toDouble(), 12.345);
     QCOMPARE(readings.size(), beforeMalformed);
