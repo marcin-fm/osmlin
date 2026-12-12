@@ -239,9 +239,15 @@ void MapViewTest::cyclingSensorMeasurements()
     QVERIFY(!temp("0001008000"));
     QVERIFY(!temp("0002008000"));
     QCOMPARE(temp("0003008000").value(), -8388605.0);
+    QTemporaryDir temperatureDirectory;
+    QVERIFY(temperatureDirectory.isValid());
+    const auto temperatureFile = temperatureDirectory.filePath(QStringLiteral("temp.ini"));
+    const auto address = QStringLiteral("01:23:45:67:89:AE");
     {
-        QTemporaryDir directory;
-        QSettings settings(directory.filePath(QStringLiteral("temp.ini")), QSettings::IniFormat);
+        QSettings settings(temperatureFile, QSettings::IniFormat);
+        settings.setValue(QStringLiteral("plugins/osmand.antplus/temperatureSensor"),
+                          QVariantMap{{QStringLiteral("address"), address},
+                                      {QStringLiteral("name"), QStringLiteral("Thermometer")}});
         CyclingSensor thermometer(settings, CyclingSensor::Temperature);
         using Characteristic = QLowEnergyCharacteristic;
         QCOMPARE(thermometer.subscriptionValue(Characteristic::Indicate), Characteristic::CCCDEnableIndication);
@@ -265,11 +271,29 @@ void MapViewTest::cyclingSensorMeasurements()
         QVERIFY(qAbs(thermometer.temperature() - 36.7) < 1e-9);
         thermometer.disconnectDevice();
         QVERIFY(!thermometer.hasTemperature());
+        QCOMPARE(thermometer.savedAddress(), address);
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
         for (auto service : {CyclingSensor::Cycling, CyclingSensor::Running, CyclingSensor::Power}) {
             CyclingSensor other(settings, service);
             QCOMPARE(other.subscriptionValue(Characteristic::Notify), Characteristic::CCCDEnableNotification);
             QVERIFY(other.subscriptionValue(Characteristic::Indicate).isEmpty());
         }
+    }
+    {
+        QSettings settings(temperatureFile, QSettings::IniFormat);
+        CyclingSensor reopened(settings, CyclingSensor::Temperature);
+        QCOMPARE(reopened.savedAddress(), address);
+        QCOMPARE(reopened.savedName(), QStringLiteral("Thermometer"));
+        QVERIFY(!reopened.hasTemperature());
+        reopened.forgetDevice();
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+    {
+        QSettings settings(temperatureFile, QSettings::IniFormat);
+        CyclingSensor forgotten(settings, CyclingSensor::Temperature);
+        QVERIFY(forgotten.savedAddress().isEmpty());
     }
     const auto decode = [](const char *hex) { return CyclingMeasurement::decode(QByteArray::fromHex(hex)); };
     QVERIFY(!decode(""));
