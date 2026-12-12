@@ -159,6 +159,7 @@ private slots:
     void preservesWaypointDismissalOnUnchangedVisibility();
     void preservesFavoriteDismissalOnUnchangedVisibility();
     void delaysWaypointOutsideScanRange();
+    void announcesWaypointAfterPassingItsPositionOnSparseEdge();
     void announcesSparseWaypointAtDeviationBoundary();
     void handlesRoutePoiSearchLifetime();
     void restoresDismissedWaypointOnIdenticalReroute();

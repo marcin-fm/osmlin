@@ -1712,6 +1712,69 @@ void MapViewTest::announcesSparseWaypointAtDeviationBoundary()
     QVERIFY(!announced());
 }
 
+void MapViewTest::announcesWaypointAfterPassingItsPositionOnSparseEdge()
+{
+    using Document = OsmAnd::GpxDocument;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    Favorites favorites(directory.filePath(QStringLiteral("favorites.gpx")));
+    ApplicationProfiles profiles(settings);
+    RoutePlaces places(settings, profiles, favorites);
+    RoutePlanner planner;
+    planner.setSettings(settings);
+    places.setPlanner(&planner);
+    auto document = std::make_shared<Document>();
+    auto track = std::make_shared<Document::Track>();
+    auto segment = std::make_shared<Document::TrkSegment>();
+    for (double longitude : {0.0, 0.02, 0.04}) {
+        auto point = std::make_shared<Document::WptPt>();
+        point->position = {0, longitude};
+        segment->points.append(point);
+    }
+    track->segments.append(segment);
+    document->tracks.append(track);
+    auto waypoint = std::make_shared<Document::WptPt>();
+    waypoint->name = QStringLiteral("Long edge");
+    waypoint->position = {0, 0.006};
+    document->points.append(waypoint);
+    QVERIFY(planner.followTrack({document}, {}));
+    QTRY_COMPARE(planner.state(), RoutePlanner::Ready);
+    const auto matches = RouteProximity::find(planner.points(),
+        {{waypoint->name, {}, {0.006, 0}}}, 100);
+    QCOMPARE(matches.size(), 1);
+    QCOMPARE(matches.first().routeIndex, 1);
+    planner.startGuidance();
+    QSignalSpy speech(&planner, &RoutePlanner::speak);
+    const auto report = [&](double longitude, int seconds) {
+        QGeoPositionInfo fix({0, longitude}, QDateTime::fromSecsSinceEpoch(seconds, QTimeZone::UTC));
+        fix.setAttribute(QGeoPositionInfo::GroundSpeed, 10);
+        planner.updatePosition(fix);
+    };
+    const auto containsWaypoint = [&] {
+        return std::any_of(speech.cbegin(), speech.cend(), [](const auto &row) {
+            return row.first().toString().contains(QStringLiteral("Long edge"));
+        });
+    };
+    // Android associates this waypoint with the end of edge 0, route index 1
+    // (longitude .020), not the waypoint's projected longitude .006.
+    // Its announcement calculation asks for index 0 while currentRoute is 1:
+    // the indexed remainder is zero, so distance is to node 1, less deviation.
+    // At these fixes that is approximately 1668, 556, 545 and 111 metres.
+    report(0.005, 1);
+    QCOMPARE(planner.measuredRouteNode(), 1);
+    QVERIFY(!containsWaypoint());
+    report(0.015, 2);
+    QVERIFY(containsWaypoint());
+    QVERIFY(speech.last().first().toString().contains(QStringLiteral("Approaching Long edge")));
+    speech.clear();
+    report(0.0151, 3);
+    QVERIFY(!containsWaypoint());
+    report(0.019, 4);
+    QVERIFY(containsWaypoint());
+    QVERIFY(speech.last().first().toString().contains(QStringLiteral("reached Long edge")));
+}
+
 void MapViewTest::delaysWaypointOutsideScanRange()
 {
     using Document = OsmAnd::GpxDocument;
