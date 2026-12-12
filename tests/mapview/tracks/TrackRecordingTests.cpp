@@ -784,7 +784,7 @@ void MapViewTest::filtersRecordingFixes()
 {
     // A failed first fix must leave the persisted boundary available for retry,
     // and a successful retry must remain a separate segment after restart.
-    {
+    for (const bool restartBeforeRetry : {false, true}) {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         Tracks tracks(directory.filePath(QStringLiteral("tracks")));
@@ -792,6 +792,14 @@ void MapViewTest::filtersRecordingFixes()
         QDateTime epoch;
         const QPointF point(24.159547, 56.92607);
         const QPointF distant(24.1612, 56.92732);
+        const auto retry = [&](TrackRecorder &recorder, TestPositionSource *source) {
+            recorder.start();
+            source->report(point, 9);
+            QCOMPARE(recorder.pointCount(), 3);
+            QVERIFY(!recorder.segmentPending());
+            source->report(distant, 15);
+            QCOMPARE(recorder.pointCount(), 4);
+        };
         {
             auto *source = new TestPositionSource;
             epoch = source->epoch;
@@ -826,12 +834,20 @@ void MapViewTest::filtersRecordingFixes()
                 db.close();
             }
             QSqlDatabase::removeDatabase(QStringLiteral("segment-fix-failure"));
-            recorder.start();
-            source->report(point, 9);
-            QCOMPARE(recorder.pointCount(), 3);
-            QVERIFY(!recorder.segmentPending());
-            source->report(distant, 15);
-            QCOMPARE(recorder.pointCount(), 4);
+            if (!restartBeforeRetry)
+                retry(recorder, source);
+        }
+        if (restartBeforeRetry) {
+            // Restart with the failed first fix still pending before retrying.
+            auto *source = new TestPositionSource;
+            source->epoch = epoch;
+            MapLocation location(source);
+            TrackRecorder recorder(tracks, location, database);
+            QCOMPARE(recorder.state(), TrackRecorder::Paused);
+            QCOMPARE(recorder.pointCount(), 2);
+            QVERIFY(recorder.segmentPending());
+            QVERIFY(recorder.setOptions(5, 50, 20, 7));
+            retry(recorder, source);
         }
         {
             auto *source = new TestPositionSource;
