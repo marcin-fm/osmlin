@@ -331,29 +331,39 @@ void MapViewTest::togglesBundledPluginsWithTouch()
     QTest::touchEvent(window, drawerTouch).release(0, entryPoint, window);
     waitForLayers(window);
 
-    const auto weatherSwitch = [window] {
-        return sceneItem(window->contentItem(), QStringLiteral("plugin-osmand.weather"));
+    const auto weatherActions = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("pluginActions-osmand.weather"));
     };
-    QTRY_VERIFY(weatherSwitch() && weatherSwitch()->isVisible());
-    QTRY_VERIFY(weatherSwitch()->property("checked").toBool());
+    const auto weatherToggle = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("togglePlugin-osmand.weather"));
+    };
+    QTRY_VERIFY(weatherActions() && weatherActions()->isVisible());
     auto *touch = QTest::createTouchDevice();
-    const auto tapSwitch = [&] {
-        const auto point = sceneCenter(weatherSwitch());
+    const auto tap = [&](QQuickItem *control) {
+        const auto point = sceneCenter(control);
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    window->grabWindow();
-    tapSwitch();
-    QTRY_VERIFY(!weatherSwitch()->property("checked").toBool());
+    const auto toggleWeather = [&](const QString &label, const QString &screenshot) {
+        revealControl(weatherActions());
+        QVERIFY(!window->grabWindow().isNull());
+        tap(weatherActions());
+        QTRY_VERIFY(weatherToggle() && weatherToggle()->isVisible());
+        QCOMPARE(weatherToggle()->property("text").toString(), label);
+        saveScreenshot(window, screenshot);
+        tap(weatherToggle());
+        QTRY_VERIFY(!weatherToggle() || !weatherToggle()->isVisible());
+    };
+    toggleWeather(QStringLiteral("Disable"), QStringLiteral("phone-plugins-disable-menu.png"));
+    QTRY_VERIFY(!plugins.activeIds().contains(QStringLiteral("osmand.weather")));
     QVERIFY(!weatherAction->property("visible").toBool());
     QVERIFY(!map->weather());
     saveScreenshot(window, QStringLiteral("phone-plugins.png"));
 
-    tapSwitch();
-    QTRY_VERIFY(weatherSwitch()->property("checked").toBool());
+    toggleWeather(QStringLiteral("Enable"), QStringLiteral("phone-plugins-enable-menu.png"));
+    QTRY_VERIFY(plugins.activeIds().contains(QStringLiteral("osmand.weather")));
     QVERIFY(weatherAction->property("visible").toBool());
     QCOMPARE(map->weather(), &weather);
-
     for (const auto &entry : plugins.catalog()) {
         const auto id = entry.toMap().value(QStringLiteral("id")).toString();
         auto *icon = sceneItem(window->contentItem(), QStringLiteral("plugin-icon-") + id);
@@ -383,6 +393,74 @@ void MapViewTest::togglesBundledPluginsWithTouch()
     QVERIFY(scroll->property("atYEnd").toBool());
     auto *importPackage = sceneItem(window->contentItem(), QStringLiteral("importPluginPackage"));
     QVERIFY(importPackage && scroll->mapRectToScene(scroll->boundingRect()).contains(sceneCenter(importPackage)));
+}
+
+void MapViewTest::togglesBundledPluginsOnDesktop()
+{
+    const QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+    BundledPlugins plugins(settings);
+    WeatherForecast weather(settings, directory.filePath(QStringLiteral("weather")));
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 1280}, {QStringLiteral("height"), 800},
+                                 {QStringLiteral("plugins"), QVariant::fromValue(&plugins)},
+                                 {QStringLiteral("weather"), QVariant::fromValue(&weather)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *drawer = window->findChild<QObject *>(QStringLiteral("mainDrawer"));
+    auto *action = window->findChild<QObject *>(QStringLiteral("pluginsAction"));
+    auto *weatherAction = window->findChild<QObject *>(QStringLiteral("weatherAction"));
+    auto *map = window->findChild<MapView *>();
+    QVERIFY(drawer && action && weatherAction && map);
+    QTRY_VERIFY(drawer->property("isMenu").toBool());
+    const auto find = [](auto &&self, QQuickItem *parent, const auto &predicate) -> QQuickItem * {
+        if (parent->isVisible() && predicate(parent))
+            return parent;
+        for (auto *child : parent->childItems())
+            if (auto *item = self(self, child, predicate))
+                return item;
+        return nullptr;
+    };
+    QQuickItem *handle = nullptr;
+    QTRY_VERIFY((handle = find(find, window->contentItem(), [drawer](QQuickItem *item) {
+        return item->isEnabled() && item->width() > 0 && item->height() > 0
+            && item->property("drawer").value<QObject *>() == drawer
+            && item->property("menu").value<QObject *>();
+    })));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(handle));
+    auto *menu = handle->property("menu").value<QObject *>();
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QQuickItem *entry = nullptr;
+    QTRY_VERIFY((entry = find(find, window->contentItem(), [action](QQuickItem *item) {
+        return item->property("action").value<QObject *>() == action;
+    })));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(entry));
+    waitForLayers(window);
+    auto *page = sceneItem(window->contentItem(), QStringLiteral("pluginsPage"));
+    QTRY_VERIFY(page && page->isVisible());
+    QVERIFY(!page->property("compactLayout").toBool());
+    auto *weatherSwitch = sceneItem(window->contentItem(), QStringLiteral("plugin-osmand.weather"));
+    QVERIFY(weatherSwitch && weatherSwitch->isVisible());
+    QVERIFY(weatherSwitch->property("checked").toBool());
+    auto *overflow = sceneItem(window->contentItem(), QStringLiteral("pluginActions-osmand.weather"));
+    QVERIFY(!overflow || !overflow->isVisible());
+    revealControl(weatherSwitch);
+    saveScreenshot(window, QStringLiteral("desktop-plugins-switch-on.png"));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(weatherSwitch));
+    QTRY_VERIFY(!weatherSwitch->property("checked").toBool());
+    QVERIFY(!plugins.activeIds().contains(QStringLiteral("osmand.weather")));
+    QVERIFY(!weatherAction->property("visible").toBool());
+    QVERIFY(!map->weather());
+    saveScreenshot(window, QStringLiteral("desktop-plugins-switch-off.png"));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneCenter(weatherSwitch));
+    QTRY_VERIFY(weatherSwitch->property("checked").toBool());
+    QVERIFY(plugins.activeIds().contains(QStringLiteral("osmand.weather")));
+    QVERIFY(weatherAction->property("visible").toBool());
+    QCOMPARE(map->weather(), &weather);
 }
 
 void MapViewTest::storesAndroidPluginPackages()

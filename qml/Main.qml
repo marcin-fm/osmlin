@@ -1755,6 +1755,7 @@ Kirigami.ApplicationWindow {
         PluginsPage {
             plugins: root.plugins
             pluginPackages: root.pluginPackages
+            compactLayout: !root.globalDrawer.isMenu
             onCloseRequested: root.pageStack.layers.pop()
         }
     }

@@ -450,6 +450,7 @@ private slots:
     void skiPluginProfileLifecycle();
     void nauticalPluginProfileLifecycle();
     void togglesBundledPluginsWithTouch();
+    void togglesBundledPluginsOnDesktop();
     void storesAndroidPluginPackages();
     void activatesAndroidPluginStyles();
     void activatesAndroidPluginRasterSources();

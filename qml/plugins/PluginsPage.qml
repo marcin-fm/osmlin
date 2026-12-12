@@ -13,6 +13,7 @@ Kirigami.ScrollablePage {
 
     required property BundledPlugins plugins
     property PluginPackages pluginPackages
+    property bool compactLayout: false
     signal closeRequested
 
     title: qsTr("Plugins")
@@ -67,46 +68,115 @@ Kirigami.ScrollablePage {
     }
 
     ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing
+        spacing: page.compactLayout ? 0 : Kirigami.Units.largeSpacing
 
         Repeater {
             model: page.plugins.catalog
 
-            delegate: RowLayout {
+            delegate: ColumnLayout {
                 id: row
                 required property var modelData
-
+                readonly property bool active: page.plugins.activeIds.includes(modelData.id)
                 Layout.fillWidth: true
+                spacing: 0
 
-                Kirigami.Icon {
-                    objectName: "plugin-icon-" + row.modelData.id
-                    source: row.modelData.listIcon ? Qt.resolvedUrl(row.modelData.listIcon) : row.modelData.icon
-                    isMask: !!row.modelData.listIcon
-                    color: Kirigami.Theme.textColor
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                }
-                ColumnLayout {
+                RowLayout {
                     Layout.fillWidth: true
-                    spacing: Kirigami.Units.smallSpacing
+                    Layout.minimumHeight: page.compactLayout ? 82 : -1
+                    Layout.leftMargin: page.compactLayout ? 8 : 0
+                    Layout.rightMargin: page.compactLayout ? 4 : 0
+                    spacing: page.compactLayout ? 12 : Kirigami.Units.smallSpacing
 
-                    QQC.Label {
-                        Layout.fillWidth: true
-                        text: row.modelData.name
-                        wrapMode: Text.Wrap
-                        font.bold: true
+                    Rectangle {
+                        readonly property bool dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+                        Layout.preferredWidth: page.compactLayout ? 48 : Kirigami.Units.iconSizes.medium
+                        Layout.preferredHeight: Layout.preferredWidth
+                        radius: 4
+                        color: !page.compactLayout ? "transparent" : row.active
+                            ? (dark ? "#e68a13" : "#a65300")
+                            : Qt.alpha(Kirigami.Theme.textColor, 0.16)
+
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: Kirigami.Units.iconSizes.medium
+                            height: width
+                            objectName: "plugin-icon-" + row.modelData.id
+                            source: row.modelData.listIcon ? Qt.resolvedUrl(row.modelData.listIcon) : row.modelData.icon
+                            isMask: !!row.modelData.listIcon
+                            color: page.compactLayout && row.active
+                                ? (parent.dark ? "#1b1b1b" : "white") : Kirigami.Theme.textColor
+                        }
                     }
-                    QQC.Label {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        text: row.modelData.description
-                        wrapMode: Text.Wrap
+                        spacing: Kirigami.Units.smallSpacing
+
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: row.modelData.name
+                            wrapMode: Text.Wrap
+                            font.bold: true
+                        }
+                        QQC.Label {
+                            Layout.fillWidth: true
+                            text: row.modelData.description
+                            wrapMode: Text.Wrap
+                            maximumLineCount: page.compactLayout ? 2 : 2147483647
+                            elide: page.compactLayout ? Text.ElideRight : Text.ElideNone
+                            color: palette.windowText
+                            opacity: page.compactLayout ? 0.75 : 1
+                        }
+                    }
+                    QQC.Switch {
+                        objectName: "plugin-" + row.modelData.id
+                        visible: !page.compactLayout
+                        Accessible.name: row.modelData.name
+                        checked: row.active
+                        onToggled: page.plugins.setEnabled(row.modelData.id, checked)
+                    }
+                    QQC.ToolButton {
+                        id: overflow
+                        objectName: "pluginActions-" + row.modelData.id
+                        visible: page.compactLayout
+                        Layout.preferredWidth: 42
+                        Layout.preferredHeight: 48
+                        flat: true
+                        Accessible.name: qsTr("Actions for %1").arg(row.modelData.name)
+                        onClicked: actions.open()
+                        contentItem: Item {
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: 20
+                                height: width
+                                source: Qt.resolvedUrl("glyph-overflow.svg")
+                                isMask: true
+                                color: Kirigami.Theme.textColor
+                            }
+                        }
+
+                        QQC.Menu {
+                            id: actions
+                            x: mirrored ? 0 : overflow.width - width + 4
+                            y: overflow.height / 2
+                            width: Math.min(page.width, Math.max(196, contentItem.implicitWidth + leftPadding + rightPadding))
+                            padding: 0
+
+                            QQC.MenuItem {
+                                objectName: "togglePlugin-" + row.modelData.id
+                                text: row.active ? qsTr("Disable") : qsTr("Enable")
+                                implicitHeight: 48
+                                leftPadding: 16
+                                rightPadding: 16
+                                onTriggered: page.plugins.setEnabled(row.modelData.id, !row.active)
+                            }
+                        }
                     }
                 }
-                QQC.Switch {
-                    objectName: "plugin-" + row.modelData.id
-                    Accessible.name: row.modelData.name
-                    checked: page.plugins.activeIds.includes(row.modelData.id)
-                    onToggled: page.plugins.setEnabled(row.modelData.id, checked)
+                Rectangle {
+                    visible: page.compactLayout
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.18)
                 }
             }
         }
