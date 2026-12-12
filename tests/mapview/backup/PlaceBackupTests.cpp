@@ -37,6 +37,36 @@
 
 using namespace MapViewTestSupport;
 
+void MapViewTest::preservesNamedTargetAfterEmptyLookup()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath("settings.ini"), QSettings::IniFormat);
+    const auto path = directory.filePath("navigation.json");
+    SearchHistory history(path, &settings, nullptr, SearchHistory::Source::Navigation);
+    RoutePlanner planner;
+    QList<NavigationHistoryRecorder::Completion> callbacks;
+    NavigationHistoryRecorder recorder(&planner, &history,
+        [&callbacks](const QPointF &, NavigationHistoryRecorder::Completion complete) {
+            callbacks.append(std::move(complete));
+        });
+    const QPointF point(24.1, 56.9);
+    planner.beginTo(point, {});
+    QCOMPARE(callbacks.size(), 1);
+    QCOMPARE(history.count(), 0);
+    planner.beginTo(point, {}, QStringLiteral("Selected favorite"));
+    QCOMPARE(callbacks.size(), 1);
+    QCOMPARE(history.count(), 1);
+    callbacks.first()(QStringLiteral(""));
+    SearchHistory reopened(path, &settings, nullptr, SearchHistory::Source::Navigation);
+    QCOMPARE(reopened.count(), 1);
+    const auto named = reopened.matching(QStringLiteral("Selected favorite"));
+    QCOMPARE(named.size(), 1);
+    QCOMPARE(named.first().toMap().value(QStringLiteral("location")).toPointF(), point);
+    QCOMPARE(reopened.backupEntries().at(0).toObject().value("pointDescription").toString(),
+             QStringLiteral("location#Selected favorite"));
+}
+
 void MapViewTest::defersNavigationHistoryAddress()
 {
     QTemporaryDir directory;

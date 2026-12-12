@@ -288,6 +288,7 @@ private slots:
     void roundTripsBackupSearchHistory();
     void roundTripsBackupNavigationHistory();
     void defersNavigationHistoryAddress();
+    void preservesNamedTargetAfterEmptyLookup();
     void rejectsMixedRoadsAndHistoryRestore();
     void roundTripsProfilesInPlaceBackup();
     void roundTripsAndroidSmartFolderBackup();
