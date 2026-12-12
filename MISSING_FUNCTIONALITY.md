@@ -478,7 +478,9 @@ Prioritize actionable source-port workflows while the separate Stage 3 agent wor
     - [x] Export and restore supported non-directional avoided roads as a standalone selected category, with unsupported profiles reported.
     - [x] Export and restore navigation history independently of search history.
       - [x] Record a selected typed address as an address in navigation history and preserve its name and coordinates through local backup and restore.
-    - [ ] Export and restore Android quick actions, custom POI filters, map sources, OSM note and edit drafts, and itinerary groups.
+    - [ ] Export and restore Android quick actions, custom POI filters, map sources, and OSM note and edit drafts.
+    - [ ] Export and restore [Android itinerary groups](../OsmAnd/OsmAnd/src/net/osmand/plus/settings/backend/backup/items/ItinerarySettingsItem.java) with their GPX group metadata and marker membership.
+      - [ ] Match existing groups by both type and ID, honor the replacement choice, then enable and synchronize restored groups.
     - [ ] Export and restore active and historical map markers as separate Android categories.
     - [ ] Export and restore Android multimedia notes and attached media.
     - [ ] Export and restore custom routing definitions, online routing engines, and voice data.
