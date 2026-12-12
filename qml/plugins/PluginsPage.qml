@@ -142,6 +142,7 @@ Kirigami.ScrollablePage {
                         Layout.preferredHeight: 48
                         flat: true
                         Accessible.name: qsTr("Actions for %1").arg(row.modelData.name)
+                        Accessible.description: row.active ? qsTr("Enabled") : qsTr("Disabled")
                         onClicked: actions.open()
                         contentItem: Item {
                             Kirigami.Icon {

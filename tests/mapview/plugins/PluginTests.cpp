@@ -344,9 +344,14 @@ void MapViewTest::togglesBundledPluginsWithTouch()
         QTest::touchEvent(window, touch).press(0, point, window);
         QTest::touchEvent(window, touch).release(0, point, window);
     };
-    const auto toggleWeather = [&](const QString &label, const QString &screenshot) {
+    const auto toggleWeather = [&](const QString &label, const QString &state, const QString &screenshot) {
         revealControl(weatherActions());
         QVERIFY(!window->grabWindow().isNull());
+        auto *accessible = QAccessible::queryAccessibleInterface(weatherActions());
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::Button);
+        QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Actions for Weather"));
+        QCOMPARE(accessible->text(QAccessible::Description), state);
         tap(weatherActions());
         QTRY_VERIFY(weatherToggle() && weatherToggle()->isVisible());
         QCOMPARE(weatherToggle()->property("text").toString(), label);
@@ -354,14 +359,16 @@ void MapViewTest::togglesBundledPluginsWithTouch()
         tap(weatherToggle());
         QTRY_VERIFY(!weatherToggle() || !weatherToggle()->isVisible());
     };
-    toggleWeather(QStringLiteral("Disable"), QStringLiteral("phone-plugins-disable-menu.png"));
+    toggleWeather(QStringLiteral("Disable"), QStringLiteral("Enabled"), QStringLiteral("phone-plugins-disable-menu.png"));
     QTRY_VERIFY(!plugins.activeIds().contains(QStringLiteral("osmand.weather")));
     QVERIFY(!weatherAction->property("visible").toBool());
     QVERIFY(!map->weather());
     saveScreenshot(window, QStringLiteral("phone-plugins.png"));
 
-    toggleWeather(QStringLiteral("Enable"), QStringLiteral("phone-plugins-enable-menu.png"));
+    toggleWeather(QStringLiteral("Enable"), QStringLiteral("Disabled"), QStringLiteral("phone-plugins-enable-menu.png"));
     QTRY_VERIFY(plugins.activeIds().contains(QStringLiteral("osmand.weather")));
+    QCOMPARE(QAccessible::queryAccessibleInterface(weatherActions())->text(QAccessible::Description),
+             QStringLiteral("Enabled"));
     QVERIFY(weatherAction->property("visible").toBool());
     QCOMPARE(map->weather(), &weather);
     for (const auto &entry : plugins.catalog()) {
