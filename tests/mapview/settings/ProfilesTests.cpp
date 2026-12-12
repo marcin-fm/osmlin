@@ -2178,6 +2178,56 @@ void MapViewTest::changesCompactUnitsWithKeyboard()
     }
 }
 
+void MapViewTest::scrollsProfileWithPhasedWheel()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings settings(directory.filePath(QStringLiteral("units.ini")), QSettings::IniFormat);
+    ApplicationProfiles profiles(settings);
+    QPointingDevice touchpad(QStringLiteral("test touchpad"), 123, QInputDevice::DeviceType::TouchPad,
+                             QPointingDevice::PointerType::Finger,
+                             QInputDevice::Capability::Position | QInputDevice::Capability::Scroll, 2, 0);
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{QStringLiteral("width"), 390}, {QStringLiteral("height"), 720},
+                                 {QStringLiteral("profiles"), QVariant::fromValue(&profiles)}});
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Osmlin/Main.qml")));
+    QCOMPARE(engine.rootObjects().size(), 1);
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    QVERIFY(window && QTest::qWaitForWindowActive(window));
+    auto *action = window->findChild<QObject *>(QStringLiteral("profilesAction"));
+    QVERIFY(action && QMetaObject::invokeMethod(action, "trigger"));
+    const auto row = [window] {
+        return sceneItem(window->contentItem(), QStringLiteral("profileDistanceUnitMobile"));
+    };
+    QTRY_VERIFY(row() && row()->isVisible());
+    waitForLayers(window);
+    QVERIFY(!window->grabWindow().isNull());
+    const QPoint pos(window->width() / 2, window->height() * 3 / 4);
+    ulong timestamp = 1000;
+    const auto wheel = [&](Qt::ScrollPhase phase, int pixels) {
+        QWheelEvent event(pos, window->mapToGlobal(pos), QPoint(0, pixels), QPoint(0, pixels * 12),
+                          Qt::NoButton, Qt::NoModifier, phase, false,
+                          Qt::MouseEventSynthesizedBySystem, &touchpad);
+        event.setTimestamp(timestamp += 16);
+        QCoreApplication::sendEvent(window, &event);
+    };
+    QPointer<QQuickItem> scroll = row()->parentItem();
+    while (scroll && !scroll->property("contentY").isValid())
+        scroll = scroll->parentItem();
+    QVERIFY(scroll);
+    const auto before = scroll->property("contentY").toReal();
+    QTest::qWait(80);
+    QVERIFY(scroll);
+    QCOMPARE(scroll->property("contentY").toReal(), before);
+    wheel(Qt::ScrollBegin, 0);
+    for (int step = 0; step < 5; ++step) {
+        wheel(Qt::ScrollUpdate, -15);
+        QTest::qWait(16);
+    }
+    wheel(Qt::ScrollEnd, 0);
+    QTRY_VERIFY(scroll && scroll->property("contentY").toReal() >= before + 10);
+}
+
 void MapViewTest::changesUnitsWithTouch()
 {
     QTemporaryDir directory;
