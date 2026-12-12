@@ -71,6 +71,7 @@ private slots:
     void rejectsChangedCatalogDuringDuplicateConfirmation();
     void warnsBeforeDownloadLeavesLittleSpace();
     void rejectsReplacedPluginDuringConfirmation();
+    void rejectsReaddedPluginDuringConfirmation();
     void meteredDeclineResumesOneShotCheck();
     void retainsMultipleFailedDownloadsAcrossRestart();
     void migratesLegacyDownloadRecovery();
@@ -1874,6 +1875,76 @@ void MapDownloadsTest::rejectsReplacedPluginDuringConfirmation()
         QVERIFY(downloads.activity().isEmpty());
         QVERIFY(!downloads.error().isEmpty());
         QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("tracks/same.gpx"))));
+    }
+}
+
+void MapDownloadsTest::rejectsReaddedPluginDuringConfirmation()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray first("<gpx version=\"1.1\" creator=\"first\"><wpt lat=\"48\" lon=\"11\"/></gpx>");
+    const QByteArray replacement("<gpx version=\"1.1\" creator=\"replacement\"><wpt lat=\"49\" lon=\"12\"/></gpx>");
+    const auto firstPath = directory.filePath(QStringLiteral("first.gpx"));
+    const auto replacementPath = directory.filePath(QStringLiteral("replacement.gpx"));
+    QVERIFY(writeFile(firstPath, first));
+    QVERIFY(writeFile(replacementPath, replacement));
+    MapCatalog::Entry entry;
+    entry.fileName = QStringLiteral("same.gpx");
+    entry.title = QStringLiteral("First");
+    entry.type = MapCatalog::Type::Gpx;
+    entry.regionId = QStringLiteral("plugin:owner/region");
+    entry.sourceUrl = QUrl::fromLocalFile(firstPath);
+    entry.downloadSize = first.size();
+    entry.installedSize = first.size();
+    for (const bool metered : {true, false}) {
+        const auto root = directory.filePath(metered ? QStringLiteral("metered") : QStringLiteral("low-space"));
+        const auto maps = root + QStringLiteral("/maps");
+        QVERIFY(QDir().mkpath(maps));
+        const auto installed = root + QStringLiteral("/tracks/same.gpx");
+        bool lowSpace = true;
+        MapDownloads downloads(maps);
+        downloads.setMeteredConnectionProvider([metered] { return metered; });
+        downloads.setAvailableSpaceProvider([&](const QString &) {
+            return lowSpace ? qint64(first.size() * 2) : qint64(100 * 1024 * 1024);
+        });
+        downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {entry}});
+        QSignalSpy warning(&downloads, metered ? &MapDownloads::meteredDownloadConfirmationRequested
+                                              : &MapDownloads::lowSpaceDownloadConfirmationRequested);
+        QSignalSpy finished(&downloads, &MapDownloads::transferFinished);
+        downloads.download(entry.catalogId());
+        QCOMPARE(warning.size(), 1);
+        downloads.setPluginCatalog(QStringLiteral("owner"), {});
+        QVERIFY(downloads.itemDetails(entry.catalogId()).isEmpty());
+        auto changed = entry;
+        changed.title = QStringLiteral("Replacement");
+        changed.sourceUrl = QUrl::fromLocalFile(replacementPath);
+        changed.downloadSize = replacement.size();
+        changed.installedSize = replacement.size();
+        downloads.setPluginCatalog(QStringLiteral("owner"), {{}, {changed}});
+        QCOMPARE(downloads.itemDetails(entry.catalogId()).value(QStringLiteral("title")).toString(), changed.title);
+        if (metered)
+            downloads.confirmMeteredDownload(true);
+        else
+            downloads.confirmLowSpaceDownload(true);
+        QTest::qWait(100);
+        QVERIFY(downloads.activity().isEmpty());
+        QVERIFY(!downloads.error().isEmpty());
+        QVERIFY(finished.isEmpty());
+        QVERIFY(!QFile::exists(installed));
+
+        // A new selection of the replacement is still usable.
+        lowSpace = false;
+        downloads.download(entry.catalogId());
+        if (metered) {
+            QCOMPARE(warning.size(), 2);
+            downloads.confirmMeteredDownload(true);
+        }
+        QTRY_VERIFY(downloads.activity().isEmpty());
+        QVERIFY2(downloads.error().isEmpty(), qPrintable(downloads.error()));
+        QVERIFY2(QFile::exists(installed), qPrintable(installed));
+        QFile result(installed);
+        QVERIFY(result.open(QIODevice::ReadOnly));
+        QCOMPARE(result.readAll(), replacement);
     }
 }
 
